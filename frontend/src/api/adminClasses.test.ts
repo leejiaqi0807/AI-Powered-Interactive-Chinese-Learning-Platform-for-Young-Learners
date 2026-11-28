@@ -15,7 +15,7 @@ describe('admin class authoring API', () => {
       [() => adminClassesApi.list({ keyword: 'tea', type: 'LESSON', status: 'DRAFT', page: 1 }), 'GET /admin/classes'],
       [() => adminClassesApi.create(DETAILS), 'POST /admin/classes'],
       [() => adminClassesApi.classPage(7), 'GET /admin/classes/7'],
-      [() => adminClassesApi.saveDetails(7, DETAILS), 'PUT /admin/classes/7'],
+      [() => adminClassesApi.saveDetails(7, DETAILS, 'class-revision'), 'PUT /admin/classes/7'],
       [() => adminClassesApi.publish(7), 'POST /admin/classes/7/publish'],
       [() => adminClassesApi.archive(7), 'POST /admin/classes/7/archive'],
       [() => adminClassesApi.restore(7), 'POST /admin/classes/7/restore'],
@@ -78,11 +78,12 @@ describe('admin class authoring API', () => {
     const videoFile = new File(['v'], 'tour.mp4', { type: 'video/mp4' })
 
     await adminClassesApi.list({ keyword: 'tea', type: 'CLASS', status: 'PUBLISHED', page: 2, size: 10 })
-    await lessonEditorApi.addQuestion(11, 3, { ...QUESTION, position: 5, aiDraft: true })
+    await lessonEditorApi.addQuestion(11, 3, { ...QUESTION, position: 5, aiDraft: true }, 'undo-operation')
     await lessonEditorApi.saveVideo(11, { title: 'Campus tour', file: videoFile, durationSeconds: 95 })
 
     expect(calls[0]?.params).toEqual({ keyword: 'tea', type: 'CLASS', status: 'PUBLISHED', page: 2, size: 10 })
     expect(calls[1]?.data).toEqual({ ...QUESTION, position: 5, aiDraft: true })
+    expect(calls[1]?.params).toEqual({ operationId: 'undo-operation' })
     const form = calls[2]?.data as FormData
     expect(form).toBeInstanceOf(FormData)
     expect(form.get('title')).toBe('Campus tour')

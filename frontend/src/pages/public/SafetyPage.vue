@@ -41,9 +41,6 @@ const { t } = i18n
  */
 const sentenceScope = i18n as unknown as Composer
 
-/** The bullet that sends people to the Help page's form: the `report-form` slot draws it, with the link. */
-const REPORT_FORM = { slot: 'report-form' } as const
-
 const SECTIONS = [
   {
     id: 'keep-safe',
@@ -52,7 +49,7 @@ const SECTIONS = [
   },
   { id: 'personal-details', title: 'safety.detailsTitle', bullets: ['safety.detailsNever', 'safety.detailsFree'] },
   { id: 'who-for', title: 'safety.audienceTitle', bullets: ['safety.audienceAdults', 'safety.audienceUnder18'] },
-  { id: 'report', title: 'safety.reportConcern', bullets: [REPORT_FORM, 'safety.reportEmergency'] },
+  { id: 'report', title: 'safety.reportConcern', bullets: [{ slot: 'report-form' }, 'safety.reportEmergency'] },
 ] as const
 
 const sections = computed<LegalSection[]>(() =>

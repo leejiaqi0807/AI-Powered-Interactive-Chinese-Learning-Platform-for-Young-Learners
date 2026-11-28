@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.entity.enums.LearnLessonKind;
@@ -18,6 +20,7 @@ import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
 
+import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -80,6 +83,7 @@ public final class PlanViews {
      * left the catalogue, or it is the only one left).
      */
     public record Plan(
+            long id,
             boolean aiAssisted,
             Goal goal,
             Level level,
@@ -217,6 +221,30 @@ public final class PlanViews {
     }
 
     /** Discriminated this-week to-dos matching the frontend union without nullable placeholder fields. */
+    @JsonTypeInfo(
+            use = JsonTypeInfo.Id.NAME,
+            include = JsonTypeInfo.As.EXISTING_PROPERTY,
+            property = "kind")
+    @JsonSubTypes({
+            @JsonSubTypes.Type(value = WeekTask.LearnDone.class, name = "LEARN_DONE"),
+            @JsonSubTypes.Type(value = WeekTask.LearnNext.class, name = "LEARN_NEXT"),
+            @JsonSubTypes.Type(value = WeekTask.Practice.class, name = "PRACTICE"),
+            @JsonSubTypes.Type(value = WeekTask.Xiaomei.class, name = "XIAOMEI")
+    })
+    @Schema(
+            oneOf = {
+                    WeekTask.LearnDone.class,
+                    WeekTask.LearnNext.class,
+                    WeekTask.Practice.class,
+                    WeekTask.Xiaomei.class
+            },
+            discriminatorProperty = "kind",
+            discriminatorMapping = {
+                    @DiscriminatorMapping(value = "LEARN_DONE", schema = WeekTask.LearnDone.class),
+                    @DiscriminatorMapping(value = "LEARN_NEXT", schema = WeekTask.LearnNext.class),
+                    @DiscriminatorMapping(value = "PRACTICE", schema = WeekTask.Practice.class),
+                    @DiscriminatorMapping(value = "XIAOMEI", schema = WeekTask.Xiaomei.class)
+            })
     public sealed interface WeekTask
             permits WeekTask.LearnDone, WeekTask.LearnNext, WeekTask.Practice, WeekTask.Xiaomei {
 
@@ -230,7 +258,7 @@ public final class PlanViews {
             }
         }
 
-        record LearnNext(String title, Integer minutes, Long lessonId, LearnLessonKind lessonKind) implements WeekTask {
+        record LearnNext(String title, int minutes, Long lessonId, LearnLessonKind lessonKind) implements WeekTask {
             @Override
             public TaskKind kind() {
                 return TaskKind.LEARN_NEXT;
@@ -244,7 +272,7 @@ public final class PlanViews {
             }
         }
 
-        record Xiaomei(boolean done) implements WeekTask {
+        record Xiaomei(boolean done, boolean textConversationAvailable) implements WeekTask {
             @Override
             public TaskKind kind() {
                 return TaskKind.XIAOMEI;
@@ -308,7 +336,7 @@ public final class PlanViews {
 
     // Level check retake
 
-    /** The new level; {@code changed} when the level (or head start) changed and the plan was rebuilt. */
+    /** The new level; {@code changed} when the level (or Beginner 1 quick-review eligibility) changed and the plan was rebuilt. */
     public record RetakeResult(MandarinLevel level, boolean changed) {
     }
 }

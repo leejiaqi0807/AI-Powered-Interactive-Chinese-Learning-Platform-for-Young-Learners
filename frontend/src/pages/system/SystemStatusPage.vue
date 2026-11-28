@@ -10,7 +10,7 @@
       <h1 id="system-title" class="system-title">{{ t(texts.title) }}</h1>
       <p class="system-copy" data-testid="system-copy">{{ t(texts.copy) }}</p>
 
-      <div class="btn-group">
+      <div ref="actionsRef" class="btn-group">
         <template v-if="kind === 'not-found'">
           <RouterLink class="btn btn-primary btn-lg" :to="homeRoute" data-testid="system-home">
             {{ homeLabel }}
@@ -21,7 +21,6 @@
         </template>
         <button
           v-else-if="kind === 'maintenance'"
-          ref="retryButton"
           class="btn btn-primary btn-lg"
           type="button"
           :disabled="busy"
@@ -37,8 +36,16 @@
           <RouterLink class="btn btn-secondary btn-lg" :to="classRoute" data-testid="system-class">
             {{ t('system.backToClass') }}
           </RouterLink>
+          <a
+            v-if="joinedLessonHref"
+            class="btn btn-primary btn-lg"
+            :href="joinedLessonHref"
+            data-testid="system-open-lesson"
+          >
+            {{ t('common.openLesson') }}
+          </a>
           <button
-            ref="joinButton"
+            v-else
             class="btn btn-primary btn-lg"
             type="button"
             :disabled="busy"
@@ -55,7 +62,6 @@
             {{ t('system.myHome') }}
           </RouterLink>
           <button
-            ref="switchAccountButton"
             class="btn btn-secondary btn-lg"
             type="button"
             :disabled="busy"
@@ -107,18 +113,16 @@ import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { systemMessages } from '@/plugins/systemMessages'
 import { useAuthStore } from '@/stores/auth'
 import { resolveApiError } from '@/utils/apiError'
-import { normalizeAppRoute } from '@/utils/appRoute'
+import { normalizeAppRoute, signedInDestination } from '@/utils/appRoute'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { firstQueryText } from '@/utils/routeQuery'
 import { defaultRouteForRole } from '@/utils/role'
-import '@/styles/ops-public.css'
 
 type SystemPageKind = 'not-found' | 'unauthorized' | 'maintenance'
 
 /**
- * The pages outside every layout: 404, 403 and "we're updating" (/maintenance, opened by hand or when the API answers
- * 503 and its health check fails too: router/redirects.ts). They lead a signed-in user back into their own part of the
- * app (the logo too), and a visitor to the public site.
+ * These pages handle missing routes, access refusals and service or session-check failures outside the app layouts.
+ * Signed-in users return to their role's home, and visitors return to the public site.
  */
 const props = defineProps<{ kind: SystemPageKind }>()
 
@@ -131,7 +135,7 @@ const TEXTS: Record<SystemPageKind | 'lesson-locked', { readonly title: string; 
 }
 
 /** A lesson of a learner's class (`/student/classes/7/lessons/12`): the refused page names the class to go back to. */
-const CLASS_LESSON_PATH = /^\/student\/classes\/(\d+)\/lessons\//
+const CLASS_LESSON_PATH = /^\/student\/classes\/(\d+)\/lessons\//i
 
 const route = useRoute()
 const router = useRouter()
@@ -146,7 +150,7 @@ const classesRoute = computed<RouteLocationRaw>(() =>
   auth.roles.includes('STUDENT') ? { name: 'student-classes-find' } : { name: 'classes' },
 )
 
-/** The page the guard or a lesson refused (`?redirect=` on /unauthorized). */
+/** The requested page retained during an access refusal or a temporary session check failure. */
 const refusedPath = computed(() => normalizeAppRoute(firstQueryText(route.query.redirect)))
 /** The class of a refused lesson, for a signed-in learner: lessons open once the class is joined (joining is free). */
 const lockedClassId = computed(() => {
@@ -156,7 +160,18 @@ const lockedClassId = computed(() => {
 const classRoute = computed<RouteLocationRaw | null>(() =>
   lockedClassId.value ? { name: 'student-class', params: { classId: lockedClassId.value } } : null,
 )
-const texts = computed(() => TEXTS[classRoute.value ? 'lesson-locked' : props.kind])
+const joinedLessonHref = ref<string | null>(null)
+const texts = computed(() => {
+  if (joinedLessonHref.value) return { title: 'system.joinedTitle', copy: 'system.openLessonAgain' }
+  if (props.kind === 'maintenance' && refusedPath.value) {
+    return { title: 'system.sessionCheckTitle', copy: 'system.sessionCheckCopy' }
+  }
+  if (classRoute.value) return TEXTS['lesson-locked']
+  if (props.kind === 'unauthorized' && !auth.isAuthenticated) {
+    return { title: 'system.noAccessTitle', copy: 'system.noAccessSignedOutCopy' }
+  }
+  return TEXTS[props.kind]
+})
 
 /**
  * Sign in, keeping the page the guard refused so another account can open it; the sign-in page checks the target
@@ -167,9 +182,7 @@ const signInRoute = computed<RouteLocationRaw>(() =>
 )
 
 const busy = ref(false)
-const retryButton = ref<HTMLButtonElement | null>(null)
-const joinButton = ref<HTMLButtonElement | null>(null)
-const switchAccountButton = ref<HTMLButtonElement | null>(null)
+const actionsRef = ref<HTMLElement | null>(null)
 const actionFailure = shallowRef<{ reason: unknown; fallbackKey: 'system.joinError' | 'common.errorTitle' } | null>(
   null,
 )
@@ -179,13 +192,30 @@ const actionError = computed(() =>
 const stillDown = ref(false)
 let visit = 0
 
+function restoreActionFocus(started: number): Promise<void> {
+  return restoreFocusIfDropped(
+    () =>
+      actionsRef.value?.querySelector<HTMLElement>('button:not(:disabled)') ??
+      actionsRef.value?.querySelector<HTMLElement>('a.btn-primary[href]') ??
+      actionsRef.value?.querySelector<HTMLElement>('a[href]'),
+    () => started === visit,
+  )
+}
+
 // Vue Router reuses this component between status pages and between different refused lessons.
 watch([() => props.kind, refusedPath, lockedClassId], () => {
+  joinedLessonHref.value = null
   visit++
   busy.value = false
   actionFailure.value = null
   stillDown.value = false
 })
+watch(
+  () => auth.currentUser?.id,
+  () => {
+    joinedLessonHref.value = null
+  },
+)
 onBeforeUnmount(() => {
   visit++
 })
@@ -199,50 +229,41 @@ async function useAnotherAccount(): Promise<void> {
   actionFailure.value = null
   try {
     const signedOut = await auth.logout()
-    if (!signedOut) return
-    await finishSessionEndNavigation(router, target, started === visit)
+    if (signedOut) await finishSessionEndNavigation(router, target, started === visit)
   } catch (reason) {
     if (started === visit) actionFailure.value = { reason, fallbackKey: 'common.errorTitle' }
   } finally {
     if (started === visit) busy.value = false
   }
-  await restoreFocusIfDropped(
-    () => switchAccountButton.value,
-    () => started === visit,
-  )
+  await restoreActionFocus(started)
 }
 
 /** "Join class": joins the refused lesson's class and opens the lesson; a refusal (an archived class) says why. */
 async function joinClass(): Promise<void> {
   const classId = lockedClassId.value
   const target = refusedPath.value
-  if (!classId || !target || busy.value) return
+  if (!classId || !target || busy.value || joinedLessonHref.value) return
   const started = visit
   const version = getAuthSessionVersion()
   const stillHere = () => started === visit && lockedClassId.value === classId && version === getAuthSessionVersion()
   busy.value = true
   actionFailure.value = null
-  let joined = false
   try {
     await studentClassesApi.join(Number(classId))
-    joined = true
-    if (stillHere()) await router.replace(target)
+    if (!stillHere()) return
+    // A full-page link can retry a failed page download without another enrolment request.
+    await router.replace(target).catch(() => undefined)
+    if (stillHere()) joinedLessonHref.value = router.resolve(target).href
   } catch (reason) {
-    if (stillHere()) {
-      actionFailure.value = { reason, fallbackKey: joined ? 'common.errorTitle' : 'system.joinError' }
-    }
+    if (stillHere()) actionFailure.value = { reason, fallbackKey: 'system.joinError' }
   } finally {
     if (started === visit) busy.value = false
   }
-  await restoreFocusIfDropped(
-    () => joinButton.value,
-    () => started === visit,
-  )
+  await restoreActionFocus(started)
 }
 
 /**
- * Maintenance: asks the health check. When the service is up again the user goes to their home (the landing page when
- * signed out); otherwise the page stays and says that it is still unavailable.
+ * Retry the service and session check. A protected link keeps its destination through recovery or sign-in.
  */
 async function tryAgain(): Promise<void> {
   if (busy.value) return
@@ -250,28 +271,101 @@ async function tryAgain(): Promise<void> {
   busy.value = true
   stillDown.value = false
   try {
-    const health = await systemApi.health().catch(() => null)
+    const health = await systemApi.health()
     if (started !== visit) return
-    const up = health?.status === 'UP'
-    // A page that was loaded during the outage could not restore its session then: it can now.
-    if (up && !auth.isAuthenticated) await auth.restoreSession()
-    if (started !== visit) return
-    if (up) {
-      try {
-        await router.replace(defaultRouteForRole(auth.activeRole))
-      } catch {
-        // Lazy route chunk load can fail right after recovery; announce unavailability instead of rejecting silently.
-        if (started === visit) stillDown.value = true
-      }
-    } else {
+    if (health?.status !== 'UP') {
       stillDown.value = true
+    } else {
+      // A page that was loaded during the outage could not restore its session then: it can now.
+      if (!auth.isAuthenticated) {
+        await auth.restoreSession()
+        if (started !== visit) return
+      }
+      const destination =
+        refusedPath.value && !auth.isAuthenticated
+          ? signInRoute.value
+          : signedInDestination(refusedPath.value, auth.roles)
+      await router.replace(destination)
     }
+  } catch {
+    // Health check, session restore, or lazy route chunk load failed; announce unavailability rather than rejecting.
+    if (started === visit) stillDown.value = true
   } finally {
     if (started === visit) busy.value = false
   }
-  await restoreFocusIfDropped(
-    () => retryButton.value,
-    () => started === visit,
-  )
+  await restoreActionFocus(started)
 }
 </script>
+
+<style scoped>
+/* 404, 403 and maintenance (outside the public layout): one small white card. */
+.system-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-12);
+}
+
+.system-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  width: min(100%, 640px);
+  min-height: 320px;
+  padding: var(--space-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2xl);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-md);
+}
+
+.system-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.system-title {
+  font-size: clamp(1.75rem, 6vw, var(--type-h1-public-size));
+  line-height: 1.2;
+  letter-spacing: var(--letter-spacing-display);
+}
+
+/* Maintenance: the sentence under the title, and the line that answers "Try again"; its room is kept, so the card does
+   not grow when the answer arrives. */
+.system-copy,
+.system-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-body-size);
+  line-height: var(--line-height-normal);
+}
+
+.system-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: var(--space-5);
+}
+
+.system-note > .icon-glyph {
+  margin-top: var(--space-0-5);
+}
+
+.system-note.is-error {
+  color: var(--color-danger-text);
+}
+
+@media (max-width: 48rem) {
+  .system-page {
+    padding: var(--page-gutter);
+  }
+
+  .system-card {
+    padding: var(--card-padding);
+  }
+}
+</style>

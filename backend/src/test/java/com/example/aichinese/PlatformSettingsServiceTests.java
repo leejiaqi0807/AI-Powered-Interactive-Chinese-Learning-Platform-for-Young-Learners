@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -78,8 +77,10 @@ class PlatformSettingsServiceTests {
         when(auditLogService.record(eq(admin), eq(PlatformSettingsService.SETTINGS_UPDATED_ACTION),
                 eq("SYSTEM_SETTING"), isNull(), anyString())).thenReturn(change);
 
-        AdminAiSettingsResponse response = service(new AiProperties()).updateAiSettings(
-                principal, new AdminAiSettingsUpdateRequest(UPDATED_AI_NOTICE, true, false));
+        PlatformSettingsService settings = service(new AiProperties());
+        String revision = settings.getAiSettings().revision();
+        AdminAiSettingsResponse response = settings.updateAiSettings(
+                principal, new AdminAiSettingsUpdateRequest(UPDATED_AI_NOTICE, true, false), revision);
 
         verify(currentAccount).lock(principal);
         ArgumentCaptor<SystemSetting> saved = ArgumentCaptor.forClass(SystemSetting.class);
@@ -92,7 +93,7 @@ class PlatformSettingsServiceTests {
                         tuple("ai_safety_check_enabled", "false"));
         verify(repository).findLockedBySettingKeyInOrderBySettingKeyAsc(
                 List.of("ai_disclaimer_text", "sensitive_word_filter_enabled", "ai_safety_check_enabled"));
-        verifyNoInteractions(auditLogRepository);
+        verify(auditLogRepository).findFirstByActionTypeOrderByCreatedAtDescIdDesc(PlatformSettingsService.SETTINGS_UPDATED_ACTION);
         assertThat(response.aiNoticeText()).isEqualTo(UPDATED_AI_NOTICE);
         assertThat(response.sensitiveWordFilter()).isTrue();
         assertThat(response.aiSafetyCheck()).isFalse();
@@ -122,8 +123,9 @@ class PlatformSettingsServiceTests {
         when(auditLogService.record(eq(admin), eq(PlatformSettingsService.SETTINGS_UPDATED_ACTION),
                 eq("SYSTEM_SETTING"), isNull(), anyString())).thenReturn(change);
 
-        service(new AiProperties()).updateAiSettings(
-                principal, new AdminAiSettingsUpdateRequest(UPDATED_AI_NOTICE, false, false));
+        PlatformSettingsService settings = service(new AiProperties());
+        settings.updateAiSettings(principal, new AdminAiSettingsUpdateRequest(UPDATED_AI_NOTICE, false, false),
+                settings.getAiSettings().revision());
 
         assertThat(disclaimer.getSettingValue()).isEqualTo(UPDATED_AI_NOTICE);
         assertThat(wordFilter.getSettingValue()).isEqualTo("false");

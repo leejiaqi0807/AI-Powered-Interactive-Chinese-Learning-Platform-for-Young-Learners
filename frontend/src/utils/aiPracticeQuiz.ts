@@ -27,6 +27,7 @@ export function matchesAnswer(answer: string): (option: string) => boolean {
 
 /** The editor accepts one right option. Prefer its literal text, then a text match, then a letter key such as "(C)". */
 export function draftAnswerIndex(options: readonly string[], answer: string): number {
+  if (answerKey(answer) === '') return -1
   const literal = options.indexOf(answer)
   if (literal !== -1) return literal
   const byText = options.findIndex(matchesAnswer(answer))

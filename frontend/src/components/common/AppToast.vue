@@ -7,14 +7,15 @@
           ref="toastEl"
           class="toast"
           :class="{ 'toast--action': action }"
+          :data-tone="tone"
           data-testid="toast"
           @mouseenter="onPointerEnter"
           @mouseleave="onPointerLeave"
           @focusin="onFocusIn"
           @focusout="onFocusOut"
         >
-          <IconGlyph name="check" :size="16" />
-          <span>{{ message }}</span>
+          <IconGlyph :name="icons[tone]" :size="16" />
+          <span>{{ typeof message === 'string' ? message : message.text }}</span>
           <button v-if="action" type="button" class="toast-action" @click="action.run()">{{ action.label }}</button>
         </p>
       </Transition>
@@ -23,18 +24,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { hasOpenOverlay } from '@/composables/useOverlayFocus'
-import type { ToastAction } from '@/composables/useToast'
+import type { ToastAction, ToastMessage } from '@/composables/useToast'
 
 /**
  * The short confirmation of a same-page action ("Marked as read."); `useToast` shows and hides it. A reversible action
  * adds its Undo button (`action`), which keeps the toast open while it is hovered or focused.
  */
-const props = defineProps<{ message: string | null; action?: ToastAction | null }>()
+const props = defineProps<{ message: ToastMessage | null; action?: ToastAction | null }>()
 
+const icons = { success: 'check', info: 'info', error: 'alert' } as const
+const tone = computed(() => (props.message && typeof props.message !== 'string' ? props.message.tone : 'success'))
 const toastEl = ref<HTMLElement | null>(null)
 let hovered = false
 

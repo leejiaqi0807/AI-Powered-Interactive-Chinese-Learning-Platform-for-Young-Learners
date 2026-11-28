@@ -63,8 +63,8 @@ public class XiaomeiMemoryService {
     private static final Pattern HAN_NAME = Pattern.compile("\\p{IsHan}+");
     /** Splits a learner's display name into contiguous Han and non-Han letter runs, ignoring punctuation. */
     private static final Pattern NAME_TOKENS = Pattern.compile("\\p{IsHan}+|[\\p{L}&&[^\\p{IsHan}]]+");
-    /** A final full stop (or exclamation mark) does not make a note another note. */
-    private static final Pattern FINAL_STOP = Pattern.compile("[.。!！]+$");
+    /** A final full stop (or exclamation mark), even with preceding whitespace, does not make a note another note. */
+    private static final Pattern FINAL_STOP = Pattern.compile("\\s*[.。!！]+$");
     /** A usable fact must contain at least one letter or digit (rejects punctuation-only notes like "." or "!!!"). */
     private static final Pattern LETTER_OR_DIGIT = Pattern.compile("[\\p{L}\\p{N}]");
 
@@ -89,6 +89,9 @@ public class XiaomeiMemoryService {
     public List<XiaomeiResponses.MemoryNote> remember(SecurityUserDetails currentUser, List<String> facts) {
         User user = currentAccount.lock(currentUser);
         List<XiaomeiMemoryNote> notes = prepare(user);
+        if (facts == null || facts.isEmpty()) {
+            return remembered(notes);
+        }
         Set<String> known = new HashSet<>();
         for (XiaomeiMemoryNote note : notes) {
             String knownText = note.isPlanGoal()
@@ -146,24 +149,24 @@ public class XiaomeiMemoryService {
     /**
      * What Xiaomei is told about the learner in a chat (her replies and the summary): the goal of the active plan
      * unless the learner told her to forget it, and the facts she remembers, as one sentence of the prompt; empty when
-     * she remembers nothing. Reads only, so a reply never waits for a write.
+     * she remembers nothing. Uses the current name and privacy rules before sharing notes. Reads only.
      */
     @Transactional(readOnly = true)
     public String chatContext(User user) {
         List<XiaomeiMemoryNote> notes = noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(user.getId());
         List<String> parts = new ArrayList<>();
-        XiaomeiPlanGoal goal = planRepository.findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(user.getId())
-                .filter(XiaomeiMemoryService::hasPromptDescription)
-                .orElse(null);
+        XiaomeiPlanGoal goal = shareableGoal(user);
         boolean goalRemembered = goal != null && notes.stream()
-                .noneMatch(note -> isPlanGoalNote(goal, note) && note.getForgottenAt() != null);
+                .noneMatch(note -> matchesGoal(goal, note, user.getDisplayName()) && note.getForgottenAt() != null);
         String described = goalRemembered ? goalForPrompt(goal) : null;
         if (described != null) {
             parts.add("the goal of their learning plan is \"" + described + "\"");
         }
         List<String> facts = notes.stream()
                 .filter(note -> !note.isPlanGoal() && note.getForgottenAt() == null)
-                .map(XiaomeiMemoryNote::getText)
+                // A learner may have changed their display name since a fact was saved.
+                .map(note -> usableFact(note.getText(), user.getDisplayName()))
+                .filter(Objects::nonNull)
                 .toList();
         // A newly activated plan can occupy a slot before the next write evicts the oldest chat fact.
         int factLimit = goalRemembered ? MAX_NOTES - 1 : MAX_NOTES;
@@ -218,16 +221,16 @@ public class XiaomeiMemoryService {
      * the learner told Xiaomei to forget stays forgotten, and without an active plan there is no such note.
      */
     private void syncPlanGoal(User user, List<XiaomeiMemoryNote> notes) {
-        XiaomeiPlanGoal goal = planRepository.findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(user.getId())
-                .filter(XiaomeiMemoryService::hasPromptDescription)
-                .orElse(null);
+        XiaomeiPlanGoal goal = shareableGoal(user);
         boolean noted = false;
         for (var iterator = notes.iterator(); iterator.hasNext();) {
             XiaomeiMemoryNote note = iterator.next();
             if (!note.isPlanGoal()) {
                 continue;
             }
-            if (goal != null && isPlanGoalNote(goal, note) && !noted) {
+            if (goal != null && !noted && matchesGoal(goal, note, user.getDisplayName())) {
+                // A legacy goal can be forgotten. Clean its title in place so its id and Undo still work.
+                note.setText(goal.goalTitle());
                 noted = true;
             } else {
                 noteRepository.delete(note);
@@ -239,9 +242,16 @@ public class XiaomeiMemoryService {
         }
     }
 
-    private static boolean isPlanGoalNote(XiaomeiPlanGoal goal, XiaomeiMemoryNote note) {
+    private XiaomeiPlanGoal shareableGoal(User user) {
+        return planRepository.findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(user.getId())
+                .map(goal -> new XiaomeiPlanGoal(usableFact(goal.goalTitle(), user.getDisplayName()), goal.reason()))
+                .filter(goal -> goalForPrompt(goal) != null)
+                .orElse(null);
+    }
+
+    private boolean matchesGoal(XiaomeiPlanGoal goal, XiaomeiMemoryNote note, String learnerName) {
         return note.isPlanGoal() && goal.reason() == note.getPlanReason()
-                && Objects.equals(goal.goalTitle(), note.getText());
+                && Objects.equals(goal.goalTitle(), usableFact(note.getText(), learnerName));
     }
 
     /** At most {@link #MAX_NOTES} remembered notes: the oldest chat notes not in {@code keep} make way for good. */
@@ -255,10 +265,6 @@ public class XiaomeiMemoryService {
                 excess--;
             }
         }
-    }
-
-    private static boolean hasPromptDescription(XiaomeiPlanGoal goal) {
-        return goalForPrompt(goal) != null;
     }
 
     private static String goalForPrompt(XiaomeiPlanGoal goal) {
@@ -307,9 +313,12 @@ public class XiaomeiMemoryService {
                 .toList();
     }
 
-    /** Two notes are the same note whatever their case, spacing and final full stop. */
+    /** Two notes are the same note whatever their case, compatibility form, spacing and final full stop. */
     private static String key(String text) {
-        String spaced = TextUtils.collapseWhitespaceToNull(text);
+        if (text == null) {
+            return null;
+        }
+        String spaced = TextUtils.collapseWhitespaceToNull(Normalizer.normalize(text, Normalizer.Form.NFKC));
         if (spaced == null) {
             return null;
         }

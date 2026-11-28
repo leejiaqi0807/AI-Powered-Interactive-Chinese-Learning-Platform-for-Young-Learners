@@ -49,7 +49,7 @@
 <script setup lang="ts" generic="T extends string">
 import { useI18n } from 'vue-i18n'
 
-import IconGlyph from '@/components/common/IconGlyph.vue'
+import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 
 /**
  * The setup's choices, equal in width: cards with an icon over a title and hint (reasons, time, focus), row cards with
@@ -60,7 +60,7 @@ export interface PlanChoice<V extends string> {
   value: V
   label: string
   hint?: string
-  icon?: string
+  icon?: IconName
   suggested?: boolean
   /** A small tag beside the label ("HSK 1"). */
   tag?: string | null

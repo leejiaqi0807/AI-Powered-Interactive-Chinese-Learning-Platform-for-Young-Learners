@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 
 import { i18n } from '@/plugins/i18n'
-import { pageOf } from '@/test/helpers'
+import { formatDateTime } from '@/utils/format'
+import { deferred, pageOf } from '@/test/helpers'
 import type { AiHelperStatus } from '@/types/ai'
 
 const api = vi.hoisted(() => ({ status: vi.fn(), reports: vi.fn() }))
@@ -60,8 +61,10 @@ function status(overrides: Partial<AiHelperStatus> = {}): AiHelperStatus {
   }
 }
 
-function mountPage() {
-  return mount(StudentAiHelperPage, { global: { stubs: TAB_STUBS } })
+async function mountPage(stubs?: Record<string, unknown>) {
+  const wrapper = mount(StudentAiHelperPage, { global: { stubs: { ...TAB_STUBS, ...stubs } } })
+  await flushPromises()
+  return wrapper
 }
 
 describe('StudentAiHelperPage', () => {
@@ -69,13 +72,12 @@ describe('StudentAiHelperPage', () => {
     api.status.mockReset()
     api.reports.mockReset()
     router.route = { params: { tab: 'talk' }, query: {} }
+    api.status.mockResolvedValue(status())
     api.reports.mockResolvedValue(pageOf([]))
   })
 
   it('keeps one h1 for assistive technology and the practice note on the tab row, without a request count', async () => {
-    api.status.mockResolvedValue(status())
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     expect(wrapper.get('h1').classes()).toContain('sr-only')
     expect(wrapper.get('[data-testid="tabs"] .route-tabs-note').text()).toBe('Practice only · no XP')
@@ -95,8 +97,7 @@ describe('StudentAiHelperPage', () => {
   it('passes the Tavus deployment to Talk even when the text provider is unavailable', async () => {
     vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', '  demo-deployment  ')
     api.status.mockResolvedValue(status({ available: false }))
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').attributes('data-deployment-id')).toBe('demo-deployment')
     expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('Click the mic to talk with Xiaomei live.')
@@ -107,8 +108,7 @@ describe('StudentAiHelperPage', () => {
     async (tab) => {
       router.route = { params: { tab }, query: {} }
       api.status.mockResolvedValue(status({ available: false, usedToday: 0 }))
-      const wrapper = mountPage()
-      await flushPromises()
+      const wrapper = await mountPage()
 
       const alert = wrapper.get('[data-testid="ai-blocked"]')
       expect(alert.get('strong').text()).toBe('SparkBot and Xiaomei can’t answer right now.')
@@ -117,15 +117,14 @@ describe('StudentAiHelperPage', () => {
       )
       expect(alert.findAll('a')).toHaveLength(1)
       expect(alert.get('a').text()).toBe('Go to Practice')
-      expect(JSON.parse(alert.get('a').attributes('href')!)).toEqual({ name: 'student-practice' })
+      expect(alert.get('a').attributes('href')).toBe('/student/practice')
       expect(wrapper.get('[data-testid="tabs"] .route-tabs-note').text()).toBe('Practice only · no XP')
     },
   )
 
   it('tells the Talk tab it is blocked when the AI is unavailable', async () => {
     api.status.mockResolvedValue(status({ available: false, usedToday: 0 }))
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toContain('unavailable')
   })
@@ -135,14 +134,13 @@ describe('StudentAiHelperPage', () => {
       { speechCheckAvailable: false, handwritingCheckAvailable: false },
       'Pronunciation and handwriting checks are unavailable right now.',
     ],
-    [{ usedToday: 100 }, 'You’ve used all 100 AI requests for today, across every AI Helper tool.'],
+    [{ usedToday: 100 }, 'You’ve used all 100 daily AI requests.'],
   ])(
     'tells the Pronunciation tab when both checks are unavailable or the shared limit is reached',
     async (overrides, title) => {
       router.route = { params: { tab: 'voice' }, query: {} }
       api.status.mockResolvedValue(status(overrides))
-      const wrapper = mountPage()
-      await flushPromises()
+      const wrapper = await mountPage()
 
       const alert = wrapper.get('[data-testid="ai-blocked"]')
       expect(alert.text()).toContain(title)
@@ -155,20 +153,20 @@ describe('StudentAiHelperPage', () => {
     api.status.mockResolvedValue(
       status({ available: false, speechCheckAvailable: true, handwritingCheckAvailable: false }),
     )
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
   })
 
-  it('blocks the tabs once the daily limit is used up, says it covers every tool, and only then shows the count', async () => {
-    api.status.mockResolvedValue(status({ usedToday: 60, dailyLimit: 60 }))
-    const wrapper = mountPage()
-    await flushPromises()
+  it('shows the exhausted daily quota and reset time in the learner’s time zone', async () => {
+    const resetAt = '2026-05-25T16:00:00Z'
+    api.status.mockResolvedValue({ ...status({ usedToday: 60, dailyLimit: 60 }), dailyQuotaResetsAt: resetAt })
+    const wrapper = await mountPage()
 
     const alert = wrapper.get('[data-testid="ai-blocked"]')
-    expect(alert.get('strong').text()).toBe('You’ve used all 60 AI requests for today, across every AI Helper tool.')
-    expect(alert.text()).toContain('They reset at midnight.')
+    expect(alert.get('strong').text()).toBe('You’ve used all 60 daily AI requests.')
+    expect(alert.get('time').attributes('datetime')).toBe(resetAt)
+    expect(alert.get('time').text()).toBe(`Your quota resets at ${formatDateTime(resetAt, 'en')} (your local time).`)
     expect(alert.get('a').text()).toBe('Go to Practice')
     const count = wrapper.get('[data-testid="ai-requests-today"]')
     expect(count.text()).toBe('60 of 60 requests today')
@@ -176,10 +174,40 @@ describe('StudentAiHelperPage', () => {
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toContain('limit')
   })
 
-  it('shows a tab’s confirmation in the page’s toast, with its Undo', async () => {
-    api.status.mockResolvedValue(status())
-    const wrapper = mountPage()
+  it('keeps the configured live-call route available when a different tab reaches quota', async () => {
+    vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', 'test-deployment')
+    try {
+      router.route = { params: { tab: 'quiz' }, query: {} }
+      api.status.mockResolvedValue(status({ usedToday: 100 }))
+      const wrapper = await mountPage()
+      const notice = wrapper.get('[data-testid="ai-blocked"]')
+      expect(notice.text()).toContain('Live calls use a separate service.')
+      expect(notice.get('[data-testid="quota-live-call"]').attributes('href')).toContain('talk')
+      expect(notice.find('time').exists()).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it.each([{ available: false }, { usedToday: 100 }])('rechecks a blocked tool in place (%j)', async (initial) => {
+    api.status.mockResolvedValueOnce(status(initial))
+    const restored = deferred<AiHelperStatus>()
+    api.status.mockReturnValueOnce(restored.promise)
+    const wrapper = await mountPage()
+    const retry = wrapper.get<HTMLButtonElement>('[data-testid="ai-check-availability"]')
+
+    await retry.trigger('click')
+    expect(retry.element.disabled).toBe(true)
+    await retry.trigger('click')
+    expect(api.status).toHaveBeenCalledTimes(2)
+    restored.resolve(status({ usedToday: 0 }))
     await flushPromises()
+    expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="talk-tab"]').text()).toBe(`|${NOTICE}`)
+  })
+
+  it('shows a tab’s confirmation in the page’s toast, with its Undo', async () => {
+    const wrapper = await mountPage()
     const undo = vi.fn()
 
     wrapper.findComponent({ name: 'AiTalkTab' }).vm.$emit('toast', 'Xiaomei will forget this.', {
@@ -197,8 +225,7 @@ describe('StudentAiHelperPage', () => {
 
   it('still gives the tabs the default notice when the server sends no AI notice', async () => {
     api.status.mockResolvedValue(status({ aiNotice: '  ' }))
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toBe(`|${NOTICE}`)
   })
@@ -213,8 +240,7 @@ describe('StudentAiHelperPage', () => {
     async (locale, serverNotice, translated) => {
       i18n.global.locale.value = locale
       api.status.mockResolvedValue(status({ aiNotice: serverNotice }))
-      const wrapper = mountPage()
-      await flushPromises()
+      const wrapper = await mountPage()
 
       expect(wrapper.get('[data-testid="talk-tab"]').text()).toBe(`|${translated}`)
     },
@@ -223,24 +249,20 @@ describe('StudentAiHelperPage', () => {
   it('shows an admin’s own notice as written, whatever the interface language', async () => {
     i18n.global.locale.value = 'ms'
     api.status.mockResolvedValue(status({ aiNotice: 'Semak jawapan AI dengan pelajaran anda.' }))
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toBe('|Semak jawapan AI dengan pelajaran anda.')
   })
 
   it('passes an Ask question from the link and the AI notice to the Ask tab', async () => {
     router.route = { params: { tab: 'ask' }, query: { q: '怎么说 thank you?' } }
-    api.status.mockResolvedValue(status())
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="ask-tab"]').text()).toContain(`怎么说 thank you?|${NOTICE}`)
   })
 
   it('shows My reports as the rail of Ask, with the admin’s note on an answered report', async () => {
     router.route = { params: { tab: 'ask' }, query: {} }
-    api.status.mockResolvedValue(status())
     api.reports.mockResolvedValue(
       pageOf([
         {
@@ -262,8 +284,7 @@ describe('StudentAiHelperPage', () => {
         },
       ]),
     )
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     const reports = wrapper.get('[data-testid="ai-my-reports"]')
     expect(reports.text()).toContain('2 reports')
@@ -273,9 +294,7 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('has no My reports on the other tabs', async () => {
-    api.status.mockResolvedValue(status())
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="ai-my-reports"]').exists()).toBe(false)
     expect(api.reports).not.toHaveBeenCalled()
@@ -283,7 +302,6 @@ describe('StudentAiHelperPage', () => {
 
   it('counts all reports, retries an older page and returns to the newest after a report is sent', async () => {
     router.route = { params: { tab: 'ask' }, query: {} }
-    api.status.mockResolvedValue(status())
     const report = {
       id: 1,
       featureKey: 'CHAT_TUTOR',
@@ -299,8 +317,7 @@ describe('StudentAiHelperPage', () => {
       .mockResolvedValueOnce(pageOf(recent, 0, 21, 20))
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(pageOf([report], 1, 21, 20))
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
     const rail = wrapper.get('[data-testid="ai-my-reports"]')
     expect(rail.text()).toContain('21 reports')
     expect(rail.text()).not.toContain(report.reviewerNote)
@@ -321,11 +338,7 @@ describe('StudentAiHelperPage', () => {
 
   it('keeps separate topics for the quiz and story when switching between them', async () => {
     router.route = reactive({ params: { tab: 'quiz' }, query: {} })
-    api.status.mockResolvedValue(status())
-    const wrapper = mount(StudentAiHelperPage, {
-      global: { stubs: { ...TAB_STUBS, AiGeneratorTab: false } },
-    })
-    await flushPromises()
+    const wrapper = await mountPage({ AiGeneratorTab: false })
 
     const topic = () => wrapper.get<HTMLInputElement>('.ai-maker-form input')
     await topic().setValue('Food')
@@ -344,9 +357,7 @@ describe('StudentAiHelperPage', () => {
 
   it('confirms a report with a toast and refreshes My reports', async () => {
     router.route = { params: { tab: 'ask' }, query: {} }
-    api.status.mockResolvedValue(status())
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
     api.reports.mockClear()
 
     wrapper.findComponent({ name: 'AiAskTab' }).vm.$emit('reported')
@@ -359,8 +370,7 @@ describe('StudentAiHelperPage', () => {
   it('retries a failed status load, refreshes status on used, and refreshes My reports after a non-Ask report', async () => {
     router.route = reactive({ params: { tab: 'ask' }, query: {} })
     api.status.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(status())
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     // Visit Ask first so AiMyReports is mounted and cached inside KeepAlive before leaving for Talk.
     expect(api.reports).toHaveBeenCalledExactlyOnceWith(0)
@@ -393,8 +403,7 @@ describe('StudentAiHelperPage', () => {
 
   it('still shows a status refresh error notice even when a previous blocked status is displayed', async () => {
     api.status.mockResolvedValueOnce(status({ available: false })).mockRejectedValueOnce(new Error('offline'))
-    const wrapper = mountPage()
-    await flushPromises()
+    const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(true)
     wrapper.findComponent({ name: 'AiTalkTab' }).vm.$emit('used')

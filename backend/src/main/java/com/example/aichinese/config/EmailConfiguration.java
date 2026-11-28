@@ -34,9 +34,7 @@ public class EmailConfiguration {
             if (emailProperties.enabled()) {
                 validateSmtpConfiguration(environment, emailProperties, productionProfileActive);
             }
-            // Checked with e-mail off as well: the reset, confirmation and invite links are built either way, and a bad
-            // value would otherwise fail "forgot password" for registered addresses only, telling the caller which
-            // addresses have an account.
+            // Validate the configured frontend URL at startup, including profiles with delivery paused.
             String passwordResetBaseUrl = emailProperties.resolvePasswordResetBaseUrl();
             if (productionProfileActive) { // e-mail is on here (checked above)
                 HttpUrlValidation.requirePublicHttpsUrl(

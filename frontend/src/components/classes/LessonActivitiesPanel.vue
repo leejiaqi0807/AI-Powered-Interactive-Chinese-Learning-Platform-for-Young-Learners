@@ -67,6 +67,7 @@ import type { ActivityPayload, EditorActivity, LessonEditor } from '@/types/admi
 import { CLASS_ACTIVITY_TYPES, type ClassActivityType } from '@/types/classes'
 import { resolveApiError } from '@/utils/apiError'
 import { ACTIVITY_ICONS } from '@/utils/classes'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 
 import LessonActivityDrawer from './LessonActivityDrawer.vue'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
@@ -94,6 +95,7 @@ const slots = computed(() =>
   })),
 )
 
+const creation = retryableSubmission()
 const busy = ref(false)
 /** The open drawer: its slot's type, and the activity it edits (null to add it). */
 const drawer = ref<{ type: ClassActivityType; activity: EditorActivity | null } | null>(null)
@@ -112,6 +114,7 @@ const guard = useLessonPanelGuard({
 
 function open(type: ClassActivityType, activity: EditorActivity | null): void {
   if (!props.editor.editable || busy.value) return
+  creation.reset()
   drawer.value = { type, activity }
   drawerError.value = null
 }
@@ -126,7 +129,7 @@ async function save(payload: ActivityPayload): Promise<void> {
     async (isCurrent) => {
       const next = activity
         ? await lessonEditorApi.updateActivity(lessonId, activity.type, activity.id, payload)
-        : await lessonEditorApi.addActivity(lessonId, payload)
+        : await creation.send([lessonId, payload], (key) => lessonEditorApi.addActivity(lessonId, payload, key))
       if (!isCurrent()) return
       emit('updated', next)
       emit('notice', t('lessonEditor.activities.saved'))

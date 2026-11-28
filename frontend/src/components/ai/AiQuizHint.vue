@@ -1,6 +1,14 @@
 <template>
   <div v-if="settings && settings.mode !== 'OFF' && target && (revealed || offered)" class="ai-hint">
-    <div v-if="revealed" class="ai-hint-card" role="status" aria-live="polite" data-testid="ai-quiz-hint">
+    <div
+      v-if="revealed"
+      ref="card"
+      class="ai-hint-card"
+      role="status"
+      aria-live="polite"
+      tabindex="-1"
+      data-testid="ai-quiz-hint"
+    >
       <p class="ai-hint-title"><IconGlyph name="hint" :size="16" />{{ t('hintChrome.hintTitle') }}</p>
       <p class="ai-hint-text">{{ t('aiHelper.hintRuleOut', { number: target.index + 1, option: target.option }) }}</p>
     </div>
@@ -8,10 +16,11 @@
       <IconGlyph name="hint" :size="16" />
       <span>{{ settings.mode === 'ON_REQUEST' ? t('hintChrome.hintOfferAsk') : t('hintChrome.hintOffer') }}</span>
       <button
+        ref="showButton"
         class="btn btn-secondary btn-sm"
         type="button"
         data-testid="ai-quiz-hint-show"
-        @click="emit('ruleOut', target.index, target.optionIndex)"
+        @click="requestHint(target.index, target.optionIndex)"
       >
         {{ t('hintChrome.showHint') }}
       </button>
@@ -20,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useHintOffer } from '@/composables/useHintOffer'
@@ -33,8 +42,8 @@ import type { ChoiceQuestion } from './AiChoiceQuestions.vue'
 
 const props = defineProps<{
   questions: readonly ChoiceQuestion[]
-  answers: readonly (number | null)[]
   correctOptions: readonly (readonly number[])[]
+  answers: readonly (number | null)[]
   ruledOut: Readonly<Partial<Record<number, number>>>
   checked: boolean
   paused?: boolean
@@ -43,6 +52,18 @@ const emit = defineEmits<{ ruleOut: [index: number, optionIndex: number] }>()
 
 const { t } = useLocalMessages({ aiHelper: aiGeneratorMessages, hintChrome: hintChromeMessages })
 const { settings } = useHintSettings()
+const card = ref<HTMLElement | null>(null)
+const showButton = ref<HTMLButtonElement | null>(null)
+
+function requestHint(index: number, optionIndex: number): void {
+  const hadFocus = document.activeElement === showButton.value
+  emit('ruleOut', index, optionIndex)
+  if (hadFocus) {
+    void nextTick(() => {
+      if (revealed.value) card.value?.focus({ preventScroll: true })
+    })
+  }
+}
 
 // Replacing a quiz restarts the hint timer even when the first unanswered index stays the same.
 const quizRun = ref(0)
@@ -51,12 +72,13 @@ watch(
   () => quizRun.value++,
 )
 
-/** Rule out one wrong option only if another wrong choice remains. Equivalent answers can match several options. */
+/** A hint rules out a distinct distractor and leaves at least one other plausible wrong choice. */
 const target = computed(() => {
   if (props.checked) return null
   for (const [index, question] of props.questions.entries()) {
+    if (props.answers[index] !== null) continue
     const correct = props.correctOptions[index]
-    if (props.answers[index] !== null || !correct?.length || question.options.length - correct.length < 2) continue
+    if (!correct?.length || question.options.length - correct.length < 2) continue
     const optionIndex = question.options.findIndex((_, at) => !correct.includes(at))
     return { index, optionIndex, option: question.options[optionIndex]! }
   }

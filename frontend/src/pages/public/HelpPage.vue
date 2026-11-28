@@ -1,5 +1,5 @@
 <template>
-  <div class="public-page public-doc">
+  <div class="page-stack public-doc">
     <PageHeaderBlock :title="t('nav.help')" />
     <AppToast :message="toast" />
 
@@ -82,7 +82,7 @@
           tabindex="-1"
           aria-labelledby="help-contact-title"
         >
-          <h2 id="help-contact-title" class="card-title">{{ t('help.contactTitle') }}</h2>
+          <h2 id="help-contact-title" class="card-title">{{ t('shell.footerContact') }}</h2>
 
           <!-- The toast announces the send; the card keeps the confirmation where the form was. -->
           <template v-if="sentEmail !== null">
@@ -127,7 +127,7 @@
                   :aria-describedby="emailError ? 'help-email-error' : undefined"
                   @blur="validateEmail"
                 />
-                <p v-if="emailError" id="help-email-error" class="field-error">
+                <p v-if="emailError" id="help-email-error" class="field-error" role="alert">
                   <IconGlyph name="alert" :size="14" />{{ t(emailError) }}
                 </p>
               </div>
@@ -160,12 +160,12 @@
                 :aria-describedby="messageError ? 'help-message-error help-message-hint' : 'help-message-hint'"
                 @blur="validateMessage"
               />
-              <p v-if="messageError" id="help-message-error" class="field-error">
+              <p v-if="messageError" id="help-message-error" class="field-error" role="alert">
                 <IconGlyph name="alert" :size="14" />{{ t(messageError) }}
               </p>
             </div>
             <!-- Beside the button that sends again, so the visitor sees it where they are; nothing typed is lost. -->
-            <p v-if="sendError" id="help-send-error" class="callout is-danger" role="alert">
+            <p v-if="sendError" id="help-send-error" :key="sendFailureAttempt" class="callout is-danger" role="alert">
               <IconGlyph name="alert" :size="18" />
               <span>{{ sendError }}</span>
             </p>
@@ -177,7 +177,7 @@
                 type="submit"
                 :disabled="sending || hasErrors"
                 :aria-busy="sending"
-                :aria-describedby="sendError ? 'help-send-error' : undefined"
+                :aria-describedby="sendButtonDescribedBy"
                 data-testid="help-send"
                 @mousedown.prevent
               >
@@ -195,6 +195,7 @@
 import { computed, nextTick, reactive, ref, shallowRef, toRef, useTemplateRef, watch, watchPostEffect } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { publicApi } from '@/api/services'
 import AppToast from '@/components/common/AppToast.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -207,8 +208,8 @@ import { useToast } from '@/composables/useToast'
 import { helpMessages } from '@/plugins/helpMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { appLocale } from '@/plugins/i18n'
-import type { SelectableSupportTopic } from '@/types/ops'
-import { isNetworkError, resolveApiError } from '@/utils/apiError'
+import type { SelectableSupportTopic, VisitorSupportMessage } from '@/types/ops'
+import { isNetworkError, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { isValidEmail } from '@/utils/email'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
@@ -231,7 +232,7 @@ const TOPICS = [
 ] as const
 
 /** The topics, then the message form. */
-const railTopics = [...TOPICS, { id: 'contact', icon: 'mail', title: 'help.contactTitle' }]
+const railTopics = [...TOPICS, { id: 'contact', icon: 'mail', title: 'shell.footerContact' }]
 const route = useRoute()
 
 const { t } = useLocalMessages({ help: helpMessages, opsLabels: opsLabelMessages })
@@ -288,9 +289,11 @@ const visibleTopics = computed(() => {
   return localizedTopics.value
     .map((topic) => ({
       ...topic,
-      items: topic.items.filter(({ question, answer, guidanceLink }) =>
-        matches(`${question} ${answer} ${guidanceLink ?? ''}`),
-      ),
+      items: matches(topic.title)
+        ? topic.items
+        : topic.items.filter(({ question, answer, guidanceLink }) =>
+            matches(`${question} ${answer} ${guidanceLink ?? ''}`),
+          ),
     }))
     .filter((topic) => topic.items.length > 0)
 })
@@ -343,9 +346,13 @@ const { error: messageError, validate: validateMessage } = useFieldCheck(toRef(f
   value.trim() ? null : 'help.messageRequired',
 )
 const hasErrors = computed(() => Boolean(emailError.value || messageError.value))
+const submission = retryableSubmission()
 const sending = ref(false)
 /** Why the last send failed; the banner's text is built from it, so it follows a language switch. */
-const sendFailure = shallowRef<{ reason: unknown } | null>(null)
+const sendFailure = shallowRef<{ reason: unknown; payload: VisitorSupportMessage; outcomeUnknown: boolean } | null>(
+  null,
+)
+const sendFailureAttempt = ref(0)
 const sentEmail = ref<string | null>(null)
 const sendButton = useTemplateRef<HTMLButtonElement>('sendButton')
 const sendAnotherButton = useTemplateRef<HTMLButtonElement>('sendAnotherButton')
@@ -354,7 +361,15 @@ const sendError = computed(() => {
   if (!sendFailure.value) return null
   const { reason } = sendFailure.value
   const cause = isNetworkError(reason) ? t('help.checkConnection') : resolveApiError(reason, t('help.sendFailedRetry'))
-  return t('help.sendFailed', { reason: cause })
+  return t(sendFailure.value.outcomeUnknown ? 'help.sendFailed' : 'help.sendRefused', { reason: cause })
+})
+const sendButtonDescribedBy = computed(() => {
+  const ids = [
+    emailError.value ? 'help-email-error' : null,
+    messageError.value ? 'help-message-error' : null,
+    sendError.value ? 'help-send-error' : null,
+  ].filter((id): id is string => id !== null)
+  return ids.length ? ids.join(' ') : undefined
 })
 const sendLabel = computed(() => {
   if (sending.value) return t('common.sending')
@@ -373,21 +388,34 @@ async function submit(): Promise<void> {
     void nextTick(() => (emailOk ? messageInput.value : emailInput.value)?.focus())
     return
   }
+  const payload: VisitorSupportMessage = {
+    email: form.email.trim().toLowerCase(),
+    topic: form.topic,
+    message: form.message.trim(),
+    language: appLocale.value,
+  }
+  const previous = sendFailure.value
+  // A language switch translates the page. Retrying the same unconfirmed ticket must replay the original request.
+  const retryingUnconfirmed =
+    previous?.outcomeUnknown &&
+    previous.payload.email === payload.email &&
+    previous.payload.topic === payload.topic &&
+    previous.payload.message === payload.message
+  if (retryingUnconfirmed) payload.language = previous.payload.language
   sending.value = true
   try {
-    const answer = await publicApi.sendHelpMessage({
-      email: form.email.trim().toLowerCase(),
-      topic: form.topic,
-      message: form.message.trim(),
-      // The e-mails that bring support's replies use the language the visitor reads this page in.
-      language: appLocale.value,
-    })
+    const answer = await submission.send(payload, (id) => publicApi.sendHelpMessage(payload, id))
     sendFailure.value = null
     sentEmail.value = answer.email
     // Said where the visitor is looking, whatever part of the page is in view (a search may have shortened it).
     showToast(t('help.sentToast'))
   } catch (reason) {
-    sendFailure.value = { reason }
+    sendFailureAttempt.value += 1
+    sendFailure.value = {
+      reason,
+      payload,
+      outcomeUnknown: Boolean(retryingUnconfirmed) || isWriteOutcomeUnknown(reason),
+    }
   } finally {
     sending.value = false
   }

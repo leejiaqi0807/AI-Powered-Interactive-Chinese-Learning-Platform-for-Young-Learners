@@ -137,9 +137,9 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
             // A mistake that had its hint in this review may ask again.
             mockMvc.perform(api.jsonPost(hint, token, reviewHint(mistakeIds.get(0), review)))
                     .andExpect(status().isOk());
-            // The review's start moved to now is not a run the server started.
+            // The review's start moved to another instant is not a run the server signed.
             Map<String, Object> moved = new HashMap<>(thirdHint);
-            moved.put("runStartedAt", OffsetDateTime.now().toString());
+            moved.put("runStartedAt", OffsetDateTime.parse(review.path("runStartedAt").asText()).plusSeconds(1).toString());
             mockMvc.perform(api.jsonPost(hint, token, moved))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));
@@ -298,6 +298,16 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.week[5].goalReached").value(false));
         mockMvc.perform(api.authGet("/api/v1/students/rewards", token))
                 .andExpect(jsonPath("$.data.currentStreak").value(1));
+        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 30)))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/today", token))
+                .andExpect(jsonPath("$.data.goalReached").value(false))
+                .andExpect(jsonPath("$.data.week[6].goalReached").value(true));
+        mockMvc.perform(api.jsonPost("/api/v1/students/learn/lessons/" + lesson.getId() + "/complete", token,
+                        Map.of("answers", rightAnswers(lesson))))
+                .andExpect(jsonPath("$.data.xp.goalReached").value(false))
+                .andExpect(jsonPath("$.data.xp.bonusXp").value(0))
+                .andExpect(jsonPath("$.data.xp.currentStreak").value(1));
         mockMvc.perform(api.authGet("/api/v1/students/daily-goal", api.adminToken()))
                 .andExpect(status().isForbidden());
     }

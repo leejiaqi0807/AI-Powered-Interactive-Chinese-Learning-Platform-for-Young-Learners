@@ -237,6 +237,24 @@ class UploadStorageSupportTests {
         assertThat(UploadStorageSupport.FileSignature.MP4.matches(badBoxSize)).isFalse();
     }
 
+    @Test
+    void mp3SignatureRequiresValidFrameHeaderFieldsWhenNoId3Tag() {
+        // MPEG1 Layer III, 128 kbps, 44.1 kHz -> valid MP3 frame sync.
+        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { (byte) 0xFF, (byte) 0xFB, (byte) 0x90 }))
+                .isTrue();
+        // ID3 tag header -> valid.
+        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { 'I', 'D', '3', 0x03 })).isTrue();
+        // All-ones (invalid bitrate 0xF and reserved sample rate 0x3) -> rejected.
+        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { (byte) 0xFF, (byte) 0xFF, (byte) 0xFF }))
+                .isFalse();
+        // Reserved MPEG version 01 (bits 4..3 = 01 -> 0xEA) -> rejected.
+        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { (byte) 0xFF, (byte) 0xEA, (byte) 0x90 }))
+                .isFalse();
+        // Reserved layer 00 (bits 2..1 = 00 -> 0xF8) -> rejected.
+        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { (byte) 0xFF, (byte) 0xF8, (byte) 0x90 }))
+                .isFalse();
+    }
+
     private void assertNotFoundWhenLoading(UploadedFile uploadedFile) {
         assertThatThrownBy(() -> UploadStorageSupport.loadManagedFile(
                 tempDir.toString(),

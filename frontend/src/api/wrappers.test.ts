@@ -110,6 +110,16 @@ describe('shared REST API wrappers', () => {
     await expect(apiDownload('/downloads/sample')).resolves.toMatchObject({ blob, fileName: 'support attachment.pdf' })
   })
 
+  it.each([200, 204])('rejects an empty export returned with HTTP %s', async (status) => {
+    const empty = new Blob([], { type: 'text/csv' })
+    http.defaults.adapter = async (config) => axiosResponse(config, status, empty)
+
+    await expect(apiDownload('/admin/audit-logs/export')).rejects.toMatchObject({
+      name: 'ApiEnvelopeError',
+      response: { data: { message: 'The server returned an unexpected response format.' } },
+    })
+  })
+
   it('reads the JSON error body of a failed blob download so the server message can be shown', async () => {
     http.defaults.adapter = (async (config) => {
       const body = new Blob([JSON.stringify({ success: false, message: 'Attachment not found.' })], {
@@ -165,5 +175,37 @@ describe('shared REST API wrappers', () => {
     })) satisfies AxiosAdapter
 
     await expect(apiDownload('/exports/sample')).resolves.toEqual({ blob, fileName: expected })
+  })
+
+  it.each([
+    [
+      'HTTP 200 HTML fallback page',
+      'text/html; charset=utf-8',
+      '<!doctype html><html><body>SPA</body></html>',
+      'The server returned an unexpected response format.',
+    ],
+    [
+      'HTTP 200 JSON failure envelope',
+      'application/json',
+      JSON.stringify({ success: false, message: 'Export is temporarily unavailable.' }),
+      'Export is temporarily unavailable.',
+    ],
+    [
+      'HTTP 200 unexpected JSON payload',
+      'application/json; charset=utf-8',
+      JSON.stringify({ unexpected: true }),
+      'The server returned an unexpected response format.',
+    ],
+  ])('rejects a %s instead of downloading corrupt content', async (_label, contentType, bodyText, expectedMessage) => {
+    const blob = new Blob([bodyText], { type: contentType })
+    http.defaults.adapter = (async (config) => ({
+      ...axiosResponse(config, 200, blob),
+      headers: { 'content-type': contentType },
+    })) satisfies AxiosAdapter
+
+    await expect(apiDownload('/exports/sample')).rejects.toMatchObject({
+      name: 'ApiEnvelopeError',
+      response: { data: { message: expectedMessage } },
+    })
   })
 })

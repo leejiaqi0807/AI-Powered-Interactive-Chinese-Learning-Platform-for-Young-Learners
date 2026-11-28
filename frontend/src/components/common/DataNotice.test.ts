@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import DataNotice from './DataNotice.vue'
 
-function mountNotice(props: Record<string, unknown>) {
+function mountNotice(props: { error?: string | null; errorTitle?: string; onRetry?: () => void }) {
   return mount(DataNotice, { props, global: { stubs: { IconGlyph: true } } })
 }
 
@@ -25,6 +25,8 @@ describe('DataNotice', () => {
     await titled.get('button').trigger('click')
     expect(onRetry).toHaveBeenCalledTimes(1)
 
-    expect(mountNotice({}).html()).toBe('<!--v-if-->')
+    const empty = mountNotice({})
+    expect(empty.find('[role="alert"]').exists()).toBe(false)
+    expect(empty.text()).toBe('')
   })
 })

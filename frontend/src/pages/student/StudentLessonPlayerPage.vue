@@ -22,12 +22,12 @@
         spacious
       />
       <StatePanel
-        v-else-if="lesson.error.value || !questions.length"
+        v-else-if="lesson.error.value"
         heading-tag="h2"
         tone="error"
         :icon="isLocked ? 'lock' : 'alert'"
         :title="t('learn.lessonUnavailable')"
-        :message="lesson.error.value ?? t('learn.lessonEmptyMessage')"
+        :message="lesson.error.value"
         spacious
       >
         <template #actions>
@@ -80,12 +80,13 @@
     <FocusFooter v-else-if="saying">
       <template #end>
         <button
+          ref="sayDoneButton"
           class="btn btn-primary btn-lg"
           type="button"
           :disabled="checking"
           :aria-busy="checking"
           data-testid="say-done"
-          @click="complete"
+          @click="finishSayStep"
         >
           {{ t('learn.continue') }}
         </button>
@@ -127,7 +128,7 @@
     <ConfirmDialog
       :open="leaving"
       :title="t('learn.leaveLessonTitle')"
-      :message="t('learn.leaveLessonMessage')"
+      :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveLessonMessage')"
       :confirm-label="t('learn.leave')"
       :cancel-label="t('learn.keepGoing')"
       @confirm="leave"
@@ -153,15 +154,20 @@ import QuestionStage from '@/components/learn/QuestionStage.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import SayStep from '@/components/learn/SayStep.vue'
 import { useQuestionRun } from '@/components/learn/useQuestionRun'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { learnMessages } from '@/plugins/learnMessages'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
+import { hasServerMessage } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { stepProgress } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
+import { retryableSubmission } from '@/utils/retryableSubmission'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import '@/styles/learn-shared.css'
 import '@/styles/learn-lesson.css'
 import { finishedLessonState } from './finishedLesson'
@@ -182,13 +188,15 @@ const lesson = useRecordById(lessonId, learnApi.lesson)
 
 const leaving = ref(false)
 const stageRef = ref<HTMLElement | null>(null)
+const sayDoneButton = ref<HTMLButtonElement | null>(null)
+const isUnmounted = useIsUnmounted()
 
 const questions = computed(() => lesson.data.value?.questions ?? [])
 const isCheckpoint = computed(() => lesson.data.value?.kind === 'CHECKPOINT')
-const isLocked = computed(() => lesson.errorStatus.value === 409)
-const canRetry = computed(
-  () => Boolean(lesson.error.value) && lesson.errorStatus.value !== 409 && lesson.errorStatus.value !== 404,
+const isLocked = computed(
+  () => lesson.errorStatus.value === 409 && hasServerMessage(lesson.errorReason.value, SERVER_MESSAGE.LESSON_LOCKED),
 )
+const canRetry = computed(() => lesson.errorStatus.value !== 409 && lesson.errorStatus.value !== 404)
 
 /** The top bar's fixed column names the lesson by the part of its title before " · ". */
 const topLabel = computed(() => lesson.data.value?.title.split(' · ')[0] ?? t('learn.lesson'))
@@ -211,6 +219,7 @@ function phraseOf(asked: QuestionView, verdict: AnswerCheck): SayPhrase | null {
   return { hanzi, pinyin: asked.pinyin ?? verdict.pinyin, meaning: asked.meaning ?? verdict.meaning }
 }
 
+const grading = retryableSubmission()
 const {
   index,
   answer,
@@ -218,6 +227,7 @@ const {
   result,
   busy: checking,
   savingResult,
+  resultUnconfirmed,
   actionError,
   answers,
   question,
@@ -229,12 +239,13 @@ const {
   reset,
 } = useQuestionRun({
   questions,
-  grade: (sent) =>
-    lessonId.value === null
-      ? Promise.reject(new Error('Missing lesson id'))
-      : learnApi.checkLesson(lessonId.value, sent),
-  saveResult: (sent) =>
-    lessonId.value === null ? Promise.resolve(null) : learnApi.completeLesson(lessonId.value, sent),
+  grade: (sent) => {
+    const id = lessonId.value
+    if (id === null) return Promise.reject(new Error('Missing lesson id'))
+    return grading.send([id, sent], (key) => learnApi.checkLesson(id, sent, key))
+  },
+  saveResult: (sent, key) =>
+    lessonId.value === null ? Promise.resolve(null) : learnApi.completeLesson(lessonId.value, sent, key),
   t,
   onChecked: (current, verdict) => {
     if (!isCheckpoint.value) sayPhrase.value = phraseOf(current, verdict) ?? sayPhrase.value
@@ -258,21 +269,32 @@ const progress = computed(() => {
   return stepProgress(index.value, total, check.value !== null)
 })
 
+async function finishSayStep(): Promise<void> {
+  await complete()
+  if (!result.value) {
+    await restoreFocusIfDropped(
+      () => sayDoneButton.value,
+      () => !isUnmounted() && saying.value,
+    )
+  }
+}
+
 // The result screen
 
 /** The rank-up dialog is open: the lesson took the learner past a rank, and Keep going goes on to the map. */
 const rankingUp = ref(false)
 
-watch(
-  result,
-  (next) => {
-    if (!next || (document.activeElement && document.activeElement !== document.body)) return
-    stageRef.value?.querySelector<HTMLElement>('h2[tabindex="-1"]')?.focus({ preventScroll: true })
-  },
-  { flush: 'post' },
-)
+watch(result, (next) => {
+  if (!next) return
+  void restoreFocusIfDropped(
+    () => stageRef.value?.querySelector<HTMLElement>('h2[tabindex="-1"]'),
+    () => !isUnmounted() && result.value !== null,
+    { preventScroll: true },
+  )
+})
 
 function resetRun(): void {
+  grading.reset()
   reset()
   saying.value = false
   sayPhrase.value = null

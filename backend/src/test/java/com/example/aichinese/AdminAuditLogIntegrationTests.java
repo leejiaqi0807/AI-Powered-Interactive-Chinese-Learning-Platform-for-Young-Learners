@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.example.aichinese.config.PlatformProperties;
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.admin.AuditLogQueryService;
 import com.example.aichinese.service.learn.LearnClock;
@@ -67,6 +68,13 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                                 + ADMIN_EMAIL + "&from=" + today + "&to=" + today + "&keyword=Student", adminToken))
                 .andExpect(status().isOk())
                 .andReturn());
+        String localized = "?actionType=ADMIN_USER_DEACTIVATE&matchedActions=ADMIN_USER_DEACTIVATE&keyword=Akaun";
+        mockMvc.perform(api.authGet(AUDIT + localized, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].actionType").value("ADMIN_USER_DEACTIVATE"));
+        String export = mockMvc.perform(api.authGet(AUDIT + "/export" + localized, adminToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(export).contains("ADMIN_USER_DEACTIVATE");
         JsonNode entry = page.path("items").get(0);
         assertThat(entry.path("actionType").asText()).isEqualTo("ADMIN_USER_DEACTIVATE");
         assertThat(entry.path("category").asText()).isEqualTo("ACCOUNT");
@@ -85,6 +93,29 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("The from date must be on or before the to date."));
     }
 
+    @Test
+    void storedLegacyActionAtColumnLimitCanBeSelectedAndExported() throws Exception {
+        String prefix = "LEGACY_" + uniqueSuffix().toUpperCase(Locale.ROOT) + "_";
+        String action = prefix + "X".repeat(100 - prefix.length());
+        AuditLog entry = new AuditLog();
+        entry.setActionType(action);
+        Long id = auditLogRepository.saveAndFlush(entry).getId();
+        try {
+            String token = api.adminToken();
+            mockMvc.perform(api.authGet(AUDIT + "/actions", token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data", hasItem(action)));
+            String query = "?actionType=" + action;
+            mockMvc.perform(api.authGet(AUDIT + query, token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").value(id));
+            String matched = "?keyword=historic&matchedActions=" + action;
+            mockMvc.perform(api.authGet(AUDIT + "/export" + matched, token))
+                    .andExpect(status().isOk()).andExpect(content().string(containsString(action)));
+            mockMvc.perform(api.authGet(AUDIT + query + "X", token)).andExpect(status().isBadRequest());
+        } finally {
+            auditLogRepository.deleteById(id);
+        }
+    }
+
     /**
      * From / to are platform days (LearnClock), like "today" everywhere else, whatever zone the server runs in: the
      * first and the last minute of a platform day are both on it, though one of them falls on another server-local day
@@ -101,15 +132,7 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 auditLogRepository, auditLogService, crossZoneClock, entityManager);
         List<Long> savedIds = new ArrayList<>();
         try {
-            for (LocalDateTime at : List.of(learnClock.startOf(day).plusMinutes(1),
-                    learnClock.startOf(day.plusDays(1)).minusMinutes(1))) {
-                AuditLog entry = new AuditLog();
-                entry.setActionType(action);
-                entry.setDescription("Platform day boundary.");
-                entry.setCreatedAt(at);
-                entry.setUpdatedAt(at);
-                savedIds.add(auditLogRepository.save(entry).getId());
-            }
+            seedDayBoundaryEntries(action, learnClock, day, "Platform day boundary.", savedIds);
             String adminToken = api.adminToken();
 
             mockMvc.perform(api.authGet(AUDIT + "?actionType=" + action + "&from=" + day + "&to=" + day, adminToken))
@@ -120,24 +143,33 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authGet(AUDIT + "?actionType=" + action + "&from=" + day.plusDays(1), adminToken))
                     .andExpect(jsonPath("$.data.totalItems").value(0));
 
+            String crossAction = action + "_CROSS";
             LocalDate crossDay = LocalDate.of(2000, 3, 15);
-            for (LocalDateTime at : List.of(crossZoneClock.startOf(crossDay).plusMinutes(1),
-                    crossZoneClock.startOf(crossDay.plusDays(1)).minusMinutes(1))) {
-                AuditLog entry = new AuditLog();
-                entry.setActionType(action);
-                entry.setDescription("Cross-zone platform day boundary.");
-                entry.setCreatedAt(at);
-                entry.setUpdatedAt(at);
-                savedIds.add(auditLogRepository.save(entry).getId());
-            }
+            seedDayBoundaryEntries(crossAction, crossZoneClock, crossDay, "Cross-zone platform day boundary.", savedIds);
             assertThat(crossZoneQuery.search(
-                    new AuditLogQueryService.AuditFilter(null, action, null, crossDay, crossDay, null), 0, 10)
+                    new AuditLogQueryService.AuditFilter(null, crossAction, null, crossDay, crossDay, null, List.of()), 0, 10)
                     .totalItems()).isEqualTo(2L);
             assertThat(crossZoneQuery.search(
-                    new AuditLogQueryService.AuditFilter(null, action, null, null, crossDay.minusDays(1), null), 0, 10)
+                    new AuditLogQueryService.AuditFilter(null, crossAction, null, null, crossDay.minusDays(1), null, List.of()), 0, 10)
+                    .totalItems()).isZero();
+            assertThat(crossZoneQuery.search(
+                    new AuditLogQueryService.AuditFilter(null, crossAction, null, crossDay.plusDays(1), null, null, List.of()), 0, 10)
                     .totalItems()).isZero();
         } finally {
             auditLogRepository.deleteAllById(savedIds);
+        }
+    }
+
+    private void seedDayBoundaryEntries(
+            String action, LearnClock clock, LocalDate day, String description, List<Long> savedIds) {
+        for (LocalDateTime at : List.of(clock.startOf(day).plusMinutes(1),
+                clock.startOf(day.plusDays(1)).minusMinutes(1))) {
+            AuditLog entry = new AuditLog();
+            entry.setActionType(action);
+            entry.setDescription(description);
+            entry.setCreatedAt(at);
+            entry.setUpdatedAt(at);
+            savedIds.add(auditLogRepository.save(entry).getId());
         }
     }
 
@@ -155,16 +187,20 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn());
 
-        MvcResult searchResult = mockMvc.perform(api.authGet(AUDIT + "?actionType=PRACTICE_SET_CREATE&keyword=" + setTitle, adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalItems").value(1))
-                .andExpect(jsonPath("$.data.items[0].targetLabel").value(setTitle))
-                .andReturn();
-        long entryId = api.data(searchResult).path("items").get(0).path("id").asLong();
-        assertThat(auditLogRepository.findById(entryId)).get().satisfies(saved -> {
-            assertThat(saved.getTargetId()).isEqualTo(setId);
-            assertThat(saved.getTargetLabel()).isEqualTo(setTitle);
-        });
+        try {
+            MvcResult searchResult = mockMvc.perform(api.authGet(AUDIT + "?actionType=PRACTICE_SET_CREATE&keyword=" + setTitle, adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalItems").value(1))
+                    .andExpect(jsonPath("$.data.items[0].targetLabel").value(setTitle))
+                    .andReturn();
+            long entryId = api.data(searchResult).path("items").get(0).path("id").asLong();
+            assertThat(auditLogRepository.findById(entryId)).get().satisfies(saved -> {
+                assertThat(saved.getTargetId()).isEqualTo(setId);
+                assertThat(saved.getTargetLabel()).isEqualTo(setTitle);
+            });
+        } finally {
+            deletePracticeSet(PracticeType.FLASHCARDS, setId);
+        }
     }
 
     /** Sign-out and password rows are about the account too: they name it and open it, like the admin's rows above. */
@@ -198,6 +234,14 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         String learnerToken = api.registerStudent(email);
         Long userId = user(email).getId();
         rename(userId, "Old name " + suffix);
+        // Perform an actor-only action targeting a non-User entity so userId ("by or about") differs from recentAudit ("about only").
+        mockMvc.perform(api.jsonPost("/api/v1/ai/reports", learnerToken, Map.of(
+                        "featureKey", "HINT",
+                        "reasonCategory", "UNCLEAR_EXPLANATION",
+                        "description", "Actor-only audit entry " + suffix,
+                        "promptSnapshot", "Prompt " + suffix,
+                        "aiResponseSnapshot", "Hint " + suffix)))
+                .andExpect(status().isOk());
         mockMvc.perform(api.authPost("/api/v1/auth/logout", learnerToken)).andExpect(status().isOk());
         String adminToken = api.adminToken();
         mockMvc.perform(api.jsonPost("/api/v1/admin/users/" + userId + "/deactivate", adminToken,
@@ -220,16 +264,8 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
 
         List<AuditLog> all = auditLogRepository.findAll();
-        List<String> expected = all.stream()
-                .filter(entry -> (entry.getActorUser() != null && userId.equals(entry.getActorUser().getId()))
-                        || ("User".equals(entry.getTargetType()) && userId.equals(entry.getTargetId())))
-                .map(entry -> entry.getId().toString())
-                .toList();
-        List<String> otherAccounts = all.stream()
-                .filter(entry -> (entry.getActorUser() != null && otherId.equals(entry.getActorUser().getId()))
-                        || ("User".equals(entry.getTargetType()) && otherId.equals(entry.getTargetId())))
-                .map(entry -> entry.getId().toString())
-                .toList();
+        List<String> expected = auditIdsByOrAbout(all, userId);
+        List<String> otherAccounts = auditIdsByOrAbout(all, otherId);
         assertThat(otherAccounts).isNotEmpty();
 
         JsonNode items = api.data(mockMvc.perform(api.authGet(AUDIT + "?userId=" + userId + "&size=50", adminToken))
@@ -238,7 +274,7 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         List<String> listed = items.findValuesAsText("id");
         assertThat(listed).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(items.findValuesAsText("actionType")).contains(
-                "ACCOUNT_CREATED", "LOGOUT", "ADMIN_USER_DEACTIVATE", "EMAIL_CONFIRMED");
+                "ACCOUNT_CREATED", "AI_RESPONSE_REPORT_CREATE", "LOGOUT", "ADMIN_USER_DEACTIVATE", "EMAIL_CONFIRMED");
         assertThat(listed).contains(unlabelled.getId().toString()).doesNotContainAnyElementsOf(otherAccounts);
         // The newest first; the entry without a label is named after the account as it is now.
         JsonNode newest = items.get(0);
@@ -249,21 +285,31 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.totalItems").value(1))
                 .andExpect(jsonPath("$.data.items[0].targetLabel").value("Old name " + suffix))
                 .andExpect(jsonPath("$.data.items[0].reason").value("Asked to pause learning."));
-        // The user drawer's recent entries are the account's own events, newest first.
+        // The user drawer's recent entries are about the account only (excluding non-User targets such as AI reports).
         JsonNode recent = api.data(mockMvc.perform(api.authGet("/api/v1/admin/users/" + userId, adminToken))
                 .andExpect(status().isOk())
                 .andReturn()).path("recentAudit");
         assertThat(recent.get(0).path("id").asLong()).isEqualTo(unlabelled.getId());
         assertThat(recent.findValuesAsText("actionType"))
-                .containsSubsequence("EMAIL_CONFIRMED", "ADMIN_USER_DEACTIVATE", "LOGOUT", "ACCOUNT_CREATED");
+                .containsSubsequence("EMAIL_CONFIRMED", "ADMIN_USER_DEACTIVATE", "LOGOUT", "ACCOUNT_CREATED")
+                .doesNotContain("AI_RESPONSE_REPORT_CREATE");
 
         String csv = mockMvc.perform(api.authGet(AUDIT + "/export?userId=" + userId, adminToken))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(csv.split("\r\n")).hasSize(expected.size() + 1);
         assertThat(csv).contains(",Old name " + suffix + ",Asked to pause learning.,",
-                        ",Mira " + suffix + ",,User confirmed the email address.")
+                        ",Mira " + suffix + ",,User confirmed the email address.",
+                        ",AI_RESPONSE_REPORT_CREATE,")
                 .doesNotContain("Another account.");
+    }
+
+    private static List<String> auditIdsByOrAbout(List<AuditLog> all, Long userId) {
+        return all.stream()
+                .filter(entry -> (entry.getActorUser() != null && userId.equals(entry.getActorUser().getId()))
+                        || ("User".equals(entry.getTargetType()) && userId.equals(entry.getTargetId())))
+                .map(entry -> entry.getId().toString())
+                .toList();
     }
 
     private void rename(Long userId, String name) {

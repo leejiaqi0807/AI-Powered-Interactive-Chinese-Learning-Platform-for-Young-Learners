@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
@@ -24,13 +26,13 @@ import com.example.aichinese.dto.learn.UnitState;
 import com.example.aichinese.entity.PointsTransaction;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.LearnLessonKind;
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.PointsTransactionRepository;
 import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.RewardBadge;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.LearnPathService;
@@ -150,83 +152,88 @@ class DemoLearnSeederTests {
         List<Integer> bestStreaks = new ArrayList<>();
         for (DemoPersonas.Persona persona : List.of(DemoPersonas.STUDENT, DemoPersonas.CHEN_HAO, DemoPersonas.ZHANG_YI,
                 DemoPersonas.NUR_AISYAH)) {
-            StudentProfile student = student(persona);
-            Map<LocalDate, Integer> earned = new TreeMap<>();
-            Map<LocalDate, Integer> totalByDay = new TreeMap<>();
-            List<LocalDate> goalDays = new ArrayList<>();
-            for (PointsTransaction transaction : byStudent.getOrDefault(student.getId(), List.of())) {
-                LocalDate day = clock.dayOf(transaction.getCreatedAt());
-                int points = transaction.getPointsDelta();
-                totalByDay.merge(day, points, Integer::sum);
-                if (XpService.SOURCE_DAILY_GOAL.equals(transaction.getSourceType())) {
-                    assertThat(LocalDate.ofEpochDay(transaction.getSourceId())).as(persona.email()).isEqualTo(day);
-                    goalDays.add(day);
-                } else {
-                    earned.merge(day, points, Integer::sum);
-                }
-            }
-            earned.forEach((day, xp) -> {
-                int goal = day.equals(today) ? student.getDailyGoalXp() : 20;
-                assertThat(goalDays.contains(day)).as(persona.email() + " " + day + ": " + xp + " XP")
-                        .isEqualTo(xp >= goal);
-            });
-            assertThat(earned.keySet()).as(persona.email()).containsAll(goalDays);
-            // The XP badges are dated on the day the total reached them.
-            Map<String, LocalDate> reached = new LinkedHashMap<>();
-            int total = 0;
-            for (Map.Entry<LocalDate, Integer> day : totalByDay.entrySet()) {
-                total += day.getValue();
-                if (total >= RewardRules.XP_STARTER_THRESHOLD) {
-                    reached.putIfAbsent(RewardBadge.XP_STARTER.name(), day.getKey());
-                }
-                if (total >= RewardRules.XP_300_THRESHOLD) {
-                    reached.putIfAbsent(RewardBadge.XP_300.name(), day.getKey());
-                }
-            }
-            int best = 0;
-            int run = 0;
-            LocalDate last = null;
-            for (LocalDate day : goalDays.stream().sorted().toList()) {
-                run = last != null && last.plusDays(1).equals(day) ? run + 1 : 1;
-                best = Math.max(best, run);
-                last = day;
-            }
-            long finishedLessons = completionRepository.countByStudentIdAndLessonKinds(
-                    student.getId(), List.of(LearnLessonKind.LESSON, LearnLessonKind.REVIEW));
-            long finishedSets = practiceCompletionRepository.countFinishedSets(student.getId());
-            long finishedTotal = finishedLessons + finishedSets;
-            boolean finishedAnyUnit = learnPathService.path(student).levels().stream()
-                    .flatMap(level -> level.units().stream())
-                    .anyMatch(unit -> unit.state() == UnitState.DONE);
-            assertThat(total).as(persona.email()).isEqualTo(student.getTotalPoints());
-            for (ProgressOverviewResponse.BadgeView badge : progressOverviewService.overview(principal(persona), null).badges()) {
-                if (badge.key().equals(RewardBadge.XP_STARTER.name()) || badge.key().equals(RewardBadge.XP_300.name())) {
-                    assertThat(badge.earned() ? clock.dayOf(badge.earnedAt()) : null).as(persona.email() + " " + badge.key())
-                            .isEqualTo(reached.get(badge.key()));
-                } else if (badge.key().equals(RewardBadge.FIRST_STEPS.name())) {
-                    assertThat(badge.earned()).as(persona.email() + " FIRST_STEPS").isEqualTo(finishedTotal >= 1);
-                } else if (badge.key().equals(RewardBadge.LESSON_FINISHER.name())) {
-                    assertThat(badge.earned()).as(persona.email() + " LESSON_FINISHER")
-                            .isEqualTo(finishedTotal >= RewardRules.LESSON_FINISHER_COUNT);
-                } else if (badge.key().equals(RewardBadge.UNIT_CHAMPION.name())) {
-                    assertThat(badge.earned()).as(persona.email() + " UNIT_CHAMPION").isEqualTo(finishedAnyUnit);
-                } else if (badge.key().equals(RewardBadge.STREAK_EXPLORER.name())) {
-                    assertThat(badge.earned()).as(persona.email() + " STREAK_EXPLORER")
-                            .isEqualTo(best >= RewardRules.STREAK_EXPLORER_DAYS);
-                } else if (badge.key().equals(RewardBadge.TEN_DAY_STREAK.name())) {
-                    assertThat(badge.earned()).as(persona.email() + " TEN_DAY_STREAK")
-                            .isEqualTo(best >= RewardRules.TEN_DAY_STREAK_DAYS);
-                }
-            }
-
-            XpService.StreakState streak = xpService.streak(student);
-            assertThat(streak.best()).as(persona.email()).isEqualTo(best);
-            assertThat(streak.current()).as(persona.email())
-                    .isEqualTo(last != null && !last.isBefore(today.minusDays(1)) ? run : 0);
-            bestStreaks.add(best);
+            bestStreaks.add(verifyStudentHistory(persona, byStudent, today));
         }
         // Amira's 7-day streak, Chen Hao's 2 days, Zhang Yi's 3 days two weeks ago, none for Nur Aisyah.
         assertThat(bestStreaks).containsExactly(7, 2, 3, 0);
+    }
+
+    private int verifyStudentHistory(
+            DemoPersonas.Persona persona, Map<Long, List<PointsTransaction>> byStudent, LocalDate today) {
+        StudentProfile student = student(persona);
+        Map<LocalDate, Integer> earned = new TreeMap<>();
+        Map<LocalDate, Integer> totalByDay = new TreeMap<>();
+        Set<LocalDate> goalDays = new TreeSet<>();
+        for (PointsTransaction transaction : byStudent.getOrDefault(student.getId(), List.of())) {
+            LocalDate day = clock.dayOf(transaction.getCreatedAt());
+            int points = transaction.getPointsDelta();
+            totalByDay.merge(day, points, Integer::sum);
+            if (XpService.SOURCE_DAILY_GOAL.equals(transaction.getSourceType())) {
+                assertThat(LocalDate.ofEpochDay(transaction.getSourceId())).as(persona.email()).isEqualTo(day);
+                assertThat(goalDays.add(day)).as(persona.email() + " duplicate daily goal on " + day).isTrue();
+            } else {
+                earned.merge(day, points, Integer::sum);
+            }
+        }
+        earned.forEach((day, xp) -> {
+            int goal = day.equals(today) ? student.getDailyGoalXp() : 20;
+            assertThat(goalDays.contains(day)).as(persona.email() + " " + day + ": " + xp + " XP")
+                    .isEqualTo(xp >= goal);
+        });
+        assertThat(earned.keySet()).as(persona.email()).containsAll(goalDays);
+        // The XP badges are dated on the day the total reached them.
+        Map<RewardBadge, LocalDate> reached = new EnumMap<>(RewardBadge.class);
+        int total = 0;
+        for (Map.Entry<LocalDate, Integer> day : totalByDay.entrySet()) {
+            total += day.getValue();
+            if (total >= RewardRules.XP_STARTER_THRESHOLD) {
+                reached.putIfAbsent(RewardBadge.XP_STARTER, day.getKey());
+            }
+            if (total >= RewardRules.XP_300_THRESHOLD) {
+                reached.putIfAbsent(RewardBadge.XP_300, day.getKey());
+            }
+        }
+        int best = 0;
+        int run = 0;
+        LocalDate last = null;
+        for (LocalDate day : goalDays) {
+            run = last != null && last.plusDays(1).equals(day) ? run + 1 : 1;
+            best = Math.max(best, run);
+            last = day;
+        }
+        long finishedLessons = completionRepository.countByStudentIdAndLessonKinds(
+                student.getId(), List.of(LearnLessonKind.LESSON, LearnLessonKind.REVIEW));
+        long finishedSets = practiceCompletionRepository.countFinishedSets(student.getId());
+        long finishedTotal = finishedLessons + finishedSets;
+        boolean finishedAnyUnit = learnPathService.path(student).levels().stream()
+                .flatMap(level -> level.units().stream())
+                .anyMatch(unit -> unit.state() == UnitState.DONE);
+        assertThat(total).as(persona.email()).isEqualTo(student.getTotalPoints());
+        for (ProgressOverviewResponse.BadgeView badge : progressOverviewService.overview(principal(persona), null).badges()) {
+            switch (badge.key()) {
+                case XP_STARTER, XP_300 -> assertThat(badge.earned() ? clock.dayOf(badge.earnedAt()) : null)
+                        .as(persona.email() + " " + badge.key())
+                        .isEqualTo(reached.get(badge.key()));
+                case FIRST_STEPS -> assertThat(badge.earned()).as(persona.email() + " FIRST_STEPS")
+                        .isEqualTo(finishedTotal >= 1);
+                case LESSON_FINISHER -> assertThat(badge.earned()).as(persona.email() + " LESSON_FINISHER")
+                        .isEqualTo(finishedTotal >= RewardRules.LESSON_FINISHER_COUNT);
+                case UNIT_CHAMPION -> assertThat(badge.earned()).as(persona.email() + " UNIT_CHAMPION")
+                        .isEqualTo(finishedAnyUnit);
+                case STREAK_EXPLORER -> assertThat(badge.earned()).as(persona.email() + " STREAK_EXPLORER")
+                        .isEqualTo(best >= RewardRules.STREAK_EXPLORER_DAYS);
+                case TEN_DAY_STREAK -> assertThat(badge.earned()).as(persona.email() + " TEN_DAY_STREAK")
+                        .isEqualTo(best >= RewardRules.TEN_DAY_STREAK_DAYS);
+                case QUIZ_STAR -> assertThat(badge.earned()).as(persona.email() + " QUIZ_STAR")
+                        .isEqualTo(persona == DemoPersonas.STUDENT || persona == DemoPersonas.CHEN_HAO);
+            }
+        }
+
+        XpService.StreakState streak = xpService.streak(student);
+        assertThat(streak.best()).as(persona.email()).isEqualTo(best);
+        assertThat(streak.current()).as(persona.email())
+                .isEqualTo(last != null && !last.isBefore(today.minusDays(1)) ? run : 0);
+        return best;
     }
 
     private StudentProfile student(DemoPersonas.Persona persona) {

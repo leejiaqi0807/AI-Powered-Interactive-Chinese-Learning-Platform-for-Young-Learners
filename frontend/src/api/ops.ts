@@ -75,11 +75,12 @@ export const accountOpsApi = {
  * reply goes to.
  */
 export const supportApi = {
-  create(request: NewSupportRequest) {
+  create(request: NewSupportRequest, operationId?: string) {
     const form = new FormData()
     form.append('topic', request.topic)
     form.append('subject', request.subject)
     form.append('message', request.message)
+    if (operationId) form.append('operationId', operationId)
     if (request.screenshot) form.append('screenshot', request.screenshot)
     return apiPost<SupportRequestCreated>('/users/me/support', form)
   },
@@ -103,9 +104,14 @@ export const adminUsersApi = {
   invites() {
     return apiGet<AdminInvite[]>('/admin/admin-invites')
   },
+  inviteStatus(id: number) {
+    return apiGet<{ state: 'PENDING' | 'CANCELLED' | 'EXPIRED' | 'REGISTERED'; sentAt: string }>(
+      `/admin/admin-invites/${id}`,
+    )
+  },
   /** Sends an invite, or sends a pending one again ("Resend"): a new link replaces the one sent before. */
-  invite(email: string) {
-    return apiPost<AdminInvite>('/admin/admin-invites', { email })
+  invite(email: string, operationId: string) {
+    return apiPost<AdminInvite>('/admin/admin-invites', { email }, { params: { operationId } })
   },
   /** Withdraws a pending invite: its e-mail link stops working until the cancel is undone. */
   cancelInvite(id: number) {
@@ -125,8 +131,8 @@ export const adminSupportApi = {
   get(id: number) {
     return apiGet<SupportRequestDetail>(`/admin/support/${id}`)
   },
-  reply(id: number, body: string) {
-    return apiPost<SupportRequestDetail>(`/admin/support/${id}/replies`, { body })
+  reply(id: number, body: string, operationId?: string) {
+    return apiPost<SupportRequestDetail>(`/admin/support/${id}/replies`, { body }, { params: { operationId } })
   },
   solve(id: number) {
     return apiPost<SupportRequestDetail>(`/admin/support/${id}/solve`)

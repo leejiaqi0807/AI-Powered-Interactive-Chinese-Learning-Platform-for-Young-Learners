@@ -7,6 +7,8 @@ import { isTypedQuestion } from '@/utils/classes'
 
 const TYPING_SAVE_DELAY_MS = 700
 
+export type TypedSaveResult = { ok: true } | { ok: false; error: string | null }
+
 interface UseQuizAttemptOptions {
   session: QuizSession
   /** True while navigation, submission, or leaving locks answer edits. */
@@ -21,15 +23,15 @@ interface UseQuizAttemptOptions {
 }
 
 /**
- * Owns answer state and server persistence for an active lesson quiz attempt: optimistic choice selection with
- * rollback on failure, per-question debounced and serialized typed-answer saving, and full flush before submit.
+ * Shows a selected option immediately and requires the learner to choose again if the save is unconfirmed.
+ * Typed answers save after a pause, one write at a time per question. Submitting waits for all typed answers to save.
  */
 export function useQuizAttempt(options: UseQuizAttemptOptions) {
   const chosen = ref<Record<number, number>>({})
   const typed = ref<Record<number, string>>({})
   const savingOption = ref(false)
   const typingTimers = new Map<number, ReturnType<typeof setTimeout>>()
-  const pendingTyped = new Map<number, { text: string; promise: Promise<boolean> }>()
+  const pendingTyped = new Map<number, { text: string; promise: Promise<TypedSaveResult> }>()
 
   const { session } = options
   const typedQuestionIds = new Set(
@@ -63,16 +65,17 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     if (chosen.value[questionId] === optionId) return
     options.onActionError(null)
     options.onClearSubmitError()
-    // No other answer can be chosen while this one saves, so a failure puts back the choices from before it.
-    const before = chosen.value
-    chosen.value = { ...before, [questionId]: optionId }
+    chosen.value[questionId] = optionId
     savingOption.value = true
     try {
       await studentClassesApi.saveAnswer(session.attemptId, { questionId, optionId })
     } catch (reason) {
-      if (!canPersist()) return
-      chosen.value = before
-      options.onActionError(resolveApiError(reason, options.saveErrorMessage()))
+      if (!options.ownsAttempt()) return
+      // The server may have saved the new choice. Require an acknowledged choice before grading.
+      delete chosen.value[questionId]
+      if (!options.leaving.value) {
+        options.onActionError(resolveApiError(reason, options.saveErrorMessage()))
+      }
     } finally {
       if (options.ownsAttempt()) savingOption.value = false
     }
@@ -90,39 +93,43 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     )
   }
 
-  async function persistTyped(questionId: number, value: string): Promise<boolean> {
-    if (!canPersist()) return false
+  async function persistTyped(questionId: number, value: string): Promise<TypedSaveResult> {
+    if (!canPersist()) return { ok: false, error: null }
     options.onActionError(null)
     try {
       if (value) await studentClassesApi.saveAnswer(session.attemptId, { questionId, answerText: value })
       else await studentClassesApi.clearAnswer(session.attemptId, questionId)
-      if (!canPersist()) return false
+      if (!canPersist()) return { ok: false, error: null }
       savedTyped[questionId] = value
-      return true
+      return { ok: true }
     } catch (reason) {
-      if (canPersist()) {
+      let error: string | null = null
+      if (options.ownsAttempt()) {
         // The server may have committed the write before the response was lost.
         delete savedTyped[questionId]
-        options.onActionError(resolveApiError(reason, options.saveErrorMessage()))
+        if (!options.leaving.value) {
+          error = resolveApiError(reason, options.saveErrorMessage())
+          options.onActionError(error)
+        }
       }
-      return false
+      return { ok: false, error }
     }
   }
 
-  /** Saves what the box holds if it changed; returns false when that save failed. */
-  async function saveTyped(questionId: number): Promise<boolean> {
+  /** Saves what the box holds if it changed; returns `{ ok: false, error }` when that save failed. */
+  async function saveTyped(questionId: number): Promise<TypedSaveResult> {
     clearTimeout(typingTimers.get(questionId))
     typingTimers.delete(questionId)
-    if (!canPersist()) return false
+    if (!canPersist()) return { ok: false, error: null }
     // Blur, navigation, and debounce may ask to save the same question; serialize them and re-read latest text.
     while (pendingTyped.has(questionId)) {
       const active = pendingTyped.get(questionId)!
-      const saved = await active.promise
-      if (!canPersist()) return false
-      if (!saved && (typed.value[questionId] ?? '').trim() === active.text) return false
+      const result = await active.promise
+      if (!canPersist()) return { ok: false, error: null }
+      if (!result.ok && (typed.value[questionId] ?? '').trim() === active.text) return result
     }
     const value = (typed.value[questionId] ?? '').trim()
-    if (value === savedTyped[questionId]) return true
+    if (value === savedTyped[questionId]) return { ok: true }
     const entry = { text: value, promise: persistTyped(questionId, value) }
     pendingTyped.set(questionId, entry)
     try {
@@ -133,11 +140,12 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   }
 
   /** Flushes each typed answer in quiz order, including restored drafts. Choices were saved when selected. */
-  async function flushTypedAnswers(): Promise<boolean> {
+  async function flushTypedAnswers(): Promise<TypedSaveResult> {
     for (const id of typedQuestionIds) {
-      if (!(await saveTyped(id))) return false
+      const result = await saveTyped(id)
+      if (!result.ok) return result
     }
-    return true
+    return { ok: true }
   }
 
   return {

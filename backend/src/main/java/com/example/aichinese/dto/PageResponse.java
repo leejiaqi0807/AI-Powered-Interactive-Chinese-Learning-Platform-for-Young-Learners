@@ -27,10 +27,19 @@ public record PageResponse<T>(
         items = items == null ? List.of() : List.copyOf(items);
     }
 
+    /** Keeps the page metadata when the query already returned its response type. */
+    public static <T> PageResponse<T> from(Page<T> source) {
+        return withItems(source, source.getContent());
+    }
+
+    /** Uses the original pagination for a batch-mapped or projected list of items. */
+    public static <T> PageResponse<T> withItems(Page<?> source, List<T> items) {
+        return new PageResponse<>(items, source.getNumber(), source.getSize(), source.getTotalElements());
+    }
+
     /** The content of {@code source} mapped item by item, with its page, size and total. */
     public static <E, T> PageResponse<T> from(Page<E> source, Function<? super E, ? extends T> mapper) {
-        return new PageResponse<>(source.getContent().stream().<T>map(mapper).toList(), source.getNumber(),
-                source.getSize(), source.getTotalElements());
+        return withItems(source, source.getContent().stream().<T>map(mapper).toList());
     }
 
     @JsonProperty("totalPages")

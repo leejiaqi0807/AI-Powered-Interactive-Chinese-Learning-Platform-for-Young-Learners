@@ -5,6 +5,7 @@
     :title="questionId === null ? t('adminLearning.newQuestion') : t('adminLearning.editQuestion')"
     :subtitle="subtitle"
     :busy="saving"
+    :loading="existing.loading.value"
     test-id="question-drawer"
     @close="emit('close')"
   >
@@ -213,6 +214,7 @@ import { adminLearningApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
@@ -241,6 +243,7 @@ const { t, locale } = useLocalMessages({ adminLearning: [adminLearningSharedMess
 const serverRule = (message: string) => localizeServerMessage(message, locale.value)
 const formId = `question-${useId()}`
 const isUnmounted = useIsUnmounted()
+const creation = retryableSubmission()
 
 interface FormOption {
   text: string
@@ -293,7 +296,11 @@ watch(existing.data, (question) => {
 })
 
 const subtitle = computed(() => {
-  if (props.questionId === null) return t('adminLearning.newQuestionSubtitle')
+  if (props.questionId === null) {
+    return t(
+      form.status === 'PUBLISHED' ? 'adminLearning.newPublishedQuestionSubtitle' : 'adminLearning.newQuestionSubtitle',
+    )
+  }
   // While the question loads, or when it could not be read, its status is not known: no "Draft" from nothing.
   const status = existing.data.value?.status
   if (!status) return ''
@@ -367,7 +374,7 @@ async function save(): Promise<void> {
   }
   saving.value = true
   try {
-    const saved = await adminLearningApi.saveQuestion(props.questionId, {
+    const payload = {
       prompt: form.prompt.trim(),
       hanzi: form.hanzi.trim() || null,
       pinyin: form.pinyin.trim() || null,
@@ -382,7 +389,13 @@ async function save(): Promise<void> {
         correct: option === rightOption.value,
         explanation: option.explanation.trim() || null,
       })),
-    })
+    }
+    const saved =
+      props.questionId === null
+        ? await creation.send(payload, (operationId) => adminLearningApi.saveQuestion(null, payload, { operationId }))
+        : await adminLearningApi.saveQuestion(props.questionId, payload, {
+            expectedRevision: existing.data.value!.revision,
+          })
     if (!isUnmounted()) emit('saved', saved)
   } catch (reason) {
     if (!isUnmounted()) formError.value = { message: resolveApiError(reason, t('adminLearning.saveFailed')) }

@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -112,45 +113,24 @@ class OpenAiCompatibleAiProviderClientTests {
         }
     }
 
-    @Test
-    void emptyProviderTextReturnsFailureInsteadOfThrowing() throws Exception {
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            false | {"choices":[{"message":{"content":""}}],"usage":{"total_tokens":17}} | Provider response text was empty. | 17
+            false | {"choices":[{"finish_reason":"content_filter","message":{"content":"partial"}}],"usage":{"total_tokens":21}} | Provider response was filtered. | 21
+            true  | {"choices":[{"finish_reason":"length","message":{"content":"{\\"title\\":\\"trun"}}],"usage":{"total_tokens":99}} | Provider response was incomplete. | 99
+            false | {"choices":[{"finish_reason":"stop","message":{"content":null,"refusal":"Cannot comply"}}],"usage":{"total_tokens":14}} | Provider response was filtered. | 14
+            """)
+    void unusableProviderResponseReturnsFailureWithTokenCount(
+            boolean expectJson, String responseJson, String expectedErrorSummary, int expectedTokens) throws Exception {
         try (StubHttpServer server = StubHttpServer.start(CHAT_COMPLETIONS_PATH,
-                exchange -> respondJson(exchange, "{\"choices\":[{\"message\":{\"content\":\"\"}}],\"usage\":{\"total_tokens\":17}}"))) {
+                exchange -> respondJson(exchange, responseJson))) {
             AiProperties properties = configuredProperties();
             properties.setApiBaseUrl(server.baseUrl());
 
-            AiProviderResult result = client(properties).generateText(prompt());
+            AiProviderResult result = client(properties).generateText(prompt(expectJson));
 
-            assertProviderFailure(result, "Provider response text was empty.");
-            assertThat(result.tokenCount()).isEqualTo(17);
-        }
-    }
-
-    @Test
-    void filteredOrTruncatedJsonFinishReasonsReturnFailureWithTokenCount() throws Exception {
-        try (StubHttpServer server = StubHttpServer.start(CHAT_COMPLETIONS_PATH,
-                exchange -> respondJson(exchange,
-                        "{\"choices\":[{\"finish_reason\":\"content_filter\",\"message\":{\"content\":\"partial\"}}],\"usage\":{\"total_tokens\":21}}"))) {
-            AiProperties properties = configuredProperties();
-            properties.setApiBaseUrl(server.baseUrl());
-
-            AiProviderResult result = client(properties).generateText(prompt());
-
-            assertProviderFailure(result, "Provider response was filtered.");
-            assertThat(result.tokenCount()).isEqualTo(21);
-        }
-
-        try (StubHttpServer server = StubHttpServer.start(CHAT_COMPLETIONS_PATH,
-                exchange -> respondJson(exchange,
-                        "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"{\\\"title\\\":\\\"trun\"}}],\"usage\":{\"total_tokens\":99}}"))) {
-            AiProperties properties = configuredProperties();
-            properties.setApiBaseUrl(server.baseUrl());
-            AiProviderPrompt jsonPrompt = new AiProviderPrompt("QUIZ_GENERATOR", "System", "User", true, List.of(), null);
-
-            AiProviderResult result = client(properties).generateText(jsonPrompt);
-
-            assertProviderFailure(result, "Provider response was incomplete.");
-            assertThat(result.tokenCount()).isEqualTo(99);
+            assertProviderFailure(result, expectedErrorSummary);
+            assertThat(result.tokenCount()).isEqualTo(expectedTokens);
         }
     }
 
@@ -242,7 +222,11 @@ class OpenAiCompatibleAiProviderClientTests {
     }
 
     private static AiProviderPrompt prompt() {
-        return new AiProviderPrompt("TEST_FEATURE", "You are a helpful tutor.", "Say hello in Chinese.", false,
-                List.of(), null);
+        return prompt(false);
+    }
+
+    private static AiProviderPrompt prompt(boolean expectJson) {
+        return new AiProviderPrompt(expectJson ? "QUIZ_GENERATOR" : "TEST_FEATURE", "You are a helpful tutor.",
+                "Say hello in Chinese.", expectJson, List.of(), null);
     }
 }

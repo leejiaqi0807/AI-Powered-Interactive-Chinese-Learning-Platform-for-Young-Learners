@@ -1,22 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cleanServerMessage, hasServerMessage, resolveApiError } from './apiError'
-
-describe('cleanServerMessage', () => {
-  it('keeps readable text, collapsing spaces and removing control and bidi characters', () => {
-    expect(cleanServerMessage('  Lesson   not\nfound. ')).toBe('Lesson not found.')
-    expect(cleanServerMessage('Bad\u202Einput\u0007')).toBe('Bad input')
-    expect(cleanServerMessage('x'.repeat(300))).toBe(`${'x'.repeat(277)}...`)
-    expect(cleanServerMessage('字'.repeat(276) + '𠀀后续内容')).toBe(`${'字'.repeat(276)}...`)
-  })
-
-  it('drops non-text, empty text and bare transport errors', () => {
-    expect(cleanServerMessage(42)).toBeNull()
-    expect(cleanServerMessage('   ')).toBeNull()
-    expect(cleanServerMessage('Network Error')).toBeNull()
-    expect(cleanServerMessage('Request failed')).toBeNull()
-  })
-})
+import { hasServerMessage, isNetworkError, resolveApiError } from './apiError'
 
 describe('resolveApiError', () => {
   it('uses sanitized backend messages before generic fallbacks', () => {
@@ -33,10 +17,21 @@ describe('resolveApiError', () => {
   it('maps timeout, cancellation, and network failures to learner-friendly messages', () => {
     expect(resolveApiError({ code: 'ECONNABORTED', message: 'timeout of 20000ms exceeded' })).toContain('too long')
     expect(resolveApiError({ code: 'ETIMEDOUT', message: 'connect ETIMEDOUT' })).toContain('too long')
-    expect(resolveApiError({ code: 'ERR_CANCELED', name: 'CanceledError' }, 'Fallback message.')).toBe(
+    expect(resolveApiError({ code: 'ERR_CANCELED', name: 'CanceledError', request: {} }, 'Fallback message.')).toBe(
       'Fallback message.',
     )
+    expect(resolveApiError({ __CANCEL__: true, request: {} }, 'Fallback message.')).toBe('Fallback message.')
     expect(resolveApiError({ request: {} })).toContain('cannot reach')
+  })
+
+  it('recognises genuine network errors without misclassifying responses, cancellations, or timeouts', () => {
+    expect(isNetworkError({ request: {} })).toBe(true)
+    expect(isNetworkError({ request: {}, response: { status: 500 } })).toBe(false)
+    expect(isNetworkError({ request: {}, code: 'ERR_CANCELED' })).toBe(false)
+    expect(isNetworkError({ request: {}, __CANCEL__: true })).toBe(false)
+    expect(isNetworkError({ request: {}, code: 'ECONNABORTED' })).toBe(false)
+    expect(isNetworkError({ request: {}, code: 'ETIMEDOUT' })).toBe(false)
+    expect(isNetworkError(null)).toBe(false)
   })
 
   it('does not expose transport internals as user-facing messages', () => {

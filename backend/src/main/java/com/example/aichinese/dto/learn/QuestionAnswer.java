@@ -1,7 +1,7 @@
 package com.example.aichinese.dto.learn;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.dto.DtoNormalization.stripAnswer;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -20,7 +20,7 @@ public record QuestionAnswer(
         String answer) {
 
     public QuestionAnswer {
-        answer = stripToNull(answer);
+        answer = stripAnswer(answer);
     }
 
     @Override

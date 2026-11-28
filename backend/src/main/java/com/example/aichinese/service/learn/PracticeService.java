@@ -4,8 +4,10 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -35,6 +37,8 @@ import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.repository.ServedHintRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.OperationReceipts;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.learn.PracticeCatalog.Item;
 import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
 import com.example.aichinese.util.TextUtils;
@@ -59,6 +63,8 @@ public class PracticeService {
     private static final LocalDateTime NEVER = LocalDateTime.of(2000, 1, 1, 0, 0);
 
     private final PracticeCatalog catalog;
+    private final OperationReceipts receipts;
+    private final CurrentAccount currentAccount;
     private final PracticeSetDirectory directory;
     private final PracticeCompletionRepository completionRepository;
     private final PracticeAnswerRepository answerRepository;
@@ -67,6 +73,7 @@ public class PracticeService {
     private final XpService xpService;
     private final HintPolicyService hintPolicyService;
     private final StudentLearningAccessService accessService;
+    private final LearnClock clock;
 
     /** In list order (by level), so the set the page opens first and the next set offered follow the list shown. */
     @Transactional(readOnly = true)
@@ -109,9 +116,18 @@ public class PracticeService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AnswerCheckResponse check(
-            SecurityUserDetails currentUser, PracticeType type, Long id, PracticeItemAnswer answer) {
+            SecurityUserDetails currentUser, PracticeType type, Long id, PracticeItemAnswer answer, UUID operationId) {
+        if (operationId != null) {
+            currentAccount.lock(currentUser);
+        }
         StudentProfile student = accessService.requireStudent(currentUser);
         PracticeActivityContent set = published(type, id);
+        return receipts.run(operationId, currentUser.getUserId(), List.of("practice.check", type, id, answer),
+                AnswerCheckResponse.class, () -> check(student, type, set, answer));
+    }
+
+    private AnswerCheckResponse check(StudentProfile student, PracticeType type, PracticeActivityContent set,
+            PracticeItemAnswer answer) {
         if (type == PracticeType.FLASHCARDS || type == PracticeType.TRACING) {
             throw new ResponseStatusException(BAD_REQUEST, "This activity has no answers to check.");
         }
@@ -124,12 +140,21 @@ public class PracticeService {
         StudentProfile locked = accessService.lockProfile(student);
         String itemRef = mistakeRef(type, set, item);
         LocalDateTime lastAnswered = answerRepository.findLastAnsweredAt(locked.getId(), itemRef);
-        int hintSteps = servedHintRepository.findHighestStepAfter(locked.getId(), HINT_REF + itemRef,
-                lastAnswered == null ? NEVER : lastAnswered);
+        LocalDateTime latestHintAt = servedHintRepository.findLatestCreatedAtAfter(
+                locked.getId(), HINT_REF + itemRef, lastAnswered == null ? NEVER : lastAnswered);
+        int hintSteps = latestHintAt == null ? 0 : 1;
         AnswerConfidence confidence = type.asksConfidence() ? confidenceAfter(answer, hintSteps) : null;
         if (!result.correct()) {
             mistakeService.recordLocked(locked, MistakeSource.PRACTICE, itemRef, set.getTitle(),
                     item.gradable(), answer.answer(), confidence == AnswerConfidence.SURE);
+        }
+        LocalDateTime now = clock.serverTimeAt(clock.now().truncatedTo(ChronoUnit.MICROS));
+        // Mirror HintPolicyService's +1µs monotonicity guard so a consumed hint can never match a later unhinted check.
+        if (lastAnswered != null && now.isBefore(lastAnswered)) {
+            now = lastAnswered;
+        }
+        if (latestHintAt != null && now.isBefore(latestHintAt)) {
+            now = latestHintAt;
         }
         PracticeAnswer logged = new PracticeAnswer();
         logged.setStudent(locked);
@@ -138,6 +163,8 @@ public class PracticeService {
         logged.setCorrect(result.correct());
         logged.setConfidence(confidence);
         logged.setHintSteps(hintSteps);
+        logged.setCreatedAt(now);
+        logged.setUpdatedAt(now);
         answerRepository.save(logged);
         return result.withEffectiveConfidence(confidence);
     }
@@ -153,11 +180,11 @@ public class PracticeService {
     public HintDto.Step hint(
             SecurityUserDetails currentUser, PracticeType type, Long id, HintDto.Request request) {
         StudentProfile student = accessService.requireStudent(currentUser);
+        PracticeActivityContent set = published(type, id);
         if (type == PracticeType.FLASHCARDS) {
             hintPolicyService.requireHintsOn(student);
             throw new ResponseStatusException(BAD_REQUEST, "There is no further hint for this item.");
         }
-        PracticeActivityContent set = published(type, id);
         SetContent content = playableContent(type, set);
         Item item = item(content, request.itemKey());
         HintPolicyService.Run run = new HintPolicyService.Run(request.runStartedAt(), request.runSignature());
@@ -175,9 +202,10 @@ public class PracticeService {
         }
         // Scope duplicate-row suppression to after the item's last checked answer (read after locking inside serveInRun)
         // so retries ("Once more, to make sure") record a fresh post-answer hint for hintSteps and GUESS enforcement.
+        // Tracing has no /check endpoint and never writes PracticeAnswer rows, so skip the lookup for it.
         String ref = mistakeRef(type, set, item);
         return hintPolicyService.hintInRun(student, scope, itemRef, run, ladder,
-                studentId -> answerRepository.findLastAnsweredAt(studentId, ref));
+                type == PracticeType.TRACING ? null : studentId -> answerRepository.findLastAnsweredAt(studentId, ref));
     }
 
     /**
@@ -205,9 +233,18 @@ public class PracticeService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PracticeCompleteResponse complete(
-            SecurityUserDetails currentUser, PracticeType type, Long id, PracticeCompleteRequest request) {
+            SecurityUserDetails currentUser, PracticeType type, Long id, PracticeCompleteRequest request, UUID operationId) {
+        if (operationId != null) {
+            currentAccount.lock(currentUser);
+        }
         StudentProfile student = accessService.requireStudent(currentUser);
         PracticeActivityContent set = published(type, id);
+        return receipts.run(operationId, currentUser.getUserId(), List.of("practice.complete", type, id, request),
+                PracticeCompleteResponse.class, () -> complete(student, type, set, request));
+    }
+
+    private PracticeCompleteResponse complete(StudentProfile student, PracticeType type, PracticeActivityContent set,
+            PracticeCompleteRequest request) {
         SetContent content = playableContent(type, set);
         Map<String, String> answers =
                 LearnAnswers.firstAnswers(request.answers(), PracticeItemAnswer::itemKey, PracticeItemAnswer::answer);
@@ -218,9 +255,10 @@ public class PracticeService {
         boolean allCorrect = correctCount == itemCount;
 
         XpService.XpSession session = xpService.begin(student);
+        String setTitle = TextUtils.isBlankOrSpaces(set.getTitle()) ? "Practice set" : set.getTitle();
         boolean finishedSet = allCorrect || type == PracticeType.FLASHCARDS;
         if (finishedSet) {
-            session.award(type.referenceType(), set.getId(), set.getXpReward(), set.getTitle());
+            session.award(type.referenceType(), set.getId(), set.getXpReward(), setTitle);
         }
         if (type == PracticeType.FLASHCARDS) {
             List<MistakeService.StillLearningEntry> stillLearning = content.items().stream()
@@ -228,7 +266,7 @@ public class PracticeService {
                     .map(card -> new MistakeService.StillLearningEntry(
                             mistakeRef(type, set, card), PracticeCatalog.flashcardQuestion(content, card)))
                     .toList();
-            mistakeService.recordStillLearningBatchLocked(session.student(), set.getTitle(), stillLearning);
+            mistakeService.recordStillLearningBatchLocked(session.student(), setTitle, stillLearning);
         }
         PracticeCompletion completion = new PracticeCompletion();
         completion.setStudent(session.student());

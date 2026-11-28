@@ -90,13 +90,13 @@ export function useStuckHint(options: StuckHintOptions) {
       if (mine !== itemRequest || !options.open.value) return
       hint.value = loaded
     } catch (reason) {
-      if (disposed || myRun !== runVersion.value || mine !== itemRequest || !options.open.value) return
+      if (mine !== itemRequest || !options.open.value) return
       failed.value = true
       // A refusal says why and ends this item's hint; a transient failure can be asked for again.
       const status = apiErrorStatus(reason)
       if (status === 400 || status === 403 || status === 404) refusal.value = resolveApiError(reason)
     } finally {
-      if (!disposed && myRun === runVersion.value && mine === itemRequest) loading.value = false
+      if (mine === itemRequest) loading.value = false
     }
   }
 

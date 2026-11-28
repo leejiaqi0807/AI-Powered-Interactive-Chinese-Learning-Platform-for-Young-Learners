@@ -1,7 +1,8 @@
 package com.example.aichinese.controller;
 
+import java.util.UUID;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,7 +30,6 @@ import lombok.RequiredArgsConstructor;
  * Admin › Content › Classes: the classes and lessons list, the class page (details, units and lessons), publishing,
  * archiving, restoring and deleting a draft class. Every admin edits every class; there is no review step.
  */
-@Validated
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
@@ -54,8 +54,9 @@ public class AdminClassController {
     @PostMapping("/classes")
     public ApiResponse<AdminClassViews.ClassPage> createClass(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody ClassRequests.ClassDetails request) {
-        return ApiResponse.success("Class created as a draft.", classes.createClass(currentUser, request));
+        return ApiResponse.success("Class created as a draft.", classes.createClass(currentUser, request, operationId));
     }
 
     @GetMapping("/classes/{classId}")
@@ -67,8 +68,9 @@ public class AdminClassController {
     public ApiResponse<AdminClassViews.ClassPage> saveDetails(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long classId,
+            @RequestParam(required = false) String expectedRevision,
             @Valid @RequestBody ClassRequests.ClassDetails request) {
-        return ApiResponse.success("Class details saved.", classes.saveDetails(currentUser, classId, request));
+        return ApiResponse.success("Class details saved.", classes.saveDetails(currentUser, classId, request, expectedRevision));
     }
 
     @PostMapping("/classes/{classId}/publish")
@@ -105,8 +107,9 @@ public class AdminClassController {
     public ApiResponse<AdminClassViews.ClassPage> addUnit(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long classId,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody ClassRequests.UnitTitle request) {
-        return ApiResponse.success("Unit added.", classes.addUnit(currentUser, classId, request));
+        return ApiResponse.success("Unit added.", classes.addUnit(currentUser, classId, request, operationId));
     }
 
     @PutMapping("/units/{unitId}")
@@ -120,8 +123,10 @@ public class AdminClassController {
     /** Adds a draft lesson to the unit and answers with its editor. */
     @PostMapping("/units/{unitId}/lessons")
     public ApiResponse<AdminClassViews.LessonEditor> addLesson(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long unitId,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody ClassRequests.LessonTitle request) {
-        return ApiResponse.success("Lesson created as a draft.", classes.addLesson(unitId, request));
+        return ApiResponse.success("Lesson created as a draft.", classes.addLesson(currentUser, unitId, request, operationId));
     }
 }

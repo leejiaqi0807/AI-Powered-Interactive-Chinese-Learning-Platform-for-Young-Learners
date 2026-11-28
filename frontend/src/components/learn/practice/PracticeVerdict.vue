@@ -1,5 +1,5 @@
 <template>
-  <PracticeFeedback :correct="check.correct" :title="title" :note="note" :xp="xp">
+  <PracticeFeedback :id="id" :correct="check.correct" :title="title" :note="note">
     {{ lead }}<span :lang="hasHan(check.correctAnswer) ? 'zh-CN' : undefined">{{ check.correctAnswer }}</span>
     <template v-if="check.pinyin && check.pinyin !== check.correctAnswer"> · {{ check.pinyin }}</template>
     <template v-if="check.meaning && check.meaning !== check.correctAnswer"> · {{ check.meaning }}</template>
@@ -23,12 +23,12 @@ import PracticeFeedback from './PracticeFeedback.vue'
  * happens next, then the explanation.
  */
 const props = defineProps<{
+  id?: string
   check: AnswerCheck
   /** The answer as checked: its text and how sure the student was, both null for a skip. */
   sent: PracticeItemAnswer
   /** The item is queued once more (a right guess asked for the first time). */
   comesBack?: boolean
-  xp?: number
 }>()
 
 const { t } = useLocalMessages({ answer: practiceAnswerMessages })

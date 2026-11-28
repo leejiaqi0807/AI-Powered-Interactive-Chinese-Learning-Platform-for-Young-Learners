@@ -181,7 +181,17 @@ function lastWordIndex(tokens: JavaToken[], from: number, to: number): number {
 /** Simple type name immediately before the variable or parameter at `nameIndex`, or null when none applies. */
 function typeBefore(tokens: JavaToken[], nameIndex: number): string | null {
   let k = nameIndex - 1
-  while (k >= 0 && tokens[k].kind === 'mark' && tokens[k].value === '.') k--
+  if (
+    k >= 2 &&
+    tokens[k].kind === 'mark' &&
+    tokens[k].value === '.' &&
+    tokens[k - 1].kind === 'mark' &&
+    tokens[k - 1].value === '.' &&
+    tokens[k - 2].kind === 'mark' &&
+    tokens[k - 2].value === '.'
+  ) {
+    k -= 3
+  }
   while (k >= 0 && tokens[k].kind === 'mark' && (tokens[k].value === ']' || tokens[k].value === '>')) {
     const close = tokens[k].value
     const open = close === ']' ? '[' : '<'
@@ -296,8 +306,8 @@ function findFieldTypes(tokens: JavaToken[], methods: readonly JavaMethod[]): Ma
   const fields = new Map<string, string>()
   for (let k = 1; k < tokens.length - 1; k++) {
     if (tokens[k].kind !== 'word') continue
-    const next = tokens[k + 1].value
-    if (next !== ';' && next !== '=') continue
+    const nextToken = tokens[k + 1]
+    if (nextToken.kind !== 'mark' || (nextToken.value !== ';' && nextToken.value !== '=')) continue
     if (enclosingMethod(methods, k) !== null) continue
     const fieldType = typeBefore(tokens, k)
     if (fieldType) fields.set(tokens[k].value, fieldType)
@@ -314,9 +324,18 @@ export function declaredType(file: JavaFile, method: JavaMethod | null, name: st
     let resolved: string | null = null
     for (let k = method.start + 1; k < before && k < method.end - 1; k++) {
       if (t[k].kind !== 'word' || t[k].value !== name) continue
-      const next = t[k + 1].value
+      const nextToken = t[k + 1]
+      if (nextToken.kind !== 'mark') continue
+      const next = nextToken.value
       if (next !== '=' && next !== ';' && next !== ':') continue
-      if (t[k - 1]?.value === 'var' && next === '=' && t[k + 2]?.value === 'new' && t[k + 3]?.kind === 'word') {
+      if (
+        t[k - 1]?.kind === 'word' &&
+        t[k - 1].value === 'var' &&
+        next === '=' &&
+        t[k + 2]?.kind === 'word' &&
+        t[k + 2].value === 'new' &&
+        t[k + 3]?.kind === 'word'
+      ) {
         resolved = t[k + 3].value
         continue
       }

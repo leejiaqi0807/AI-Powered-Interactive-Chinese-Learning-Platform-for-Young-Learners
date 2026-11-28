@@ -1,5 +1,7 @@
 import type { MessageRow } from './types'
 
+export const LESSON_LOCKED_MESSAGE = 'This lesson is still locked. Finish the lessons before it first.'
+export const QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE = 'This question is not part of the level check.'
 export const RESTART_LEVEL_CHECK_MESSAGE = 'Start the level check again.'
 
 /** Backend messages of the learn module, translated like the rows in utils/serverMessages.ts. */
@@ -7,6 +9,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
   // Request parameters (LearnParams)
   ['Unknown practice type.', 'Jenis latihan tidak dikenali.', '未知的练习类型。'],
   ['Unknown mistake source.', 'Sumber kesilapan tidak dikenali.', '未知的错题来源。'],
+  ['Unknown status.', 'Status tidak dikenali.', '无法识别的状态。'],
   ['Month must look like 2026-05.', 'Bulan mesti dalam bentuk 2026-05.', '月份格式应为 2026-05。'],
 
   // Learn path and lesson player (LearnPathService)
@@ -18,7 +21,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     '这节课不在学习路径上。',
   ],
   [
-    'This lesson is still locked. Finish the lessons before it first.',
+    LESSON_LOCKED_MESSAGE,
     'Pelajaran ini masih dikunci. Selesaikan pelajaran sebelumnya dahulu.',
     '这节课仍未解锁。请先完成前面的课时。',
   ],
@@ -163,7 +166,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
   ['Every answer needs text.', 'Setiap jawapan memerlukan teks.', '每个答案都需要文字。'],
   ['Tick exactly one right answer.', 'Tandakan tepat satu jawapan yang betul.', '请只勾选一个正确答案。'],
   [
-    'This question is not part of the level check.',
+    QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE,
     'Soalan ini bukan sebahagian daripada semakan tahap.',
     '这道题不属于水平测试。',
   ],

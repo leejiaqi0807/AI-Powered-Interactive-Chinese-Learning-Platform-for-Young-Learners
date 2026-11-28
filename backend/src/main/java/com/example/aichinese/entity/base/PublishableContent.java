@@ -11,7 +11,8 @@ import lombok.Setter;
 
 /**
  * Titled content an admin publishes (FRCONT07, FRADM03): classes, lessons, quizzes and the six
- * practice-activity types. Learners see only published content.
+ * practice-activity types. Non-enrolled learners see only published content; learners who joined an archived class
+ * retain read-only access to its lessons and results.
  */
 @Getter
 @Setter

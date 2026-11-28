@@ -1,5 +1,7 @@
 import type { PlanReason, PlanStatus } from '@/types/plan'
 
+import { opsLabelMessages } from './opsLabelMessages'
+
 /** Compact learning-plan summary labels shared by Home, Progress, AI Helper and plan cards/pages. */
 export const planSummaryMessages = {
   en: {
@@ -56,17 +58,17 @@ export const planSummaryMessages = {
       you: 'You',
       target: 'Target',
       yourGoal: 'Your goal',
-      dailyGoalOption: '{xp} XP',
-      dailyGoalLessons: 'About 1 lesson a day | About {count} lessons a day',
+      dailyGoalLessons: 'Equivalent to 1 new 10 XP lesson | Equivalent to {count} new 10 XP lessons',
       dailyGoalSaved: 'Daily goal set to {xp} XP.',
-      dailyGoalError: 'The daily goal could not be saved. Try again.',
+      dailyGoalError: 'Couldn’t confirm your daily goal. Select it again to retry.',
     },
     page: {
       title: 'My learning plan',
       mandarinLevel: 'Mandarin level',
       planProgress: 'Plan progress',
       practice: 'Practice · from your focus',
-      xiaomei: 'Talk with Xiaomei',
+      xiaomei: opsLabelMessages.en.aiFeatures.XIAOMEI_CONVERSATION,
+      xiaomeiMeta: 'AI Helper · no XP',
       loading: 'Loading your plan',
       loadingHint: 'Reading your lessons and classes.',
       loadError: 'Your plan could not load',
@@ -130,17 +132,17 @@ export const planSummaryMessages = {
       you: 'Anda',
       target: 'Sasaran',
       yourGoal: 'Matlamat anda',
-      dailyGoalOption: '{xp} XP',
-      dailyGoalLessons: 'Kira-kira {count} pelajaran sehari',
+      dailyGoalLessons: 'Bersamaan dengan {count} pelajaran baharu bernilai 10 XP setiap satu',
       dailyGoalSaved: 'Matlamat harian ditetapkan kepada {xp} XP.',
-      dailyGoalError: 'Matlamat harian tidak dapat disimpan. Cuba lagi.',
+      dailyGoalError: 'Matlamat harian anda belum dapat disahkan. Pilih semula untuk mencuba lagi.',
     },
     page: {
       title: 'Pelan pembelajaran saya',
       mandarinLevel: 'Tahap bahasa Mandarin',
       planProgress: 'Kemajuan pelan',
       practice: 'Latihan · daripada fokus anda',
-      xiaomei: 'Berbual dengan Xiaomei',
+      xiaomei: opsLabelMessages.ms.aiFeatures.XIAOMEI_CONVERSATION,
+      xiaomeiMeta: 'Pembantu AI · tiada XP',
       loading: 'Memuatkan pelan anda',
       loadingHint: 'Membaca pelajaran dan kelas anda.',
       loadError: 'Pelan anda tidak dapat dimuatkan',
@@ -204,17 +206,17 @@ export const planSummaryMessages = {
       you: '你',
       target: '目标',
       yourGoal: '你的目标',
-      dailyGoalOption: '{xp} XP',
-      dailyGoalLessons: '大约每天 {count} 节课',
+      dailyGoalLessons: '相当于首次完成 {count} 节每节 10 XP 的常规课程',
       dailyGoalSaved: '每日目标已设为 {xp} XP。',
-      dailyGoalError: '每日目标没有保存成功，请再试一次。',
+      dailyGoalError: '尚未确认每日目标是否已保存。请重新选择以重试。',
     },
     page: {
       title: '我的学习计划',
       mandarinLevel: '中文水平',
       planProgress: '计划进度',
       practice: '练习 · 来自你的重点',
-      xiaomei: '和小美聊天',
+      xiaomei: opsLabelMessages['zh-CN'].aiFeatures.XIAOMEI_CONVERSATION,
+      xiaomeiMeta: 'AI 助手 · 无 XP',
       loading: '正在加载你的计划',
       loadingHint: '正在读取你的课时和课堂。',
       loadError: '你的计划无法加载',

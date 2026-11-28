@@ -20,10 +20,12 @@ import com.example.aichinese.dto.ai.XiaomeiResponses;
 import com.example.aichinese.entity.LearningPlan;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.XiaomeiMemoryNote;
+import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.XiaomeiMemoryNoteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.XiaomeiMemoryService;
+import com.example.aichinese.service.ai.AiPromptBuilder;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -68,6 +70,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("xiaomei-memory-plan"));
         mockMvc.perform(api.authGet(MEMORY, token))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray())
                 .andExpect(jsonPath("$.data").isEmpty());
         api.startTravelPlan(token);
 
@@ -84,9 +87,13 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
 
         mockMvc.perform(api.authDelete(MEMORY + "/" + goalId, token))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray())
                 .andExpect(jsonPath("$.data").isEmpty());
         // A forgotten goal stays forgotten: listing the notes again does not bring it back.
-        mockMvc.perform(api.authGet(MEMORY, token)).andExpect(jsonPath("$.data").isEmpty());
+        mockMvc.perform(api.authGet(MEMORY, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray())
+                .andExpect(jsonPath("$.data").isEmpty());
 
         mockMvc.perform(api.authPost(MEMORY + "/" + goalId + "/restore", token))
                 .andExpect(status().isOk())
@@ -99,7 +106,9 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("xiaomei-memory-goal");
         String token = api.registerStudent(email);
         api.startTravelPlan(token);
-        mockMvc.perform(api.authGet(MEMORY, token)).andExpect(jsonPath("$.data[0].planReason").value("TRAVEL"));
+        mockMvc.perform(api.authGet(MEMORY, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].planReason").value("TRAVEL"));
 
         LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
                 studentProfile(email).getId()).orElseThrow();
@@ -107,6 +116,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         planRepository.save(plan);
 
         mockMvc.perform(api.authGet(MEMORY, token))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].text").value("Travel to Shanghai"))
                 .andExpect(jsonPath("$.data[0].planReason").value("TRAVEL"));
@@ -123,13 +133,16 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         XiaomeiMemoryNote other = chatNote(learner, "Likes bubble tea");
 
         mockMvc.perform(api.authGet(MEMORY, token))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].text").value("Studies Chinese at school"))
                 .andExpect(jsonPath("$.data[0].planReason").doesNotExist())
                 .andExpect(jsonPath("$.data[1].text").value("Likes bubble tea"));
         mockMvc.perform(api.authDelete(MEMORY + "/" + fact.getId(), token))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(other.getId()));
         mockMvc.perform(api.authPost(MEMORY + "/" + fact.getId() + "/restore", token))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2));
 
         mockMvc.perform(api.authDelete(MEMORY + "/" + fact.getId(), token)).andExpect(status().isOk());
@@ -149,7 +162,10 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         XiaomeiMemoryNote fact = chatNote(user(email), "Studies Chinese at school");
         String otherToken = api.registerStudent(uniqueEmail("xiaomei-memory-other"));
 
-        mockMvc.perform(api.authGet(MEMORY, otherToken)).andExpect(jsonPath("$.data").isEmpty());
+        mockMvc.perform(api.authGet(MEMORY, otherToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isArray())
+                .andExpect(jsonPath("$.data").isEmpty());
         mockMvc.perform(api.authDelete(MEMORY + "/" + fact.getId(), otherToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value(NOT_REMEMBERED));
@@ -178,6 +194,76 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
 
         // Remembered, forgotten and the plan's goal alike: nothing of what the learner told Xiaomei is kept.
         assertThat(noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(userId)).isEmpty();
+    }
+
+    @Test
+    void planMemoryFallsBackToTheReasonWhenTheTitleNamesTheLearner() throws Exception {
+        String email = uniqueEmail("xiaomei-personal-goal");
+        String token = api.registerStudent(email);
+        mockMvc.perform(api.jsonPut("/api/v1/users/me/profile", token, Map.of("displayName", "Mei Lin")))
+                .andExpect(status().isOk());
+        api.startTravelPlan(token);
+        User learner = user(email);
+        String title = "Travel with Mei Lin";
+        LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
+                studentProfile(email).getId()).orElseThrow();
+        plan.setGoalTitle(title);
+        planRepository.saveAndFlush(plan);
+
+        String context = memory.chatContext(learner);
+        var prompt = AiPromptBuilder.buildPrompt(AiFeatureKey.XIAOMEI_CONVERSATION, "en", context, true, List.of(), null);
+        assertThat(prompt.userPrompt()).doesNotContain("Mei Lin").contains("learning Chinese for travel");
+        mockMvc.perform(api.authGet(MEMORY, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].planReason").value("TRAVEL"))
+                .andExpect(jsonPath("$.data[0].text").doesNotExist());
+        assertThat(notesOf(email)).singleElement().satisfies(note -> assertThat(note.getText()).isNull());
+    }
+
+    @Test
+    void aForgottenLegacyGoalStaysForgottenWhenItsTitleCannotBeShared() throws Exception {
+        String email = uniqueEmail("xiaomei-private-legacy-goal");
+        String token = api.registerStudent(email);
+        api.startTravelPlan(token);
+        User learner = user(email);
+        LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
+                studentProfile(email).getId()).orElseThrow();
+        plan.setGoalTitle("Contact mei@school before travelling");
+        planRepository.saveAndFlush(plan);
+        XiaomeiMemoryNote archived = new XiaomeiMemoryNote();
+        archived.setStudentUser(learner);
+        archived.setPlanReason(plan.getReason());
+        archived.setText(plan.getGoalTitle());
+        archived.setForgottenAt(LocalDateTime.now());
+        noteRepository.saveAndFlush(archived);
+
+        assertThat(memory.chatContext(learner)).isEmpty();
+        mockMvc.perform(api.authGet(MEMORY, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+        assertThat(notesOf(email)).singleElement().satisfies(note -> {
+            assertThat(note.getId()).isEqualTo(archived.getId());
+            assertThat(note.getText()).isNull();
+        });
+        mockMvc.perform(api.authPost(MEMORY + "/" + archived.getId() + "/restore", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].text").doesNotExist());
+        assertThat(memory.chatContext(learner)).contains("learning Chinese for travel").doesNotContain("mei@school");
+    }
+
+    @Test
+    void aProfileRenameDoesNotAttachTheNewDisplayNameFromAnEarlierFact() throws Exception {
+        String email = uniqueEmail("xiaomei-renamed-learner");
+        String token = api.registerStudent(email);
+        mockMvc.perform(api.jsonPut("/api/v1/users/me/profile", token, Map.of("displayName", "Rui Tan")))
+                .andExpect(status().isOk());
+        memory.remember(principalFor(email), List.of("Uses the nickname Lian", "Practices before class"));
+        assertThat(memory.chatContext(user(email))).contains("Uses the nickname Lian", "Practices before class");
+
+        mockMvc.perform(api.jsonPut("/api/v1/users/me/profile", token, Map.of("displayName", "Lian")))
+                .andExpect(status().isOk());
+        String context = memory.chatContext(user(email));
+        assertThat(context).contains("Practices before class").doesNotContain("Lian");
+        // The owner can still inspect and forget a previously saved fact in their own memory list.
+        mockMvc.perform(api.authGet(MEMORY, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].text").value("Uses the nickname Lian"));
     }
 
     private XiaomeiMemoryNote chatNote(User student, String text) {

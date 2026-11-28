@@ -3,8 +3,10 @@ import { onScopeDispose, ref } from 'vue'
 import { getAuthSessionVersion } from '@/api/http'
 import { practiceApi } from '@/api/learn'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { useRequestFailure } from '@/composables/useResource'
 import type { AnswerCheck, PracticeItemAnswer, PracticeResult, PracticeSet } from '@/types/learn'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 
 /**
  * The server calls of one run of a Practice set: instant checks (a wrong answer becomes a mistake) and the finished
@@ -12,22 +14,30 @@ import { resolveApiError } from '@/utils/apiError'
  * `practice` bundle).
  */
 export function usePracticeRun(set: () => PracticeSet, t: (key: string) => string) {
+  const checking = retryableSubmission()
+  const finishing = retryableSubmission()
   const busy = ref(false)
-  const error = ref<string | null>(null)
+  const { failure, error } = useRequestFailure((reason) =>
+    isWriteOutcomeUnknown(reason) ? t('practice.saveUnconfirmed') : resolveApiError(reason, t('practice.saveFailed')),
+  )
   let active = true
   onScopeDispose(() => {
     active = false
   })
 
+  function clearError(): void {
+    failure.value = null
+  }
+
   async function run<T>(call: () => Promise<T>): Promise<T | null> {
     if (busy.value || !active) return null
     busy.value = true
-    error.value = null
+    clearError()
     try {
       const value = await call()
       return active ? value : null
     } catch (reason) {
-      if (active) error.value = resolveApiError(reason, t('practice.saveFailed'))
+      if (active) failure.value = { reason }
       return null
     } finally {
       if (active) busy.value = false
@@ -39,7 +49,9 @@ export function usePracticeRun(set: () => PracticeSet, t: (key: string) => strin
     const current = set()
     const session = getAuthSessionVersion()
     return run(async () => {
-      const verdict = await practiceApi.check(current.type, current.id, answer)
+      const verdict = await checking.send([current.type, current.id, answer], (id) =>
+        practiceApi.check(current.type, current.id, answer, id),
+      )
       if (!verdict.correct && !answer.audioFailed && session === getAuthSessionVersion()) notifyProgressChanged()
       return verdict
     })
@@ -49,11 +61,13 @@ export function usePracticeRun(set: () => PracticeSet, t: (key: string) => strin
     const current = set()
     const session = getAuthSessionVersion()
     return run(async () => {
-      const result = await practiceApi.complete(current.type, current.id, answers, strokeCount)
+      const result = await finishing.send([current.type, current.id, answers, strokeCount], (id) =>
+        practiceApi.complete(current.type, current.id, answers, strokeCount, id),
+      )
       if (session === getAuthSessionVersion()) notifyProgressChanged()
       return result
     })
   }
 
-  return { busy, error, run, check, complete }
+  return { busy, error, clearError, run, check, complete }
 }

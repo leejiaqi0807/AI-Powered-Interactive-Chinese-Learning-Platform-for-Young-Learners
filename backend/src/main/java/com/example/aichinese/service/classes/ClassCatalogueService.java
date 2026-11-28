@@ -41,7 +41,7 @@ public class ClassCatalogueService {
 
     @Transactional(readOnly = true)
     public List<LearningCategoryResponse> topics() {
-        return List.copyOf(categoryRepository.findAllByOrderBySortOrderAscNameAsc());
+        return categoryRepository.findAllByOrderBySortOrderAscNameAsc();
     }
 
     /** The public catalogue page for visitors (no joined classes to exclude). */
@@ -54,8 +54,7 @@ public class ClassCatalogueService {
     public PageResponse<ClassViews.ClassCard> search(Long studentId, int page, int size) {
         Page<ClassViews.ClassCard> classes = PaginationUtils.readPage(PaginationUtils.pageRequest(page, size),
                 request -> coursePackageRepository.findCatalogue(studentId, request));
-        return new PageResponse<>(classes.getContent(), classes.getNumber(), classes.getSize(),
-                classes.getTotalElements());
+        return PageResponse.from(classes);
     }
 
     /** Every class in the catalogue, newest first: what a learning plan can choose from. */

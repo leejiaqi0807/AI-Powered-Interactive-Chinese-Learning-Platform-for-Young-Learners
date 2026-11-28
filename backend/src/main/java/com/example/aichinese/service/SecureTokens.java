@@ -32,11 +32,16 @@ public final class SecureTokens {
     }
 
     public static String sha256Hex(String rawToken) {
+        return sha256Hex(rawToken.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Computes the digest of existing bytes without converting binary uploads into strings. */
+    public static String sha256Hex(byte[] bytes) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(rawToken.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(digest.digest(bytes));
         } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable for token hashing.", exception);
+            throw new IllegalStateException("SHA-256 is unavailable.", exception);
         }
     }
 

@@ -22,6 +22,8 @@ public record HomeView(
         String firstName,
         TodayResponse today,
         boolean firstTime,
+        boolean hasPublishedLessons,
+        boolean textConversationAvailable,
         EmailConfirmationView email,
         PlanSetupState setupState,
         NextLesson next,
@@ -32,6 +34,7 @@ public record HomeView(
         return "HomeView[firstName=" + redactValue(firstName)
                 + ", today=" + today
                 + ", firstTime=" + firstTime
+                + ", hasPublishedLessons=" + hasPublishedLessons
                 + ", email=" + email
                 + ", setupState=" + setupState
                 + ", next=" + next

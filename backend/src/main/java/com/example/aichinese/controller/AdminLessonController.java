@@ -1,10 +1,13 @@
 package com.example.aichinese.controller;
 
+import java.util.UUID;
+
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -23,9 +26,6 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.classes.LessonEditorService;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.PositiveOrZero;
-import jakarta.validation.constraints.Size;
 
 import lombok.RequiredArgsConstructor;
 
@@ -33,7 +33,6 @@ import lombok.RequiredArgsConstructor;
  * The admin lesson editor of a class lesson. Every change answers with the whole editor, so the page always shows what
  * was saved (including the ids of the working copy the first change of a published lesson creates).
  */
-@Validated
 @RestController
 @RequestMapping("/api/v1/admin/lessons/{lessonId}")
 @RequiredArgsConstructor
@@ -42,8 +41,8 @@ public class AdminLessonController {
     private final LessonEditorService editor;
 
     @GetMapping
-    public ApiResponse<LessonEditor> lesson(@PathVariable Long lessonId) {
-        return ApiResponse.success("Lesson retrieved successfully.", editor.editor(lessonId));
+    public ApiResponse<LessonEditor> lesson(@PathVariable Long lessonId, @RequestParam(required = false) Long classId) {
+        return ApiResponse.success("Lesson retrieved successfully.", editor.editor(lessonId, classId));
     }
 
     @PutMapping("/content")
@@ -58,13 +57,10 @@ public class AdminLessonController {
     public ApiResponse<LessonEditor> saveVideo(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
-            @NotBlank(message = "Title is required.")
-            @Size(max = 200, message = "Title must be 200 characters or fewer.")
-            @RequestParam("title") String title,
-            @PositiveOrZero(message = "Duration must not be negative.")
-            @RequestParam(value = "durationSeconds", required = false) Integer durationSeconds,
+            @ParameterObject @Valid @ModelAttribute ClassRequests.VideoUpload request,
             @RequestParam(value = "file", required = false) MultipartFile file) {
-        return ApiResponse.success("Video saved.", editor.saveVideo(currentUser, lessonId, title, durationSeconds, file));
+        return ApiResponse.success("Video saved.",
+                editor.saveVideo(currentUser, lessonId, request.title(), request.durationSeconds(), file));
     }
 
     @DeleteMapping("/video")
@@ -76,8 +72,9 @@ public class AdminLessonController {
     public ApiResponse<LessonEditor> addActivity(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody ClassRequests.Activity request) {
-        return ApiResponse.success("Activity added.", editor.addActivity(currentUser, lessonId, request));
+        return ApiResponse.success("Activity added.", editor.addActivity(currentUser, operationId, lessonId, request));
     }
 
     @PutMapping("/activities/{type}/{activityId}")
@@ -91,9 +88,11 @@ public class AdminLessonController {
 
     @PostMapping("/quizzes")
     public ApiResponse<LessonEditor> addQuiz(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody QuizRequest request) {
-        return ApiResponse.success("Quiz added.", editor.addQuiz(lessonId, request));
+        return ApiResponse.success("Quiz added.", editor.addQuiz(currentUser, operationId, lessonId, request));
     }
 
     /** The quiz's settings: "Allow SparkBot hints" ({@code hintsAllowed}). */
@@ -108,10 +107,12 @@ public class AdminLessonController {
     /** Adds a question (a lesson quiz has at most 5); {@code position} puts it at that place (the Undo of a deletion). */
     @PostMapping("/quizzes/{quizId}/questions")
     public ApiResponse<LessonEditor> addQuestion(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
             @PathVariable Long quizId,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody QuizQuestionRequest request) {
-        return ApiResponse.success("Question added.", editor.addQuestion(lessonId, quizId, request));
+        return ApiResponse.success("Question added.", editor.addQuestion(currentUser, operationId, lessonId, quizId, request));
     }
 
     @PutMapping("/questions/{questionId}")

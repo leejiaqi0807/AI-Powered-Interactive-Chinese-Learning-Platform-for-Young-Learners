@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.hibernate.annotations.Collate;
 import org.hibernate.annotations.DynamicUpdate;
 
 import com.example.aichinese.entity.base.BaseEntity;
@@ -41,6 +42,7 @@ import lombok.Setter;
 public class User extends BaseEntity {
 
     /** Changed only through a confirmed e-mail change link (AccountEmailService). */
+    @Collate("utf8mb4_0900_bin")
     @Column(name = "email", nullable = false, length = 150)
     private String email;
 
@@ -83,8 +85,7 @@ public class User extends BaseEntity {
     public Stream<RoleName> orderedRoleNames() {
         return roles.stream()
                 .map(Role::getName)
-                .sorted(Comparator.comparingInt((RoleName role) -> role == RoleName.ADMIN ? 0 : 1)
-                        .thenComparing(RoleName::name));
+                .sorted(Comparator.comparingInt(role -> role == RoleName.ADMIN ? 0 : 1));
     }
 
     public RoleName requirePrimaryRole() {

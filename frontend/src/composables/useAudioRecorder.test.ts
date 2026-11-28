@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { effectScope, watch } from 'vue'
 
 import { FakeMediaRecorder } from '@/test/fakeMediaRecorder'
@@ -23,6 +23,7 @@ function setup(browser: { getUserMedia?: () => Promise<MediaStream>; MediaRecord
   vi.stubGlobal('navigator', { mediaDevices: apis.getUserMedia ? { getUserMedia: apis.getUserMedia } : undefined })
   vi.stubGlobal('MediaRecorder', apis.MediaRecorder)
   const scope = effectScope()
+  onTestFinished(() => scope.stop())
   const recorder = scope.run(() => useAudioRecorder())!
   return { recorder, track, getUserMedia, scope }
 }
@@ -80,10 +81,10 @@ describe('useAudioRecorder', () => {
         queueMicrotask(() => super.stop())
       }
     }
-    const { recorder } = setup({ MediaRecorder: BrowserRecorder })
+    const { recorder, scope } = setup({ MediaRecorder: BrowserRecorder })
     await recorder.start()
     const statuses: string[] = []
-    watch(recorder.status, (status) => statuses.push(status), { flush: 'sync' })
+    scope.run(() => watch(recorder.status, (status) => statuses.push(status), { flush: 'sync' }))
 
     recorder.stop()
     recorder.stop()
@@ -116,15 +117,50 @@ describe('useAudioRecorder', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('reports a denied microphone permission so the page can offer a file upload', async () => {
-    const { recorder } = setup({
-      getUserMedia: () => Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' })),
-    })
-    await recorder.start()
-    expect(recorder.status.value).toBe('denied')
+  it('tells a refused microphone permission apart from any other getUserMedia failure', async () => {
+    const statusAfter = async (reason: Error) => {
+      const { recorder } = setup({ getUserMedia: () => Promise.reject(reason) })
+      await recorder.start()
+      return recorder.status.value
+    }
+    expect(await statusAfter(Object.assign(new Error('no'), { name: 'NotAllowedError' }))).toBe('denied')
+    expect(await statusAfter(Object.assign(new Error('no'), { name: 'SecurityError' }))).toBe('denied')
+    expect(await statusAfter(Object.assign(new Error('no'), { name: 'NotFoundError' }))).toBe('error')
+    expect(await statusAfter(new Error('boom'))).toBe('error')
   })
 
-  it('re-record discards the previous recording and revokes its URL', async () => {
+  it('retains the saved recording and its duration until a new take succeeds', async () => {
+    const { recorder, getUserMedia, track } = setup()
+    await recorder.start()
+    vi.advanceTimersByTime(3000)
+    recorder.stop()
+    const previous = recorder.recording.value
+    const previousUrl = recorder.previewUrl.value
+    expect(previous).toBeInstanceOf(File)
+    getUserMedia.mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
+    await recorder.start()
+    expect(recorder.status.value).toBe('denied')
+    expect(recorder.recording.value).toBe(previous)
+    expect(recorder.previewUrl.value).toBe(previousUrl)
+    expect(recorder.elapsedSeconds.value).toBe(3)
+
+    await recorder.start()
+    vi.advanceTimersByTime(1000)
+    FakeMediaRecorder.instances.at(-1)!.onerror?.()
+    expect(recorder.status.value).toBe('error')
+    expect(recorder.recording.value).toBe(previous)
+    expect(recorder.elapsedSeconds.value).toBe(3)
+    expect(track.stop).toHaveBeenCalledTimes(2)
+
+    await recorder.start()
+    vi.advanceTimersByTime(2000)
+    recorder.stop()
+    expect(recorder.recording.value).not.toBe(previous)
+    expect(recorder.elapsedSeconds.value).toBe(2)
+    expect(urlApi.revokeObjectURL).toHaveBeenCalledWith(previousUrl)
+  })
+
+  it('explicit reset discards the previous recording and revokes its URL', async () => {
     const { recorder } = setup()
     await recorder.start()
     recorder.stop()
@@ -171,19 +207,6 @@ describe('useAudioRecorder', () => {
     expect(track.stop).toHaveBeenCalled()
     expect(FakeMediaRecorder.instances).toHaveLength(0)
     expect(recorder.status.value).toBe('idle')
-  })
-})
-
-describe('microphone errors', () => {
-  it('tells a refused permission apart from any other getUserMedia failure', async () => {
-    const statusAfter = async (reason: Error) => {
-      const { recorder } = setup({ getUserMedia: () => Promise.reject(reason) })
-      await recorder.start()
-      return recorder.status.value
-    }
-    expect(await statusAfter(Object.assign(new Error('no'), { name: 'SecurityError' }))).toBe('denied')
-    expect(await statusAfter(Object.assign(new Error('no'), { name: 'NotFoundError' }))).toBe('error')
-    expect(await statusAfter(new Error('boom'))).toBe('error')
   })
 })
 

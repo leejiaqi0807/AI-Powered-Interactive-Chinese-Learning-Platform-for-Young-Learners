@@ -30,10 +30,10 @@ describe('ClassCatalogueCard', () => {
   it('leads with the class cover in its own tint, then theme, title, what it is about and the meta', () => {
     const wrapper = mountCard(card())
 
-    const cover = wrapper.get('.class-catalogue-cover')
+    const avatar = wrapper.get('.class-catalogue-heading > .class-avatar')
     expect(wrapper.get('.class-catalogue-heading').classes()).toContain(`tint-${nameTint('Travel Mandarin')}`)
-    expect(cover.attributes('aria-hidden')).toBe('true')
-    expect(cover.get('.class-avatar').text()).toBe('TM')
+    expect(avatar.attributes('aria-hidden')).toBe('true')
+    expect(avatar.text()).toBe('TM')
     expect(wrapper.get('.tag').text()).toBe('Travel')
     expect(wrapper.get('h3').text()).toBe('Travel Mandarin')
     expect(wrapper.get('[data-testid="class-card-description"]').text()).toBe(

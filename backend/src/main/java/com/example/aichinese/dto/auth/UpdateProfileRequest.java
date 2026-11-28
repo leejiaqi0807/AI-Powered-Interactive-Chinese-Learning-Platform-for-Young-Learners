@@ -5,9 +5,7 @@ import static com.example.aichinese.dto.DtoNormalization.strip;
 
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.util.LanguageCodes;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 
-import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -28,15 +26,9 @@ public record UpdateProfileRequest(
         preferredLanguage = strip(preferredLanguage);
     }
 
-    @JsonIgnore
-    @AssertTrue(message = "Provide a display name or preferred language.")
-    public boolean isUpdateRequested() {
-        return displayName != null || preferredLanguage != null;
-    }
-
     @Override
     public String toString() {
         return "UpdateProfileRequest[displayName=" + redactValue(displayName)
-                + ", preferredLanguage=" + preferredLanguage + "]";
+                + ", preferredLanguage=" + LanguageCodes.normalize(preferredLanguage) + "]";
     }
 }

@@ -20,7 +20,7 @@ describe('AI Helper wrappers', () => {
     await aiHelperApi.practiceCheckLessons()
     await aiHelperApi.deletePracticeCheck(7)
     await aiHelperApi.reports(1)
-    await aiHelperApi.report({ featureKey: 'STORY_GENERATOR', reasonCategory: 'UNCLEAR_EXPLANATION' })
+    await aiHelperApi.report({ featureKey: 'STORY_GENERATOR', reasonCategory: 'UNCLEAR_EXPLANATION' }, 'report-1')
     await aiHelperApi.restorePracticeCheck(7)
     await aiHelperApi.xiaomeiMemory()
     await aiHelperApi.forgetXiaomeiNote(3)
@@ -52,12 +52,16 @@ describe('AI Helper wrappers', () => {
     const calls = installAxiosCapture()
     const prompt = '问'.repeat(3999)
     const reply = '𠀀'.repeat(2000)
-    await aiHelperApi.report({
-      featureKey: 'STORY_GENERATOR',
-      reasonCategory: 'UNCLEAR_EXPLANATION',
-      promptSnapshot: prompt + '𠀀',
-      aiResponseSnapshot: reply + '答',
-    })
+    await aiHelperApi.report(
+      {
+        featureKey: 'STORY_GENERATOR',
+        reasonCategory: 'UNCLEAR_EXPLANATION',
+        promptSnapshot: prompt + '𠀀',
+        aiResponseSnapshot: reply + '答',
+      },
+      'report-2',
+    )
+    expect(calls[0]!.params).toEqual({ operationId: 'report-2' })
     expect(calls[0]!.data).toMatchObject({ promptSnapshot: prompt, aiResponseSnapshot: reply })
   })
 
@@ -68,6 +72,7 @@ describe('AI Helper wrappers', () => {
     await aiHelperApi.checkPractice({
       type: 'RECORDING',
       file: recording,
+      operationId: 'check-1',
       targetText: '  谢谢  ',
       lessonId: 12,
       languagePreference: 'en',
@@ -87,6 +92,7 @@ describe('AI Helper wrappers', () => {
     const recordingForm = calls[0]!.data as FormData
     expect(recordingForm.get('type')).toBe('RECORDING')
     expect(recordingForm.get('targetText')).toBe('谢谢')
+    expect(recordingForm.get('operationId')).toBe('check-1')
     expect(recordingForm.get('lessonId')).toBe('12')
     expect((recordingForm.get('file') as File).name).toBe('xie-xie.webm')
     const photoForm = calls[1]!.data as FormData
@@ -99,6 +105,9 @@ describe('AI Helper wrappers', () => {
     const calls = installAxiosCapture()
 
     await aiHelperApi.xiaomeiReply({ scenario: 'CAFE', turns, message: '你好', languagePreference: 'en' })
+    await aiHelperApi.xiaomeiSummary({ scenario: 'CAFE', turns, languagePreference: 'en' })
+    await aiHelperApi.quiz({ topic: 'Food', numberOfQuestions: 3, languagePreference: 'en' })
+    await aiHelperApi.story({ topic: 'Family', languagePreference: 'en' })
     await aiHelperApi.checkPractice({
       type: 'RECORDING',
       file: new File(['voice'], 'a.webm', { type: 'audio/webm' }),
@@ -114,6 +123,9 @@ describe('AI Helper wrappers', () => {
 
     expect(calls.map(({ url, timeout }) => ({ url, timeout }))).toEqual([
       { url: '/ai/conversation/reply', timeout: 45_000 },
+      { url: '/ai/conversation/summary', timeout: 45_000 },
+      { url: '/ai/quiz-generator', timeout: 45_000 },
+      { url: '/ai/story-generator', timeout: 45_000 },
       { url: '/ai/practice-checks', timeout: 370_000 },
       { url: '/ai/practice-checks', timeout: 90_000 },
     ])
@@ -122,8 +134,13 @@ describe('AI Helper wrappers', () => {
 
 describe('admin AI wrappers', () => {
   it('maps reports, review decisions, usage, settings and hint policy to /admin/ai', async () => {
-    const calls = installAxiosCapture()
     const levels = [{ tier: 'HSK1' as const, delaySeconds: 15, perSet: 2 }]
+    const calls = installAxiosCapture((config) =>
+      axiosResponse(config, 200, {
+        success: true,
+        data: config.url === '/admin/ai/hints' ? { levels, revision: 'rules-version' } : {},
+      }),
+    )
 
     await adminAiApi.reports({ page: 1, size: 8 })
     await adminAiApi.report(3)
@@ -131,13 +148,19 @@ describe('admin AI wrappers', () => {
     await adminAiApi.usageSummary()
     await adminAiApi.usageLogs({ featureType: 'CHAT_TUTOR', status: '', userRole: 'STUDENT' }, 2, 10)
     await adminAiApi.settings()
-    await adminAiApi.updateSettings({
-      aiNoticeText: 'AI can make mistakes.',
-      sensitiveWordFilter: true,
-      aiSafetyCheck: false,
-    })
-    await adminAiApi.hintPolicy()
-    await adminAiApi.saveHintPolicy(levels)
+    await adminAiApi.updateSettings(
+      {
+        aiNoticeText: 'AI can make mistakes.',
+        sensitiveWordFilter: true,
+        aiSafetyCheck: false,
+      },
+      'settings-version',
+    )
+    const loadedLevels = await adminAiApi.hintPolicy()
+    const savedLevels = await adminAiApi.saveHintPolicy(levels, loadedLevels.revision)
+
+    expect(loadedLevels).toEqual({ levels, revision: 'rules-version' })
+    expect(savedLevels).toEqual(loadedLevels)
 
     expect(calls).toHaveLength(9)
     expect(calls).toMatchObject([
@@ -160,12 +183,13 @@ describe('admin AI wrappers', () => {
       {
         method: 'PUT',
         url: '/admin/ai/settings',
-        params: undefined,
+        params: { expectedRevision: 'settings-version' },
         data: { aiNoticeText: 'AI can make mistakes.', sensitiveWordFilter: true, aiSafetyCheck: false },
       },
       { method: 'GET', url: '/admin/ai/hints', params: undefined, data: undefined },
-      { method: 'PUT', url: '/admin/ai/hints', params: undefined, data: { levels } },
+      { method: 'PUT', url: '/admin/ai/hints', params: { expectedRevision: 'rules-version' }, data: { levels } },
     ])
+    expect(calls[4]!.params).toEqual({ featureType: 'CHAT_TUTOR', userRole: 'STUDENT', page: 2, size: 10 })
   })
 
   it('downloads the filtered usage log as a CSV file', async () => {
@@ -181,5 +205,6 @@ describe('admin AI wrappers', () => {
     expect(calls).toMatchObject([
       { url: '/admin/ai/usage-logs/export', params: { status: 'FAILED' }, responseType: 'blob' },
     ])
+    expect(calls[0]!.params).toEqual({ status: 'FAILED' })
   })
 })

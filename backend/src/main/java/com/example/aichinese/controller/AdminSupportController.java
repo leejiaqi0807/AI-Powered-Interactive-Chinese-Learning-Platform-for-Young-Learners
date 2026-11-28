@@ -2,6 +2,8 @@ package com.example.aichinese.controller;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
+import java.util.UUID;
+
 import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -54,8 +56,9 @@ public class AdminSupportController {
     public ApiResponse<SupportRequestDetailResponse> reply(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long id,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody SupportReplyRequest request) {
-        return ApiResponse.success("Reply sent.", supportService.reply(currentUser, id, request.body()));
+        return ApiResponse.success("Reply recorded.", supportService.reply(currentUser, id, request.body(), operationId));
     }
 
     @PostMapping("/{id}/solve")

@@ -33,6 +33,7 @@ import com.example.aichinese.entity.enums.PlanGoal;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.AiUsageLogRepository;
+import com.example.aichinese.service.ai.AiHelperStatusService;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
 import com.example.aichinese.repository.PracticeCompletionRepository;
@@ -65,6 +66,7 @@ class PlanViewAssembler {
     private final LearnLessonCompletionRepository completionRepository;
     private final PracticeCompletionRepository practiceCompletionRepository;
     private final AiUsageLogRepository aiUsageLogRepository;
+    private final AiHelperStatusService aiStatus;
     private final LearnClock clock;
 
     /** The stored steps, catalogue and progress for the learner's plan, read once per request. */
@@ -94,6 +96,7 @@ class PlanViewAssembler {
         List<PlanViews.Step> steps = steps(live);
         PlanComposer.Goal goal = PlanCodec.goal(plan);
         return new PlanViews.Plan(
+                plan.getId(),
                 plan.isAiAssisted(),
                 new PlanViews.Goal(plan.getGoalTitle(), plan.getGoalSummary(), goal.reason(), goal.reasonText(),
                         goal.picks(), goal.effectiveGoals(), goal.ownWords(), goal.deadline(), goal.focus(),
@@ -101,7 +104,7 @@ class PlanViewAssembler {
                 new PlanViews.Level(plan.getPlacedLevel(), plan.getTargetLevel(),
                         PlanCodec.skills(plan.getKnownSkills()), PlanCodec.skills(plan.getNewSkills())),
                 weeks(plan, live.today()),
-                progress(student, plan, steps, live.today()),
+                progress(student, plan, steps, live.joined(), live.today()),
                 PlanViews.PaceBand.of(plan.getPace()),
                 steps,
                 PlanCodec.lines(plan.getOutcomes()),
@@ -136,7 +139,7 @@ class PlanViewAssembler {
     PlanViews.Summary summary(StudentProfile student, LearningPlan plan, Live live) {
         List<PlanViews.Step> steps = steps(live);
         PlanViews.Weeks weeks = weeks(plan, live.today());
-        PlanViews.Progress progress = progress(student, plan, steps, live.today());
+        PlanViews.Progress progress = progress(student, plan, steps, live.joined(), live.today());
         // The class the learner picked comes first (S3.19/S3.20); the others keep the plan's order.
         Long picked = plan.getPickedClassId();
         PlanViews.OptionalClass optionalClass = steps.stream()
@@ -307,14 +310,23 @@ class PlanViewAssembler {
         return plan.getStartsOn().plusWeeks(elapsed / 7);
     }
 
-    private PlanViews.Progress progress(StudentProfile student, LearningPlan plan, List<PlanViews.Step> steps, LocalDate today) {
+    private PlanViews.Progress progress(
+            StudentProfile student,
+            LearningPlan plan,
+            List<PlanViews.Step> steps,
+            Map<Long, ClassViews.MyClassCard> joined,
+            LocalDate today) {
         int done = 0;
         int total = 0;
         for (PlanViews.Step step : steps) {
             if (step.kind() == PlanStepKind.LEARN_UNIT || step.joined()) {
-                // A finished unit counts in full: its bonus chest is optional, so nothing waits for it.
-                done += step.status() == PlanViews.StepStatus.DONE ? step.lessonCount() : step.completedCount();
-                total += step.lessonCount();
+                // An archived joined class is read-only so its unfinished lessons can never be completed: keep
+                // credit for lessons already finished without permanently blocking 100% / COMPLETE.
+                ClassViews.MyClassCard joinedCard = step.joined() ? joined.get(step.refId()) : null;
+                boolean archivedJoined = joinedCard != null && joinedCard.archived();
+                int stepDone = step.completedCount();
+                done += stepDone;
+                total += archivedJoined ? stepDone : step.lessonCount();
             }
         }
         int percent = percent(done, total);
@@ -389,7 +401,7 @@ class PlanViewAssembler {
         }
         boolean talked = aiUsageLogRepository.existsByUserIdAndFeatureKeyAndStatusAndCreatedAtGreaterThanEqual(
                 student.getUser().getId(), AiFeatureKey.XIAOMEI_CONVERSATION, AiRequestStatus.SUCCESS, since);
-        tasks.add(new PlanViews.WeekTask.Xiaomei(talked));
+        tasks.add(new PlanViews.WeekTask.Xiaomei(talked, aiStatus.canStartConversation(student.getUser().getId())));
         return tasks;
     }
 

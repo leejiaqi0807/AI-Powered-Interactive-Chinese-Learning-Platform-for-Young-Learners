@@ -14,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.aichinese.dto.learn.ProgressOverviewResponse;
 import com.example.aichinese.entity.StudentBadge;
 import com.example.aichinese.entity.StudentProfile;
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.StudentBadgeRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.RewardBadge;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.StudentLearningAccessService;
 
@@ -70,7 +70,7 @@ public class ProgressOverviewService {
                 .collect(Collectors.toMap(badge -> badge.getBadge().getName(), StudentBadge::getAwardedAt));
         return Arrays.stream(RewardBadge.values())
                 .map(badge -> new ProgressOverviewResponse.BadgeView(
-                        badge.name(), earned.containsKey(badge.badgeName()), earned.get(badge.badgeName())))
+                        badge, earned.containsKey(badge.badgeName()), earned.get(badge.badgeName())))
                 .toList();
     }
 }

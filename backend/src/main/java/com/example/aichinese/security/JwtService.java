@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.util.TextUtils;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -71,7 +72,7 @@ public class JwtService {
             Long tokenSessionVersion = claims.get(CLAIM_SESSION_VERSION, Long.class);
             return expiration != null
                     && expiration.after(new Date())
-                    && email.equalsIgnoreCase(claims.getSubject())
+                    && TextUtils.sameEmail(email, claims.getSubject())
                     && tokenSessionVersion != null
                     && tokenSessionVersion == sessionVersion;
         } catch (JwtException | IllegalArgumentException exception) {

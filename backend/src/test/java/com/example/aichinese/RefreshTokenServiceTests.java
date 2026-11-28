@@ -28,7 +28,6 @@ import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.RefreshTokenService;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 
 /**
  * Unit coverage for the refresh-token rotation boundary.
@@ -68,10 +67,9 @@ class RefreshTokenServiceTests {
         assertThat(current.getRotatedAt()).isNotNull();
         assertThat(current.getRevokedAt()).isNotNull();
         assertThat(current.getReplacedByTokenHash()).isNotBlank();
-        var locks = inOrder(entityManager, refreshTokenRepository);
-        locks.verify(entityManager).refresh(user, LockModeType.PESSIMISTIC_WRITE);
-        locks.verify(refreshTokenRepository).findByTokenHash(anyString());
-        locks.verify(entityManager).refresh(current, LockModeType.PESSIMISTIC_WRITE);
+        var locks = inOrder(userRepository, refreshTokenRepository);
+        locks.verify(userRepository).findWithWriteLockById(USER_ID);
+        locks.verify(refreshTokenRepository).findWithWriteLockByTokenHash(anyString());
         ArgumentCaptor<RefreshToken> replacement = ArgumentCaptor.forClass(RefreshToken.class);
         locks.verify(refreshTokenRepository).save(replacement.capture());
         assertThat(replacement.getValue()).isNotSameAs(current);
@@ -205,7 +203,7 @@ class RefreshTokenServiceTests {
 
     private void stubToken(RefreshToken token) {
         when(refreshTokenRepository.findUserIdByTokenHash(anyString())).thenReturn(Optional.of(USER_ID));
-        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(token.getUser()));
-        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(token));
+        when(userRepository.findWithWriteLockById(USER_ID)).thenReturn(Optional.of(token.getUser()));
+        when(refreshTokenRepository.findWithWriteLockByTokenHash(anyString())).thenReturn(Optional.of(token));
     }
 }

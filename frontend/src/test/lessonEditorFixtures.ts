@@ -1,5 +1,24 @@
-import type { EditorActivity, LessonEditor } from '@/types/adminClasses'
+import type { EditorActivity, EditorQuestion, LessonEditor } from '@/types/adminClasses'
 import type { AiQuizGeneratorResponse } from '@/types/api'
+
+/** A multiple-choice editor question with default optional metadata fields populated. */
+export function editorQuestion(overrides: Partial<EditorQuestion> = {}): EditorQuestion {
+  return {
+    id: 1,
+    number: 1,
+    type: 'MULTIPLE_CHOICE',
+    text: 'Question 1?',
+    points: 2,
+    correctAnswerText: null,
+    explanation: null,
+    hint: null,
+    audioUrl: null,
+    imageUrl: null,
+    options: [],
+    aiDraft: false,
+    ...overrides,
+  }
+}
 
 /** The activity in slot `number` of a lesson, without rows unless overridden. */
 export function editorActivity(

@@ -16,7 +16,7 @@ const CATALOGUE_PAGE_SIZE = 100
 export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>) {
   const baseResource = useResource(async () => {
     const first = await loader({ page: 0, size: CATALOGUE_PAGE_SIZE })
-    if (first.totalPages <= 1) return [...first.items]
+    if (first.totalPages <= 1) return first.items
     const rest = await Promise.all(
       Array.from({ length: first.totalPages - 1 }, (_, index) =>
         loader({ page: index + 1, size: CATALOGUE_PAGE_SIZE }),
@@ -33,7 +33,7 @@ export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<Pag
   const resource = {
     ...baseResource,
     async reload(): Promise<void> {
-      await Promise.all([baseResource.reload(), topics.data.value === null ? topics.reload() : Promise.resolve()])
+      await Promise.all([baseResource.reload(), topics.data.value === null ? topics.reload() : undefined])
     },
   }
   const theme = ref<string | null>(null)

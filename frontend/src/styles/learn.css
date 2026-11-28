@@ -60,6 +60,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  isolation: isolate;
   width: 100cqw;
   padding: var(--space-4) 0 var(--space-12);
 }
@@ -152,10 +153,6 @@
   background: var(--surface-sunken);
 }
 
-.learn-banner-tile {
-  color: var(--text-primary);
-}
-
 .learn-banner.is-here .learn-banner-tile {
   background: var(--color-white-a16);
   box-shadow: inset 0 0 0 1px var(--color-white-a16);
@@ -219,7 +216,7 @@
 }
 
 .learn-map:has(.learn-level-card) {
-  z-index: calc(var(--z-raised) + 4);
+  z-index: var(--z-raised);
 }
 
 .learn-map-ground {
@@ -298,7 +295,8 @@
 }
 
 /* A level: a thick disc on the road with its name under it. Its parts are placed from the board's centre line. */
-.learn-level {
+.learn-level,
+.learn-level-placeholder {
   --disc-width: 84px;
   --disc-height: 50px;
   --disc-edge: 8px;
@@ -503,7 +501,7 @@
 .learn-level-panda {
   position: absolute;
   top: calc(var(--y) - 52px);
-  left: calc(var(--level-left) - 132px);
+  left: clamp(var(--space-2), calc(var(--level-left) - 132px), calc(100% - 58px - var(--space-2)));
   z-index: 2;
   width: 58px;
   height: 68px;
@@ -512,7 +510,7 @@
 }
 
 .learn-level-panda.is-right {
-  left: calc(var(--level-left) + 74px);
+  left: clamp(var(--space-2), calc(var(--level-left) + 74px), calc(100% - 58px - var(--space-2)));
 }
 
 .learn-panda-dark {
@@ -562,12 +560,6 @@
   animation: learn-unlock var(--duration-slow) var(--ease-spring) 240ms backwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .learn-level.is-new .learn-level-disc {
-    animation: none;
-  }
-}
-
 /* A level's card, centred under its name and kept inside the board. It lies over the levels and banners after it. */
 .learn-level-card {
   --card-width: min(280px, calc(100% - 2 * var(--space-2)));
@@ -578,7 +570,7 @@
     calc(var(--level-left) - var(--card-width) / 2),
     calc(100% - var(--card-width) - var(--space-2))
   );
-  z-index: calc(var(--z-raised) + 4);
+  z-index: 4;
   display: grid;
   gap: var(--space-2);
   width: var(--card-width);
@@ -646,8 +638,8 @@
 /* The map while the path loads: flat discs and label bars on the same ground. */
 .learn-level-placeholder {
   position: absolute;
-  top: calc(var(--y) - 25px);
-  left: clamp(72px, calc(50% + var(--x)), calc(100% - 72px));
+  top: calc(var(--y) - var(--disc-height) / 2);
+  left: var(--level-left);
   display: grid;
   justify-items: center;
   gap: var(--space-4);
@@ -655,8 +647,8 @@
 }
 
 .learn-level-placeholder-disc {
-  width: 84px;
-  height: 50px;
+  width: var(--disc-width);
+  height: var(--disc-height);
   border-radius: var(--radius-round);
 }
 
@@ -684,15 +676,6 @@
 .learn-rail.is-loading {
   gap: var(--space-3);
   background: var(--surface-sunken);
-}
-
-.learn-skeleton-line {
-  width: 100%;
-  height: 12px;
-}
-
-.learn-skeleton-line.is-short {
-  width: 45%;
 }
 
 .learn-skeleton-title {
@@ -742,7 +725,6 @@
 /* Side column beside the path */
 .learn-rail {
   display: grid;
-  align-self: start;
   gap: var(--space-4);
   min-width: 0;
   max-height: calc(100% - var(--space-6));
@@ -846,7 +828,7 @@
   }
 }
 
-@media (max-width: 75rem) and (min-height: 37.5625rem) {
+@media (max-width: 75rem) and (height > 37.5rem) {
   html:has(.learn-path-header) {
     scroll-padding-top: calc(var(--topbar-sticky-offset) + var(--space-20) + var(--space-12));
   }
@@ -854,13 +836,13 @@
   .learn-path-header {
     position: sticky;
     top: var(--topbar-sticky-offset);
-    z-index: calc(var(--z-raised) + 8);
-    padding-bottom: var(--space-2);
+    z-index: var(--z-raised);
+    padding-block: var(--space-2);
     background: var(--surface-page);
   }
 }
 
-@media (min-width: 48.0625rem) and (max-width: 75rem) {
+@media (width > 48rem) and (max-width: 75rem), (width > 75rem) and (max-height: 37.5rem) {
   .learn-rail:not(.is-loading) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-4) var(--space-8);
@@ -898,6 +880,7 @@
   .learn-level-button:focus-visible .learn-level-disc {
     outline-color: Highlight;
   }
+
   .learn-map-road-surface {
     stroke: Canvas;
     forced-color-adjust: none;
@@ -915,11 +898,16 @@
     forced-color-adjust: none;
   }
 
+  .learn-map-ground,
   .learn-banner,
   .learn-level-label,
   .learn-level-start,
   .learn-level-card {
     border: 1px solid CanvasText;
+  }
+
+  .learn-level-start::after {
+    display: none;
   }
 
   .learn-banner.is-here {
@@ -934,9 +922,18 @@
     color: ButtonText;
   }
 
+  .learn-level.is-available:not(.is-current) .learn-level-disc {
+    border-width: var(--border-width-thick);
+  }
+
+  .learn-level.is-done .learn-level-disc {
+    border: var(--border-width-thick) solid Highlight;
+  }
+
   .learn-level.is-current .learn-level-disc {
     border: var(--border-width-thick) solid Highlight;
     background: Highlight;
+    box-shadow: none;
     color: HighlightText;
     forced-color-adjust: none;
   }

@@ -3,7 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref 
 import { getAuthSessionVersion } from '@/api/http'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import type { AnswerCheck, HintStep, QuestionAnswer, QuestionView } from '@/types/learn'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { useRequestFailure } from '@/composables/useResource'
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { questionShortcut } from '@/utils/questionShortcut'
 
 import { useStuckHint } from './practice/useStuckHint'
@@ -12,7 +14,7 @@ interface QuestionRunOptions<TResult> {
   questions: Readonly<Ref<readonly QuestionView[]>>
   grade: (answer: QuestionAnswer) => Promise<AnswerCheck>
   /** Sends every answer once the run is over; null skips committing a result (e.g. missing lesson id). */
-  saveResult: (answers: readonly QuestionAnswer[]) => Promise<TResult | null>
+  saveResult: (answers: readonly QuestionAnswer[], operationId: string) => Promise<TResult | null>
   /** The page's, with the `learn` bundle (for the failure messages). */
   t: (key: string) => string
   onChecked?: (question: QuestionView, verdict: AnswerCheck) => void
@@ -37,8 +39,9 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   const pending = ref<'answer' | 'result' | null>(null)
   const busy = computed(() => pending.value !== null)
   const savingResult = computed(() => pending.value === 'result')
-  const actionError = ref<string | null>(null)
-  const actionErrorStatus = ref<number | null>(null)
+  const { failure, error: actionError, errorStatus: actionErrorStatus } = useRequestFailure()
+  const completion = retryableSubmission()
+  const resultUnconfirmed = ref(false)
   const answers = ref<QuestionAnswer[]>([])
   const question = computed(() => options.questions.value[index.value] ?? null)
   const isLast = computed(() => index.value >= options.questions.value.length - 1)
@@ -55,21 +58,20 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     const current = question.value
     if (!current || busy.value || check.value) return
     const version = runVersion
+    const session = getAuthSessionVersion()
     pending.value = 'answer'
-    actionError.value = null
-    actionErrorStatus.value = null
+    failure.value = null
     const sent = { questionId: current.id, answer: given }
     try {
       const verdict = await options.grade(sent)
-      if (version !== runVersion) return
+      if (version !== runVersion || session !== getAuthSessionVersion()) return
       check.value = verdict
       answer.value = given
       answers.value.push(sent)
       options.onChecked?.(current, verdict)
     } catch (reason) {
-      if (version === runVersion) {
-        actionError.value = resolveApiError(reason, options.t('learn.checkFailed'))
-        actionErrorStatus.value = apiErrorStatus(reason)
+      if (version === runVersion && session === getAuthSessionVersion()) {
+        failure.value = { reason, fallback: () => options.t('learn.checkFailed') }
       }
     } finally {
       if (version === runVersion) pending.value = null
@@ -77,7 +79,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   }
 
   async function next(): Promise<void> {
-    if (busy.value || !check.value) return
+    if (busy.value || !check.value || result.value !== null) return
     if (isLast.value) {
       if (options.onLastQuestion) await options.onLastQuestion()
       else await complete()
@@ -90,21 +92,27 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
 
   /** Saves the result with every answer (after the last question, or the page's own last step). */
   async function complete(): Promise<void> {
-    if (busy.value) return
+    if (busy.value || result.value !== null) return
     const version = runVersion
     const session = getAuthSessionVersion()
     pending.value = 'result'
-    actionError.value = null
-    actionErrorStatus.value = null
+    failure.value = null
     try {
-      const saved = await options.saveResult(answers.value)
+      const submitted = answers.value
+      const saved = await completion.send(submitted, (key) => options.saveResult(submitted, key))
       if (saved === null) return
       if (session === getAuthSessionVersion()) notifyProgressChanged()
-      if (version === runVersion && session === getAuthSessionVersion()) result.value = saved
+      if (version === runVersion && session === getAuthSessionVersion()) {
+        resultUnconfirmed.value = false
+        result.value = saved
+      }
     } catch (reason) {
-      if (version === runVersion) {
-        actionError.value = resolveApiError(reason, options.t('learn.completeFailed'))
-        actionErrorStatus.value = apiErrorStatus(reason)
+      if (version === runVersion && session === getAuthSessionVersion()) {
+        resultUnconfirmed.value ||= isWriteOutcomeUnknown(reason)
+        failure.value = {
+          reason,
+          fallback: () => options.t(resultUnconfirmed.value ? 'learn.resultUnconfirmed' : 'learn.completeFailed'),
+        }
       }
     } finally {
       if (version === runVersion) pending.value = null
@@ -118,8 +126,9 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     check.value = null
     result.value = null
     pending.value = null
-    actionError.value = null
-    actionErrorStatus.value = null
+    failure.value = null
+    resultUnconfirmed.value = false
+    completion.reset()
     answers.value = []
     hint.reset()
   }
@@ -157,6 +166,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     result,
     busy,
     savingResult,
+    resultUnconfirmed,
     actionError,
     actionErrorStatus,
     answers,

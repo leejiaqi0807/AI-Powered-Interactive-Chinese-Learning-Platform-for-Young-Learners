@@ -3,10 +3,13 @@ package com.example.aichinese.plan;
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
 import static com.example.aichinese.support.ConcurrentTransactions.withEarlierRead;
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
-import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.Timestamp;
@@ -21,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -51,6 +55,9 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
 
     private static final String ORIGINAL = "Visiting my family in Ipoh.";
     private static final String LATEST = "My latest goal is to speak Mandarin at work.";
+
+    @Autowired
+    private AutowireCapableBeanFactory beanFactory;
 
     @Autowired
     private LearningPlanService service;
@@ -84,10 +91,9 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
 
     @BeforeEach
     void registerStudent() throws Exception {
-        String email = uniqueEmail("plan-concurrent");
-        api.registerStudentAccount(email);
-        principal = principalFor(email);
-        studentId = studentProfile(email).getId();
+        Learner learner = registerLearner("plan-concurrent");
+        principal = learner.principal();
+        studentId = learner.profile().getId();
     }
 
     @ParameterizedTest
@@ -112,7 +118,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(strings = { "goal", "retake" })
     void delayedDraftCannotReplaceANewerGoal(String action) throws Exception {
         build();
-        FinishedCheck correct = finishCheck(true);
+        FinishedCheck correct = "retake".equals(action) ? finishCheck(true) : null;
         assertHttpError(() -> duringDraft(() -> {
             switch (action) {
                 case "goal" -> updateGoal("An earlier goal", PlanPace.HOURS_2_PLUS);
@@ -126,6 +132,20 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         assertThat(saved.getPlacedLevel()).isEqualTo(MandarinLevel.NEW_TO_MANDARIN);
         // No plan changes the daily goal: the new learner's 20 XP stays.
         assertThat(studentProfileRepository.findById(studentId).orElseThrow().getDailyGoalXp()).isEqualTo(20);
+    }
+
+    @Test
+    void repeatingAnEditWhileItsDraftIsRunningCallsTheAdvisorOnceAndReplaysTheSavedVersion() throws Exception {
+        build();
+        clearInvocations(advisor);
+        var edit = new PlanRequests.UpdateGoalRequest(goal(LATEST, PlanPace.UNDER_30_MIN), "en",
+                current().getId(), java.util.UUID.randomUUID());
+        duringDraft(() -> service.updateGoal(principal, edit),
+                () -> assertHttpError(() -> service.updateGoal(principal, edit), 409));
+        long saved = current().getId();
+        assertThat(service.updateGoal(principal, edit).id()).isEqualTo(saved);
+        assertThat(current().getVersion()).isEqualTo(2);
+        verify(advisor, times(1)).draft(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -151,11 +171,37 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         assertHttpError(() -> duringDraft(() -> {
             if (editing) updateGoal(LATEST, PlanPace.UNDER_30_MIN);
             else buildDraft(ORIGINAL, PlanPace.HOURS_1_TO_2);
-        }, () -> service.skip(principal)), 409);
+        }, () -> service.skip(principal, null, true)), 409);
 
         assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId)).isEmpty();
         assertThat(studentProfileRepository.findById(studentId).orElseThrow().getPlanSetupState())
                 .isEqualTo(PlanSetupState.SKIPPED);
+    }
+
+    @Test
+    void aPendingDraftStartedAfterPreviousSkipCannotReviveARepeatedSkip() {
+        service.skip(principal, null, true);
+        LearningPlanService otherWorker = beanFactory.createBean(LearningPlanService.class);
+        assertHttpError(() -> duringDraft(
+                () -> buildDraft(ORIGINAL, PlanPace.HOURS_1_TO_2),
+                () -> otherWorker.skip(principal, null, true)), 409);
+
+        assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId)).isEmpty();
+        assertThat(studentProfileRepository.findById(studentId).orElseThrow().getPlanSetupState())
+                .isEqualTo(PlanSetupState.SKIPPED);
+    }
+
+    @Test
+    void aRolledBackSkipLeavesTheInFlightSetupBuildValid() throws Exception {
+        service.skip(principal, null, true);
+        duringDraft(() -> buildDraft(ORIGINAL, PlanPace.HOURS_1_TO_2),
+                () -> new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+                    service.skip(principal, null, true);
+                    tx.setRollbackOnly();
+                }));
+
+        assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId))
+                .get().extracting(LearningPlan::getGoalText).isEqualTo(ORIGINAL);
     }
 
     @Test
@@ -203,17 +249,20 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     @Test
     void delayedSkipPreservesAStartedPlanAndTheDailyGoal() throws Exception {
         withEarlierRead(transactions, () -> studentProfileRepository.findById(studentId).orElseThrow(),
-                () -> service.skip(principal), () -> build(ORIGINAL, PlanPace.HOURS_2_PLUS));
+                () -> service.skip(principal, null, true), () -> {
+                    build(ORIGINAL, PlanPace.HOURS_2_PLUS);
+                    xpService.changeDailyGoal(principal, 30);
+                });
         var student = studentProfileRepository.findById(studentId).orElseThrow();
         assertThat(student.getPlanSetupState()).isEqualTo(PlanSetupState.COMPLETED);
-        assertThat(student.getDailyGoalXp()).isEqualTo(20);
+        assertThat(student.getDailyGoalXp()).isEqualTo(30);
         assertThat(current().getVersion()).isEqualTo(1);
     }
 
     @Test
     void delayedSkipPreservesXpEarnedAfterItsEarlierRead() throws Exception {
         withEarlierRead(transactions, () -> studentProfileRepository.findById(studentId).orElseThrow(),
-                () -> service.skip(principal), () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                () -> service.skip(principal, null, true), () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                     var session = xpService.begin(studentProfileRepository.findById(studentId).orElseThrow());
                     session.award("CONCURRENT_PRACTICE", 1L, 5, "Practice completed");
                     session.finish();
@@ -266,7 +315,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     /** The setup: "Build my plan", then "Start my path". */
     private void build(String words, PlanPace pace) {
         buildDraft(words, pace);
-        service.confirm(principal);
+        service.confirm(principal, null);
     }
 
     private void buildDraft(String words, PlanPace pace) {
@@ -274,7 +323,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     }
 
     private void updateGoal(String words, PlanPace pace) {
-        service.updateGoal(principal, new PlanRequests.UpdateGoalRequest(goal(words, pace), "en"));
+        service.updateGoal(principal, new PlanRequests.UpdateGoalRequest(goal(words, pace), "en", null, null));
     }
 
     private record FinishedCheck(List<Answer> answers, String runToken) {

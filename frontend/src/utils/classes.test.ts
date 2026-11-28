@@ -45,6 +45,7 @@ describe('class initials', () => {
 describe('isWebLink', () => {
   it('accepts full http and https links and rejects dangerous or non-web URLs', () => {
     expect(isWebLink('https://example.com/lesson')).toBe(true)
+    expect(isWebLink('https://example.com:0/lesson')).toBe(false)
     expect(isWebLink('http://example.com:8080/video?id=1')).toBe(true)
 
     expect(isWebLink('javascript:alert(1)')).toBe(false)

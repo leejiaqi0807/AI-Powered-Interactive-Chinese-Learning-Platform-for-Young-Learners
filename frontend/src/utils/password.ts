@@ -24,11 +24,6 @@ export function meetsPasswordMinimum(password: string): boolean {
   return password.length >= MIN_PASSWORD_LENGTH && !isBlankPassword(password)
 }
 
-/** The server's rule for a new password: 8 to 72 characters (at most 72 UTF-8 bytes), and not blank. */
-export function isNewPasswordValid(password: string): boolean {
-  return meetsPasswordMinimum(password) && isWithinPasswordByteLimit(password)
-}
-
 export interface PasswordChangeForm {
   currentPassword: string
   newPassword: string
@@ -38,7 +33,8 @@ export interface PasswordChangeForm {
 /** Account field errors from local validation or a refused current password (FRAUTH08). */
 type PasswordChangeErrorKey =
   | 'account.currentPasswordWrong'
-  | 'account.passwordLength'
+  | 'account.passwordShort'
+  | 'account.passwordLong'
   | 'account.confirmMismatch'
   | 'account.sameAsCurrent'
 
@@ -51,7 +47,8 @@ export type PasswordChangeErrors = Partial<Record<keyof PasswordChangeForm, Pass
 export function validatePasswordChange(form: PasswordChangeForm): PasswordChangeErrors {
   const errors: PasswordChangeErrors = {}
   if (!isWithinPasswordByteLimit(form.currentPassword)) errors.currentPassword = 'account.currentPasswordWrong'
-  if (!isNewPasswordValid(form.newPassword)) errors.newPassword = 'account.passwordLength'
+  if (!meetsPasswordMinimum(form.newPassword)) errors.newPassword = 'account.passwordShort'
+  else if (!isWithinPasswordByteLimit(form.newPassword)) errors.newPassword = 'account.passwordLong'
   else if (form.newPassword === form.currentPassword) errors.newPassword = 'account.sameAsCurrent'
   if (form.confirmPassword !== form.newPassword) errors.confirmPassword = 'account.confirmMismatch'
   return errors

@@ -142,7 +142,8 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(wrapper.find('a').exists()).toBe(false)
 
     await wrapper.get('[data-testid="confirm-email-sign-in"]').trigger('click')
-    expect(mocks.clearSessionInAllTabs).toHaveBeenCalledOnce()
+    await flushPromises()
+    expect(mocks.logout).toHaveBeenCalledOnce()
     expect(mocks.push).toHaveBeenCalledWith({ name: 'auth', query: { email: 'changed' } })
   })
 
@@ -168,14 +169,9 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('Open the confirmation link')
     expect(wrapper.get('a').attributes('href')).toBe('/auth')
 
-    const previous = i18n.global.locale.value
-    try {
-      i18n.global.locale.value = 'zh-CN'
-      await wrapper.vm.$nextTick()
-      expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toBe('请打开我们发送到你新邮箱的确认链接。')
-    } finally {
-      i18n.global.locale.value = previous
-    }
+    i18n.global.locale.value = 'zh-CN'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toBe('请打开我们发送到你新邮箱的确认链接。')
   })
 
   it('confirms a new account’s address without signing anyone out', async () => {
@@ -206,9 +202,31 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('expired')
-    expect(wrapper.text()).toContain('Sign in and send a new link from Home.')
+    expect(wrapper.text()).toContain(
+      'Sign in and check your email status on Home. Request a new link if confirmation is still needed.',
+    )
     expect(wrapper.get('a').attributes('href')).toBe('/auth')
   })
+
+  it.each(['signup', 'change'])(
+    'offers sign-in after an unconfirmed %s link and keeps that outcome if a retry is refused',
+    async (kind) => {
+      mocks.route.query = { token: 'own-link', kind }
+      const submit = kind === 'signup' ? mocks.confirmSignup : mocks.confirmEmail
+      submit.mockRejectedValueOnce({ request: {} }).mockRejectedValueOnce({ response: { status: 400 } })
+      const wrapper = await mountPage()
+
+      expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('couldn’t confirm')
+      expect(wrapper.get('a').attributes('href')).toBe('/auth')
+      expect(submit).toHaveBeenCalledTimes(1)
+      await wrapper.get('[data-testid="confirm-email-retry"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('couldn’t confirm')
+      expect(wrapper.get('a').attributes('href')).toBe('/auth')
+      expect(wrapper.find('[data-testid="confirm-email-retry"]').exists()).toBe(false)
+    },
+  )
 
   it('offers a retry for transient errors without losing the stripped token', async () => {
     mocks.route.query = { token: 'retry-token' }
@@ -251,7 +269,9 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
 
     const wrapper = await mountPage()
 
-    expect(wrapper.text()).toContain('Sign in and send a new link from Home.')
+    expect(wrapper.text()).toContain(
+      'Sign in and check your email status on Home. Request a new link if confirmation is still needed.',
+    )
     expect(wrapper.find('a').exists()).toBe(false)
     await wrapper.get('[data-testid="confirm-email-switch-account"]').trigger('click')
     await flushPromises()

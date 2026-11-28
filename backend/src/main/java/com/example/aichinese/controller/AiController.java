@@ -1,12 +1,14 @@
 package com.example.aichinese.controller;
 
 import java.util.List;
+import java.util.UUID;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,12 +27,12 @@ import com.example.aichinese.dto.ai.AiQuizGeneratorResponse;
 import com.example.aichinese.dto.ai.AiStoryGeneratorRequest;
 import com.example.aichinese.dto.ai.AiStoryGeneratorResponse;
 import com.example.aichinese.dto.ai.CreateAiResponseReportRequest;
+import com.example.aichinese.dto.ai.CreatePracticeCheckRequest;
 import com.example.aichinese.dto.ai.PracticeCheckResponses;
 import com.example.aichinese.dto.ai.StudentAiResponseReportResponse;
 import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.ai.XiaomeiResponses;
-import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AiPracticeCheckService;
 import com.example.aichinese.service.AiResponseReportService;
@@ -43,9 +45,6 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 
 import lombok.RequiredArgsConstructor;
 
@@ -54,7 +53,6 @@ import lombok.RequiredArgsConstructor;
  * remembers is in {@link XiaomeiMemoryController}), Quick quiz, Story, pronunciation and handwriting checks, and the
  * student's reports. Nothing here gives XP.
  */
-@Validated
 @RestController
 @RequestMapping("/api/v1/ai")
 @RequiredArgsConstructor
@@ -66,7 +64,6 @@ public class AiController {
     private final XiaomeiService xiaomeiService;
     private final AiPracticeCheckService practiceCheckService;
     private final AiResponseReportService aiResponseReportService;
-    private final PublicAuthRequestLimiter requestLimiter;
 
     @GetMapping("/status")
     public ApiResponse<AiHelperStatusResponse> status(@AuthenticationPrincipal SecurityUserDetails currentUser) {
@@ -142,19 +139,10 @@ public class AiController {
     @PostMapping(value = "/practice-checks", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<PracticeCheckResponses.Result> createPracticeCheck(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @NotBlank(message = "Check type is required.")
-            @Size(max = 20, message = "Check type must not exceed 20 characters.")
-            @RequestParam("type") String type,
+            @ParameterObject @Valid @ModelAttribute CreatePracticeCheckRequest request,
             @RequestParam(value = "file", required = false) MultipartFile file,
-            @NotBlank(message = "Target text is required.")
-            @Size(max = 100, message = "Target text must not exceed 100 characters.")
-            @RequestParam("targetText") String targetText,
-            @Positive(message = "Lesson id must be positive.")
-            @RequestParam(value = "lessonId", required = false) Long lessonId,
-            @Size(max = 20, message = "Language preference must not exceed 20 characters.")
-            @RequestParam(value = "languagePreference", required = false) String languagePreference) {
-        return ApiResponse.success("Practice check processed.", practiceCheckService.check(currentUser,
-                new AiPracticeCheckService.CheckRequest(type, file, targetText, lessonId, languagePreference)));
+            @RequestParam(value = "operationId", required = false) UUID operationId) {
+        return ApiResponse.success("Practice check processed.", practiceCheckService.check(currentUser, request, file, operationId));
     }
 
     @GetMapping("/practice-checks")
@@ -192,11 +180,11 @@ public class AiController {
     @PostMapping("/reports")
     public ApiResponse<StudentAiResponseReportResponse> reportAiResponse(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody CreateAiResponseReportRequest request) {
-        requestLimiter.checkAiReportAllowed(currentUser.getUserId());
         return ApiResponse.success(
                 "AI response report submitted for review successfully.",
-                aiResponseReportService.createReport(currentUser, request));
+                aiResponseReportService.createReport(currentUser, request, operationId));
     }
 
     @GetMapping("/reports")

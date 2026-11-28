@@ -77,9 +77,11 @@
 }
 
 .plan-choice-label {
+  min-width: 0;
   font-size: var(--type-card-title-size);
   font-weight: var(--font-weight-heading);
   line-height: 1.375;
+  overflow-wrap: break-word;
 }
 
 .plan-choice-hint {
@@ -238,6 +240,7 @@
 .plan-date-field {
   justify-content: space-between;
   padding: var(--space-2) var(--space-3);
+  box-shadow: inset 0 0 0 1px var(--border-field);
   text-align: left;
 }
 
@@ -246,7 +249,7 @@
   box-shadow: inset 0 0 0 1px var(--border-interactive);
 }
 
-.plan-date-field .is-placeholder {
+.plan-date-field:not(:disabled) .is-placeholder {
   color: var(--text-secondary);
 }
 
@@ -313,7 +316,6 @@
 .plan-calendar-head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
   min-height: var(--control-height-sm);
 }
 
@@ -447,13 +449,18 @@
   max-width: 100%;
 }
 
-/* "Report" beside a text SparkBot wrote: a quiet underlined link in the line it ends. */
-.plan-report-link {
-  min-height: 0;
+/* "Report" beside a text SparkBot wrote: a quiet underlined link in the line it ends, keeping a 24px target height. */
+.btn-link.plan-report-link,
+.ai-reported.plan-report-link {
+  min-height: var(--space-6);
   padding: 0;
   font-size: inherit;
   line-height: inherit;
-  text-decoration: underline;
+}
+
+.btn-link.plan-report-link {
+  text-decoration-color: currentColor;
+  text-underline-offset: 0.15em;
 }
 
 /* The road map: an SVG road under a list. The list lays out the marks and words; the SVG joins the marks wherever they
@@ -812,16 +819,20 @@
 }
 
 @container (min-width: 38.75rem) {
-  .plan-road-learn:has(+ .plan-road-joined):not(:has(+ .plan-road-joined + .plan-road-joined)) {
-    grid-row: 2;
-    padding-right: 256px;
+  .plan-road-list.has-side-joined {
+    --plan-joined-width: 240px;
   }
 
-  .plan-road-learn + .plan-road-joined:not(:has(+ .plan-road-joined)) {
+  .plan-road-list.has-side-joined .plan-road-learn {
+    grid-row: 2;
+    padding-right: calc(var(--plan-joined-width) + var(--space-4));
+  }
+
+  .plan-road-list.has-side-joined .plan-road-joined {
     grid-row: 2;
     align-self: start;
     justify-self: end;
-    width: 240px;
+    width: var(--plan-joined-width);
     margin: var(--space-3) 0 0;
   }
 }
@@ -905,7 +916,7 @@
   margin: 0;
 }
 
-.plan-ai-note .icon-glyph {
+.plan-ai-note > .icon-glyph {
   margin-top: var(--space-0-5);
 }
 
@@ -981,7 +992,7 @@
   place-items: center;
   width: var(--space-5);
   height: var(--space-5);
-  border: 1.5px solid var(--color-ink-400);
+  border: 1.5px solid var(--border-field);
   border-radius: var(--radius-xs);
   background: var(--surface-card);
   color: var(--text-on-primary);
@@ -1018,7 +1029,7 @@ a.plan-task-title:hover {
 }
 
 @container (max-width: 40rem) {
-  .plan-choices:where(.is-cards) {
+  .plan-choices:where(.is-cards, .is-chips) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -1038,10 +1049,6 @@ a.plan-task-title:hover {
 }
 
 @container (max-width: 30rem) {
-  .plan-choices {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .plan-choices.is-rows {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1076,8 +1083,6 @@ a.plan-task-title:hover {
   }
 
   .plan-stat,
-  .plan-stat:first-child,
-  .plan-stat:last-child,
   .plan-stat + .plan-stat {
     padding: 0;
     border-left: 0;
@@ -1101,6 +1106,10 @@ a.plan-task-title:hover {
   .plan-date-none:disabled {
     border-color: GrayText;
     color: GrayText;
+  }
+
+  .plan-calendar-day.is-path {
+    border-block: 1px solid Highlight;
   }
 
   .plan-calendar-day.is-today {

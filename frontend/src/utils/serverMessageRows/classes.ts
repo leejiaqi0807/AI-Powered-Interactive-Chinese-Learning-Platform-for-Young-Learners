@@ -6,6 +6,11 @@ export const JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE = 'Join this class to open its l
 export const CLASSES_MESSAGES: readonly MessageRow[] = [
   // Classes and units (admin class authoring)
   [
+    'Class details changed. Review the saved details before saving again.',
+    'Butiran kelas telah berubah. Semak butiran tersimpan sebelum menyimpan semula.',
+    '课堂详情已更改，请核对已保存的详情后再保存。',
+  ],
+  [
     'Selected learning category does not exist.',
     'Kategori pembelajaran yang dipilih tidak wujud.',
     '所选学习分类不存在。',
@@ -214,6 +219,11 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     '每道单项选择题都请从所列选项中选择一个。',
   ],
   ['This question has no hint.', 'Soalan ini tiada petunjuk.', '这道题没有提示。'],
+  [
+    'Reload the lesson to confirm the current video.',
+    'Muat semula pelajaran untuk mengesahkan video semasa.',
+    '请重新加载课时并确认当前视频。',
+  ],
   ['Recorded video was not found.', 'Video rakaman tidak ditemui.', '找不到该录播视频。'],
   ['Recorded video file is required.', 'Fail video rakaman diperlukan.', '请上传录播视频文件。'],
   ['This lesson already has a quiz.', 'Pelajaran ini sudah mempunyai kuiz.', '该课时已经有一个测验。'],

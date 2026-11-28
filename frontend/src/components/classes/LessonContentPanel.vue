@@ -32,7 +32,7 @@
               :disabled="!editor.editable"
               :aria-describedby="editor.status === 'PUBLISHED' && editor.editable ? 'lesson-unit-hint' : undefined"
             >
-              <option v-for="unit in editor.units" :key="unit.id" :value="unit.id">
+              <option v-for="unit in editor.units" :key="unit.id" :value="unit.id" :disabled="unit.shared">
                 {{ unitNames.get(unit.id) }}
               </option>
             </select>
@@ -74,12 +74,14 @@
             <label v-for="column in phraseColumns" :key="column.key" class="lesson-phrase-field">
               <span class="lesson-phrase-label">{{ column.label }}</span>
               <input
-                v-model="phrase[column.key]"
+                :value="phrase[column.key]"
                 class="input"
                 :class="{ 'cjk-text': column.key === 'chinese' }"
                 :maxlength="column.maxlength"
                 :readonly="!editor.editable"
                 :aria-label="`${t('lessonEditor.phrases.rowLabel', { number: index + 1 })}: ${column.label}`"
+                @input="onPhraseInput($event, index, column.key)"
+                @compositionend="onPhraseInput($event, index, column.key)"
               />
             </label>
             <button
@@ -135,20 +137,40 @@
           :accept="uploadAccept('video')"
           :disabled="videoBusy"
           :aria-busy="uploadingVideo"
-          :aria-describedby="videoError ? 'lesson-video-error lesson-video-file-hint' : 'lesson-video-file-hint'"
+          :aria-describedby="
+            videoError
+              ? 'lesson-video-error lesson-video-file-hint'
+              : pendingVideo
+                ? 'lesson-video-picture'
+                : 'lesson-video-file-hint'
+          "
           @change="pickVideo"
         />
         <p id="lesson-video-file-hint" class="field-hint">
           {{ uploadingVideo ? t('lessonEditor.video.uploading') : videoFileHint }}
         </p>
         <p v-if="videoError" id="lesson-video-error" class="field-error" role="alert">{{ videoError }}</p>
+        <template v-if="pendingVideo">
+          <p id="lesson-video-picture" class="field-hint" role="status">
+            {{ t('lessonEditor.video.noPicture', { name: pendingVideo.file.name }) }}
+          </p>
+          <button
+            ref="confirmVideoButton"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="videoBusy"
+            @click="confirmVideo"
+          >
+            {{ t('lessonEditor.video.uploadAnyway') }}
+          </button>
+        </template>
       </div>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { lessonEditorApi } from '@/api/adminClasses'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -157,11 +179,12 @@ import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { LessonEditor } from '@/types/adminClasses'
 import type { KeyPhrase } from '@/types/classes'
 import { resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
 import { formatClock, formatFileSize } from '@/utils/format'
 import { truncateText } from '@/utils/truncateText'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
-import { probeVideoDuration } from '@/utils/videoMetadata'
+import { probeVideoMetadata } from '@/utils/videoMetadata'
 
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
@@ -201,11 +224,13 @@ const addPhraseButton = ref<HTMLButtonElement | null>(null)
 const phrasesGroup = ref<HTMLDivElement | null>(null)
 const removeVideoButton = ref<HTMLButtonElement | null>(null)
 const videoFileInput = ref<HTMLInputElement | null>(null)
+const confirmVideoButton = ref<HTMLButtonElement | null>(null)
 const videoOperation = ref<'upload' | 'remove' | null>(null)
 const videoBusy = computed(() => props.writePending || videoOperation.value !== null)
 const uploadingVideo = computed(() => videoOperation.value === 'upload')
 const removingVideo = computed(() => videoOperation.value === 'remove')
 const videoError = ref<string | null>(null)
+const pendingVideo = ref<{ file: File; durationSeconds: number | null } | null>(null)
 const videoLimit = computed(() => props.editor.videoUploadMaxBytes)
 const videoFileHint = computed(() =>
   videoLimit.value === undefined
@@ -226,12 +251,19 @@ const guard = useLessonPanelGuard({
   onReset: () => {
     videoOperation.value = null
     videoError.value = null
+    pendingVideo.value = null
   },
 })
 
+function onPhraseInput(event: Event, index: number, field: keyof KeyPhrase): void {
+  if ('isComposing' in event && event.isComposing) return
+  const value = (event.target as HTMLInputElement).value
+  keyPhrases.value = keyPhrases.value.map((item, current) => (current === index ? { ...item, [field]: value } : item))
+}
+
 function addPhrase(event: MouseEvent): void {
   const wasFocused = event.currentTarget === document.activeElement
-  keyPhrases.value.push({ chinese: '', pinyin: '', meaning: '' })
+  keyPhrases.value = [...keyPhrases.value, { chinese: '', pinyin: '', meaning: '' }]
   focusAfterRowAdd(
     () => phrasesGroup.value,
     () => addPhraseButton.value,
@@ -241,7 +273,7 @@ function addPhrase(event: MouseEvent): void {
 
 function removePhrase(index: number, event: MouseEvent): void {
   const moveFocus = event.currentTarget === document.activeElement
-  keyPhrases.value.splice(index, 1)
+  keyPhrases.value = keyPhrases.value.filter((_, current) => current !== index)
   focusAfterRowRemove(
     () => phrasesGroup.value,
     () => addPhraseButton.value,
@@ -256,7 +288,9 @@ async function writeVideo(
   write: (id: number, isCurrent: () => boolean) => Promise<LessonEditor | null>,
 ): Promise<void> {
   const hadControlFocus =
-    document.activeElement === removeVideoButton.value || document.activeElement === videoFileInput.value
+    document.activeElement === removeVideoButton.value ||
+    document.activeElement === videoFileInput.value ||
+    document.activeElement === confirmVideoButton.value
   videoOperation.value = operation
   videoError.value = null
   await guard.run(
@@ -273,14 +307,13 @@ async function writeVideo(
           t(operation === 'remove' ? 'lessonEditor.video.removeError' : 'lessonEditor.video.error'),
         )
       },
-      onFinally: () => {
+      onFinally: (isCurrent) => {
         videoOperation.value = null
         if (!hadControlFocus) return
-        void nextTick(() => {
-          if (document.activeElement && document.activeElement !== document.body) return
-          if (operation === 'remove' && props.editor.video) removeVideoButton.value?.focus()
-          else videoFileInput.value?.focus()
-        })
+        void restoreFocusIfDropped(
+          () => (operation === 'remove' && props.editor.video ? removeVideoButton.value : videoFileInput.value),
+          isCurrent,
+        )
       },
     },
   )
@@ -291,6 +324,7 @@ async function pickVideo(event: Event): Promise<void> {
   const file = input.files?.[0]
   input.value = ''
   if (!file || videoBusy.value || !props.editor.editable) return
+  pendingVideo.value = null
   const issue = uploadFileIssue(file, 'video', videoLimit.value)
   if (issue) {
     videoError.value =
@@ -302,26 +336,41 @@ async function pickVideo(event: Event): Promise<void> {
     return
   }
   await writeVideo('upload', t('lessonEditor.video.saved'), async (id, isCurrent) => {
-    const seconds = await probeVideoDuration(file)
+    const metadata = await probeVideoMetadata(file)
     if (!isCurrent()) return null
-    const videoTitle = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
-    abortUpload()
-    const controller = new AbortController()
-    uploadController = controller
-    try {
-      return await lessonEditorApi.saveVideo(
-        id,
-        { title: videoTitle, file, durationSeconds: seconds },
-        controller.signal,
-      )
-    } finally {
-      if (uploadController === controller) uploadController = null
+    if (metadata && !metadata.hasPicture) {
+      pendingVideo.value = { file, durationSeconds: metadata.durationSeconds }
+      return null
     }
+    return saveVideoFile(id, file, metadata?.durationSeconds ?? null)
   })
+}
+
+async function confirmVideo(): Promise<void> {
+  const pending = pendingVideo.value
+  if (!pending || videoBusy.value || !props.editor.editable) return
+  await writeVideo('upload', t('lessonEditor.video.saved'), async (id, isCurrent) => {
+    const saved = await saveVideoFile(id, pending.file, pending.durationSeconds)
+    if (isCurrent()) pendingVideo.value = null
+    return saved
+  })
+}
+
+async function saveVideoFile(id: number, file: File, durationSeconds: number | null): Promise<LessonEditor> {
+  const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
+  abortUpload()
+  const controller = new AbortController()
+  uploadController = controller
+  try {
+    return await lessonEditorApi.saveVideo(id, { title, file, durationSeconds }, controller.signal)
+  } finally {
+    if (uploadController === controller) uploadController = null
+  }
 }
 
 async function removeVideo(): Promise<void> {
   if (videoBusy.value || !props.editor.editable) return
+  pendingVideo.value = null
   await writeVideo('remove', t('lessonEditor.video.removed'), (id) => lessonEditorApi.removeVideo(id))
 }
 </script>

@@ -3,6 +3,9 @@ package com.example.aichinese.dto.ai;
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
 
+import com.example.aichinese.entity.enums.AiResponseReportStatus;
+import com.example.aichinese.entity.enums.EnumLookups;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -25,7 +28,7 @@ public record ReviewAiResponseReportRequest(
     @Override
     public String toString() {
         return "ReviewAiResponseReportRequest["
-                + "status=" + status
+                + "status=" + EnumLookups.tryFrom(AiResponseReportStatus.class, status).orElse(null)
                 + ", reviewerNote=" + redactLength(reviewerNote)
                 + "]";
     }

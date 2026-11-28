@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubSpeech } from '@/test/fakeSpeech'
 
@@ -14,10 +14,6 @@ let synthesis: ReturnType<typeof stubSpeech>
 describe('speech', () => {
   beforeEach(() => {
     synthesis = stubSpeech(voices)
-  })
-
-  afterEach(() => {
-    stopSpeaking()
   })
 
   it('reads Chinese with a zh-CN voice at the normal or the slow rate, after cancelling earlier speech', () => {

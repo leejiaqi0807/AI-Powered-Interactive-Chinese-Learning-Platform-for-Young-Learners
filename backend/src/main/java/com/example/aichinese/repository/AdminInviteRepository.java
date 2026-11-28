@@ -10,11 +10,18 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.example.aichinese.dto.admin.AdminInviteResponse;
 import com.example.aichinese.entity.AdminInvite;
 
 import jakarta.persistence.LockModeType;
 
 public interface AdminInviteRepository extends JpaRepository<AdminInvite, Long> {
+
+    String SUMMARY = "select new com.example.aichinese.dto.admin.AdminInviteResponse(i.id, i.email, i.updatedAt) from AdminInvite i";
+
+    /** Read the stored send time at database precision, including just after a flush. */
+    @Query(SUMMARY + " where i.id = :id")
+    Optional<AdminInviteResponse> findSummary(@Param("id") Long id);
 
     Optional<AdminInvite> findByTokenHash(String tokenHash);
 
@@ -26,10 +33,10 @@ public interface AdminInviteRepository extends JpaRepository<AdminInvite, Long> 
     Optional<AdminInvite> findFirstByEmailAndAcceptedAtIsNullOrderByCreatedAtDesc(String email);
 
     /** Invites that can still be accepted, the most recently sent first (sending again replaces the link). */
-    @Query("select i from AdminInvite i where i.acceptedAt is null and i.cancelledAt is null and i.expiresAt > :now"
+    @Query(SUMMARY + " where i.acceptedAt is null and i.cancelledAt is null and i.expiresAt > :now"
             + " and not exists (select 1 from User u where u.email = i.email)"
             + " order by i.updatedAt desc, i.id desc")
-    List<AdminInvite> findPending(@Param("now") LocalDateTime now);
+    List<AdminInviteResponse> findPending(@Param("now") LocalDateTime now);
 
     /** Cancels any open invite for an address that has now been registered or claimed by an account. */
     @Modifying(flushAutomatically = true)

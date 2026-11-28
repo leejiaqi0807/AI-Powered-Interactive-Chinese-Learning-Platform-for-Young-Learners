@@ -49,7 +49,7 @@ export const practiceAnswerMessages = {
     typeHelp: 'Type pinyin without tone marks · press a word’s number to choose it',
     candidates: 'Words for {pinyin}',
     candidatesFailed: 'Couldn’t load the words for this spelling.',
-    noCandidates: 'No word is spelt “{pinyin}”. Check the spelling.',
+    noCandidates: '“{pinyin}” has no match for this prompt. Try the pinyin for the given meaning.',
   },
   ms: {
     howSure: 'Berapa yakin anda?',
@@ -97,7 +97,7 @@ export const practiceAnswerMessages = {
     typeHelp: 'Taip pinyin tanpa tanda nada · tekan nombor perkataan untuk memilihnya',
     candidates: 'Perkataan untuk {pinyin}',
     candidatesFailed: 'Perkataan untuk ejaan ini tidak dapat dimuatkan.',
-    noCandidates: 'Tiada perkataan dieja “{pinyin}”. Semak ejaan anda.',
+    noCandidates: '“{pinyin}” tiada padanan untuk soalan ini. Cuba pinyin bagi maksud yang diberikan.',
   },
   'zh-CN': {
     howSure: '你有多大把握？',
@@ -145,6 +145,6 @@ export const practiceAnswerMessages = {
     typeHelp: '输入不带声调的拼音 · 按词语旁的数字选词',
     candidates: '{pinyin} 对应的词',
     candidatesFailed: '无法加载这组拼音的候选词。',
-    noCandidates: '没有拼作“{pinyin}”的词，请检查拼写。',
+    noCandidates: '这道题没有与“{pinyin}”匹配的候选词。试试题目所给词义对应的拼音。',
   },
 } as const

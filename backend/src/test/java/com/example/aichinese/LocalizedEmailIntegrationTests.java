@@ -16,6 +16,9 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import static com.example.aichinese.support.MailAssertions.supportReplies;
+
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
@@ -23,6 +26,7 @@ import com.example.aichinese.entity.SupportRequest;
 import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryRequested;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.WithEmailDelivery;
 
 /**
  * E-mails in their reader's language, end to end: the interface language switch keeps the account's language current
@@ -31,6 +35,7 @@ import com.example.aichinese.support.ApiIntegrationTest;
  * keeps the language they accepted in.
  */
 @RecordApplicationEvents
+@WithEmailDelivery
 class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
 
     private static final String PROFILE = "/api/v1/users/me/profile";
@@ -38,6 +43,9 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private ApplicationEvents events;
+
+    @Autowired
+    private JavaMailSender mailSender;
 
     @Autowired
     private SupportRequestRepository supportRequestRepository;
@@ -106,14 +114,12 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
                         Map.of("body", "Try another browser.")))
                 .andExpect(status().isOk());
 
-        // Besides the sign-up confirmation, sent in English before the switch.
-        EmailDeliveryRequested reply = single(sentTo(studentEmail).stream()
-                .filter(email -> !email.subject().equals("Confirm your email address"))
-                .toList());
-        assertThat(reply.subject()).isEqualTo("Re: #" + number + " 视频无法播放");
-        assertThat(reply.body())
+        var reply = supportReplies(mailSender, studentEmail).getFirst();
+        assertThat(reply.getSubject()).isEqualTo("Re: #" + number + " 视频无法播放");
+        assertThat(reply.getText())
                 .startsWith("Try another browser.")
-                .endsWith("MandarinSpark 客服。直接回复这封邮件，或在帮助页面给我们留言。");
+                .contains("如需跟进工单 #" + number + "，请通过 MandarinSpark 联系表单留言。")
+                .endsWith("http://localhost:5174/help#contact");
         assertThat(notificationsOf(studentEmail)).isEmpty();
     }
 
@@ -133,13 +139,15 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isOk());
         }
 
-        EmailDeliveryRequested chineseReply = single(sentTo(chineseVisitor));
-        assertThat(chineseReply.subject()).isEqualTo("Re: #" + chinese.getNumber() + " 我无法登录");
-        assertThat(chineseReply.body())
+        var chineseReply = supportReplies(mailSender, chineseVisitor).getFirst();
+        assertThat(chineseReply.getSubject()).isEqualTo("Re: #" + chinese.getNumber() + " 我无法登录");
+        assertThat(chineseReply.getText())
                 .startsWith("Please reset your password again.")
-                .endsWith("MandarinSpark 客服。直接回复这封邮件，或在帮助页面给我们留言。");
-        assertThat(single(sentTo(unknownVisitor)).body())
-                .endsWith("MandarinSpark support. Reply to this email or send us a message on the Help page.");
+                .contains("如需跟进工单 #" + chinese.getNumber() + "，请通过 MandarinSpark 联系表单留言。")
+                .endsWith("http://localhost:5174/help#contact");
+        assertThat(supportReplies(mailSender, unknownVisitor).getFirst().getText())
+                .contains("For more help with request #" + unknown.getNumber() + ", use the MandarinSpark contact form.")
+                .endsWith("http://localhost:5174/help#contact");
     }
 
     /**
@@ -161,6 +169,29 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         assertThat(sent.body()).startsWith("Farid Admin menjemput anda untuk membantu menguruskan MandarinSpark.");
         accept(secondToken, "Siti Admin", null);
         assertThat(user(invitedByMalayAdmin).getPreferredLanguage()).isEqualTo("en");
+    }
+
+    @Test
+    void retryingAnUnconfirmedInvitationQueuesOnlyOneEmailAndPreservesTheSendTime() throws Exception {
+        String email = uniqueEmail("mail-invite-retry");
+        String admin = api.adminToken();
+        String path = "/api/v1/admin/admin-invites";
+        String key = java.util.UUID.randomUUID().toString();
+        Map<String, String> body = Map.of("email", email);
+        var first = api.data(mockMvc.perform(api.jsonPost(path, admin, body).param("operationId", key))
+                .andExpect(status().isOk()).andReturn());
+        var repeated = api.data(mockMvc.perform(api.jsonPost(path, admin, body).param("operationId", key))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(repeated).isEqualTo(first);
+        single(sentTo(email));
+        String item = path + "/" + first.required("id").asLong();
+        mockMvc.perform(api.authGet(item, admin)).andExpect(jsonPath("$.data.state").value("PENDING"));
+        mockMvc.perform(api.authDelete(item, admin)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(item, admin))
+                .andExpect(jsonPath("$.data.state").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.sentAt").value(first.required("sentAt").asText()));
+        mockMvc.perform(api.authPost(item + "/restore", admin)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(item, admin)).andExpect(jsonPath("$.data.state").value("PENDING"));
     }
 
     private SupportRequest visitorRequest(String email, String language) throws Exception {

@@ -65,6 +65,9 @@ public class OpenAiCompatibleAiProviderClient extends HttpAiProviderClient {
         if (!(choiceMap.get("message") instanceof Map<?, ?> messageMap)) {
             return AiProviderResult.failure("Provider response message format was invalid.", tokens);
         }
+        if (messageMap.get("refusal") instanceof String refusal && !refusal.isBlank()) {
+            return AiProviderResult.failure(FILTERED_ERROR, tokens);
+        }
         return textResult(messageMap.get("content") instanceof String text ? text : null, tokens);
     }
 }

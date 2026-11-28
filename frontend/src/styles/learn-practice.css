@@ -1,9 +1,13 @@
 /* Practice: the tabs and one stage per tab (a set's players, result, and Mistakes list).
-   Shared DailyGoalMeter, ListenButtons, QuestionStage, tile and CheckBar primitives live in learn-shared.css. */
+   Shared DailyGoalMeter, ListenButtons, QuestionStage, tile, RankUpDialog and learn-rise primitives live in learn-shared.css. */
 
 /* The section fills the content column to the bottom of the window; the stage takes what the tabs and the goal leave. */
 .practice-page {
   min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
+}
+
+.practice-goal-line {
+  min-height: var(--space-5);
 }
 
 /* The stage: one card that keeps its height between states */
@@ -89,6 +93,7 @@
   max-height: calc(100vh - var(--topbar-sticky-offset) - var(--space-8));
   padding: var(--space-4);
   overflow-y: auto;
+  scrollbar-width: thin;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xl);
   background: var(--surface-card);
@@ -252,7 +257,7 @@
   margin-left: auto;
 }
 
-/* The verdict: a bar in the stage, semantic colour, any XP at its end. */
+/* Answer feedback in the practice stage. */
 .practice-feedback {
   display: flex;
   align-items: center;
@@ -285,11 +290,6 @@
   min-width: 0;
   font-weight: var(--font-weight-strong);
   overflow-wrap: anywhere;
-}
-
-.practice-feedback .tag {
-  flex: 0 0 auto;
-  white-space: nowrap;
 }
 
 .practice-feedback-copy p,
@@ -414,13 +414,6 @@
   color: var(--color-white);
 }
 
-.practice-candidate.is-ruled-out {
-  background: var(--surface-subtle);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
-  color: var(--text-disabled);
-  text-decoration: line-through;
-}
-
 .practice-candidate-key {
   display: grid;
   place-items: center;
@@ -494,15 +487,6 @@
   box-shadow:
     inset 0 0 0 var(--border-width-thick) var(--color-primary-500),
     var(--shadow-md);
-}
-
-.practice-card-label {
-  color: var(--text-secondary);
-  font-size: var(--type-overline-size);
-  font-weight: var(--font-weight-heading);
-  letter-spacing: var(--letter-spacing-wide);
-  line-height: var(--line-height-snug);
-  text-transform: uppercase;
 }
 
 .practice-card-hanzi {
@@ -659,7 +643,9 @@
   color: var(--text-on-primary);
 }
 
-.practice-stage .learn-build-answer:not(.is-correct, .is-wrong)::after {
+.practice-stage
+  .learn-build:has(.learn-build-bank .learn-tile:not(.is-used, .is-ruled-out))
+  .learn-build-answer:has(.learn-tile):not(.is-correct, .is-wrong)::after {
   content: '';
   width: 72px;
   height: 52px;
@@ -726,7 +712,6 @@
 .practice-trace-pad.is-scrollable {
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-gutter: stable;
 }
 
 .practice-trace-pad:has(:focus-visible) {
@@ -1037,7 +1022,7 @@
 }
 
 /* A narrower set list puts a set's status under its size and XP so neither is clipped. */
-@container (max-width: 16rem) {
+@container (max-width: 14.5rem) {
   .practice-set-row {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
@@ -1090,7 +1075,16 @@
     border: 1px solid ButtonText;
   }
 
-  .practice-set-row[aria-current='true'],
+  .practice-set-row[aria-current='true']:not(:focus-visible) {
+    outline: var(--border-width-thick) solid Highlight;
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .practice-set-row[aria-current='true']:focus-visible {
+    outline: var(--border-width-focus) solid Highlight;
+    outline-offset: var(--focus-ring-offset);
+  }
+
   .practice-card.is-flipped .practice-card-face,
   .practice-candidate[aria-pressed='true'],
   .practice-match-tile.is-selected {
@@ -1116,9 +1110,21 @@
     box-shadow: none;
   }
 
+  .practice-match-tile.is-selected .practice-match-index {
+    border: 1px solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
   .practice-candidate.is-wrong,
   .practice-match-tile.is-wrong {
     border: var(--border-width-thick) dashed Highlight;
+  }
+
+  .practice-match-tile.is-wrong .practice-match-index {
+    border: 1px solid CanvasText;
+    box-shadow: none;
   }
 
   .practice-stage .learn-tile.is-used {

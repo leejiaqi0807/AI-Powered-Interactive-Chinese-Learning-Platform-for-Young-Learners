@@ -36,16 +36,11 @@ public class AdminClassList {
     private static final String LESSON_SELECT = """
             select 'LESSON' as type, l.id, l.title, c.id as class_id, c.title as class_title,
                    l.content_status as status,
-                   greatest(l.updated_at, coalesce(rev.max_updated_at, l.updated_at)) as updated_at
+                   greatest(l.updated_at, coalesce(rev.updated_at, l.updated_at)) as updated_at
             from course_packages c
             join package_items item on item.course_package_id = c.id
             join lessons l on l.module_id = item.item_id
-            left join (
-                select revision_of_lesson_id, max(updated_at) as max_updated_at
-                from lessons
-                where revision_of_lesson_id is not null
-                group by revision_of_lesson_id
-            ) rev on rev.revision_of_lesson_id = l.id
+            left join lessons rev on rev.revision_of_lesson_id = l.id
             where l.revision_of_lesson_id is null
             """;
     private static final String FILTER_CLAUSE = """

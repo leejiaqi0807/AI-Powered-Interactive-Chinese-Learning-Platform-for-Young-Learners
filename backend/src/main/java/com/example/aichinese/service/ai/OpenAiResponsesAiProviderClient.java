@@ -83,12 +83,12 @@ public class OpenAiResponsesAiProviderClient extends HttpAiProviderClient {
                 return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
             }
         }
-        return textResult(extractOutputText(responseBody.get("output")), tokens);
+        return extractOutput(responseBody.get("output"), tokens);
     }
 
-    private static String extractOutputText(Object outputObject) {
+    private static AiProviderResult extractOutput(Object outputObject, Integer tokens) {
         if (!(outputObject instanceof List<?> outputItems)) {
-            return null;
+            return textResult(null, tokens);
         }
         StringBuilder text = new StringBuilder();
         for (Object item : outputItems) {
@@ -99,13 +99,17 @@ public class OpenAiResponsesAiProviderClient extends HttpAiProviderClient {
                 continue;
             }
             for (Object part : contentParts) {
-                if (part instanceof Map<?, ?> partMap
-                        && "output_text".equals(partMap.get("type"))
-                        && partMap.get("text") instanceof String partText) {
+                if (!(part instanceof Map<?, ?> partMap)) {
+                    continue;
+                }
+                Object partType = partMap.get("type");
+                if ("output_text".equals(partType) && partMap.get("text") instanceof String partText) {
                     text.append(partText);
+                } else if ("refusal".equals(partType)) {
+                    return AiProviderResult.failure(FILTERED_ERROR, tokens);
                 }
             }
         }
-        return text.toString();
+        return textResult(text.toString(), tokens);
     }
 }

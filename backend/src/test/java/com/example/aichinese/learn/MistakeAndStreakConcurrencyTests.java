@@ -3,7 +3,6 @@ package com.example.aichinese.learn;
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
-import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -17,12 +16,10 @@ import com.example.aichinese.dto.learn.PracticeItemAnswer;
 import com.example.aichinese.dto.learn.QuestionAnswer;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnQuestion;
-import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.DailyStreakRepository;
 import com.example.aichinese.repository.LearningMistakeRepository;
-import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.learn.LearnPathService;
 import com.example.aichinese.service.learn.MistakeService;
 import com.example.aichinese.service.learn.PracticeService;
@@ -65,8 +62,8 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
         QuestionAnswer wrong = new QuestionAnswer(firstQuestion(lesson).getId(), "wrong");
         boolean secondCorrect = withRowLock(jdbc, "student_profiles",
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
-                        assertThat(learnPathService.check(student.principal(), lesson.getId(), wrong).correct()).isFalse()),
-                () -> learnPathService.check(student.principal(), lesson.getId(), wrong).correct());
+                        assertThat(learnPathService.check(student.principal(), lesson.getId(), wrong, null).correct()).isFalse()),
+                () -> learnPathService.check(student.principal(), lesson.getId(), wrong, null).correct());
         assertThat(secondCorrect).isFalse();
         assertThat(jdbc.queryForList("select wrong_count from learning_mistakes where student_id = ?",
                 Integer.class, student.profile().getId())).containsExactly(2);
@@ -82,8 +79,8 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
 
         withPausedOperation(
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
-                        practiceService.check(first.principal(), PracticeType.LISTENING, set.getId(), wrong)),
-                () -> practiceService.check(second.principal(), PracticeType.LISTENING, set.getId(), wrong));
+                        practiceService.check(first.principal(), PracticeType.LISTENING, set.getId(), wrong, null)),
+                () -> practiceService.check(second.principal(), PracticeType.LISTENING, set.getId(), wrong, null));
 
         assertThat(mistakeRepository.countByStudentIdAndClearedAtIsNull(first.profile().getId())).isEqualTo(1);
         assertThat(mistakeRepository.countByStudentIdAndClearedAtIsNull(second.profile().getId())).isEqualTo(1);
@@ -98,8 +95,8 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
 
         withPausedOperation(
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
-                        learnPathService.check(first.principal(), lesson.getId(), wrong)),
-                () -> learnPathService.check(second.principal(), lesson.getId(), wrong));
+                        learnPathService.check(first.principal(), lesson.getId(), wrong, null)),
+                () -> learnPathService.check(second.principal(), lesson.getId(), wrong, null));
 
         assertThat(mistakeRepository.countByStudentIdAndClearedAtIsNull(first.profile().getId())).isEqualTo(1);
         assertThat(mistakeRepository.countByStudentIdAndClearedAtIsNull(second.profile().getId())).isEqualTo(1);
@@ -132,20 +129,15 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
 
         withPausedOperation(
                 pause -> withAfterMethod(streakRepository, "findLockedByStudentId", pause, () ->
-                        mistakeService.completeReview(first.principal(), firstReview)),
-                () -> mistakeService.completeReview(second.principal(), secondReview));
+                        mistakeService.completeReview(first.principal(), firstReview, null)),
+                () -> mistakeService.completeReview(second.principal(), secondReview, null));
 
         assertThat(streakRepository.findByStudentId(first.profile().getId()).orElseThrow().getCurrentStreak()).isEqualTo(1);
         assertThat(streakRepository.findByStudentId(second.profile().getId()).orElseThrow().getCurrentStreak()).isEqualTo(1);
     }
 
-    private record Learner(StudentProfile profile, SecurityUserDetails principal) {
-    }
-
     private Learner newLearner() throws Exception {
-        String email = uniqueEmail("first-rows");
-        api.registerStudentAccount(email);
-        return new Learner(studentProfile(email), principalFor(email));
+        return registerLearner("first-rows");
     }
 
     /** A new learner with 10 XP today (a flashcard set reviewed), short of the default goal of 20 XP. */
@@ -156,7 +148,7 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
                 .map(card -> new PracticeItemAnswer(card.key(), "GOT_IT", null, false))
                 .toList();
         practiceService.complete(learner.principal(), PracticeType.FLASHCARDS, cards.getId(),
-                new PracticeCompleteRequest(ratings, null));
+                new PracticeCompleteRequest(ratings, null), null);
         return learner;
     }
 
@@ -165,7 +157,7 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
             throws Exception {
         Learner learner = newLearner();
         xpService.changeDailyGoal(learner.principal(), 10);
-        learnPathService.check(learner.principal(), lesson.getId(), new QuestionAnswer(question.getId(), "wrong"));
+        learnPathService.check(learner.principal(), lesson.getId(), new QuestionAnswer(question.getId(), "wrong"), null);
         return learner;
     }
 

@@ -25,11 +25,12 @@ import java.util.Map;
 
 import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.example.aichinese.entity.AuditLog;
-import com.example.aichinese.entity.SupportRequest;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.repository.LessonRepository;
@@ -39,6 +40,7 @@ import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.WithEmailDelivery;
 import com.example.aichinese.support.LearningApiTestClient;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -46,6 +48,7 @@ import com.fasterxml.jackson.databind.JsonNode;
  * The Account page and the account links: settings, notification preferences, e-mail change by confirmation link,
  * account deletion with its role rules, "Keep me signed in" and the reset link check.
  */
+@WithEmailDelivery
 class AccountIntegrationTests extends ApiIntegrationTest {
 
     private static final String ACCOUNT = "/api/v1/users/me/account";
@@ -384,6 +387,32 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.aiResponseSnapshot").value("It starts with 一."));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "Li (Mei)+", "Li", "小梅" })
+    void deletionRemovesAccountIdentifiersFromRetainedReportText(String name) throws Exception {
+        String email = uniqueEmail("report-erasure");
+        mockMvc.perform(api.jsonPost("/api/v1/auth/register/student", null, Map.of(
+                        "fullName", name, "email", email, "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD)))
+                .andExpect(status().isOk());
+        String token = api.login(email, USER_PASSWORD);
+        Long reportId = api.id(mockMvc.perform(api.jsonPost("/api/v1/ai/reports", token, Map.of(
+                        "featureKey", "HINT", "reasonCategory", "UNCLEAR_EXPLANATION",
+                        "aiResponseSnapshot", "你好" + name + "。Listen to 一.")))
+                .andExpect(status().isOk()).andReturn());
+        String detail = "/api/v1/admin/ai/reports/" + reportId;
+        String adminToken = api.adminToken();
+        mockMvc.perform(api.jsonPost(detail + "/review", adminToken, Map.of(
+                        "status", "RESOLVED", "reviewerNote", "Thanks, " + name.toUpperCase(Locale.ROOT) + ". Sent to " + email.toUpperCase(Locale.ROOT))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
+
+        mockMvc.perform(api.authGet(detail, adminToken)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.aiResponseSnapshot").value("你好…。Listen to 一."))
+                .andExpect(jsonPath("$.data.reviewerNote").value("Thanks, …. Sent to …"))
+                .andExpect(jsonPath("$.data.status").value("RESOLVED"));
+    }
+
     /**
      * "Support requests are removed": also the ones sent from the account's address on the public Help page (no
      * account, as when the student could not sign in), with their messages, the admins' notices and the subject in
@@ -400,9 +429,9 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         String subject = "Locked out: " + email;
         Long sentSignedOut = visitorRequest(email, subject + "\nThe reset link never came.");
         // An address stored before addresses were kept in lower case still belongs to the account.
-        SupportRequest older = supportRequestRepository.findById(visitorRequest(email, "Older question")).orElseThrow();
-        older.setRequesterEmail(email.toUpperCase(Locale.ROOT));
-        supportRequestRepository.save(older);
+        Long olderId = visitorRequest(email, "Older question");
+        jdbc.update("update support_requests set requester_email = ? where id = ?",
+                email.toUpperCase(Locale.ROOT), olderId);
         Long otherAddress = visitorRequest(uniqueEmail("account-visitor-other"), "Someone else's question");
         String adminToken = api.adminToken();
         mockMvc.perform(api.jsonPost(ADMIN_SUPPORT + sentSignedOut + "/replies", adminToken, Map.of("body", "Try again.")))
@@ -412,7 +441,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
 
         mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
 
-        List<Long> removed = List.of(sentSignedOut, older.getId());
+        List<Long> removed = List.of(sentSignedOut, olderId);
         assertThat(supportRequestRepository.findAllById(removed)).isEmpty();
         for (Long id : removed) {
             assertThat(supportMessageRepository.findByRequestIdOrderByCreatedAtAscIdAsc(id)).isEmpty();
@@ -454,9 +483,9 @@ class AccountIntegrationTests extends ApiIntegrationTest {
     }
 
     /**
-     * Databases whose earlier version stored school names keep student_profiles.school_name (V2 drops it only where it
-     * is empty, and no entity maps it): deletion clears the student's. The test schema has no such column, so it is
-     * added here as an upgraded database has it.
+     * Databases upgraded from an earlier schema prior to consolidation into {@code V1__consolidated_schema.sql} may
+     * still carry an unmapped {@code student_profiles.school_name} column: deletion clears the student's value. The
+     * test schema has no such column, so it is added here as an upgraded database has it.
      */
     @Test
     void deletionClearsTheSchoolNameAnUpgradedDatabaseKept() throws Exception {

@@ -1,12 +1,26 @@
 /**
- * Client-side mirror of `PersonalDataRedactor.java` for contexts sent directly from the browser to a third-party
- * live-call provider (Tavus `conversational-context`). Keeps direct identifiers out of earlier conversation turns.
+ * Mirrors `PersonalDataRedactor.java` for Xiaomei conversations. Call before shortening turns for the text or
+ * live-video provider so a length limit cannot split an identifier before it is recognized.
  */
 const EMAIL_PLACEHOLDER = '[EMAIL]'
 const PHONE_PLACEHOLDER = '[PHONE]'
 const ID_NUMBER_PLACEHOLDER = '[ID_NUMBER]'
 
-const EMAIL_PATTERN = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){0,63}\.[A-Za-z]{2,}/g
+// Keep adjoining Chinese prose. A Han run ending at @ can itself be a mailbox.
+const MAILBOX_CHAR = "(?:(?!\\p{Script=Han})[\\p{L}\\p{M}\\p{Nd}.!#$%&'*+/=?^_`{|}~-])"
+const DOMAIN_CHAR = '[\\p{L}\\p{M}\\p{Nd}-]'
+const QUOTED_MAILBOX = /"(?:[^"\\\r\n]|\\[^\r\n]){1,64}"/.source
+const DOTTED_DOMAIN =
+  `${DOMAIN_CHAR}+(?:\\.${DOMAIN_CHAR}+){0,63}\\.` +
+  '(?:[xX][nN]--[a-zA-Z0-9-]+|[\\p{Script=Latin}\\p{M}]{2,}|[\\p{L}\\p{M}]{2,})'
+const ADDRESS_LITERAL = '\\[(?:[0-9]{1,3}(?:\\.[0-9]{1,3}){3}|[iI][pP][vV]6:[0-9a-fA-F:.]{2,45})\\]'
+// A local mail domain is one label. Keep adjoining Chinese prose and avoid matching the start of a dotted domain.
+const LOCAL_DOMAIN = `(?:[\\p{Script=Latin}\\p{M}\\p{Nd}-]{1,63}(?=\\p{Script=Han})|${DOMAIN_CHAR}{1,63}(?!${DOMAIN_CHAR}|\\.${DOMAIN_CHAR}))`
+const EMAIL_PATTERN = new RegExp(
+  `(?:${QUOTED_MAILBOX}|(?<!${MAILBOX_CHAR})${MAILBOX_CHAR}+|(?<!\\p{Script=Han})\\p{Script=Han}+)@` +
+    `(?:${ADDRESS_LITERAL}|${DOTTED_DOMAIN}|${LOCAL_DOMAIN})`,
+  'gu',
+)
 // Match Unicode decimal digits (\p{Nd}) to mirror Java's Pattern.UNICODE_CHARACTER_CLASS \d (including full-width IME digits).
 const DIGIT = '\\p{Nd}'
 const SEP = '[ \\u00A0\\u202F\\u3000\\u2011\\u2013－-]'
@@ -25,7 +39,9 @@ const PHONE_PATTERN = new RegExp(
 /** Replaces recognizable email addresses, NRIC-like ID numbers, and phone numbers with placeholders. */
 export function redactPersonalData(text: string): string {
   if (!text) return text
+  // Match the plain text used by the server, including addresses and numbers pasted from formatted documents.
   return text
+    .replace(/(?![\t\n\r])[\p{Cc}\p{Cf}]/gu, '')
     .replace(EMAIL_PATTERN, EMAIL_PLACEHOLDER)
     .replace(NRIC_PATTERN, ID_NUMBER_PLACEHOLDER)
     .replace(PHONE_PATTERN, PHONE_PLACEHOLDER)

@@ -138,55 +138,92 @@ public class DatasourceProductionGuard {
         return mode != null && ENCRYPTED_SSL_MODES.contains(mode.toUpperCase(Locale.ROOT));
     }
 
+    /**
+     * Enforces MySQL Connector/J query semantics without a compile-time driver dependency:
+     * rejects authority-level per-host property syntax ({@code (...)} / {@code ADDRESS=(...)}),
+     * trims keys before percent-decoding (matching {@code ConnectionUrlParser}), and treats bare
+     * keys without {@code =} as resetting {@code sslMode} to null or enabling {@code allowPublicKeyRetrieval}.
+     */
     private static void validateEncryptedJdbcUrl(String jdbcUrl, String sslLabel, String pkrLabel) {
-        if (!isEncryptedSslMode(extractQueryParam(jdbcUrl, "sslMode"))) {
-            throw new IllegalStateException(
-                    sslLabel + " must set sslMode to REQUIRED, VERIFY_CA, or VERIFY_IDENTITY when the prod profile is active.");
+        if (jdbcUrl == null || jdbcUrl.isBlank()) {
+            throw invalidSslMode(sslLabel);
         }
-        if (enablesPublicKeyRetrieval(extractQueryParam(jdbcUrl, "allowPublicKeyRetrieval"))) {
-            throw new IllegalStateException(
-                    pkrLabel + " must be false when the prod profile is active.");
+        int fragment = jdbcUrl.indexOf('#');
+        String withoutFragment = fragment >= 0 ? jdbcUrl.substring(0, fragment) : jdbcUrl;
+        int queryIndex = withoutFragment.indexOf('?');
+        String beforeQuery = queryIndex >= 0 ? withoutFragment.substring(0, queryIndex) : withoutFragment;
+        if (hasAuthorityHostProperties(beforeQuery)) {
+            throw invalidSslMode(sslLabel);
         }
+        if (queryIndex < 0) {
+            throw invalidSslMode(sslLabel);
+        }
+
+        String sslMode = null;
+        String allowPublicKeyRetrieval = null;
+        String query = withoutFragment.substring(queryIndex + 1);
+        for (String param : query.split("&")) {
+            if (param.isEmpty()) {
+                continue;
+            }
+            int eq = param.indexOf('=');
+            if (eq == 0) {
+                continue;
+            }
+            String rawKey = (eq > 0 ? param.substring(0, eq) : param).strip();
+            String key = decodeUrlComponent(rawKey);
+            if ("sslMode".equals(key)) {
+                sslMode = eq > 0 ? decodeUrlComponent(param.substring(eq + 1).strip()) : null;
+            } else if ("allowPublicKeyRetrieval".equals(key)) {
+                allowPublicKeyRetrieval = eq > 0 ? decodeUrlComponent(param.substring(eq + 1).strip()) : "";
+            }
+        }
+        if (!isEncryptedSslMode(sslMode)) {
+            throw invalidSslMode(sslLabel);
+        }
+        if (enablesPublicKeyRetrieval(allowPublicKeyRetrieval)) {
+            throw invalidPublicKeyRetrieval(pkrLabel);
+        }
+    }
+
+    /** Rejects Connector/J per-host property overrides such as {@code (host=...,sslMode=DISABLED)} or {@code ADDRESS=(...)}. */
+    private static boolean hasAuthorityHostProperties(String beforeQuery) {
+        int schemeSep = beforeQuery.indexOf("://");
+        if (schemeSep < 0) {
+            return true;
+        }
+        String rest = beforeQuery.substring(schemeSep + 3);
+        int slash = rest.indexOf('/');
+        String authority = slash >= 0 ? rest.substring(0, slash) : rest;
+        int at = authority.lastIndexOf('@');
+        String hosts = at >= 0 ? authority.substring(at + 1) : authority;
+        return hosts.indexOf('(') >= 0 || hosts.indexOf(')') >= 0 || hosts.indexOf('=') >= 0;
+    }
+
+    private static String decodeUrlComponent(String raw) {
+        if (raw.indexOf('%') < 0 && raw.indexOf('+') < 0) {
+            return raw;
+        }
+        try {
+            return URLDecoder.decode(raw, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException ignored) {
+            return raw;
+        }
+    }
+
+    private static IllegalStateException invalidSslMode(String sslLabel) {
+        return new IllegalStateException(
+                sslLabel + " must set sslMode to REQUIRED, VERIFY_CA, or VERIFY_IDENTITY when the prod profile is active.");
+    }
+
+    private static IllegalStateException invalidPublicKeyRetrieval(String pkrLabel) {
+        return new IllegalStateException(
+                pkrLabel + " must be false when the prod profile is active.");
     }
 
     /** Connector/J treats {@code true}, {@code yes} and {@code 1} as true; require explicit {@code false} when set. */
     private static boolean enablesPublicKeyRetrieval(String value) {
         return value != null && !"false".equalsIgnoreCase(value.strip());
-    }
-
-    /**
-     * Parses only the JDBC query segment ({@code ?} to {@code #}), percent-decoding both keys and values as MySQL
-     * Connector/J does, and matching the exact case-sensitive key so encoded or miscased keys cannot bypass the check.
-     */
-    private static String extractQueryParam(String url, String key) {
-        int queryStart = url.indexOf('?');
-        if (queryStart < 0) {
-            return null;
-        }
-        int fragmentStart = url.indexOf('#', queryStart + 1);
-        String query = fragmentStart < 0 ? url.substring(queryStart + 1) : url.substring(queryStart + 1, fragmentStart);
-        String value = null;
-        for (String param : query.split("&")) {
-            int eq = param.indexOf('=');
-            if (eq > 0) {
-                String decodedKey = decodePercent(param.substring(0, eq));
-                if (key.equals(decodedKey)) {
-                    value = decodePercent(param.substring(eq + 1)).strip();
-                }
-            }
-        }
-        return value;
-    }
-
-    private static String decodePercent(String raw) {
-        if (raw.indexOf('%') < 0) {
-            return raw;
-        }
-        try {
-            return URLDecoder.decode(raw.replace("+", "%2B"), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException invalidEscape) {
-            return raw;
-        }
     }
 
     /** Forces every {@link DataSource} bean to initialize after this guard so unencrypted connections never open. */

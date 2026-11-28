@@ -1,11 +1,13 @@
 package com.example.aichinese.service.ai;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import com.example.aichinese.dto.ai.AiStoryLineResponse;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -44,29 +46,26 @@ public final class AiJson {
      * Screening leaves separately avoids false-positive cross-leaf boundary matches while still decoding JSON escapes.
      */
     public static boolean anyTextMatches(Map<?, ?> map, Predicate<String> predicate) {
-        return map != null && !map.isEmpty() && valueMatches(map, predicate);
+        return valueMatches(map, predicate);
     }
 
     private static boolean valueMatches(Object value, Predicate<String> predicate) {
-        if (value instanceof Map<?, ?> nested) {
-            for (Object item : nested.values()) {
-                if (valueMatches(item, predicate)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        if (value instanceof List<?> list) {
-            for (Object item : list) {
-                if (valueMatches(item, predicate)) {
-                    return true;
-                }
-            }
-            return false;
-        }
         if (value instanceof String string) {
             String sanitized = AiInputSanitizer.sanitizeUnbounded(string);
             return sanitized != null && predicate.test(sanitized);
+        }
+        Collection<?> children;
+        if (value instanceof Map<?, ?> object) {
+            children = object.values();
+        } else if (value instanceof List<?> list) {
+            children = list;
+        } else {
+            return false;
+        }
+        for (Object child : children) {
+            if (valueMatches(child, predicate)) {
+                return true;
+            }
         }
         return false;
     }
@@ -86,6 +85,15 @@ public final class AiJson {
 
     public static boolean hasText(Map<?, ?> map, String key) {
         return text(map, key) != null;
+    }
+
+    /** A Chinese line with both pronunciation and meaning, as used in stories and conversations. */
+    public static AiStoryLineResponse translatedLine(Map<?, ?> value) {
+        String chinese = text(value, "chinese");
+        String pinyin = text(value, "pinyin");
+        String translation = text(value, "translation");
+        return chinese == null || pinyin == null || translation == null
+                ? null : new AiStoryLineResponse(chinese, pinyin, translation);
     }
 
     /** A nested object, or null when the key does not hold one. */

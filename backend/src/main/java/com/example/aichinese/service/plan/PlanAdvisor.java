@@ -110,7 +110,8 @@ public class PlanAdvisor {
             prompt.append("They want to get better at: ").append(words(goal.focus())).append(".\n");
         }
         prompt.append("Level check: ").append(levelName(placement.level()))
-                .append(placement.headStart() ? " with a head start" : "");
+                .append(placement.headStart() && placement.answered() > 0 && !placement.knownSkills().isEmpty()
+                        ? " with a head start" : "");
         if (!placement.knownSkills().isEmpty()) {
             prompt.append("; already knows ").append(words(placement.knownSkills()));
         }

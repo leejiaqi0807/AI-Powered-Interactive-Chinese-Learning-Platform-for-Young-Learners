@@ -14,7 +14,13 @@
             <strong>{{ section.note.label }}</strong> {{ section.note.text }}
           </span>
         </p>
-        <p v-for="paragraph in section.paragraphs ?? []" :key="paragraph" class="ai-guidance-copy">{{ paragraph }}</p>
+        <p
+          v-for="(paragraph, index) in section.paragraphs ?? []"
+          :key="`${section.id}-${index}`"
+          class="ai-guidance-copy"
+        >
+          {{ paragraph }}
+        </p>
       </section>
     </div>
   </AppOverlay>
@@ -32,11 +38,11 @@ import { useResponsibleAiGuidance } from '@/composables/useResponsibleAiGuidance
  * in place and scrolled in the drawer, so a signed-in learner never lands on the public site. The ×, Escape or the
  * scrim close it.
  */
-const props = defineProps<{ liveVideo?: boolean }>()
+const props = withDefaults(defineProps<{ liveVideo?: boolean }>(), { liveVideo: undefined })
 const emit = defineEmits<{ close: [] }>()
 
 const baseId = useId()
-const { title, sections } = useResponsibleAiGuidance(() => Boolean(props.liveVideo))
+const { title, sections } = useResponsibleAiGuidance(() => props.liveVideo)
 </script>
 
 <style scoped>
@@ -56,7 +62,7 @@ const { title, sections } = useResponsibleAiGuidance(() => Boolean(props.liveVid
   color: var(--text-primary);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-strong);
-  line-height: 22px;
+  line-height: var(--line-height-relaxed);
 }
 
 .ai-guidance-copy {

@@ -6,7 +6,48 @@
       <p>{{ t('recovery.checkingLink') }}</p>
     </div>
 
-    <div v-else-if="state === 'invalid'" class="auth-form">
+    <div v-else-if="showUnconfirmed" class="auth-form">
+      <h1 class="auth-title">{{ isInvite ? t('recovery.inviteTitle') : t('recovery.resetTitle') }}</h1>
+      <p class="callout is-warning" role="alert">
+        <IconGlyph name="alert" :size="18" />
+        <span>{{
+          t(isInvite ? 'recovery.inviteUnconfirmed' : 'recovery.resetUnconfirmed', { email: linkEmail })
+        }}</span>
+      </p>
+      <p v-if="state === 'unchecked'" class="field-error" role="alert">
+        {{ resolveApiError(checkFailure, t('recovery.checkFailed')) }}
+      </p>
+      <p v-if="submitError" class="field-error" role="alert">{{ submitError }}</p>
+      <button
+        ref="submitButton"
+        class="btn btn-primary btn-lg btn-block"
+        type="button"
+        :disabled="submitting"
+        data-testid="link-unconfirmed-signin"
+        @click="submit"
+      >
+        {{ t(auth.currentUser ? 'recovery.signOutToSignIn' : 'recovery.continueToSignIn') }}
+      </button>
+      <button
+        v-if="state !== 'invalid'"
+        ref="retryButton"
+        class="btn btn-secondary btn-lg btn-block"
+        type="button"
+        :disabled="submitting"
+        data-testid="link-recheck"
+        @click="checkLink"
+      >
+        {{ t('recovery.checkLinkAgain') }}
+      </button>
+      <template v-else>
+        <p class="field-hint">{{ invalidMessage }}</p>
+        <RouterLink v-if="!isInvite" class="btn btn-link" to="/forgot-password">{{
+          t('recovery.requestNewLink')
+        }}</RouterLink>
+      </template>
+    </div>
+
+    <div v-else-if="state === 'invalid'" ref="invalidSection" class="auth-form">
       <h1 class="auth-title">{{ isInvite ? t('recovery.inviteExpiredTitle') : t('recovery.expiredTitle') }}</h1>
       <p class="callout is-warning" role="alert" data-testid="link-invalid">
         <IconGlyph name="alert" :size="18" />
@@ -43,7 +84,7 @@
         {{ isInvite ? t('recovery.inviteFor', { email: linkEmail }) : t('recovery.resetFor', { email: linkEmail }) }}
       </p>
 
-      <p v-if="submitError" class="callout is-danger" role="alert">
+      <p v-if="submitError" id="reset-submit-error" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{ submitError }}</span>
       </p>
@@ -54,17 +95,19 @@
         </label>
         <input
           id="invite-full-name"
+          ref="fullNameInput"
           v-model="fullName"
           class="input"
           autocomplete="name"
           required
           maxlength="120"
+          :readonly="submitting || mutationCompleted"
           :placeholder="t('recovery.fullNamePlaceholder')"
           :aria-invalid="Boolean(nameError)"
           :aria-describedby="nameError ? 'invite-name-error' : undefined"
           @blur="validateName"
         />
-        <p v-if="nameError" id="invite-name-error" class="field-error">
+        <p v-if="nameError" id="invite-name-error" class="field-error" role="alert">
           <IconGlyph name="alert" :size="14" />{{ t(nameError) }}
         </p>
       </div>
@@ -75,14 +118,16 @@
         </label>
         <PasswordInput
           id="reset-password"
+          ref="passwordInput"
           v-model="password"
           autocomplete="new-password"
           required
+          :readonly="submitting || mutationCompleted"
           :placeholder="t('recovery.newPasswordPlaceholder')"
           :aria-invalid="tooLong"
           :aria-describedby="tooLong ? 'reset-too-long reset-readiness' : 'reset-readiness'"
         />
-        <p v-if="tooLong" id="reset-too-long" class="field-error">
+        <p v-if="tooLong" id="reset-too-long" class="field-error" role="alert">
           <IconGlyph name="alert" :size="14" />{{ t('recovery.passwordTooLong') }}
         </p>
       </div>
@@ -96,6 +141,7 @@
           v-model="confirmPassword"
           autocomplete="new-password"
           required
+          :readonly="submitting || mutationCompleted"
           :placeholder="t('recovery.confirmPlaceholder')"
           aria-describedby="reset-readiness"
         />
@@ -118,8 +164,9 @@
         ref="submitButton"
         class="btn btn-primary btn-lg btn-block"
         type="submit"
-        :disabled="!passwordReady || (isInvite && Boolean(nameError)) || submitting"
+        :disabled="submitting || (!mutationCompleted && (!passwordReady || (isInvite && Boolean(nameError))))"
         :aria-busy="submitting"
+        :aria-describedby="submitDescribedBy"
         @mousedown.prevent
       >
         <span>{{ submitLabel }}</span>
@@ -127,7 +174,7 @@
       </button>
     </form>
 
-    <p v-if="state !== 'checking'" class="auth-switch">
+    <p v-if="state !== 'checking' && !showUnconfirmed" ref="switchSection" class="auth-switch">
       <span v-if="!isInvite">{{ t('recovery.rememberPassword') }}</span>
       <RouterLink class="btn btn-link auth-text-link" to="/auth">{{ t('recovery.backToSignIn') }}</RouterLink>
     </p>
@@ -150,7 +197,7 @@ import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
 import { useAuthStore } from '@/stores/auth'
 import { appLocale } from '@/plugins/i18n'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { isWithinPasswordByteLimit, meetsPasswordMinimum } from '@/utils/password'
 import { firstQueryText, withoutQueryKeys } from '@/utils/routeQuery'
@@ -170,8 +217,14 @@ if (route.query.invite || route.query.token) {
   void router.replace({ name: 'reset-password', query: withoutQueryKeys(route.query, 'invite', 'token') })
 }
 
-const state = ref<'checking' | 'ready' | 'invalid' | 'unchecked'>('checking')
+const state = ref<'checking' | 'ready' | 'invalid' | 'unchecked' | 'unconfirmed'>('checking')
 const linkEmail = ref('')
+// Once a write is unconfirmed, a failed status check cannot establish whether it was applied.
+const showUnconfirmed = computed(
+  () =>
+    state.value === 'unconfirmed' ||
+    ((state.value === 'invalid' || state.value === 'unchecked') && Boolean(linkEmail.value)),
+)
 /** Why the link could not be checked (state `unchecked`): the server's or the connection's message. */
 const checkFailure = shallowRef<unknown>()
 const fullName = ref('')
@@ -186,8 +239,12 @@ const mutationCompleted = ref(false)
 const submitFailure = shallowRef<{ reason: unknown } | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
 const submitButton = ref<HTMLButtonElement | null>(null)
+const fullNameInput = ref<HTMLInputElement | null>(null)
+const passwordInput = ref<{ input: HTMLInputElement | null } | null>(null)
+const invalidSection = ref<HTMLElement | null>(null)
+const switchSection = ref<HTMLElement | null>(null)
 const isUnmounted = useIsUnmounted()
-let checkVersion = 0
+let checking = false
 
 /** Why the link no longer works (state `invalid`). */
 const invalidMessage = computed(() => {
@@ -196,24 +253,43 @@ const invalidMessage = computed(() => {
   return isInvite ? t('recovery.inviteExpiredCopy') : t('recovery.expiredHint')
 })
 const tooLong = computed(() => !isWithinPasswordByteLimit(password.value))
-const meetsMinimum = computed(() => meetsPasswordMinimum(password.value))
+const validLength = computed(() => meetsPasswordMinimum(password.value) && !tooLong.value)
 const passwordsMatch = computed(() => Boolean(confirmPassword.value) && password.value === confirmPassword.value)
 const checks = computed(() => [
-  { id: 'length', label: t('recovery.ruleLength'), met: meetsMinimum.value },
+  { id: 'length', label: t('recovery.ruleLength'), met: validLength.value },
   { id: 'match', label: t('recovery.ruleMatch'), met: passwordsMatch.value },
 ])
-const passwordReady = computed(() => meetsMinimum.value && !tooLong.value && passwordsMatch.value)
+const passwordReady = computed(() => validLength.value && passwordsMatch.value)
 const submitLabel = computed(() => {
-  if (isInvite) return submitting.value ? t('recovery.inviteCreating') : t('recovery.inviteSubmit')
-  return submitting.value ? t('recovery.resetting') : t('recovery.resetSubmit')
+  if (submitting.value) return t(isInvite ? 'recovery.inviteCreating' : 'recovery.resetting')
+  if (mutationCompleted.value) return t('recovery.continueToSignIn')
+  return t(isInvite ? 'recovery.inviteSubmit' : 'recovery.resetSubmit')
 })
 const submitError = computed(() => {
   if (!submitFailure.value) return null
-  const fallback = mutationCompleted.value
-    ? t('common.errorTitle')
-    : t(isInvite ? 'recovery.inviteFailed' : 'recovery.resetFailed')
+  const fallback =
+    mutationCompleted.value || showUnconfirmed.value
+      ? t('common.errorTitle')
+      : t(isInvite ? 'recovery.inviteFailed' : 'recovery.resetFailed')
   return resolveApiError(submitFailure.value.reason, fallback)
 })
+const submitDescribedBy = computed(() => {
+  const ids = [
+    isInvite && nameError.value ? 'invite-name-error' : null,
+    tooLong.value ? 'reset-too-long' : null,
+    submitError.value ? 'reset-submit-error' : null,
+  ].filter(Boolean)
+  return ids.length ? ids.join(' ') : undefined
+})
+
+function focusTargetAfterCheck(): HTMLElement | null | undefined {
+  if (showUnconfirmed.value) return submitButton.value
+  if (state.value === 'unchecked') return retryButton.value
+  if (state.value === 'ready') return isInvite ? fullNameInput.value : passwordInput.value?.input
+  return (
+    invalidSection.value?.querySelector<HTMLElement>('a.btn') ?? switchSection.value?.querySelector<HTMLElement>('a')
+  )
+}
 
 /**
  * Asks whether the link still works. Only the server's refusal (400) means it no longer does; a check that failed on
@@ -224,53 +300,52 @@ async function checkLink(): Promise<void> {
     state.value = 'invalid'
     return
   }
-  const version = ++checkVersion
+  if (checking) return
+  checking = true
   const hadRetryFocus = Boolean(retryButton.value && document.activeElement === retryButton.value)
   state.value = 'checking'
+  submitFailure.value = null
   try {
     const link = isInvite ? await authApi.checkAdminInvite(token) : await authApi.checkResetLink(token)
-    if (isUnmounted() || version !== checkVersion) return
+    if (isUnmounted()) return
     linkEmail.value = link.email
     state.value = 'ready'
   } catch (reason) {
-    if (isUnmounted() || version !== checkVersion) return
+    if (isUnmounted()) return
     if (apiErrorStatus(reason) === 400) {
       state.value = 'invalid'
     } else {
       state.value = 'unchecked'
       checkFailure.value = reason
     }
+  } finally {
+    checking = false
   }
-  if (!isUnmounted() && version === checkVersion && hadRetryFocus) {
-    await restoreFocusIfDropped(
-      () =>
-        state.value === 'unchecked'
-          ? retryButton.value
-          : state.value === 'ready'
-            ? document.getElementById(isInvite ? 'invite-full-name' : 'reset-password')
-            : document.querySelector<HTMLElement>('.auth-form a.btn, .auth-switch a'),
-      () => !isUnmounted() && version === checkVersion,
-    )
+  if (!isUnmounted() && hadRetryFocus) {
+    await restoreFocusIfDropped(focusTargetAfterCheck, () => !isUnmounted())
   }
 }
 
 onMounted(checkLink)
 
 async function submit(): Promise<void> {
-  if (submitting.value || !passwordReady.value) return
+  const writePassword = state.value === 'ready' && !mutationCompleted.value
+  if (submitting.value || (writePassword && !passwordReady.value)) return
   submitFailure.value = null
-  if (isInvite && !validateName()) {
+  if (writePassword && isInvite && !validateName()) {
     await nextTick()
-    document.getElementById('invite-full-name')?.focus()
+    fullNameInput.value?.focus()
     return
   }
   submitting.value = true
   const sessionVersion = getAuthSessionVersion()
   const request = { token, password: password.value, confirmPassword: confirmPassword.value }
-  const target = { name: 'auth', query: isInvite ? { invite: 'done' } : { reset: 'done' } }
-  let endedSession = false
+  const target = showUnconfirmed.value
+    ? { name: 'auth' }
+    : { name: 'auth', query: isInvite ? { invite: 'done' } : { reset: 'done' } }
   try {
-    if (!mutationCompleted.value) {
+    let justReset = false
+    if (writePassword) {
       if (isInvite) {
         // The new admin account takes the language of this page, as a sign-up does: its sign-in and e-mails use it.
         await authApi.acceptAdminInvite({
@@ -280,33 +355,38 @@ async function submit(): Promise<void> {
         })
       } else {
         await authApi.resetPassword(request)
+        justReset = true
       }
       mutationCompleted.value = true
-      if (sessionVersion !== getAuthSessionVersion()) return
-      if (!isInvite && auth.currentUser?.email.toLowerCase() === linkEmail.value.toLowerCase()) {
-        // The server revoked this account's sessions with the password reset.
-        auth.clearSessionInAllTabs()
-        endedSession = true
-      } else if (!isUnmounted() && auth.currentUser) {
-        if (!(await auth.logout())) return
-        endedSession = true
-      }
-      if (isUnmounted() && !endedSession) return
+    }
+    if (sessionVersion !== getAuthSessionVersion()) return
+    if (justReset && auth.currentUser?.email.toLowerCase() === linkEmail.value.toLowerCase()) {
+      // The server revoked this account's sessions with the password reset.
+      auth.clearSessionInAllTabs()
+    } else if (isUnmounted()) {
+      return
+    } else if (auth.currentUser && !(await auth.logout())) {
+      return
     }
 
     await finishSessionEndNavigation(router, target, !isUnmounted())
   } catch (reason) {
-    if (!isUnmounted() && (mutationCompleted.value || sessionVersion === getAuthSessionVersion())) {
+    if (isUnmounted()) return
+    const awaitingConfirmation = writePassword && !mutationCompleted.value
+    if (awaitingConfirmation && sessionVersion !== getAuthSessionVersion()) return
+    if (awaitingConfirmation && isWriteOutcomeUnknown(reason)) {
+      state.value = 'unconfirmed'
+    } else {
       submitFailure.value = { reason }
     }
   } finally {
-    if (!isUnmounted()) submitting.value = false
-  }
-  if (submitFailure.value) {
-    await restoreFocusIfDropped(
-      () => submitButton.value,
-      () => !isUnmounted(),
-    )
+    if (!isUnmounted()) {
+      submitting.value = false
+      await restoreFocusIfDropped(
+        () => submitButton.value,
+        () => !isUnmounted(),
+      )
+    }
   }
 }
 </script>

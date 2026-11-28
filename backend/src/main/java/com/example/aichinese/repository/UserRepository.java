@@ -34,6 +34,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<User> findWithReadLockById(Long id);
 
+    /** Write-locks only the user row (leaving roles lazy/unlocked so concurrent learners do not block each other). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<User> findWithWriteLockById(Long id);
+
     /** Locks a batch of user rows in deterministic ascending id order so concurrent account deletions cannot deadlock. */
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("select u from User u where u.id in :ids order by u.id asc")
@@ -76,7 +80,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
               )
               and (:keyword is null
                    or locate(lower(:keyword), lower(u.displayName)) > 0
-                   or locate(lower(:keyword), lower(u.email)) > 0)
+                   or locate(lower(:keyword), collate(lower(u.email) as utf8mb4_0900_ai_ci)) > 0)
               and (:active is null or u.active = :active)
             """)
     Page<Long> findAdminUserIds(
@@ -86,7 +90,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             Pageable pageable);
 
     @EntityGraph(attributePaths = { "roles" })
-    @Query("select distinct u from User u join u.roles r where r.name = :roleName and u.deletedAt is null")
+    @Query("select distinct u from User u join u.roles r where r.name = :roleName and u.deletedAt is null order by u.id asc")
     List<User> findAllByRoleName(@Param("roleName") RoleName roleName);
 
     @Query("select u.id from User u join u.roles r where r.name = :roleName and u.active = true and u.deletedAt is null")

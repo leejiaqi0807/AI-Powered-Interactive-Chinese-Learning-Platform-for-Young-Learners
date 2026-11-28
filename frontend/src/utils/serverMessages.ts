@@ -17,12 +17,19 @@ import { truncateText } from '@/utils/truncateText'
 
 import { AI_MESSAGES } from './serverMessageRows/ai'
 import { CLASSES_MESSAGES, JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE } from './serverMessageRows/classes'
-import { LEARN_MESSAGES, RESTART_LEVEL_CHECK_MESSAGE } from './serverMessageRows/learn'
+import {
+  LEARN_MESSAGES,
+  LESSON_LOCKED_MESSAGE,
+  QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE,
+  RESTART_LEVEL_CHECK_MESSAGE,
+} from './serverMessageRows/learn'
 import { INVITE_ALREADY_ACCEPTED_MESSAGE, NO_PENDING_EMAIL_CHANGE_MESSAGE, OPS_MESSAGES } from './serverMessageRows/ops'
 import {
   BUILD_PLAN_FIRST_MESSAGE,
   EMAIL_ALREADY_CONFIRMED_MESSAGE,
+  FINISH_LEVEL_CHECK_FIRST_MESSAGE,
   GOAL_DATE_PASSED_MESSAGE,
+  PLAN_CHANGED_MESSAGE,
   PLAN_MESSAGES,
 } from './serverMessageRows/plan'
 import type { MessageRow } from './serverMessageRows/types'
@@ -41,8 +48,12 @@ export const SERVER_MESSAGE = {
   INVITE_ACCEPTED: INVITE_ALREADY_ACCEPTED_MESSAGE,
   EMAIL_ALREADY_CONFIRMED: EMAIL_ALREADY_CONFIRMED_MESSAGE,
   BUILD_PLAN_FIRST: BUILD_PLAN_FIRST_MESSAGE,
+  PLAN_CHANGED: PLAN_CHANGED_MESSAGE,
+  FINISH_LEVEL_CHECK_FIRST: FINISH_LEVEL_CHECK_FIRST_MESSAGE,
   GOAL_DATE_PASSED: GOAL_DATE_PASSED_MESSAGE,
   JOIN_CLASS_TO_OPEN_LESSONS: JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE,
+  LESSON_LOCKED: LESSON_LOCKED_MESSAGE,
+  QUESTION_NOT_IN_LEVEL_CHECK: QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE,
   RESTART_LEVEL_CHECK: RESTART_LEVEL_CHECK_MESSAGE,
 } as const
 
@@ -53,6 +64,11 @@ const GENERAL_MESSAGES: readonly MessageRow[] = [
     SERVER_MESSAGE.ACCOUNT_UNAVAILABLE,
     'Akaun ini tidak tersedia buat masa ini. Sila hubungi pentadbir platform.',
     '此账号目前无法使用，请联系平台管理员。',
+  ],
+  [
+    'Email links are currently unavailable. Please try again later.',
+    'Pautan e-mel tidak tersedia buat masa ini. Sila cuba lagi kemudian.',
+    '目前无法发送邮件链接，请稍后重试。',
   ],
   [SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED, 'E-mel ini sudah didaftarkan.', '该邮箱已注册。'],
   ['Confirm password does not match.', 'Pengesahan kata laluan tidak sepadan.', '两次输入的密码不一致。'],
@@ -119,11 +135,7 @@ const GENERAL_MESSAGES: readonly MessageRow[] = [
     'Anda melakukannya terlalu kerap. Sila tunggu sebentar dan cuba lagi.',
     '操作过于频繁，请稍候再试。',
   ],
-  [
-    'Daily AI request limit reached. Please try again tomorrow.',
-    'Had permintaan AI harian telah dicapai. Sila cuba lagi esok.',
-    '今天的 AI 使用次数已达上限，请明天再试。',
-  ],
+  ['Daily AI request limit reached.', 'Had permintaan AI harian telah dicapai.', '每日 AI 请求次数已达上限。'],
   [
     'AI tutor is currently unavailable. Please try again later.',
     'Pembantu AI tidak tersedia buat masa ini. Sila cuba sebentar lagi.',

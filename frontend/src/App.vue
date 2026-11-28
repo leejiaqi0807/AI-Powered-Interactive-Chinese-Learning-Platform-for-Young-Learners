@@ -1,4 +1,7 @@
 <template>
+  <p v-if="auth.unconfirmedLanguage" class="callout is-warning" role="alert">
+    {{ t('chrome.languageSaveUnconfirmed') }}
+  </p>
   <RouterView />
 </template>
 
@@ -8,8 +11,10 @@ import { useI18n } from 'vue-i18n'
 import { RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 
 import { applyDocumentTitle } from '@/router/pageTitle'
+import { useAuthStore } from '@/stores/auth'
 
-const { locale } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
+const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 

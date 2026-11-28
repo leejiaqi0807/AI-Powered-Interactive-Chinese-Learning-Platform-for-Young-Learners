@@ -24,7 +24,7 @@
           <dd>{{ part.value === null ? t('aiHelper.notMeasured') : t('aiHelper.outOf100', { score: part.value }) }}</dd>
         </div>
       </dl>
-      <AiToneDiagram v-if="toneComparisons.length" :comparisons="toneComparisons" />
+      <AiToneDiagram v-if="toneComparisons.length" :comparisons="toneComparisons" :heading-tag="headingTag" />
       <div v-if="check.pronunciation && speech.canSpeak.value" class="btn-group is-sm">
         <button class="btn btn-secondary btn-sm" type="button" @click="playTarget">
           {{ speech.speaking.value ? t('aiHelper.stop') : t('aiHelper.listen') }}
@@ -33,14 +33,14 @@
     </template>
 
     <section v-if="check.feedback" class="ai-check-section">
-      <h3 class="field-label">
+      <component :is="headingTag" class="field-label">
         {{ check.type === 'HANDWRITING' ? t('aiHelper.strokeFeedback') : t('aiHelper.sparkbotComment') }}
-      </h3>
+      </component>
       <p>{{ check.feedback }}</p>
     </section>
 
     <section v-if="check.pronunciation?.issues.length || check.tips.length" class="ai-check-section">
-      <h3 class="field-label">{{ t('aiHelper.whatToWorkOn') }}</h3>
+      <component :is="headingTag" class="field-label">{{ t('aiHelper.whatToWorkOn') }}</component>
       <ul class="ai-tips">
         <li v-for="(issue, index) in check.pronunciation?.issues ?? []" :key="`issue-${index}`">
           <strong lang="zh-CN">{{ issue.text }}</strong> · {{ issueAdvice(issue) }}
@@ -66,7 +66,10 @@ import AiToneDiagram from './AiToneDiagram.vue'
  * A practice score: the total and headline (the drawer of a recent check shows the total in its own list, so it leaves
  * `meta` out), the measurements and feedback, and the handwriting photo when the page still has it.
  */
-const props = defineProps<{ check: PracticeCheck; meta?: string; photo?: string | null }>()
+const props = withDefaults(
+  defineProps<{ check: PracticeCheck; meta?: string; photo?: string | null; headingTag?: 'h3' | 'h4' }>(),
+  { meta: '', photo: null, headingTag: 'h3' },
+)
 
 const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiVoiceMessages] })
 const speech = useMandarinReadAloud()

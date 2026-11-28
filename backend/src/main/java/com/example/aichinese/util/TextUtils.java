@@ -1,6 +1,7 @@
 package com.example.aichinese.util;
 
 import java.text.Normalizer;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -20,18 +21,26 @@ public final class TextUtils {
      */
     private static final Pattern UNICODE_SPACES = Pattern.compile("(?U)[\\s\\p{javaWhitespace}\\x{FEFF}]+");
 
+    /** ISO control characters and Unicode format/BiDi controls that must not survive answer normalization. */
+    private static final Pattern CONTROL_AND_FORMAT_CHARS = Pattern.compile("[\\p{Cc}\\p{Cf}]+");
+
     /** U+FEFF, the byte-order mark: not a space for Java, but the browser's {@code trim()} removes it. */
     private static final int ZERO_WIDTH_NO_BREAK_SPACE = 0xFEFF;
 
     private TextUtils() {
     }
 
-    /** Quiz, matching and Learn answer keys ignore case, width and spacing. Pinyin tones remain significant. */
+    /** Removes ISO control ({@code \p{Cc}}) and invisible Unicode format/BiDi ({@code \p{Cf}}) characters. */
+    public static String stripControlAndFormat(String value) {
+        return value == null ? null : CONTROL_AND_FORMAT_CHARS.matcher(value).replaceAll("");
+    }
+
+    /** Quiz, matching and Learn answer keys ignore case, width, spacing and invisible controls. Pinyin tones stay. */
     public static String normalizeAnswerText(String value) {
         if (value == null) {
             return "";
         }
-        String folded = Normalizer.normalize(value, Normalizer.Form.NFKC);
+        String folded = Normalizer.normalize(stripControlAndFormat(value), Normalizer.Form.NFKC);
         return UNICODE_SPACES.matcher(folded).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
@@ -45,6 +54,20 @@ public final class TextUtils {
     public static String lowerCaseOrNull(String value) {
         String stripped = trimToNull(value);
         return stripped == null ? null : stripped.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * An e-mail address in the canonical stored and compared form: outer form spaces stripped and lower-cased with
+     * {@link Locale#ROOT}; {@code null} stays {@code null}.
+     */
+    public static String normalizeEmail(String value) {
+        return value == null ? null : stripFormSpaces(value).toLowerCase(Locale.ROOT);
+    }
+
+    /** Compares mailbox identities using the same lowercase spelling as the database key. */
+    public static boolean sameEmail(String first, String second) {
+        String email = normalizeEmail(first);
+        return email != null && !email.isEmpty() && email.equals(normalizeEmail(second));
     }
 
     /** {@code value} unchanged (not stripped) unless it is null or blank, then {@code fallback}. */
@@ -92,6 +115,15 @@ public final class TextUtils {
         }
         String collapsed = stripFormSpaces(UNICODE_SPACES.matcher(value).replaceAll(" "));
         return collapsed.isEmpty() ? null : collapsed;
+    }
+
+    /** Non-empty tokens separated by Unicode or Java whitespace (including {@code U+FEFF}); empty for blank input. */
+    public static List<String> splitSpaces(String value) {
+        String stripped = stripFormSpaces(value);
+        if (stripped.isEmpty()) {
+            return List.of();
+        }
+        return UNICODE_SPACES.splitAsStream(stripped).filter(part -> !part.isEmpty()).toList();
     }
 
     /** At most {@code maxLength} UTF-16 code units, never splitting a surrogate pair; {@code null} stays {@code null}. */

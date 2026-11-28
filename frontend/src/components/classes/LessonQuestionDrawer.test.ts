@@ -1,31 +1,23 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import { editorQuestion } from '@/test/lessonEditorFixtures'
 import type { EditorQuestion } from '@/types/adminClasses'
 
 import LessonQuestionDrawer from './LessonQuestionDrawer.vue'
 
 function question(correctText: string, overrides: Partial<EditorQuestion> = {}): EditorQuestion {
-  return {
-    id: 1,
-    number: 1,
-    type: 'MULTIPLE_CHOICE',
+  return editorQuestion({
     text: 'Which one?',
     points: 3,
-    correctAnswerText: null,
-    explanation: null,
-    hint: null,
-    audioUrl: null,
-    imageUrl: null,
     options: ['A', 'B', 'C'].map((text, index) => ({
       id: index + 1,
       text,
       correct: text === correctText,
       feedback: text === correctText ? null : `That’s not ${text}.`,
     })),
-    aiDraft: false,
     ...overrides,
-  }
+  })
 }
 
 function mountDrawer(current: EditorQuestion | null) {
@@ -175,6 +167,28 @@ describe('LessonQuestionDrawer', () => {
 
     await field.get('input').setValue('https://example.com/media/1')
     expect(save().attributes('disabled')).toBeUndefined()
+  })
+
+  it('keeps the audio and picture drafts separate and submits only the active link', async () => {
+    const wrapper = mountDrawer(question('A'))
+    const type = wrapper.get('select')
+    await type.setValue('LISTEN_CHOOSE')
+    await wrapper.get('input[type="url"]').setValue('https://example.com/recording')
+    await type.setValue('MATCH_WORD_IMAGE')
+    const picture = wrapper.get<HTMLInputElement>('input[type="url"]')
+    expect(picture.element.value).toBe('')
+    await picture.setValue('https://example.com/picture')
+    await wrapper.get('form').trigger('submit')
+    const imagePayload = wrapper.emitted('save')![0]![0]
+    expect(imagePayload).toMatchObject({ imageUrl: 'https://example.com/picture' })
+    expect(imagePayload).not.toHaveProperty('audioUrl')
+
+    await type.setValue('LISTEN_CHOOSE')
+    expect(wrapper.get<HTMLInputElement>('input[type="url"]').element.value).toBe('https://example.com/recording')
+    await wrapper.get('form').trigger('submit')
+    const audioPayload = wrapper.emitted('save')![1]![0]
+    expect(audioPayload).toMatchObject({ audioUrl: 'https://example.com/recording' })
+    expect(audioPayload).not.toHaveProperty('imageUrl')
   })
 
   it('asks for the answer of a typed question', async () => {

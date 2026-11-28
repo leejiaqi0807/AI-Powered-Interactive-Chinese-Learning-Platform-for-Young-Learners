@@ -130,7 +130,7 @@ class DemoSeederTests {
     }
 
     @Test
-    void theCatalogueHasTheThemesAndBestAfterOfThePrototype() {
+    void publishedClassesHaveTheirCatalogueDetailsAndCompleteLessons() {
         Map<String, ClassViews.ClassCard> cards = catalogue.search(null, 0, 50).items().stream()
                 .collect(Collectors.toMap(ClassViews.ClassCard::title, Function.identity()));
         assertCard(cards, "Mandarin for Campus Life", "Study or exchange", 3, 5);
@@ -141,9 +141,23 @@ class DemoSeederTests {
         assertCard(cards, "Study Abroad Survival", "Study or exchange", 3, 5);
         assertCard(cards, "Basic Work Mandarin", "Work and career", 3, 5);
         assertCard(cards, "Serving Customers", "Work and career", 4, 4);
+        for (ClassViews.ClassCard card : cards.values()) {
+            List<AdminClassViews.LessonRow> lessons = classAuthoring.classPage(card.id()).units().stream()
+                    .flatMap(unit -> unit.lessons().stream()).toList();
+            assertThat(lessons).as(card.title()).hasSize(card.lessonCount());
+            assertThat(lessons).allSatisfy(lesson -> {
+                assertThat(lesson.status()).isEqualTo(ContentStatus.PUBLISHED);
+                assertThat(lesson.hasUnpublishedChanges()).isFalse();
+                AdminClassViews.LessonEditor editor = lessonEditor.editor(lesson.id());
+                assertThat(editor.checklist().missing()).as(lesson.title()).isEmpty();
+                assertThat(editor.video().durationSeconds()).as("A topic search has no playback duration").isNull();
+                assertThat(editor.quizzes().stream().mapToInt(quiz -> quiz.questions().size()).sum())
+                        .as(lesson.title()).isEqualTo(5);
+                assertThat(editor.quizzes()).allSatisfy(quiz -> assertThat(quiz.hintsAllowed()).isTrue());
+            });
+        }
     }
 
-    /** Every published lesson is complete (video, key phrases, 3 activities, a quiz of exactly 5 questions). */
     @Test
     void theAdminsClassesAreInTheStatesOfThePrototype() {
         Map<String, AdminClassViews.ContentRow> classes = classList.list(null, "CLASS", null, 0, 50).items().stream()
@@ -151,7 +165,7 @@ class DemoSeederTests {
         assertThat(classes).hasSize(11);
 
         AdminClassViews.ClassPage campusLife = classAuthoring.classPage(classes.get("Mandarin for Campus Life").id());
-        assertThat(campusLife.status()).isEqualTo("PUBLISHED");
+        assertThat(campusLife.status()).isEqualTo(ContentStatus.PUBLISHED);
         assertThat(campusLife.category().name()).isEqualTo("Study or exchange");
         assertThat(campusLife.lessonCount()).isEqualTo(5);
         assertThat(campusLife.units()).extracting(AdminClassViews.Unit::title)
@@ -159,18 +173,9 @@ class DemoSeederTests {
         List<AdminClassViews.LessonRow> lessons = campusLife.units().stream().flatMap(unit -> unit.lessons().stream()).toList();
         assertThat(lessons).extracting(AdminClassViews.LessonRow::title).containsExactly(
                 "Meeting Classmates", "Room Numbers", "University Life", "Ordering Food at the Canteen", "Finding Places");
-        assertThat(lessons).allSatisfy(lesson -> {
-            assertThat(lesson.status()).isEqualTo("PUBLISHED");
-            assertThat(lesson.hasUnpublishedChanges()).isFalse();
-            AdminClassViews.LessonEditor editor = lessonEditor.editor(lesson.id());
-            assertThat(editor.checklist().missing()).as(lesson.title()).isEmpty();
-            assertThat(editor.quizzes().stream().mapToInt(quiz -> quiz.questions().size()).sum())
-                    .as(lesson.title()).isEqualTo(5);
-            assertThat(editor.quizzes()).allSatisfy(quiz -> assertThat(quiz.hintsAllowed()).isTrue());
-        });
 
         AdminClassViews.ClassPage foundations = classAuthoring.classPage(classes.get("Mandarin Foundations").id());
-        assertThat(foundations.status()).isEqualTo("ARCHIVED");
+        assertThat(foundations.status()).isEqualTo(ContentStatus.ARCHIVED);
         assertThat(foundations.units()).extracting(AdminClassViews.Unit::title)
                 .containsExactly("Sounds and Tones", "First Words");
         assertThat(foundations.units().stream().flatMap(unit -> unit.lessons().stream()))
@@ -178,12 +183,12 @@ class DemoSeederTests {
                 .containsExactly("Tones in a Sentence", "Greetings", "Numbers 1–10", "Family Words", "Food and Drink");
 
         AdminClassViews.ClassPage culture = classAuthoring.classPage(classes.get("Chinese Culture and Festivals").id());
-        assertThat(culture.status()).isEqualTo("DRAFT");
+        assertThat(culture.status()).isEqualTo(ContentStatus.DRAFT);
         assertThat(culture.lessonCount()).isEqualTo(2);
         assertThat(culture.canPublish()).isFalse();
         assertThat(culture.bestAfterUnit()).isEqualTo(3);
         AdminClassViews.ClassPage studyGroup = classAuthoring.classPage(classes.get("Study Group Mandarin").id());
-        assertThat(studyGroup.status()).isEqualTo("DRAFT");
+        assertThat(studyGroup.status()).isEqualTo(ContentStatus.DRAFT);
         assertThat(studyGroup.lessonCount()).isEqualTo(1);
     }
 

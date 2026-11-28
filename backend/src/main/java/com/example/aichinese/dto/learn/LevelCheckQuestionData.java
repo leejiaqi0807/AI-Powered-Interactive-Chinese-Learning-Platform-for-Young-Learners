@@ -2,7 +2,7 @@ package com.example.aichinese.dto.learn;
 
 import static com.example.aichinese.dto.DtoNormalization.immutableListOrNull;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.util.List;
 
@@ -11,7 +11,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-import com.example.aichinese.entity.enums.ActivityDifficulty;
+import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
@@ -31,7 +31,7 @@ public final class LevelCheckQuestionData {
             Long id,
             String prompt,
             LevelCheckSkill skill,
-            ActivityDifficulty difficulty,
+            LevelCheckDifficulty difficulty,
             LevelCheckLevel level,
             PublishStatus status) {
     }
@@ -44,12 +44,13 @@ public final class LevelCheckQuestionData {
             String pinyin,
             String audioText,
             LevelCheckSkill skill,
-            ActivityDifficulty difficulty,
+            LevelCheckDifficulty difficulty,
             LevelCheckLevel level,
             PublishStatus status,
             int answeredCount,
             Integer correctPercent,
-            List<Option> options) {
+            List<Option> options,
+            String revision) {
     }
 
     /** One answer: its text, whether it is the right one, and why (or what it means instead). */
@@ -65,7 +66,7 @@ public final class LevelCheckQuestionData {
 
         public Option {
             text = strip(text);
-            explanation = stripToNull(explanation);
+            explanation = trimToNull(explanation);
         }
     }
 
@@ -87,7 +88,7 @@ public final class LevelCheckQuestionData {
             LevelCheckSkill skill,
 
             @NotNull(message = "Difficulty is required.")
-            ActivityDifficulty difficulty,
+            LevelCheckDifficulty difficulty,
 
             @NotNull(message = "Level is required.")
             LevelCheckLevel level,
@@ -101,9 +102,9 @@ public final class LevelCheckQuestionData {
 
         public Request {
             prompt = strip(prompt);
-            hanzi = stripToNull(hanzi);
-            pinyin = stripToNull(pinyin);
-            audioText = stripToNull(audioText);
+            hanzi = trimToNull(hanzi);
+            pinyin = trimToNull(pinyin);
+            audioText = trimToNull(audioText);
             options = immutableListOrNull(options);
         }
     }

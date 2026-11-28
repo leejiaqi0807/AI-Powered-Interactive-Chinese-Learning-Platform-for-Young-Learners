@@ -1,7 +1,8 @@
 package com.example.aichinese.controller;
 
+import java.util.UUID;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,7 +27,6 @@ import com.example.aichinese.service.learn.PracticeSetDirectory;
 import lombok.RequiredArgsConstructor;
 
 /** The admin Practice library: practice sets of every type, made by the MandarinSpark team. */
-@Validated
 @RestController
 @RequestMapping("/api/v1/admin/practice-sets")
 @RequiredArgsConstructor
@@ -59,9 +59,10 @@ public class AdminPracticeLibraryController {
     public ApiResponse<AdminPracticeSetDetail> create(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody PracticeSetRequest request) {
         return ApiResponse.success("Activity saved.",
-                practiceLibraryService.create(currentUser, LearnParams.practiceType(type), request));
+                practiceLibraryService.create(currentUser, LearnParams.practiceType(type), request, operationId));
     }
 
     @PutMapping("/{type}/{setId}")
@@ -69,9 +70,10 @@ public class AdminPracticeLibraryController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId,
+            @RequestParam(required = false) String expectedRevision,
             @Valid @RequestBody PracticeSetRequest request) {
         return ApiResponse.success("Activity saved.",
-                practiceLibraryService.update(currentUser, LearnParams.practiceType(type), setId, request));
+                practiceLibraryService.update(currentUser, LearnParams.practiceType(type), setId, request, expectedRevision));
     }
 
     @PostMapping("/{type}/{setId}/publish")

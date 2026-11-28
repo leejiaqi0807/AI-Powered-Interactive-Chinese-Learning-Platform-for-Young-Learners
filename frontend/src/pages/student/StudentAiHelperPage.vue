@@ -1,5 +1,5 @@
 <template>
-  <div class="page-stack ai-helper-page">
+  <div ref="helperPage" class="page-stack ai-helper-page">
     <h1 class="sr-only">{{ t('nav.aiHelper') }}</h1>
 
     <RouteTabs :tabs="tabs" :label="t('aiHelper.tabsLabel')">
@@ -17,25 +17,45 @@
       <div>
         <template v-if="tab === 'talk' && tavusDeploymentId">
           <strong>{{ t(blocked === 'limit' ? 'aiHelper.talkReplyLimit' : 'aiHelper.talkReplyUnavailable') }}</strong>
-          {{ t('aiHelper.tryLiveVideo') }}
+          {{ ' ' }}{{ t('aiHelper.tryLiveVideo') }}
         </template>
         <template v-else-if="blocked === 'limit'">
           <strong>{{ t('aiHelper.limitTitle', { limit: status?.dailyLimit }) }}</strong>
-          {{ t('aiHelper.limitMessage') }}
+          <template v-if="tavusDeploymentId">
+            {{ ' ' }}{{ t('aiHelper.liveQuotaSeparate') }}
+            <RouterLink data-testid="quota-live-call" :to="{ name: 'student-ai', params: { tab: 'talk' } }">
+              {{ t('aiHelper.talk') }}
+            </RouterLink>
+          </template>
         </template>
         <template v-else>
           <strong>{{
             t(tab === 'voice' && status?.available ? 'aiHelper.checksUnavailableTitle' : 'aiHelper.unavailableTitle')
           }}</strong>
-          {{ t('aiHelper.unavailableMessage') }}
+          {{ ' ' }}{{ t('aiHelper.unavailableMessage') }}
         </template>
+        <time v-if="blocked === 'limit' && quotaReset" :datetime="status?.dailyQuotaResetsAt">
+          {{ ' ' }}{{ t('aiHelper.limitReset', { time: formatDateTime(quotaReset, locale) }) }}
+        </time>
+        {{ ' ' }}
+        <button
+          ref="availabilityButton"
+          type="button"
+          class="btn btn-link"
+          :disabled="checkingStatus"
+          :aria-busy="checkingStatus"
+          data-testid="ai-check-availability"
+          @click="checkAvailability"
+        >
+          {{ t('aiHelper.checkAvailability') }}
+        </button>
       </div>
-      <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'student-practice' }">
+      <RouterLink class="btn btn-secondary btn-sm" to="/student/practice">
         <IconGlyph name="practice" :size="16" />
         {{ t('aiHelper.goToPractice') }}
       </RouterLink>
     </div>
-    <DataNotice :error="statusResource.error.value" @retry="statusResource.reload" />
+    <DataNotice :error="statusResource.error.value" :on-retry="blocked ? undefined : checkAvailability" />
 
     <KeepAlive>
       <component :is="TABS[tab].component" :key="tab" v-bind="tabProps" v-on="tabListeners">
@@ -72,16 +92,18 @@ import { useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { shownAiNotice } from '@/plugins/aiSafetyMessages'
+import { formatDateTime, parseDate } from '@/utils/format'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { firstQueryText } from '@/utils/routeQuery'
 
 /**
  * The AI Helper: optional practice with Xiaomei and SparkBot. Each mode is its own route (/student/ai/talk, ask, quiz,
  * story, voice) and keeps its state while the learner switches. The tab row holds "Practice only · no XP", and today's
  * request count once the daily limit is reached; My reports is the rail of Ask SparkBot. When the AI is unavailable or
- * the limit is reached, one line says so (the limit is shared by every tool) and points to Practice, which works
+ * the limit is reached, one line says so (live calls use their own service) and points to Practice, which works
  * without AI. The page's toast confirms what a mode did, with its Undo.
  */
-const { t } = useLocalMessages({ aiHelper: aiHelperMessages })
+const { t, locale } = useLocalMessages({ aiHelper: aiHelperMessages })
 const route = useRoute()
 const { toast, toastAction, showToast } = useToast()
 
@@ -106,6 +128,7 @@ const tab = computed<AiTab>(() => {
   return typeof value === 'string' && value in TABS ? (value as AiTab) : 'talk'
 })
 
+const quotaReset = computed(() => parseDate(status.value?.dailyQuotaResetsAt))
 const limitReached = computed(() => Boolean(status.value && status.value.usedToday >= status.value.dailyLimit))
 const blocked = computed<AiBlockedReason>(() => {
   const current = status.value
@@ -115,6 +138,20 @@ const blocked = computed<AiBlockedReason>(() => {
   if (!available) return 'unavailable'
   return limitReached.value ? 'limit' : null
 })
+
+const helperPage = ref<HTMLElement | null>(null)
+const availabilityButton = ref<HTMLButtonElement | null>(null)
+const checkingStatus = ref(false)
+async function checkAvailability(): Promise<void> {
+  if (checkingStatus.value) return
+  checkingStatus.value = true
+  await statusResource.reload()
+  checkingStatus.value = false
+  await restoreFocusIfDropped(
+    () => availabilityButton.value ?? helperPage.value?.querySelector<HTMLElement>('.route-tab[aria-current="page"]'),
+  )
+}
+
 /**
  * Each mode gets the shared state it shows: what blocks AI requests, the AI notice (the admin's wording, or the
  * platform default in the student's language, as on every AI screen) and its own extras.

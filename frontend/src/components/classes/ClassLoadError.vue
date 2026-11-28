@@ -1,7 +1,7 @@
 <template>
   <StatePanel heading-tag="h2" tone="error" spacious :title="title" :message="message">
     <template #actions>
-      <button v-if="onRetry" class="btn btn-secondary" type="button" @click="onRetry">{{ t('common.retry') }}</button>
+      <button v-if="onRetry" class="btn btn-secondary" type="button" @click="onRetry()">{{ t('common.retry') }}</button>
       <RouterLink class="btn btn-primary" :to="backTo">{{ backLabel }}</RouterLink>
     </template>
   </StatePanel>

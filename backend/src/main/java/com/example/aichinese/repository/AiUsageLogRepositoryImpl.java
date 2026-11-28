@@ -6,13 +6,14 @@ import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.query.QueryUtils;
 
 import com.example.aichinese.dto.ai.AdminAiUsageLogResponse;
 import com.example.aichinese.entity.AiUsageLog;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
+import com.example.aichinese.util.PaginationUtils;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -21,7 +22,6 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 
@@ -55,11 +55,7 @@ class AiUsageLogRepositoryImpl implements AiUsageLogRepositoryCustom {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Long> query = cb.createQuery(Long.class);
         Root<AiUsageLog> root = query.from(AiUsageLog.class);
-        Predicate[] predicates = predicates(cb, root, feature, status, role);
-        query.select(cb.count(root));
-        if (predicates.length > 0) {
-            query.where(predicates);
-        }
+        query.select(cb.count(root)).where(predicates(cb, root, feature, status, role));
         return entityManager.createQuery(query).getSingleResult();
     }
 
@@ -78,11 +74,8 @@ class AiUsageLogRepositoryImpl implements AiUsageLogRepositoryCustom {
                 root.get("status"),
                 root.get("errorSummary"),
                 root.get("createdAt")));
-        Predicate[] predicates = predicates(cb, root, feature, status, role);
-        if (predicates.length > 0) {
-            query.where(predicates);
-        }
-        query.orderBy(orders(cb, root, pageable.getSort()));
+        query.where(predicates(cb, root, feature, status, role));
+        query.orderBy(QueryUtils.toOrders(pageable.getSortOr(PaginationUtils.NEWEST_FIRST), root, cb));
         TypedQuery<AdminAiUsageLogResponse> typed = entityManager.createQuery(query);
         if (pageable.isPaged()) {
             typed.setFirstResult((int) pageable.getOffset());
@@ -104,17 +97,5 @@ class AiUsageLogRepositoryImpl implements AiUsageLogRepositoryCustom {
             list.add(cb.equal(root.get("userRole"), role));
         }
         return list.toArray(Predicate[]::new);
-    }
-
-    private static List<Order> orders(CriteriaBuilder cb, Root<AiUsageLog> root, Sort sort) {
-        if (sort == null || sort.isUnsorted()) {
-            return List.of(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
-        }
-        List<Order> list = new ArrayList<>();
-        for (Sort.Order order : sort) {
-            var path = root.get(order.getProperty());
-            list.add(order.isAscending() ? cb.asc(path) : cb.desc(path));
-        }
-        return list;
     }
 }

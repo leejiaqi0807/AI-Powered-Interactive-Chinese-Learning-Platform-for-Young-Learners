@@ -49,6 +49,12 @@ vi.mock('@/api/ops', () => ({ accountOpsApi: { updateProfile: mocks.updateProfil
 
 import { useAuthStore } from './auth'
 
+function signedIn(overrides?: Partial<CurrentUserResponse>) {
+  const auth = useAuthStore()
+  auth.currentUser = overrides ? { ...studentUser, ...overrides } : studentUser
+  return auth
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
   for (const mock of Object.values(mocks)) mock.mockReset()
@@ -62,9 +68,8 @@ describe('auth store token storage', () => {
   })
 
   it('forgets the in-memory access token when the session is cleared', () => {
-    const auth = useAuthStore()
+    const auth = signedIn()
     setAccessToken('signed-in-token')
-    auth.currentUser = studentUser
     auth.clearSession()
 
     expect(mocks.setAccessToken).toHaveBeenLastCalledWith(null)
@@ -80,9 +85,9 @@ describe('auth store token storage', () => {
     expect(mocks.me).not.toHaveBeenCalled()
   })
 
-  it('clears the refreshed access token when current-user hydration fails', async () => {
+  it('clears the refreshed access token when the server refuses current-user hydration', async () => {
     mocks.refresh.mockResolvedValue('rotated-access-token')
-    mocks.me.mockRejectedValue(new Error('me failed'))
+    mocks.me.mockRejectedValue({ response: { status: 403 } })
 
     const auth = useAuthStore()
     await auth.bootstrap()
@@ -90,6 +95,19 @@ describe('auth store token storage', () => {
     expect(auth.isAuthenticated).toBe(false)
     expect(auth.currentUser).toBeNull()
     expect(mocks.setAccessToken).toHaveBeenLastCalledWith(null)
+  })
+
+  it.each(['refresh', 'me'] as const)('can retry when %s is temporarily unavailable', async (endpoint) => {
+    const failure = { response: { status: 429 } }
+    mocks.refresh.mockResolvedValue('rotated-access-token')
+    mocks.me.mockResolvedValue(studentUser)
+    mocks[endpoint].mockRejectedValueOnce(failure)
+    const auth = useAuthStore()
+
+    await expect(auth.bootstrap()).rejects.toBe(failure)
+    expect(auth.currentUser).toBeNull()
+    await auth.bootstrap()
+    expect(auth.currentUser).toEqual(studentUser)
   })
 
   it('hydrates the current user after a successful cookie refresh', async () => {
@@ -122,8 +140,7 @@ describe('auth store token storage', () => {
   it('clears the session even when backend logout fails', async () => {
     mocks.logout.mockRejectedValue(new Error('logout endpoint unavailable'))
 
-    const auth = useAuthStore()
-    auth.currentUser = studentUser
+    const auth = signedIn()
 
     await auth.logout()
 
@@ -136,8 +153,7 @@ describe('auth store token storage', () => {
 
 describe('auth store account management (FRAUTH07, FRAUTH08)', () => {
   it('replaces the in-memory access token after a password change', () => {
-    const auth = useAuthStore()
-    auth.currentUser = studentUser
+    const auth = signedIn()
 
     auth.replaceAccessToken('new-access-token', getAuthSessionVersion())
 
@@ -154,8 +170,7 @@ describe('auth store account management (FRAUTH07, FRAUTH08)', () => {
   })
 
   it('applies a name edit without switching the interface language', () => {
-    const auth = useAuthStore()
-    auth.currentUser = studentUser
+    const auth = signedIn()
 
     auth.applySavedName({ ...studentUser, fullName: 'Aina Rahman', preferredLanguage: 'ms' }, getAuthSessionVersion())
 
@@ -165,15 +180,12 @@ describe('auth store account management (FRAUTH07, FRAUTH08)', () => {
 })
 
 describe('the language chosen with the switch is kept on the account (its sign-in and e-mails use it)', () => {
-  function signedIn(preferredLanguage: CurrentUserResponse['preferredLanguage'] = 'en') {
-    const auth = useAuthStore()
-    auth.currentUser = { ...studentUser, preferredLanguage }
-    return auth
-  }
+  const signedInWithLanguage = (preferredLanguage: CurrentUserResponse['preferredLanguage'] = 'en') =>
+    signedIn({ preferredLanguage })
 
   it('saves the language alone, so a name changed elsewhere is never written back', async () => {
     mocks.updateProfile.mockResolvedValue({ ...studentUser, fullName: 'Name from the server', preferredLanguage: 'ms' })
-    const auth = signedIn()
+    const auth = signedInWithLanguage()
 
     await auth.savePreferredLanguage('ms')
 
@@ -186,7 +198,7 @@ describe('the language chosen with the switch is kept on the account (its sign-i
     mocks.updateProfile
       .mockReturnValueOnce(first.promise)
       .mockResolvedValueOnce({ ...studentUser, preferredLanguage: 'en' })
-    const auth = signedIn()
+    const auth = signedInWithLanguage()
 
     const saving = auth.savePreferredLanguage('ms')
     void auth.savePreferredLanguage('zh-CN')
@@ -201,21 +213,41 @@ describe('the language chosen with the switch is kept on the account (its sign-i
     expect(auth.currentUser?.preferredLanguage).toBe('en')
   })
 
-  it('sends nothing when signed out or when the account has that language already', async () => {
+  it('sends nothing when signed out', async () => {
     await useAuthStore().savePreferredLanguage('ms')
-    await signedIn('ms').savePreferredLanguage('ms')
-
     expect(mocks.updateProfile).not.toHaveBeenCalled()
   })
 
-  it('keeps a new choice queued behind a selection that needed no save', async () => {
-    mocks.updateProfile.mockResolvedValueOnce({ ...studentUser, preferredLanguage: 'ms' })
-    const auth = signedIn()
+  it('honours an explicit selection even if another tab changed the stored language', async () => {
+    let serverLanguage = 'ms'
+    mocks.updateProfile.mockImplementation(async ({ preferredLanguage }) => {
+      serverLanguage = preferredLanguage
+      return { ...studentUser, preferredLanguage }
+    })
+    const auth = signedInWithLanguage()
 
-    await Promise.all([auth.savePreferredLanguage('en'), auth.savePreferredLanguage('ms')])
+    await auth.savePreferredLanguage('en')
 
-    expect(mocks.updateProfile).toHaveBeenCalledExactlyOnceWith({ preferredLanguage: 'ms' })
-    expect(auth.currentUser?.preferredLanguage).toBe('ms')
+    expect(serverLanguage).toBe('en')
+    expect(auth.currentUser?.preferredLanguage).toBe('en')
+  })
+
+  it('saves the final selection after the previous save committed but its response was lost', async () => {
+    let serverLanguage = 'en'
+    mocks.updateProfile.mockImplementation(async ({ preferredLanguage }) => {
+      serverLanguage = preferredLanguage
+      if (preferredLanguage === 'ms') throw new Error('Connection lost after commit')
+      return { ...studentUser, preferredLanguage }
+    })
+    const auth = signedInWithLanguage()
+
+    await auth.savePreferredLanguage('ms')
+    expect(serverLanguage).toBe('ms')
+    expect(auth.unconfirmedLanguage).toBe('ms')
+    await auth.savePreferredLanguage('en')
+
+    expect(serverLanguage).toBe('en')
+    expect(auth.unconfirmedLanguage).toBeNull()
   })
 
   it('processes the new account’s choice when a save from the previous session finishes', async () => {
@@ -226,7 +258,7 @@ describe('the language chosen with the switch is kept on the account (its sign-i
     mocks.updateProfile
       .mockReturnValueOnce(first.promise)
       .mockResolvedValueOnce({ ...otherUser, preferredLanguage: 'zh-CN' })
-    const auth = signedIn()
+    const auth = signedInWithLanguage()
 
     const oldChoice = auth.savePreferredLanguage('ms')
     await auth.login(otherUser.email, 'password', false)
@@ -240,7 +272,7 @@ describe('the language chosen with the switch is kept on the account (its sign-i
 
   it('leaves the account as it was when the save fails, and the next switch tries again', async () => {
     mocks.updateProfile.mockRejectedValueOnce(new Error('offline'))
-    const auth = signedIn()
+    const auth = signedInWithLanguage()
 
     await auth.savePreferredLanguage('zh-CN')
     expect(auth.currentUser?.preferredLanguage).toBe('en')
@@ -254,7 +286,7 @@ describe('the language chosen with the switch is kept on the account (its sign-i
   it('ignores a save answered after the account signed out', async () => {
     const save = deferred<CurrentUserResponse>()
     mocks.updateProfile.mockReturnValueOnce(save.promise)
-    const auth = signedIn()
+    const auth = signedInWithLanguage()
 
     const saving = auth.savePreferredLanguage('ms')
     auth.clearSession()
@@ -273,12 +305,6 @@ describe('auth operation ownership', () => {
     mocks.logout.mockResolvedValue(undefined)
     mocks.refresh.mockResolvedValue('restored-token')
   })
-
-  function signedIn() {
-    const auth = useAuthStore()
-    auth.currentUser = studentUser
-    return auth
-  }
 
   function announcedUserId(): number | null | undefined {
     return JSON.parse(window.localStorage.getItem(storageKeys.sessionOwner) ?? 'null')?.userId
@@ -404,16 +430,16 @@ describe('auth operation ownership', () => {
   })
 
   it('tells the other tabs when the server has ended the session itself (account deleted, password reset)', () => {
-    const announcement = () => JSON.parse(window.localStorage.getItem(storageKeys.sessionOwner) ?? 'null')
     const auth = signedIn()
 
     auth.clearSessionInAllTabs()
 
     expect(auth.isAuthenticated).toBe(false)
     expect(auth.currentUser).toBeNull()
+    expect(auth.endedSessionEmail).toBeNull()
     expect(mocks.setAccessToken).toHaveBeenLastCalledWith(null)
     expect(mocks.logout).not.toHaveBeenCalled()
-    expect(announcement()).toMatchObject({ userId: null })
+    expect(announcedUserId()).toBeNull()
   })
 
   it('knows whether the refresh cookie still opens a session', async () => {
@@ -421,8 +447,10 @@ describe('auth operation ownership', () => {
 
     mocks.refresh.mockResolvedValueOnce('rotated-access-token')
     expect(await auth.hasLiveSession()).toBe(true)
+    expect(mocks.refresh).toHaveBeenLastCalledWith(undefined, { fresh: true })
     mocks.refresh.mockResolvedValueOnce(null)
     expect(await auth.hasLiveSession()).toBe(false)
+    expect(mocks.refresh).toHaveBeenLastCalledWith(undefined, { fresh: true })
   })
 
   it.each([
@@ -505,30 +533,30 @@ describe('auth operation ownership', () => {
     expect(auth.currentUser?.fullName).toBe(studentUser.fullName)
   })
 
-  it('completes logout cleanly after a concurrent 401 expiry without clobbering another tab’s new login', async () => {
-    // Case 1: concurrent 401 expiry while logout is in flight still returns true and announces sign-out.
+  it('completes logout cleanly after a concurrent 401 expiry', async () => {
     const expiryLogout = deferred<void>()
     mocks.logout.mockReturnValueOnce(expiryLogout.promise)
     window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 1 }))
     const auth = signedIn()
-    const first = auth.logout()
+    const pending = auth.logout()
     auth.clearSession()
     expect(auth.endedSessionEmail).toBe(studentUser.email)
     expiryLogout.resolve()
-    await expect(first).resolves.toBe(true)
+    await expect(pending).resolves.toBe(true)
     expect(auth.endedSessionEmail).toBeNull()
     expect(announcedUserId()).toBeNull()
+  })
 
-    // Case 2: another tab signs in as user 2 mid-logout; logout still returns true but preserves user 2's ownership.
+  it('preserves another tab’s new login when another tab signs in during logout', async () => {
     const switchLogout = deferred<void>()
     mocks.logout.mockReturnValueOnce(switchLogout.promise)
-    const auth2 = signedIn()
-    const second = auth2.logout()
+    const auth = signedIn()
+    const pending = auth.logout()
     window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 2, at: 2 }))
-    auth2.clearSession()
+    auth.clearSession()
     switchLogout.resolve()
-    await expect(second).resolves.toBe(true)
-    expect(auth2.endedSessionEmail).toBeNull()
+    await expect(pending).resolves.toBe(true)
+    expect(auth.endedSessionEmail).toBeNull()
     expect(announcedUserId()).toBe(2)
   })
 
@@ -540,6 +568,7 @@ describe('auth operation ownership', () => {
     mocks.refresh.mockResolvedValueOnce('restored-token')
     mocks.me.mockReturnValueOnce(hydration.promise)
     const auth = useAuthStore()
+    auth.endedSessionEmail = studentUser.email
 
     const restoring = auth.restoreSession()
     await flushPromises()
@@ -550,7 +579,7 @@ describe('auth operation ownership', () => {
     expect(auth.isAuthenticated).toBe(false)
     expect(auth.currentUser).toBeNull()
     expect(mocks.setAccessToken).toHaveBeenLastCalledWith(null)
-    if (otherOwner === null) expect(auth.endedSessionEmail).toBeNull()
+    expect(auth.endedSessionEmail).toBe(otherOwner === null ? null : studentUser.email)
   })
 
   it('starts a fresh restoreSession if clearSession invalidated an in-flight restore', async () => {
@@ -606,6 +635,42 @@ describe('auth operation ownership', () => {
     expect(mocks.logout).toHaveBeenCalledOnce()
   })
 
+  it('remembers a failed sign-in locally when server cleanup is unavailable', async () => {
+    const auth = useAuthStore()
+    const cleanup = deferred<void>()
+    mocks.me.mockRejectedValueOnce(new Error('profile unavailable'))
+    mocks.logout.mockReturnValueOnce(cleanup.promise)
+
+    const signingIn = auth.login(studentUser.email, 'correct', true)
+    await flushPromises()
+    const ownerDuringCleanup = announcedUserId()
+    cleanup.reject(new Error('connection unavailable'))
+    await expect(signingIn).rejects.toThrow('profile unavailable')
+
+    expect(ownerDuringCleanup).toBeNull()
+    expect(announcedUserId()).toBeNull()
+    expect(auth.isAuthenticated).toBe(false)
+    expect(getAccessToken()).toBeNull()
+  })
+
+  it('preserves a newer sign-in announcement when an earlier sign-in fails to load its profile', async () => {
+    const auth = useAuthStore()
+    const profile = deferred<CurrentUserResponse>()
+    mocks.me.mockReturnValueOnce(profile.promise)
+    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 1 }))
+
+    const signingIn = auth.login(studentUser.email, 'correct', true)
+    await flushPromises()
+    const newer = JSON.stringify({ userId: studentUser.id, at: 2 })
+    window.localStorage.setItem(storageKeys.sessionOwner, newer)
+    profile.reject(new Error('profile unavailable'))
+    await expect(signingIn).rejects.toThrow('profile unavailable')
+
+    expect(window.localStorage.getItem(storageKeys.sessionOwner)).toBe(newer)
+    expect(mocks.logout).not.toHaveBeenCalled()
+    expect(getAccessToken()).toBeNull()
+  })
+
   it('refreshes once and retries backend logout when the access token expired before sign-out', async () => {
     const unauthorized = { isAxiosError: true, response: { status: 401 } }
     mocks.logout.mockRejectedValueOnce(unauthorized).mockResolvedValueOnce(undefined)
@@ -623,8 +688,7 @@ describe('auth operation ownership', () => {
   })
 
   it('does not let an older profile update revert a concurrent language switch', async () => {
-    const auth = useAuthStore()
-    auth.currentUser = { ...studentUser, preferredLanguage: 'en' }
+    const auth = signedIn({ preferredLanguage: 'en' })
     const version = getAuthSessionVersion()
 
     const languageRequest = deferred<CurrentUserResponse>()
@@ -677,8 +741,7 @@ describe('auth operation ownership', () => {
     expect(getAccessToken()).toBeNull()
   })
 
-  it('preserves another tab’s new login when it arrives during a rotated-token logout retry or before storage sync', async () => {
-    // Case 1: rotated-token second logout is in flight when another tab signs in as user 2.
+  it('preserves another tab’s new login when it arrives during a rotated-token logout retry', async () => {
     const firstLogout = deferred<void>()
     const retryLogout = deferred<void>()
     mocks.logout.mockReturnValueOnce(firstLogout.promise).mockReturnValueOnce(retryLogout.promise)
@@ -703,16 +766,17 @@ describe('auth operation ownership', () => {
         expect(auth.endedSessionEmail).toBeNull()
       },
     )
+  })
 
-    // Case 2: another tab already wrote user 2 to localStorage before its storage event reached this tab.
+  it('preserves another tab’s new login when written to storage before the storage event syncs', async () => {
     const singleLogout = deferred<void>()
     mocks.logout.mockReturnValueOnce(singleLogout.promise)
-    const auth2 = signedIn()
-    const pendingSecond = auth2.logout()
+    const auth = signedIn()
+    const pending = auth.logout()
     window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 2, at: 3 }))
     singleLogout.resolve()
-    await expect(pendingSecond).resolves.toBe(true)
+    await expect(pending).resolves.toBe(true)
     expect(announcedUserId()).toBe(2)
-    expect(auth2.isAuthenticated).toBe(false)
+    expect(auth.isAuthenticated).toBe(false)
   })
 })

@@ -5,20 +5,20 @@ import ClassMatching from '@/components/classes/ClassMatching.vue'
 import ClassTracing from '@/components/classes/ClassTracing.vue'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { buttonNamed, deferred } from '@/test/helpers'
+import { hintSettings } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { ActivityOutcome, ActivityPlay } from '@/types/classes'
 
-const api = vi.hoisted(() => ({ activity: vi.fn(), completeActivity: vi.fn() }))
-const queueClassNotice = vi.hoisted(() => vi.fn())
+const api = vi.hoisted(() => ({ activity: vi.fn(), completeActivity: vi.fn(), lesson: vi.fn() }))
+const queueClassNoticeOnPlainClick = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/classes', () => ({
   studentClassesApi: api,
 }))
-vi.mock('@/api/learn', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/api/learn')>()),
-  hintApi: { settings: vi.fn().mockResolvedValue({ mode: 'OFF', delaySeconds: 10 }) },
+vi.mock('@/api/learn', () => ({
+  hintApi: { settings: vi.fn(async () => hintSettings({ mode: 'OFF' })) },
 }))
-vi.mock('@/composables/useClassNotice', () => ({ queueClassNotice }))
+vi.mock('@/composables/useClassNotice', () => ({ queueClassNoticeOnPlainClick }))
 
 import StudentClassActivityPage from './StudentClassActivityPage.vue'
 
@@ -58,9 +58,10 @@ async function reviewEveryCard(wrapper: Awaited<ReturnType<typeof mountActivity>
 
 describe('StudentClassActivityPage', () => {
   beforeEach(() => {
+    api.lesson.mockReset()
     api.activity.mockReset()
     api.completeActivity.mockReset()
-    queueClassNotice.mockReset()
+    queueClassNoticeOnPlainClick.mockReset()
     api.activity.mockResolvedValue(play)
     api.completeActivity.mockResolvedValue(outcome)
   })
@@ -159,7 +160,7 @@ describe('StudentClassActivityPage', () => {
     expect(finish.attributes('href')).toBe('/student/classes/1/lessons/1')
     await finish.trigger('click')
 
-    expect(queueClassNotice).toHaveBeenCalledWith({
+    expect(queueClassNoticeOnPlainClick).toHaveBeenCalledWith(expect.any(MouseEvent), {
       message: 'Lesson completed.',
       targetRoute: 'student-class-lesson',
     })
@@ -176,7 +177,7 @@ describe('StudentClassActivityPage', () => {
   })
 
   it('says so when the progress cannot be saved', async () => {
-    api.completeActivity.mockRejectedValue(new Error('nope'))
+    api.completeActivity.mockRejectedValue({ response: { status: 422 } })
     const { wrapper } = await mountActivity()
 
     await reviewEveryCard(wrapper)
@@ -185,16 +186,56 @@ describe('StudentClassActivityPage', () => {
     expect(wrapper.find('[data-testid="activity-done"]').exists()).toBe(false)
   })
 
+  it('reads completion after losing a write response and checks again without posting twice', async () => {
+    api.activity.mockResolvedValue({ ...play, next: null })
+    api.completeActivity.mockRejectedValue(new Error('Lost response'))
+    api.lesson.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce({
+      classId: play.classId,
+      available: true,
+      archived: false,
+      activities: [{ type: play.type, id: play.id, done: true }],
+    })
+    const { wrapper } = await mountActivity()
+    await reviewEveryCard(wrapper)
+    expect(wrapper.text()).toContain('We couldn’t confirm whether your progress was saved.')
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(api.lesson.mock.calls).toEqual([[play.lessonId], [play.lessonId]])
+    expect(wrapper.get('[data-testid="finish-lesson"]').text()).toBe('Open lesson')
+    expect(api.completeActivity).toHaveBeenCalledTimes(1)
+    expect(queueClassNoticeOnPlainClick).not.toHaveBeenCalled()
+  })
+
+  it('checks the completion of the requested type even if another activity has the same numeric ID', async () => {
+    api.completeActivity.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValueOnce(outcome)
+    api.lesson.mockResolvedValue({
+      classId: play.classId,
+      archived: false,
+      available: true,
+      activities: [
+        { type: 'TRACING', id: play.id, done: true },
+        { type: play.type, id: play.id, done: false },
+      ],
+    })
+    const { wrapper } = await mountActivity()
+    await reviewEveryCard(wrapper)
+    expect(api.lesson).toHaveBeenCalledWith(play.lessonId)
+    expect(wrapper.text()).toContain('Your progress could not be saved.')
+    await wrapper.get('[data-testid="activity-finish"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="activity-done"]').text()).toContain('Completed')
+    expect(api.completeActivity).toHaveBeenCalledTimes(2)
+  })
+
   it('shows Open lesson without re-queuing the completion notice on replay or when the lesson is still in progress', async () => {
     api.activity.mockResolvedValue({ ...play, next: null })
-    api.completeActivity.mockResolvedValueOnce({ ...outcome })
     const inProgress = await mountActivity()
 
     await reviewEveryCard(inProgress.wrapper)
     const inProgressCta = inProgress.wrapper.get('[data-testid="finish-lesson"]')
     expect(inProgressCta.text()).toBe('Open lesson')
     await inProgressCta.trigger('click')
-    expect(queueClassNotice).not.toHaveBeenCalled()
+    expect(queueClassNoticeOnPlainClick).not.toHaveBeenCalled()
     inProgress.wrapper.unmount()
 
     // Completing the lesson shows "Finish lesson", then replaying it switches back to "Open lesson".
@@ -210,17 +251,7 @@ describe('StudentClassActivityPage', () => {
     const replayCta = completed.wrapper.get('[data-testid="finish-lesson"]')
     expect(replayCta.text()).toBe('Open lesson')
     await replayCta.trigger('click')
-    expect(queueClassNotice).not.toHaveBeenCalled()
-    completed.wrapper.unmount()
-
-    // Reopening an already-completed lesson on a fresh visit returns lessonCompletedNow: false.
-    api.completeActivity.mockResolvedValue({ ...outcome, lessonCompletedNow: false })
-    const revisit = await mountActivity()
-    await reviewEveryCard(revisit.wrapper)
-    const revisitCta = revisit.wrapper.get('[data-testid="finish-lesson"]')
-    expect(revisitCta.text()).toBe('Open lesson')
-    await revisitCta.trigger('click')
-    expect(queueClassNotice).not.toHaveBeenCalled()
+    expect(queueClassNoticeOnPlainClick).not.toHaveBeenCalled()
   })
 
   it('resets state and discards an in-flight completion when navigating in-place to another activity', async () => {

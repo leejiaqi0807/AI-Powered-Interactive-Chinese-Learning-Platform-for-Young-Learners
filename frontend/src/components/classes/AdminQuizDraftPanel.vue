@@ -11,7 +11,7 @@
       <IconGlyph name="info" :size="18" /><span>{{ t('lessonEditor.aiDraft.unavailable') }}</span>
     </p>
 
-    <form class="form-grid" novalidate @submit.prevent="generate">
+    <form ref="formRef" class="form-grid" novalidate @submit.prevent="generate">
       <div class="field">
         <label class="field-label" :for="`${baseId}-topic`">
           {{ t('lessonEditor.aiDraft.topic') }}<span class="required-mark" aria-hidden="true">*</span>
@@ -56,6 +56,7 @@
       <!-- Once the AI is known to be off, the note above says so instead. -->
       <p v-if="errorMessage && available" class="field-error" role="alert">{{ errorMessage }}</p>
       <button
+        ref="generateButton"
         class="btn btn-secondary btn-block"
         type="submit"
         :disabled="controlsDisabled || Boolean(topicError)"
@@ -86,6 +87,7 @@ import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiQuizGeneratorResponse } from '@/types/api'
 import { resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { QUIZ_SIZE } from '@/utils/lessonEditor'
 import { serverMessageOr } from '@/utils/serverMessages'
 
@@ -111,7 +113,9 @@ const baseId = useId()
 const DRAFT_LEVEL = 'HSK 1'
 
 const topic = ref('')
+const formRef = ref<HTMLFormElement | null>(null)
 const topicField = ref<HTMLInputElement | null>(null)
+const generateButton = ref<HTMLButtonElement | null>(null)
 const questionCount = ref(Math.max(1, props.remaining))
 const generating = ref(false)
 const errorMessage = ref<string | null>(null)
@@ -150,6 +154,14 @@ const availability = useResource(adminQuizDraftApi.availability)
 const available = computed(() => availability.data.value?.available === true)
 const controlsDisabled = computed(() => props.disabled || generating.value || !available.value || props.remaining <= 0)
 
+function focusTarget(): HTMLElement | null {
+  if (generateButton.value && !generateButton.value.disabled) return generateButton.value
+  if (topicField.value && !topicField.value.disabled) return topicField.value
+  return null
+}
+
+defineExpose({ focusTarget })
+
 function retryAvailability(): void {
   errorMessage.value = null
   void availability.reload()
@@ -164,6 +176,8 @@ async function generate(): Promise<void> {
   const parsedCount = Number(questionCount.value)
   const requestedCount = Number.isFinite(parsedCount) ? Math.round(parsedCount) : 1
   const clampedCount = Math.min(Math.max(requestedCount, 1), props.remaining)
+  const hadFocus = Boolean(formRef.value?.contains(document.activeElement))
+  let emittedDraft = false
   questionCount.value = clampedCount
   errorMessage.value = null
   generating.value = true
@@ -179,8 +193,10 @@ async function generate(): Promise<void> {
       if (!isCurrent()) return
       // A failed or unavailable draft comes back as a normal response with no questions. Unavailable means the AI went
       // off since the panel checked: it checks again, so the panel says so and stops offering Generate.
-      if (draft.status === 'SUCCESS' && draft.questions.length > 0) emit('quiz-draft', draft)
-      else if (draft.status === 'UNAVAILABLE') {
+      if (draft.status === 'SUCCESS' && draft.questions.length > 0) {
+        emittedDraft = true
+        emit('quiz-draft', draft)
+      } else if (draft.status === 'UNAVAILABLE') {
         const unavailableNotice = serverMessageOr(draft.message, t('lessonEditor.aiDraft.unavailable'))
         availability.data.value = null
         await availability.reload()
@@ -192,8 +208,11 @@ async function generate(): Promise<void> {
       onError: (reason) => {
         errorMessage.value = resolveApiError(reason, t('lessonEditor.aiDraft.error'))
       },
-      onFinally: () => {
+      onFinally: (isCurrent) => {
         generating.value = false
+        if (hadFocus && !emittedDraft) {
+          void restoreFocusIfDropped(focusTarget, () => isCurrent() && !controlsDisabled.value)
+        }
       },
     },
   )

@@ -36,7 +36,7 @@ public record ApiResponse<T>(
         return new ApiResponse<>(false, message, null, fieldErrors, RequestIdHolder.get());
     }
 
-    public static <T> ApiResponse<T> failure(String message, T data) {
+    public static <T> ApiResponse<T> failureWithData(String message, T data) {
         return new ApiResponse<>(false, message, data, Map.of(), RequestIdHolder.get());
     }
 }

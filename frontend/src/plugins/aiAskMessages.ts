@@ -2,7 +2,7 @@
 export const aiAskMessages = {
   en: {
     blockedPlaceholder: 'SparkBot is unavailable right now',
-    limitPlaceholder: 'Daily limit reached. Try again tomorrow.',
+    limitPlaceholder: 'Daily AI request limit reached.',
     askTitle: 'Chat with SparkBot',
     askEmptyTitle: 'No questions yet',
     askEmpty: 'Ask about a word, a sentence or how to say something. SparkBot answers with pinyin and an example.',
@@ -29,7 +29,7 @@ export const aiAskMessages = {
   },
   ms: {
     blockedPlaceholder: 'SparkBot tidak tersedia buat masa ini',
-    limitPlaceholder: 'Had harian dicapai. Cuba lagi esok.',
+    limitPlaceholder: 'Had permintaan AI harian dicapai.',
     askTitle: 'Berbual dengan SparkBot',
     askEmptyTitle: 'Belum ada soalan',
     askEmpty: 'Tanya tentang perkataan, ayat atau cara menyebut sesuatu. SparkBot menjawab dengan pinyin dan contoh.',
@@ -56,7 +56,7 @@ export const aiAskMessages = {
   },
   'zh-CN': {
     blockedPlaceholder: 'SparkBot 暂时无法使用',
-    limitPlaceholder: '已达到今日上限，请明天再试。',
+    limitPlaceholder: '已达到每日 AI 请求上限。',
     askTitle: '和 SparkBot 聊天',
     askEmptyTitle: '还没有提问',
     askEmpty: '问一个词、一个句子或怎么说某句话。SparkBot 会用拼音和例句回答。',

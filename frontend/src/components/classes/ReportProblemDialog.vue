@@ -24,6 +24,7 @@
         </label>
         <textarea
           :id="`${baseId}-message`"
+          ref="messageField"
           v-model="message"
           data-autofocus
           class="textarea"
@@ -42,10 +43,10 @@
       </div>
 
       <p class="report-attached"><IconGlyph name="attach" :size="14" />{{ t('studentClasses.report.attached') }}</p>
-      <p v-if="sendError" class="field-error" role="alert" data-testid="report-problem-error">{{ sendError }}</p>
     </form>
 
     <template #footer>
+      <p v-if="sendError" class="field-error" role="alert" data-testid="report-problem-error">{{ sendError }}</p>
       <button class="btn btn-secondary" type="button" :disabled="sending" @mousedown.prevent @click="emit('close')">
         {{ t('common.cancel') }}
       </button>
@@ -53,9 +54,10 @@
         class="btn btn-primary"
         type="submit"
         :form="`${baseId}-form`"
-        :disabled="sending || !message.trim() || Boolean(messageError)"
+        :disabled="sending || Boolean(messageError)"
         :aria-busy="sending"
         data-testid="report-problem-send"
+        @mousedown.prevent
       >
         {{ t('studentClasses.report.send') }}
       </button>
@@ -72,19 +74,19 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import { useAuthStore } from '@/stores/auth'
 import type { SelectableSupportTopic } from '@/types/ops'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { truncateText } from '@/utils/truncateText'
 
 /**
- * "Contact support" (X2.21), opened from "Still not loading? Contact support ›" under a lesson video that did not load:
- * the learner's one way to write to the MandarinSpark team. A failed send keeps what was written (X2.30).
- * The topic starts at Classes and the message says which video of which lesson did not load; both can be changed. The
- * lesson, the page and the browser go with the message, and the team replies by e-mail.
+ * Reports a lesson video problem to support. The learner can edit the topic and message, which stay in the dialog
+ * if sending fails. Each report includes the lesson, page and browser so support can investigate.
  */
 const props = defineProps<{ lessonTitle: string; classTitle: string; videoTitle: string }>()
 const emit = defineEmits<{ close: []; sent: [] }>()
@@ -92,13 +94,15 @@ const emit = defineEmits<{ close: []; sent: [] }>()
 /** The server's limit for a support message (CreateSupportRequest). */
 const MAX_MESSAGE = 4000
 
-const { t } = useLocalMessages({ studentClasses: studentClassesMessages, opsLabels: opsLabelMessages })
+const { t, locale } = useLocalMessages({ studentClasses: studentClassesMessages, opsLabels: opsLabelMessages })
 const baseId = useId()
 const auth = useAuthStore()
 const isUnmounted = useIsUnmounted()
 
 const email = computed(() => auth.currentUser?.email ?? '')
 const topic = ref<SelectableSupportTopic>('CLASSES')
+// Keep ticket metadata in its original language so a language switch can replay the same submission.
+const reportLanguage = locale.value
 // Capture the failing page when the dialog opens. Long URLs and user-agent strings must leave room for the learner.
 const diagnostics = [
   t('studentClasses.report.contextLesson', { lesson: props.lessonTitle, classTitle: props.classTitle }),
@@ -116,27 +120,42 @@ const { error: messageError, validate: checkMessage } = useFieldCheck(message, (
   if (trimmed.length > descriptionLimit) return t('studentClasses.report.messageTooLong')
   return null
 })
+const messageField = ref<HTMLTextAreaElement | null>(null)
+const submission = retryableSubmission()
 const sending = ref(false)
-const sendError = ref<string | null>(null)
+const { failure, error: sendError } = useRequestFailure((reason) =>
+  isWriteOutcomeUnknown(reason)
+    ? t('studentClasses.report.sendUnconfirmed')
+    : resolveApiError(reason, t('studentClasses.report.sendError')),
+)
 
 watch([topic, message], () => {
-  sendError.value = null
+  failure.value = null
 })
 
 async function send(): Promise<void> {
-  if (sending.value || !checkMessage()) return
+  if (sending.value) return
+  if (!checkMessage()) {
+    messageField.value?.focus()
+    return
+  }
   sending.value = true
-  sendError.value = null
+  failure.value = null
   try {
-    await supportApi.create({
+    const payload = {
       topic: topic.value,
-      subject: t('studentClasses.report.subject'),
+      subject: t(
+        topic.value === 'CLASSES' ? 'studentClasses.report.subject' : SUPPORT_TOPIC_KEYS[topic.value],
+        {},
+        { locale: reportLanguage },
+      ),
       message: `${message.value.trim()}\n\n${diagnostics}`,
-    })
+    }
+    await submission.send(payload, (id) => supportApi.create(payload, id))
     if (isUnmounted()) return
     emit('sent')
   } catch (reason) {
-    if (!isUnmounted()) sendError.value = resolveApiError(reason, t('studentClasses.report.sendError'))
+    if (!isUnmounted()) failure.value = { reason }
   } finally {
     if (!isUnmounted()) sending.value = false
   }

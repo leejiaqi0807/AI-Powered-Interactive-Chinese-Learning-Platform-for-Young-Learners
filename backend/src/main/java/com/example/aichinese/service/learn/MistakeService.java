@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
@@ -33,8 +34,10 @@ import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearningMistakeRepository;
 import com.example.aichinese.repository.LearningMistakeRepository.SourceCount;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
 
@@ -61,6 +64,8 @@ public class MistakeService {
     private final LearnClock clock;
     private final HintPolicyService hintPolicyService;
     private final StudentLearningAccessService accessService;
+    private final OperationReceipts receipts;
+    private final CurrentAccount currentAccount;
 
     /**
      * Keeps a wrong answer for review. The same item answered wrong again updates its waiting row, or reopens it when
@@ -263,8 +268,16 @@ public class MistakeService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public MistakeReviewCompleteResponse completeReview(
-            SecurityUserDetails currentUser, MistakeReviewCompleteRequest request) {
+            SecurityUserDetails currentUser, MistakeReviewCompleteRequest request, UUID operationId) {
+        if (operationId != null) {
+            currentAccount.lock(currentUser);
+        }
         StudentProfile student = accessService.requireStudent(currentUser);
+        return receipts.run(operationId, currentUser.getUserId(), List.of("mistakes.complete", request),
+                MistakeReviewCompleteResponse.class, () -> completeReview(student, request));
+    }
+
+    private MistakeReviewCompleteResponse completeReview(StudentProfile student, MistakeReviewCompleteRequest request) {
         Map<Long, String> answers =
                 LearnAnswers.firstAnswers(request.answers(), QuestionAnswer::questionId, QuestionAnswer::answer);
         XpService.XpSession session = xpService.begin(student);
@@ -277,7 +290,7 @@ public class MistakeService {
             if (given == null) {
                 continue;
             }
-            if (LearnAnswers.matches(mistake.getAnswer(), given)) {
+            if (LearnAnswers.isCorrect(mistake.getQuestionKind(), mistake.getAnswer(), given)) {
                 mistake.setClearedAt(now);
                 cleared++;
             } else {

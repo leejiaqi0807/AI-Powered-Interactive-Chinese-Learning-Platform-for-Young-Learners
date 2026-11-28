@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import com.example.aichinese.config.seed.DemoClock;
 import com.example.aichinese.config.seed.DemoPersonas;
 import com.example.aichinese.config.seed.DemoPlanSeeder;
 import com.example.aichinese.dto.plan.HomeView;
@@ -50,11 +51,14 @@ class DemoPlanSeederTests {
     @Autowired
     private StudentClassService studentClasses;
 
+    @Autowired
+    private DemoClock demoClock;
+
     @Test
     void amiraIsInWeekTwoOfHerTravelPlanWithHerClassAndAnOptionalOne() {
         SecurityUserDetails amira = signedIn(DemoPersonas.STUDENT);
 
-        PlanViews.Plan plan = planService.current(amira);
+        PlanViews.Plan plan = planService.current(amira, false);
         assertThat(plan.aiAssisted()).isTrue();
         assertThat(plan.goal().title()).isEqualTo("Travel to Shanghai");
         // Started 8 days ago, the goal date 70 days after the start: calendar week 2 of 10.
@@ -81,7 +85,7 @@ class DemoPlanSeederTests {
         assertThat(membership.joinedCount()).isEqualTo(2);
         assertThat(membership.plannedClassIds()).containsExactly(campusLife.refId(),
                 plan.steps().get(4).refId(), plan.steps().get(6).refId());
-        assertThat(plan.goal().deadline()).isEqualTo(plan.today().minusDays(8).plusDays(70));
+        assertThat(plan.goal().deadline()).isEqualTo(demoClock.today().minusDays(8).plusDays(70));
 
         HomeView home = homeService.home(amira);
         assertThat(home.email().confirmed()).isTrue();
@@ -102,7 +106,7 @@ class DemoPlanSeederTests {
 
     @Test
     void chenHaoHasARuleBasedPlanAndZhangYiSetItUpLater() {
-        PlanViews.Plan chen = planService.current(signedIn(DemoPersonas.CHEN_HAO));
+        PlanViews.Plan chen = planService.current(signedIn(DemoPersonas.CHEN_HAO), false);
         assertThat(chen.aiAssisted()).isFalse();
         assertThat(chen.goal().title()).isNull();
         assertThat(chen.steps()).isNotEmpty();
@@ -110,7 +114,7 @@ class DemoPlanSeederTests {
         User zhang = userRepository.findByEmailWithRoles(DemoPersonas.ZHANG_YI.email()).orElseThrow();
         assertThat(studentProfileRepository.findByUserId(zhang.getId()).orElseThrow().getPlanSetupState())
                 .isEqualTo(PlanSetupState.SKIPPED);
-        assertThat(planService.current(new SecurityUserDetails(zhang))).isNull();
+        assertThat(planService.current(new SecurityUserDetails(zhang), false)).isNull();
     }
 
     private SecurityUserDetails signedIn(DemoPersonas.Persona persona) {

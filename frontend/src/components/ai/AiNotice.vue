@@ -26,7 +26,7 @@ import AiResponsibleAiDrawer from './AiResponsibleAiDrawer.vue'
  * The admin's AI notice (Admin AI settings), once on every AI screen, with the Responsible AI guidance beside it. The
  * guidance opens in a drawer over the page (X2.22): a signed-in learner stays in the AI Helper.
  */
-defineProps<{ text: string; liveVideo?: boolean }>()
+withDefaults(defineProps<{ text: string; liveVideo?: boolean }>(), { liveVideo: undefined })
 
 const { t } = useI18n()
 const guidanceOpen = ref(false)

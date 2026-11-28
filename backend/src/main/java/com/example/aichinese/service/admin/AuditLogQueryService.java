@@ -66,9 +66,11 @@ public class AuditLogQueryService {
      * is called now or was called when the entry was written.
      */
     public record AuditFilter(
-            String keyword, String actionType, String actorEmail, LocalDate from, LocalDate to, Long userId) {
+            String keyword, String actionType, String actorEmail, LocalDate from, LocalDate to, Long userId,
+            List<String> matchedActions) {
 
         public AuditFilter {
+            matchedActions = matchedActions == null ? List.of() : List.copyOf(matchedActions);
             validateDateBounds(from);
             validateDateBounds(to);
             if (from != null && to != null && from.isAfter(to)) {
@@ -88,8 +90,7 @@ public class AuditLogQueryService {
     public PageResponse<AuditEntryResponse> search(AuditFilter filter, int page, int size) {
         Page<AuditLog> entries = PaginationUtils.readPage(PaginationUtils.newestFirst(page, size),
                 request -> auditLogRepository.findAll(specification(filter), request));
-        return new PageResponse<>(
-                toResponses(entries.getContent()), entries.getNumber(), entries.getSize(), entries.getTotalElements());
+        return PageResponse.withItems(entries, toResponses(entries.getContent()));
     }
 
     @Transactional(readOnly = true)
@@ -123,18 +124,19 @@ public class AuditLogQueryService {
                 .filter(ExportRow::needsAccountName)
                 .map(ExportRow::targetId)
                 .collect(Collectors.toSet());
-        Map<Long, String> displayNames = resolveDisplayNames(missingTargetUserIds);
-        String csv = renderCsv(rows, displayNames);
+        Map<Long, TargetAccountRow> targetAccounts = resolveTargetAccounts(missingTargetUserIds);
+        String csv = renderCsv(rows, targetAccounts);
         auditLogService.record(admin, "AUDIT_LOG_EXPORTED", "AUDIT_LOG", null,
                 "Admin exported " + rows.size() + " audit log rows as CSV.");
         return csv;
     }
 
-    String renderCsv(List<ExportRow> rows, Map<Long, String> displayNames) {
+    String renderCsv(List<ExportRow> rows, Map<Long, TargetAccountRow> targetAccounts) {
         CsvWriter csv = new CsvWriter()
                 .row(List.of("Time", "Action", "Category", "Actor", "Actor email", "Target", "Reason", "Description"));
         for (ExportRow row : rows) {
-            String label = row.needsAccountName() ? displayNames.get(row.targetId()) : row.targetLabel();
+            TargetAccountRow target = row.needsAccountName() ? targetAccounts.get(row.targetId()) : null;
+            String label = target != null ? target.displayName() : row.targetLabel();
             csv.row(Arrays.asList(
                     clock.platformOffsetDateTimeOf(row.time()), row.actionType(), AuditCategory.of(row.actionType()).name(),
                     row.actorName(), row.actorEmail(), label, row.reason(), row.description()));
@@ -165,43 +167,44 @@ public class AuditLogQueryService {
                         root.get("targetLabel"),
                         root.get("reason"),
                         root.get("description")))
-                .where(filterPredicates(filter, root, actor, cb))
+                .where(filterPredicates(filter, query, root, actor, cb))
                 .orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
         return entityManager.createQuery(query)
                 .setMaxResults(MAX_EXPORT_ROWS)
                 .getResultList();
     }
 
-    private record TargetAccount(String displayName, boolean deleted) {
+    record TargetAccountRow(Long id, String displayName, LocalDateTime deletedAt) {
+        boolean deleted() {
+            return deletedAt != null;
+        }
     }
 
-    private Map<Long, TargetAccount> resolveTargetAccounts(Set<Long> userIds) {
+    private Map<Long, TargetAccountRow> resolveTargetAccounts(Set<Long> userIds) {
         if (userIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, TargetAccount> accounts = new HashMap<>(userIds.size());
-        for (Object[] row : entityManager.createQuery(
-                "select u.id, u.displayName, u.deletedAt from User u where u.id in :ids", Object[].class)
+        List<TargetAccountRow> rows = entityManager.createQuery("""
+                select new com.example.aichinese.service.admin.AuditLogQueryService$TargetAccountRow(
+                    u.id, u.displayName, u.deletedAt)
+                from User u
+                where u.id in :ids
+                """, TargetAccountRow.class)
                 .setParameter("ids", userIds)
-                .getResultList()) {
-            accounts.put((Long) row[0], new TargetAccount((String) row[1], row[2] != null));
+                .getResultList();
+        Map<Long, TargetAccountRow> accounts = new HashMap<>(rows.size());
+        for (TargetAccountRow row : rows) {
+            accounts.put(row.id(), row);
         }
         return accounts;
     }
 
-    private Map<Long, String> resolveDisplayNames(Set<Long> userIds) {
-        Map<Long, TargetAccount> accounts = resolveTargetAccounts(userIds);
-        Map<Long, String> names = new HashMap<>(accounts.size());
-        accounts.forEach((id, account) -> names.put(id, account.displayName()));
-        return names;
-    }
-
     private Specification<AuditLog> specification(AuditFilter filter) {
-        return (root, query, cb) -> cb.and(filterPredicates(filter, root, null, cb));
+        return (root, query, cb) -> cb.and(filterPredicates(filter, query, root, null, cb));
     }
 
     private Predicate[] filterPredicates(
-            AuditFilter filter, Root<AuditLog> root, Join<AuditLog, User> existingActorJoin, CriteriaBuilder cb) {
+            AuditFilter filter, CriteriaQuery<?> query, Root<AuditLog> root, Join<AuditLog, User> existingActorJoin, CriteriaBuilder cb) {
         String keyword = TextUtils.lowerCaseOrNull(filter.keyword());
         String actionType = TextUtils.trimToNull(filter.actionType());
         String actorEmail = TextUtils.lowerCaseOrNull(filter.actorEmail());
@@ -220,11 +223,20 @@ public class AuditLogQueryService {
             Join<AuditLog, User> actor = existingActorJoin != null
                     ? existingActorJoin
                     : root.join("actorUser", JoinType.LEFT);
-            predicates.add(cb.or(
-                    contains(cb, root.get("actionType"), keyword),
+            var targetNames = query.subquery(Long.class);
+            Root<User> target = targetNames.from(User.class);
+            targetNames.select(target.get("id")).where(contains(cb, target.get("displayName"), keyword));
+            List<Predicate> matches = new ArrayList<>(List.of(
+                    contains(cb, root.get("actionType"), keyword.replace(' ', '_')),
                     contains(cb, root.get("targetLabel"), keyword),
                     contains(cb, root.get("actorEmail"), keyword),
-                    contains(cb, actor.get("displayName"), keyword)));
+                    contains(cb, actor.get("displayName"), keyword),
+                    cb.and(cb.isNull(root.get("targetLabel")), cb.equal(root.get("targetType"), TARGET_USER),
+                            root.get("targetId").in(targetNames))));
+            if (!filter.matchedActions().isEmpty()) {
+                matches.add(root.get("actionType").in(filter.matchedActions()));
+            }
+            predicates.add(cb.or(matches.toArray(Predicate[]::new)));
         }
         // Platform days (LearnClock), as everywhere else a day is meant; createdAt is server-local.
         if (filter.from() != null) {
@@ -257,11 +269,11 @@ public class AuditLogQueryService {
                 .filter(entry -> TARGET_USER.equals(entry.getTargetType()) && entry.getTargetId() != null)
                 .map(AuditLog::getTargetId)
                 .collect(Collectors.toSet());
-        Map<Long, TargetAccount> accounts = resolveTargetAccounts(userIds);
+        Map<Long, TargetAccountRow> accounts = resolveTargetAccounts(userIds);
 
         return entries.stream().map(entry -> {
             Long targetId = TARGET_USER.equals(entry.getTargetType()) ? entry.getTargetId() : null;
-            TargetAccount account = targetId == null ? null : accounts.get(targetId);
+            TargetAccountRow account = targetId == null ? null : accounts.get(targetId);
             boolean targetExists = account != null;
             String label = entry.getTargetLabel() != null
                     ? entry.getTargetLabel()

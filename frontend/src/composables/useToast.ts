@@ -1,5 +1,8 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue'
 
+/** Existing success confirmations use their text directly. Other notices also name their visual meaning. */
+export type ToastMessage = string | { readonly text: string; readonly tone: 'info' | 'error' }
+
 /** How long a toast stays on screen. */
 const TOAST_DURATION_MS = 4000
 
@@ -19,7 +22,7 @@ export interface ToastAction {
  * current message, which disappears by itself after a few seconds. A reversible action passes `{ label, run }` (Undo).
  */
 export function useToast() {
-  const toast = ref<string | null>(null)
+  const toast = ref<ToastMessage | null>(null)
   const toastAction = shallowRef<ToastAction | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
@@ -35,7 +38,7 @@ export function useToast() {
     if (toast.value !== null) timer = setTimeout(hideToast, TOAST_DURATION_MS)
   }
 
-  function showToast(message: string, action?: { readonly label: string; readonly run: () => void }): void {
+  function showToast(message: ToastMessage, action?: { readonly label: string; readonly run: () => void }): void {
     if (disposed) return
     toast.value = message
     toastAction.value = action

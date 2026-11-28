@@ -93,6 +93,7 @@ class OpenAiResponsesAiProviderClientTests {
     @CsvSource(delimiter = '|', textBlock = """
             true  | {"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","content":[{"type":"output_text","text":"{\\"word\\":"}]}]} | Provider response was incomplete.
             false | {"status":"failed","error":{"code":"server_error","message":"internal"},"output":[]}                                                                          | Provider response status was not completed.
+            false | {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Partial"},{"type":"refusal","refusal":"Cannot comply"}]}]}          | Provider response was filtered.
             """)
     void unfinishedProviderResponseIsAControlledFailure(boolean expectJson, String response, String errorSummary)
             throws Exception {
@@ -271,6 +272,19 @@ class OpenAiResponsesAiProviderClientTests {
         // SDD 5.6: 30-second timeout and at most 1,200 output tokens.
         assertThat(defaults.getTimeoutSeconds()).isEqualTo(30);
         assertThat(defaults.getMaxOutputTokens()).isEqualTo(1_200);
+    }
+
+    @Test
+    void refusalContentPartWithoutOutputTextIsReportedAsFiltered() throws Exception {
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, """
+                {"status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"Not allowed"}]}],"usage":{"total_tokens":12}}
+                """))) {
+            AiProviderResult result = client(properties(server)).generateText(prompt(false));
+
+            assertThat(result.success()).isFalse();
+            assertThat(result.errorSummary()).isEqualTo("Provider response was filtered.");
+            assertThat(result.tokenCount()).isEqualTo(12);
+        }
     }
 
     private OpenAiResponsesAiProviderClient client(AiProperties properties) {

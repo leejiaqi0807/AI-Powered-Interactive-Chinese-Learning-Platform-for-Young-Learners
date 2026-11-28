@@ -54,7 +54,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.fieldErrors.pinyin[0]").value("Pinyin must not exceed 200 characters."));
         } finally {
-            jdbc.update("delete from typing_exercises where id = ?", id);
+            deletePracticeSet(PracticeType.TYPING, id);
         }
     }
 
@@ -106,8 +106,44 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.wrongGuesses").value(1))
                 .andExpect(jsonPath("$.data.hintsUsed").value(1))
                 .andExpect(jsonPath("$.data.mostHintsIn").value("LISTENING"));
+    }
 
-        // Tracing hints (which never call /check) are included in weekly hintsUsed and mostHintsIn.
+    /**
+     * Even if a retry hint's created_at was nudged slightly ahead of clock.now(), consuming it clamps the saved
+     * PracticeAnswer timestamp so a later unhinted check of the same item is never demoted or double-counted.
+     */
+    @Test
+    void nudgedRetryHintTimestampDoesNotDemoteLaterUnhintedCheck() throws Exception {
+        String nudgedEmail = uniqueEmail("nudged-hint-check");
+        String nudgedStudent = api.registerStudent(nudgedEmail);
+        PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
+        PracticeCatalog.Item nudgedItem = practiceCatalog.content(PracticeType.LISTENING, set).items().getFirst();
+        String path = LISTENING + set.getId() + "/check";
+        JsonNode nudgedRun = api.data(mockMvc.perform(api.authGet(LISTENING + set.getId(), nudgedStudent)).andReturn());
+
+        mockMvc.perform(api.jsonPost(LISTENING + set.getId() + "/hint", nudgedStudent, hintRequest(nudgedItem, nudgedRun)))
+                .andExpect(status().isOk());
+        int nudgedRows = jdbc.update("""
+                update served_hints set created_at = date_add(created_at, interval 2 second)
+                where student_id = ? and item_ref = ?
+                """, studentProfile(nudgedEmail).getId(), "PRACTICE#LISTENING#" + set.getId() + "#" + nudgedItem.key());
+        assertThat(nudgedRows).isEqualTo(1);
+        mockMvc.perform(api.jsonPost(path, nudgedStudent, answer(nudgedItem, nudgedItem.gradable().answer(), "SURE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.effectiveConfidence").value("GUESS"));
+        mockMvc.perform(api.jsonPost(path, nudgedStudent, answer(nudgedItem, nudgedItem.gradable().answer(), "SURE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.effectiveConfidence").value("SURE"));
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", nudgedStudent))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hintsUsed").value(1))
+                .andExpect(jsonPath("$.data.sureAndRight").value(1))
+                .andExpect(jsonPath("$.data.luckyGuesses").value(1));
+    }
+
+    /** Tracing hints (which never call /check) are included in weekly hintsUsed and mostHintsIn. */
+    @Test
+    void tracingHintsCountInWeeklyProgressInsights() throws Exception {
         String tracingToken = api.registerStudent(uniqueEmail("tracing-insights"));
         PracticeActivityContent tracing = practiceSet(PracticeType.TRACING, "Write 中文");
         PracticeCatalog.Item tracingItem = practiceCatalog.content(PracticeType.TRACING, tracing).items().getFirst();
@@ -201,9 +237,10 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
     void adminsSetTheHintRulePerLevelAndStudentsGetIt() throws Exception {
         String admin = api.adminToken();
         String student = api.registerStudent(uniqueEmail("hint-rules"));
-        mockMvc.perform(api.authGet("/api/v1/admin/ai/hints", admin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.levels.length()").value(3));
+        String path = "/api/v1/admin/ai/hints";
+        JsonNode initial = api.data(mockMvc.perform(api.authGet(path, admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.levels.length()").value(3)).andReturn());
+        String revision = initial.required("revision").asText();
         mockMvc.perform(api.authGet("/api/v1/admin/ai/hints", student)).andExpect(status().isForbidden());
 
         List<Map<String, Object>> levels = List.of(
@@ -211,9 +248,17 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 Map.of("tier", "HSK2", "delaySeconds", 30, "perSet", 3),
                 Map.of("tier", "HSK3", "delaySeconds", 45, "perSet", 1));
         try (HintRules rules = HintRules.saved(mockMvc, api)) {
-            mockMvc.perform(api.jsonPut("/api/v1/admin/ai/hints", admin, Map.of("levels", levels)))
+            String auditSql = "select count(*) from audit_logs where action_type = 'ADMIN_PLATFORM_SETTINGS_UPDATED'";
+            long before = jdbc.queryForObject(auditSql, Long.class);
+            mockMvc.perform(api.jsonPut(path, admin, Map.of("levels", levels)).param("expectedRevision", revision))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.levels[0].delaySeconds").value(20));
+            mockMvc.perform(api.jsonPut(path, admin, Map.of("levels", levels)).param("expectedRevision", revision))
+                    .andExpect(status().isOk());
+            var oldRules = Map.of("levels", initial.required("levels"));
+            mockMvc.perform(api.jsonPut(path, admin, oldRules).param("expectedRevision", revision)).andExpect(status().isConflict());
+            mockMvc.perform(api.jsonPut(path, admin, oldRules)).andExpect(status().isConflict());
+            assertThat(jdbc.queryForObject(auditSql, Long.class)).isEqualTo(before + 1);
             mockMvc.perform(api.authGet("/api/v1/students/hint-settings", student))
                     .andExpect(jsonPath("$.data.delaySeconds").value(20))
                     .andExpect(jsonPath("$.data.perSet").value(2));
@@ -274,9 +319,9 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.luckyGuesses").value(1))
                     .andExpect(jsonPath("$.data.hintsUsed").value(1));
 
-            // A run starting now, or a request without the server's signature, gets no hint.
+            // A run starting at another instant, or a request without the server's signature, gets no hint.
             Map<String, Object> moved = new HashMap<>(thirdHint);
-            moved.put("runStartedAt", OffsetDateTime.now().toString());
+            moved.put("runStartedAt", OffsetDateTime.parse(run.path("runStartedAt").asText()).plusSeconds(1).toString());
             mockMvc.perform(api.jsonPost(path + "/hint", student, moved))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));

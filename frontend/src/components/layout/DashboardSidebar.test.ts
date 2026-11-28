@@ -1,15 +1,13 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
-import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { i18n } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
+import { testRouter } from '@/test/routes'
 import type { HealthStatusResponse, NavCounts, RewardSummaryResponse, UserRole } from '@/types/api'
 
 import DashboardSidebar from './DashboardSidebar.vue'
-
-const Empty = { template: '<div />' }
 
 interface MountOptions {
   rewardSummary?: RewardSummaryResponse | null
@@ -17,27 +15,16 @@ interface MountOptions {
   health?: HealthStatusResponse | null
 }
 
-async function mountAt(path: string, setup?: () => void, options: MountOptions = {}) {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [{ path: '/:pathMatch(.*)*', component: Empty }],
-  })
-  await router.push(path)
-  await router.isReady()
+async function mountAt(path: string, role: UserRole, options: MountOptions = {}) {
+  const router = await testRouter(path)
   const pinia = createPinia()
   setActivePinia(pinia)
-  setup?.()
+  const auth = useAuthStore()
+  auth.currentUser = { id: 7, fullName: 'Amira Hassan', email: 'a@example.com', roles: [role] }
   return mount(DashboardSidebar, {
     props: { rewardSummary: options.rewardSummary ?? null, navCounts: options.navCounts ?? {}, health: options.health },
     global: { plugins: [pinia, router] },
   })
-}
-
-function signIn(role: UserRole): () => void {
-  return () => {
-    const auth = useAuthStore()
-    auth.currentUser = { id: 7, fullName: 'Amira Hassan', email: 'a@example.com', roles: [role] }
-  }
 }
 
 function summary(totalPoints: number, currentStreak: number): RewardSummaryResponse {
@@ -50,7 +37,7 @@ function activeLinks(wrapper: Awaited<ReturnType<typeof mountAt>>): string[] {
 
 describe('DashboardSidebar navigation', () => {
   it('shows the learner sections, names the role and highlights the section of a nested page', async () => {
-    const wrapper = await mountAt('/student/classes/7/lessons/3', signIn('STUDENT'))
+    const wrapper = await mountAt('/student/classes/7/lessons/3', 'STUDENT')
     expect(wrapper.findAll('.sidebar-nav .sidebar-link-label').map((label) => label.text())).toEqual([
       'Home',
       'Learn',
@@ -68,7 +55,7 @@ describe('DashboardSidebar navigation', () => {
   })
 
   it('names the role in the interface language', async () => {
-    const wrapper = await mountAt('/student/home', signIn('STUDENT'))
+    const wrapper = await mountAt('/student/home', 'STUDENT')
     i18n.global.locale.value = 'zh-CN'
     await wrapper.vm.$nextTick()
     expect(wrapper.get('[data-testid="sidebar-role"]').text()).toBe('学习者')
@@ -78,13 +65,13 @@ describe('DashboardSidebar navigation', () => {
   })
 
   it('shows badge counts from the nav-count response', async () => {
-    const wrapper = await mountAt('/student/home', signIn('STUDENT'), { navCounts: { mistakes: 6 } })
+    const wrapper = await mountAt('/student/home', 'STUDENT', { navCounts: { mistakes: 6 } })
     expect(wrapper.get('a[href="/student/practice"] .sidebar-count').text()).toBe('6')
     expect(wrapper.findAll('.sidebar-count')).toHaveLength(1)
   })
 
   it('caps every badge at 99+ and keeps the exact count for assistive technology', async () => {
-    const wrapper = await mountAt('/student/home', signIn('STUDENT'), { navCounts: { mistakes: 120 } })
+    const wrapper = await mountAt('/student/home', 'STUDENT', { navCounts: { mistakes: 120 } })
     const link = wrapper.get('a[href="/student/practice"]')
     const badge = link.get('.sidebar-count')
     expect(badge.text()).toBe('99+')
@@ -94,7 +81,7 @@ describe('DashboardSidebar navigation', () => {
   })
 
   it('shows the admin sections with their waiting counts', async () => {
-    const wrapper = await mountAt('/admin/support', signIn('ADMIN'), { navCounts: { aiReports: 2, supportOpen: 3 } })
+    const wrapper = await mountAt('/admin/support', 'ADMIN', { navCounts: { aiReports: 2, supportOpen: 3 } })
     expect(wrapper.get('[data-testid="sidebar-role"]').text()).toBe('Admin')
     expect(activeLinks(wrapper)).toEqual(['/admin/support'])
     expect(wrapper.get('a[href="/admin/ai"] .sidebar-count').text()).toBe('2')
@@ -104,7 +91,7 @@ describe('DashboardSidebar navigation', () => {
 
 describe('DashboardSidebar learner status card', () => {
   it('shows the rank title, XP and streak, and fills the bar towards the next rank', async () => {
-    const wrapper = await mountAt('/student/home', signIn('STUDENT'), { rewardSummary: summary(290, 7) })
+    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: summary(290, 7) })
     const card = wrapper.get('[data-testid="sidebar-status"]')
     expect(card.get('.sidebar-status-title').text()).toBe('Rank 3 · Regular')
     expect(card.get('.sidebar-status-tile').text()).toBe('3')
@@ -114,14 +101,14 @@ describe('DashboardSidebar learner status card', () => {
   })
 
   it('shows a new learner as Rank 1 · Starter with no streak yet', async () => {
-    const wrapper = await mountAt('/student/home', signIn('STUDENT'), { rewardSummary: summary(0, 0) })
+    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: summary(0, 0) })
     const card = wrapper.get('[data-testid="sidebar-status"]')
     expect(card.get('.sidebar-status-title').text()).toBe('Rank 1 · Starter')
     expect(card.text()).toContain('0 XP · no streak yet')
   })
 
   it('moves to Rank 4 · Committed at 300 XP', async () => {
-    const wrapper = await mountAt('/student/home', signIn('STUDENT'), { rewardSummary: summary(300, 8) })
+    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: summary(300, 8) })
     expect(wrapper.get('.sidebar-status-title').text()).toBe('Rank 4 · Committed')
     expect(wrapper.get('[data-testid="sidebar-status"]').text()).toContain('300 XP · 8-day streak')
   })
@@ -134,7 +121,7 @@ describe('DashboardSidebar admin status card', () => {
     [{ status: 'DOWN', ai: 'AVAILABLE' }, 'Unavailable', 'warning'],
     [null, 'Unavailable', 'warning'],
   ])('reads the health check %j as %s', async (health, label, tone) => {
-    const wrapper = await mountAt('/admin/dashboard', signIn('ADMIN'), { health })
+    const wrapper = await mountAt('/admin/dashboard', 'ADMIN', { health })
     const card = wrapper.get('[data-testid="sidebar-status"]')
     expect(card.text()).toContain('System status')
     const pill = card.get('.status-pill')
@@ -143,7 +130,7 @@ describe('DashboardSidebar admin status card', () => {
   })
 
   it('shows no badge until the first health check has answered', async () => {
-    const wrapper = await mountAt('/admin/dashboard', signIn('ADMIN'))
+    const wrapper = await mountAt('/admin/dashboard', 'ADMIN')
     expect(wrapper.get('[data-testid="sidebar-status"]').text()).toContain('System status')
     expect(wrapper.find('[data-testid="sidebar-status"] .status-pill').exists()).toBe(false)
   })

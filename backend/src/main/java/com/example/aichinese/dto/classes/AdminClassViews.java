@@ -4,6 +4,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.example.aichinese.dto.content.LearningCategoryResponse;
+import com.example.aichinese.entity.enums.ClassActivityType;
+import com.example.aichinese.entity.enums.ContentStatus;
+import com.example.aichinese.entity.enums.QuizQuestionType;
 
 /**
  * Admin › Content › Classes: the list of classes and lessons, the class page (units and lessons, details) and the lesson
@@ -29,11 +32,11 @@ public final class AdminClassViews {
     }
 
     /** One lesson on the class page; {@code hasUnpublishedChanges}: a published lesson with saved, unpublished edits. */
-    public record LessonRow(Long id, String title, String status, boolean hasUnpublishedChanges) {
+    public record LessonRow(Long id, String title, ContentStatus status, boolean hasUnpublishedChanges) {
     }
 
     /** A unit of the class, with its lessons in order (archived ones included). */
-    public record Unit(Long id, String title, List<LessonRow> lessons) {
+    public record Unit(Long id, String title, boolean shared, List<LessonRow> lessons) {
     }
 
     /**
@@ -46,10 +49,11 @@ public final class AdminClassViews {
             String description,
             LearningCategoryResponse category,
             Integer bestAfterUnit,
-            String status,
+            ContentStatus status,
             int lessonCount,
             List<Unit> units,
-            boolean canPublish) {
+            boolean canPublish,
+            String detailsRevision) {
     }
 
     // Lesson editor
@@ -63,7 +67,7 @@ public final class AdminClassViews {
      * Meaning; empty for an older activity, whose learners review the lesson's key phrases).
      */
     public record Activity(
-            String type,
+            ClassActivityType type,
             Long id,
             String title,
             int number,
@@ -83,7 +87,7 @@ public final class AdminClassViews {
     public record Question(
             Long id,
             int number,
-            String type,
+            QuizQuestionType type,
             String text,
             int points,
             String correctAnswerText,
@@ -117,7 +121,7 @@ public final class AdminClassViews {
             List<String> missing) {
     }
 
-    public record UnitOption(Long id, String title) {
+    public record UnitOption(Long id, String title, boolean shared) {
     }
 
     /**
@@ -129,11 +133,11 @@ public final class AdminClassViews {
             Long lessonId,
             Long classId,
             String classTitle,
-            String classStatus,
+            ContentStatus classStatus,
             Long unitId,
             String unitTitle,
             List<UnitOption> units,
-            String status,
+            ContentStatus status,
             boolean hasUnpublishedChanges,
             boolean editable,
             String title,

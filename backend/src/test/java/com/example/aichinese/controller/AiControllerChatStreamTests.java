@@ -6,9 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +31,6 @@ import com.example.aichinese.dto.ai.AiChatResponse;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.exception.GlobalExceptionHandler;
-import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AiPracticeCheckService;
 import com.example.aichinese.service.AiResponseReportService;
@@ -52,8 +54,7 @@ class AiControllerChatStreamTests {
     private final AiChatStreamRunner streamRunner = new AiChatStreamRunner(aiService);
     private final MockMvc mockMvc = MockMvcBuilders
             .standaloneSetup(new AiController(aiService, streamRunner, mock(AiHelperStatusService.class),
-                    mock(XiaomeiService.class), mock(AiPracticeCheckService.class), mock(AiResponseReportService.class),
-                    mock(PublicAuthRequestLimiter.class)))
+                    mock(XiaomeiService.class), mock(AiPracticeCheckService.class), mock(AiResponseReportService.class)))
             .setMessageConverters(
                     new StringHttpMessageConverter(StandardCharsets.UTF_8),
                     new MappingJackson2HttpMessageConverter())
@@ -71,11 +72,11 @@ class AiControllerChatStreamTests {
     void dailyQuotaMessageIsSentAsTheStreamError() throws Exception {
         when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         when(aiService.completeChat(any(), any())).thenThrow(new ResponseStatusException(
-                HttpStatus.TOO_MANY_REQUESTS, "Daily AI request limit reached. Please try again tomorrow."));
+                HttpStatus.TOO_MANY_REQUESTS, "Daily AI request limit reached."));
 
         assertThat(streamBody())
                 .contains("event:error")
-                .contains("Daily AI request limit reached. Please try again tomorrow.");
+                .contains("Daily AI request limit reached.");
     }
 
     @Test
@@ -131,16 +132,29 @@ class AiControllerChatStreamTests {
 
     @Test
     void longRepliesWithSurrogatePairsSplitCleanlyAcrossMultipleDeltaEvents() throws Exception {
-        String reply = "🎉你好世界！".repeat(8) + "𠀀𠀁𠀂";
+        // Place supplementary characters directly across UTF-16 multiples of STREAM_CHUNK_SIZE (24):
+        // "🎉" occupies UTF-16 indices 23..24 and "𠀀" occupies indices 47..48.
+        String reply = "a".repeat(23) + "🎉" + "b".repeat(22) + "𠀀𠀁𠀂";
         when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         when(aiService.completeChat(any(), any())).thenReturn(
                 new AiChatResponse(9L, 44L, reply, AiRequestStatus.SUCCESS));
 
         String body = streamBody();
-        assertThat(body.split("event:delta", -1).length - 1).isGreaterThan(1);
-        assertThat(body)
-                .contains("🎉", "𠀀𠀁𠀂", "event:complete", "\"status\":\"SUCCESS\"")
-                .doesNotContain("\uFFFD");
+        List<String> deltas = Arrays.stream(body.split("\n\n"))
+                .filter(block -> block.startsWith("event:delta\n"))
+                .map(block -> block.lines()
+                        .filter(line -> line.startsWith("data:"))
+                        .map(line -> line.substring("data:".length()))
+                        .collect(Collectors.joining("\n")))
+                .toList();
+        assertThat(deltas).hasSize(3);
+        assertThat(deltas).allSatisfy(chunk -> {
+            assertThat(chunk).isNotEmpty().doesNotContain("\uFFFD", "?");
+            assertThat(Character.isHighSurrogate(chunk.charAt(chunk.length() - 1))).isFalse();
+            assertThat(Character.isLowSurrogate(chunk.charAt(0))).isFalse();
+        });
+        assertThat(String.join("", deltas)).isEqualTo(reply);
+        assertThat(body).contains("event:complete", "\"status\":\"SUCCESS\"");
     }
 
     @Test

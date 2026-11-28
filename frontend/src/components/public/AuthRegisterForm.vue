@@ -13,7 +13,17 @@
     </p>
     <p v-else-if="registerError" class="callout is-danger" role="alert" data-testid="register-error">
       <IconGlyph name="alert" :size="18" />
-      <span>{{ registerError }}</span>
+      <span>
+        {{ registerError }}
+        <button
+          v-if="registerFailure?.email"
+          class="btn btn-link auth-text-link"
+          type="button"
+          @click="emit('fallbackSignIn', registerFailure.email, false)"
+        >
+          {{ t('common.signIn') }}
+        </button>
+      </span>
     </p>
 
     <div class="field">
@@ -160,6 +170,7 @@
     </div>
 
     <button
+      ref="submitButton"
       class="btn btn-primary btn-lg btn-block"
       type="submit"
       :disabled="submitting || errorCount > 0"
@@ -167,7 +178,7 @@
       data-testid="register-submit"
       @mousedown.prevent
     >
-      <span>{{ submitting ? t('auth.creating') : t('auth.createAccount') }}</span>
+      <span>{{ submitting ? t('auth.creating') : t('shell.createAccount') }}</span>
       <IconGlyph name="chevronRight" :size="18" />
     </button>
   </form>
@@ -184,10 +195,12 @@ import { authApi } from '@/api/services'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { openSessionDestination } from '@/composables/usePageNavigation'
 import { authMessages } from '@/plugins/authMessages'
 import { appLocale } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
-import { hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { signedInDestination } from '@/utils/appRoute'
 import { isValidEmail } from '@/utils/email'
 import { isBlankPassword, isWithinPasswordByteLimit, meetsPasswordMinimum } from '@/utils/password'
@@ -199,8 +212,8 @@ const REGISTER_FIELDS = ['fullName', 'email', 'password', 'confirmPassword', 'co
 type RegisterField = (typeof REGISTER_FIELDS)[number]
 
 const emit = defineEmits<{
-  /** Emitted when the account was created but automatic sign-in failed, handing off to the sign-in form. */
-  fallbackSignIn: [email: string]
+  /** Only a confirmed registration may show the account-created notice at sign-in. */
+  fallbackSignIn: [email: string, created: boolean]
 }>()
 
 const auth = useAuthStore()
@@ -212,15 +225,13 @@ const form = reactive({ fullName: '', email: '', password: '', confirmPassword: 
 const address = computed(() => form.email.trim().toLowerCase())
 const errors = reactive<Partial<Record<RegisterField, string>>>({})
 const takenEmails = new Set<string>()
-const registerFailure = shallowRef<{ reason: unknown; navigation?: boolean } | null>(null)
-const registerError = computed(() =>
-  registerFailure.value
-    ? resolveApiError(
-        registerFailure.value.reason,
-        registerFailure.value.navigation ? t('common.errorTitle') : t('auth.registerFailed'),
-      )
-    : null,
-)
+const registerFailure = shallowRef<{ reason: unknown; navigation?: boolean; email?: string } | null>(null)
+const registerError = computed(() => {
+  const failure = registerFailure.value
+  if (!failure) return null
+  if (failure.email) return t('auth.registerUnconfirmed', { email: failure.email })
+  return resolveApiError(failure.reason, failure.navigation ? t('common.errorTitle') : t('auth.registerFailed'))
+})
 /** Address of an account already created and signed in here if the post-login navigation failed. */
 let signedInEmail: string | null = null
 
@@ -244,6 +255,7 @@ onBeforeUnmount(() => {
 })
 
 const submitting = ref(false)
+const submitButton = ref<HTMLButtonElement | null>(null)
 const summaryRef = ref<HTMLElement | null>(null)
 const summaryShown = ref(false)
 
@@ -293,6 +305,8 @@ function checkOnLeave(field: RegisterField): void {
 function checkConsentOnLeave(event: FocusEvent): void {
   const container = event.currentTarget as HTMLElement | null
   if (container && event.relatedTarget instanceof Node && container.contains(event.relatedTarget)) return
+  // Let Tab onto the submit button proceed so keyboard activation runs submit() and showSummary() instead of dropping focus.
+  if (submitButton.value && event.relatedTarget === submitButton.value) return
   // Opening the Terms or Privacy link in a new tab blurs the document without moving focus to another form control.
   if (!document.hasFocus()) return
   if (container && document.activeElement instanceof Node && container.contains(document.activeElement)) return
@@ -307,14 +321,18 @@ watch(errorCount, (count) => {
   if (!count) summaryShown.value = false
 })
 
-async function showSummary(): Promise<void> {
+async function showSummary(previous = document.activeElement): Promise<void> {
   if (!errorCount.value) return
   summaryShown.value = true
   await nextTick()
-  summaryRef.value?.focus()
+  if (shown && focusStayedOrDropped(previous)) summaryRef.value?.focus()
 }
 
-async function registerAndSignIn(email: string, sessionVersion: number): Promise<boolean> {
+async function registerAndSignIn(
+  email: string,
+  sessionVersion: number,
+  focusAtSubmit: Element | null,
+): Promise<boolean> {
   const account = {
     fullName: form.fullName.trim(),
     email,
@@ -329,9 +347,9 @@ async function registerAndSignIn(email: string, sessionVersion: number): Promise
     if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) {
       takenEmails.add(email)
       validateField('email')
-      await showSummary()
+      await showSummary(focusAtSubmit)
     } else {
-      registerFailure.value = { reason }
+      registerFailure.value = { reason, email: isWriteOutcomeUnknown(reason) ? email : undefined }
     }
     return false
   }
@@ -343,7 +361,7 @@ async function registerAndSignIn(email: string, sessionVersion: number): Promise
     signedInEmail = email
     return true
   } catch (reason) {
-    if (shown && !isCancel(reason)) emit('fallbackSignIn', email)
+    if (shown && !isCancel(reason)) emit('fallbackSignIn', email, true)
     return false
   }
 }
@@ -354,22 +372,32 @@ async function submit(): Promise<void> {
   for (const field of REGISTER_FIELDS) validateField(field)
   if (errorCount.value) return showSummary()
 
+  const focusAtSubmit = document.activeElement
   submitting.value = true
   const sessionVersion = getAuthSessionVersion()
   const email = address.value
   try {
-    if ((signedInEmail !== email || !auth.isAuthenticated) && !(await registerAndSignIn(email, sessionVersion))) {
+    if (
+      (signedInEmail !== email || !auth.isAuthenticated) &&
+      !(await registerAndSignIn(email, sessionVersion, focusAtSubmit))
+    ) {
       return
     }
     if (!disposed) {
       try {
-        await router.push(learnerStartAfterRegister())
+        await openSessionDestination(router, learnerStartAfterRegister())
       } catch (reason) {
         if (shown) registerFailure.value = { reason, navigation: true }
       }
     }
   } finally {
     submitting.value = false
+    if (registerFailure.value && focusAtSubmit && focusAtSubmit !== document.body) {
+      void restoreFocusIfDropped(
+        () => submitButton.value,
+        () => shown && !disposed,
+      )
+    }
   }
 }
 </script>

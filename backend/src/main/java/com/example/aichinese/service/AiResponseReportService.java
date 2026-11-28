@@ -5,9 +5,11 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -32,11 +34,13 @@ import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.repository.AiChatMessageRepository;
 import com.example.aichinese.repository.AiResponseReportRepository;
+import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.PersonalDataRedactor;
+import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -77,14 +81,24 @@ public class AiResponseReportService {
     private final AiChatMessageRepository aiChatMessageRepository;
     private final AiPracticeCheckService practiceCheckService;
     private final CurrentAccount currentAccount;
+    private final OperationReceipts receipts;
+    private final PublicAuthRequestLimiter requestLimiter;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public StudentAiResponseReportResponse createReport(
             SecurityUserDetails currentUser,
-            CreateAiResponseReportRequest request) {
+            CreateAiResponseReportRequest request, UUID operationId) {
         User student = currentAccount.lock(currentUser);
+        Long reportId = receipts.run(operationId, student.getId(), List.of("ai.report", request), Long.class,
+                () -> submitNewReport(student, request));
+        return toStudentResponse(aiResponseReportRepository.findById(reportId)
+                .orElseThrow(AiResponseReportService::missingReport));
+    }
+
+    private Long submitNewReport(User student, CreateAiResponseReportRequest request) {
+        requestLimiter.checkAiReportAllowed(student.getId());
         AiFeatureKey feature = EnumLookups.tryFrom(AiFeatureKey.class, request.featureKey())
                 .filter(REPORTABLE_FEATURES::contains)
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Invalid AI feature key."));
@@ -95,8 +109,7 @@ public class AiResponseReportService {
         report.setStudentUser(student);
         report.setFeatureKey(feature);
         report.setReasonCategory(reason);
-        report.setDescription(AiInputSanitizer.sanitize(
-                PersonalDataRedactor.redact(request.description()), MAX_REPORT_DESCRIPTION_LENGTH));
+        report.setDescription(sanitizeAndRedact(request.description(), MAX_REPORT_DESCRIPTION_LENGTH));
         // An Ask SparkBot answer and a practice score are kept on the server, so their report always carries the
         // server's copy: a page-made snapshot could claim an answer SparkBot never gave.
         if (feature == AiFeatureKey.CHAT_TUTOR) {
@@ -110,18 +123,20 @@ public class AiResponseReportService {
             }
             attachPracticeCheck(report, practiceCheckService.requireOwnCheck(student.getId(), request.practiceCheckId()));
         } else {
-            report.setPromptSnapshot(snapshot(PersonalDataRedactor.redact(request.promptSnapshot())));
-            report.setAiResponseSnapshot(AiInputSanitizer.requireText(
-                    request.aiResponseSnapshot(),
-                    MAX_REPORT_SNAPSHOT_LENGTH,
-                    "AI response snapshot is required when no server-side AI chat message can be resolved."));
+            report.setPromptSnapshot(snapshot(request.promptSnapshot()));
+            String responseSnapshot = snapshot(request.aiResponseSnapshot());
+            if (responseSnapshot == null) {
+                throw new ResponseStatusException(BAD_REQUEST,
+                        "AI response snapshot is required when no server-side AI chat message can be resolved.");
+            }
+            report.setAiResponseSnapshot(responseSnapshot);
         }
 
         AiResponseReport saved = aiResponseReportRepository.save(report);
         notifyAdmins(saved, student);
         auditLogService.safeRecord(student, "AI_RESPONSE_REPORT_CREATE", TARGET_TYPE, saved.getId(),
                 "Student reported an AI answer for review.");
-        return toStudentResponse(saved);
+        return saved.getId();
     }
 
     @Transactional(readOnly = true)
@@ -235,9 +250,23 @@ public class AiResponseReportService {
     }
 
     private static String snapshot(String value) {
-        return AiInputSanitizer.sanitize(value, MAX_REPORT_SNAPSHOT_LENGTH);
+        return sanitizeAndRedact(value, MAX_REPORT_SNAPSHOT_LENGTH);
     }
 
+    /**
+     * Strips invisible controls and chat tokens before redacting so zero-width characters cannot split an email,
+     * NRIC or phone number past {@link PersonalDataRedactor}, then caps to the column length after redaction.
+     */
+    private static String sanitizeAndRedact(String value, int maxLength) {
+        String clean = AiInputSanitizer.sanitizeUnbounded(value);
+        if (clean == null) {
+            return null;
+        }
+        String limited = TextUtils.stripFormSpaces(TextUtils.safeTruncate(PersonalDataRedactor.redact(clean), maxLength));
+        return limited.isEmpty() ? null : limited;
+    }
+
+    // Immutable snapshots from older releases may still contain direct identifiers when read.
     private static AdminAiResponseReportResponse toAdminResponse(AiResponseReport report) {
         User student = report.getStudentUser();
         User reviewer = report.getReviewerUser();
@@ -247,9 +276,9 @@ public class AiResponseReportService {
                 student.getEmail(),
                 report.getFeatureKey(),
                 report.getReasonCategory(),
-                report.getDescription(),
-                report.getPromptSnapshot(),
-                report.getAiResponseSnapshot(),
+                sanitizeAndRedact(report.getDescription(), MAX_REPORT_DESCRIPTION_LENGTH),
+                snapshot(report.getPromptSnapshot()),
+                snapshot(report.getAiResponseSnapshot()),
                 report.getStatus(),
                 reviewer != null ? reviewer.getDisplayName() : null,
                 report.getReviewerNote(),
@@ -262,8 +291,8 @@ public class AiResponseReportService {
                 report.getId(),
                 report.getFeatureKey(),
                 report.getReasonCategory(),
-                report.getPromptSnapshot(),
-                report.getAiResponseSnapshot(),
+                snapshot(report.getPromptSnapshot()),
+                snapshot(report.getAiResponseSnapshot()),
                 report.getStatus(),
                 report.getReviewerNote(),
                 report.getReviewedAt(),

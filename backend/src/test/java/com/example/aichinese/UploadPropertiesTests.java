@@ -42,18 +42,31 @@ class UploadPropertiesTests {
         assertThat(properties.getAiAudioMaxFileSize().toBytes()).isEqualTo(KILOBYTE * 3);
         assertThat(properties.getAiImageMaxFileSize().toBytes()).isEqualTo(KILOBYTE * 4);
         assertThat(properties.getMaxVideoFileSize().toBytes()).isEqualTo(MEGABYTE);
+
+        DataSize tenGigabytes = DataSize.ofGigabytes(10);
+        properties.setMaxVideoFileSize(tenGigabytes);
+        assertThat(properties.getMaxVideoFileSize()).isEqualTo(tenGigabytes);
     }
 
     @Test
     void rejectsBlankDirectoriesAndNonPositiveUploadSizes() {
         UploadProperties properties = new UploadProperties();
+        DataSize overLimit = DataSize.ofBytes(DataSize.ofGigabytes(10).toBytes() + 1);
 
+        assertRejects(() -> properties.setDirectory(null), DIRECTORY_MESSAGE);
         assertRejects(() -> properties.setDirectory(BLANK_DIRECTORY), DIRECTORY_MESSAGE);
+        assertRejects(() -> properties.setRecordedVideoDirectory(null), DIRECTORY_MESSAGE);
         assertRejects(() -> properties.setRecordedVideoDirectory(BLANK_DIRECTORY), DIRECTORY_MESSAGE);
+        assertRejects(() -> properties.setSupportScreenshotMaxFileSize(null), FILE_SIZE_MESSAGE);
         assertRejects(() -> properties.setSupportScreenshotMaxFileSize(DataSize.ofBytes(0)), FILE_SIZE_MESSAGE);
+        assertRejects(() -> properties.setSupportScreenshotMaxFileSize(overLimit), FILE_SIZE_MESSAGE);
+        assertRejects(() -> properties.setAiAudioMaxFileSize(null), FILE_SIZE_MESSAGE);
         assertRejects(() -> properties.setAiAudioMaxFileSize(DataSize.ofBytes(0)), FILE_SIZE_MESSAGE);
+        assertRejects(() -> properties.setAiImageMaxFileSize(null), FILE_SIZE_MESSAGE);
         assertRejects(() -> properties.setAiImageMaxFileSize(DataSize.ofBytes(0)), FILE_SIZE_MESSAGE);
+        assertRejects(() -> properties.setMaxVideoFileSize(null), FILE_SIZE_MESSAGE);
         assertRejects(() -> properties.setMaxVideoFileSize(DataSize.ofBytes(-1)), FILE_SIZE_MESSAGE);
+        assertRejects(() -> properties.setMaxVideoFileSize(overLimit), FILE_SIZE_MESSAGE);
     }
 
     private static void assertRejects(ThrowingCallable action, String message) {

@@ -1,5 +1,7 @@
 package com.example.aichinese.controller;
 
+import java.util.UUID;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -62,7 +64,8 @@ public class StudentMistakesController {
     @PostMapping("/review/complete")
     public ApiResponse<MistakeReviewCompleteResponse> complete(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody MistakeReviewCompleteRequest request) {
-        return ApiResponse.success("Review finished.", mistakeService.completeReview(currentUser, request));
+        return ApiResponse.success("Review finished.", mistakeService.completeReview(currentUser, request, operationId));
     }
 }

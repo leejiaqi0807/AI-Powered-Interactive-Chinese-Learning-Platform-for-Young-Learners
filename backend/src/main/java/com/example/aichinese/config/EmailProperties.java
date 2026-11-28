@@ -3,7 +3,9 @@ package com.example.aichinese.config;
 import java.net.URI;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.http.HttpStatus;
 import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @ConfigurationProperties(prefix = "app.email")
@@ -17,6 +19,13 @@ public record EmailProperties(
 
     private static final int MAX_FROM_LENGTH = 256;
     private static final int MAX_URL_LENGTH = 2048;
+
+    /** Reject link issuance before an unavailable mail channel consumes a previous link or a request allowance. */
+    public void requireLinkDelivery() {
+        if (!enabled) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email links are currently unavailable. Please try again later.");
+        }
+    }
 
     public String resolveFrom(String fallbackEmail) {
         if (StringUtils.hasText(from)) {
@@ -49,15 +58,16 @@ public record EmailProperties(
     public String resolveFrontendUrl(String page) {
         URI base = resolvePasswordResetBaseUri();
         String rawPath = base.getRawPath();
+        String normalizedPath = null;
         if (rawPath == null || rawPath.isEmpty()) {
-            base = UriComponentsBuilder.fromUri(base)
-                    .replacePath("/")
-                    .build(true)
-                    .toUri();
+            normalizedPath = "/";
         } else if (rawPath.length() > 1 && rawPath.endsWith("/")) {
-            String withoutTrailingSlash = rawPath.replaceAll("/+$", "");
+            // resolvePasswordResetBaseUri() already collapsed consecutive slashes, so at most one trailing '/' remains.
+            normalizedPath = rawPath.substring(0, rawPath.length() - 1);
+        }
+        if (normalizedPath != null) {
             base = UriComponentsBuilder.fromUri(base)
-                    .replacePath(withoutTrailingSlash.isEmpty() ? "/" : withoutTrailingSlash)
+                    .replacePath(normalizedPath)
                     .build(true)
                     .toUri();
         }

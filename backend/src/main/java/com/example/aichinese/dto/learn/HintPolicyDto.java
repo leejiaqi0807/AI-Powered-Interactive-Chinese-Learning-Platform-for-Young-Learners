@@ -49,7 +49,7 @@ public final class HintPolicyDto {
         }
     }
 
-    public record Response(List<Level> levels) {
+    public record Response(List<Level> levels, String revision) {
     }
 
     public record UpdateRequest(

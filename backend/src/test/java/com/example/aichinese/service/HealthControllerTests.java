@@ -138,10 +138,17 @@ class HealthControllerTests {
 
     @Test
     void recoversAfterCallerInterruptCancelsProbeBeforeWorkerStarts() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean blockFirst = new AtomicBoolean(true);
         DataSource dataSource = mock(DataSource.class);
         Connection valid = mock(Connection.class);
         when(valid.isValid(2)).thenReturn(true);
-        when(dataSource.getConnection()).thenReturn(valid);
+        when(dataSource.getConnection()).thenAnswer(invocation -> {
+            if (blockFirst.compareAndSet(true, false)) {
+                release.await(2, TimeUnit.SECONDS);
+            }
+            return valid;
+        });
 
         AtomicLong now = new AtomicLong(1_000L);
         DatabaseHealthProbe probe = new DatabaseHealthProbe(dataSource, now::get, 500L);
@@ -150,9 +157,11 @@ class HealthControllerTests {
             assertThat(probe.isDatabaseUp()).isFalse();
             assertThat(Thread.interrupted()).isTrue();
 
-            // Even if cancellation happened before the worker started, probeRunning must reset and allow recovery.
+            release.countDown();
+            // Even if cancellation happened before the worker completed, probeRunning must reset and allow recovery.
             assertThat(awaitDatabaseUp(probe, now)).isTrue();
         } finally {
+            release.countDown();
             Thread.interrupted();
             probe.shutdown();
         }

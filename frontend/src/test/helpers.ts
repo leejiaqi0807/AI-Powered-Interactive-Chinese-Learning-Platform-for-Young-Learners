@@ -1,12 +1,25 @@
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
-import { defineComponent, type Plugin } from 'vue'
+import { defineComponent, type Component, type Plugin } from 'vue'
 
 import type { PageResponse } from '@/types/api'
+import type { PracticeSet } from '@/types/learn'
 
 /** A visible control's client rects for focus tests; jsdom has no layout engine. */
 export function visibleElementRects(): DOMRectList {
   const rect = new DOMRect(0, 0, 100, 20)
   return Object.assign([rect], { item: (index: number) => (index === 0 ? rect : null) })
+}
+
+/** Looks up a teleported or attached element in `document.body` by `data-testid`. */
+export function byTestId(id: string): HTMLElement {
+  const element = document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+  if (!element) throw new Error(`no [data-testid="${id}"]`)
+  return element
+}
+
+/** Dispatches a bubbling Escape keydown event on `document`. */
+export function pressEscape(): void {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 }
 
 /**
@@ -17,7 +30,7 @@ export function visibleElementRects(): DOMRectList {
 export const routerLinkStub = {
   name: 'RouterLink',
   props: ['to'],
-  template: '<a :href="typeof to === \'string\' ? to : JSON.stringify(to)"><slot /></a>',
+  template: '<a :href="typeof to === \'string\' ? to : JSON.stringify(to)" @click.prevent><slot /></a>',
 }
 
 export const toastMessageStub = { props: ['message'], template: '<p data-testid="toast">{{ message }}</p>' }
@@ -74,6 +87,13 @@ export async function rateFlashcard(wrapper: VueWrapper, rating: 'learning' | 'k
   await wrapper.get('[data-testid="flip"]').trigger('click')
   await wrapper.get(`[data-testid="rate-${rating}"]`).trigger('click')
   await flushPromises()
+}
+
+/** In the document (so focus can be followed), with dialogs and toasts rendered in place. */
+export async function mountPlayer(component: Component, set: PracticeSet): Promise<VueWrapper> {
+  const wrapper = mount(component, { props: { set }, attachTo: document.body, global: { stubs: { teleport: true } } })
+  await flushPromises()
+  return wrapper
 }
 
 /** Runs a composable in the setup of a mounted render-less component, so its lifecycle hooks and injections work. */

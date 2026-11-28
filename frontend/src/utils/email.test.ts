@@ -7,7 +7,7 @@ describe('isValidEmail', () => {
     expect(isValidEmail(email)).toBe(true)
   })
 
-  // Stricter than the server, which takes an address without a dot in its domain: no sign-up uses one.
+  // New contact addresses use a dotted domain. Account lookup also accepts existing local domains.
   it('refuses an address whose domain has no dot', () => {
     expect(isValidEmail('mei@example')).toBe(false)
   })

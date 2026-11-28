@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.ApiResponse;
-import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.communication.NotificationIdsRequest;
+import com.example.aichinese.dto.communication.NotificationPageResponse;
 import com.example.aichinese.dto.communication.NotificationResponse;
 import com.example.aichinese.dto.communication.NotificationUnreadCountResponse;
 import com.example.aichinese.entity.enums.EnumLookups;
@@ -37,7 +37,7 @@ public class NotificationController {
     private final NotificationService notificationService;
 
     @GetMapping
-    public ApiResponse<PageResponse<NotificationResponse>> getNotifications(
+    public ApiResponse<NotificationPageResponse> getNotifications(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "page", defaultValue = "0") int page,
@@ -60,7 +60,7 @@ public class NotificationController {
     }
 
     @PatchMapping("/{id}/read")
-    public ApiResponse<NotificationResponse> markAsRead(
+    public ApiResponse<NotificationResponse.ReadResult> markAsRead(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long id) {
         return ApiResponse.success(

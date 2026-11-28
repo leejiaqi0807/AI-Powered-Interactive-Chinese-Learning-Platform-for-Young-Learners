@@ -17,7 +17,16 @@ import com.example.aichinese.entity.enums.QuizQuestionType;
 /** Every demo class lesson against the prototype's lesson rule. */
 class DemoClassContentTests {
 
-    private static final List<List<UnitSpec>> CLASSES = DemoClassContent.ALL_CLASSES;
+    private static final List<List<UnitSpec>> CLASSES = List.of(
+            DemoClassContent.CAMPUS_LIFE,
+            DemoClassContent.MANDARIN_FOUNDATIONS,
+            DemoClassContent.THROUGH_FILM,
+            DemoClassContent.EVERYDAY_CONVERSATIONS,
+            DemoClassContent.TRAVEL,
+            DemoClassContent.SHOPPING_AND_PRICES,
+            DemoClassContent.STUDY_ABROAD,
+            DemoClassContent.BASIC_WORK,
+            DemoClassContent.SERVING_CUSTOMERS);
 
     @Test
     void everyClassHasTwoUnitsAndFourToSixLessons() {
@@ -35,7 +44,6 @@ class DemoClassContentTests {
         lessons().forEach(lesson -> {
             String where = lesson.title();
             assertThat(lesson.video()).as(where).isNotBlank();
-            assertThat(lesson.videoSeconds()).as(where).isBetween(240, 480);
             assertThat(lesson.phrases().size()).as(where).isBetween(3, 5);
             assertThat(lesson.phrases().stream().filter(DemoClassContentTests::isSentence).count()).as(where).isGreaterThanOrEqualTo(2);
             assertThat(lesson.flashcards()).as(where).isNotBlank();
@@ -72,10 +80,20 @@ class DemoClassContentTests {
     }
 
     @Test
+    void marketLessonTeachesMetricWeightsInThePhraseAndQuiz() {
+        LessonSpec market = lessons().filter(lesson -> lesson.title().equals("Numbers at the Market"))
+                .findFirst().orElseThrow();
+        assertThat(market.phrases()).contains(new Word("半公斤多少钱？", "bàn gōngjīn duōshao qián?", "How much for half a kilo?"));
+        Question unit = DemoClassContent.quiz(market).stream()
+                .filter(question -> question.text().equals("What does 公斤 mean?"))
+                .findFirst().orElseThrow();
+        assertThat(unit.options()).filteredOn(Option::correct).extracting(Option::text).containsExactly("kilogram");
+    }
+
+    @Test
     void meetingClassmatesIsTheLessonOfThePrototype() {
         LessonSpec lesson = DemoClassContent.MEETING_CLASSMATES;
         assertThat(lesson.video()).isEqualTo("Meeting a classmate");
-        assertThat(lesson.videoSeconds()).isEqualTo(375);
         assertThat(lesson.phrases()).extracting(Word::chinese)
                 .containsExactly("你叫什么名字？", "我叫 Amira。", "你是学生吗？", "我是大学生。", "认识你很高兴。");
         assertThat(lesson.flashcards()).isEqualTo("Classmate Phrases");

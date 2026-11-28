@@ -7,9 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -21,10 +19,10 @@ import com.example.aichinese.dto.learn.LevelCheckNextRequest.Answer;
 import com.example.aichinese.entity.enums.MandarinLevel;
 
 /**
- * Signs the stateless adaptive level-check run so each step and the final plan placement can verify that the answers
+ * Signs the adaptive level-check transcript so each step and the final plan placement can verify that the answers
  * belong to this learner, started from this level, followed a sequence of questions issued by the server for this run,
- * and stay valid within {@link #RUN_TTL}. Because runs are stateless (no server-side per-run table), each token binds
- * the accumulated answer transcript and next issued question via HMAC.
+ * and stay valid within {@link #RUN_TTL}. Each token binds the accumulated answers and next issued question via HMAC.
+ * The database stores the highest counted step for statistics.
  */
 @Component
 class LevelCheckRunSigner {
@@ -32,8 +30,8 @@ class LevelCheckRunSigner {
     private static final String RESTART_MESSAGE = "Start the level check again.";
     private static final String KEY_PURPOSE = "MandarinSpark level check run v1";
     private static final String VERSION = "v1";
-    private static final Duration RUN_TTL = Duration.ofHours(24);
-    private static final int MAX_TOKEN_LENGTH = 512;
+    static final Duration RUN_TTL = Duration.ofHours(24);
+    private static final int MAX_TOKEN_LENGTH = com.example.aichinese.dto.learn.LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH;
 
     private final HmacSigner signer;
 
@@ -47,17 +45,6 @@ class LevelCheckRunSigner {
             List<Answer> answered,
             Long nextQuestionId,
             boolean done) {
-
-        Set<Long> issuedQuestionIds() {
-            Set<Long> ids = HashSet.newHashSet(answered.size() + (nextQuestionId == null ? 0 : 1));
-            for (Answer answer : answered) {
-                ids.add(answer.questionId());
-            }
-            if (nextQuestionId != null) {
-                ids.add(nextQuestionId);
-            }
-            return Set.copyOf(ids);
-        }
     }
 
     String newRunId() {

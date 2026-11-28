@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
@@ -91,6 +92,10 @@ public class ClassContentSupport {
         return unitsByClass(List.of(coursePackage)).getOrDefault(coursePackage.getId(), List.of());
     }
 
+    Set<Long> exclusiveUnitIds(Long classId) {
+        return packageItemRepository.findExclusiveItemIdsByClassId(classId);
+    }
+
     public Map<Long, List<LearningModule>> unitsByClass(Collection<CoursePackage> classes) {
         if (classes.isEmpty()) {
             return Map.of();
@@ -161,12 +166,10 @@ public class ClassContentSupport {
         if (lessonIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<LessonViews.KeyPhrase>> result = new HashMap<>();
-        for (LessonKeyPhrase phrase : keyPhraseRepository.findByLessonIdInOrderBySortOrderAscIdAsc(lessonIds)) {
-            result.computeIfAbsent(phrase.getLesson().getId(), ignored -> new ArrayList<>())
-                    .add(keyPhraseView(phrase));
-        }
-        return result;
+        return keyPhraseRepository.findByLessonIdInOrderBySortOrderAscIdAsc(lessonIds).stream()
+                .collect(Collectors.groupingBy(
+                        phrase -> phrase.getLesson().getId(),
+                        Collectors.mapping(ClassContentSupport::keyPhraseView, Collectors.toList())));
     }
 
     private static LessonViews.KeyPhrase keyPhraseView(LessonKeyPhrase phrase) {
@@ -235,9 +238,11 @@ public class ClassContentSupport {
 
     /** The cards of a Flashcards activity as the editor, the preview and the learner see them (and a revision compares). */
     public List<LessonViews.KeyPhrase> cardViews(Long flashcardId) {
-        return flashcardItems(flashcardId).stream()
-                .map(card -> new LessonViews.KeyPhrase(card.getHanzi(), card.getPinyin(), card.getMeaning()))
-                .toList();
+        return cardViewsOf(flashcardItems(flashcardId));
+    }
+
+    static List<LessonViews.KeyPhrase> cardViewsOf(List<FlashcardItem> items) {
+        return items.stream().map(ClassContentSupport::cardView).toList();
     }
 
     /** Batch-loads card views for multiple Flashcards activities in display order. */
@@ -245,19 +250,23 @@ public class ClassContentSupport {
         if (flashcardIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<LessonViews.KeyPhrase>> result = new HashMap<>();
-        for (FlashcardItem card : flashcardItemRepository.findByFlashcardIdInOrderBySortOrderAscIdAsc(flashcardIds)) {
-            result.computeIfAbsent(card.getFlashcard().getId(), ignored -> new ArrayList<>())
-                    .add(new LessonViews.KeyPhrase(card.getHanzi(), card.getPinyin(), card.getMeaning()));
-        }
-        return result;
+        return flashcardItemRepository.findByFlashcardIdInOrderBySortOrderAscIdAsc(flashcardIds).stream()
+                .collect(Collectors.groupingBy(
+                        card -> card.getFlashcard().getId(),
+                        Collectors.mapping(ClassContentSupport::cardView, Collectors.toList())));
+    }
+
+    private static LessonViews.KeyPhrase cardView(FlashcardItem card) {
+        return new LessonViews.KeyPhrase(card.getHanzi(), card.getPinyin(), card.getMeaning());
     }
 
     /** The pairs of a matching activity as the editor shows them (and a revision compares them). */
     List<LessonViews.KeyPhrase> matchPairs(Long gameId) {
-        return matchingItems(gameId).stream()
-                .map(item -> new LessonViews.KeyPhrase(item.getLeftText(), item.getPinyin(), item.getRightText()))
-                .toList();
+        return matchPairViewsOf(matchingItems(gameId));
+    }
+
+    static List<LessonViews.KeyPhrase> matchPairViewsOf(List<MatchingGameItem> items) {
+        return items.stream().map(ClassContentSupport::matchPairView).toList();
     }
 
     /** Batch-loads match pairs for multiple Matching activities in display order. */
@@ -265,28 +274,14 @@ public class ClassContentSupport {
         if (gameIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<LessonViews.KeyPhrase>> result = new HashMap<>();
-        for (MatchingGameItem item : matchingGameItemRepository.findInDisplayOrder(gameIds)) {
-            result.computeIfAbsent(item.getMatchingGame().getId(), ignored -> new ArrayList<>())
-                    .add(new LessonViews.KeyPhrase(item.getLeftText(), item.getPinyin(), item.getRightText()));
-        }
-        return result;
+        return matchingGameItemRepository.findInDisplayOrder(gameIds).stream()
+                .collect(Collectors.groupingBy(
+                        item -> item.getMatchingGame().getId(),
+                        Collectors.mapping(ClassContentSupport::matchPairView, Collectors.toList())));
     }
 
-    /** The editor/revision view of an activity's type-specific items (only the matching kind is populated). */
-    record ActivityParts(
-            List<LessonViews.TraceCharacter> characters,
-            List<LessonViews.KeyPhrase> pairs,
-            List<LessonViews.KeyPhrase> cards) {
-    }
-
-    ActivityParts activityParts(LessonActivity activity) {
-        return switch (activity) {
-            case TracingExercise tracing -> new ActivityParts(TracingCharacters.read(tracing), List.of(), List.of());
-            case MatchingGame game -> new ActivityParts(List.of(), matchPairs(game.getId()), List.of());
-            case Flashcard flashcards -> new ActivityParts(List.of(), List.of(), cardViews(flashcards.getId()));
-            default -> throw new IllegalStateException("Unknown lesson activity " + activity);
-        };
+    private static LessonViews.KeyPhrase matchPairView(MatchingGameItem item) {
+        return new LessonViews.KeyPhrase(item.getLeftText(), item.getPinyin(), item.getRightText());
     }
 
     /** Every quiz of the lesson, oldest first. */
@@ -311,11 +306,8 @@ public class ClassContentSupport {
         if (quizIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<QuizQuestion>> result = new HashMap<>();
-        for (QuizQuestion question : quizQuestionRepository.findInDisplayOrder(quizIds)) {
-            result.computeIfAbsent(question.getQuiz().getId(), ignored -> new ArrayList<>()).add(question);
-        }
-        return result;
+        return quizQuestionRepository.findInDisplayOrder(quizIds).stream()
+                .collect(Collectors.groupingBy(question -> question.getQuiz().getId()));
     }
 
     Map<Long, Integer> questionCounts(Collection<Long> quizIds) {

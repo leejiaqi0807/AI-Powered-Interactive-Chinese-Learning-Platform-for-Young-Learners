@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import { answerCheck } from '@/test/learnFixtures'
@@ -25,6 +25,26 @@ describe('CheckBar', () => {
     expect(answer.attributes('lang')).toBe(lang)
   })
 
+  it('keeps the user’s new focus when grading answers after they have moved away', async () => {
+    const wrapper = mount(CheckBar, {
+      props: { check: null, canCheck: true, checking: false },
+      attachTo: document.body,
+    })
+    const exit = document.createElement('button')
+    document.body.append(exit)
+    try {
+      wrapper.get<HTMLButtonElement>('[data-testid="check"]').element.focus()
+      await wrapper.setProps({ checking: true })
+      exit.focus()
+      await wrapper.setProps({ checking: false, check: answerCheck() })
+      await flushPromises()
+      expect(wrapper.find('[data-testid="continue"]').exists()).toBe(true)
+      expect(document.activeElement).toBe(exit)
+    } finally {
+      exit.remove()
+    }
+  })
+
   it('links the Continue button to the feedback region and marks Chinese runs inside mixed explanations', () => {
     const wrapper = mount(CheckBar, {
       props: {
@@ -42,8 +62,10 @@ describe('CheckBar', () => {
     })
 
     const feedback = wrapper.get('.learn-checkbar-feedback')
+    const feedbackId = feedback.attributes('id')
+    expect(feedbackId).toBeTruthy()
     const continueBtn = wrapper.get('[data-testid="continue"]')
-    expect(continueBtn.attributes('aria-describedby')).toBe(feedback.attributes('id'))
+    expect(continueBtn.attributes('aria-describedby')).toBe(feedbackId)
     expect(wrapper.get('.learn-checkbar-answer span[lang="zh-Latn"]').text()).toContain('nǐ hǎo')
     expect(wrapper.get('.learn-checkbar-explanation span[lang="zh-CN"]').text()).toBe('你好')
   })

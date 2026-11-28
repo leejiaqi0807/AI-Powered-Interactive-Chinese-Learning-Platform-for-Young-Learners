@@ -1,4 +1,4 @@
-package com.example.aichinese.service;
+package com.example.aichinese.entity.enums;
 
 /**
  * The badges students can earn, in the order the Progress page shows them. This is the single source of truth for
@@ -37,7 +37,7 @@ public enum RewardBadge {
             "unit-champion"),
     XP_300(
             "300 XP",
-            "Earn 300 XP and reach Level 4.",
+            "Earn 300 XP and reach Rank 4.",
             "xp-300");
 
     private final String badgeName;

@@ -10,38 +10,44 @@ import com.example.aichinese.entity.ServedHint;
 
 public interface ServedHintRepository extends JpaRepository<ServedHint, Long> {
 
+    String ALLOWANCE_USED = """
+            select count(distinct h.itemRef) >= :limit and count(case when h.itemRef = :itemRef then 1 end) = 0
+            from ServedHint h
+            where h.student.id = :studentId and h.itemRef like :setRefPrefix escape '!'
+            """;
+
     /**
      * Count distinct items in a signed run, keeping the predicate on {@code (student_id, run_id, item_ref)} indexable.
      */
-    @Query("""
-            select count(distinct h.itemRef) >= :limit and count(case when h.itemRef = :itemRef then 1 end) = 0
-            from ServedHint h
-            where h.student.id = :studentId and h.runId = :runId and h.itemRef like :setRefPrefix escape '!'
-            """)
+    @Query(ALLOWANCE_USED + "and h.runId = :runId")
     boolean allowanceUsedForRun(@Param("studentId") Long studentId, @Param("setRefPrefix") String setRefPrefix,
             @Param("itemRef") String itemRef, @Param("runId") String runId, @Param("limit") int limit);
 
-    /** Legacy players without a run id count unassigned hints delivered since the run started. */
-    @Query("""
-            select count(distinct h.itemRef) >= :limit and count(case when h.itemRef = :itemRef then 1 end) = 0
-            from ServedHint h
-            where h.student.id = :studentId and h.runId is null and h.createdAt >= :runStart
-              and h.itemRef like :setRefPrefix escape '!'
-            """)
+    /**
+     * Fallback for open tabs holding a pre-upgrade dotless signature ({@code run_id IS NULL}) whose prior hints were
+     * stored without a run ID.
+     */
+    @Query(ALLOWANCE_USED + "and h.runId is null and h.createdAt >= :since")
     boolean allowanceUsedForLegacyRun(@Param("studentId") Long studentId, @Param("setRefPrefix") String setRefPrefix,
-            @Param("itemRef") String itemRef, @Param("runStart") LocalDateTime runStart, @Param("limit") int limit);
+            @Param("itemRef") String itemRef, @Param("since") LocalDateTime since, @Param("limit") int limit);
 
     boolean existsByStudentIdAndItemRefAndRunId(Long studentId, String itemRef, String runId);
 
     boolean existsByStudentIdAndItemRefAndRunIdAndCreatedAtAfter(
             Long studentId, String itemRef, String runId, LocalDateTime after);
 
-    /** The highest hint step the item got after {@code after}; 0 when it got none. */
+    boolean existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtGreaterThanEqual(
+            Long studentId, String itemRef, LocalDateTime since);
+
+    boolean existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtAfter(
+            Long studentId, String itemRef, LocalDateTime after);
+
+    /** Latest timestamp of a hint served for the item after {@code after} (null when none; covered by idx_served_hints_student_item). */
     @Query("""
-            select coalesce(max(h.step), 0) from ServedHint h
+            select max(h.createdAt) from ServedHint h
             where h.student.id = :studentId and h.itemRef = :itemRef and h.createdAt > :after
             """)
-    int findHighestStepAfter(@Param("studentId") Long studentId, @Param("itemRef") String itemRef,
+    LocalDateTime findLatestCreatedAtAfter(@Param("studentId") Long studentId, @Param("itemRef") String itemRef,
             @Param("after") LocalDateTime after);
 
     /** Hints served in Tracing sets since {@code from} (Tracing has no /check endpoint so it writes no PracticeAnswer rows). */

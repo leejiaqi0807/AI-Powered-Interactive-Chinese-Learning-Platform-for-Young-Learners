@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.auth.AuthResponse;
 import com.example.aichinese.dto.auth.AuthSessionResponse;
@@ -33,6 +34,7 @@ import lombok.RequiredArgsConstructor;
 public class AuthController {
 
     private final AuthService authService;
+    private final EmailProperties emailProperties;
     private final PublicAuthRequestLimiter publicAuthRequestLimiter;
     private final ClientIpResolver clientIpResolver;
     private final RefreshCookieWriter refreshCookies;
@@ -81,10 +83,11 @@ public class AuthController {
     public ApiResponse<Void> forgotPassword(
             @Valid @RequestBody ForgotPasswordRequest request,
             HttpServletRequest httpRequest) {
+        emailProperties.requireLinkDelivery();
         publicAuthRequestLimiter.checkForgotPasswordAllowed(request.email(), clientIpResolver.resolve(httpRequest));
         authService.forgotPassword(request);
         // The same answer whether or not the address has an account.
-        return ApiResponse.success("If the email is registered, a password reset link has been sent to it.", null);
+        return ApiResponse.success("If the email is registered, a password reset link has been requested.", null);
     }
 
     @PostMapping("/reset-password")

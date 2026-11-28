@@ -16,7 +16,7 @@
           @ended="onEnded"
           @timeupdate="readTime"
           @loadedmetadata="readTime"
-          @error="fail"
+          @error="fail()"
         />
         <p v-else-if="state === 'loading'" class="lesson-video-message" role="status">
           <span class="spinner is-sm" aria-hidden="true" />{{ t('studentClasses.lesson.videoLoading') }}
@@ -77,10 +77,14 @@
 
     <!-- Closed: the video's row, with what opens it. A lesson of an archived class shows the row without a way to play. -->
     <div v-else class="lesson-video-row">
-      <span class="lesson-video-thumb" aria-hidden="true"><IconGlyph name="play" :size="24" /></span>
+      <span v-if="!video.externalUrl" class="lesson-video-thumb" aria-hidden="true"
+        ><IconGlyph name="play" :size="24"
+      /></span>
       <span class="row-list-copy">
         <strong class="row-list-title">{{ video.title }}</strong>
-        <span v-if="video.durationSeconds" class="row-list-meta">{{ formatClock(video.durationSeconds) }}</span>
+        <span v-if="video.durationSeconds && !videoSearch" class="row-list-meta">{{
+          formatClock(video.durationSeconds)
+        }}</span>
       </span>
       <button
         v-if="video.streamPath"
@@ -92,17 +96,17 @@
       >
         <IconGlyph name="play" :size="16" />{{ t('studentClasses.lesson.playVideo') }}
       </button>
-      <a
-        v-else-if="video.externalUrl && isWebLink(video.externalUrl)"
-        class="btn btn-secondary btn-sm"
-        :href="video.externalUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        @click="emit('watched')"
-      >
-        <IconGlyph name="external" :size="16" />{{ t('studentClasses.lesson.openVideo') }}
-        <span class="sr-only">{{ t('common.opensInNewTab') }}</span>
-      </a>
+      <div v-else-if="video.externalUrl && isWebLink(video.externalUrl)" class="btn-group is-sm">
+        <a class="btn btn-secondary btn-sm" :href="video.externalUrl" target="_blank" rel="noopener noreferrer">
+          <IconGlyph name="external" :size="16" />{{
+            t(videoSearch ? 'studentClasses.lesson.findVideos' : 'studentClasses.lesson.openVideo')
+          }}
+          <span class="sr-only">{{ t('common.opensInNewTab') }}</span>
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="video.watched" @click="emit('watched')">
+          {{ t(video.watched ? 'studentClasses.lesson.watched' : 'studentClasses.lesson.markWatched') }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -121,19 +125,13 @@ import { formatClock } from '@/utils/format'
 type Video = NonNullable<StudentLesson['video']>
 type PlayerState = 'closed' | 'loading' | 'playing' | 'paused' | 'error'
 
-/**
- * A lesson's video. Closed, it is a row with Play video (an uploaded file) or Open video (a link, in a new tab). Play
- * downloads the file with the learner's sign-in and plays it in the card, under a bar of its own: Pause or Play, the
- * time, a position slider and Close video. A video that does not load (the download or the file itself) says so, with
- * Retry and "Still not loading? Contact support ›" (`report`). `watched` fires when it plays to the end or its link is
- * opened. A video of an archived class has neither path, so its row offers nothing to open. The page keys it by
- * lesson, so another lesson starts closed.
- */
+/** Uploaded recordings report playback completion. External viewing is confirmed by the learner. */
 const props = defineProps<{ video: Video }>()
 const emit = defineEmits<{ watched: []; report: [] }>()
 
 const { t } = useLocalMessages({ studentClasses: studentClassesMessages })
 
+const videoSearch = computed(() => props.video.externalUrl?.startsWith('https://www.youtube.com/results?') === true)
 const state = ref<PlayerState>('closed')
 const url = ref<string | null>(null)
 const player = ref<HTMLVideoElement | null>(null)
@@ -173,6 +171,13 @@ function release(): void {
   current.value = 0
 }
 
+function shouldRestoreToPrimary(openingFromButton: boolean): boolean {
+  const active = document.activeElement
+  return (
+    openingFromButton && (active === closeButton.value || !active || active === document.body || !active.isConnected)
+  )
+}
+
 /** Downloads the file (again, after a failure) and starts it. */
 async function load(): Promise<void> {
   const path = props.video.streamPath
@@ -180,27 +185,36 @@ async function load(): Promise<void> {
   const openingFromButton = document.activeElement === primaryButton.value
   release()
   state.value = 'loading'
-  // Close stays available while the button that started the download is replaced.
-  if (openingFromButton) void nextTick(() => closeButton.value?.focus())
   const mine = new AbortController()
   download = mine
+  // Close stays available while the button that started the download is replaced.
+  if (openingFromButton) {
+    void nextTick(() => {
+      if (download === mine && state.value === 'loading') closeButton.value?.focus()
+    })
+  }
   try {
     const blob = await videoBlob(path, mine.signal)
     if (download !== mine) return
     url.value = URL.createObjectURL(blob)
     state.value = 'paused'
     await nextTick()
-    if (download === mine) await play(true)
+    if (download === mine) {
+      if (shouldRestoreToPrimary(openingFromButton)) {
+        primaryButton.value?.focus({ preventScroll: true })
+      }
+      await play(true)
+    }
   } catch {
-    if (download === mine) fail()
+    if (download === mine) fail(openingFromButton)
   }
 }
 
-function fail(): void {
-  const focusedPlayback = document.activeElement === primaryButton.value
+function fail(openingFromButton = false): void {
+  const restoreToPrimary = document.activeElement === primaryButton.value || shouldRestoreToPrimary(openingFromButton)
   release()
   state.value = 'error'
-  if (focusedPlayback) void nextTick(() => primaryButton.value?.focus())
+  if (restoreToPrimary) void nextTick(() => primaryButton.value?.focus({ preventScroll: true }))
 }
 
 function togglePlay(): void {

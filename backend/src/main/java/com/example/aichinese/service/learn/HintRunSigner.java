@@ -11,8 +11,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.config.SecurityProperties;
 
 /**
- * Signs the student, question set, start time and a random run ID together. Two tabs can start on the same clock tick.
- * Tokens issued before run IDs were introduced have only the signature and use the original time-based allowance.
+ * Signs the student, question set, start time and a random run ID together so two tabs can start on the same clock tick
+ * without sharing hint allowances.
  */
 @Component
 class HintRunSigner {
@@ -32,21 +32,30 @@ class HintRunSigner {
         return id + "." + signer.sign(payload(studentId, scope, startedAt, id));
     }
 
-    /** The authenticated run ID, or null for a verified token issued before run IDs existed. */
+    /**
+     * Returns the authenticated run ID for a verified token, {@code null} for a pre-upgrade dotless signature still in
+     * flight in an open tab, or rejects malformed/tampered tokens with 400.
+     */
     String requireId(Long studentId, String scope, LocalDateTime startedAt, String token) {
         if (startedAt != null && token != null && token.length() <= MAX_TOKEN_LENGTH) {
             int separator = token.indexOf('.');
-            String id = separator < 0 ? null : token.substring(0, separator);
-            String supplied = token.substring(separator + 1);
-            if (signer.matches(payload(studentId, scope, startedAt, id), supplied)) {
-                return id;
+            if (separator < 0) {
+                if (signer.matches(payload(studentId, scope, startedAt, null), token)) {
+                    return null;
+                }
+            } else if (separator > 0) {
+                String id = token.substring(0, separator);
+                String supplied = token.substring(separator + 1);
+                if (signer.matches(payload(studentId, scope, startedAt, id), supplied)) {
+                    return id;
+                }
             }
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Open the questions again to get a hint.");
     }
 
     private static String payload(Long studentId, String scope, LocalDateTime startedAt, String id) {
-        String signed = studentId + "\n" + scope + "\n" + startedAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
-        return id == null ? signed : signed + "\n" + id;
+        String base = studentId + "\n" + scope + "\n" + startedAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+        return id == null ? base : base + "\n" + id;
     }
 }

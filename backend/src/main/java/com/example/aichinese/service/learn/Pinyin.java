@@ -29,7 +29,7 @@ final class Pinyin {
         if (value == null) {
             return "";
         }
-        String lower = Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace("u:", "v");
+        String lower = Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace("u:", "v");
         lower = UMLAUT.matcher(lower).replaceAll("v");
         return NON_ASCII_LOWER.matcher(Normalizer.normalize(lower, Normalizer.Form.NFD)).replaceAll("");
     }

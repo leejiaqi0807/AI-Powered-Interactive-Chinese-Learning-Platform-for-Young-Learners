@@ -1,7 +1,9 @@
 package com.example.aichinese.dto.support;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
-import static com.example.aichinese.dto.DtoNormalization.stripMultiline;
+import static com.example.aichinese.dto.DtoNormalization.sanitizeMultiline;
+
+import java.util.UUID;
 
 import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.util.AiInputSanitizer;
@@ -25,11 +27,16 @@ public record CreateSupportRequest(
 
         @NotBlank(message = "Tell us what happened.")
         @Size(max = 4000, message = "The message must be 4000 characters or fewer.")
-        String message) {
+        String message,
+        UUID operationId) {
+
+    public CreateSupportRequest(SupportTopic topic, String subject, String message) {
+        this(topic, subject, message, null);
+    }
 
     public CreateSupportRequest {
         subject = TextUtils.collapseWhitespaceToNull(AiInputSanitizer.sanitizeUnbounded(subject));
-        message = AiInputSanitizer.sanitizeUnbounded(stripMultiline(message));
+        message = sanitizeMultiline(message);
     }
 
     @Override

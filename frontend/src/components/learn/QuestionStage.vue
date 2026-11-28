@@ -5,8 +5,10 @@
     data-testid="question-stage"
     @dragend="dragged = null"
   >
-    <h2 :id="`${baseId}-instruction`" ref="heading" class="focus-title" tabindex="-1">{{ instruction }}</h2>
-    <p v-if="context && !contextAfterPinyin" class="learn-question-context">{{ context }}</p>
+    <h2 :id="`${baseId}-instruction`" ref="heading" class="focus-title" tabindex="-1">
+      <CjkText :text="instruction" />
+    </h2>
+    <p v-if="context && !contextAfterPinyin" class="learn-question-context"><CjkText :text="context" /></p>
 
     <div v-if="isListening" class="learn-question-prompt">
       <ListenButtons :key="question.id" v-model:failed="audioFailed" :text="question.audioText ?? ''" large />
@@ -15,7 +17,13 @@
       <ListenButtons v-if="listenText" :text="listenText" prompt />
       <div class="learn-question-word">
         <p class="hanzi learn-question-hanzi" lang="zh-CN">{{ question.hanzi }}</p>
-        <p v-if="caption" class="learn-question-pinyin">{{ caption }}</p>
+        <p v-if="showCaption" class="learn-question-pinyin">
+          <template v-if="contextAfterPinyin">
+            <span lang="zh-Latn">{{ question.pinyin }}</span> · <CjkText :text="context" />
+          </template>
+          <span v-else-if="question.type !== 'PINYIN' && question.pinyin" lang="zh-Latn">{{ question.pinyin }}</span>
+          <template v-else>{{ t('learn.hintPinyin') }}</template>
+        </p>
       </div>
     </div>
     <p v-else-if="question.type === 'TRANSLATE_BUILD' && question.meaning" class="learn-question-meaning">
@@ -40,10 +48,11 @@
           <span class="option-keycap" aria-hidden="true">{{ index + 1 }}</span>
           <span class="learn-option-text">
             <span v-if="option.mark === 'correct'" class="sr-only">{{ t('learn.correctAnswer') }} </span>
+            <span v-else-if="option.mark === 'incorrect'" class="sr-only">{{ t('learn.notQuite') }} </span>
             <span :class="{ 'hanzi learn-option-hanzi': option.han }" :lang="option.han ? 'zh-CN' : undefined">
               {{ option.text }}
             </span>
-            <span v-if="option.pinyin" class="learn-option-pinyin">{{ option.pinyin }}</span>
+            <span v-if="option.pinyin" class="learn-option-pinyin" lang="zh-Latn">{{ option.pinyin }}</span>
           </span>
           <IconGlyph
             v-if="option.mark"
@@ -116,9 +125,11 @@
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
+import { normalizeAnswerText } from '@/utils/answerText'
 import { hasHan } from '@/utils/cjkText'
 
 import ListenButtons from './ListenButtons.vue'
@@ -198,11 +209,7 @@ const contextAfterPinyin = computed(() =>
 )
 
 /** The line under the word: its pinyin (and the context), or, when the pinyin is the answer, a nudge to listen first. */
-const caption = computed(() => {
-  if (props.question.type === 'PINYIN') return t('learn.hintPinyin')
-  const pinyin = props.question.pinyin ?? ''
-  return contextAfterPinyin.value ? `${pinyin} · ${props.context}` : pinyin
-})
+const showCaption = computed(() => props.question.type === 'PINYIN' || Boolean(props.question.pinyin))
 
 // The button that went on (Continue, Next) left with the last question, and the focus with it: the new question takes
 // it, so the keyboard and a screen reader go on from its instruction. A focus kept anywhere else stays there.
@@ -217,16 +224,9 @@ watch(() => props.question, focusHeadingIfDropped, { flush: 'post' })
 
 // Choices
 
-/** As the server compares answers (`LearnAnswers.matches`): case, width, spaces and punctuation do not count. */
-function normalizeAnswer(value: string): string {
-  return (
-    value
-      .normalize('NFKC')
-      // eslint-disable-next-line no-control-regex
-      .replace(/[\s\u001c-\u001f\u0085]/gu, '')
-      .toLowerCase()
-      .replace(/\p{P}/gu, '')
-  )
+/** LearnAnswers also ignores punctuation when grading a Learn question. */
+function learnAnswerKey(value: string): string {
+  return normalizeAnswerText(value).replace(/\p{P}/gu, '')
 }
 
 /** Level checks return the exact option. Learn can return an answer key whose spelling differs from the option. */
@@ -235,8 +235,8 @@ const correctChoice = computed(() => {
   if (!answer) return undefined
   const { options } = props.question
   if (options.some((option) => option.text === answer)) return answer
-  const key = normalizeAnswer(answer)
-  return key ? options.find((option) => normalizeAnswer(option.text) === key)?.text : undefined
+  const key = learnAnswerKey(answer)
+  return key ? options.find((option) => learnAnswerKey(option.text) === key)?.text : undefined
 })
 
 const choiceOptions = computed(() => {

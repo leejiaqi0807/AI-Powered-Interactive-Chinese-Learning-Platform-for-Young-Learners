@@ -19,6 +19,7 @@
       </div>
       <button
         v-else
+        ref="skipButton"
         class="btn btn-secondary btn-lg"
         type="button"
         :disabled="checking"
@@ -36,6 +37,7 @@
     <template #end>
       <button
         v-if="!check"
+        ref="checkButton"
         class="btn btn-primary btn-lg"
         type="button"
         :disabled="!canCheck || checking"
@@ -63,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
@@ -72,12 +74,13 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import type { AnswerCheck } from '@/types/learn'
 import { hasHan } from '@/utils/cjkText'
+import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 
 /**
  * The footer under a question of a lesson, the mistakes review and the level check: [Skip] left and [Check] right while
  * answering, then a band with the verdict and why on the left and [Continue] on the right. The right option is marked
  * in place on the question, so the band does not repeat it; only an answer that cannot be marked there (a sentence
- * built from tiles, `answerLine`) is written under the title. The verdict is announced; Continue takes the focus so
+ * built from tiles, `answerLine`) is written under the title. The verdict is announced; Continue takes the focus unless the learner moved it, so
  * Enter moves on. The `middle` slot keeps keyboard instructions or an offered hint in the footer while answering.
  */
 interface Props {
@@ -111,7 +114,11 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ learn: learnSharedMessages })
 const feedbackId = `${useId()}-feedback`
+const skipButton = ref<HTMLButtonElement | null>(null)
+const checkButton = ref<HTMLButtonElement | null>(null)
 const continueButton = ref<HTMLButtonElement | null>(null)
+const actionButtons = [skipButton, checkButton, continueButton] as const
+let focusAtRequest: Element | null = null
 
 const tone = computed(() => {
   if (!props.check) return null
@@ -129,11 +136,26 @@ const title = computed(() => {
 const showPinyin = computed(() => Boolean(props.check?.pinyin && props.check.pinyin !== props.check.correctAnswer))
 
 watch(
-  () => props.check,
-  async (check) => {
-    if (!check) return
-    await nextTick()
-    continueButton.value?.focus()
+  () => props.checking,
+  (checking) => {
+    if (checking) {
+      focusAtRequest = document.activeElement
+      return
+    }
+    const target = actionButtons.find((button) => button.value && button.value === focusAtRequest)
+    if (target && (!props.check || target.value === continueButton.value))
+      void restoreFocusIfDropped(() => target.value)
   },
+  { flush: 'sync' },
+)
+
+watch(
+  () => props.check,
+  (check) => {
+    if (!check) return
+    // Keep the learner's place if they tabbed elsewhere while the answer was being graded.
+    if (focusStayedOrDropped(focusAtRequest)) continueButton.value?.focus()
+  },
+  { flush: 'post' },
 )
 </script>

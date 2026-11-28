@@ -32,6 +32,22 @@
           :message="t('common.loadingMessage')"
         />
         <StatePanel
+          v-else-if="membershipError"
+          heading-tag="h2"
+          tone="error"
+          :title="t('common.errorTitle')"
+          :message="membershipError"
+        >
+          <template #actions>
+            <button class="btn btn-secondary" type="button" @click="reloadMembership">
+              {{ t('common.retry') }}
+            </button>
+            <RouterLink class="btn btn-primary" :to="{ name: 'student-classes' }">
+              {{ t('classCatalogue.tabs.mine') }}
+            </RouterLink>
+          </template>
+        </StatePanel>
+        <StatePanel
           v-else
           heading-tag="h2"
           tone="empty"
@@ -67,7 +83,12 @@ import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 const { t } = useLocalMessages({ classCatalogue: classCatalogueMessages })
 
 // The catalogue remains browsable while account-specific counts and plan badges load.
-const { data: membership, loading: membershipLoading } = useResource(studentClassesApi.catalogueMembership)
+const {
+  data: membership,
+  loading: membershipLoading,
+  error: membershipError,
+  reload: reloadMembership,
+} = useResource(studentClassesApi.catalogueMembership)
 const joinedCount = computed(() => membership.value?.joinedCount)
 const planClassIds = computed(() => new Set(membership.value?.plannedClassIds))
 

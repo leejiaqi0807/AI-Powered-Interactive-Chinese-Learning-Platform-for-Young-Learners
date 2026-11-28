@@ -30,7 +30,6 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import type { RankUp } from '@/types/learn'
 import { xpLevelTitleKey } from '@/utils/xpLevel'
-import '@/styles/learn-shared.css'
 
 /**
  * "You reached Rank 4 · Committed": a finished lesson (Learn), set or mistakes review (Practice) took the learner past

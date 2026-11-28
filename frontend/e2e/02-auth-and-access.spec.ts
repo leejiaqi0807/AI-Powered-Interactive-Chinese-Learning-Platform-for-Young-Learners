@@ -1,17 +1,82 @@
+import type { Page } from '@playwright/test'
+
 import { E2E_ACCOUNTS } from './accounts'
 import {
   API_BASE_URL,
   apiAuthHeaders,
   expect,
-  expectHiddenPageTitle,
-  expectSidebarItems,
   registerStudent,
+  sidebar,
   signIn,
   signOut,
   submitSignIn,
   switchLanguage,
   test,
 } from './support'
+
+/** Checks the sidebar links, in order; a link may carry a count badge ("Practice 6"). */
+async function expectSidebarItems(page: Page, labels: readonly string[]): Promise<void> {
+  const pattern = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\d*$`)
+  await expect(sidebar(page).getByRole('link')).toHaveText(labels.map(pattern))
+}
+
+test('a missing reset-request response offers inbox guidance without revealing account status', async ({
+  page,
+  allowConsoleError,
+}) => {
+  allowConsoleError(/^Failed to load resource: net::ERR_(CONNECTION_RESET|FAILED)/)
+  await page.goto('/forgot-password')
+  await page.route('**/api/v1/auth/forgot-password', (route) => route.abort('connectionreset'), { times: 1 })
+  await page.getByLabel(/^Email address/).fill('reset-receipt@example.test')
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText('Check your inbox and spam folder before requesting another link.')
+  await expect(page.getByTestId('forgot-sent')).toHaveCount(0)
+  await switchLanguage(page, '中文')
+  await expect(alert).toContainText('只有最新的链接有效。')
+})
+
+test('retries a protected link after both session restoration and service health are unavailable', async ({
+  page,
+  allowConsoleError,
+}) => {
+  allowConsoleError(/^Failed to load resource: the server responded with a status of 503\b/)
+  await apiAuthHeaders(page.request, E2E_ACCOUNTS.student)
+  const target = '/student/learn?unit=2'
+  let offline = true
+  let healthChecks = 0
+  await page.route('**/api/v1/auth/refresh', (route) =>
+    offline ? route.fulfill({ status: 503, json: { success: false } }) : route.continue(),
+  )
+  await page.route('**/api/v1/health', (route) => {
+    healthChecks++
+    return offline ? route.fulfill({ status: 503, json: { success: false } }) : route.continue()
+  })
+
+  await page.goto(target)
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible()
+  await retry.click()
+  await expect(page.getByTestId('system-still-down')).toContainText('Still unavailable')
+  expect(new URL(page.url()).searchParams.get('redirect')).toBe(target)
+  expect(healthChecks).toBe(1)
+
+  offline = false
+  await retry.click()
+  await expect(page).toHaveURL(target)
+  await expect(sidebar(page)).toBeVisible()
+})
+
+/** A section root has exactly one h1, named after the page but only there for assistive technology (sr-only). */
+async function expectHiddenPageTitle(page: Page, title: string): Promise<void> {
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText(title)
+  await expect(heading).toHaveCount(1)
+  await expect(heading).toHaveClass(/sr-only/)
+  const box = await heading.boundingBox()
+  expect(box, `the h1 "${title}" is laid out`).not.toBeNull()
+  expect(box!.width, `the h1 "${title}" takes no room`).toBeLessThanOrEqual(1)
+}
 
 // Home page and sidebar of each role (frontend/src/config/navigation.ts). There are two roles: learners and admins.
 const ROLES = [

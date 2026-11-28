@@ -92,14 +92,15 @@
     <!-- Paused after too many failed attempts, or refused for a deactivated account, until another address is typed:
        the ways on stay open (Forgot password?, Create account, the logo, contact us). -->
     <button
+      ref="submitButton"
       class="btn btn-primary btn-lg btn-block"
       type="submit"
-      :disabled="Boolean(blockedNoticeId) || auth.loading"
-      :aria-busy="auth.loading"
+      :disabled="Boolean(blockedNoticeId) || busy"
+      :aria-busy="busy"
       :aria-describedby="blockedNoticeId"
       data-testid="login-submit"
     >
-      <span>{{ auth.loading ? t('auth.signingIn') : t('common.signIn') }}</span>
+      <span>{{ busy ? t('auth.signingIn') : t('common.signIn') }}</span>
       <IconGlyph name="chevronRight" :size="18" />
     </button>
   </form>
@@ -114,11 +115,13 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { openSessionDestination } from '@/composables/usePageNavigation'
 import { authMessages } from '@/plugins/authMessages'
 import { useAuthStore } from '@/stores/auth'
 import { apiErrorStatus, hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { signedInDestination } from '@/utils/appRoute'
-import { isValidEmail } from '@/utils/email'
+import { isPlausibleAccountEmail } from '@/utils/email'
+import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { isBlankPassword, isWithinPasswordByteLimit } from '@/utils/password'
 import { getSessionStorage, safeSetItem, storageKeys } from '@/utils/storage'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -155,8 +158,8 @@ const form = reactive({
   keepSignedIn: false,
 })
 const address = computed(() => form.email.trim().toLowerCase())
-const addressValid = computed(() => isValidEmail(address.value))
-const loginFailure = shallowRef<'fields' | 'credentials' | { reason: unknown } | null>(null)
+const addressValid = computed(() => isPlausibleAccountEmail(address.value))
+const loginFailure = shallowRef<'fields' | 'credentials' | { reason: unknown; navigation?: boolean } | null>(null)
 const loginError = computed(() => {
   const failure = loginFailure.value
   if (!failure) return null
@@ -165,8 +168,9 @@ const loginError = computed(() => {
     if (!addressValid.value) return t('auth.emailInvalid')
     return isBlankPassword(form.password) ? t('auth.passwordRequired') : null
   }
-  return resolveApiError(failure.reason, t('auth.signInFailed'))
+  return resolveApiError(failure.reason, failure.navigation ? t('common.errorTitle') : t('auth.signInFailed'))
 })
+let signedIn: { email: string; keepSignedIn: boolean } | null = null
 const lockedMinutes = ref<number | null>(null)
 const lockTicked = ref(false)
 const deactivated = ref(false)
@@ -196,8 +200,11 @@ watch(address, () => {
   deactivated.value = false
 })
 
-// The page keeps this form while Create account is open: an address handed over later (an account just created) fills
-// it in, and leaving the tab drops the last error, as the typed address and a sign-in pause stay.
+watch(loginError, (message) => {
+  if (loginFailure.value === 'fields' && message === null) loginFailure.value = null
+})
+
+// Registration can hand this cached form a different email. Clear the password when switching addresses.
 watch(
   () => props.initialEmail,
   (email) => {
@@ -251,15 +258,22 @@ onBeforeUnmount(() => {
   clearTimeout(unlockTimer)
 })
 
-function focusField(id: 'login-email' | 'login-password'): void {
-  void nextTick(() => document.getElementById(id)?.focus())
+function focusField(id: 'login-email' | 'login-password', previous = document.activeElement): void {
+  void nextTick(() => {
+    if (shown && focusStayedOrDropped(previous)) document.getElementById(id)?.focus()
+  })
 }
 
+const submitting = ref(false)
+const submitButton = ref<HTMLButtonElement | null>(null)
+const busy = computed(() => auth.loading || submitting.value)
+
 async function submit(): Promise<void> {
-  if (blockedNoticeId.value || auth.loading) return
+  if (blockedNoticeId.value || busy.value) return
   loginFailure.value = null
   const currentAddress = address.value
   const password = form.password
+  const keepSignedIn = form.keepSignedIn
   if (!addressValid.value || isBlankPassword(password)) {
     loginFailure.value = 'fields'
     focusField(addressValid.value ? 'login-password' : 'login-email')
@@ -271,34 +285,56 @@ async function submit(): Promise<void> {
     focusField('login-password')
     return
   }
+  const focusAtSubmit = document.activeElement
+  submitting.value = true
   try {
-    await auth.login(currentAddress, password, form.keepSignedIn)
-  } catch (reason) {
-    if (disposed || currentAddress !== address.value || isCancel(reason)) return
-    const status = apiErrorStatus(reason)
-    // Clear the typed password only when credentials/account/rate-limit rejected it; preserve it on transient 5xx/network hiccups.
-    if ((status === 401 || status === 403 || status === 429) && form.password === password) form.password = ''
-    // The server sends 403 ACCOUNT_UNAVAILABLE only after the password matched, avoiding account-state enumeration.
-    if (status === 403 && hasServerMessage(reason, SERVER_MESSAGE.ACCOUNT_UNAVAILABLE)) {
-      deactivated.value = true
-      if (shown) focusField('login-email')
-      return
+    const alreadySignedIn =
+      auth.isAuthenticated && signedIn?.email === currentAddress && signedIn.keepSignedIn === keepSignedIn
+    if (!alreadySignedIn) {
+      try {
+        await auth.login(currentAddress, password, keepSignedIn)
+        signedIn = { email: currentAddress, keepSignedIn }
+      } catch (reason) {
+        if (disposed || currentAddress !== address.value || isCancel(reason)) return
+        const status = apiErrorStatus(reason)
+        // Clear the typed password only when credentials/account/rate-limit rejected it; preserve it on transient 5xx/network hiccups.
+        if ((status === 401 || status === 403 || status === 429) && form.password === password) form.password = ''
+        // The server sends 403 ACCOUNT_UNAVAILABLE only after the password matched, avoiding account-state enumeration.
+        if (status === 403 && hasServerMessage(reason, SERVER_MESSAGE.ACCOUNT_UNAVAILABLE)) {
+          deactivated.value = true
+          if (shown) focusField('login-email', focusAtSubmit)
+          return
+        }
+        if (status === 429) {
+          pauseSignIn(retryAfterSeconds(reason))
+          if (shown) focusField('login-email', focusAtSubmit)
+          return
+        }
+        if (!shown) return
+        loginFailure.value = status === 401 ? 'credentials' : { reason }
+        focusField('login-password', focusAtSubmit)
+        return
+      }
     }
-    if (status === 429) {
-      pauseSignIn(retryAfterSeconds(reason))
-      if (shown) focusField('login-email')
-      return
+    if (disposed) return
+    try {
+      await openSessionDestination(router, signedInDestination(route.query.redirect, auth.roles))
+    } catch (reason) {
+      if (shown) loginFailure.value = { reason, navigation: true }
     }
-    if (!shown) return
-    loginFailure.value = status === 401 ? 'credentials' : { reason }
-    focusField('login-password')
-    return
-  }
-  if (disposed) return
-  try {
-    await router.push(signedInDestination(route.query.redirect, auth.roles))
-  } catch (reason) {
-    if (shown) loginFailure.value = { reason }
+  } finally {
+    submitting.value = false
+    if (
+      focusAtSubmit &&
+      focusAtSubmit !== document.body &&
+      typeof loginFailure.value === 'object' &&
+      loginFailure.value?.navigation
+    ) {
+      void restoreFocusIfDropped(
+        () => submitButton.value,
+        () => shown && !disposed,
+      )
+    }
   }
 }
 </script>

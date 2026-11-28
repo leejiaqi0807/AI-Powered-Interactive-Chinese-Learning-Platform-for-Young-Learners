@@ -1,11 +1,11 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { setAccessToken } from '@/api/http'
+import { AUTH_INVALIDATED_EVENT, setAccessToken } from '@/api/http'
 import { deferred } from '@/test/helpers'
 
 import AdminContentTabs from './AdminContentTabs.vue'
-import { contentCounts, reloadContentCounts, syncContentCount } from './adminContentCounts'
+import { contentCounts, reloadContentCounts, syncContentCount, type ContentCountKey } from './adminContentCounts'
 
 const api = vi.hoisted(() => ({
   classes: vi.fn(),
@@ -15,6 +15,19 @@ const api = vi.hoisted(() => ({
 vi.mock('@/api/adminClasses', () => ({ adminClassesApi: { list: api.classes } }))
 vi.mock('@/api/learn', () => ({ adminLearningApi: { path: api.path, practiceSets: api.practice } }))
 
+const RouteTabsStub = { name: 'RouteTabs', props: ['tabs', 'label'], template: '<div />' }
+
+function mountTabs(props?: { skip?: ContentCountKey }) {
+  return mount(AdminContentTabs, {
+    props,
+    global: { stubs: { RouteTabs: RouteTabsStub } },
+  })
+}
+
+function renderedTabs(wrapper: VueWrapper): Array<{ label: string; count: number | null }> {
+  return wrapper.getComponent({ name: 'RouteTabs' }).props('tabs') as Array<{ label: string; count: number | null }>
+}
+
 beforeEach(async () => {
   vi.resetAllMocks()
   setAccessToken(null)
@@ -22,6 +35,10 @@ beforeEach(async () => {
   api.path.mockResolvedValue({ unitCount: 5 })
   api.practice.mockResolvedValue({ totalItems: 4 })
   await reloadContentCounts()
+})
+
+afterEach(() => {
+  setAccessToken(null)
 })
 
 describe('shared admin content counts', () => {
@@ -54,16 +71,13 @@ describe('shared admin content counts', () => {
     api.practice.mockResolvedValue({ totalItems: 3 })
     vi.clearAllMocks()
 
-    const wrapper = mount(AdminContentTabs, {
-      global: { stubs: { RouteTabs: { name: 'RouteTabs', props: ['tabs', 'label'], template: '<div />' } } },
-    })
+    const wrapper = mountTabs()
     await flushPromises()
 
     expect(api.classes).toHaveBeenCalledTimes(1)
     expect(api.path).toHaveBeenCalledTimes(1)
     expect(api.practice).toHaveBeenCalledTimes(1)
-    const tabs = wrapper.getComponent({ name: 'RouteTabs' }).props('tabs') as { label: string; count: number }[]
-    expect(tabs.map((tab) => [tab.label, tab.count])).toEqual([
+    expect(renderedTabs(wrapper).map((tab) => [tab.label, tab.count])).toEqual([
       ['Classes', 9],
       ['Learning path', 7],
       ['Practice library', 3],
@@ -75,9 +89,7 @@ describe('shared admin content counts', () => {
     api.practice.mockResolvedValue({ totalItems: 2 })
     vi.clearAllMocks()
 
-    mount(AdminContentTabs, {
-      global: { stubs: { RouteTabs: { name: 'RouteTabs', props: ['tabs', 'label'], template: '<div />' } } },
-    })
+    mountTabs()
     await flushPromises()
 
     expect(api.classes).toHaveBeenCalledTimes(1)
@@ -86,17 +98,14 @@ describe('shared admin content counts', () => {
     expect(contentCounts.value).toEqual({ classes: 8, units: 5, practice: 2 })
   })
 
-  it('skips fetching the learning path when skipUnits is set and preserves synced unit counts', async () => {
+  it('skips fetching the learning path when skip="units" is set and preserves synced unit counts', async () => {
     setAccessToken('fresh-session')
     const classesPending = deferred<{ totalItems: number }>()
     api.classes.mockReturnValueOnce(classesPending.promise)
     api.practice.mockResolvedValue({ totalItems: 4 })
     vi.clearAllMocks()
 
-    mount(AdminContentTabs, {
-      props: { skipUnits: true },
-      global: { stubs: { RouteTabs: { name: 'RouteTabs', props: ['tabs', 'label'], template: '<div />' } } },
-    })
+    mountTabs({ skip: 'units' })
     syncContentCount('units', 12)
     classesPending.resolve({ totalItems: 10 })
     await flushPromises()
@@ -105,21 +114,32 @@ describe('shared admin content counts', () => {
     expect(contentCounts.value).toEqual({ classes: 10, units: 12, practice: 4 })
   })
 
-  it('skips fetching classes when skipClasses is set and preserves synced class counts', async () => {
+  it('skips fetching classes when skip="classes" is set and preserves synced class counts', async () => {
     setAccessToken('classes-session')
     api.path.mockResolvedValue({ unitCount: 5 })
     api.practice.mockResolvedValue({ totalItems: 4 })
     vi.clearAllMocks()
 
-    mount(AdminContentTabs, {
-      props: { skipClasses: true },
-      global: { stubs: { RouteTabs: { name: 'RouteTabs', props: ['tabs', 'label'], template: '<div />' } } },
-    })
+    mountTabs({ skip: 'classes' })
     syncContentCount('classes', 14)
     await flushPromises()
 
     expect(api.classes).not.toHaveBeenCalled()
     expect(contentCounts.value).toEqual({ classes: 14, units: 5, practice: 4 })
+  })
+
+  it('skips fetching practice sets when skip="practice" is set and preserves synced practice counts', async () => {
+    setAccessToken('practice-session')
+    api.classes.mockResolvedValue({ totalItems: 6 })
+    api.path.mockResolvedValue({ unitCount: 5 })
+    vi.clearAllMocks()
+
+    mountTabs({ skip: 'practice' })
+    syncContentCount('practice', 18)
+    await flushPromises()
+
+    expect(api.practice).not.toHaveBeenCalled()
+    expect(contentCounts.value).toEqual({ classes: 6, units: 5, practice: 18 })
   })
 
   it('keeps a count synced while a full reload (including units) is in flight', async () => {
@@ -135,6 +155,20 @@ describe('shared admin content counts', () => {
     expect(contentCounts.value.units).toBe(11)
   })
 
+  it('clears cached counts and discards in-flight responses when AUTH_INVALIDATED_EVENT fires', async () => {
+    const classesPending = deferred<{ totalItems: number }>()
+    api.classes.mockReturnValueOnce(classesPending.promise)
+    const pending = reloadContentCounts()
+
+    expect(contentCounts.value).toEqual({ classes: 6, units: 5, practice: 4 })
+    window.dispatchEvent(new Event(AUTH_INVALIDATED_EVENT))
+    expect(contentCounts.value).toEqual({ classes: null, units: null, practice: null })
+
+    classesPending.resolve({ totalItems: 99 })
+    await pending
+    expect(contentCounts.value).toEqual({ classes: null, units: null, practice: null })
+  })
+
   it('clears previous-session counts synchronously on mount before the new session reload finishes', async () => {
     setAccessToken('session-b')
     const classesPending = deferred<{ totalItems: number }>()
@@ -144,15 +178,9 @@ describe('shared admin content counts', () => {
     api.path.mockReturnValueOnce(pathPending.promise)
     api.practice.mockReturnValueOnce(practicePending.promise)
 
-    const wrapper = mount(AdminContentTabs, {
-      global: { stubs: { RouteTabs: { name: 'RouteTabs', props: ['tabs', 'label'], template: '<div />' } } },
-    })
+    const wrapper = mountTabs()
 
-    const initialTabs = wrapper.getComponent({ name: 'RouteTabs' }).props('tabs') as {
-      label: string
-      count: number | null
-    }[]
-    expect(initialTabs.map((tab) => tab.count)).toEqual([null, null, null])
+    expect(renderedTabs(wrapper).map((tab) => tab.count)).toEqual([null, null, null])
 
     classesPending.resolve({ totalItems: 2 })
     pathPending.resolve({ unitCount: 3 })

@@ -11,8 +11,8 @@ import PracticeSetEditor from './PracticeSetEditor.vue'
 const saveSet = vi.fn<typeof adminLearningApi.savePracticeSet>()
 const MISMATCH = 'Give the strokes of each character, adding up to the total.'
 
-function mountEditor(existing: AdminPracticeSetDetail | null = null) {
-  return mount(PracticeSetEditor, { props: { existing, saveSet }, global: { stubs: { teleport: true } } })
+function mountEditor(existing: AdminPracticeSetDetail | null = null, attachTo?: HTMLElement) {
+  return mount(PracticeSetEditor, { props: { existing, saveSet }, attachTo, global: { stubs: { teleport: true } } })
 }
 
 /** A new tracing set: its title, the characters to write and their strokes in all. */
@@ -42,8 +42,10 @@ describe('PracticeSetEditor', () => {
     const wrapper = mountEditor()
     await wrapper.get('form').trigger('submit')
     const title = wrapper.get('[data-testid="editor-title"]')
+    const titleAlertId = wrapper.get('[role="alert"]').attributes('id')
+    expect(titleAlertId).toBeTruthy()
     expect(title.attributes('aria-invalid')).toBe('true')
-    expect(title.attributes('aria-describedby')).toBe(wrapper.get('[role="alert"]').attributes('id'))
+    expect(title.attributes('aria-describedby')).toBe(titleAlertId)
     await title.setValue('At the library')
     await flushPromises()
     expect(wrapper.get('[data-testid="editor-title"]').attributes('aria-invalid')).toBe('false')
@@ -117,9 +119,11 @@ describe('PracticeSetEditor', () => {
     await single.get('input[id$="-strokes"]').trigger('blur')
     const strokesInput = single.get('input[id$="-strokes"]')
     const alert = single.get('[role="alert"]')
+    const alertId = alert.attributes('id')
+    expect(alertId).toBeTruthy()
     expect(alert.text()).toBe('Strokes must be between 1 and 60.')
     expect(strokesInput.attributes('aria-invalid')).toBe('true')
-    expect(strokesInput.attributes('aria-describedby')).toBe(alert.attributes('id'))
+    expect(strokesInput.attributes('aria-describedby')).toBe(alertId)
     expect(single.get('[data-testid="editor-save"]').attributes('disabled')).toBeDefined()
 
     const tooFewForWord = await newTracingSet('你好', '1')
@@ -232,31 +236,23 @@ describe('PracticeSetEditor', () => {
   })
 
   it('restores focus to the surviving listening question instead of nested option controls when removing a question', async () => {
-    const wrapper = mount(PracticeSetEditor, {
-      attachTo: document.body,
-      props: { existing: null, saveSet },
-      global: { stubs: { teleport: true } },
-    })
-    try {
-      await wrapper.get('[data-testid="editor-type"]').setValue('LISTENING')
-      await buttonNamed(wrapper, 'Add question').trigger('click')
-      await buttonNamed(wrapper, 'Add question').trigger('click')
+    const wrapper = mountEditor(null, document.body)
+    await wrapper.get('[data-testid="editor-type"]').setValue('LISTENING')
+    await buttonNamed(wrapper, 'Add question').trigger('click')
+    await buttonNamed(wrapper, 'Add question').trigger('click')
 
-      // Removing question 2 with 3 questions keeps remove buttons enabled and focuses surviving question 2's remove button.
-      const removeSecond = wrapper.get<HTMLButtonElement>('[aria-label="Remove item 2"]')
-      removeSecond.element.focus()
-      await removeSecond.trigger('click')
-      await flushPromises()
-      expect((document.activeElement as HTMLElement | null)?.getAttribute('aria-label')).toBe('Remove item 2')
+    // Removing question 2 with 3 questions keeps remove buttons enabled and focuses surviving question 2's remove button.
+    const removeSecond = wrapper.get<HTMLButtonElement>('[aria-label="Remove item 2"]')
+    removeSecond.element.focus()
+    await removeSecond.trigger('click')
+    await flushPromises()
+    expect((document.activeElement as HTMLElement | null)?.getAttribute('aria-label')).toBe('Remove item 2')
 
-      // Removing down to 1 question disables question remove buttons and focuses the surviving question's first input.
-      const removeLast = wrapper.get<HTMLButtonElement>('[aria-label="Remove item 2"]')
-      removeLast.element.focus()
-      await removeLast.trigger('click')
-      await flushPromises()
-      expect((document.activeElement as HTMLElement | null)?.getAttribute('aria-label')).toBe('Question 1')
-    } finally {
-      wrapper.unmount()
-    }
+    // Removing down to 1 question disables question remove buttons and focuses the surviving question's first input.
+    const removeLast = wrapper.get<HTMLButtonElement>('[aria-label="Remove item 2"]')
+    removeLast.element.focus()
+    await removeLast.trigger('click')
+    await flushPromises()
+    expect((document.activeElement as HTMLElement | null)?.getAttribute('aria-label')).toBe('Question 1')
   })
 })

@@ -106,6 +106,11 @@ class HintBuilderTests {
         assertThat(HintBuilder.maskedExplanation(
                 "Ài (爱) is what you feel for your family.", new ChoiceOption("爱", "ài"), null, null, null, null))
                 .isEqualTo("___ (___) is what you feel for your family.");
+        // Both answer pinyin and prompt pinyin variant are masked when both are supplied.
+        assertThat(HintBuilder.maskedExplanation(
+                "你好 (nǐ hǎo / ní hǎo) is the everyday greeting.",
+                new ChoiceOption("你好", "nǐ hǎo"), null, null, null, "ní hǎo"))
+                .isEqualTo("___ (___ / ___) is the everyday greeting.");
     }
 
     @Test
@@ -206,6 +211,8 @@ class HintBuilderTests {
         // "ü" typed or pasted as "u" with a combining diaeresis (and tone mark) is the same letter.
         assertThat(Pinyin.typed("nu\u0308\u030c")).isEqualTo("nv");
         assertThat(Pinyin.typed("Lu\u0308")).isEqualTo("lv");
+        assertThat(Pinyin.typed("ｘｉè　ｘｉｅ")).isEqualTo("xiexie");
+        assertThat(Pinyin.typed("ＮÜ")).isEqualTo("nv");
         assertThat(Pinyin.syllables("duìbuqǐ")).containsExactly("dui", "bu", "qi");
         assertThat(Pinyin.syllables("shàngbān")).containsExactly("shang", "ban");
         assertThat(Pinyin.syllables("nǐ hǎo")).containsExactly("ni", "hao");
@@ -213,5 +220,28 @@ class HintBuilderTests {
         assertThat(Pinyin.syllables("xian1")).containsExactly("xian");
         assertThat(Pinyin.initial("zhong")).isEqualTo("zh");
         assertThat(Pinyin.initial("ai")).isEmpty();
+    }
+
+    @Test
+    void hintsNeverLeakOneCharacterAnswersOrPinyinToneMarks() {
+        GradableItem singleCharEnglish = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, "What does 我 mean?",
+                "我", "wǒ", null, null,
+                List.of(new ChoiceOption("I", null), new ChoiceOption("You", null), new ChoiceOption("He", null)),
+                List.of(), "I", null);
+        assertThat(HintBuilder.ladder(singleCharEnglish)).extracting(HintDto.Step::kind).containsExactly("RULE_OUT");
+
+        GradableItem pinyinTwoLetters = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.PINYIN, "Pick the pinyin",
+                "爱", null, "to love", null,
+                List.of(new ChoiceOption("ài", null), new ChoiceOption("èi", null), new ChoiceOption("ào", null)),
+                List.of(), "ài", null);
+        List<HintDto.Step> pinyinLadder = HintBuilder.ladder(pinyinTwoLetters);
+        assertThat(pinyinLadder).extracting(HintDto.Step::kind).containsExactly("RULE_OUT", "FIRST_SOUND");
+        assertThat(pinyinLadder.get(1).text()).isEqualTo("a");
+
+        GradableItem pinyinSingleLetter = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.PINYIN, "Pick the pinyin",
+                "饿", null, "hungry", null,
+                List.of(new ChoiceOption("è", null), new ChoiceOption("é", null), new ChoiceOption("ě", null)),
+                List.of(), "è", null);
+        assertThat(HintBuilder.ladder(pinyinSingleLetter)).extracting(HintDto.Step::kind).containsExactly("RULE_OUT");
     }
 }

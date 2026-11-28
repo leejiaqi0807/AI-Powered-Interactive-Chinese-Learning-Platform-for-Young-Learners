@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
@@ -48,8 +49,9 @@ public class StudentPlanController {
 
     /** The plan, or {@code data: null} without one. */
     @GetMapping("/plan")
-    public ApiResponse<PlanViews.Plan> plan(@AuthenticationPrincipal SecurityUserDetails currentUser) {
-        return ApiResponse.success("Learning plan retrieved successfully.", planService.current(currentUser));
+    public ApiResponse<PlanViews.Plan> plan(@AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(defaultValue = "false") boolean includeDraft) {
+        return ApiResponse.success("Learning plan retrieved successfully.", planService.current(currentUser, includeDraft));
     }
 
     @GetMapping("/plan/overview")
@@ -67,8 +69,9 @@ public class StudentPlanController {
 
     /** "Start my path": the plan the setup built becomes the learner's plan. */
     @PostMapping("/plan/confirm")
-    public ApiResponse<PlanViews.Plan> confirm(@AuthenticationPrincipal SecurityUserDetails currentUser) {
-        return ApiResponse.success("Your learning plan has started.", planService.confirm(currentUser));
+    public ApiResponse<PlanViews.Plan> confirm(@AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(required = false) Long basePlanId) {
+        return ApiResponse.success("Your learning plan has started.", planService.confirm(currentUser, basePlanId));
     }
 
     /** "Update my goal": changes the plan at once, or, before the setup's plan was started, rebuilds that plan. */
@@ -83,11 +86,12 @@ public class StudentPlanController {
     @PutMapping("/plan/class-pick")
     public ApiResponse<PlanViews.Plan> pickClass(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @Valid @RequestBody PlanRequests.ClassPickRequest request) {
-        return ApiResponse.success("Class order saved.", planService.pickClass(currentUser, request.classId()));
+            @Valid @RequestBody PlanRequests.ClassPickRequest request,
+            @RequestParam(required = false) Long basePlanId) {
+        return ApiResponse.success("Class order saved.", planService.pickClass(currentUser, request.classId(), basePlanId));
     }
 
-    /** The next step of the adaptive level check (stateless: every call sends the answers so far). */
+    /** Each step checks the signed answer history. A database receipt prevents retries from counting an answer twice. */
     @PostMapping("/level-check/next")
     public ApiResponse<LevelCheckNextResponse> levelCheckNext(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
@@ -102,10 +106,12 @@ public class StudentPlanController {
         return ApiResponse.success("Level check saved.", planService.retake(currentUser, request));
     }
 
-    /** "Set up later", also after the plan was built: a plan that was not started is removed. */
+    /** Defers setup. Clients can preserve a draft they have not displayed, or identify the draft they are discarding. */
     @PostMapping("/plan/skip")
-    public ApiResponse<Void> skip(@AuthenticationPrincipal SecurityUserDetails currentUser) {
-        planService.skip(currentUser);
+    public ApiResponse<Void> skip(@AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(required = false) Long basePlanId,
+            @RequestParam(defaultValue = "true") boolean discardDraft) {
+        planService.skip(currentUser, basePlanId, discardDraft);
         return ApiResponse.success("You can build your plan any time from Home.", null);
     }
 }

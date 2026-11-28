@@ -27,6 +27,7 @@ import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
+import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -60,14 +61,16 @@ public class AccountEmailService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public EmailChangeResponse requestChange(
             SecurityUserDetails currentUser, String rawNewEmail, String currentPassword, String clientIp) {
+        emailProperties.requireLinkDelivery();
+        String newEmail = TextUtils.normalizeEmail(rawNewEmail);
+        // Apply per-IP and per-recipient rate limits before BCrypt(12) and row locking.
+        requestLimiter.checkEmailChangeAllowed(newEmail, clientIp);
         User user = authService.requireCurrentPassword(currentUser, currentPassword, clientIp);
-
-        String newEmail = AuthService.normalizeEmail(rawNewEmail);
         if (newEmail.equals(user.getEmail())) {
             throw new ResponseStatusException(BAD_REQUEST, "This is already your email address.");
         }
-        return sendLink(user, newEmail, clientIp,
-                "User asked to change their email address; a confirmation link was sent to the new address.");
+        return issueConfirmationLink(user, newEmail,
+                "User requested a confirmation link for a new email address.");
     }
 
     /**
@@ -77,12 +80,13 @@ public class AccountEmailService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public EmailChangeResponse resendLink(SecurityUserDetails currentUser, String clientIp) {
+        emailProperties.requireLinkDelivery();
         User user = currentAccount.lock(currentUser);
         String newEmail = tokenRepository.findLockedPendingToken(user.getId(), LocalDateTime.now())
                 .map(EmailChangeToken::getNewEmail)
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, NO_PENDING_CHANGE));
-        return sendLink(user, newEmail, clientIp, "User asked for the confirmation link of their email change again;"
-                + " a new link was sent to the new address.");
+        requestLimiter.checkEmailChangeAllowed(newEmail, clientIp);
+        return issueConfirmationLink(user, newEmail, "User requested a replacement confirmation link for the pending email change.");
     }
 
     /**
@@ -108,12 +112,9 @@ public class AccountEmailService {
     }
 
     /**
-     * Retires the open links of the account and e-mails a new one, valid for 60 minutes, to {@code newEmail}. Limited
-     * like "Forgot password", per sender and recipient: each request either e-mails an address the requester typed or
-     * says it belongs to another account, so the limit comes first and checking addresses counts too.
+     * Retires the open links of the account and e-mails a new one, valid for 60 minutes, to {@code newEmail}.
      */
-    private EmailChangeResponse sendLink(User user, String newEmail, String clientIp, String auditDescription) {
-        requestLimiter.checkEmailChangeAllowed(newEmail, clientIp);
+    private EmailChangeResponse issueConfirmationLink(User user, String newEmail, String auditDescription) {
         AccountGuards.requireUnregisteredEmail(userRepository, newEmail);
         LocalDateTime now = LocalDateTime.now();
         tokenRepository.retireOpenTokensForUser(user.getId(), now);
@@ -140,18 +141,15 @@ public class AccountEmailService {
         EmailVerificationTokenClaimer.Claimed<EmailChangeToken> claimed = tokenClaimer.claim(
                 tokenRepository,
                 rawToken,
-                (user, token) -> true,
-                () -> new ResponseStatusException(
-                        BAD_REQUEST, "This confirmation link has expired. Ask for a new one in Account."));
+                "This confirmation link has expired. Ask for a new one in Account.");
         EmailChangeToken token = claimed.token();
         User user = claimed.user();
         LocalDateTime now = claimed.claimedAt();
-        String newEmail = token.getNewEmail();
-        AccountGuards.requireUnregisteredEmail(userRepository, newEmail);
+        String newEmail = TextUtils.normalizeEmail(token.getNewEmail());
         // Any open admin invite for the newly claimed address is cancelled before writing users.email
         // (global lock order: existing users -> admin_invites -> users.idx_users_email).
         adminInviteRepository.cancelOpenForEmail(newEmail, now);
-        // Re-check under READ_COMMITTED so an admin invite accepted while waiting is rejected cleanly as 400.
+        // Check uniqueness under READ_COMMITTED after cancelling invites so an invite accepted while waiting fails as 400.
         AccountGuards.requireUnregisteredEmail(userRepository, newEmail);
         user.setEmail(newEmail);
         // The link went to the new address, so opening it confirms that address too.

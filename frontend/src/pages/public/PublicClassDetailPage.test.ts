@@ -14,20 +14,6 @@ vi.mock('@/stores/auth', () => ({
 
 import PublicClassDetailPage from './PublicClassDetailPage.vue'
 
-function preview(id: number): ClassPreview {
-  return {
-    summary: {
-      id,
-      title: `Class ${id}`,
-      description: null,
-      topicName: null,
-      bestAfterUnit: null,
-      lessonCount: 0,
-    },
-    units: [],
-  }
-}
-
 const campusLife: ClassPreview = {
   summary: {
     id: 1,
@@ -41,6 +27,10 @@ const campusLife: ClassPreview = {
     { id: 5, title: 'First Conversations', lessons: [{ id: 9, title: 'Meeting Classmates' }] },
     { id: 6, title: 'Campus Life', lessons: [{ id: 10, title: 'Finding Places' }] },
   ],
+}
+
+function preview(id: number): ClassPreview {
+  return { ...campusLife, summary: { ...campusLife.summary, id, title: `Class ${id}` } }
 }
 
 const LOCKED_NOTE = '[data-testid="pub-class-locked-note"]'
@@ -89,11 +79,13 @@ describe('PublicClassDetailPage', () => {
     expect(wrapper.get(LOCKED_NOTE).text()).toBe('Open the class to join or continue learning.')
   })
 
-  it('says nothing about locks while the class has no lessons to show', async () => {
-    const wrapper = await mountClass(preview(1))
-
-    expect(wrapper.find(LOCKED_NOTE).exists()).toBe(false)
-    expect(wrapper.text()).toContain('Lessons are on their way.')
+  it('returns visitors to the catalogue when there are no published lessons to preview', async () => {
+    detail.mockRejectedValueOnce({ response: { status: 404, data: { message: 'Class was not found.' } } })
+    const { wrapper } = await mountAtRoute(PublicClassDetailPage, '/classes/4?theme=Travel')
+    const notice = wrapper.get('[role="alert"]')
+    expect(notice.text()).toContain('Class was not found.')
+    expect(notice.get('a').attributes('href')).toBe('/classes?theme=Travel')
+    expect(wrapper.find('[data-testid="pub-class-register"]').exists()).toBe(false)
   })
 
   it('brings a visitor back to this class after creating an account', async () => {

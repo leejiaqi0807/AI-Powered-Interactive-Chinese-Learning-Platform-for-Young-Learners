@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from '@/api/http'
 import { mountAtRoute } from '@/test/routes'
 import { buttonNamed, checkChoice, deferred } from '@/test/helpers'
-import { answerCheck, hintSettings, lessonPlay, lessonResult, today, xpResult } from '@/test/learnFixtures'
+import { answerCheck, hintSettings, hintStep, lessonPlay, lessonResult, today, xpResult } from '@/test/learnFixtures'
 import type { AnswerCheck, TodaySummary } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
@@ -43,6 +43,7 @@ function singleQuestionCheckpoint() {
   return { ...lesson, questions: lesson.questions.slice(0, 1) }
 }
 
+// Nothing Chinese comes up in this question, so there is no phrase to say.
 async function finishOneQuestionLesson(result = lessonResult()) {
   const lesson = lessonPlay()
   api.lesson.mockResolvedValue({ ...lesson, questions: lesson.questions.slice(1, 2) })
@@ -61,7 +62,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     api.today.mockResolvedValue(today())
     // A new sign-in, so the shared hint settings are read again: hints are off unless a test turns them on.
     setAccessToken(null)
-    hintApi.settings.mockResolvedValue(null)
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF' }))
   })
 
   it('asks for a hint with its run, and says why the server refused one and offers none more, as Practice does', async () => {
@@ -87,19 +88,12 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     // The question is still answered and checked as usual.
     api.checkLesson.mockResolvedValue(answerCheck())
     await checkChoice(wrapper, 0)
-    expect(api.checkLesson).toHaveBeenLastCalledWith(13, { questionId: 101, answer: 'name' })
+    expect(api.checkLesson).toHaveBeenLastCalledWith(13, { questionId: 101, answer: 'name' }, expect.any(String))
   })
 
   it('takes back an answer a hint rules out, and its number key no longer picks it', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
-    api.hint.mockResolvedValue({
-      kind: 'RULE_OUT',
-      words: ['teacher'],
-      pinyin: [],
-      text: null,
-      count: null,
-      ruledOut: ['teacher'],
-    })
+    api.hint.mockResolvedValue(hintStep({ words: ['teacher'], ruledOut: ['teacher'] }))
     const { wrapper } = await mountPage()
     const pressed = (index: number) => wrapper.get(`[data-testid="option-${index}"]`).attributes('aria-pressed')
 
@@ -169,7 +163,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(wrapper.get('[data-testid="option-0"]').attributes('aria-pressed')).toBe('true')
     await wrapper.get('[data-testid="check"]').trigger('click')
     await flushPromises()
-    expect(api.checkLesson).toHaveBeenLastCalledWith(13, { questionId: 101, answer: 'name' })
+    expect(api.checkLesson).toHaveBeenLastCalledWith(13, { questionId: 101, answer: 'name' }, expect.any(String))
     expect(bar().classes()).toContain('is-correct')
     expect(bar().text()).toContain('Nice!')
     expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
@@ -182,7 +176,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(wrapper.get('[data-testid="tile-1"]').classes()).toContain('is-used')
     await wrapper.get('[data-testid="check"]').trigger('click')
     await flushPromises()
-    expect(api.checkLesson).toHaveBeenLastCalledWith(13, { questionId: 102, answer: '我 叫' })
+    expect(api.checkLesson).toHaveBeenLastCalledWith(13, { questionId: 102, answer: '我 叫' }, expect.any(String))
     expect(bar().classes()).toContain('is-wrong')
     expect(bar().text()).toContain('Correct answer:')
     expect(bar().text()).toContain('Wǒ jiào Amira')
@@ -200,10 +194,14 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
 
     await wrapper.get('[data-testid="say-done"]').trigger('click')
     await flushPromises()
-    expect(api.completeLesson).toHaveBeenCalledWith(13, [
-      { questionId: 101, answer: 'name' },
-      { questionId: 102, answer: '我 叫' },
-    ])
+    expect(api.completeLesson).toHaveBeenCalledWith(
+      13,
+      [
+        { questionId: 101, answer: 'name' },
+        { questionId: 102, answer: '我 叫' },
+      ],
+      expect.any(String),
+    )
     const done = wrapper.get('[data-testid="lesson-complete"]')
     expect(done.text()).toContain('Lesson complete!')
     expect(done.text()).toContain('+10')
@@ -228,7 +226,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     await wrapper.get('[data-testid="skip"]').trigger('click')
     await flushPromises()
 
-    expect(api.checkLesson).toHaveBeenCalledWith(13, { questionId: 101, answer: null })
+    expect(api.checkLesson).toHaveBeenCalledWith(13, { questionId: 101, answer: null }, expect.any(String))
     const bar = wrapper.get('[data-testid="check-bar"]')
     expect(bar.classes()).toContain('is-wrong')
     expect(bar.get('.learn-checkbar-title').text()).toBe('Skipped')
@@ -255,14 +253,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
 
   it('offers SparkBot’s hint in the footer once the learner is stuck, with its AI note and Report', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
-    api.hint.mockResolvedValue({
-      kind: 'CLUE',
-      words: [],
-      pinyin: [],
-      text: 'It is what people call you.',
-      count: null,
-      ruledOut: [],
-    })
+    api.hint.mockResolvedValue(hintStep({ kind: 'CLUE', words: [], text: 'It is what people call you.', ruledOut: [] }))
     const { wrapper } = await mountPage()
 
     const middle = wrapper.get('.focus-footer-middle')
@@ -325,7 +316,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(wrapper.get('[data-testid="option-0"]').attributes('aria-pressed')).toBe('true')
     await wrapper.get('[data-testid="check"]').trigger('click')
     await flushPromises()
-    expect(api.checkLesson).toHaveBeenLastCalledWith(13, { questionId: 101, answer: 'name' })
+    expect(api.checkLesson).toHaveBeenLastCalledWith(13, { questionId: 101, answer: 'name' }, expect.any(String))
 
     api.today.mockReturnValue(secondWeek.promise)
     await wrapper.get('[data-testid="continue"]').trigger('click')
@@ -337,6 +328,36 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     firstWeek.resolve(today())
     await flushPromises()
     expect(wrapper.findAll('.learn-done-week > .is-reached')).toHaveLength(7)
+  })
+
+  it('uses the same operation for a lost answer or result and starts a new operation on replay', async () => {
+    api.lesson.mockResolvedValue(singleQuestionCheckpoint())
+    api.checkLesson.mockRejectedValueOnce(new Error('Lost check response')).mockResolvedValue(answerCheck())
+    api.completeLesson
+      .mockRejectedValueOnce(new Error('Lost result response'))
+      .mockResolvedValue(lessonResult({ kind: 'CHECKPOINT', passed: false, passPercent: 70, accuracy: 0 }))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    await skipToResult(wrapper)
+    const checkKey = api.checkLesson.mock.calls[0]![2]
+    expect(checkKey).toEqual(expect.any(String))
+    expect(api.checkLesson.mock.calls[1]![2]).toBe(checkKey)
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain(
+      'We couldn’t confirm whether your result was saved.',
+    )
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    await flushPromises()
+    const resultKey = api.completeLesson.mock.calls[0]![2]
+    expect(resultKey).toEqual(expect.any(String))
+    expect(resultKey).not.toBe(checkKey)
+    expect(api.completeLesson.mock.calls[1]![2]).toBe(resultKey)
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await skipToResult(wrapper)
+    expect(api.checkLesson.mock.calls[2]![2]).not.toBe(checkKey)
+    expect(api.completeLesson.mock.calls[2]![2]).not.toBe(resultKey)
   })
 
   it('finishes once and waits for the saved result before allowing a close', async () => {
@@ -425,7 +446,6 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
   })
 
   it('closing the result screen keeps what unlocked for the path toast', async () => {
-    // Nothing Chinese came up in this question, so there is no phrase to say.
     const { wrapper, push } = await finishOneQuestionLesson()
 
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
@@ -449,15 +469,28 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     const { wrapper } = await mountPage()
 
     expect(wrapper.text()).toContain('This lesson is still locked. Finish the lessons before it first.')
+    expect(wrapper.find('.state-panel .lucide-lock').exists()).toBe(true)
     expect(wrapper.find('[data-testid="question-stage"]').exists()).toBe(false)
   })
 
-  it('shows an alert icon and distinct message when a lesson has no questions', async () => {
-    api.lesson.mockResolvedValue({ ...lessonPlay(), questions: [] })
+  it('recovers from a temporary lesson load failure by reading the lesson again', async () => {
+    api.lesson.mockRejectedValueOnce({ response: { status: 503 } })
+    const { wrapper } = await mountPage()
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(api.lesson.mock.calls).toEqual([[13], [13]])
+    expect(wrapper.get('[data-testid="question-stage"]').text()).toContain('名字')
+  })
+
+  it('shows an alert icon rather than a lock icon when a 409 conflict reports an empty lesson', async () => {
+    api.lesson.mockRejectedValue({
+      response: { status: 409, data: { message: 'This lesson has no questions yet.' } },
+    })
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('.state-panel .state-title').text()).toBe('This lesson cannot be opened')
-    expect(wrapper.get('.state-panel .muted').text()).toBe('This lesson has no questions right now.')
+    expect(wrapper.text()).toContain('This lesson has no questions yet.')
+    expect(wrapper.find('.state-panel .lucide-triangle-alert').exists()).toBe(true)
+    expect(wrapper.find('.state-panel .lucide-lock').exists()).toBe(false)
     expect(wrapper.findAll('.state-panel button')).toHaveLength(0)
   })
 })

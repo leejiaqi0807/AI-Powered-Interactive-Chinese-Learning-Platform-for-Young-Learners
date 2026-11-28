@@ -253,27 +253,25 @@ final class PracticeSetContent {
     }
 
     private static PracticeItemData card(String hanzi, String pinyin, String meaning, String example, String exampleMeaning) {
-        return new PracticeItemData(hanzi, pinyin, meaning, null, null, example, exampleMeaning, List.of(), null, null,
-                null);
+        return PracticeItemData.flashcard(hanzi, pinyin, meaning, example, exampleMeaning);
     }
 
     private static PracticeItemData listen(String prompt, String audio, String explanation, int correct,
             ChoiceOption... options) {
-        return new PracticeItemData(null, null, null, prompt, audio, null, null, List.of(options), correct,
-                explanation, null);
+        return PracticeItemData.listening(prompt, audio, List.of(options), correct, explanation);
     }
 
     private static PracticeItemData sentence(String tiles, String pinyin, String meaning, String distractors) {
-        return new PracticeItemData(tiles, pinyin, meaning, null, null, null, null, List.of(), null, null, distractors);
+        return PracticeItemData.withDistractors(tiles, pinyin, meaning, distractors);
     }
 
     /** A typing word: the meaning shown, the answer and its pinyin, and look-alike words typed the same way. */
     private static PracticeItemData word(String meaning, String hanzi, String pinyin, String decoys) {
-        return new PracticeItemData(hanzi, pinyin, meaning, null, null, null, null, List.of(), null, null, decoys);
+        return PracticeItemData.withDistractors(hanzi, pinyin, meaning, decoys);
     }
 
     private static PracticeItemData pair(String hanzi, String pinyin, String meaning) {
-        return new PracticeItemData(hanzi, pinyin, meaning, null, null, null, null, List.of(), null, null, null);
+        return PracticeItemData.word(hanzi, pinyin, meaning);
     }
 
     private static ChoiceOption text(String text) {

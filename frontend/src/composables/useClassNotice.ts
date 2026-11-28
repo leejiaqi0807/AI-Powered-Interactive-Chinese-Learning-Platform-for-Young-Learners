@@ -21,6 +21,15 @@ export function queueClassNotice(notice: ClassNotice): void {
   pending = { ...notice, sessionVersion: getAuthSessionVersion() }
 }
 
+/**
+ * Queues a class notice only on an unmodified primary-button click, so opening a link in a new tab or window
+ * (Ctrl/Cmd/Shift/Alt-click or middle-click) does not leave a stale toast in the current tab.
+ */
+export function queueClassNoticeOnPlainClick(event: MouseEvent, notice: ClassNotice): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  queueClassNotice(notice)
+}
+
 /** Discards any unconsumed class notice (e.g. if the navigation it was queued for fails or is cancelled). */
 export function clearClassNotice(): void {
   pending = null

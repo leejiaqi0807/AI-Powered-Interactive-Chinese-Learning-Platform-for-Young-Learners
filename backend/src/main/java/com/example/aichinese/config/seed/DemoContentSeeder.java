@@ -6,7 +6,6 @@ import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -30,7 +29,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Component
 @Order(1)
-@Profile("demo & !prod & !production")
+@DemoOnly
 @RequiredArgsConstructor
 public class DemoContentSeeder implements CommandLineRunner {
 
@@ -58,7 +57,7 @@ public class DemoContentSeeder implements CommandLineRunner {
     }
 
     /**
-     * An account as sign-up makes it (AuthService.createAccount), created on {@code joinedAt}: the creation time is set
+     * An account matching learner sign-up, created on {@code joinedAt}: the creation time is set
      * before the first save, because it cannot change afterwards, so the account is older than its seeded history.
      */
     private void createStudentIfAbsent(

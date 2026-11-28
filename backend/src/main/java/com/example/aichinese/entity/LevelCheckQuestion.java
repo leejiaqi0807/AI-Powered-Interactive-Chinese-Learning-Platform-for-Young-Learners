@@ -12,7 +12,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import com.example.aichinese.entity.base.BaseEntity;
-import com.example.aichinese.entity.enums.ActivityDifficulty;
+import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
@@ -50,7 +50,7 @@ public class LevelCheckQuestion extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "difficulty", nullable = false, length = 20)
-    private ActivityDifficulty difficulty;
+    private LevelCheckDifficulty difficulty;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "mandarin_level", nullable = false, length = 20)

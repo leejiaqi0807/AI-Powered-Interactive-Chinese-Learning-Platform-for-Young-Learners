@@ -26,7 +26,7 @@ async function mountRules() {
 describe('AdminHintRules', () => {
   beforeEach(() => {
     Object.values(adminAiApi).forEach((fn) => fn.mockReset())
-    adminAiApi.hintPolicy.mockResolvedValue(POLICY)
+    adminAiApi.hintPolicy.mockResolvedValue({ levels: POLICY, revision: 'old' })
   })
 
   it('lists a rule per level, then where the rules do not reach', async () => {
@@ -78,7 +78,7 @@ describe('AdminHintRules', () => {
 
   it('activates Save on change, submits the full policy and reports it', async () => {
     const saved = POLICY.map((level) => (level.tier === 'HSK1' ? { ...level, delaySeconds: 20 } : level))
-    adminAiApi.saveHintPolicy.mockResolvedValue(saved)
+    adminAiApi.saveHintPolicy.mockResolvedValue({ levels: saved, revision: 'new' })
     const wrapper = await mountRules()
     const save = wrapper.get<HTMLButtonElement>('[data-testid="save-hint-rules"]')
     expect(save.element.disabled).toBe(true)
@@ -88,9 +88,28 @@ describe('AdminHintRules', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(adminAiApi.saveHintPolicy).toHaveBeenCalledWith(saved)
+    expect(adminAiApi.saveHintPolicy).toHaveBeenCalledWith(saved, 'old')
     expect(wrapper.emitted('saved')).toEqual([[adminAiMessages.en.hintsSaved]])
     expect(save.element.disabled).toBe(true)
+  })
+
+  it('holds an unsaved rule after a conflict and loads the saved rules on request', async () => {
+    const latest = POLICY.map((level) => (level.tier === 'HSK1' ? { ...level, delaySeconds: 30 } : level))
+    adminAiApi.hintPolicy
+      .mockResolvedValueOnce({ levels: POLICY, revision: 'old' })
+      .mockResolvedValueOnce({ levels: latest, revision: 'new' })
+    adminAiApi.saveHintPolicy.mockRejectedValue({ response: { status: 409 } })
+    const wrapper = await mountRules()
+    const select = wrapper.get<HTMLSelectElement>('[data-testid="hint-rule-HSK1"] select')
+    await select.setValue(20)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(select.element.value).toBe('20')
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="save-hint-rules"]').element.disabled).toBe(true)
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(select.element.value).toBe('30')
+    expect(adminAiApi.saveHintPolicy).toHaveBeenCalledTimes(1)
   })
 
   it('shows an error alert and keeps edits enabled when saving fails', async () => {
@@ -103,12 +122,18 @@ describe('AdminHintRules', () => {
     await flushPromises()
 
     expect(wrapper.get('[role="alert"]').text()).toBe(adminAiMessages.en.hintsSaveFailed)
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe(adminAiMessages.ms.hintsSaveFailed)
+    expect(adminAiApi.saveHintPolicy).toHaveBeenCalledTimes(1)
     expect(wrapper.emitted('saved')).toBeUndefined()
     expect(save.element.disabled).toBe(false)
   })
 
   it('says so and offers a retry when the rules could not be loaded', async () => {
-    adminAiApi.hintPolicy.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(POLICY)
+    adminAiApi.hintPolicy
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ levels: POLICY, revision: 'old' })
     const wrapper = await mountRules()
 
     expect(wrapper.get('[role="alert"]').text()).toContain(adminAiMessages.en.hintsLoadFailed)
@@ -122,9 +147,9 @@ describe('AdminHintRules', () => {
 
   it('shows saved values outside the suggestions and keeps them when another level changes', async () => {
     const policy = POLICY.map((level) => (level.tier === 'HSK2' ? { ...level, delaySeconds: 17, perSet: 4 } : level))
-    adminAiApi.hintPolicy.mockResolvedValue(policy)
+    adminAiApi.hintPolicy.mockResolvedValue({ levels: policy, revision: 'old' })
     const updated = policy.map((level) => (level.tier === 'HSK1' ? { ...level, delaySeconds: 20 } : level))
-    adminAiApi.saveHintPolicy.mockResolvedValue(updated)
+    adminAiApi.saveHintPolicy.mockResolvedValue({ levels: updated, revision: 'new' })
     const wrapper = await mountRules()
     const selects = wrapper.get('[data-testid="hint-rule-HSK2"]').findAll<HTMLSelectElement>('select')
     expect(selects.map((select) => select.element.value)).toEqual(['17', '4'])
@@ -132,6 +157,6 @@ describe('AdminHintRules', () => {
     await wrapper.get('[data-testid="hint-rule-HSK1"] select').setValue(20)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(adminAiApi.saveHintPolicy).toHaveBeenCalledWith(updated)
+    expect(adminAiApi.saveHintPolicy).toHaveBeenCalledWith(updated, 'old')
   })
 })

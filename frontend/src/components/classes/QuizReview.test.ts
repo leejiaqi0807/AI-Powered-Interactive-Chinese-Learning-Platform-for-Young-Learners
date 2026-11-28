@@ -1,18 +1,15 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
+import { testRouter } from '@/test/routes'
 import type { QuizResult } from '@/types/classes'
 
 import QuizReview from './QuizReview.vue'
 
-const router = createRouter({
-  history: createMemoryHistory(),
-  routes: [
-    { path: '/', component: { template: '<div />' } },
-    { path: '/student/ai/:tab', name: 'student-ai', component: { template: '<div />' } },
-  ],
+let router: Awaited<ReturnType<typeof testRouter>>
+beforeAll(async () => {
+  router = await testRouter('/')
 })
 
 /** A five-question attempt with these question numbers right. */

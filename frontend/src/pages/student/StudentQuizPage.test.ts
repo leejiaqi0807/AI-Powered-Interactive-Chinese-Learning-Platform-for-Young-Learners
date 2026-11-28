@@ -9,6 +9,7 @@ import { hintSettings } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { QuizIntro, QuizResult, QuizSession, SavedAnswer, StudentLesson } from '@/types/classes'
 import type { HintMode } from '@/types/learn'
+import { formatDateTime } from '@/utils/format'
 
 const api = vi.hoisted(() => ({
   startQuiz: vi.fn<typeof studentClassesApi.startQuiz>(),
@@ -22,14 +23,14 @@ const api = vi.hoisted(() => ({
 }))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
 const aiHelperApi = vi.hoisted(() => ({ report: vi.fn() }))
-const queueClassNotice = vi.hoisted(() => vi.fn())
+const queueClassNoticeOnPlainClick = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/classes', () => ({
   studentClassesApi: api,
 }))
 vi.mock('@/api/learn', () => ({ hintApi }))
 vi.mock('@/api/ai', () => ({ aiHelperApi }))
-vi.mock('@/composables/useClassNotice', () => ({ queueClassNotice }))
+vi.mock('@/composables/useClassNotice', () => ({ queueClassNoticeOnPlainClick }))
 
 import StudentQuizPage from './StudentQuizPage.vue'
 
@@ -164,7 +165,7 @@ function useMode(mode: HintMode): void {
 describe('StudentQuizPage', () => {
   beforeEach(async () => {
     Object.values(api).forEach((fn) => fn.mockReset())
-    queueClassNotice.mockReset()
+    queueClassNoticeOnPlainClick.mockReset()
     aiHelperApi.report.mockReset()
     setAccessToken(null)
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF', delaySeconds: 4 }))
@@ -232,7 +233,7 @@ describe('StudentQuizPage', () => {
     // S11.15: this attempt's score, then the best one, both as answers and a percentage.
     const head = wrapper.get('[data-testid="quiz-result"]')
     expect(head.get('h1').text()).toBe('You scored 1 out of 2 (50%)')
-    expect(head.text()).toContain('Submitted just now · Your best is 4 out of 5 (80%)')
+    expect(head.text()).toContain(`Submitted ${formatDateTime(result.submittedAt)} · Your best is 4 out of 5 (80%)`)
     // The wrong answer, with what was right, the explanation and a question for SparkBot.
     const review = wrapper.findAll('.quiz-review-item')
     expect(review).toHaveLength(1)
@@ -265,7 +266,7 @@ describe('StudentQuizPage', () => {
     expect(finish.text()).toBe('Finish lesson')
     expect(finish.attributes('href')).toBe('/student/classes/7/lessons/11')
     await finish.trigger('click')
-    expect(queueClassNotice).toHaveBeenCalledWith({
+    expect(queueClassNoticeOnPlainClick).toHaveBeenCalledWith(expect.any(MouseEvent), {
       message: 'Lesson completed.',
       targetRoute: 'student-class-lesson',
     })
@@ -907,6 +908,34 @@ describe('StudentQuizPage', () => {
     const { wrapper } = await mountQuiz()
 
     expect(wrapper.get('img.class-quiz-image').attributes('alt')).toBe('Picture for this question')
+  })
+
+  it('retries a failed question picture in place and preserves the selected answer', async () => {
+    api.startQuiz.mockResolvedValue({
+      ...session,
+      questions: [
+        { ...session.questions[0]!, type: 'MATCH_WORD_IMAGE', imageUrl: '/files/first.png' },
+        { ...session.questions[1]!, type: 'MATCH_WORD_IMAGE', imageUrl: '/files/second.png' },
+      ],
+    })
+    const { wrapper } = await mountQuiz()
+    await wrapper.get('[data-testid="quiz-option-102"]').trigger('click')
+    await flushPromises()
+    const first = wrapper.get('img.class-quiz-image')
+    await first.trigger('error')
+    expect(wrapper.get('[role="alert"]').text()).toContain('The question picture could not be loaded.')
+    await buttonNamed(wrapper.get('[role="alert"]'), 'Try again').trigger('click')
+    const reloaded = wrapper.get('img.class-quiz-image')
+    expect(reloaded.element).not.toBe(first.element)
+    expect(reloaded.attributes('src')).toBe('/files/first.png')
+    expect(wrapper.get('[data-testid="quiz-option-102"]').attributes('aria-checked')).toBe('true')
+    await reloaded.trigger('error')
+    await wrapper.get('[data-testid="quiz-next"]').trigger('click')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('img.class-quiz-image').attributes('src')).toBe('/files/second.png')
+    expect(api.startQuiz).toHaveBeenCalledOnce()
+    expect(api.saveAnswer).toHaveBeenCalledOnce()
+    expect(api.submitQuiz).not.toHaveBeenCalled()
   })
 
   it('says so and takes the answer back when it cannot be saved', async () => {

@@ -1,4 +1,4 @@
-/* Setup wizard and Level Check focus mode (StudentSetupPage, StudentLevelCheckPage, PlanBuilding, PlanResult,
+/* Setup wizard and Level Check focus mode (StudentSetupPage, StudentLevelCheckPage, PlanResult,
    LevelCheckRunner). Shared form/road/rail rules live in plan.css; exercise primitives in learn-shared.css. */
 
 /* Focus-mode shell geometry */
@@ -151,65 +151,6 @@
   line-height: 1.2;
 }
 
-/* Building: what happens while the server builds the plan. */
-.plan-building-icon {
-  display: grid;
-  place-items: center;
-  width: 88px;
-  height: 88px;
-  border-radius: var(--radius-2xl);
-  background: var(--color-primary-500);
-  color: var(--text-on-primary);
-}
-
-.plan-building-steps {
-  display: grid;
-  gap: var(--space-4);
-  width: 100%;
-  max-width: 420px;
-  margin: 0;
-  padding: var(--space-4) var(--space-6);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-xl);
-  list-style: none;
-  text-align: left;
-}
-
-.plan-building-steps li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--text-secondary);
-  font-size: var(--type-body-size);
-  line-height: var(--line-height-normal);
-}
-
-.plan-building-steps li.is-done,
-.plan-building-steps li.is-current {
-  color: var(--text-primary);
-  font-weight: var(--font-weight-strong);
-}
-
-.plan-building-mark {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: var(--space-6);
-  height: var(--space-6);
-  border: 1.5px dashed var(--border-strong);
-  border-radius: var(--radius-round);
-}
-
-.plan-building-steps li.is-done .plan-building-mark {
-  border: 0;
-  background: var(--color-primary-500);
-  color: var(--text-on-primary);
-}
-
-.plan-building-steps li.is-current .plan-building-mark {
-  border: 0;
-}
-
 /* Result: two equal cards (level ladder + goal summary). */
 .plan-result {
   display: grid;
@@ -241,12 +182,12 @@
   display: grid;
   grid-row: span 3;
   grid-template-rows: subgrid;
-  gap: 0;
   min-width: 0;
 }
 
 .plan-ladder-tag-slot {
   align-self: end;
+  min-width: 0;
   min-height: var(--space-6);
 }
 
@@ -254,8 +195,7 @@
 .plan-ladder-bar {
   align-self: end;
   height: calc((var(--rung) + 1) * var(--space-3));
-  margin-bottom: var(--space-1);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-field);
   border-radius: var(--radius-sm);
 }
 
@@ -348,14 +288,8 @@
 }
 
 .plan-result-ai {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--type-caption-size);
-  line-height: 1.5;
+  row-gap: var(--space-1);
 }
 
 .plan-result-week {
@@ -369,38 +303,45 @@
   display: grid;
   gap: var(--space-3);
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.plan-result-week-rows > div {
+.plan-result-week-rows > li {
   display: grid;
   grid-template-columns: var(--space-7) minmax(0, 1fr);
+  align-items: center;
   column-gap: var(--space-3);
-}
-
-.plan-result-week-rows dt {
-  display: contents;
-  font-size: var(--type-label-size);
-  font-weight: var(--font-weight-strong);
-  line-height: var(--line-height-normal);
 }
 
 .plan-result-week-icon {
   display: grid;
-  grid-row: span 2;
   place-items: center;
-  align-self: center;
   width: var(--space-7);
   height: var(--space-7);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
 }
 
-.plan-result-week-rows dd {
-  grid-column: 2;
+.plan-result-week-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.plan-result-week-title {
+  margin: 0;
+  font-size: var(--type-label-size);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-normal);
+  overflow-wrap: break-word;
+}
+
+.plan-result-week-meta {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--type-caption-size);
   line-height: 1.5;
+  overflow-wrap: break-word;
 }
 
 @media (max-width: 75rem) {
@@ -424,7 +365,24 @@
   }
 }
 
+@media (max-width: 29rem) {
+  .plan-ladder {
+    column-gap: var(--space-1);
+  }
+
+  .plan-ladder-tag-slot .tag {
+    max-width: 100%;
+    padding-inline: var(--space-1-5);
+    font-size: var(--font-size-2xs);
+    overflow-wrap: anywhere;
+  }
+}
+
 @media (forced-colors: active) {
+  .plan-result-quote {
+    border: 1px solid CanvasText;
+  }
+
   .plan-ladder-rung.is-reached .plan-ladder-bar {
     border-color: Highlight;
     background: Highlight;

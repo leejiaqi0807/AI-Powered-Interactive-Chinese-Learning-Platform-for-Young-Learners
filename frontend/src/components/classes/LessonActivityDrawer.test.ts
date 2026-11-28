@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
+import { editorActivity } from '@/test/lessonEditorFixtures'
 import type { EditorActivity } from '@/types/adminClasses'
 import type { ClassActivityType } from '@/types/classes'
 
@@ -109,15 +110,7 @@ describe('LessonActivityDrawer', () => {
   })
 
   it('keeps an older Flashcards activity without cards on the key phrases until cards are added', async () => {
-    const activity: EditorActivity = {
-      type: 'FLASHCARDS',
-      id: 7,
-      title: 'University Life Phrases',
-      number: 1,
-      characters: [],
-      pairs: [],
-      cards: [],
-    }
+    const activity = editorActivity('FLASHCARDS', 1, 'University Life Phrases')
     const wrapper = mountDrawer({ type: 'FLASHCARDS', activity })
 
     expect(wrapper.get('[data-testid="no-cards"]').text()).toBe(
@@ -139,18 +132,12 @@ describe('LessonActivityDrawer', () => {
   })
 
   it('edits the cards of a Flashcards activity', async () => {
-    const activity: EditorActivity = {
-      type: 'FLASHCARDS',
-      id: 7,
-      title: 'Hawker Food Words',
-      number: 1,
-      characters: [],
-      pairs: [],
+    const activity = editorActivity('FLASHCARDS', 1, 'Hawker Food Words', {
       cards: [
         { chinese: '茶', pinyin: 'chá', meaning: 'tea' },
         { chinese: '辣', pinyin: 'là', meaning: 'spicy' },
       ],
-    }
+    })
     const wrapper = mountDrawer({ type: 'FLASHCARDS', activity })
 
     expect(
@@ -166,18 +153,13 @@ describe('LessonActivityDrawer', () => {
   it.each(['TRACING', 'MATCHING'] as const)('edits the existing %s activity', async (type) => {
     const errorHandler = vi.fn()
     // Existing stored content can omit pinyin, even though new submissions require it: the server says what to fix.
-    const activity: EditorActivity = {
-      type,
-      id: 4,
-      title: 'Existing activity',
-      number: 1,
+    const activity = editorActivity(type, 1, 'Existing activity', {
       characters: [{ character: '你', pinyin: null, meaning: null }],
       pairs: [
         { chinese: '你', pinyin: null, meaning: 'you' },
         { chinese: '好', pinyin: 'hǎo', meaning: 'good' },
       ],
-      cards: [],
-    }
+    })
     const wrapper = mount(LessonActivityDrawer, {
       props: { type, activity, busy: false, error: null },
       global: { stubs: { teleport: true }, config: { errorHandler } },

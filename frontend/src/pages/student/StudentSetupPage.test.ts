@@ -2,13 +2,24 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 
+import { setLocale } from '@/plugins/i18n'
 import { testRouter, mountAtRoute } from '@/test/routes'
 import { buttonNamed, checkChoice, deferred } from '@/test/helpers'
-import { checkDone, checkStep, learningPlan, planOptions, planSummary, planWithClassChoice } from '@/test/planFixtures'
+import {
+  checkDone,
+  checkStep,
+  homeView,
+  learningPlan,
+  planOptions,
+  planSummary,
+  planWithClassChoice,
+} from '@/test/planFixtures'
 
 const api = vi.hoisted(() => ({
   options: vi.fn(),
   overview: vi.fn(),
+  home: vi.fn(),
+  plan: vi.fn(),
   build: vi.fn(),
   updateGoal: vi.fn(),
   skip: vi.fn(),
@@ -23,6 +34,8 @@ vi.mock('@/api/plan', () => ({
   planApi: {
     options: api.options,
     overview: api.overview,
+    home: api.home,
+    plan: api.plan,
     build: api.build,
     updateGoal: api.updateGoal,
     skip: api.skip,
@@ -68,10 +81,7 @@ async function answerTheGoal(wrapper: VueWrapper): Promise<void> {
   await chooseTravel(wrapper)
   await pick(wrapper, 'goal-choices', 'ORDER_FOOD')
   await wrapper.get('textarea').setValue('I am going to Shanghai in July.')
-  expect(wrapper.text()).toContain('31 / 200')
   await primary(wrapper)
-  // Neither a date nor "No date" yet: Continue waits.
-  expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeDefined()
   await pickDate(wrapper, '2026-07-18')
   await primary(wrapper)
 }
@@ -81,15 +91,23 @@ async function startWithoutCheck(wrapper: VueWrapper): Promise<void> {
   await primary(wrapper)
 }
 
-async function waitForBuildAnimation(): Promise<void> {
-  await vi.advanceTimersByTimeAsync(3000)
-  await flushPromises()
-}
-
 async function buildTravelPlan(wrapper: VueWrapper): Promise<void> {
   await answerTheGoal(wrapper)
   await startWithoutCheck(wrapper)
-  await waitForBuildAnimation()
+  await flushPromises()
+}
+
+async function completeLevelCheck(wrapper: VueWrapper): Promise<void> {
+  await answerTheGoal(wrapper)
+  await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
+  await primary(wrapper)
+  await checkChoice(wrapper, 1)
+  await wrapper.get('[data-testid="continue"]').trigger('click')
+  await flushPromises()
+}
+
+function apiStatusError(status: number, message: string) {
+  return { response: { status, data: { message } } }
 }
 
 describe('StudentSetupPage', () => {
@@ -98,6 +116,8 @@ describe('StudentSetupPage', () => {
     for (const mock of Object.values(api)) mock.mockReset()
     api.options.mockResolvedValue(planOptions())
     api.overview.mockResolvedValue({ plan: null })
+    api.plan.mockResolvedValue(null)
+    api.home.mockResolvedValue(homeView({ setupState: 'NOT_STARTED' }))
     const plan = learningPlan()
     api.build.mockResolvedValue(plan)
     api.skip.mockResolvedValue(undefined)
@@ -132,7 +152,7 @@ describe('StudentSetupPage', () => {
     expect(wrapper.get('[data-testid="focus-suggested"]').text()).toBe('Suggested for your goal.')
     await pick(wrapper, 'focus-choices', 'LISTENING')
     await primary(wrapper)
-    await waitForBuildAnimation()
+    await flushPromises()
 
     expect(api.build).toHaveBeenCalledOnce()
     const payload = api.build.mock.calls[0][0]
@@ -167,14 +187,19 @@ describe('StudentSetupPage', () => {
     // "Start my path" makes the setup's draft the learner's plan.
     expect(api.confirm).not.toHaveBeenCalled()
     await primary(wrapper)
-    expect(api.confirm).toHaveBeenCalledOnce()
+    expect(api.confirm).toHaveBeenCalledExactlyOnceWith(learningPlan().id)
     expect(router.currentRoute.value.name).toBe('student-home')
   })
 
   it('picks the goal date on a calendar and shows it in the same row, with the hours it makes', async () => {
     const { wrapper } = await mountPage()
     await chooseTravel(wrapper)
+    await wrapper.get('textarea').setValue('I am going to Shanghai in July.')
+    expect(wrapper.text()).toContain('31 / 200')
     await primary(wrapper)
+
+    // Neither a date nor "No date" yet: Continue waits.
+    expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeDefined()
 
     // 1–2 hours is chosen to start with; the four bands come from the server.
     expect(wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_1_TO_2"]').attributes('aria-pressed')).toBe(
@@ -229,7 +254,9 @@ describe('StudentSetupPage', () => {
     // The line says what the two choices add up to, without repeating the date and the days (S1.18).
     expect(wrapper.get('[data-testid="study-line"]').text()).toBe('1–2 hours a day adds up to 61–122 hours of Chinese.')
     await pick(wrapper, 'pace-choices', 'MINUTES_30_TO_60')
-    expect(wrapper.get('[data-testid="study-line"]').text()).toBe('30–60 min a day adds up to 31–61 hours of Chinese.')
+    expect(wrapper.get('[data-testid="study-line"]').text()).toBe(
+      '30–60 min a day adds up to 30.5–61 hours of Chinese.',
+    )
     expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeUndefined()
 
     // The field reopens the calendar with the picked day still picked.
@@ -255,7 +282,7 @@ describe('StudentSetupPage', () => {
 
     await primary(wrapper)
     await startWithoutCheck(wrapper)
-    await waitForBuildAnimation()
+    await flushPromises()
     expect(api.build.mock.calls[0][0].goal.deadline).toBeNull()
   })
 
@@ -372,8 +399,8 @@ describe('StudentSetupPage', () => {
 
     // S1.29: the plan is built from the first lesson, under the plan's own label.
     expect(wrapper.get('.focus-topbar-label').text()).toBe('Your plan')
-    expect(wrapper.get('.plan-building-steps').text()).toContain('Starting you at the first lesson')
-    await waitForBuildAnimation()
+    expect(wrapper.find('#plan-building-title').exists()).toBe(false)
+    await flushPromises()
     expect(api.build.mock.calls[0][0].levelCheck).toEqual({ selfLevel: 'NEW_TO_MANDARIN', skipped: true, answers: [] })
 
     // S1.25: the result says the check was skipped instead of what the learner can already do.
@@ -421,13 +448,38 @@ describe('StudentSetupPage', () => {
     await dialog().get('[data-testid="date-none"]').trigger('click')
     expect(dialog().get('[data-testid="study-line"]').text()).toBe('No date: your plan follows your pace.')
     await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
-    await waitForBuildAnimation()
+    await flushPromises()
 
     expect(api.updateGoal).toHaveBeenCalledWith(
       expect.objectContaining({ goals: ['ORDER_FOOD', 'ASK_DIRECTIONS'], deadline: null }),
       'en',
+      1,
+      expect.any(String),
     )
     expect(wrapper.get('[data-testid="plan-result"]').text()).toContain('Eat well in Shanghai')
+  })
+
+  it('reuses the original draft update when the same edit is reopened in a different language', async () => {
+    api.updateGoal.mockRejectedValueOnce(new Error('lost response')).mockResolvedValueOnce(learningPlan({ id: 2 }))
+    const { wrapper } = await mountPage()
+    await buildTravelPlan(wrapper)
+    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="edit-goal-dialog"] [data-testid="date-none"]').trigger('click')
+    await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
+    await flushPromises()
+    await buttonNamed(wrapper, 'Back').trigger('click')
+    setLocale('zh-CN')
+    try {
+      await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
+      await flushPromises()
+      expect(api.updateGoal.mock.calls[1]).toEqual(api.updateGoal.mock.calls[0])
+      expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
+    } finally {
+      setLocale('en')
+    }
   })
 
   it('keeps the class the learner picks first with the plan before it starts (S1.12)', async () => {
@@ -441,7 +493,7 @@ describe('StudentSetupPage', () => {
     expect(wrapper.get('.plan-road-fork .plan-road-title').text()).toBe('Then: pick a class for your trip')
     await wrapper.get('[data-testid="pick-class-23"]').trigger('click')
     await flushPromises()
-    expect(api.pickClass).toHaveBeenCalledWith(23)
+    expect(api.pickClass).toHaveBeenCalledWith(23, learningPlan().id)
     expect(wrapper.get('[data-testid="pick-class-23"]').text()).toBe('Picked')
     expect(wrapper.find('[data-testid="pick-error"]').exists()).toBe(false)
   })
@@ -456,7 +508,7 @@ describe('StudentSetupPage', () => {
     expect(wrapper.find('[data-testid="pick-class-22"]').exists()).toBe(false)
     // S1.16: with nothing to pick, the fork names the classes instead of asking for a pick.
     expect(wrapper.get('.plan-road-fork .plan-road-title').text()).toBe('Then: a class for your trip')
-    expect(wrapper.text()).toContain('SparkBot isn’t available, so this plan is built from your answers.')
+    expect(wrapper.text()).toContain('Your plan was built from your answers using the course rules.')
   })
 
   it('sends a learner who already has a plan to My learning plan instead of starting over', async () => {
@@ -472,9 +524,11 @@ describe('StudentSetupPage', () => {
   })
 
   it('stays on the setup it just finished, with the plan it built', async () => {
+    api.overview.mockResolvedValueOnce({ plan: null }).mockResolvedValue({ plan: planSummary() })
     const { wrapper, router } = await mountPage()
     await buildTravelPlan(wrapper)
 
+    expect(api.overview).toHaveBeenCalledOnce()
     expect(router.currentRoute.value.name).toBe('student-setup')
     expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
   })
@@ -541,10 +595,12 @@ describe('StudentSetupPage', () => {
 
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     const dialog = wrapper.get('[data-testid="confirm-dialog"]')
-    expect(dialog.text()).toContain('Leave before saving your plan?')
-    expect(dialog.text()).toContain('Your plan and answers aren’t saved yet.')
+    expect(dialog.text()).toContain('Discard this draft plan?')
+    expect(dialog.text()).toContain(
+      'Leaving will discard this draft and its answers. You can build a new plan from Home.',
+    )
     // X2.28: the button says what leaving now loses.
-    expect(wrapper.get('[data-testid="confirm-dialog-confirm"]').text()).toBe('Leave without saving')
+    expect(wrapper.get('[data-testid="confirm-dialog-confirm"]').text()).toBe('Discard draft')
     expect(router.currentRoute.value.name).toBe('student-setup')
 
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
@@ -557,9 +613,7 @@ describe('StudentSetupPage', () => {
 
   it('builds a plan again from the same answers when it is too old to start', async () => {
     api.confirm
-      .mockRejectedValueOnce({
-        response: { status: 409, data: { message: 'This plan was built more than a day ago. Build it again.' } },
-      })
+      .mockRejectedValueOnce(apiStatusError(409, 'This plan was built more than a day ago. Build it again.'))
       .mockResolvedValueOnce(learningPlan())
     const { wrapper, router } = await mountPage()
     await buildTravelPlan(wrapper)
@@ -571,7 +625,7 @@ describe('StudentSetupPage', () => {
       'This plan was built more than a day ago. Build it again.',
     )
     await wrapper.get('[data-testid="setup-build-again"]').trigger('click')
-    await waitForBuildAnimation()
+    await flushPromises()
 
     expect(api.build).toHaveBeenCalledTimes(2)
     expect(api.build.mock.calls[1][0]).toEqual(api.build.mock.calls[0][0])
@@ -583,10 +637,20 @@ describe('StudentSetupPage', () => {
     expect(router.currentRoute.value.name).toBe('student-home')
   })
 
+  it('keeps a replaced draft unconfirmed and does not offer to rebuild the stale one', async () => {
+    api.confirm.mockRejectedValueOnce(
+      apiStatusError(409, 'Your learning plan changed while this request was running. Reload it and try again.'),
+    )
+    const { wrapper } = await mountPage()
+    await buildTravelPlan(wrapper)
+    await primary(wrapper)
+    await primary(wrapper)
+    expect(wrapper.get('[data-testid="plan-start-error"]').text()).toContain('Your learning plan changed')
+    expect(wrapper.find('[data-testid="setup-build-again"]').exists()).toBe(false)
+  })
+
   it('asks for a new date when the plan’s goal date has passed, since the same date cannot be built again', async () => {
-    api.confirm.mockRejectedValueOnce({
-      response: { status: 409, data: { message: "This plan's goal date has passed. Build it again." } },
-    })
+    api.confirm.mockRejectedValueOnce(apiStatusError(409, "This plan's goal date has passed. Build it again."))
     api.updateGoal.mockResolvedValue(learningPlan())
     const { wrapper, router } = await mountPage()
     await buildTravelPlan(wrapper)
@@ -602,10 +666,15 @@ describe('StudentSetupPage', () => {
     expect(wrapper.get('[data-testid="save-rebuild"]').attributes('disabled')).toBeDefined()
     await dialog().get('[data-testid="date-none"]').trigger('click')
     await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
-    await waitForBuildAnimation()
+    await flushPromises()
 
     expect(api.build).toHaveBeenCalledOnce()
-    expect(api.updateGoal).toHaveBeenCalledWith(expect.objectContaining({ deadline: null }), 'en')
+    expect(api.updateGoal).toHaveBeenCalledWith(
+      expect.objectContaining({ deadline: null }),
+      'en',
+      1,
+      expect.any(String),
+    )
     expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
   })
 
@@ -616,9 +685,49 @@ describe('StudentSetupPage', () => {
     await primary(wrapper)
 
     await primary(wrapper)
-    expect(wrapper.get('[data-testid="plan-start-error"]').text()).toBe('Your path could not be started. Try again.')
+    expect(wrapper.get('[data-testid="plan-start-error"]').text()).toBe(
+      'We couldn’t confirm whether your path started. Try again.',
+    )
     expect(wrapper.find('[data-testid="setup-build-again"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="setup-primary"]').text()).toBe('Start my path')
+  })
+
+  it.each(['confirm', 'skip'] as const)(
+    'checks a draft’s saved state after the %s response is lost',
+    async (action) => {
+      const draft = learningPlan()
+      const { wrapper, router } = await mountPage()
+      await buildTravelPlan(wrapper)
+      await primary(wrapper)
+      api[action].mockRejectedValueOnce({ request: {}, message: 'Network Error' })
+      if (action === 'confirm') {
+        api.plan.mockResolvedValueOnce(draft)
+        await primary(wrapper)
+        expect(api.plan).toHaveBeenCalledExactlyOnceWith()
+      } else {
+        api.home.mockResolvedValueOnce(homeView({ setupState: 'SKIPPED' }))
+        await wrapper.get('[data-testid="focus-close"]').trigger('click')
+        await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+        await flushPromises()
+        expect(api.plan).toHaveBeenCalledExactlyOnceWith(true)
+      }
+      expect(api[action]).toHaveBeenCalledExactlyOnceWith(draft.id)
+      expect(router.currentRoute.value.name).toBe('student-home')
+    },
+  )
+
+  it('keeps the draft on screen when a previous skip is recorded but this draft still exists', async () => {
+    const draft = learningPlan()
+    const { wrapper, router } = await mountPage()
+    await buildTravelPlan(wrapper)
+    api.skip.mockRejectedValueOnce({ request: {}, message: 'Network Error' })
+    api.home.mockResolvedValueOnce(homeView({ setupState: 'SKIPPED' }))
+    api.plan.mockResolvedValueOnce(draft)
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('We couldn’t confirm whether you left setup.')
+    expect(router.currentRoute.value.name).toBe('student-setup')
   })
 
   it('explains a failed build and builds again', async () => {
@@ -626,11 +735,10 @@ describe('StudentSetupPage', () => {
     const { wrapper } = await mountPage()
     await answerTheGoal(wrapper)
     await startWithoutCheck(wrapper)
-    await flushPromises()
 
     expect(wrapper.text()).toContain('We couldn’t build your plan')
     await buttonNamed(wrapper, 'Try again').trigger('click')
-    await waitForBuildAnimation()
+    await flushPromises()
     expect(api.build).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
   })
@@ -683,9 +791,10 @@ describe('StudentSetupPage', () => {
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     expect(api.skip).not.toHaveBeenCalled()
-    pending.resolve(learningPlan())
+    expect(wrapper.get('#plan-building-title').text()).toBe('Building your plan…')
+    pending.resolve(learningPlan({ id: 18 }))
     await flushPromises()
-    expect(api.skip).toHaveBeenCalledTimes(1)
+    expect(api.skip).toHaveBeenCalledExactlyOnceWith(18)
     expect(router.currentRoute.value.name).toBe('student-home')
   })
 
@@ -701,9 +810,9 @@ describe('StudentSetupPage', () => {
     pending.resolve(learningPlan())
     await flushPromises()
 
-    expect(wrapper.find('.plan-building-steps').exists()).toBe(false)
+    expect(wrapper.find('#plan-building-title').exists()).toBe(false)
     expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
-    expect(wrapper.find('[role="alert"]').text()).toBe('We could not save that. Try again.')
+    expect(wrapper.find('[role="alert"]').text()).toBe('We couldn’t confirm whether you left setup. Try again.')
   })
 
   it('sends a skip only once when confirmation clicks arrive before the button is disabled', async () => {
@@ -724,16 +833,13 @@ describe('StudentSetupPage', () => {
   })
 
   it('refreshes setup options today when picking a new date after day rollover', async () => {
-    api.confirm.mockRejectedValueOnce({
-      response: { status: 409, data: { message: "This plan's goal date has passed. Build it again." } },
-    })
+    api.confirm.mockRejectedValueOnce(apiStatusError(409, "This plan's goal date has passed. Build it again."))
     const { wrapper } = await mountPage()
     await buildTravelPlan(wrapper)
     // Result -> Path
     await primary(wrapper)
     // Start my path fails with 409 goal date passed
     await primary(wrapper)
-    await flushPromises()
 
     api.options.mockResolvedValueOnce({ ...planOptions(), today: '2026-06-15' })
     await wrapper.get('[data-testid="setup-pick-new-date"]').trigger('click')
@@ -759,21 +865,13 @@ describe('StudentSetupPage', () => {
 
   it('lets a learner who completed the level check step back past checkDone to edit pace and recover from a 400 build error', async () => {
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(checkDone())
-    api.build.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Pick a date in the future, within 2 years.' } },
-    })
+    api.build.mockRejectedValueOnce(apiStatusError(400, 'Pick a date in the future, within 2 years.'))
     const { wrapper } = await mountPage()
-    await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
-    await primary(wrapper)
-    await checkChoice(wrapper, 1)
-    await wrapper.get('[data-testid="continue"]').trigger('click')
-    await flushPromises()
+    await completeLevelCheck(wrapper)
 
     // checkDone -> focus -> build fails with 400 -> Edit my goal returns to pace with refreshed today
     await primary(wrapper)
     await primary(wrapper)
-    await flushPromises()
     expect(wrapper.text()).toContain('Pick a date in the future, within 2 years.')
 
     api.options.mockResolvedValueOnce({ ...planOptions(), today: '2026-07-19' })
@@ -786,7 +884,7 @@ describe('StudentSetupPage', () => {
     expect(wrapper.find('[data-testid="level-check-done"]').exists()).toBe(true)
     await primary(wrapper)
     await primary(wrapper)
-    await waitForBuildAnimation()
+    await flushPromises()
 
     expect(api.build).toHaveBeenCalledTimes(2)
     expect(api.build.mock.calls[1]![0].goal.deadline).toBeNull()
@@ -795,9 +893,7 @@ describe('StudentSetupPage', () => {
   })
 
   it('opens the date picker instead of submitting an expired date when Build it again detects day rollover', async () => {
-    api.confirm.mockRejectedValueOnce({
-      response: { status: 409, data: { message: 'This plan was built more than a day ago. Build it again.' } },
-    })
+    api.confirm.mockRejectedValueOnce(apiStatusError(409, 'This plan was built more than a day ago. Build it again.'))
     const { wrapper } = await mountPage()
     await buildTravelPlan(wrapper)
     await primary(wrapper)
@@ -815,9 +911,7 @@ describe('StudentSetupPage', () => {
   })
 
   it('falls back to building a fresh setup draft when editing the goal hits 409 Build your learning plan first', async () => {
-    api.updateGoal.mockRejectedValueOnce({
-      response: { status: 409, data: { message: 'Build your learning plan first.' } },
-    })
+    api.updateGoal.mockRejectedValueOnce(apiStatusError(409, 'Build your learning plan first.'))
     api.build
       .mockResolvedValueOnce(learningPlan())
       .mockResolvedValueOnce(learningPlan({ goal: { ...learningPlan().goal, title: 'Fresh rebuilt draft' } }))
@@ -828,7 +922,7 @@ describe('StudentSetupPage', () => {
     await flushPromises()
     await wrapper.get('[data-testid="edit-goal-dialog"] [data-testid="date-none"]').trigger('click')
     await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
-    await waitForBuildAnimation()
+    await flushPromises()
 
     expect(api.updateGoal).toHaveBeenCalledOnce()
     expect(api.build).toHaveBeenCalledTimes(2)
@@ -838,48 +932,35 @@ describe('StudentSetupPage', () => {
 
   it('rebuilds a >24h draft via updateGoal when the learner completed the level check, avoiding an expired runToken', async () => {
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(checkDone())
-    api.confirm
-      .mockRejectedValueOnce({
-        response: { status: 409, data: { message: 'This plan was built more than a day ago. Build it again.' } },
-      })
-      .mockResolvedValueOnce(learningPlan())
+    api.confirm.mockRejectedValueOnce(apiStatusError(409, 'This plan was built more than a day ago. Build it again.'))
     api.updateGoal.mockResolvedValueOnce(learningPlan({ goal: { ...learningPlan().goal, title: 'Refreshed draft' } }))
     const { wrapper } = await mountPage()
-    await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
+    await completeLevelCheck(wrapper)
     await primary(wrapper)
-    await checkChoice(wrapper, 1)
-    await wrapper.get('[data-testid="continue"]').trigger('click')
+    await primary(wrapper)
     await flushPromises()
-    await primary(wrapper)
-    await primary(wrapper)
-    await waitForBuildAnimation()
 
     await primary(wrapper)
     await primary(wrapper)
     await wrapper.get('[data-testid="setup-build-again"]').trigger('click')
-    await waitForBuildAnimation()
+    await flushPromises()
 
     expect(api.build).toHaveBeenCalledOnce()
     expect(api.updateGoal).toHaveBeenCalledOnce()
     expect(wrapper.get('[data-testid="plan-result"]').text()).toContain('Refreshed draft')
   })
 
-  it('offers Start level check again when building fails with 400 Start the level check again', async () => {
+  it.each([
+    'Start the level check again.',
+    'Finish the level check first.',
+    'This question is not part of the level check.',
+  ])('offers Start level check again when building fails with 400 %s', async (serverMessage) => {
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(checkDone()).mockResolvedValueOnce(checkStep())
-    api.build.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Start the level check again.' } },
-    })
+    api.build.mockRejectedValueOnce(apiStatusError(400, serverMessage))
     const { wrapper } = await mountPage()
-    await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
-    await primary(wrapper)
-    await checkChoice(wrapper, 1)
-    await wrapper.get('[data-testid="continue"]').trigger('click')
-    await flushPromises()
+    await completeLevelCheck(wrapper)
     await primary(wrapper)
     await primary(wrapper)
-    await flushPromises()
 
     expect(wrapper.find('[data-testid="setup-restart-check"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="setup-edit-pace"]').exists()).toBe(false)

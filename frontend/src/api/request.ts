@@ -3,7 +3,8 @@ import type { AxiosRequestConfig } from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import type { ApiResponse } from '@/types/api'
-import { ApiEnvelopeError, cleanServerMessage } from '@/utils/apiError'
+import { ApiEnvelopeError } from '@/utils/apiError'
+import { cleanServerMessage } from '@/utils/serverMessages'
 
 import { http } from './http'
 
@@ -91,7 +92,7 @@ async function readBlobErrorBody(error: unknown): Promise<never> {
 export async function apiDownload(url: string, config?: AxiosRequestConfig): Promise<DownloadResult> {
   const response = await http.get<Blob>(url, { ...config, responseType: 'blob' }).catch(readBlobErrorBody)
   const contentType = blobContentType(response.data, response.headers)
-  if (HTML_CONTENT_TYPE_PATTERN.test(contentType)) {
+  if (!(response.data instanceof Blob) || response.data.size === 0 || HTML_CONTENT_TYPE_PATTERN.test(contentType)) {
     throw new ApiEnvelopeError(apiClientMessage('unexpectedFormat'))
   }
   if (JSON_CONTENT_TYPE_PATTERN.test(contentType)) {

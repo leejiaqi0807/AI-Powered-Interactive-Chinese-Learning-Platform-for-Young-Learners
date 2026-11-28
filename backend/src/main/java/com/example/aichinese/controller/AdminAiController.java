@@ -1,9 +1,10 @@
 package com.example.aichinese.controller;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -42,11 +43,24 @@ import lombok.RequiredArgsConstructor;
  * The admin AI area ({@code /api/v1/admin/ai/**}, ADMIN only): reports, usage and settings, and the AI-assisted quiz
  * draft of the lesson editor.
  */
-@Validated
 @RestController
 @RequestMapping("/api/v1/admin/ai")
 @RequiredArgsConstructor
 public class AdminAiController {
+
+    /** Shared query filters for AI usage log listing and CSV export. */
+    public record UsageLogQueryParams(
+            @Size(max = 80, message = "Feature type must not exceed 80 characters.")
+            String featureType,
+            @Size(max = 40, message = "Status must not exceed 40 characters.")
+            String status,
+            @Size(max = 40, message = "User role must not exceed 40 characters.")
+            String userRole) {
+
+        AiLogService.UsageFilter toFilter() {
+            return AiLogService.UsageFilter.parse(featureType, status, userRole);
+        }
+    }
 
     private final AiResponseReportService aiResponseReportService;
     private final AiLogService aiLogService;
@@ -86,8 +100,9 @@ public class AdminAiController {
     @PutMapping("/hints")
     public ApiResponse<HintPolicyDto.Response> updateHintPolicy(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @Valid @RequestBody HintPolicyDto.UpdateRequest request) {
-        return ApiResponse.success("Hint rules saved.", hintPolicyService.update(currentUser, request));
+            @Valid @RequestBody HintPolicyDto.UpdateRequest request,
+            @RequestParam(required = false) String expectedRevision) {
+        return ApiResponse.success("Hint rules saved.", hintPolicyService.update(currentUser, request, expectedRevision));
     }
 
     /** Every report, open ones first. */
@@ -124,18 +139,12 @@ public class AdminAiController {
 
     @GetMapping("/usage-logs")
     public ApiResponse<PageResponse<AdminAiUsageLogResponse>> listUsageLogs(
-            @Size(max = 80, message = "Feature type must not exceed 80 characters.")
-            @RequestParam(value = "featureType", required = false) String featureType,
-            @Size(max = 40, message = "Status must not exceed 40 characters.")
-            @RequestParam(value = "status", required = false) String status,
-            @Size(max = 40, message = "User role must not exceed 40 characters.")
-            @RequestParam(value = "userRole", required = false) String userRole,
+            @ParameterObject @Valid @ModelAttribute UsageLogQueryParams query,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ApiResponse.success(
                 "AI usage logs retrieved successfully.",
-                aiLogService.getUsageLogs(
-                        AiLogService.UsageFilter.parse(featureType, status, userRole), page, size));
+                aiLogService.getUsageLogs(query.toFilter(), page, size));
     }
 
     /** The filtered log as a CSV file (newest first, at most AiLogService.MAX_EXPORT_ROWS rows); audited. */
@@ -143,13 +152,8 @@ public class AdminAiController {
     @GetMapping(value = "/usage-logs/export", produces = "text/csv")
     public ResponseEntity<byte[]> exportUsageLogs(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @Size(max = 80, message = "Feature type must not exceed 80 characters.")
-            @RequestParam(value = "featureType", required = false) String featureType,
-            @Size(max = 40, message = "Status must not exceed 40 characters.")
-            @RequestParam(value = "status", required = false) String status,
-            @Size(max = 40, message = "User role must not exceed 40 characters.")
-            @RequestParam(value = "userRole", required = false) String userRole) {
-        String csv = aiLogService.exportUsageLogsCsv(currentUser, AiLogService.UsageFilter.parse(featureType, status, userRole));
+            @ParameterObject @Valid @ModelAttribute UsageLogQueryParams query) {
+        String csv = aiLogService.exportUsageLogsCsv(currentUser, query.toFilter());
         return FileDownloadResponseBuilder.csvAttachment("ai-usage-log-" + clock.today() + ".csv", csv);
     }
 
@@ -161,8 +165,9 @@ public class AdminAiController {
     @PutMapping("/settings")
     public ApiResponse<AdminAiSettingsResponse> updateSettings(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @Valid @RequestBody AdminAiSettingsUpdateRequest request) {
+            @Valid @RequestBody AdminAiSettingsUpdateRequest request,
+            @RequestParam(required = false) String expectedRevision) {
         return ApiResponse.success("AI settings updated successfully.",
-                platformSettingsService.updateAiSettings(currentUser, request));
+                platformSettingsService.updateAiSettings(currentUser, request, expectedRevision));
     }
 }

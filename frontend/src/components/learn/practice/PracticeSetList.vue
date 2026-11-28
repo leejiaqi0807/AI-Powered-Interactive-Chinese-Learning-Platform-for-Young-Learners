@@ -125,11 +125,16 @@ const groups = computed(() => {
   return [...byKey.values()].sort((left, right) => left.level - right.level)
 })
 
-// The open set's group opens with it.
+const selectedGroup = computed(() => {
+  const current = props.sets.find((set) => set.id === props.selectedId)
+  return current ? groupKey(current) : null
+})
+
+// The open set's group opens with it (keyed by id + group so background list reloads preserve manual collapses).
 watch(
-  () => props.sets.find((set) => set.id === props.selectedId),
-  (set) => {
-    if (set) opened.value.add(groupKey(set))
+  [() => props.selectedId, selectedGroup],
+  ([, group]) => {
+    if (group) opened.value.add(group)
   },
   { immediate: true },
 )

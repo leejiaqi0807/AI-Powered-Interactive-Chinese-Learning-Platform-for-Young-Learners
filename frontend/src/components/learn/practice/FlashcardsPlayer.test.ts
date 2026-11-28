@@ -1,11 +1,10 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred, rateFlashcard } from '@/test/helpers'
+import { stubSpeech } from '@/test/fakeSpeech'
+import { deferred, mountPlayer, rateFlashcard } from '@/test/helpers'
 import { flashcardSet, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { PracticeSet } from '@/types/learn'
-
-import { mountPlayer } from './practicePlayerTestHelpers'
 
 const flashcardsSet: PracticeSet = {
   ...flashcardSet(),
@@ -29,11 +28,12 @@ describe('FlashcardsPlayer', () => {
   })
 
   it('shows the meaning from Show meaning or a click on the card, and rates only on the back', async () => {
+    const speech = stubSpeech([{ lang: 'zh-CN' }])
     const wrapper = await mountPlayer(FlashcardsPlayer, flashcardsSet)
     const card = wrapper.get('[data-testid="flashcard"]')
 
     // Front: the word, [Previous] … [Show meaning] in the footer, and no rating yet.
-    expect(card.get('.practice-card-label').text()).toBe('Word')
+    expect(card.get('.learn-overline').text()).toBe('Word')
     expect(card.text()).toContain('你好')
     expect(card.text()).not.toContain('hello')
     const flip = wrapper.get('[data-testid="flip"]')
@@ -65,6 +65,10 @@ describe('FlashcardsPlayer', () => {
     expect(document.activeElement).toBe(wrapper.get('[data-testid="flip"]').element)
 
     // A click on the card itself turns it too; a click on a button inside it only does the button's own thing.
+    await card.get('.learn-listen-play').trigger('click')
+    expect(speech.utterance().text).toBe('你好')
+    expect(card.text()).not.toContain('hello')
+    expect(card.classes()).not.toContain('is-flipped')
     await card.get('.practice-card-hanzi').trigger('click')
     expect(card.text()).toContain('hello')
     await card.trigger('click')
@@ -97,6 +101,7 @@ describe('FlashcardsPlayer', () => {
         { itemKey: '3', answer: 'GOT_IT' },
       ],
       undefined,
+      expect.any(String),
     )
     expect(wrapper.emitted('finished')).toHaveLength(1)
   })
@@ -141,6 +146,7 @@ describe('FlashcardsPlayer', () => {
         { itemKey: '3', answer: 'STILL_LEARNING' },
       ],
       undefined,
+      expect.any(String),
     )
   })
 })

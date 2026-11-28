@@ -1,5 +1,6 @@
 package com.example.aichinese.service.ai;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -132,8 +133,8 @@ abstract class HttpAiProviderClient implements AiProviderClient {
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(apiKey);
         HttpEntity<Object> request = new HttpEntity<>(body, headers);
-        Future<Map<String, Object>> call =
-                executor.submit(() -> restTemplate.exchange(url, HttpMethod.POST, request, JSON_OBJECT).getBody());
+        Future<Map<String, Object>> call = executor.submit(
+                () -> restTemplate.exchange(URI.create(url), HttpMethod.POST, request, JSON_OBJECT).getBody());
         try {
             return call.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException timedOut) {

@@ -1,5 +1,5 @@
 <template>
-  <div class="public-page">
+  <div class="page-stack">
     <template v-if="detail">
       <AppBreadcrumb :items="[{ label: t('nav.classes'), to: catalogue }, { label: detail.summary.title }]" />
 
@@ -44,11 +44,10 @@
       <section class="panel pub-class-units" aria-labelledby="pub-class-units-title">
         <div class="row-list-copy">
           <h2 id="pub-class-units-title" class="card-title">{{ t('classCatalogue.detail.whatsInside') }}</h2>
-          <p v-if="detail.units.length && !isAdmin" class="card-subtitle" data-testid="pub-class-locked-note">
+          <p v-if="!isAdmin" class="card-subtitle" data-testid="pub-class-locked-note">
             {{ isLearner ? t('classCatalogue.detail.lockedNoteLearner') : t('classCatalogue.detail.lockedNote') }}
           </p>
         </div>
-        <p v-if="!detail.units.length" class="type-caption">{{ t('classCatalogue.detail.noLessons') }}</p>
         <div v-for="(unit, unitIndex) in detail.units" :key="unit.id" class="pub-class-unit">
           <h3 class="row-list-title">
             <CjkText :text="t('classes.unitLabel', { number: unitIndex + 1, title: unit.title })" />
@@ -74,7 +73,7 @@
         :message="t('common.exploreClasses')"
       />
       <ClassLoadError
-        v-else
+        v-else-if="error"
         :title="t('classes.classLoadError')"
         :message="error"
         :back-to="catalogue"
@@ -87,7 +86,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { publicClassesApi } from '@/api/classes'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
@@ -107,15 +106,18 @@ import { parseRecordId } from '@/utils/recordId'
 
 const { t } = useLocalMessages({ classCatalogue: classCatalogueMessages, classes: classesMessages })
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 
-const classId = computed(() => parseRecordId(route.params.classId))
+const classId = computed(() => (route.name === 'class-detail' ? parseRecordId(route.params.classId) : null))
 const { data: detail, loading, error, reload } = useRecordById(classId, publicClassesApi.detail)
 const isLearner = computed(() => auth.roles.includes('STUDENT'))
 const isAdmin = computed(() => !isLearner.value && auth.roles.includes('ADMIN'))
 const catalogue = computed(() => ({ name: 'classes', query: catalogueQuery(route.query) }))
 /** The learner's page of this class (join it there), where creating an account leads. */
-const learnerClassPath = computed(() => `/student/classes/${detail.value?.summary.id ?? classId.value}`)
+const learnerClassPath = computed(() =>
+  detail.value ? router.resolve({ name: 'student-class', params: { classId: detail.value.summary.id } }).fullPath : '',
+)
 
 /** "Study or exchange · Free · best after Unit 3 of Learn" */
 const facts = computed(() => {

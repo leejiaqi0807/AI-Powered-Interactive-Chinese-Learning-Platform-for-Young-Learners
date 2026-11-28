@@ -50,7 +50,7 @@ class MultipartRequestSizeFilterTests {
 
     @ParameterizedTest
     @ValueSource(ints = {5, 15})
-    void supportScreenshotsUseTheirOwnLimitOnEitherSideOfTheGeneralLimit(int megabytes) throws Exception {
+    void supportScreenshotsEnforceTheirOwnConfiguredLimit(int megabytes) throws Exception {
         DataSize limit = DataSize.ofMegabytes(megabytes);
         uploads.setSupportScreenshotMaxFileSize(limit);
 

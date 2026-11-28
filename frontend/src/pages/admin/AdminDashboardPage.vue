@@ -2,6 +2,7 @@
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.dashboard') }}</h1>
 
+    <p v-if="dashboard.loading.value" class="sr-only" role="status">{{ t('adminHome.loading') }}</p>
     <!-- Loading: the cards' outline with placeholder lines (A1.06); the sidebar and header stay usable. -->
     <section
       v-if="dashboard.loading.value"
@@ -22,7 +23,6 @@
           </div>
         </div>
       </div>
-      <p class="sr-only" role="status">{{ t('adminHome.loading') }}</p>
     </section>
     <StatePanel
       v-else-if="!data"
@@ -49,7 +49,9 @@
               {{ queue.title }}
               <span v-if="queue.count" class="sr-only">{{ t('adminHome.queueCount', { count: queue.count }) }}</span>
             </h3>
-            <span v-if="queue.count" class="count-badge" aria-hidden="true">{{ formatBadgeCount(queue.count) }}</span>
+            <span v-if="queue.count" class="count-badge is-attention" aria-hidden="true">{{
+              formatBadgeCount(queue.count)
+            }}</span>
           </header>
           <ul v-if="queue.items.length" class="row-list">
             <li v-for="item in queue.items" :key="item.key">
@@ -81,7 +83,7 @@ import { computed } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import { adminOverviewApi } from '@/api/ops'
-import IconGlyph from '@/components/common/IconGlyph.vue'
+import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
@@ -100,7 +102,7 @@ interface QueueItem {
 
 interface Queue {
   key: string
-  icon: string
+  icon: IconName
   title: string
   count: number
   empty: string
@@ -164,7 +166,7 @@ const queues = computed<Queue[]>(() => {
           requester:
             request.requesterRole === 'VISITOR'
               ? t('adminHome.supportVisitor')
-              : (request.requesterName ?? t('adminHome.supportVisitor')),
+              : (request.requesterName ?? request.requesterEmail),
           time: formatRelativeTime(request.updatedAt),
         }),
         to: { name: 'admin-support', query: { request: request.id } },

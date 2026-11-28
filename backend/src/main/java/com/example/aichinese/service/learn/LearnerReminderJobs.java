@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
-import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.ToLongFunction;
 
 import org.slf4j.Logger;
@@ -20,8 +20,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import com.example.aichinese.entity.Notification;
 import com.example.aichinese.repository.LearningMistakeRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
+import com.example.aichinese.service.NotificationService;
 import com.example.aichinese.service.ScheduledJobRunner;
 import com.example.aichinese.util.ExceptionLogUtils;
 
@@ -34,8 +36,7 @@ import lombok.RequiredArgsConstructor;
  *       not reached today's goal hear how much XP is still missing;</li>
  *   <li>the mistakes reminder, once a week from Monday 10:00: learners with 5 or more mistakes waiting.</li>
  * </ul>
- * Each job keeps the day of its last run in system_settings and moves it on with a conditional update, as the admins'
- * daily summary does, so a restart or a second server never sends a reminder twice.
+ * Each committed batch advances a locked cursor alongside its notifications. The final batch marks the period complete.
  */
 @Service
 @RequiredArgsConstructor
@@ -56,7 +57,7 @@ public class LearnerReminderJobs {
     private final StudentProfileRepository studentProfileRepository;
     private final LearningMistakeRepository mistakeRepository;
     private final ScheduledJobRunner jobs;
-    private final LearnerNotifications learnerNotifications;
+    private final NotificationService notificationService;
     private final LearnClock learnClock;
 
     /** Every minute while background jobs run (app.scheduling.enabled). */
@@ -83,19 +84,14 @@ public class LearnerReminderJobs {
             return 0;
         }
         LocalDate today = now.toLocalDate();
-        if (!jobs.claimPeriod(DAILY_GOAL_LAST_RUN_KEY, today, clock)) {
-            return 0;
-        }
         LocalDateTime activeSince = learnClock.startOf(today.minusDays(ACTIVE_DAYS - 1L));
         LocalDateTime dayStart = learnClock.startOf(today);
         LocalDateTime dayEnd = learnClock.startOf(today.plusDays(1));
-        long epochDay = today.toEpochDay();
-        return dispatchBatched(
+        return jobs.runBatches(DAILY_GOAL_LAST_RUN_KEY, today, clock, cursor -> dispatchPage(cursor,
                 (afterUserId, batchPage) -> studentProfileRepository.findDailyGoalsForReminder(
-                        activeSince, dayStart, dayEnd, XpService.SOURCE_DAILY_GOAL, epochDay, afterUserId, batchPage),
+                        activeSince, dayStart, dayEnd, afterUserId, batchPage),
                 StudentProfileRepository.DailyGoal::learnerId,
-                StudentProfileRepository.DailyGoal::remainingXp,
-                learnerNotifications::dailyGoalReminders);
+                goal -> LearnerNotifications.dailyGoalReminderDraft(goal.remainingXp())));
     }
 
     /** The week's mistakes reminders, if due (from Monday 10:00); returns how many learners were reminded. */
@@ -105,42 +101,22 @@ public class LearnerReminderJobs {
         if (now.toLocalDate().equals(monday) && now.toLocalTime().isBefore(MISTAKES_FROM)) {
             return 0;
         }
-        if (!jobs.claimPeriod(MISTAKES_LAST_RUN_KEY, monday, clock)) {
-            return 0;
-        }
-        return dispatchBatched(
+        return jobs.runBatches(MISTAKES_LAST_RUN_KEY, monday, clock, cursor -> dispatchPage(cursor,
                 (afterUserId, batchPage) -> mistakeRepository.findLearnersWithWaitingMistakes(
                         MIN_MISTAKES, afterUserId, batchPage),
                 LearningMistakeRepository.Waiting::userId,
-                LearningMistakeRepository.Waiting::waiting,
-                learnerNotifications::mistakesToReviewReminders);
+                waiting -> LearnerNotifications.mistakesToReviewDraft(waiting.waiting())));
     }
 
-    private static <T> int dispatchBatched(
-            BiFunction<Long, PageRequest, List<T>> fetchSlice,
-            ToLongFunction<T> userIdOf,
-            ToLongFunction<T> metricOf,
-            Consumer<Map<Long, Long>> sendBatch) {
-        long afterUserId = 0L;
-        int totalReminded = 0;
-        PageRequest batchPage = PageRequest.of(0, REMINDER_BATCH_SIZE);
-        while (true) {
-            List<T> slice = fetchSlice.apply(afterUserId, batchPage);
-            if (slice.isEmpty()) {
-                break;
-            }
-            Map<Long, Long> reminders = new LinkedHashMap<>(slice.size());
-            for (T item : slice) {
-                long userId = userIdOf.applyAsLong(item);
-                reminders.put(userId, metricOf.applyAsLong(item));
-                afterUserId = userId;
-            }
-            sendBatch.accept(reminders);
-            totalReminded += reminders.size();
-            if (slice.size() < REMINDER_BATCH_SIZE) {
-                break;
-            }
+    private <T> ScheduledJobRunner.Batch dispatchPage(long afterUserId,
+            BiFunction<Long, PageRequest, List<T>> fetchSlice, ToLongFunction<T> userIdOf,
+            Function<T, Notification> draftOf) {
+        List<T> slice = fetchSlice.apply(afterUserId, PageRequest.of(0, REMINDER_BATCH_SIZE));
+        Map<Long, Notification> reminders = new LinkedHashMap<>(slice.size());
+        for (T item : slice) {
+            reminders.put(userIdOf.applyAsLong(item), draftOf.apply(item));
         }
-        return totalReminded;
+        Long next = slice.size() == REMINDER_BATCH_SIZE ? userIdOf.applyAsLong(slice.getLast()) : null;
+        return new ScheduledJobRunner.Batch(notificationService.persistReminderBatch(reminders), next);
     }
 }

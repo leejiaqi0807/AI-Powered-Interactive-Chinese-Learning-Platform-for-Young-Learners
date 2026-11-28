@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   clampPercent,
@@ -118,11 +118,30 @@ describe('formatFileSize', () => {
     expect(formatFileSize(Number.NaN)).toBe('0 B')
   })
 
-  it('writes the number in the interface language', () => {
+  it('writes the number in the interface language', async () => {
+    vi.resetModules()
+    const RealNumberFormat = Intl.NumberFormat
+    const numberFormatSpy = vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (
+      locales?: Intl.LocalesArgument,
+      options?: Intl.NumberFormatOptions,
+    ) {
+      return new RealNumberFormat(locales, options)
+    })
+    const fresh = await import('./format')
+
     document.documentElement.lang = 'zh-CN'
-    expect(formatFileSize(1536)).toBe('1.5 KB')
+    expect(fresh.formatFileSize(1536)).toBe('1.5 KB')
+    expect(numberFormatSpy).toHaveBeenLastCalledWith('zh-CN', { maximumFractionDigits: 1 })
+
     document.documentElement.lang = 'ms'
-    expect(formatFileSize(1.5 * 1024 * 1024)).toBe('1.5 MB')
+    expect(fresh.formatFileSize(1.5 * 1024 * 1024)).toBe('1.5 MB')
+    expect(numberFormatSpy).toHaveBeenLastCalledWith('ms-MY', { maximumFractionDigits: 1 })
+
+    expect(fresh.formatFileSize(48_213, 'zh-CN')).toBe('47 KB')
+    expect(numberFormatSpy).toHaveBeenLastCalledWith('zh-CN', { maximumFractionDigits: 0 })
+
+    expect(fresh.formatNumber(1234, 'zh-CN')).toBe('1,234')
+    expect(numberFormatSpy).toHaveBeenLastCalledWith('zh-CN', undefined)
   })
 })
 

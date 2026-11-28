@@ -94,7 +94,7 @@
           </header>
 
           <dl class="kv-list admin-ai-facts">
-            <dt>{{ t('adminAi.student') }}</dt>
+            <dt>{{ t('roles.STUDENT') }}</dt>
             <dd>{{ selected.studentName }} · {{ selected.studentEmail }}</dd>
             <dt>{{ t('adminAi.feature') }}</dt>
             <dd>{{ aiFeatureLabel(selected.featureKey, t) }}</dd>
@@ -139,7 +139,7 @@
               </p>
               <p v-if="noteError" :id="`${baseId}-note-error`" class="field-error" role="alert">{{ noteError }}</p>
             </div>
-            <div class="admin-ai-decision">
+            <div class="form-actions admin-ai-decision">
               <p class="admin-meta">{{ t('adminAi.decisionHint') }}</p>
               <!-- A press on a decision leaves focus in the note: its check on blur would move these buttons mid-click. -->
               <div class="btn-group">
@@ -227,14 +227,15 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
-import { useRecordById, useResource, useServerPage } from '@/composables/useResource'
+import { useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { AI_REPORT_STATUS_KEYS, reportReasonKey } from '@/plugins/aiSafetyMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import type { AdminAiResponseReportResponse } from '@/types/ai'
 import type { AiFeatureKey } from '@/types/api'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/admin-shared.css'
@@ -274,7 +275,7 @@ const { items, displayedPage, totalPages, goToPage } = useServerPage(reportsReso
   stepBackFromEmpty: true,
 })
 const detailPanel = ref<HTMLElement | null>(null)
-const linkedId = computed(() => parseRecordId(route.query.report))
+const linkedId = computed(() => (route.name === 'admin-ai-reports' ? parseRecordId(route.query.report) : null))
 const selectedId = ref<number | null>(null)
 const cachedReviewed = shallowRef<AdminAiResponseReportResponse | null>(null)
 let pendingPageSwitch = false
@@ -308,13 +309,16 @@ const selectedDecision = computed<Decision | null>(() =>
   selected.value === null ? null : (deciding.get(selected.value.id) ?? null),
 )
 const isDecidingSelected = computed(() => selectedDecision.value !== null)
-const decisionError = ref<string | null>(null)
+const { failure: decisionFailure, error: decisionError } = useRequestFailure((reason) =>
+  isWriteOutcomeUnknown(reason) ? t('adminAi.decisionError') : resolveApiError(reason),
+)
 let expectedQueryId: number | null | undefined
 const isUnmounted = useIsUnmounted()
 
 watch(
   linkedId,
   (id) => {
+    if (route.name !== 'admin-ai-reports') return
     if (expectedQueryId !== undefined) {
       if (id !== expectedQueryId) return
       expectedQueryId = undefined
@@ -347,16 +351,23 @@ function select(id: number | null, { syncQuery = true, keepError = false, userIn
   cachedReviewed.value = null
   note.value = ''
   resetNoteError()
-  if (!keepError) decisionError.value = null
+  if (!keepError) decisionFailure.value = null
   if (
     syncQuery &&
     (userInitiated || route.query.report !== undefined) &&
     (id !== linkedId.value || expectedQueryId !== undefined)
   ) {
     expectedQueryId = id
-    void router.replace({ query: { ...route.query, report: id === null ? undefined : String(id) } }).finally(() => {
-      if (expectedQueryId === id) expectedQueryId = undefined
-    })
+    void router
+      .replace({ query: { ...route.query, report: id === null ? undefined : String(id) } })
+      .catch(() => undefined)
+      .finally(() => {
+        if (expectedQueryId !== id) return
+        expectedQueryId = undefined
+        if (!isUnmounted() && route.name === 'admin-ai-reports' && linkedId.value !== selectedId.value) {
+          select(linkedId.value ?? items.value[0]?.id ?? null, { syncQuery: false })
+        }
+      })
   }
   if (userInitiated) focusDetail()
 }
@@ -382,14 +393,24 @@ async function decide(decision: Decision): Promise<void> {
   if (!report || deciding.has(report.id)) return
   const authSession = getAuthSessionVersion()
   const isStale = () => isUnmounted() || authSession !== getAuthSessionVersion()
-  decisionError.value = null
+  const hadFocus = Boolean(detailPanel.value?.contains(document.activeElement))
+  const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  decisionFailure.value = null
   if (!validateNote()) {
     noteField.value?.focus()
     return
   }
   deciding.set(report.id, decision)
   try {
-    const reviewed = await adminAiApi.reviewReport(report.id, decision, note.value.trim())
+    const reviewerNote = note.value.trim()
+    const reviewed = await adminAiApi
+      .reviewReport(report.id, decision, reviewerNote)
+      .catch(async (failure: unknown) => {
+        if (isStale() || !isWriteOutcomeUnknown(failure)) throw failure
+        const saved = await adminAiApi.report(report.id).catch(() => null)
+        if (saved?.id === report.id && saved.status === decision && saved.reviewerNote === reviewerNote) return saved
+        throw failure
+      })
     // The sidebar badge counts outlive this page: they catch up even when the admin has already moved on.
     if (authSession === getAuthSessionVersion()) notifyProgressChanged()
     if (isStale()) return
@@ -405,7 +426,9 @@ async function decide(decision: Decision): Promise<void> {
     // Another admin may have closed the report meanwhile ("already closed"): refresh badges and show current state.
     if (authSession === getAuthSessionVersion()) notifyProgressChanged()
     if (isStale()) return
-    if (selectedId.value === report.id) decisionError.value = resolveApiError(reason, t('adminAi.decisionError'))
+    if (selectedId.value === report.id) {
+      decisionFailure.value = { reason }
+    }
     const wasOffPage = offPageId.value === report.id
     await reportsResource.reload()
     if (!isStale() && wasOffPage && offPageId.value === report.id) {
@@ -413,6 +436,13 @@ async function decide(decision: Decision): Promise<void> {
     }
   } finally {
     deciding.delete(report.id)
+    if (hadFocus && !isStale() && selectedId.value !== null && !isDecidingSelected.value) {
+      const sameReport = selectedId.value === report.id
+      void restoreFocusIfDropped(
+        () => (sameReport && trigger?.isConnected && !trigger.hasAttribute('disabled') ? trigger : detailPanel.value),
+        () => !isStale() && selectedId.value !== null && !isDecidingSelected.value,
+      )
+    }
   }
 }
 </script>

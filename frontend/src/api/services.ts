@@ -5,10 +5,10 @@ import type {
   CurrentUserResponse,
   HealthStatusResponse,
   NavCounts,
+  NotificationPageResponse,
   NotificationResponse,
   NotificationStatus,
   NotificationUnreadCountResponse,
-  PageResponse,
   PublicPlatformSettingsResponse,
 } from '@/types/api'
 import type { LinkTokenResponse, SupportRequestCreated, VisitorSupportMessage } from '@/types/ops'
@@ -71,21 +71,21 @@ export const publicApi = {
   platformSettings() {
     return apiGet<PublicPlatformSettingsResponse>('/public/platform-settings')
   },
-  sendHelpMessage(payload: VisitorSupportMessage) {
-    return apiPost<SupportRequestCreated>('/public/support', payload)
+  sendHelpMessage(payload: VisitorSupportMessage, operationId?: string) {
+    return apiPost<SupportRequestCreated>('/public/support', { ...payload, operationId })
   },
 }
 
 export const notificationsApi = {
   /** Paged list for the notifications page; `status` filters UNREAD / READ (omit for all). */
   page(query: { status?: NotificationStatus; page: number; size: number }) {
-    return apiGet<PageResponse<NotificationResponse>>('/notifications', { params: query })
+    return apiGet<NotificationPageResponse>('/notifications', { params: query })
   },
   unreadCount() {
     return apiGet<NotificationUnreadCountResponse>('/notifications/unread-count')
   },
   markAsRead(id: number) {
-    return apiPatch<NotificationResponse>(`/notifications/${id}/read`)
+    return apiPatch<NotificationResponse & { changed: boolean }>(`/notifications/${id}/read`)
   },
   /** Marks every unread notification read; answers with the ids it marked, which an Undo hands back to `markUnread`. */
   markAllRead() {

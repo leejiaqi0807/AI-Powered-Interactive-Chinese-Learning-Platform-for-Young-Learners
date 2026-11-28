@@ -49,7 +49,7 @@ public class ClassAccessService {
 
     EnrolmentState lockForJoin(StudentProfile student, Long classId) {
         EnrolmentState membership = lockEnrolment(student, classId);
-        if (membership.existing() == null && !coursePackageRepository.existsInCatalogue(List.of(classId))) {
+        if (membership.existing() == null && !coursePackageRepository.existsInCatalogue(classId)) {
             throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.CLASS_NOT_FOUND);
         }
         return membership;
@@ -64,6 +64,9 @@ public class ClassAccessService {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.CLASS_NOT_FOUND));
         ClassEnrolment existing = enrolmentRepository.findByStudentIdAndCoursePackageId(student.getId(), classId)
                 .orElse(null);
+        if (existing == null && coursePackage.getContentStatus() == ContentStatus.ARCHIVED) {
+            throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.CLASS_NOT_FOUND);
+        }
         return new EnrolmentState(coursePackage, existing);
     }
 
@@ -96,7 +99,8 @@ public class ClassAccessService {
         if (joined != null) {
             return new StudentLesson(joined, lesson);
         }
-        if (ClassContentSupport.isLessonLive(lesson) && coursePackageRepository.existsInCatalogue(classIds)) {
+        if (ClassContentSupport.isLessonLive(lesson)
+                && parents.stream().anyMatch(course -> course.getContentStatus() == ContentStatus.PUBLISHED)) {
             throw new ResponseStatusException(CONFLICT, "Join this class to open its lessons.");
         }
         throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND);

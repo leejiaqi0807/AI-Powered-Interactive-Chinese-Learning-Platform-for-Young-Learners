@@ -29,6 +29,8 @@ export const learnSharedMessages = {
     skipped: 'Skipped',
     checkFailed: 'Your answer could not be checked. Please try again.',
     completeFailed: 'Your result could not be saved. Please try again.',
+    resultUnconfirmed:
+      'We couldn’t confirm whether your result was saved. You can stay and retry with the same answers, or leave to check your progress.',
     keepGoing: 'Keep going',
     rankUpTitle: 'You reached Rank {rank} · {title}',
     rankUpLesson: 'You reached {xp} XP with today’s lesson.',
@@ -65,6 +67,8 @@ export const learnSharedMessages = {
     skipped: 'Dilangkau',
     checkFailed: 'Jawapan anda tidak dapat disemak. Sila cuba lagi.',
     completeFailed: 'Keputusan anda tidak dapat disimpan. Sila cuba lagi.',
+    resultUnconfirmed:
+      'Kami belum dapat mengesahkan sama ada keputusan anda telah disimpan. Anda boleh mencuba lagi dengan jawapan yang sama atau keluar untuk menyemak kemajuan anda.',
     keepGoing: 'Teruskan',
     rankUpTitle: 'Anda mencapai Pangkat {rank} · {title}',
     rankUpLesson: 'Anda mencapai {xp} XP dengan pelajaran hari ini.',
@@ -101,6 +105,7 @@ export const learnSharedMessages = {
     skipped: '已跳过',
     checkFailed: '无法检查你的答案，请重试。',
     completeFailed: '无法保存你的结果，请重试。',
+    resultUnconfirmed: '暂时无法确认你的结果是否已保存。你可以留在这里用相同的答案重试，或离开查看进度。',
     keepGoing: '继续学习',
     rankUpTitle: '你升到了第 {rank} 段位 · {title}',
     rankUpLesson: '今天的课时让你达到了 {xp} XP。',

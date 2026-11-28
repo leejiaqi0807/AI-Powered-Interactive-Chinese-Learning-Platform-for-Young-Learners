@@ -66,6 +66,24 @@ class AiGatewayTests {
     private final AiGateway gateway = new AiGateway(availability, safetyGuard, limiter, client, pronunciation, aiLogService);
     private final User student = student();
 
+    @Test
+    void requestAndResultDiagnosticsKeepConversationAndSessionPrivate() {
+        String privateText = "private lesson conversation";
+        String sessionId = "private-test-session";
+        var history = new AiProviderPrompt.AiMessage("user", privateText);
+        var call = AiGateway.AiCall.text(student, sessionId, AiFeatureKey.CHAT_TUTOR, "en", privateText)
+                .withHistory(List.of(history));
+        var prompt = new AiProviderPrompt("CHAT_TUTOR", privateText, privateText, false, List.of(history), null);
+        var providerResult = AiProviderResult.success(privateText, 12);
+        var result = AiExecutionResult.success(privateText, Map.of("reply", privateText));
+
+        assertThat(List.of(call, prompt, history, providerResult, result))
+                .allSatisfy(value -> assertThat(value.toString()).doesNotContain(privateText, sessionId));
+        assertThat(call.toString()).contains("CHAT_TUTOR");
+        assertThat(providerResult.toString()).contains("tokenCount=12");
+        assertThat(result.toString()).contains("SUCCESS");
+    }
+
     @BeforeEach
     void availableProviderWithImagesAndSpeech() {
         when(availability.getAvailability()).thenReturn(
@@ -120,6 +138,23 @@ class AiGatewayTests {
         assertThatThrownBy(() -> gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.CHAT_TUTOR, "en", "Hi")))
                 .isSameAs(ended);
         verifyNoInteractions(client, pronunciation, aiLogService);
+    }
+
+    @Test
+    void usageDiagnosticsKeepStudentContentAndSessionPrivate() {
+        String prompt = "  I enjoy sketching birds.  ";
+        String reply = "  Tell me more about sketching.  ";
+        String session = "test-session-at-the-usage-boundary";
+        when(client.generateText(any())).thenReturn(AiProviderResult.success(reply, 5));
+
+        assertThat(gateway.execute(AiGateway.AiCall.text(student, session, AiFeatureKey.CHAT_TUTOR, "en", prompt))
+                .succeeded()).isTrue();
+
+        AiLogService.UsageEntry entry = loggedEntry();
+        assertThat(entry.inputLength()).isEqualTo(prompt.strip().length());
+        assertThat(entry.outputLength()).isEqualTo(reply.strip().length());
+        assertThat(entry.toString()).contains("CHAT_TUTOR", "SUCCESS")
+                .doesNotContain(prompt.strip(), reply.strip(), session);
     }
 
     @Test
@@ -371,13 +406,13 @@ class AiGatewayTests {
                 "en",
                 "My email is amy.tan@example.com and my phone is 012-345 6789, IC 990101-14-5678.",
                 false,
-                List.of(new AiProviderPrompt.AiMessage("user", "Call me on +60 12-345 6789")),
+                List.of(new AiProviderPrompt.AiMessage("user", "Call me on +60 12-345 6789 or write to amélie@café.example or mei@school or o'neil@school.example")),
                 null);
 
         assertThat(prompt.userPrompt())
                 .doesNotContain("amy.tan@example.com", "012-345 6789", "990101-14-5678")
                 .contains("[EMAIL]", "[PHONE]", "[ID_NUMBER]");
-        assertThat(prompt.messageHistory().get(0).content()).isEqualTo("Call me on [PHONE]");
+        assertThat(prompt.messageHistory().get(0).content()).isEqualTo("Call me on [PHONE] or write to [EMAIL] or [EMAIL] or [EMAIL]");
     }
 
     @Test
@@ -401,9 +436,7 @@ class AiGatewayTests {
 
     /** The single usage-log row written by one gateway request. */
     private AiLogService.UsageEntry loggedEntry() {
-        ArgumentCaptor<AiLogService.UsageEntry> entry = ArgumentCaptor.forClass(AiLogService.UsageEntry.class);
-        verify(aiLogService).logUsage(entry.capture());
-        return entry.getValue();
+        return loggedEntries(1).getFirst();
     }
 
     private List<AiLogService.UsageEntry> loggedEntries(int expectedCount) {

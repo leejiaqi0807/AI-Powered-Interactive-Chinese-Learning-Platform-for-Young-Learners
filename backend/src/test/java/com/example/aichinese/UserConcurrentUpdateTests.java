@@ -1,6 +1,7 @@
 package com.example.aichinese;
 
 import static com.example.aichinese.support.ConcurrentTransactions.withEarlierRead;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
@@ -49,8 +50,10 @@ import com.example.aichinese.service.account.AccountService;
 import com.example.aichinese.service.account.EmailConfirmationService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.WithEmailDelivery;
 
 /** Real concurrent transactions: an earlier account edit must not restore unrelated, stale account fields. */
+@WithEmailDelivery
 class UserConcurrentUpdateTests extends ApiIntegrationTest {
 
     private static final String NEW_PASSWORD = "UpdatedPassword456!";
@@ -295,7 +298,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
             emailConfirmationService.resend(principal);
             if (dailyLimit) ageConfirmationLinks();
         }), 429, dailyLimit
-                ? "You asked for several links today. Please try again tomorrow."
+                ? "You have reached the confirmation link limit for the past day. Please try again later."
                 : "We just sent a link. Please wait a minute before asking for another one.");
         assertThat(jdbc.queryForObject("select count(*) from email_confirmation_tokens where user_id = ?",
                 Long.class, student.getId())).isEqualTo(dailyLimit ? 5L : 2L);
@@ -373,10 +376,14 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         SecurityUserDetails first = newAdmin();
         SecurityUserDetails second = newAdmin();
         CyclicBarrier start = new CyclicBarrier(2);
-        try (var executor = Executors.newFixedThreadPool(2)) {
+        var executor = Executors.newFixedThreadPool(2);
+        try {
             var firstResult = executor.submit(() -> deactivateAfterStart(start, first, second.getUserId()));
             var secondResult = executor.submit(() -> deactivateAfterStart(start, second, first.getUserId()));
             assertThat(firstResult.get(10, TimeUnit.SECONDS)).isNotEqualTo(secondResult.get(10, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
         }
         User firstSaved = userRepository.findById(first.getUserId()).orElseThrow();
         User secondSaved = userRepository.findById(second.getUserId()).orElseThrow();

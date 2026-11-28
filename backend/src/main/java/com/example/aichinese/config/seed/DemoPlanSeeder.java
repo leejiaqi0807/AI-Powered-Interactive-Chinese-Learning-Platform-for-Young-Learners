@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,7 +40,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Component
 @Order(6)
-@Profile("demo & !prod & !production")
+@DemoOnly
 @RequiredArgsConstructor
 public class DemoPlanSeeder implements CommandLineRunner {
 
@@ -87,7 +86,7 @@ public class DemoPlanSeeder implements CommandLineRunner {
                 clock.dayOf(builtAt).plusDays(AMIRA_GOAL_DAYS), PlanPace.HOURS_1_TO_2,
                 List.of(PlanFocus.LISTENING, PlanFocus.SPEAKING));
         PlanComposer.Placement placement = new PlanComposer.Placement(PlanSelfLevel.A_LITTLE, MandarinLevel.BEGINNER_1,
-                true, List.of(LevelCheckSkill.VOCABULARY, LevelCheckSkill.CHARACTERS, LevelCheckSkill.PINYIN,
+                List.of(LevelCheckSkill.VOCABULARY, LevelCheckSkill.CHARACTERS, LevelCheckSkill.PINYIN,
                         LevelCheckSkill.NUMBERS, LevelCheckSkill.SENTENCES),
                 List.of(LevelCheckSkill.LISTENING, LevelCheckSkill.GRAMMAR, LevelCheckSkill.IDIOMS), 8, true);
         List<LearnUnit> units = unitRepository.findAll();
@@ -120,7 +119,7 @@ public class DemoPlanSeeder implements CommandLineRunner {
                 List.of(PlanGoal.ORDER_FOOD, PlanGoal.GO_SHOPPING, PlanGoal.UNDERSTAND_PRICES), null, null,
                 PlanPace.UNDER_30_MIN, List.of(PlanFocus.READING));
         PlanComposer.Placement placement = new PlanComposer.Placement(PlanSelfLevel.NEW_TO_MANDARIN,
-                MandarinLevel.NEW_TO_MANDARIN, false, List.of(), List.of(), 0, false);
+                MandarinLevel.NEW_TO_MANDARIN, List.of(), List.of(), 0, false);
         planService.seed(student, goal, placement, Optional.empty(), chenHaoBuiltAt(clock));
     }
 

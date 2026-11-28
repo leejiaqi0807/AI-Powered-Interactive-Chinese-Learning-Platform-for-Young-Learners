@@ -5,7 +5,7 @@
     <AppToast :message="toast" :action="toastAction" />
     <DataNotice
       :error="undoError ?? (overview ? resource.error.value : null)"
-      :on-retry="undoError ? undefined : resource.reload"
+      :on-retry="resource.error.value ? resource.reload : undefined"
     />
 
     <div v-if="resource.loading.value && !overview" class="student-classes-list" aria-busy="true">
@@ -113,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
@@ -150,7 +150,15 @@ const pageActive = usePageActive()
 
 const resource = useResource(studentClassesApi.myClasses)
 const overview = resource.data
-const undoError = ref<string | null>(null)
+const undoFailure = shallowRef<'unconfirmed' | { reason: unknown; title: string } | null>(null)
+const undoError = computed(() => {
+  const failure = undoFailure.value
+  if (!failure) return null
+  if (failure === 'unconfirmed') {
+    return overview.value && resource.error.value ? t('studentClasses.membershipUnconfirmed') : null
+  }
+  return resolveApiError(failure.reason, t('studentClasses.mine.undoError', { title: failure.title }))
+})
 let undoing = false
 const isUnmounted = useIsUnmounted()
 
@@ -161,7 +169,7 @@ const isUnmounted = useIsUnmounted()
 async function undoJoin(classId: number, fallbackTitle?: string): Promise<void> {
   if (undoing) return
   undoing = true
-  undoError.value = null
+  undoFailure.value = null
   const version = getAuthSessionVersion()
   const isCurrent = () => !isUnmounted() && version === getAuthSessionVersion()
   const title =
@@ -169,20 +177,24 @@ async function undoJoin(classId: number, fallbackTitle?: string): Promise<void> 
   try {
     await studentClassesApi.leave(classId)
   } catch (reason) {
-    if (isCurrent()) undoError.value = resolveApiError(reason, t('studentClasses.mine.undoError', { title }))
-    return
+    if (!isCurrent()) return
+    await resource.reload()
+    if (!isCurrent()) return
+    if (resource.error.value || !overview.value) {
+      undoFailure.value = 'unconfirmed'
+      return
+    }
+    if (overview.value.classes.some((entry) => entry.summary.id === classId)) {
+      undoFailure.value = { reason, title }
+      return
+    }
   } finally {
     undoing = false
   }
   if (!isCurrent() || !pageActive.value) return
-  try {
-    await router.push({ name: 'student-classes-find' })
-  } catch (reason) {
-    if (isCurrent()) undoError.value = resolveApiError(reason)
-  }
+  await router.push({ name: 'student-classes-find' }).catch(() => undefined)
   if (isCurrent() && router.currentRoute.value.name === 'student-classes') {
     await resource.reload()
-    if (isCurrent() && !resource.error.value) undoError.value = null
   }
 }
 
@@ -198,12 +210,15 @@ function isNotStarted(entry: MyClassCard): boolean {
 
 /** "2 of 5 lessons done", "Not started", or an archived class's "Archived 2 May · 5 of 5 lessons done". */
 function progressText(entry: MyClassCard): string {
-  const counts = { done: entry.completedLessons, total: entry.summary.lessonCount }
+  const total = entry.summary.lessonCount
+  const counts = { done: entry.completedLessons, total }
   if (entry.archived) {
     return entry.archivedAt
-      ? t('studentClasses.mine.archivedOn', { ...counts, date: formatShortDate(entry.archivedAt) })
-      : t('studentClasses.archivedLessonsDone', counts)
+      ? t('studentClasses.mine.archivedOn', { ...counts, date: formatShortDate(entry.archivedAt) }, total)
+      : t('studentClasses.archivedLessonsDone', counts, total)
   }
-  return isNotStarted(entry) ? t('studentClasses.lessonState.NOT_STARTED') : t('studentClasses.lessonsDone', counts)
+  return isNotStarted(entry)
+    ? t('studentClasses.lessonState.NOT_STARTED')
+    : t('studentClasses.lessonsDone', counts, total)
 }
 </script>

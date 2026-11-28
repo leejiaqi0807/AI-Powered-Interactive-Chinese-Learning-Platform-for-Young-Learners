@@ -1,6 +1,10 @@
 <template>
   <div class="page-stack">
-    <section v-if="!editor.video && !editor.keyPhrases.length" class="panel" aria-labelledby="lesson-preview-empty">
+    <section
+      v-if="!hasLessonContent && !editor.activities.length && !quiz?.questions.length"
+      class="panel"
+      aria-labelledby="lesson-preview-empty"
+    >
       <h2 id="lesson-preview-empty" class="sr-only">{{ t('lessonEditor.tabs.preview') }}</h2>
       <StatePanel
         tone="empty"
@@ -23,7 +27,7 @@
       </p>
 
       <article class="panel authoring-card lesson-preview-sheet" :aria-labelledby="headingId">
-        <div class="lesson-preview-head">
+        <div class="authoring-card-head">
           <p class="page-eyebrow">
             {{ t('lessonEditor.preview.eyebrow', { classTitle: editor.classTitle, unit: editor.unitTitle }) }}
           </p>
@@ -31,7 +35,7 @@
           <p class="type-caption">{{ facts }}</p>
         </div>
 
-        <section class="lesson-preview-section">
+        <section v-if="hasLessonContent" class="lesson-preview-section">
           <h3 class="card-title">{{ t('lessonEditor.tabs.content') }}</h3>
           <template v-if="editor.video">
             <h4 class="page-eyebrow">{{ t('lessonEditor.video.title') }}</h4>
@@ -123,14 +127,14 @@ import { lessonQuiz } from '@/utils/lessonEditor'
 import KeyPhraseCards from './KeyPhraseCards.vue'
 
 /**
- * The lesson as learners will see it once this version is published, with the edits typed so far (A3.31). Without a
- * video or key phrases there is nothing to preview yet, and the Content tab is one step away.
+ * Previews the learner-facing material in the current draft, including unsaved edits from the Content tab (A3.31).
  */
 const props = defineProps<{ editor: LessonEditor; contentRoute: RouteLocationRaw }>()
 
 const { t } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: classesMessages })
 const headingId = useId()
 
+const hasLessonContent = computed(() => Boolean(props.editor.video || props.editor.keyPhrases.length))
 const quiz = computed(() => lessonQuiz(props.editor))
 const facts = computed(() =>
   t(quiz.value ? 'lessonEditor.preview.facts' : 'lessonEditor.preview.factsNoQuiz', props.editor.activities.length),

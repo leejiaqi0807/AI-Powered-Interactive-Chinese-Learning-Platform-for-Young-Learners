@@ -1,5 +1,6 @@
 package com.example.aichinese.service.learn;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -7,8 +8,9 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.learn.ChoiceOption;
 import com.example.aichinese.dto.learn.PracticeItemData;
@@ -27,16 +29,34 @@ import com.example.aichinese.service.learn.PracticeCatalog.Item;
 import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
 
 import jakarta.persistence.EntityManager;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
 
 /** Playability, authoring validation and Mistakes-review question generation rules of {@link PracticeCatalog}. */
 class PracticeCatalogTests {
 
+    private static ValidatorFactory validatorFactory;
     private final MatchingGameItemRepository matchingItemRepository = mock(MatchingGameItemRepository.class);
     private final PracticeCatalog catalog = new PracticeCatalog(
             mock(EntityManager.class),
             mock(FlashcardItemRepository.class),
             mock(DragDropItemRepository.class),
-            matchingItemRepository);
+            matchingItemRepository,
+            validatorFactory.getValidator());
+
+    @BeforeAll
+    static void openValidatorFactory() {
+        validatorFactory = Validation.buildDefaultValidatorFactory();
+    }
+
+    @AfterAll
+    static void closeValidatorFactory() {
+        if (validatorFactory != null) {
+            validatorFactory.close();
+        }
+    }
 
     @Test
     void matchingRequiresAtLeastTwoDistinctPairsToBePlayable() {
@@ -84,12 +104,10 @@ class PracticeCatalogTests {
         var duplicateMeaning = new PracticeSetRequest(
                 "Dup", LearningStage.GUIDED, 1, List.of(first, sameMeaning), null, List.of());
 
-        assertThatThrownBy(() -> catalog.update(PracticeType.FLASHCARDS, new Flashcard(), oneCard))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-                        assertThat(failure.getReason()).isEqualTo("Add at least 2 cards with different meanings."));
-        assertThatThrownBy(() -> catalog.update(PracticeType.FLASHCARDS, new Flashcard(), duplicateMeaning))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-                        assertThat(failure.getReason()).isEqualTo("Add at least 2 cards with different meanings."));
+        assertHttpError(() -> catalog.update(PracticeType.FLASHCARDS, new Flashcard(), oneCard),
+                400, "Add at least 2 cards with different meanings.");
+        assertHttpError(() -> catalog.update(PracticeType.FLASHCARDS, new Flashcard(), duplicateMeaning),
+                400, "Add at least 2 cards with different meanings.");
     }
 
     @Test
@@ -98,12 +116,10 @@ class PracticeCatalogTests {
         var tooFew = new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(twoChars), 1, List.of());
         var tooMany = new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(twoChars), 121, List.of());
 
-        assertThatThrownBy(() -> catalog.update(PracticeType.TRACING, new TracingExercise(), tooFew))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-                        assertThat(failure.getReason()).isEqualTo("Each character needs 1 to 60 strokes."));
-        assertThatThrownBy(() -> catalog.update(PracticeType.TRACING, new TracingExercise(), tooMany))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure ->
-                        assertThat(failure.getReason()).isEqualTo("Each character needs 1 to 60 strokes."));
+        assertHttpError(() -> catalog.update(PracticeType.TRACING, new TracingExercise(), tooFew),
+                400, "Each character needs 1 to 60 strokes.");
+        assertHttpError(() -> catalog.update(PracticeType.TRACING, new TracingExercise(), tooMany),
+                400, "Each character needs 1 to 60 strokes.");
     }
 
     @Test
@@ -116,6 +132,24 @@ class PracticeCatalogTests {
         assertThat(question.answerKind()).isEqualTo(AnswerKind.CHOICE);
         assertThat(question.options()).hasSize(2);
         assertThat(question.audioText()).isEqualTo("你好");
+    }
+
+    @Test
+    void publicationValidationEnforcesBeanValidationItemCountBounds() {
+        Flashcard set = new Flashcard();
+        set.setTitle("Oversized legacy draft");
+        set.setLearningStage(LearningStage.GUIDED);
+        set.setHskLevel(1);
+        List<Item> tooMany = java.util.stream.IntStream.rangeClosed(1, 31)
+                .mapToObj(i -> item(String.valueOf(i), "词" + i, "ci" + i, "meaning " + i))
+                .toList();
+
+        assertThatThrownBy(() -> catalog.validateForPublication(
+                PracticeType.FLASHCARDS, set, new SetContent(tooMany, null, null)))
+                .isInstanceOfSatisfying(ConstraintViolationException.class, failure ->
+                        assertThat(failure.getConstraintViolations())
+                                .extracting(ConstraintViolation::getMessage)
+                                .contains("A set has at most 30 items."));
     }
 
     private static Item item(String key, String hanzi, String pinyin, String meaning) {

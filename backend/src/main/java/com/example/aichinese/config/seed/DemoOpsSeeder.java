@@ -11,7 +11,6 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,7 +65,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Component
 @Order(20)
-@Profile("demo & !prod & !production")
+@DemoOnly
 @RequiredArgsConstructor
 public class DemoOpsSeeder implements CommandLineRunner {
 
@@ -124,7 +123,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
     }
 
     private void seedSettingIfAbsent(String key, String value) {
-        if (systemSettingRepository.findBySettingKey(key).isEmpty()) {
+        if (!systemSettingRepository.existsBySettingKey(key)) {
             SystemSetting setting = new SystemSetting();
             setting.setSettingKey(key);
             setting.setSettingValue(value);
@@ -137,21 +136,21 @@ public class DemoOpsSeeder implements CommandLineRunner {
     private void seedSupport(User admin, User student) {
         SupportRequest nameRequest = request(1021, student, SupportRequesterRole.STUDENT, SupportTopic.ACCOUNT,
                 "Change my display name", null, clock.daysAgo(16, 10, 20));
-        answered(nameRequest, clock.daysAgo(15, 9, 0));
-        solved(nameRequest, clock.daysAgo(15, 18, 0));
+        nameRequest.recordSupportReply(clock.daysAgo(15, 9, 0));
+        nameRequest.markSolved(SupportClosedBy.SUPPORT, clock.daysAgo(15, 18, 0));
         save(nameRequest, "Can I show my name as Amira H. instead of my full name?",
                 admin, "Yes: open Account, change Name and press Save. It shows everywhere at once.");
 
         SupportRequest goalRequest = request(1038, student, SupportRequesterRole.STUDENT, SupportTopic.LEARNING,
                 "Daily goal didn't update", null, clock.daysAgo(2, 22, 40));
-        answered(goalRequest, clock.daysAgo(1, 10, 5));
+        goalRequest.recordSupportReply(clock.daysAgo(1, 10, 5));
         save(goalRequest, "I finished a lesson last night, but my daily goal still showed 10 of 20 XP this morning.",
                 admin, "Thanks for telling us. You finished the lesson after midnight, so its XP counts for the next day. "
-                        + "If it happens again, reply to this email.");
+                        + "If it happens again, use the Help form and include your request number.");
 
         SupportRequest emailRequest = request(1039, null, SupportRequesterRole.VISITOR, SupportTopic.ACCOUNT,
                 "How do I change my email address?", OTHER_VISITOR_EMAIL, clock.daysAgo(1, 13, 20));
-        answered(emailRequest, clock.daysAgo(1, 15, 0));
+        emailRequest.recordSupportReply(clock.daysAgo(1, 15, 0));
         save(emailRequest, "How do I change my email address? I can't find the setting.",
                 admin, "Sign in, open Account and choose Change email. We send a link to the new address to confirm it.");
 
@@ -185,22 +184,6 @@ public class DemoOpsSeeder implements CommandLineRunner {
         request.setCreatedAt(sentAt);
         request.setUpdatedAt(sentAt);
         return request;
-    }
-
-    /** Support replied, by e-mail to the requester (no e-mail goes out from the demo: it has none configured). */
-    private static void answered(SupportRequest request, LocalDateTime at) {
-        request.setStatus(SupportRequestStatus.ANSWERED);
-        request.setLastSupportReplyAt(at);
-        request.setClosesAt(at.plusDays(7));
-        request.setUpdatedAt(at);
-    }
-
-    private static void solved(SupportRequest request, LocalDateTime at) {
-        request.setStatus(SupportRequestStatus.SOLVED);
-        request.setSolvedAt(at);
-        request.setClosedBy(SupportClosedBy.SUPPORT);
-        request.setClosesAt(null);
-        request.setUpdatedAt(at);
     }
 
     /**

@@ -12,7 +12,8 @@ public class NoOpEmailService implements EmailService {
     private static final Logger log = LoggerFactory.getLogger(NoOpEmailService.class);
 
     @Override
-    public void sendEmail(String recipientEmail, String subject, String body) {
+    public boolean sendEmail(String recipientEmail, String subject, String body) {
         log.info("Email sending skipped because SMTP is disabled.");
+        return false;
     }
 }

@@ -14,6 +14,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -74,11 +76,17 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         Long userId = user(email).getId();
         assertThat(userRepository.findActiveIdsByRoleName(RoleName.ADMIN)).doesNotContain(userId);
 
-        jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = 'ADMIN'", userId);
-        assertThat(userRepository.findActiveIdsByRoleName(RoleName.ADMIN)).containsOnlyOnce(userId);
+        try {
+            jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = 'ADMIN'", userId);
+            assertThat(userRepository.findActiveIdsByRoleName(RoleName.ADMIN)).containsOnlyOnce(userId);
 
-        jdbc.update("update users set active = false where id = ?", userId);
-        assertThat(userRepository.findActiveIdsByRoleName(RoleName.ADMIN)).doesNotContain(userId);
+            jdbc.update("update users set active = false where id = ?", userId);
+            assertThat(userRepository.findActiveIdsByRoleName(RoleName.ADMIN)).doesNotContain(userId);
+        } finally {
+            jdbc.update("delete from user_roles where user_id = ? and role_id = (select id from roles where name = 'ADMIN')",
+                    userId);
+            jdbc.update("update users set active = false where id = ?", userId);
+        }
     }
 
     @ParameterizedTest
@@ -128,6 +136,8 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(noStore())
                 .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.counts.read").value(0))
+                .andExpect(jsonPath("$.data.counts.unread").value(1))
                 .andExpect(jsonPath("$.data.items[0].targetPath").value("/student/practice"))
                 .andExpect(jsonPath("$.data.size").value(20));
         mockMvc.perform(api.oversizedPageGet(NOTIFICATIONS, studentOneToken))
@@ -138,7 +148,20 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isNotFound());
         mockMvc.perform(api.authPatch(NOTIFICATIONS + "/" + notificationId + "/read", studentOneToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("READ"));
+                .andExpect(jsonPath("$.data.status").value("READ"))
+                .andExpect(jsonPath("$.data.changed").value(true));
+        mockMvc.perform(api.authPatch(NOTIFICATIONS + "/" + notificationId + "/read", studentOneToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(notificationId))
+                .andExpect(jsonPath("$.data.status").value("READ"))
+                .andExpect(jsonPath("$.data.changed").value(false));
+        for (String filter : List.of("READ", "UNREAD", "ALL")) {
+            mockMvc.perform(api.authGet(NOTIFICATIONS, studentOneToken).param("status", filter))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalItems").value(filter.equals("UNREAD") ? 0 : 1))
+                    .andExpect(jsonPath("$.data.counts.read").value(1))
+                    .andExpect(jsonPath("$.data.counts.unread").value(0));
+        }
         mockMvc.perform(api.authPatch(NOTIFICATIONS + "/read-all", studentOneToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
@@ -236,12 +259,10 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
 
         Long reportId = aiResponseReportService.createReport(learner, new CreateAiResponseReportRequest(
-                null, null, "HINT", "INCORRECT_CONTENT", "Tone looks wrong.", "What is ma?", "Tone 2.")).id();
-        supportService.create(learner, new CreateSupportRequest(
+                null, null, "HINT", "INCORRECT_CONTENT", "Tone looks wrong.", "What is ma?", "Tone 2."), null).id();
+        var createdSupport = supportService.create(learner, new CreateSupportRequest(
                 SupportTopic.LEARNING, "Audio button stuck", "Cannot replay audio."), null);
-        Long requestId = jdbc.queryForObject(
-                "select id from support_requests where requester_user_id = ? order by id desc limit 1",
-                Long.class, learner.getUserId());
+        Long requestId = supportRequestId(createdSupport.number());
 
         List<Long> reportNoticeIds = notificationRepository.findIdsByTarget(
                 AiResponseReportService.TARGET_TYPE, List.of(reportId));
@@ -249,12 +270,13 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
                 SupportService.TARGET_TYPE, List.of(requestId));
         assertThat(reportNoticeIds).isNotEmpty();
         assertThat(supportNoticeIds).isNotEmpty();
-        Long adminReportNoticeId = notificationsOf(ADMIN_EMAIL).stream()
+        List<Notification> adminNotices = notificationsOf(ADMIN_EMAIL);
+        Long adminReportNoticeId = adminNotices.stream()
                 .filter(n -> reportNoticeIds.contains(n.getId()))
                 .map(Notification::getId)
                 .findFirst()
                 .orElseThrow();
-        Long adminSupportNoticeId = notificationsOf(ADMIN_EMAIL).stream()
+        Long adminSupportNoticeId = adminNotices.stream()
                 .filter(n -> supportNoticeIds.contains(n.getId()))
                 .map(Notification::getId)
                 .findFirst()
@@ -266,8 +288,13 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
             notificationService.markAllAsRead(admin);
         }
 
+        List<List<Long>> deletionLockBatches = new ArrayList<>();
+        // Thread 1 holds only the lower-ID lock first; once account deletion blocks on notifications, Thread 1 acquires
+        // the higher-ID lock via admin bulk marks. An AB-BA lock-order inversion in deletion would deadlock InnoDB here.
         withRowLock(jdbc, "notifications",
-                pause -> withAfterMethod(notificationRepository, "lockIdsInOrder", pause, () -> {
+                pause -> readCommitted(transactions).executeWithoutResult(status -> {
+                    notificationRepository.lockIdsInOrder(List.of(adminReportNoticeId));
+                    pause.run();
                     if (undo) {
                         notificationService.markUnread(admin, bothAdminNoticeIds);
                     } else {
@@ -275,10 +302,19 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
                     }
                 }),
                 () -> {
-                    accountDeletionService.delete(learner, email);
+                    withAfterMethod(notificationRepository, "lockIdsInOrder", args -> {
+                        @SuppressWarnings("unchecked")
+                        Collection<Long> lockedIds = (Collection<Long>) args[0];
+                        deletionLockBatches.add(List.copyOf(lockedIds));
+                    }, () -> accountDeletionService.delete(learner, email));
                     return null;
                 });
 
+        assertThat(deletionLockBatches).anySatisfy(batch -> {
+            assertThat(batch).contains(adminReportNoticeId, adminSupportNoticeId);
+            assertThat(batch.indexOf(adminReportNoticeId)).isLessThan(batch.indexOf(adminSupportNoticeId));
+            assertThat(batch).isSorted();
+        });
         assertThat(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, List.of(reportId)))
                 .isEmpty();
         assertThat(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, List.of(requestId)))

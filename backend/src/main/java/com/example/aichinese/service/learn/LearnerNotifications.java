@@ -1,8 +1,6 @@
 package com.example.aichinese.service.learn;
 
-import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
@@ -102,20 +100,6 @@ public class LearnerNotifications {
                 (afterId, slice) -> enrolmentRepository.findActiveLearnerIdsOfClassAfter(classId, afterId, slice),
                 () -> lessonUpdatedDraft(classId, classTitle, lessonId, lessonTitle),
                 LESSON_TARGET + ":" + lessonId);
-    }
-
-    /** The evening reminders: {@code xpToGo} XP still missing per learner id. Dispatched in chunked batches. */
-    public void dailyGoalReminders(Map<Long, Long> xpToGoByLearnerId) {
-        Map<Long, Notification> reminders = new LinkedHashMap<>(xpToGoByLearnerId.size());
-        xpToGoByLearnerId.forEach((learnerId, xpToGo) -> reminders.put(learnerId, dailyGoalReminderDraft(xpToGo)));
-        notificationService.safeCreatePersonalizedNotifications(reminders, NotificationType.DAILY_GOAL_REMINDER);
-    }
-
-    /** The weekly reminders of waiting mistakes per learner id, about half a minute each. Dispatched in chunked batches. */
-    public void mistakesToReviewReminders(Map<Long, Long> waitingByLearnerId) {
-        Map<Long, Notification> reminders = new LinkedHashMap<>(waitingByLearnerId.size());
-        waitingByLearnerId.forEach((learnerId, waiting) -> reminders.put(learnerId, mistakesToReviewDraft(waiting)));
-        notificationService.safeCreatePersonalizedNotifications(reminders, NotificationType.MISTAKES_TO_REVIEW);
     }
 
     /** The rank titles of Progress and the sidebar ("Rank 3 · Regular"); the champion title starts at Rank 5. */

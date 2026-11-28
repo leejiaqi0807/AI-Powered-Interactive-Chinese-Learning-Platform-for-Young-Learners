@@ -76,8 +76,8 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
     @Query(COUNT_CATALOGUE)
     long countCatalogue(@Param("studentId") Long studentId);
 
-    @Query("select exists (select 1" + CATALOGUE_BASE + " and p.id in :classIds)")
-    boolean existsInCatalogue(@Param("classIds") Collection<Long> classIds);
+    @Query("select exists (select 1" + CATALOGUE_BASE + " and p.id = :classId)")
+    boolean existsInCatalogue(@Param("classId") Long classId);
 
     /** Page the class ids first so the dashboard only aggregates lessons of the two drafts it shows. */
     @Query("select p.id from CoursePackage p where p.contentStatus = com.example.aichinese.entity.enums.ContentStatus.DRAFT"

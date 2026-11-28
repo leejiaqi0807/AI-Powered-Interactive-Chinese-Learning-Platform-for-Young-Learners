@@ -1,13 +1,16 @@
 package com.example.aichinese.controller;
 
+import static com.example.aichinese.entity.AuditLog.MAX_ACTION_TYPE_LENGTH;
+
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,12 +24,12 @@ import com.example.aichinese.service.admin.AuditLogQueryService;
 import com.example.aichinese.service.admin.AuditLogQueryService.AuditFilter;
 import com.example.aichinese.service.learn.LearnClock;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 
 import lombok.RequiredArgsConstructor;
 
 /** The admin audit log (FRADM08): search, one entry, the actions in use and a CSV export. Entries are never edited here. */
-@Validated
 @RestController
 @RequestMapping("/api/v1/admin/audit-logs")
 @RequiredArgsConstructor
@@ -35,23 +38,35 @@ public class AdminAuditController {
     private final AuditLogQueryService auditLogQueryService;
     private final LearnClock clock;
 
+    /** Shared query filters for audit search and CSV export. */
+    public record AuditQueryParams(
+            @Size(max = 200, message = "Keyword must not exceed 200 characters.")
+            String keyword,
+            @Size(max = 100) List<@Size(max = MAX_ACTION_TYPE_LENGTH) String> matchedActions,
+            @Size(max = MAX_ACTION_TYPE_LENGTH, message = "Action type must not exceed {max} characters.")
+            String actionType,
+            @Size(max = 200, message = "Actor must not exceed 200 characters.")
+            String actor,
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate from,
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate to,
+            Long userId) {
+
+        AuditFilter toFilter() {
+            return new AuditFilter(keyword, actionType, actor, from, to, userId, matchedActions);
+        }
+    }
+
     /** {@code userId}: only the entries by or about that account (the Users page's "View all"). */
     @GetMapping
     public ApiResponse<PageResponse<AuditEntryResponse>> search(
-            @Size(max = 200, message = "Keyword must not exceed 200 characters.")
-            @RequestParam(value = "keyword", required = false) String keyword,
-            @Size(max = 80, message = "Action type must not exceed 80 characters.")
-            @RequestParam(value = "actionType", required = false) String actionType,
-            @Size(max = 200, message = "Actor must not exceed 200 characters.")
-            @RequestParam(value = "actor", required = false) String actor,
-            @RequestParam(value = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(value = "userId", required = false) Long userId,
+            @ParameterObject @Valid @ModelAttribute AuditQueryParams query,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ApiResponse.success(
                 "Audit logs retrieved successfully.",
-                auditLogQueryService.search(new AuditFilter(keyword, actionType, actor, from, to, userId), page, size));
+                auditLogQueryService.search(query.toFilter(), page, size));
     }
 
     @GetMapping("/actions")
@@ -69,17 +84,8 @@ public class AdminAuditController {
     @GetMapping(value = "/export", produces = "text/csv")
     public ResponseEntity<byte[]> export(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @Size(max = 200, message = "Keyword must not exceed 200 characters.")
-            @RequestParam(value = "keyword", required = false) String keyword,
-            @Size(max = 80, message = "Action type must not exceed 80 characters.")
-            @RequestParam(value = "actionType", required = false) String actionType,
-            @Size(max = 200, message = "Actor must not exceed 200 characters.")
-            @RequestParam(value = "actor", required = false) String actor,
-            @RequestParam(value = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(value = "userId", required = false) Long userId) {
-        String csv = auditLogQueryService.exportCsv(
-                currentUser, new AuditFilter(keyword, actionType, actor, from, to, userId));
+            @ParameterObject @Valid @ModelAttribute AuditQueryParams query) {
+        String csv = auditLogQueryService.exportCsv(currentUser, query.toFilter());
         return FileDownloadResponseBuilder.csvAttachment("audit-log-" + clock.today() + ".csv", csv);
     }
 }

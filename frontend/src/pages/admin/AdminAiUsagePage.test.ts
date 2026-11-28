@@ -234,23 +234,31 @@ describe('AdminAiUsagePage', () => {
     expect(wrapper.text()).toContain('Export failed')
   })
 
+  it('translates the CSV failure after a language change without requesting another download', async () => {
+    api.exportUsageLogs.mockRejectedValue({ response: { status: 404 } })
+    const wrapper = await mountPage()
+    await buttonNamed(wrapper, 'Export CSV').trigger('click')
+    await flushPromises()
+    const notice = wrapper.get('.data-notice[role="alert"]')
+    expect(notice.text()).toContain('The CSV could not be downloaded.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(notice.text()).toContain('CSV tidak dapat dimuat turun.')
+    expect(api.exportUsageLogs).toHaveBeenCalledTimes(1)
+  })
+
   it('names roles and features in the interface language', async () => {
     const wrapper = await mountPage()
-    const language = i18n.global.locale.value
-    try {
-      i18n.global.locale.value = 'zh-CN'
-      await flushPromises()
-      const roles = wrapper
-        .findAll('select')[2]!
-        .findAll('option')
-        .map((option) => option.text())
-      expect(roles).toEqual(['全部角色', '学习者', '管理员'])
-      expect(cellsOf(wrapper.findAll('.admin-ai-log tbody tr')[2]!).slice(2, 4)).toEqual(['学习者', '提示'])
-      i18n.global.locale.value = 'ms'
-      await flushPromises()
-      expect(wrapper.findAll('select')[2]!.findAll('option')[1]!.text()).toBe('Pelajar')
-    } finally {
-      i18n.global.locale.value = language
-    }
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    const roles = wrapper
+      .findAll('select')[2]!
+      .findAll('option')
+      .map((option) => option.text())
+    expect(roles).toEqual(['全部角色', '学习者', '管理员'])
+    expect(cellsOf(wrapper.findAll('.admin-ai-log tbody tr')[2]!).slice(2, 4)).toEqual(['学习者', '提示'])
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.findAll('select')[2]!.findAll('option')[1]!.text()).toBe('Pelajar')
   })
 })

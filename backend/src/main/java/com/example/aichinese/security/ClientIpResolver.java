@@ -48,9 +48,6 @@ public class ClientIpResolver {
             return remote.getHostAddress();
         }
         String forwardedHeader = String.join(",", Collections.list(forwardedHeaders));
-        if (forwardedHeader.isBlank()) {
-            return remote.getHostAddress();
-        }
         String[] forwardedHops = forwardedHeader.split(",", -1);
         InetAddress leftMostTrustedHop = remote;
         for (int index = forwardedHops.length - 1; index >= 0; index--) {

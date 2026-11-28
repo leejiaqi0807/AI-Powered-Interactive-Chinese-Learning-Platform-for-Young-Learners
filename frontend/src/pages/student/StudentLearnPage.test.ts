@@ -1,15 +1,16 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { learnApi, xpApi } from '@/api/learn'
 import { i18n } from '@/plugins/i18n'
 import { mountAtRoute } from '@/test/routes'
 import { learnPath, lessonResult, pathStop, today } from '@/test/learnFixtures'
 import type { LearnPath, PathUnit } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
-  path: vi.fn(),
-  guidebook: vi.fn(),
-  today: vi.fn(),
+  path: vi.fn<typeof learnApi.path>(),
+  guidebook: vi.fn<typeof learnApi.guidebook>(),
+  today: vi.fn<typeof xpApi.today>(),
 }))
 
 vi.mock('@/api/learn', () => ({
@@ -113,7 +114,7 @@ describe('StudentLearnPage (Learn level map)', () => {
     const checkpoint = wrapper.get('[data-testid="checkpoint"]')
     expect(checkpoint.text()).toContain('HSK 1 checkpoint · 关卡')
     expect(checkpoint.get('h3').text()).toBe('Pass the checkpoint to unlock HSK 2')
-    expect(checkpoint.text()).toContain('10 questions from Units 1–2 · +50 XP')
+    expect(checkpoint.text()).toContain('10 questions · +50 XP')
     expect(checkpoint.text()).toContain('Finish Unit 2 to unlock')
     expect(wrapper.find('[data-testid="checkpoint-start"]').exists()).toBe(false)
   })
@@ -225,6 +226,38 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.findAll('.learn-rail-section')).toHaveLength(3)
   })
 
+  it('points to a later locked unit or checkpoint in the same level when an earlier unit was republished', async () => {
+    const base = learnPath()
+    const [level1, ...rest] = base.levels
+    const [unit1, unit2] = level1!.units
+    const unit3 = { ...unit2!, id: 3, number: 3, title: 'Numbers', state: 'LOCKED' as const }
+    api.path.mockResolvedValue({
+      ...base,
+      levels: [
+        {
+          ...level1!,
+          units: [unit1!, { ...unit2!, state: 'DONE' as const }, unit3],
+        },
+        ...rest,
+      ],
+    })
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="next-goal"]').text()).toContain('Unlock Unit 3')
+
+    api.path.mockResolvedValue({
+      ...base,
+      levels: [
+        {
+          ...level1!,
+          units: [unit1!, { ...unit2!, state: 'DONE' as const }],
+        },
+        ...rest,
+      ],
+    })
+    const checkpointWrapper = await mountPage()
+    expect(checkpointWrapper.get('[data-testid="next-goal"]').text()).toContain('Reach the level checkpoint')
+  })
+
   it('counts a bonus chest out of the lessons to go', async () => {
     const chest = pathStop(15, 3, 'Bonus chest', { kind: 'BONUS', unlockAfter: 'Your name' })
     const review = pathStop(16, 4, 'Unit 1 review', { kind: 'REVIEW', unlockAfter: 'Your name' })
@@ -265,7 +298,16 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(goal.text()).toContain('Pass it with 70% or more to open HSK 2.')
     expect(wrapper.get('[data-testid="checkpoint-start"]').attributes('href')).toBe('/student/learn/lessons/90')
     expect(wrapper.get('[data-testid="checkpoint-start"]').text()).toBe('Start · +50 XP')
+    expect(wrapper.get('[data-testid="daily-goal"] .learn-goal-hint').text()).toBe('10 XP to go today.')
     expect(wrapper.get('[data-testid="checkpoint"]').classes()).toContain('is-available')
+  })
+
+  it('shows the remaining XP when future lesson rewards cannot be inferred from the next lesson', async () => {
+    const path = learnPath()
+    api.path.mockResolvedValue({ ...path, nextLesson: { ...path.nextLesson!, xpReward: 15 } })
+    api.today.mockResolvedValue(today({ todayXp: 0, dailyGoalXp: 30 }))
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="daily-goal"] .learn-goal-hint').text()).toBe('30 XP to go today.')
   })
 
   it('aims at the end of the path, not a checkpoint, in the last unit of a level without one', async () => {
@@ -311,8 +353,19 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(api.guidebook).toHaveBeenCalledWith(1)
     const drawer = wrapper.get('[data-testid="guidebook"]')
     expect(drawer.text()).toContain('nǐ hǎo · hello')
+    expect(drawer.get('[lang="zh-Latn"]').text()).toBe('nǐ hǎo')
     expect(drawer.text()).toContain('Say 你好 to anyone.')
     expect(drawer.find('.hanzi-tile').exists()).toBe(false)
+  })
+
+  it('explains an empty guidebook after the learner opens it', async () => {
+    api.guidebook.mockResolvedValue({ phrases: [], tips: [] })
+    const wrapper = await mountPage()
+
+    await wrapper.get('[data-testid="guidebook-1"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="guidebook"] .state-panel').text()).toBe('No phrases or tips for this unit yet')
   })
 
   it('shows the map’s own skeleton while the path loads, with nothing to press', async () => {

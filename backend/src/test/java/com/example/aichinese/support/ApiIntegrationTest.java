@@ -1,7 +1,6 @@
 package com.example.aichinese.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -9,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -18,7 +16,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.learn.ChoiceOption;
 import com.example.aichinese.entity.AuditLog;
@@ -107,6 +104,16 @@ public abstract class ApiIntegrationTest {
 
     protected SecurityUserDetails principalFor(String email) {
         return new SecurityUserDetails(user(email));
+    }
+
+    /** A newly registered student's profile and authenticated principal, for direct service/concurrency tests. */
+    protected record Learner(StudentProfile profile, SecurityUserDetails principal) {
+    }
+
+    protected Learner registerLearner(String label) throws Exception {
+        String email = LearningApiTestClient.uniqueEmail(label);
+        api.registerStudentAccount(email);
+        return new Learner(studentProfile(email), principalFor(email));
     }
 
     /** The learner profile of the account registered with {@code email}. */
@@ -208,15 +215,23 @@ public abstract class ApiIntegrationTest {
         return rawToken;
     }
 
-    protected static void assertHttpError(ThrowingCallable call, int status) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class,
-                failure -> assertThat(failure.getStatusCode().value()).isEqualTo(status));
-    }
-
-    protected static void assertHttpError(ThrowingCallable call, int status, String reason) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
-            assertThat(failure.getStatusCode().value()).isEqualTo(status);
-            assertThat(failure.getReason()).isEqualTo(reason);
-        });
+    protected void deletePracticeSet(PracticeType type, Long id) {
+        switch (type) {
+            case FLASHCARDS -> jdbc.update("delete from flashcard_items where flashcard_id = ?", id);
+            case MATCHING -> jdbc.update("delete from matching_game_items where matching_game_id = ?", id);
+            case DRAG_DROP -> jdbc.update("delete from drag_drop_items where drag_drop_activity_id = ?", id);
+            case LISTENING, TYPING, TRACING -> { }
+        }
+        String table = switch (type) {
+            case LISTENING -> "listening_exercises";
+            case TYPING -> "typing_exercises";
+            case TRACING -> "tracing_exercises";
+            case FLASHCARDS -> "flashcards";
+            case MATCHING -> "matching_games";
+            case DRAG_DROP -> "drag_drop_activities";
+        };
+        jdbc.update("delete from " + table + " where id = ?", id);
+        jdbc.update("delete from notifications where target_type = ? and target_id = ?", type.referenceType(), id);
+        jdbc.update("delete from audit_logs where target_type = ? and target_id = ?", type.referenceType(), id);
     }
 }

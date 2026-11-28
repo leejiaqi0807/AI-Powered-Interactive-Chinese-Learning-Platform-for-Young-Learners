@@ -82,10 +82,21 @@ describe('SetDoneCard (a finished set)', () => {
     ])
   })
 
-  it('says how a flashcard set was rated, and what was added to Mistakes', () => {
-    const result = practiceResult({ correctCount: 5, itemCount: 6, allCorrect: false, xp: xpResult({ xpEarned: 10 }) })
-    const wrapper = mountCard(result, null, 10)
+  it('says how a flashcard set was rated, and omits Mistakes when every card was known', () => {
+    const withMistake = practiceResult({
+      correctCount: 5,
+      itemCount: 6,
+      allCorrect: false,
+      xp: xpResult({ xpEarned: 10 }),
+    })
+    expect(lines(mountCard(withMistake, null, 10))).toEqual([
+      '6 of 6 cards',
+      'Set reviewed',
+      '5 got it · 1 added to Mistakes',
+      '+10 XP',
+    ])
 
-    expect(lines(wrapper)).toEqual(['6 of 6 cards', 'Set reviewed', '5 got it · 1 added to Mistakes', '+10 XP'])
+    const allKnown = practiceResult({ correctCount: 6, itemCount: 6, allCorrect: true, xp: xpResult({ xpEarned: 10 }) })
+    expect(lines(mountCard(allKnown, null, 10))).toEqual(['6 of 6 cards', 'Set reviewed', '6 got it', '+10 XP'])
   })
 })

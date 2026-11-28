@@ -2,9 +2,7 @@
   <article class="class-catalogue-card">
     <!-- The class's cover: its tint on squared paper, with its initials. Decoration only; the title names the class. -->
     <div class="class-catalogue-heading" :class="`tint-${nameTint(card.title)}`">
-      <div class="class-catalogue-cover" aria-hidden="true">
-        <ClassAvatar :title="card.title" :size="40" />
-      </div>
+      <ClassAvatar :title="card.title" :size="40" />
       <div v-if="card.topicName || $slots.badge" class="class-catalogue-card-tags">
         <span v-if="card.topicName" class="tag">{{ card.topicName }}</span>
         <slot name="badge" />
@@ -32,7 +30,7 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { classesMessages } from '@/plugins/classesMessages'
+import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import type { ClassCard } from '@/types/classes'
 import { nameTint } from '@/utils/nameTint'
 
@@ -46,11 +44,14 @@ import ClassAvatar from './ClassAvatar.vue'
  */
 const props = defineProps<{ card: ClassCard; to: RouteLocationRaw; linkLabel?: string }>()
 
-const { t } = useLocalMessages({ classes: classesMessages })
+const { t } = useLocalMessages({ classCatalogue: classCatalogueMessages })
 
 const meta = computed(() => {
   const unit = props.card.bestAfterUnit
-  return [t('classes.lessons', props.card.lessonCount), unit ? t('classes.bestAfterInline', { unit }) : null]
+  return [
+    t('classCatalogue.lessons', props.card.lessonCount),
+    unit ? t('classCatalogue.bestAfterInline', { unit }) : null,
+  ]
     .filter(Boolean)
     .join(' · ')
 })

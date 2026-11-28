@@ -1,3 +1,5 @@
+import type { AuditCategory } from '@/types/ops'
+
 /**
  * Names of audit log actions and categories (the admin audit log and the Users page's recent entries). Mount under the
  * `auditActions` namespace; utils/auditActions.ts returns the full keys.
@@ -67,7 +69,7 @@ export const auditActionMessages = {
       SUPPORT: 'Support',
       LEARNING: 'Learning',
       SYSTEM: 'System',
-    },
+    } satisfies Record<AuditCategory, string>,
   },
   ms: {
     action: {
@@ -131,7 +133,7 @@ export const auditActionMessages = {
       SUPPORT: 'Sokongan',
       LEARNING: 'Pembelajaran',
       SYSTEM: 'Sistem',
-    },
+    } satisfies Record<AuditCategory, string>,
   },
   'zh-CN': {
     action: {
@@ -195,6 +197,6 @@ export const auditActionMessages = {
       SUPPORT: '支持',
       LEARNING: '学习',
       SYSTEM: '系统',
-    },
+    } satisfies Record<AuditCategory, string>,
   },
 } as const

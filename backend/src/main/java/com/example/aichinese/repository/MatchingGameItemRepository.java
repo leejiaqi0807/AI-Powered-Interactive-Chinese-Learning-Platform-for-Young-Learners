@@ -11,11 +11,9 @@ import com.example.aichinese.entity.MatchingGameItem;
 
 public interface MatchingGameItemRepository extends JpaRepository<MatchingGameItem, Long> {
 
-    @Query("""
-            select i from MatchingGameItem i where i.matchingGame.id = :gameId
-            order by i.sortOrder, i.createdAt, i.id
-            """)
-    List<MatchingGameItem> findInDisplayOrder(@Param("gameId") Long gameId);
+    default List<MatchingGameItem> findInDisplayOrder(Long gameId) {
+        return findInDisplayOrder(List.of(gameId));
+    }
 
     @Query("""
             select i from MatchingGameItem i where i.matchingGame.id in :gameIds

@@ -14,7 +14,7 @@ public final class LanguageCodes {
 
     public static final String CHINESE_SIMPLIFIED = "zh-CN";
 
-    /** Validation regex matching a supported interface language code (use with {@code stripToNull} when optional). */
+    /** Validation regex matching a supported interface language code (use with {@link TextUtils#trimToNull(String)} when optional). */
     public static final String SUPPORTED_PATTERN = "^(en|ms|zh-CN)$";
 
     private static final int MAX_RAW_LANGUAGE_LENGTH = 32;

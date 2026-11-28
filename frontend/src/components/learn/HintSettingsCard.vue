@@ -19,7 +19,13 @@
     <template v-else-if="loadFailed">
       <p class="field-error" role="alert">{{ t('account.hintsLoadFailed') }}</p>
       <div class="btn-group">
-        <button class="btn btn-secondary btn-sm" type="button" data-testid="hints-retry" @click="reload">
+        <button
+          ref="retryButton"
+          class="btn btn-secondary btn-sm"
+          type="button"
+          data-testid="hints-retry"
+          @click="retryLoad"
+        >
           {{ t('common.retry') }}
         </button>
       </div>
@@ -33,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { hintApi } from '@/api/learn'
@@ -41,9 +47,11 @@ import FilterChips, { type FilterChipOption, type FilterChipsHandle } from '@/co
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { accountMessages } from '@/plugins/accountMessages'
 import type { HintMode, HintTier } from '@/types/learn'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 
 /**
  * The learner's AI hints on the Account page: Automatic (after being stuck a while), Only when I ask, or Off, with what
@@ -58,9 +66,21 @@ const { t } = useLocalMessages({ account: accountMessages })
 const { settings, failed: loadFailed, remember, reload } = useHintSettings()
 
 const chipsRef = ref<FilterChipsHandle | null>(null)
+const retryButton = ref<HTMLButtonElement | null>(null)
 const saving = ref(false)
-const saveError = ref<string | null>(null)
+const { failure: saveFailure, error: saveError } = useRequestFailure()
 const isUnmounted = useIsUnmounted()
+
+async function retryLoad(): Promise<void> {
+  const hadFocus = document.activeElement === retryButton.value
+  await reload()
+  if (!hadFocus || isUnmounted()) return
+  await restoreFocusIfDropped(
+    () => (settings.value ? () => chipsRef.value?.focusSelected() : retryButton.value),
+    () => !isUnmounted(),
+    { preventScroll: true },
+  )
+}
 
 const modes = computed<FilterChipOption<HintMode>[]>(() => [
   { value: 'AUTOMATIC', label: t('account.hintsAutomatic'), testId: 'hint-mode-automatic' },
@@ -99,13 +119,21 @@ const ruleText = computed(() => {
 /** Saves `mode`; the toast offers to go back to the mode before it, except when it is itself an Undo. */
 async function change(mode: HintMode, undoable = true): Promise<void> {
   const before = settings.value?.mode
-  if (saving.value || before === undefined || before === mode) return
+  if (saving.value || before === undefined || (before === mode && !saveError.value)) return
   const hadChipFocus = Boolean(chipsRef.value?.$el?.contains(document.activeElement))
   const version = getAuthSessionVersion()
   saving.value = true
-  saveError.value = null
+  saveFailure.value = null
   try {
-    const saved = await hintApi.setMode(mode)
+    const saved = await hintApi.setMode(mode).catch(async (reason) => {
+      if (isUnmounted() || version !== getAuthSessionVersion()) throw reason
+      const confirmed = await hintApi.settings().catch(() => null)
+      if (!confirmed || confirmed.mode !== mode || !isWriteOutcomeUnknown(reason)) {
+        if (confirmed) remember(confirmed, version)
+        throw reason
+      }
+      return confirmed
+    })
     if (!remember(saved, version) || isUnmounted()) return
     const undo = undoable
       ? {
@@ -118,16 +146,16 @@ async function change(mode: HintMode, undoable = true): Promise<void> {
     emit('saved', t(`account.hintsSaved${saved.mode}`), undo)
   } catch (reason) {
     if (!isUnmounted() && version === getAuthSessionVersion()) {
-      saveError.value = resolveApiError(reason, t('account.hintsSaveFailed'))
+      saveFailure.value = { reason, fallback: () => t('account.hintsSaveFailed') }
     }
   } finally {
     if (!isUnmounted()) {
       saving.value = false
       if (hadChipFocus) {
-        await nextTick()
-        if (!document.activeElement || document.activeElement === document.body) {
-          chipsRef.value?.focusSelected()
-        }
+        await restoreFocusIfDropped(
+          () => () => chipsRef.value?.focusSelected(),
+          () => !isUnmounted(),
+        )
       }
     }
   }

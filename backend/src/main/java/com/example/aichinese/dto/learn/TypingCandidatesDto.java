@@ -1,5 +1,7 @@
 package com.example.aichinese.dto.learn;
 
+import static com.example.aichinese.dto.DtoNormalization.diagnosticItemKey;
+import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
 
 import java.util.List;
@@ -32,6 +34,11 @@ public final class TypingCandidatesDto {
         public Request {
             itemKey = strip(itemKey);
             pinyin = strip(pinyin);
+        }
+
+        @Override
+        public String toString() {
+            return "Request[itemKey=" + diagnosticItemKey(itemKey) + ", pinyin=" + redactLength(pinyin) + "]";
         }
     }
 }

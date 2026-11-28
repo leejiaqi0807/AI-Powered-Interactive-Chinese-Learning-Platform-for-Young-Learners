@@ -1,5 +1,6 @@
 package com.example.aichinese.entity;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 import com.example.aichinese.entity.base.BaseEntity;
@@ -39,16 +40,18 @@ import lombok.Setter;
 })
 public class SupportRequest extends BaseEntity {
 
+    private static final Duration AUTO_CLOSE_AFTER = Duration.ofDays(7);
+
     @Column(name = "request_number", nullable = false, updatable = false)
     private Integer number;
 
     /** The signed-in requester; null for a visitor. Deleting an account deletes its requests. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "requester_user_id")
+    @JoinColumn(name = "requester_user_id", updatable = false)
     private User requester;
 
     /** Where a visitor's replies are e-mailed and what support sees; a snapshot taken when the request was sent. */
-    @Column(name = "requester_email", nullable = false, length = 150)
+    @Column(name = "requester_email", nullable = false, updatable = false, length = 150)
     private String requesterEmail;
 
     /** The visitor's reply language. Signed-in requesters receive replies in their account language. */
@@ -63,7 +66,7 @@ public class SupportRequest extends BaseEntity {
     @Column(name = "request_topic", nullable = false, updatable = false, length = 20)
     private SupportTopic topic;
 
-    @Column(name = "subject", nullable = false, length = 150)
+    @Column(name = "subject", nullable = false, updatable = false, length = 150)
     private String subject;
 
     @Enumerated(EnumType.STRING)
@@ -83,4 +86,38 @@ public class SupportRequest extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "closed_by", length = 20)
     private SupportClosedBy closedBy;
+
+    /** A delivered reply can finish after the request was solved. Keep its time without reopening the request. */
+    public void recordSupportReply(LocalDateTime at) {
+        lastSupportReplyAt = at;
+        if (status != SupportRequestStatus.SOLVED) {
+            status = SupportRequestStatus.ANSWERED;
+            closesAt = at.plus(AUTO_CLOSE_AFTER);
+            setUpdatedAt(at);
+        }
+    }
+
+    /** Automatic closure takes effect at the deadline even if the request is checked later. */
+    public void markSolved(SupportClosedBy by, LocalDateTime now) {
+        solvedAt = by == SupportClosedBy.AUTO ? closesAt : now;
+        closedBy = by;
+        status = SupportRequestStatus.SOLVED;
+        closesAt = null;
+        setUpdatedAt(now);
+    }
+
+    /** A reopened, previously answered request keeps its deadline or gets another reply window if it has expired. */
+    public void reopen(LocalDateTime now) {
+        if (lastSupportReplyAt == null) {
+            status = SupportRequestStatus.OPEN;
+            closesAt = null;
+        } else {
+            status = SupportRequestStatus.ANSWERED;
+            LocalDateTime previousDeadline = lastSupportReplyAt.plus(AUTO_CLOSE_AFTER);
+            closesAt = previousDeadline.isAfter(now) ? previousDeadline : now.plus(AUTO_CLOSE_AFTER);
+        }
+        solvedAt = null;
+        closedBy = null;
+        setUpdatedAt(now);
+    }
 }

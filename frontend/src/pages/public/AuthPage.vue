@@ -1,13 +1,13 @@
 <template>
   <AuthShell>
-    <h1 class="sr-only">{{ activeTab === 'register' ? t('auth.createAccount') : t('auth.signInTitle') }}</h1>
+    <h1 class="sr-only">{{ activeTab === 'register' ? t('shell.createAccount') : t('auth.signInTitle') }}</h1>
 
-    <div class="tabs" role="tablist" :aria-label="t('auth.views')" @keydown="onTabKeydown">
+    <div class="segmented auth-tabs" role="tablist" :aria-label="t('auth.views')" @keydown="onTabKeydown">
       <button
         v-for="tab in TABS"
         :id="`auth-tab-${tab.id}`"
         :key="tab.id"
-        class="tab-button"
+        class="segmented-option"
         type="button"
         role="tab"
         :aria-controls="`auth-panel-${tab.id}`"
@@ -26,7 +26,7 @@
         <AuthSignInForm
           v-if="activeTab === 'signin'"
           :initial-email="signInEmail"
-          :account-created="createdEmail !== null"
+          :account-created="registration?.created"
         />
       </KeepAlive>
     </div>
@@ -55,11 +55,12 @@ import AuthSignInForm from '@/components/public/AuthSignInForm.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { authMessages } from '@/plugins/authMessages'
 import { useAuthStore } from '@/stores/auth'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { withoutQueryKeys } from '@/utils/routeQuery'
 
 const TABS = [
   { id: 'signin', icon: 'profile', label: 'common.signIn' },
-  { id: 'register', icon: 'userPlus', label: 'auth.createAccount' },
+  { id: 'register', icon: 'userPlus', label: 'shell.createAccount' },
 ] as const
 type AuthTab = (typeof TABS)[number]['id']
 
@@ -69,17 +70,17 @@ const router = useRouter()
 const { t } = useLocalMessages({ auth: authMessages })
 
 const activeTab = ref<AuthTab>('signin')
-/** Set when a new account was created but automatic sign-in failed, pre-filling Sign in with a confirmation notice. */
-const createdEmail = ref<string | null>(null)
+/** The address submitted at registration and whether the server confirmed creating it. */
+const registration = ref<{ email: string; created: boolean } | null>(null)
 const signInEmail = computed(
-  () => createdEmail.value ?? (route.query.reason === 'expired' ? (auth.endedSessionEmail ?? '') : ''),
+  () => registration.value?.email ?? (route.query.reason === 'expired' ? (auth.endedSessionEmail ?? '') : ''),
 )
 
 watch(
   () => route.query.tab,
   (tab) => {
     activeTab.value = tab === 'register' ? 'register' : 'signin'
-    if (tab === 'register') createdEmail.value = null
+    if (tab === 'register') registration.value = null
   },
   { immediate: true },
 )
@@ -87,7 +88,7 @@ watch(
 function showTab(tab: AuthTab): void {
   if (tab === activeTab.value) return
   activeTab.value = tab
-  createdEmail.value = null
+  registration.value = null
   // The address keeps the open tab (a reload or a shared link opens it again) and drops a one-time notice. Older links
   // also carry a role: every new account is a learner.
   const query = withoutQueryKeys(route.query, 'reset', 'email', 'invite', 'reason', 'role', 'tab')
@@ -95,9 +96,10 @@ function showTab(tab: AuthTab): void {
   void router.replace({ path: route.path, query })
 }
 
-function onFallbackSignIn(email: string): void {
+function onFallbackSignIn(email: string, created: boolean): void {
   showTab('signin')
-  createdEmail.value = email
+  registration.value = { email, created }
+  void restoreFocusIfDropped(() => document.getElementById('login-password'))
 }
 
 /** Arrow keys, Home and End move between the two tabs (only the selected tab is in the Tab order). */

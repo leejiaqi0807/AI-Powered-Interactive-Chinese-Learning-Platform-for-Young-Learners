@@ -19,7 +19,7 @@
             :to="nextAction.to"
             data-testid="lesson-next"
           >
-            {{ nextAction.label }}
+            <CjkText :text="nextAction.label" />
             <IconGlyph v-if="!lesson.archived" name="chevronRight" :size="16" />
           </RouterLink>
         </template>
@@ -36,7 +36,7 @@
           <div v-if="lesson.video" class="student-lesson-block">
             <h3 class="page-eyebrow">{{ t('studentClasses.lesson.video') }}</h3>
             <LessonVideo
-              :key="lessonId ?? undefined"
+              :key="lesson.video.id"
               :video="lesson.video"
               @watched="markWatched"
               @report="reporting = true"
@@ -97,7 +97,7 @@
             <p v-if="!quiz" class="type-caption">{{ t('studentClasses.lesson.noQuiz') }}</p>
             <template v-else>
               <div class="student-lesson-quiz-row">
-                <span class="row-list-meta">{{ t('classes.questions', quiz.questionCount) }}</span>
+                <span class="row-list-meta">{{ t('studentClasses.lesson.questions', quiz.questionCount) }}</span>
                 <span v-if="quiz.bestPercent !== null" class="student-lesson-best">
                   <span class="type-caption">{{ t('classes.bestScore') }}</span>
                   <strong class="student-lesson-best-figure">{{ quiz.bestPercent }}%</strong>
@@ -201,11 +201,11 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { useClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useRecordById } from '@/composables/useResource'
+import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { StudentLesson } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { classActivityRoute, classLessonRoute } from '@/utils/classes'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
@@ -231,12 +231,12 @@ const needsEnrollment = computed(() => resource.errorStatus.value === 409)
 const loadError = computed(() => (needsEnrollment.value ? null : resource.error.value))
 const loading = computed(() => resource.loading.value || needsEnrollment.value)
 const reporting = ref(false)
-const videoProgressError = ref<string | null>(null)
+const { failure: videoProgressFailure, error: videoProgressError } = useRequestFailure()
 let markingVideo: StudentLesson['video'] = null
 
 watch(lessonId, () => {
   reporting.value = false
-  videoProgressError.value = null
+  videoProgressFailure.value = null
 })
 
 // The lesson id is global; a bookmarked URL may carry a different class in its parent segment.
@@ -255,7 +255,11 @@ const stateLine = computed(() => {
   const status = t(`studentClasses.lessonState.${current.status}`)
   return current.archived
     ? t('studentClasses.lesson.archivedLine', { status })
-    : t('studentClasses.lesson.stateLine', { status, done: current.stepsDone, total: current.stepsTotal })
+    : t(
+        'studentClasses.lesson.stateLine',
+        { status, done: current.stepsDone, total: current.stepsTotal },
+        current.stepsTotal,
+      )
 })
 
 /** A lesson has one quiz. */
@@ -314,12 +318,13 @@ async function markWatched(): Promise<void> {
   const id = lessonId.value
   const current = lesson.value
   const video = current?.video
-  if (id === null || !current || !video || video.watched || markingVideo === video) return
+  if (id === null || !current?.available || current.archived || !video || video.watched || markingVideo === video)
+    return
   const session = getAuthSessionVersion()
   markingVideo = video
-  videoProgressError.value = null
+  videoProgressFailure.value = null
   try {
-    await studentClassesApi.markVideoWatched(id)
+    await studentClassesApi.markVideoWatched(id, video.id)
     if (lesson.value !== current || session !== getAuthSessionVersion()) return
     resource.replace({
       ...current,
@@ -327,9 +332,25 @@ async function markWatched(): Promise<void> {
       video: { ...video, watched: true },
     })
   } catch (reason) {
-    if (lesson.value === current && session === getAuthSessionVersion()) {
-      videoProgressError.value = resolveApiError(reason, t('studentClasses.lesson.videoProgressError'))
+    if (lesson.value !== current || session !== getAuthSessionVersion()) return
+    const status = apiErrorStatus(reason)
+    if (status === 404 || status === 409) {
+      showToast({ text: t('studentClasses.lesson.videoChanged'), tone: 'info' })
+      resource.replace(null)
+      await resource.reload()
+      return
     }
+    if (isWriteOutcomeUnknown(reason)) {
+      await resource.reload()
+      const refreshed = lesson.value
+      if (!refreshed || id !== lessonId.value || session !== getAuthSessionVersion()) return
+      if (refreshed.video?.id !== video.id || !refreshed.available || refreshed.archived) {
+        showToast({ text: t('studentClasses.lesson.videoChanged'), tone: 'info' })
+        return
+      }
+      if (refreshed.video.watched) return
+    }
+    videoProgressFailure.value = { reason, fallback: () => t('studentClasses.lesson.videoProgressError') }
   } finally {
     if (markingVideo === video) markingVideo = null
   }

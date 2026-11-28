@@ -73,6 +73,14 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(mocks.forgotPassword).not.toHaveBeenCalled()
   })
 
+  it.each(['mei@school', '"mei..li@school"@localhost'])('accepts the stored account address %s', async (email) => {
+    const wrapper = mountPage()
+    await wrapper.get('#forgot-email').setValue(email)
+    await send(wrapper)
+    expect(mocks.forgotPassword).toHaveBeenCalledWith(email)
+    expect(wrapper.find(SENT).exists()).toBe(true)
+  })
+
   it('sends the link and shows the inbox step the real product shows, with no links to open', async () => {
     const wrapper = mountPage()
 
@@ -84,7 +92,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(sent.attributes('role')).toBe('status')
     expect(sent.get('strong').text()).toBe('Check your inbox')
     expect(sent.text()).toContain(
-      'If an account uses this email, a reset link is on its way. It works once, for 60 minutes.',
+      'If an account uses this email, check your inbox for a reset link. It works once, for 60 minutes.',
     )
     expect(sent.text()).toContain('Only the newest link works. Older links expire.')
     expect(sent.find('a').exists()).toBe(false)
@@ -102,7 +110,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     await send(wrapper)
 
     expect(mocks.forgotPassword).toHaveBeenCalledTimes(2)
-    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Link sent again. Check your inbox and spam folder.')
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('New link requested. Check your inbox and spam folder.')
   })
 
   it('treats another address as a new request: the inbox step goes until the link is sent to it', async () => {
@@ -141,21 +149,33 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(wrapper.find('#forgot-send-error').exists()).toBe(false)
   })
 
-  it('reports a failed request beside Send and keeps the valid address editable', async () => {
-    mocks.forgotPassword.mockRejectedValue({ response: { status: 500, data: {} } })
-    const wrapper = mountPage()
+  it.each([{ request: {} }, { response: { status: 500, data: {} } }])(
+    'explains an unconfirmed request and keeps the address editable',
+    async (reason) => {
+      mocks.forgotPassword.mockRejectedValue(reason)
+      const wrapper = mountPage()
 
+      await wrapper.get('#forgot-email').setValue('mei@example.com')
+      await send(wrapper)
+
+      expect(wrapper.get('#forgot-send-error').text()).toBe(
+        'We couldn’t confirm your request. Check your inbox and spam folder before requesting another link. Only the newest link works.',
+      )
+      expect(wrapper.get('#forgot-send-error').attributes('role')).toBe('alert')
+      expect(wrapper.get('#forgot-email').attributes('aria-invalid')).toBe('false')
+      expect(wrapper.get(SUBMIT).attributes('aria-describedby')).toBe('forgot-send-error')
+      expect(wrapper.get<HTMLInputElement>('#forgot-email').element.value).toBe('mei@example.com')
+      expect(wrapper.find(SENT).exists()).toBe(false)
+    },
+  )
+
+  it('shows the actual reason when email delivery is unavailable', async () => {
+    const message = 'Email links are currently unavailable. Please try again later.'
+    mocks.forgotPassword.mockRejectedValue({ response: { status: 409, data: { message } } })
+    const wrapper = mountPage()
     await wrapper.get('#forgot-email').setValue('mei@example.com')
     await send(wrapper)
-
-    expect(wrapper.get('#forgot-send-error').text()).toBe(
-      'The learning service is having trouble right now. Please try again shortly.',
-    )
-    expect(wrapper.get('#forgot-send-error').attributes('role')).toBe('alert')
-    expect(wrapper.get('#forgot-email').attributes('aria-invalid')).toBe('false')
-    expect(wrapper.get(SUBMIT).attributes('aria-describedby')).toBe('forgot-send-error')
-    expect(wrapper.get<HTMLInputElement>('#forgot-email').element.value).toBe('mei@example.com')
-    expect(wrapper.find(SENT).exists()).toBe(false)
+    expect(wrapper.get('#forgot-send-error').text()).toBe(message)
   })
 
   it('prevents mousedown on Submit from blurring the email field before submit runs', () => {

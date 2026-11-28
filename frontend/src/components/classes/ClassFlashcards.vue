@@ -1,7 +1,7 @@
 <template>
   <div class="class-player">
     <header class="class-focus-head">
-      <p class="page-eyebrow">{{ t('classPlayer.flashcards.title') }}</p>
+      <p class="page-eyebrow">{{ t('practiceType.FLASHCARDS') }}</p>
       <h1 class="focus-title"><CjkText :text="title" /></h1>
       <p class="class-focus-sub">{{ t('classPlayer.flashcards.instruction') }}</p>
     </header>

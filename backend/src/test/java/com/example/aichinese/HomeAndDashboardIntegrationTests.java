@@ -27,7 +27,7 @@ import jakarta.persistence.EntityManager;
  * End-to-end MockMvc coverage of the persona home pages (student Home, admin dashboard): each one's authorization
  * scope and the single-fetch response the page depends on.
  */
-class DashboardControllerIntegrationTests extends ApiIntegrationTest {
+class HomeAndDashboardIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void studentGetsOwnHome() throws Exception {

@@ -4,6 +4,7 @@
     v-bind="$attrs"
     class="tracing-pad-canvas"
     :tabindex="disabled ? -1 : 0"
+    :aria-disabled="disabled || undefined"
     role="application"
     :aria-label="label"
     :aria-describedby="keysId"
@@ -247,9 +248,25 @@ function cancelStroke(event?: PointerEvent): void {
   redraw()
 }
 
+function scrollCursorIntoView(): void {
+  const element = canvas.value
+  const parent = element?.parentElement
+  if (!element || !parent || parent.scrollWidth <= parent.clientWidth) return
+  const rect = element.getBoundingClientRect()
+  const scale = width.value > 0 && rect.width > 0 ? rect.width / width.value : 1
+  const cursorX = cursor.x * scale
+  const pad = Math.min(props.cellSize * scale * 0.25, parent.clientWidth * 0.25)
+  if (cursorX - pad < parent.scrollLeft) {
+    parent.scrollLeft = Math.max(0, cursorX - pad)
+  } else if (cursorX + pad > parent.scrollLeft + parent.clientWidth) {
+    parent.scrollLeft = Math.min(parent.scrollWidth - parent.clientWidth, cursorX + pad - parent.clientWidth)
+  }
+}
+
 function onFocus(): void {
   showCursor = canvas.value?.matches(':focus-visible') ?? false
   redraw()
+  if (showCursor) scrollCursorIntoView()
 }
 
 function onBlur(): void {
@@ -284,6 +301,7 @@ function onKeydown(event: KeyboardEvent): void {
     showCursor = true
     cursor = { x: nextCell * props.cellSize + props.cellSize / 2, y: props.cellSize / 2 }
     redraw()
+    scrollCursorIntoView()
     return
   }
   const step = event.shiftKey ? COARSE_KEY_STEP : KEY_STEP
@@ -294,6 +312,7 @@ function onKeydown(event: KeyboardEvent): void {
   cursor = moved
   if (current) current.push({ ...cursor })
   redraw()
+  scrollCursorIntoView()
 }
 
 onMounted(() => {

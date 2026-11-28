@@ -27,7 +27,8 @@ public record AdminPracticeSetDetail(
         List<PracticeItemData> items,
         Integer strokeCount,
         List<Integer> characterStrokes,
-        List<HistoryEntry> history) {
+        List<HistoryEntry> history,
+        String revision) {
 
     @Override
     public String toString() {

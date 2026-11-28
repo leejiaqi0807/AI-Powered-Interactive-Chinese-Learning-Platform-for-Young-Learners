@@ -146,10 +146,6 @@ class LessonRevisionDiff {
         return copy.getRevisionSourceId() == null ? null : sources.get(copy.getRevisionSourceId());
     }
 
-    boolean sameQuestions(Quiz first, Quiz second) {
-        return sameQuestions(content.questions(first.getId()), content.questions(second.getId()));
-    }
-
     /** Whether the published order can still identify the corresponding questions in an untouched copy. */
     boolean sameQuestions(List<QuizQuestion> first, List<QuizQuestion> second) {
         if (first.size() != second.size()) {
@@ -206,14 +202,8 @@ class LessonRevisionDiff {
                     metadataChanged = true;
                     break;
                 }
-                if (activity instanceof Flashcard) {
+                if (activity instanceof Flashcard || activity instanceof MatchingGame) {
                     itemPairs.add(new ActivityPair(source, activity));
-                    flashcardIds.add(source.getId());
-                    flashcardIds.add(activity.getId());
-                } else if (activity instanceof MatchingGame) {
-                    itemPairs.add(new ActivityPair(source, activity));
-                    matchingGameIds.add(source.getId());
-                    matchingGameIds.add(activity.getId());
                 }
             }
             if (metadataChanged) {
@@ -222,6 +212,11 @@ class LessonRevisionDiff {
                 needingItemCheck.add(revision);
                 if (!itemPairs.isEmpty()) {
                     itemPairsByRevision.put(revision.getId(), itemPairs);
+                    for (ActivityPair pair : itemPairs) {
+                        Set<Long> ids = pair.copy() instanceof Flashcard ? flashcardIds : matchingGameIds;
+                        ids.add(pair.source().getId());
+                        ids.add(pair.copy().getId());
+                    }
                 }
             }
         }
@@ -232,16 +227,11 @@ class LessonRevisionDiff {
         Map<Long, List<LessonViews.KeyPhrase>> pairsByGame = content.matchPairsByGame(matchingGameIds);
         return partitionChanged(needingItemCheck, changed, revision -> {
             for (ActivityPair pair : itemPairsByRevision.getOrDefault(revision.getId(), List.of())) {
-                if (pair.copy() instanceof Flashcard) {
-                    if (!cardsByFlashcard.getOrDefault(pair.source().getId(), List.of())
-                            .equals(cardsByFlashcard.getOrDefault(pair.copy().getId(), List.of()))) {
-                        return true;
-                    }
-                } else if (pair.copy() instanceof MatchingGame) {
-                    if (!pairsByGame.getOrDefault(pair.source().getId(), List.of())
-                            .equals(pairsByGame.getOrDefault(pair.copy().getId(), List.of()))) {
-                        return true;
-                    }
+                Map<Long, List<LessonViews.KeyPhrase>> itemsById =
+                        pair.copy() instanceof Flashcard ? cardsByFlashcard : pairsByGame;
+                if (!itemsById.getOrDefault(pair.source().getId(), List.of())
+                        .equals(itemsById.getOrDefault(pair.copy().getId(), List.of()))) {
+                    return true;
                 }
             }
             return false;
@@ -256,13 +246,12 @@ class LessonRevisionDiff {
             List<Lesson> revisions, Set<Long> changed, Map<Long, List<Quiz>> quizzesByLesson) {
         record QuizPair(Quiz source, Quiz copy) {
         }
-        List<Lesson> needingQuestionCheck = new ArrayList<>(revisions.size());
-        Map<Long, List<QuizPair>> pairsByRevision = new HashMap<>();
+        Map<Long, List<QuizPair>> pairsByLesson = new HashMap<>();
         Set<Long> sourceQuizIds = new HashSet<>();
 
         for (Lesson revision : revisions) {
-            Map<Long, Quiz> sources = indexQuizzes(
-                    quizzesByLesson.getOrDefault(revision.getRevisionOf().getId(), List.of()));
+            Long lessonId = revision.getRevisionOf().getId();
+            Map<Long, Quiz> sources = indexQuizzes(quizzesByLesson.getOrDefault(lessonId, List.of()));
             List<QuizPair> pairs = new ArrayList<>();
             boolean metadataChanged = false;
             for (Quiz quiz : quizzesByLesson.getOrDefault(revision.getId(), List.of())) {
@@ -272,28 +261,31 @@ class LessonRevisionDiff {
                     break;
                 }
                 pairs.add(new QuizPair(source, quiz));
-                sourceQuizIds.add(source.getId());
             }
             if (metadataChanged) {
-                changed.add(revision.getRevisionOf().getId());
+                changed.add(lessonId);
             } else if (!pairs.isEmpty()) {
-                needingQuestionCheck.add(revision);
-                pairsByRevision.put(revision.getId(), pairs);
+                pairsByLesson.put(lessonId, pairs);
+                for (QuizPair pair : pairs) {
+                    sourceQuizIds.add(pair.source().getId());
+                }
             }
         }
-        if (needingQuestionCheck.isEmpty()) {
+        if (pairsByLesson.isEmpty()) {
             return;
         }
         Set<Long> lockedSourceIds = quizAttemptRepository.findSubmittedQuizIds(sourceQuizIds);
         Set<Long> unlockedQuizIds = new HashSet<>();
-        for (List<QuizPair> pairs : pairsByRevision.values()) {
-            for (QuizPair pair : pairs) {
-                if (!lockedSourceIds.contains(pair.source().getId())) {
-                    unlockedQuizIds.add(pair.source().getId());
-                    unlockedQuizIds.add(pair.copy().getId());
-                }
+        pairsByLesson.replaceAll((lessonId, pairs) -> {
+            List<QuizPair> unlocked = pairs.stream()
+                    .filter(pair -> !lockedSourceIds.contains(pair.source().getId()))
+                    .toList();
+            for (QuizPair pair : unlocked) {
+                unlockedQuizIds.add(pair.source().getId());
+                unlockedQuizIds.add(pair.copy().getId());
             }
-        }
+            return unlocked;
+        });
         if (unlockedQuizIds.isEmpty()) {
             return;
         }
@@ -301,21 +293,18 @@ class LessonRevisionDiff {
         List<QuizQuestion> allQuestions = questionsByQuiz.values().stream().flatMap(List::stream).toList();
         Map<Long, List<QuizOption>> optionsByQuestion = quizOptionRepository.findForQuestions(allQuestions);
 
-        partitionChanged(needingQuestionCheck, changed, revision -> {
-            for (QuizPair pair : pairsByRevision.getOrDefault(revision.getId(), List.of())) {
-                if (lockedSourceIds.contains(pair.source().getId())) {
-                    continue;
-                }
+        for (Map.Entry<Long, List<QuizPair>> entry : pairsByLesson.entrySet()) {
+            for (QuizPair pair : entry.getValue()) {
                 List<QuizQuestion> published = questionsByQuiz.getOrDefault(pair.source().getId(), List.of());
                 List<QuizQuestion> revised = questionsByQuiz.getOrDefault(pair.copy().getId(), List.of());
                 if (published.size() != revised.size()
                         || !questionContents(published, optionsByQuestion)
                                 .equals(questionContents(revised, optionsByQuestion))) {
-                    return true;
+                    changed.add(entry.getKey());
+                    break;
                 }
             }
-            return false;
-        });
+        }
     }
 
     /** What learners see of a question and its answers: questions with equal contents are the same. */

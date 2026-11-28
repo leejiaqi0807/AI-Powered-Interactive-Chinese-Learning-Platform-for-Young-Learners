@@ -26,7 +26,7 @@ class QuizScoringTests {
 
     @Test
     void optionBasedQuestionIsScoredByOptionIdNotByText() {
-        QuizQuestion question = question("MULTIPLE_CHOICE", "nǐ hǎo");
+        QuizQuestion question = question(QuizQuestionType.MULTIPLE_CHOICE, "nǐ hǎo");
         List<QuizOption> options = options();
 
         assertThat(QuizScoring.isCorrect(question, options, CORRECT_OPTION_ID, null)).isTrue();
@@ -37,15 +37,15 @@ class QuizScoringTests {
 
     @Test
     void trueFalseAndToneQuestionsAreOptionBased() {
-        assertThat(QuizScoring.isOptionBased(question("TRUE_FALSE", "TRUE"))).isTrue();
-        assertThat(QuizScoring.isOptionBased(question("CHOOSE_TONE", "mā"))).isTrue();
-        assertThat(QuizScoring.isOptionBased(question("FILL_BLANK", "hǎo"))).isFalse();
-        assertThat(QuizScoring.isOptionBased(question("REARRANGE_SENTENCE", "我是学生"))).isFalse();
+        assertThat(QuizScoring.isOptionBased(question(QuizQuestionType.TRUE_FALSE, "TRUE"))).isTrue();
+        assertThat(QuizScoring.isOptionBased(question(QuizQuestionType.CHOOSE_TONE, "mā"))).isTrue();
+        assertThat(QuizScoring.isOptionBased(question(QuizQuestionType.FILL_BLANK, "hǎo"))).isFalse();
+        assertThat(QuizScoring.isOptionBased(question(QuizQuestionType.REARRANGE_SENTENCE, "我是学生"))).isFalse();
     }
 
     @Test
     void eitherIdForTheSameLegacyLabelScoresWhileDifferentTonesStayDistinct() {
-        QuizQuestion question = question("CHOOSE_TONE", "mā");
+        QuizQuestion question = question(QuizQuestionType.CHOOSE_TONE, "mā");
         List<QuizOption> options = List.of(option(1, "mā", true), option(2, " mā ", false), option(3, "mǎ", false));
         assertThat(QuizScoring.isCorrect(question, options, 2L, null)).isTrue();
         assertThat(QuizScoring.isCorrect(question, options, 3L, "mā")).isFalse();
@@ -54,7 +54,7 @@ class QuizScoringTests {
 
     @Test
     void optionBasedQuestionRejectsMissingOrForeignOptionIds() {
-        QuizQuestion question = question("CHOOSE_PINYIN", "nǐ hǎo");
+        QuizQuestion question = question(QuizQuestionType.CHOOSE_PINYIN, "nǐ hǎo");
 
         assertThatThrownBy(() -> QuizScoring.validate(question, options(), optionAnswer(null, "nǐ hǎo")))
                 .isInstanceOf(ResponseStatusException.class)
@@ -66,8 +66,8 @@ class QuizScoringTests {
 
     @Test
     void shortAnswerTextIsTrimmedCaseWidthAndWhitespaceInsensitive() {
-        QuizQuestion fillBlank = question("FILL_BLANK", "Hao");
-        QuizQuestion rearrange = question("REARRANGE_SENTENCE", "我 是 学生");
+        QuizQuestion fillBlank = question(QuizQuestionType.FILL_BLANK, "Hao");
+        QuizQuestion rearrange = question(QuizQuestionType.REARRANGE_SENTENCE, "我 是 学生");
 
         assertThat(QuizScoring.isCorrect(fillBlank, List.of(), null, "  hao  ")).isTrue();
         // Full-width letters (common with Chinese IMEs) are normalised by NFKC.
@@ -76,9 +76,9 @@ class QuizScoringTests {
         assertThat(QuizScoring.isCorrect(rearrange, List.of(), null, "我\u2028是\u0085学生")).isTrue();
         // SDD 5.4: spaces are ignored, so the sentence typed without spaces is also correct.
         assertThat(QuizScoring.isCorrect(rearrange, List.of(), null, "我是学生")).isTrue();
-        assertThat(QuizScoring.isCorrect(question("FILL_BLANK", "ni hao"), List.of(), null, "nihao")).isTrue();
+        assertThat(QuizScoring.isCorrect(question(QuizQuestionType.FILL_BLANK, "ni hao"), List.of(), null, "nihao")).isTrue();
         // An older answer key may include an invisible edge character stripped by today's form.
-        assertThat(QuizScoring.isCorrect(question("FILL_BLANK", "\ufeff好"), List.of(), null, "好")).isTrue();
+        assertThat(QuizScoring.isCorrect(question(QuizQuestionType.FILL_BLANK, "\ufeff好"), List.of(), null, "好")).isTrue();
         assertThat(QuizScoring.isCorrect(fillBlank, List.of(), null, "hǎo"))
                 .as("tone marks are significant")
                 .isFalse();
@@ -86,7 +86,7 @@ class QuizScoringTests {
 
     @Test
     void blankShortAnswerIsRejected() {
-        QuizQuestion fillBlank = question("FILL_BLANK", "hao");
+        QuizQuestion fillBlank = question(QuizQuestionType.FILL_BLANK, "hao");
 
         assertThatThrownBy(() -> QuizScoring.validate(fillBlank, List.of(), new QuizSubmissionAnswerRequest(1L, null, "   ")))
                 .isInstanceOf(ResponseStatusException.class)
@@ -103,10 +103,10 @@ class QuizScoringTests {
         assertThat(QuizScoring.percentage(10, 10)).isEqualTo(100);
     }
 
-    private static QuizQuestion question(String type, String correctAnswerText) {
+    private static QuizQuestion question(QuizQuestionType type, String correctAnswerText) {
         QuizQuestion question = new QuizQuestion();
         question.setId(1L);
-        question.setQuestionType(QuizQuestionType.valueOf(type));
+        question.setQuestionType(type);
         question.setQuestionText("Question");
         question.setCorrectAnswerText(correctAnswerText);
         question.setPoints(5);

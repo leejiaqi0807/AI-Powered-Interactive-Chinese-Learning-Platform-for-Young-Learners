@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
@@ -47,6 +48,7 @@ function created(id: number, title: string): AdminClassPage {
     lessonCount: 0,
     units: [],
     canPublish: false,
+    detailsRevision: 'class-revision',
   }
 }
 
@@ -127,7 +129,6 @@ describe('AdminClassesPage', () => {
         expect(router.currentRoute.value.fullPath).toBe(opens ? '/admin/content/classes/5' : '/admin/content?q=Campus')
       } finally {
         editorReady.resolve(opens)
-        vi.useRealTimers()
       }
     },
   )
@@ -159,20 +160,16 @@ describe('AdminClassesPage', () => {
   it('keeps the search being typed when a status filter updates the address', async () => {
     const { wrapper, router } = await mountPage()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const search = wrapper.get<HTMLInputElement>('input[type="search"]')
-      await search.setValue('Campus')
-      await wrapper.get('[data-testid="admin-classes-status"]').setValue('DRAFT')
-      await flushPromises()
-      expect(search.element.value).toBe('Campus')
+    const search = wrapper.get<HTMLInputElement>('input[type="search"]')
+    await search.setValue('Campus')
+    await wrapper.get('[data-testid="admin-classes-status"]').setValue('DRAFT')
+    await flushPromises()
+    expect(search.element.value).toBe('Campus')
 
-      await vi.advanceTimersByTimeAsync(300)
-      await flushPromises()
-      expect(router.currentRoute.value.query).toEqual({ q: 'Campus', status: 'DRAFT' })
-      expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: 'Campus', status: 'DRAFT' }))
-    } finally {
-      vi.useRealTimers()
-    }
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ q: 'Campus', status: 'DRAFT' })
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: 'Campus', status: 'DRAFT' }))
   })
 
   it('restores a saved search and its page when Back is used during typing', async () => {
@@ -180,20 +177,16 @@ describe('AdminClassesPage', () => {
     await router.push('/admin/content?q=Food')
     await flushPromises()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const search = wrapper.get<HTMLInputElement>('input[type="search"]')
-      await search.setValue('Unfinished')
-      router.back()
-      await flushPromises()
-      await vi.advanceTimersByTimeAsync(300)
-      await flushPromises()
+    const search = wrapper.get<HTMLInputElement>('input[type="search"]')
+    await search.setValue('Unfinished')
+    router.back()
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
 
-      expect(search.element.value).toBe('Campus')
-      expect(router.currentRoute.value.query).toEqual({ q: 'Campus', page: '2' })
-      expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: 'Campus', page: 1 }))
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(search.element.value).toBe('Campus')
+    expect(router.currentRoute.value.query).toEqual({ q: 'Campus', page: '2' })
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: 'Campus', page: 1 }))
   })
 
   it('keeps its filters in the address and starts over from the first page when one changes', async () => {
@@ -302,12 +295,15 @@ describe('AdminClassesPage', () => {
     await dialog(wrapper).get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.create).toHaveBeenCalledWith({
-      title: 'Hawker Food Mandarin',
-      description: 'Order at hawker stalls.',
-      categoryId: 1,
-      bestAfterUnit: 3,
-    })
+    expect(api.create).toHaveBeenCalledWith(
+      {
+        title: 'Hawker Food Mandarin',
+        description: 'Order at hawker stalls.',
+        categoryId: 1,
+        bestAfterUnit: 3,
+      },
+      expect.any(String),
+    )
     expect(router.currentRoute.value.fullPath).toBe('/admin/content/classes/9')
   })
 
@@ -347,5 +343,32 @@ describe('AdminClassesPage', () => {
 
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('“Hawker Food Mandarin” deleted.')
     expect(router.currentRoute.value.query.deleted).toBeUndefined()
+  })
+
+  it.each([
+    ['refreshes shared classes count when unmounted mid-create in the same session', false, 1],
+    ['skips count refresh when the auth session changed before create finished', true, 0],
+  ])('%s', async (_label, switchSession, expectedReloads) => {
+    const reloadSpy = vi.mocked(contentCounts.reloadContentCounts)
+    const pending = deferred<AdminClassPage>()
+    api.create.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPage()
+    reloadSpy.mockClear()
+
+    await wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
+    await dialog(wrapper).get('[data-testid="class-title"]').setValue('In-flight class')
+    await dialog(wrapper).get('form').trigger('submit')
+    wrapper.unmount()
+    if (switchSession) {
+      setAccessToken('another-admin-session')
+      onTestFinished(() => setAccessToken(null))
+    }
+    pending.resolve(created(12, 'In-flight class'))
+    await flushPromises()
+
+    expect(reloadSpy).toHaveBeenCalledTimes(expectedReloads)
+    if (expectedReloads > 0) {
+      expect(reloadSpy).toHaveBeenCalledWith({ only: 'classes' })
+    }
   })
 })

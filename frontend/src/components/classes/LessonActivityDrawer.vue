@@ -105,6 +105,7 @@ import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
 import type { ActivityPayload, EditorActivity } from '@/types/adminClasses'
 import { CLASS_ACTIVITY_TYPES, type ClassActivityType, type KeyPhrase } from '@/types/classes'
 import { ACTIVITY_ICONS } from '@/utils/classes'
+import { normalizeKeyPhrases } from '@/utils/lessonEditor'
 
 /**
  * Add or edit one of a lesson's 3 fixed activities with its rows: flashcards' cards, tracing characters or matching
@@ -227,9 +228,7 @@ function save(): void {
     title: title.value.trim(),
   }
   // Leave out untouched rows, but submit partial ones so validation can tell the editor what is missing.
-  const typed = rows.value
-    .map((row) => ({ chinese: row.chinese.trim(), pinyin: row.pinyin.trim(), meaning: row.meaning.trim() }))
-    .filter((row) => row.chinese || row.pinyin || row.meaning)
+  const typed = normalizeKeyPhrases(rows.value)
   if (props.type === 'TRACING') {
     payload.characters = typed.map((row) => ({
       character: row.chinese,

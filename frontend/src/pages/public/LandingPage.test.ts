@@ -154,8 +154,10 @@ describe('LandingPage (FRPUB01)', () => {
     expect(mocks.replace).toHaveBeenCalledExactlyOnceWith({ path: '/', query: { ref: 'kept' } })
   })
 
-  it('shows no toast without the notice', () => {
-    expect(mountPage().get('[data-testid="toast"]').text()).toBe('')
+  it('shows no toast without the notice', async () => {
+    const wrapper = mountPage()
+    await nextTick()
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('')
     expect(mocks.replace).not.toHaveBeenCalled()
   })
 

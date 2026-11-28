@@ -33,8 +33,6 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
             join PointsTransaction t on t.student = s and t.createdAt >= :activeSince and t.createdAt < :dayEnd
             where u.id > :afterUserId and u.active = true and u.deletedAt is null
               and exists (select 1 from LearningPlan p where p.student = s and p.active = true)
-              and not exists (select 1 from PointsTransaction g
-                              where g.student = s and g.sourceType = :goalSource and g.sourceId = :epochDay)
             group by u.id, s.dailyGoalXp
             having s.dailyGoalXp > sum(case when t.createdAt >= :dayStart then t.pointsDelta else 0 end)
             order by u.id asc
@@ -43,8 +41,6 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
             @Param("activeSince") LocalDateTime activeSince,
             @Param("dayStart") LocalDateTime dayStart,
             @Param("dayEnd") LocalDateTime dayEnd,
-            @Param("goalSource") String goalSource,
-            @Param("epochDay") Long epochDay,
             @Param("afterUserId") Long afterUserId,
             Pageable pageable);
 }

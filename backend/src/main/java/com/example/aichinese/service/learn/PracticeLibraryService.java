@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,11 @@ import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.account.CurrentAccount;
+import com.example.aichinese.service.SecureTokens;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
 
 import jakarta.persistence.EntityManager;
@@ -66,28 +70,48 @@ public class PracticeLibraryService {
     private final PracticeSetDirectory directory;
     private final PracticeCompletionRepository completionRepository;
     private final AuditLogService auditLogService;
+    private final OperationReceipts receipts;
     private final AuditLogRepository auditLogRepository;
     private final CurrentAccount currentAccount;
     private final LearnerNotifications learnerNotifications;
     private final EntityManager entityManager;
+    private final ObjectMapper json;
 
     @Transactional(readOnly = true)
     public AdminPracticeSetDetail detail(PracticeType type, Long id) {
         return toDetail(type, directory.require(type, id));
     }
 
-    public AdminPracticeSetDetail create(SecurityUserDetails admin, PracticeType type, PracticeSetRequest request) {
+    public AdminPracticeSetDetail create(SecurityUserDetails admin, PracticeType type, PracticeSetRequest request,
+            UUID operationId) {
         User author = currentAccount.require(admin);
+        return receipts.runWithReference(operationId, author.getId(), List.of("practiceSet.create", type, request),
+                Long.class, () -> createDraft(admin, author, type, request), AdminPracticeSetDetail::id, id -> detail(type, id));
+    }
+
+    private AdminPracticeSetDetail createDraft(SecurityUserDetails admin, User author, PracticeType type,
+            PracticeSetRequest request) {
         PracticeActivityContent set = catalog.create(type, request, author);
         audit(admin, CREATE_ACTION, type, set, "Admin created the practice set \"" + set.getTitle() + "\" as a draft.");
         return toDetail(type, set);
     }
 
     /** Edits go live at once, also on a published set, whose edit is audited; an archived set is read-only. */
-    public AdminPracticeSetDetail update(SecurityUserDetails admin, PracticeType type, Long id, PracticeSetRequest request) {
+    public AdminPracticeSetDetail update(SecurityUserDetails admin, PracticeType type, Long id, PracticeSetRequest request,
+            String expectedRevision) {
         PracticeActivityContent set = lockSet(type, id);
         if (set.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(CONFLICT, "Restore this set before you edit it.");
+        }
+        if (expectedRevision != null) {
+            SetContent content = catalog.content(type, set);
+            PracticeSetRequest current = PracticeCatalog.editableRequest(set, content);
+            if (current.equals(request)) {
+                return toDetail(type, set, content);
+            }
+            if (!expectedRevision.equals(revision(type, set, current))) {
+                throw new ResponseStatusException(CONFLICT, "This activity changed while you were editing it.");
+            }
         }
         catalog.update(type, set, request);
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
@@ -225,7 +249,12 @@ public class PracticeLibraryService {
                 content.editableItems(),
                 content.strokeCount(),
                 content.characterStrokes(),
-                history);
+                history,
+                revision(type, set, PracticeCatalog.editableRequest(set, content)));
+    }
+
+    private String revision(PracticeType type, PracticeActivityContent set, PracticeSetRequest editable) {
+        return SecureTokens.sha256Hex(json.valueToTree(List.of(type, set.getId(), set.getContentStatus(), editable)).toString());
     }
 
     private static String authorName(PracticeActivityContent set) {

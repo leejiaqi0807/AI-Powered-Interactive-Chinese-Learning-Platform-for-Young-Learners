@@ -2,9 +2,11 @@ package com.example.aichinese.dto.ai;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
+import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiResponseReportReason;
+import com.example.aichinese.entity.enums.EnumLookups;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -48,9 +50,9 @@ public record CreateAiResponseReportRequest(
     public CreateAiResponseReportRequest {
         featureKey = strip(featureKey);
         reasonCategory = strip(reasonCategory);
-        description = stripToNull(description);
-        promptSnapshot = stripToNull(promptSnapshot);
-        aiResponseSnapshot = stripToNull(aiResponseSnapshot);
+        description = trimToNull(description);
+        promptSnapshot = trimToNull(promptSnapshot);
+        aiResponseSnapshot = trimToNull(aiResponseSnapshot);
     }
 
     @Override
@@ -58,8 +60,8 @@ public record CreateAiResponseReportRequest(
         return "CreateAiResponseReportRequest["
                 + "chatMessageId=" + chatMessageId
                 + ", practiceCheckId=" + practiceCheckId
-                + ", featureKey=" + featureKey
-                + ", reasonCategory=" + reasonCategory
+                + ", featureKey=" + EnumLookups.tryFrom(AiFeatureKey.class, featureKey).orElse(null)
+                + ", reasonCategory=" + EnumLookups.tryFrom(AiResponseReportReason.class, reasonCategory).orElse(null)
                 + ", description=" + redactLength(description)
                 + ", promptSnapshot=" + redactLength(promptSnapshot)
                 + ", aiResponseSnapshot=" + redactLength(aiResponseSnapshot)

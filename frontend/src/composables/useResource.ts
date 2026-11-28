@@ -2,17 +2,31 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { ComputedRef, Ref } from 'vue'
 
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
+import { appLocale } from '@/plugins/i18n'
 import type { PageResponse } from '@/types/api'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 
 interface ResourceState<T> {
   readonly data: Ref<T | null>
-  readonly error: Ref<string | null>
-  readonly errorStatus: Ref<number | null>
-  readonly errorReason: Ref<unknown>
+  readonly error: Readonly<Ref<string | null>>
+  readonly errorStatus: Readonly<Ref<number | null>>
+  readonly errorReason: Readonly<Ref<unknown>>
   readonly loading: Ref<boolean>
   readonly reload: () => Promise<void>
   readonly replace: (value: T | null) => void
+}
+
+/** Keep a request failure and translate its message in the current interface language. */
+export function useRequestFailure(describe: (reason: unknown, fallback?: string) => string = resolveApiError) {
+  const failure = shallowRef<{ reason: unknown; fallback?: () => string } | null>(null)
+  const error = computed(() => {
+    void appLocale.value
+    const current = failure.value
+    return current ? describe(current.reason, current.fallback?.()) : null
+  })
+  const errorStatus = computed(() => (failure.value ? apiErrorStatus(failure.value.reason) : null))
+  const errorReason = computed<unknown>(() => failure.value?.reason ?? null)
+  return { failure, error, errorStatus, errorReason }
 }
 
 /**
@@ -23,28 +37,22 @@ interface ResourceState<T> {
  */
 export function useResource<T>(loader: () => Promise<T>, immediate = true): ResourceState<T> {
   const data = shallowRef<T | null>(null)
-  const error = ref<string | null>(null)
-  const errorStatus = ref<number | null>(null)
-  const errorReason = shallowRef<unknown>(null)
+  const { failure, error, errorStatus, errorReason } = useRequestFailure()
   const loading = ref(immediate)
   let executionSequence: number | null = 0
 
   async function execute(): Promise<void> {
     if (executionSequence === null) return
     const sequence = ++executionSequence
-    loading.value = data.value === null || error.value !== null
-    error.value = null
-    errorStatus.value = null
-    errorReason.value = null
+    loading.value = loading.value || data.value === null || failure.value !== null
+    failure.value = null
 
     try {
       const result = await loader()
       if (sequence === executionSequence) data.value = result
     } catch (reason) {
       if (sequence === executionSequence) {
-        error.value = resolveApiError(reason)
-        errorStatus.value = apiErrorStatus(reason)
-        errorReason.value = reason
+        failure.value = { reason }
       }
     }
     if (sequence === executionSequence) loading.value = false
@@ -55,9 +63,7 @@ export function useResource<T>(loader: () => Promise<T>, immediate = true): Reso
     if (executionSequence === null) return
     executionSequence += 1
     data.value = value
-    error.value = null
-    errorStatus.value = null
-    errorReason.value = null
+    failure.value = null
     loading.value = false
   }
 
@@ -71,7 +77,7 @@ export function useResource<T>(loader: () => Promise<T>, immediate = true): Reso
 }
 
 /**
- * The record a key/id names, emptied and loaded again whenever the key changes. A null key clears synchronously and
+ * The record a key/id names, emptied and loaded again whenever the key changes. A null key clears the record before the next render and
  * invalidates any in-flight request for the previous key so stale responses or errors never land.
  */
 export function useRecordById<T, K = number>(id: Readonly<Ref<K | null>>, load: (id: K) => Promise<T>) {
@@ -105,8 +111,8 @@ export function usePageFilters<T>(
 ) {
   let committed = filters.map((filter) => filter.value)
   let linkedPage: number | null = null
-  watch(filters, () => {
-    committed = filters.map((filter) => filter.value)
+  watch(filters, (values) => {
+    committed = values
     page.value = linkedPage ?? 0
     resource.data.value = null
     if (linkedPage === null) onEdit()

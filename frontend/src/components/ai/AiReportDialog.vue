@@ -4,7 +4,7 @@
     :subtitle="subtitle"
     :attached="attached"
     :initial-reason="defaultReason ?? reasons[0]!"
-    :submit-report="submit"
+    :payload="payload"
     @close="emit('close')"
     @sent="emit('sent')"
   >
@@ -15,9 +15,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import { aiHelperApi } from '@/api/ai'
 import { reportReasonKey } from '@/plugins/aiSafetyMessages'
-import type { AiReportPayload } from '@/types/ai'
+import type { AiReportAttachment } from '@/types/ai'
 import type { AiResponseReportReason } from '@/types/api'
 
 import AiReportForm from './AiReportForm.vue'
@@ -27,7 +26,7 @@ import AiReportForm from './AiReportForm.vue'
  * `defaultReason` preselects the reason a screen expects most (it leads the list when the feature's list lacks it).
  */
 const props = defineProps<{
-  payload: Omit<AiReportPayload, 'reasonCategory' | 'description'>
+  payload: AiReportAttachment
   title: string
   attached: string
   subtitle?: string
@@ -45,8 +44,4 @@ const reasons: readonly AiResponseReportReason[] =
   props.defaultReason && !featureReasons.includes(props.defaultReason)
     ? [props.defaultReason, ...featureReasons]
     : featureReasons
-
-function submit(reasonCategory: AiResponseReportReason, note: string) {
-  return aiHelperApi.report({ ...props.payload, reasonCategory, description: note || undefined })
-}
 </script>

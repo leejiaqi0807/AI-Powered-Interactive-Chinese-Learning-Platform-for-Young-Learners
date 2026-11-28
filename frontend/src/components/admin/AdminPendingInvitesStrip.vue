@@ -18,7 +18,7 @@
             class="btn btn-ghost btn-sm"
             type="button"
             :disabled="busy !== null"
-            :aria-busy="busy?.id === invite.id && busy.action === 'resend'"
+            :aria-busy="busy?.invite.id === invite.id && busy.action === 'resend'"
             :aria-label="t('adminUsers.resendInviteLabel', { email: invite.email })"
             data-testid="admin-users-resend-invite"
             @click="resendInvite(invite)"
@@ -29,7 +29,7 @@
             class="btn btn-ghost btn-sm"
             type="button"
             :disabled="busy !== null"
-            :aria-busy="busy?.id === invite.id && busy.action === 'cancel'"
+            :aria-busy="busy?.invite.id === invite.id && busy.action === 'cancel'"
             :aria-label="t('adminUsers.cancelInviteLabel', { email: invite.email })"
             data-testid="admin-users-cancel-invite"
             @click="cancelInvite(invite)"
@@ -54,22 +54,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 
+import { getAuthSessionVersion } from '@/api/http'
 import { adminUsersApi } from '@/api/ops'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import type { AdminInvite } from '@/types/ops'
-import { apiErrorStatus, hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 interface InviteChange {
-  id: number
+  invite: AdminInvite
   action: 'resend' | 'cancel' | 'restore'
 }
 
@@ -85,9 +88,10 @@ const { t } = useLocalMessages({ adminUsers: adminUsersMessages })
 const isUnmounted = useIsUnmounted()
 
 const invites = useResource(adminUsersApi.invites)
+const resend = retryableSubmission()
 const pendingInvites = computed(() => invites.data.value ?? [])
 const busy = ref<InviteChange | null>(null)
-const actionError = ref<string | null>(null)
+const { failure: actionFailure, error: actionError } = useRequestFailure()
 const stripRef = ref<HTMLElement | null>(null)
 const errorRef = ref<HTMLElement | null>(null)
 
@@ -98,85 +102,112 @@ function retryInvites(): void {
 
 /** Called by the parent after Invite admin sends a fresh invitation. */
 function reloadAfterInvite(): void {
-  actionError.value = null
+  actionFailure.value = null
   void invites.reload()
 }
 
 defineExpose({ reloadAfterInvite })
 
-async function restoreFocusIfDropped(): Promise<void> {
-  await nextTick()
-  if (isUnmounted()) return
-  const active = document.activeElement
-  if (active && active !== document.body && !(active instanceof HTMLElement && active.matches(':disabled'))) return
-  const firstAction = stripRef.value?.querySelector<HTMLButtonElement>('button:not(:disabled)')
-  if (firstAction) firstAction.focus({ preventScroll: true })
-  else errorRef.value?.focus({ preventScroll: true })
+/** An uncertain write is checked against the specific invitation and the link's original send time. */
+async function verifyChange(pending: InviteChange, done: () => void, stale: () => boolean): Promise<void> {
+  const actual = await adminUsersApi.inviteStatus(pending.invite.id).catch(() => null)
+  if (stale()) return
+  await invites.reload()
+  if (stale()) return
+
+  const sameLink = actual?.sentAt === pending.invite.sentAt
+  const confirmed =
+    pending.action === 'cancel'
+      ? actual?.state === 'CANCELLED' && sameLink
+      : actual?.state === 'PENDING' && (pending.action === 'restore' ? sameLink : !sameLink)
+  if (confirmed) {
+    done()
+  } else {
+    actionFailure.value = { reason: null, fallback: () => t('adminUsers.inviteUnconfirmed') }
+    if (actual?.state === 'REGISTERED') emit('accepted')
+  }
 }
 
 async function changeInvite(
   pending: InviteChange,
   change: () => Promise<unknown>,
   done: () => void,
-  failed: string,
+  errorKey: string,
 ): Promise<void> {
   if (busy.value !== null) return
+  const sessionVersion = getAuthSessionVersion()
+  const stale = () => isUnmounted() || sessionVersion !== getAuthSessionVersion()
   emit('hideToast')
   busy.value = pending
-  actionError.value = null
+  actionFailure.value = null
   try {
     await change()
-    if (isUnmounted()) return
+    if (stale()) return
     await invites.reload()
-    if (isUnmounted()) return
+    if (stale()) return
     done()
   } catch (failure) {
-    if (isUnmounted()) return
-    actionError.value = resolveApiError(failure, failed)
+    if (stale()) return
+    if (isWriteOutcomeUnknown(failure)) {
+      await verifyChange(pending, done, stale)
+      return
+    }
+    actionFailure.value = { reason: failure, fallback: () => t(errorKey) }
     // Gone (404), conflict (409: accepted or expired), or already registered (400): refresh the strip.
     const status = apiErrorStatus(failure)
     const alreadyRegistered = status === 400 && hasServerMessage(failure, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
     const alreadyAccepted = status === 409 && hasServerMessage(failure, SERVER_MESSAGE.INVITE_ACCEPTED)
-    if (status === 404 || status === 409 || alreadyRegistered) void invites.reload()
+    if (status === 404 || status === 409 || alreadyRegistered) await invites.reload()
+    if (stale()) return
     // Only an accepted/registered invite adds an account to the users table; an expired invite does not.
     if (alreadyAccepted || alreadyRegistered) emit('accepted')
   } finally {
     if (!isUnmounted()) {
       busy.value = null
-      void restoreFocusIfDropped()
+      void restoreFocusIfDropped(
+        () =>
+          stripRef.value?.querySelector<HTMLButtonElement>('button:not(:disabled)') ??
+          errorRef.value ??
+          document.getElementById('main-content'),
+        () => !isUnmounted(),
+        { preventScroll: true },
+      )
     }
   }
 }
 
 function resendInvite(invite: AdminInvite): Promise<void> {
   return changeInvite(
-    { id: invite.id, action: 'resend' },
-    () => adminUsersApi.invite(invite.email),
-    () => emit('toast', t('adminUsers.inviteResent')),
-    t('adminUsers.resendInviteFailed'),
+    { invite, action: 'resend' },
+    () => resend.send(invite.id, (key) => adminUsersApi.invite(invite.email, key)),
+    () => {
+      resend.reset()
+      emit('toast', t('adminUsers.inviteResent'))
+    },
+    'adminUsers.resendInviteFailed',
   )
 }
 
 /** Cancelling runs at once: its link stops working, and Undo in the toast brings the same link back (X1.19). */
 function cancelInvite(invite: AdminInvite): Promise<void> {
   return changeInvite(
-    { id: invite.id, action: 'cancel' },
+    { invite, action: 'cancel' },
     () => adminUsersApi.cancelInvite(invite.id),
     () =>
       emit('toast', t('adminUsers.inviteCancelled'), {
         label: t('common.undo'),
-        run: () => void restoreInvite(invite.id),
+        run: () => void restoreInvite(invite),
       }),
-    t('adminUsers.cancelInviteFailed'),
+    'adminUsers.cancelInviteFailed',
   )
 }
 
-function restoreInvite(id: number): Promise<void> {
+function restoreInvite(invite: AdminInvite): Promise<void> {
   return changeInvite(
-    { id, action: 'restore' },
-    () => adminUsersApi.restoreInvite(id),
+    { invite, action: 'restore' },
+    () => adminUsersApi.restoreInvite(invite.id),
     () => emit('toast', t('adminUsers.inviteRestored')),
-    t('adminUsers.restoreInviteFailed'),
+    'adminUsers.restoreInviteFailed',
   )
 }
 </script>

@@ -168,8 +168,8 @@ describe('DashboardLayout', () => {
 
   it('shares one unread count between the bell and the feed, including after marking a row read', async () => {
     mocks.unreadCount.mockResolvedValueOnce({ unreadCount: 2 }).mockResolvedValue({ unreadCount: 1 })
-    mocks.notificationPage.mockResolvedValue(
-      pageOf<NotificationResponse>(
+    mocks.notificationPage.mockResolvedValue({
+      ...pageOf<NotificationResponse>(
         [1, 2].map((id) => ({
           id,
           title: `Notice ${id}`,
@@ -180,8 +180,9 @@ describe('DashboardLayout', () => {
           createdAt: '2026-05-18T15:30:00',
         })),
       ),
-    )
-    mocks.markAsRead.mockResolvedValue({})
+      counts: { read: 0, unread: 2 },
+    })
+    mocks.markAsRead.mockResolvedValue({ changed: true })
     const { wrapper } = await mountSignedIn('STUDENT', 'notifications')
     const bell = () => wrapper.get('.topbar-notification-badge').text()
     const unread = () => wrapper.get('[data-testid="notifications-filter-unread"]').text().replace(/\s+/g, ' ')
@@ -287,7 +288,7 @@ describe('DashboardLayout', () => {
     await flushPromises()
     await wrapper.get('[data-testid="option-0"]').trigger('click')
     await wrapper.get('[data-testid="check"]').trigger('click')
-    expect(mocks.checkLesson).toHaveBeenCalledWith(13, { questionId: 101, answer: 'name' })
+    expect(mocks.checkLesson).toHaveBeenCalledWith(13, { questionId: 101, answer: 'name' }, expect.any(String))
 
     mocks.lesson.mockResolvedValue(lessonPlay({ title: 'Another lesson' }))
     await router.push('/student/learn/lessons/14')
@@ -316,29 +317,27 @@ describe('DashboardLayout', () => {
   it('opens the navigation drawer on compact screens and docks it when the viewport widens', async () => {
     let matches = true
     const listeners = new Set<() => void>()
-    const originalMatchMedia = window.matchMedia
-    window.matchMedia = vi.fn().mockReturnValue({
-      get matches() {
-        return matches
-      },
-      addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
-      removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
-    }) as unknown as typeof window.matchMedia
-    try {
-      const { wrapper } = await mountSignedIn()
-      expect(wrapper.find('.sidebar-docked').exists()).toBe(true)
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockReturnValue({
+        get matches() {
+          return matches
+        },
+        addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
+      }),
+    )
 
-      await wrapper.get('.navigation-toggle').trigger('click')
-      await flushPromises()
-      expect(wrapper.find('.sidebar-docked').exists()).toBe(false)
+    const { wrapper } = await mountSignedIn()
+    expect(wrapper.find('.sidebar-docked').exists()).toBe(true)
 
-      matches = false
-      listeners.forEach((listener) => listener())
-      await flushPromises()
-      expect(wrapper.find('.sidebar-docked').exists()).toBe(true)
-      wrapper.unmount()
-    } finally {
-      window.matchMedia = originalMatchMedia
-    }
+    await wrapper.get('.navigation-toggle').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.sidebar-docked').exists()).toBe(false)
+
+    matches = false
+    listeners.forEach((listener) => listener())
+    await flushPromises()
+    expect(wrapper.find('.sidebar-docked').exists()).toBe(true)
   })
 })

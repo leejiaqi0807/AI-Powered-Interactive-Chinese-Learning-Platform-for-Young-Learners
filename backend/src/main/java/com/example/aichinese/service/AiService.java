@@ -66,8 +66,8 @@ public class AiService {
     /** Questions read from an answer before the unusable ones are dropped and the rest cut to the number asked for. */
     private static final int MAX_QUESTIONS_READ = 10;
     private static final int STUDENT_STORY_QUESTIONS = 2;
-    private static final int MAX_STORY_LINES = 12;
-    private static final int MAX_STORY_WORDS = 8;
+    private static final int MIN_STORY_ITEMS = 4;
+    private static final int MAX_STORY_ITEMS = 6;
     private static final String DEFAULT_LEVEL = "Beginner (HSK 1-2)";
     /**
      * The quiz editor's question types a draft may use: the editor refuses a listen-and-choose question
@@ -156,7 +156,7 @@ public class AiService {
 
     public AiQuizGeneratorResponse quizGenerator(SecurityUserDetails currentUser, AiQuizGeneratorRequest request) {
         return generateQuiz(currentAccount.require(currentUser), currentUser.getSessionId(),
-                request.topic(), request.level(), request.languagePreference(),
+                request.topic(), null, request.languagePreference(),
                 clamp(request.numberOfQuestions(), DEFAULT_STUDENT_QUIZ_QUESTIONS, MAX_STUDENT_QUIZ_QUESTIONS), false);
     }
 
@@ -194,7 +194,10 @@ public class AiService {
                 + " correctAnswer, explanation, pinyin, translation.";
         AiExecutionResult result = gateway.execute(AiGateway.AiCall.json(
                 user, sessionId, draft ? AiFeatureKey.QUIZ_DRAFT : AiFeatureKey.QUIZ_GENERATOR, language, prompt,
-                json -> !quizQuestions(json, draft, questionCount).isEmpty()));
+                json -> {
+                    int usable = quizQuestions(json, draft, questionCount).size();
+                    return draft ? usable > 0 : usable == questionCount;
+                }));
         if (!result.succeeded()) {
             String safeTitle = AiSafetyGuard.BLOCKED_INPUT_MESSAGE.equals(result.userMessage()) ? null : topic;
             return new AiQuizGeneratorResponse(safeTitle, List.of(), result.status(), result.userMessage());
@@ -237,7 +240,7 @@ public class AiService {
                 .filter(question -> question.questionText() != null && question.correctAnswer() != null)
                 .filter(question -> draft
                         ? savableDraft(question)
-                        : answerAmongOptions(question.options(), question.correctAnswer()))
+                        : question.options().size() == 3 && answerAmongOptions(question.options(), question.correctAnswer()))
                 .limit(questionCount)
                 .toList();
     }
@@ -274,14 +277,15 @@ public class AiService {
                 + ". Language preference: " + language
                 + ". Return keys: title (in Chinese), titleTranslation (in "
                 + AiPromptBuilder.translationLanguage(language) + "), lines (one object per sentence with keys"
-                + " chinese, pinyin, english, malay), vocabularyList (4 to 6 key words, each with keys chineseWord,"
+                + " chinese, pinyin, translation (in " + AiPromptBuilder.translationLanguage(language) + ")),"
+                + " vocabularyList (4 to 6 key words, each with keys chineseWord,"
                 + " pinyin, englishMeaning, bahasaMelayuMeaning), comprehensionQuestions ("
                 + "exactly " + STUDENT_STORY_QUESTIONS
                 + ", each with keys question, options (3 short options) and answer (exactly one of the options),"
                 + " written in the learner's language).";
         AiExecutionResult result = gateway.execute(AiGateway.AiCall.json(
                 user, currentUser.getSessionId(), AiFeatureKey.STORY_GENERATOR, language, prompt,
-                json -> !storyLines(json).isEmpty()));
+                AiService::completeStory));
         if (!result.succeeded()) {
             String safeTitle = AiSafetyGuard.BLOCKED_INPUT_MESSAGE.equals(result.userMessage()) ? null : topic;
             return new AiStoryGeneratorResponse(
@@ -289,42 +293,37 @@ public class AiService {
         }
 
         Map<String, Object> json = result.json();
-        List<Map<?, ?>> lines = storyLines(json);
-        boolean malay = LanguageCodes.MALAY.equals(language);
-        List<AiStoryGeneratorResponse.ComprehensionQuestion> questions = AiJson.objects(json, "comprehensionQuestions",
-                STUDENT_STORY_QUESTIONS, question -> {
-                    String promptText = AiJson.text(question, "question");
-                    List<String> options = AiJson.strings(question, "options");
-                    String answer = AiJson.text(question, "answer");
-                    return promptText != null && answer != null && answerAmongOptions(options, answer)
-                            ? new AiStoryGeneratorResponse.ComprehensionQuestion(promptText, options, answer)
-                            : null;
-                });
-        return new AiStoryGeneratorResponse(
-                TextUtils.defaultIfBlank(AiJson.text(json, "title"), topic),
-                AiJson.text(json, "titleTranslation"),
-                lines.stream()
-                        .map(line -> new AiStoryLineResponse(
-                                AiJson.text(line, "chinese"),
-                                AiJson.text(line, "pinyin"),
-                                AiJson.text(line, malay ? "malay" : "english")))
-                        .toList(),
-                AiJson.objects(json, "vocabularyList", MAX_STORY_WORDS, word -> AiJson.hasText(word, "chineseWord")
-                        ? new AiStoryGeneratorResponse.VocabularyItem(
-                                AiJson.text(word, "chineseWord"),
-                                AiJson.text(word, "pinyin"),
-                                AiJson.text(word, "englishMeaning"),
-                                AiJson.text(word, "bahasaMelayuMeaning"))
-                        : null),
-                questions,
-                result.status(),
-                null);
+        return new AiStoryGeneratorResponse(AiJson.text(json, "title"), AiJson.text(json, "titleTranslation"),
+                storyLines(json), storyWords(json), storyQuestions(json), result.status(), null);
     }
 
-    /** Story sentences with Chinese text to display and read aloud. */
-    private static List<Map<?, ?>> storyLines(Map<String, Object> json) {
-        return AiJson.objects(json, "lines", MAX_STORY_LINES,
-                line -> AiJson.hasText(line, "chinese") ? line : null);
+    private static boolean completeStory(Map<String, Object> json) {
+        return AiJson.hasText(json, "title") && AiJson.hasText(json, "titleTranslation")
+                && storyLines(json).size() >= MIN_STORY_ITEMS && storyWords(json).size() >= MIN_STORY_ITEMS
+                && storyQuestions(json).size() == STUDENT_STORY_QUESTIONS;
+    }
+
+    private static List<AiStoryLineResponse> storyLines(Map<String, Object> json) {
+        return AiJson.objects(json, "lines", MAX_STORY_ITEMS, AiJson::translatedLine);
+    }
+
+    private static List<AiStoryGeneratorResponse.VocabularyItem> storyWords(Map<String, Object> json) {
+        return AiJson.objects(json, "vocabularyList", MAX_STORY_ITEMS, word ->
+                AiJson.hasText(word, "chineseWord") && AiJson.hasText(word, "pinyin")
+                        && AiJson.hasText(word, "englishMeaning") && AiJson.hasText(word, "bahasaMelayuMeaning")
+                        ? new AiStoryGeneratorResponse.VocabularyItem(AiJson.text(word, "chineseWord"),
+                                AiJson.text(word, "pinyin"), AiJson.text(word, "englishMeaning"),
+                                AiJson.text(word, "bahasaMelayuMeaning")) : null);
+    }
+
+    private static List<AiStoryGeneratorResponse.ComprehensionQuestion> storyQuestions(Map<String, Object> json) {
+        return AiJson.objects(json, "comprehensionQuestions", STUDENT_STORY_QUESTIONS, question -> {
+            String text = AiJson.text(question, "question");
+            List<String> options = AiJson.strings(question, "options");
+            String answer = AiJson.text(question, "answer");
+            return text != null && answer != null && options.size() == 3 && answerAmongOptions(options, answer)
+                    ? new AiStoryGeneratorResponse.ComprehensionQuestion(text, options, answer) : null;
+        });
     }
 
     private List<AiProviderPrompt.AiMessage> chatHistory(AiChatSession session) {

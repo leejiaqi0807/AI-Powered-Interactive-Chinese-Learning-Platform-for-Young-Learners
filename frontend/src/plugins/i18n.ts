@@ -18,6 +18,8 @@ const messages = {
     xpLevel: xpLevelMessages.en,
     common: {
       dailyGoal: 'Daily goal',
+      dailyGoalOption: '{xp} XP',
+      mistakeReward: 'First mistake cleared each day: +{xp} XP',
       checkAnswer: 'Check',
       skip: 'Skip',
       seeResult: 'See my result',
@@ -33,8 +35,11 @@ const messages = {
       search: 'Search',
       clearFilters: 'Clear filters',
       open: 'Open',
+      openLesson: 'Open lesson',
       signIn: 'Sign in',
       sending: 'Sending…',
+      emailLinkUnconfirmed:
+        'We couldn’t confirm your request. Check your inbox and spam folder before requesting another link. Only the newest link works.',
       exportCsv: 'Export CSV',
       edit: 'Edit',
       close: 'Close',
@@ -62,6 +67,7 @@ const messages = {
       primaryNavigation: 'Primary',
       workspaceNavigation: 'Workspace navigation',
       language: 'Interface language',
+      languageSaveUnconfirmed: 'Your language changed in this tab. Select it again to confirm your account preference.',
       switchEnglish: 'Switch to English',
       switchMalay: 'Switch to Bahasa Melayu',
       switchChinese: 'Switch to Simplified Chinese',
@@ -87,7 +93,8 @@ const messages = {
       progress: 'Progress',
     },
     tracingPad: {
-      keyboard: 'With a keyboard: Space starts or ends a stroke, the arrow keys draw.',
+      keyboard:
+        'With a keyboard: Space or Enter starts or ends a stroke, arrow keys draw (hold Shift for larger steps), Page Up and Page Down move between characters, and Escape cancels the current stroke.',
     },
     pagination: {
       previous: 'Previous',
@@ -109,6 +116,8 @@ const messages = {
     xpLevel: xpLevelMessages.ms,
     common: {
       dailyGoal: 'Matlamat harian',
+      dailyGoalOption: '{xp} XP',
+      mistakeReward: 'Kesilapan pertama yang dibetulkan setiap hari: +{xp} XP',
       checkAnswer: 'Semak',
       skip: 'Langkau',
       seeResult: 'Lihat keputusan saya',
@@ -124,8 +133,11 @@ const messages = {
       search: 'Cari',
       clearFilters: 'Kosongkan penapis',
       open: 'Buka',
+      openLesson: 'Buka pelajaran',
       signIn: 'Log masuk',
       sending: 'Menghantar…',
+      emailLinkUnconfirmed:
+        'Kami belum dapat mengesahkan permintaan anda. Semak peti masuk dan folder spam sebelum meminta pautan lain. Hanya pautan terbaharu boleh digunakan.',
       exportCsv: 'Eksport CSV',
       edit: 'Sunting',
       close: 'Tutup',
@@ -153,6 +165,8 @@ const messages = {
       primaryNavigation: 'Navigasi utama',
       workspaceNavigation: 'Navigasi ruang kerja',
       language: 'Bahasa antara muka',
+      languageSaveUnconfirmed:
+        'Bahasa tab ini telah berubah. Pilih bahasa itu sekali lagi untuk mengesahkan pilihan akaun anda.',
       switchEnglish: 'Tukar kepada bahasa Inggeris',
       switchMalay: 'Tukar kepada Bahasa Melayu',
       switchChinese: 'Tukar kepada bahasa Cina Ringkas',
@@ -178,7 +192,8 @@ const messages = {
       progress: 'Kemajuan',
     },
     tracingPad: {
-      keyboard: 'Dengan papan kekunci: Space memulakan atau menamatkan strok, kekunci anak panah melukis.',
+      keyboard:
+        'Dengan papan kekunci: Space atau Enter memulakan atau menamatkan strok, kekunci anak panah melukis (tahan Shift untuk langkah lebih besar), Page Up dan Page Down berpindah antara aksara, dan Escape membatalkan strok semasa.',
     },
     pagination: {
       previous: 'Sebelumnya',
@@ -200,6 +215,8 @@ const messages = {
     xpLevel: xpLevelMessages['zh-CN'],
     common: {
       dailyGoal: '每日目标',
+      dailyGoalOption: '{xp} XP',
+      mistakeReward: '每天首次清除错题可得 {xp} XP',
       checkAnswer: '检查',
       skip: '跳过',
       seeResult: '查看结果',
@@ -215,8 +232,11 @@ const messages = {
       search: '搜索',
       clearFilters: '清除筛选',
       open: '打开',
+      openLesson: '打开课时',
       signIn: '登录',
       sending: '正在发送…',
+      emailLinkUnconfirmed:
+        '暂时无法确认请求是否已收到。请先查看收件箱和垃圾邮件，再决定是否重新申请。只有最新的链接有效。',
       exportCsv: '导出 CSV',
       edit: '编辑',
       close: '关闭',
@@ -244,6 +264,7 @@ const messages = {
       primaryNavigation: '主导航',
       workspaceNavigation: '工作区导航',
       language: '界面语言',
+      languageSaveUnconfirmed: '此标签页的语言已切换。账户偏好尚未确认，请再次选择所需语言。',
       switchEnglish: '切换到英语',
       switchMalay: '切换到马来语',
       switchChinese: '切换到简体中文',
@@ -269,7 +290,8 @@ const messages = {
       progress: '进度',
     },
     tracingPad: {
-      keyboard: '使用键盘：空格键开始或结束一笔，方向键书写。',
+      keyboard:
+        '使用键盘：空格键或回车键开始或结束一笔，方向键书写（按住 Shift 键移动更大步距），Page Up 和 Page Down 在汉字之间切换，Escape 取消当前笔画。',
     },
     pagination: {
       previous: '上一页',

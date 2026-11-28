@@ -3,6 +3,7 @@ import {
   expect,
   type APIRequestContext,
   type APIResponse,
+  type BrowserContext,
   type Locator,
   type Page,
 } from '@playwright/test'
@@ -12,14 +13,17 @@ import { E2E_BACKEND_PORT, NEW_STUDENT_PASSWORD, type E2eAccount } from './accou
 export { expect }
 
 /**
- * Expected Chromium console network noise for intentional negative-path requests (e.g. unauthenticated refresh check,
- * wrong-password 401, locked-lesson 409). Any other console error or uncaught pageerror fails the test.
+ * Expected Chromium console network noise for suite-wide intentional 401 checks (e.g. unauthenticated refresh check,
+ * wrong-password sign-in). Test-specific expected errors (such as locked-lesson 409) opt in via `allowConsoleError`.
  */
-const EXPECTED_CONSOLE_ERROR = /^Failed to load resource: the server responded with a status of (?:401|409)\b/
+const EXPECTED_CONSOLE_ERROR = /^Failed to load resource: the server responded with a status of 401\b/
+const allowedConsoleErrors = new WeakMap<BrowserContext, RegExp[]>()
 
 /** Extended Playwright test fixture that guards every page in the context against uncaught pageerrors and console errors. */
-export const test = base.extend({
+export const test = base.extend<{ allowConsoleError: (pattern: RegExp) => void }>({
   context: async ({ context }, use) => {
+    const allowed: RegExp[] = []
+    allowedConsoleErrors.set(context, allowed)
     const failures: string[] = []
     const attach = (page: Page): void => {
       page.on('pageerror', (error) => {
@@ -28,7 +32,7 @@ export const test = base.extend({
       page.on('console', (message) => {
         if (message.type() !== 'error') return
         const text = message.text()
-        if (EXPECTED_CONSOLE_ERROR.test(text)) return
+        if (EXPECTED_CONSOLE_ERROR.test(text) || allowed.some((pattern) => pattern.test(text))) return
         failures.push(`console.error: ${text}`)
       })
     }
@@ -36,6 +40,11 @@ export const test = base.extend({
     context.on('page', attach)
     await use(context)
     expect(failures, 'Unexpected browser runtime or console errors').toEqual([])
+  },
+  allowConsoleError: async ({ context }, use) => {
+    await use((pattern: RegExp) => {
+      allowedConsoleErrors.get(context)?.push(pattern)
+    })
   },
 })
 
@@ -78,23 +87,6 @@ export function sidebar(page: Page): Locator {
   return page.getByRole('navigation', { name: 'Main' })
 }
 
-/** Checks the sidebar links, in order; a link may carry a count badge ("Practice 6"). */
-export async function expectSidebarItems(page: Page, labels: readonly string[]): Promise<void> {
-  const pattern = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\d*$`)
-  await expect(sidebar(page).getByRole('link')).toHaveText(labels.map(pattern))
-}
-
-/** A section root has exactly one h1, named after the page but only there for assistive technology (sr-only). */
-export async function expectHiddenPageTitle(page: Page, title: string): Promise<void> {
-  const heading = page.getByRole('heading', { level: 1 })
-  await expect(heading).toHaveText(title)
-  await expect(heading).toHaveCount(1)
-  await expect(heading).toHaveClass(/sr-only/)
-  const box = await heading.boundingBox()
-  expect(box, `the h1 "${title}" is laid out`).not.toBeNull()
-  expect(box!.width, `the h1 "${title}" takes no room`).toBeLessThanOrEqual(1)
-}
-
 /** Focus mode (lesson player, review, setup, class activity, quiz): the task fills the screen, without the sidebar. */
 export async function expectFocusMode(page: Page): Promise<void> {
   await expect(sidebar(page)).toHaveCount(0)
@@ -111,6 +103,11 @@ export async function expectLeaveStep(page: Page, title: string, leave: string, 
   await expect(dialog.locator('.overlay-footer').getByRole('button')).toHaveText([stay, leave])
   await expect(dialog.getByRole('button', { name: stay })).toBeFocused()
   return dialog
+}
+
+/** The toast of a page, found by its message. */
+export function toast(page: Page, message: string): Locator {
+  return page.getByRole('status').filter({ hasText: message })
 }
 
 /** Registers the named learner through the form and returns their new email address. */

@@ -8,7 +8,6 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import com.example.aichinese.config.PlatformProperties;
@@ -21,7 +20,7 @@ import com.example.aichinese.config.PlatformProperties;
  * server runs in.
  */
 @Component
-@Profile("demo & !prod & !production")
+@DemoOnly
 public class DemoClock {
 
     private final ZonedDateTime platformStart;

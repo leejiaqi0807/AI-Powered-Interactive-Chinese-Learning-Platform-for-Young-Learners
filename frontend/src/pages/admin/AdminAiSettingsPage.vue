@@ -2,7 +2,13 @@
   <div class="page-stack">
     <h1 class="sr-only">{{ t('adminAi.settingsTitle') }}</h1>
     <AdminAiTabs />
-    <DataNotice :error="actionError" />
+    <DataNotice :error="conflict ? t('adminAi.editConflict') : actionError">
+      <template v-if="conflict" #actions>
+        <button type="button" class="btn btn-secondary btn-sm" @click="settingsResource.reload">
+          {{ t('adminAi.loadSaved') }}
+        </button>
+      </template>
+    </DataNotice>
 
     <StatePanel
       v-if="settingsResource.loading.value"
@@ -35,6 +41,7 @@
         </label>
         <textarea
           :id="`${baseId}-notice`"
+          ref="noticeField"
           v-model="form.aiNoticeText"
           class="textarea"
           rows="3"
@@ -55,18 +62,27 @@
       <div class="admin-ai-settings-grid">
         <section class="admin-section" :aria-labelledby="`${baseId}-safety-title`">
           <h3 :id="`${baseId}-safety-title`" class="admin-section-title">{{ t('adminAi.safety') }}</h3>
-          <div class="admin-ai-toggles">
-            <label v-for="option in SAFETY_SWITCHES" :key="option.field" class="admin-ai-toggle">
-              <span class="row-list-copy">
+          <ul class="row-list is-flush">
+            <li v-for="option in SAFETY_SWITCHES" :key="option.field">
+              <label class="row-list-copy" :for="`${baseId}-${option.field}`">
                 <span class="row-list-title">{{ t(option.label) }}</span>
                 <span class="row-list-meta">{{ t(option.hint) }}</span>
+              </label>
+              <span class="row-list-actions">
+                <span class="type-caption" aria-hidden="true">
+                  {{ form[option.field] ? t('adminAi.on') : t('adminAi.off') }}
+                </span>
+                <input
+                  :id="`${baseId}-${option.field}`"
+                  v-model="form[option.field]"
+                  class="switch"
+                  type="checkbox"
+                  role="switch"
+                  :disabled="saving"
+                />
               </span>
-              <span class="admin-ai-toggle-state" aria-hidden="true">
-                {{ form[option.field] ? t('adminAi.on') : t('adminAi.off') }}
-              </span>
-              <input v-model="form[option.field]" class="switch" type="checkbox" role="switch" :disabled="saving" />
-            </label>
-          </div>
+            </li>
+          </ul>
         </section>
 
         <section class="admin-section" :aria-labelledby="`${baseId}-limits-title`">
@@ -89,14 +105,19 @@
 
       <footer class="card-footer admin-ai-settings-foot">
         <p class="admin-meta">
-          <template v-if="settings.lastChangedAt">
+          <button v-if="history.error.value" type="button" class="btn btn-ghost btn-sm" @click="history.reload">
+            {{ t('adminAi.retryLastChange') }}
+          </button>
+          <template v-else-if="lastChange?.lastChangedAt">
             {{
-              settings.lastChangedBy
+              lastChange.lastChangedBy
                 ? t('adminAi.lastChanged', {
-                    time: formatDateTime(settings.lastChangedAt),
-                    name: settings.lastChangedBy,
+                    time: formatDateTime(lastChange.lastChangedAt),
+                    name: lastChange.lastChangedBy,
                   })
-                : formatDateTime(settings.lastChangedAt)
+                : t('adminAi.lastChangedNoActor', {
+                    time: formatDateTime(lastChange.lastChangedAt),
+                  })
             }}
           </template>
           <template v-else>{{ t('adminAi.neverChanged') }}</template>
@@ -109,9 +130,10 @@
           <IconGlyph name="chevronRight" :size="16" />
         </RouterLink>
         <button
+          ref="saveButton"
           class="btn btn-primary admin-ai-save"
           type="submit"
-          :disabled="!changed || saving || Boolean(noticeError)"
+          :disabled="!changed || saving || conflict || Boolean(noticeError)"
           :aria-busy="saving"
           @mousedown.prevent
         >
@@ -119,7 +141,7 @@
         </button>
       </footer>
     </form>
-    <AdminHintRules @saved="showToast" />
+    <AdminHintRules @saved="hintsSaved" />
     <AppToast :message="toast" />
   </div>
 </template>
@@ -139,12 +161,13 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { normalizeEditableAiNotice } from '@/plugins/aiSafetyMessages'
 import type { AdminAiSettingsUpdate } from '@/types/ai'
-import { resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime, formatNumber } from '@/utils/format'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
@@ -161,20 +184,31 @@ const SAFETY_SWITCHES = [
 
 const { t } = useLocalMessages({ adminAi: adminAiMessages })
 const baseId = useId()
-const actionError = ref<string | null>(null)
+const { failure: actionFailure, error: actionError } = useRequestFailure((reason) =>
+  resolveApiError(reason, t('adminAi.saveError')),
+)
+const conflict = ref(false)
 const { toast, showToast } = useToast()
 
 const settingsResource = useResource(adminAiApi.settings)
 const settings = settingsResource.data
+// Both forms write the same audit history. Refreshing it must preserve the editable snapshot and its revision.
+const history = useResource(adminAiApi.settings, false)
+const lastChange = history.data
 const form = reactive<AdminAiSettingsUpdate>({ aiNoticeText: '', sensitiveWordFilter: true, aiSafetyCheck: true })
+const noticeField = ref<HTMLTextAreaElement | null>(null)
+const saveButton = ref<HTMLButtonElement | null>(null)
 const saving = ref(false)
 const isUnmounted = useIsUnmounted()
 const { error: noticeError, validate: validateNotice } = useFieldCheck(toRef(form, 'aiNoticeText'), (text) =>
   text.trim() ? null : t('adminAi.noticeRequired'),
 )
 
-watch(settings, (value) => {
+watch(settings, (value, previous) => {
   if (!value) return
+  if (previous) void history.reload()
+  else history.replace(value)
+  conflict.value = false
   form.aiNoticeText = normalizeEditableAiNotice(value.aiNoticeText)
   form.sensitiveWordFilter = value.sensitiveWordFilter
   form.aiSafetyCheck = value.aiSafetyCheck
@@ -190,22 +224,45 @@ const changed = computed(() => {
   )
 })
 
+function hintsSaved(message: string): void {
+  showToast(message)
+  void history.reload()
+}
+
 async function save(): Promise<void> {
-  if (saving.value || !changed.value || !validateNotice()) return
+  const original = settings.value
+  if (!original || saving.value || conflict.value || !changed.value) return
+  if (!validateNotice()) {
+    noticeField.value?.focus()
+    return
+  }
   const authSession = getAuthSessionVersion()
   const isStale = () => isUnmounted() || authSession !== getAuthSessionVersion()
+  const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
   saving.value = true
-  actionError.value = null
+  actionFailure.value = null
   try {
-    const updated = await adminAiApi.updateSettings({ ...form, aiNoticeText: form.aiNoticeText.trim() })
+    const updated = await adminAiApi.updateSettings(
+      { ...form, aiNoticeText: form.aiNoticeText.trim() },
+      original.revision,
+    )
     if (isStale()) return
     settingsResource.replace(updated)
     showToast(t('adminAi.saved'))
   } catch (reason) {
     if (isStale()) return
-    actionError.value = resolveApiError(reason, t('adminAi.saveError'))
+    conflict.value = apiErrorStatus(reason) === 409
+    if (!conflict.value) actionFailure.value = { reason }
   } finally {
-    if (!isStale()) saving.value = false
+    if (!isStale()) {
+      saving.value = false
+      if (hadFocus) {
+        void restoreFocusIfDropped(
+          () => (saveButton.value && !saveButton.value.disabled ? saveButton.value : noticeField.value),
+          () => !isStale(),
+        )
+      }
+    }
   }
 }
 </script>

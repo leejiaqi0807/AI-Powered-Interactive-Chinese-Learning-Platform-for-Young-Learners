@@ -13,7 +13,7 @@ import PlanResult from './PlanResult.vue'
 function mountResult(plan: LearningPlan = learningPlan(), skippedCheck = false) {
   return mount(PlanResult, {
     props: { plan, skippedCheck },
-    global: { stubs: { IconGlyph: true, teleport: true } },
+    global: { stubs: { IconGlyph: true } },
   })
 }
 
@@ -41,9 +41,9 @@ describe('PlanResult', () => {
 
     expect(wrapper.text()).toContain('Travel to Shanghai')
     expect(wrapper.get('[data-testid="plan-result-when"]').text()).toBe('by Sat 18 Jul 2026')
-    const week = wrapper.findAll('.plan-result-week-rows > div')[0]!
-    expect(week.get('dt').text()).toBe('1–2 hours a day')
-    expect(week.get('dd').text()).toBe('Learn lessons, plus your class from week 1')
+    const week = wrapper.findAll('.plan-result-week-rows > li')[0]!
+    expect(week.get('.plan-result-week-title').text()).toBe('1–2 hours a day')
+    expect(week.get('.plan-result-week-meta').text()).toBe('Learn lessons, plus your class from week 1')
   })
 
   it('asks the learner to confirm SparkBot’s summary, which can be reported', () => {
@@ -83,7 +83,7 @@ describe('PlanResult', () => {
       'AI-suggested first milestone. AI can make mistakes. Is this right?',
     )
     expect(wrapper.get('[data-testid="plan-result-learn"] h4').text()).toBe('For your first milestone, you’ll learn to')
-    expect(wrapper.findAll('.plan-result-week-rows dd')[0]!.text()).toBe(
+    expect(wrapper.findAll('.plan-result-week-rows .plan-result-week-meta')[0]!.text()).toBe(
       'Learn lessons first, then a class after your milestone',
     )
   })
@@ -135,8 +135,11 @@ describe('PlanResult', () => {
   it('names the weekly practice of a reading focus as the server picks it: flashcard sets in Practice', async () => {
     const plan = learningPlan()
     const wrapper = mountResult({ ...plan, goal: { ...plan.goal, focus: ['READING'] } })
-    const reading = () => wrapper.findAll('.plan-result-week-rows > div').at(-1)!
-    const lines = () => [reading().get('dt').text(), reading().get('dd').text()]
+    const reading = () => wrapper.findAll('.plan-result-week-rows > li').at(-1)!
+    const lines = () => [
+      reading().get('.plan-result-week-title').text(),
+      reading().get('.plan-result-week-meta').text(),
+    ]
 
     expect(lines()).toEqual(['+ flashcard sets each week', 'In Practice, for your reading focus'])
     i18n.global.locale.value = 'ms'
@@ -166,21 +169,21 @@ describe('PlanResult', () => {
     const wrapper = mountResult()
     await flushPromises()
 
-    const row = () => wrapper.findAll('.plan-result-week-rows > div')[1]!
-    expect(row().get('dt').text()).toBe('Daily goal')
+    const row = () => wrapper.findAll('.plan-result-week-rows > li')[1]!
+    expect(row().get('.plan-result-week-title').text()).toBe('Daily goal')
     expect(
       row()
         .findAll('.filter-chip')
         .map((chip) => chip.text()),
     ).toEqual(['10 XP', '20 XP', '30 XP'])
     expect(row().get('[data-testid="daily-goal-20"]').attributes('aria-pressed')).toBe('true')
-    expect(row().get('[data-testid="plan-daily-goal-lessons"]').text()).toBe('About 2 lessons a day')
+    expect(row().get('[data-testid="plan-daily-goal-lessons"]').text()).toBe('Equivalent to 2 new 10 XP lessons')
 
     await row().get('[data-testid="daily-goal-30"]').trigger('click')
     await flushPromises()
     expect(xp.setDailyGoal).toHaveBeenCalledWith(30)
     expect(row().get('[data-testid="daily-goal-30"]').attributes('aria-pressed')).toBe('true')
-    expect(row().get('[data-testid="plan-daily-goal-lessons"]').text()).toBe('About 3 lessons a day')
+    expect(row().get('[data-testid="plan-daily-goal-lessons"]').text()).toBe('Equivalent to 3 new 10 XP lessons')
     expect(wrapper.emitted('dailyGoal')).toEqual([['Daily goal set to 30 XP.']])
   })
 
@@ -192,8 +195,22 @@ describe('PlanResult', () => {
     await wrapper.get('[data-testid="daily-goal-10"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="daily-goal-20"]').attributes('aria-pressed')).toBe('true')
-    expect(wrapper.get('.plan-daily-goal [role="alert"]').text()).toBe('The daily goal could not be saved. Try again.')
+    expect(wrapper.get('.plan-daily-goal [role="alert"]').text()).toBe(
+      'Couldn’t confirm your daily goal. Select it again to retry.',
+    )
     expect(wrapper.emitted('dailyGoal')).toBeUndefined()
+  })
+
+  it('lets learners reconfirm the displayed goal after a response is lost', async () => {
+    xp.setDailyGoal.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValueOnce({ dailyGoalXp: 20 })
+    const wrapper = mountResult()
+    await flushPromises()
+    await wrapper.get('[data-testid="daily-goal-30"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="daily-goal-20"]').trigger('click')
+    await flushPromises()
+    expect(xp.setDailyGoal.mock.calls).toEqual([[30], [20]])
+    expect(wrapper.find('.plan-daily-goal [role="alert"]').exists()).toBe(false)
   })
 
   it('lets learners retry loading their daily goal before choosing a new one', async () => {

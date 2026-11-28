@@ -82,6 +82,7 @@ export interface AiHelperStatus {
   imageUploadMaxBytes?: number
   usedToday: number
   dailyLimit: number
+  dailyQuotaResetsAt?: string
   /** The admin's AI notice, shown with every AI answer. */
   aiNotice: string
 }
@@ -184,15 +185,18 @@ export interface PracticeCheckLesson {
 /** UTF-16 length limit for each prompt and response snapshot submitted with an AI report. */
 export const AI_REPORT_SNAPSHOT_LIMIT = 4000
 
-/** A student's report of an AI answer. */
-export interface AiReportPayload {
+/** The answer or practice check attached to a report. */
+export interface AiReportAttachment {
   featureKey: Exclude<AiFeatureKey, 'QUIZ_DRAFT'>
-  reasonCategory: AiResponseReportReason
-  description?: string | null
   chatMessageId?: number
   practiceCheckId?: number
   promptSnapshot?: string
   aiResponseSnapshot?: string
+}
+
+export interface AiReportPayload extends AiReportAttachment {
+  reasonCategory: AiResponseReportReason
+  description?: string | null
 }
 
 export interface AdminAiUsageLogResponse {
@@ -215,6 +219,7 @@ export interface AdminAiUsageSummary {
 }
 
 export interface AdminAiSettings {
+  readonly revision: string
   aiNoticeText: string
   sensitiveWordFilter: boolean
   aiSafetyCheck: boolean

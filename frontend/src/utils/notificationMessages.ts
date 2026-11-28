@@ -40,21 +40,26 @@ type Template = {
  * allows, so it never takes in the fixed words after it. After fixed text at the end a full stop is optional, as for a
  * fixed message; after a value at the end it belongs to the value.
  */
-function compileTemplate([en, ms, zh]: MessageRow): Template {
+function compileTemplate([en, ms, zh]: MessageRow): Template | null {
   const english = collapseWhitespace(en)
+  const names: string[] = []
+  let fixedLength = english.length
   let source = ''
   let end = 0
   for (const match of english.matchAll(PLACEHOLDER)) {
+    names.push(match[1])
+    fixedLength -= match[0].length
     source += textPattern(english.slice(end, match.index)) + '([\\s\\S]+?)'
     end = match.index + match[0].length
   }
+  if (!names.length) return null
   const tail = english.slice(end)
   if (tail) source += textPattern(tail.replace(/\.$/, '')) + '\\.?'
   return {
     pattern: new RegExp(`^${source}$`, 'i'),
-    names: placeholderNames(english),
+    names,
     translations: { ms, 'zh-CN': zh },
-    fixedLength: english.replace(PLACEHOLDER, '').length,
+    fixedLength,
   }
 }
 
@@ -70,7 +75,8 @@ export function createNotificationMessageLocalizer(rows: readonly MessageRow[]):
     const fixed = new Map<string, Readonly<Record<TranslatedLocale, string>>>()
     const templates: Template[] = []
     for (const row of rows) {
-      if (placeholderNames(row[0]).length) templates.push(compileTemplate(row))
+      const template = compileTemplate(row)
+      if (template) templates.push(template)
       else fixed.set(messageKey(row[0]), { ms: row[1], 'zh-CN': row[2] })
     }
     // A stable sort: of two templates with as much fixed text, the earlier row wins.

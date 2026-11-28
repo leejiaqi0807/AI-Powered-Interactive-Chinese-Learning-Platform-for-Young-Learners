@@ -123,9 +123,10 @@ type WeekTask =
       readonly practiceType: PracticeType
       readonly practiceSetId: number
     }
-  | { readonly kind: 'XIAOMEI'; readonly done: boolean }
+  | { readonly kind: 'XIAOMEI'; readonly done: boolean; readonly textConversationAvailable: boolean }
 
 export interface LearningPlan {
+  readonly id: number
   readonly aiAssisted: boolean
   readonly goal: {
     readonly title: string | null
@@ -219,6 +220,7 @@ export interface RetakeResult {
 export interface EmailConfirmation {
   readonly email: string
   readonly confirmed: boolean
+  readonly deliveryAvailable: boolean
 }
 
 /**
@@ -260,6 +262,8 @@ export interface HomeView {
   readonly today: TodaySummary
   /** No XP earned and no Learn lessons completed yet. */
   readonly firstTime: boolean
+  readonly hasPublishedLessons: boolean
+  readonly textConversationAvailable: boolean
   readonly email: EmailConfirmation
   readonly setupState: 'NOT_STARTED' | 'SKIPPED' | 'COMPLETED'
   readonly next: HomeNextLesson | null

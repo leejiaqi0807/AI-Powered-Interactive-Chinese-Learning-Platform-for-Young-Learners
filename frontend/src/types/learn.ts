@@ -429,6 +429,7 @@ export interface LevelCheckQuestionRow {
 }
 
 export interface LevelCheckQuestionDetail extends LevelCheckQuestionRow {
+  readonly revision: string
   readonly hanzi: string | null
   readonly pinyin: string | null
   readonly audioText: string | null
@@ -483,6 +484,7 @@ export type PracticeSetAction = 'publish' | 'unpublish' | 'archive' | 'restore' 
 export type PracticeHistoryAction = 'CREATED' | 'UPDATED' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED' | 'RESTORED'
 
 export interface AdminPracticeSetDetail {
+  readonly revision: string
   readonly id: number
   readonly type: PracticeType
   readonly title: string

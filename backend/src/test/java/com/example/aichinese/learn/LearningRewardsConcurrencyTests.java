@@ -3,7 +3,6 @@ package com.example.aichinese.learn;
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
-import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -22,7 +21,6 @@ import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.PracticeType;
-import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.learn.LearnPathService;
 import com.example.aichinese.service.learn.PracticeService;
@@ -53,7 +51,7 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
         LessonCompleteRequest request = new LessonCompleteRequest(answers);
 
         assertSerializedOnProfileLock(student.profile(),
-                () -> learnPathService.complete(student.principal(), lesson.getId(), request).xp());
+                () -> learnPathService.complete(student.principal(), lesson.getId(), request, null).xp());
     }
 
     @Test
@@ -63,7 +61,7 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
         PracticeCompleteRequest request = listeningCompleteRequest(set);
 
         assertSerializedOnProfileLock(student.profile(),
-                () -> practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request).xp());
+                () -> practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null).xp());
     }
 
     /** Practice reads its set before locking the profile; READ_COMMITTED must still see the first completion. */
@@ -77,9 +75,9 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
         AtomicReference<XpResult> firstResult = new AtomicReference<>();
         withPausedOperation(
                 pause -> withAfterMethod(accessService, "requireStudent", pause, () -> delayedResult.set(
-                        practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request).xp())),
+                        practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null).xp())),
                 () -> firstResult.set(
-                        practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request).xp()));
+                        practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null).xp()));
 
         assertSingleAward(student.profile(), firstResult.get(), delayedResult.get());
     }
@@ -91,13 +89,8 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
         return new PracticeCompleteRequest(answers, null);
     }
 
-    private record Learner(StudentProfile profile, SecurityUserDetails principal) {
-    }
-
     private Learner newStudent() throws Exception {
-        String email = uniqueEmail("xp-overlap");
-        api.registerStudentAccount(email);
-        return new Learner(studentProfile(email), principalFor(email));
+        return registerLearner("xp-overlap");
     }
 
     /** Holds the first completion's student_profiles row lock until the competing call blocks on it in InnoDB. */

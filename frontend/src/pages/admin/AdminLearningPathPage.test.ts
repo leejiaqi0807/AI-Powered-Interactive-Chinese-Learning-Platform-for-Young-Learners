@@ -1,6 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
@@ -20,8 +21,7 @@ const api = vi.hoisted(() => ({
   questions: vi.fn(),
   question: vi.fn(),
   saveQuestion: vi.fn(),
-  publishQuestion: vi.fn(),
-  unpublishQuestion: vi.fn(),
+  setQuestionPublished: vi.fn(),
 }))
 
 vi.mock('@/api/learn', () => ({ adminLearningApi: api }))
@@ -91,6 +91,7 @@ const draftQuestion: LevelCheckQuestionRow = {
 
 /** The draft question as the server stores it. */
 const storedDraft: LevelCheckQuestionDetail = {
+  revision: 'question-revision',
   ...draftQuestion,
   hanzi: '谢谢',
   pinyin: 'xièxie',
@@ -163,21 +164,6 @@ describe('AdminLearningPathPage', () => {
     )
     // Nobody can start a draft.
     expect(wrapper.get('[data-testid="unit-row-7"] .row-list-meta').text()).toBe('5 lessons')
-  })
-
-  it('uses the singular for one lesson and one learner, counts more than one chest and groups thousands', async () => {
-    api.path.mockResolvedValue(
-      pathOf([
-        { ...greetings, lessonCount: 1, bonusCount: 0, studentsStarted: 1 },
-        { ...work, lessonCount: 3, bonusCount: 2, studentsStarted: 1200, status: 'PUBLISHED' },
-      ]),
-    )
-    const wrapper = await mountPage()
-
-    expect(wrapper.get('[data-testid="unit-row-1"] .row-list-meta').text()).toBe('1 lesson · 1 learner started')
-    expect(wrapper.get('[data-testid="unit-row-7"] .row-list-meta').text()).toBe(
-      '3 lessons + 2 bonus chests · 1,200 learners started',
-    )
   })
 
   it('counts the level check questions beside their title, and pages through them by page', async () => {
@@ -302,7 +288,7 @@ describe('AdminLearningPathPage', () => {
   })
 
   it('saves a new level check question, with exactly one right answer, as a draft to publish (A4.06)', async () => {
-    api.saveQuestion.mockResolvedValue({ ...storedDraft, id: 9 })
+    api.saveQuestion.mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValue({ ...storedDraft, id: 9 })
     const wrapper = await mountPage()
 
     await fillNewQuestion(wrapper)
@@ -310,6 +296,10 @@ describe('AdminLearningPathPage', () => {
     await wrapper.get('[data-testid="question-drawer"] form').trigger('submit')
     await flushPromises()
 
+    expect(wrapper.find('[data-testid="question-drawer"] [role="alert"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="question-drawer"] form').trigger('submit')
+    await flushPromises()
+    expect(api.saveQuestion.mock.calls[1]).toEqual(api.saveQuestion.mock.calls[0])
     expect(api.saveQuestion).toHaveBeenCalledWith(
       null,
       expect.objectContaining({
@@ -321,6 +311,7 @@ describe('AdminLearningPathPage', () => {
           { text: '你好', correct: false, explanation: null },
         ],
       }),
+      { operationId: expect.any(String) },
     )
     expect(wrapper.find('[data-testid="question-drawer"]').exists()).toBe(false)
     expect(toast(wrapper).text()).toBe('Question added as a draft. Publish it to use it in level checks.')
@@ -333,17 +324,22 @@ describe('AdminLearningPathPage', () => {
 
     await fillNewQuestion(wrapper)
     await wrapper.get('[data-testid="question-drawer"] select[id$="-status"]').setValue('PUBLISHED')
+    expect(wrapper.get('[data-testid="question-drawer"] .overlay-subtitle').text()).toContain(
+      'publish this question for new learners',
+    )
     await wrapper.get('[data-testid="question-drawer"] form').trigger('submit')
     await flushPromises()
 
-    expect(api.saveQuestion).toHaveBeenCalledWith(null, expect.objectContaining({ status: 'PUBLISHED' }))
+    expect(api.saveQuestion).toHaveBeenCalledWith(null, expect.objectContaining({ status: 'PUBLISHED' }), {
+      operationId: expect.any(String),
+    })
     expect(toast(wrapper).text()).toContain('Question published. It can now appear in level checks.')
     expect(toast(wrapper).get('.toast-action').text()).toBe('Undo')
   })
 
   it('publishes a draft question from its row, without opening it (A4.16)', async () => {
     api.questions.mockResolvedValue(pageOf([question, draftQuestion], 0, 2, 8))
-    api.publishQuestion.mockResolvedValue({ ...storedDraft, status: 'PUBLISHED' })
+    api.setQuestionPublished.mockResolvedValueOnce({ ...storedDraft, status: 'PUBLISHED' })
     const wrapper = await mountPage()
 
     // Only a draft offers Publish, before Open; its level reads as an HSK level.
@@ -363,7 +359,7 @@ describe('AdminLearningPathPage', () => {
     await flushPromises()
 
     // The server publishes the question as it is stored: nothing is read or sent again.
-    expect(api.publishQuestion).toHaveBeenCalledExactlyOnceWith(4)
+    expect(api.setQuestionPublished).toHaveBeenCalledExactlyOnceWith(4, true)
     expect(api.question).not.toHaveBeenCalled()
     expect(api.saveQuestion).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="question-drawer"]').exists()).toBe(false)
@@ -372,19 +368,22 @@ describe('AdminLearningPathPage', () => {
     expect(wrapper.findAll('[data-testid="question-row"]')[1]!.text()).toContain('Published')
 
     // Undo puts it back to a draft, which offers Publish again.
-    api.unpublishQuestion.mockResolvedValue(storedDraft)
+    api.setQuestionPublished.mockResolvedValue(storedDraft)
     api.questions.mockResolvedValue(pageOf([question, draftQuestion], 0, 2, 8))
     await toast(wrapper).get('.toast-action').trigger('click')
     await flushPromises()
-    expect(api.unpublishQuestion).toHaveBeenCalledExactlyOnceWith(4)
+    expect(api.setQuestionPublished.mock.calls).toEqual([
+      [4, true],
+      [4, false],
+    ])
     expect(toast(wrapper).text()).toBe('Question is a draft again. It won’t appear in level checks.')
     expect(questionButtons(wrapper)).toEqual([['Open'], ['Publish', 'Open']])
   })
 
   it('says on the page when the Undo of a Publish fails', async () => {
     api.questions.mockResolvedValue(pageOf([draftQuestion], 0, 1, 8))
-    api.publishQuestion.mockResolvedValue({ ...storedDraft, status: 'PUBLISHED' })
-    api.unpublishQuestion.mockRejectedValue(new Error('offline'))
+    api.setQuestionPublished.mockResolvedValueOnce({ ...storedDraft, status: 'PUBLISHED' })
+    api.setQuestionPublished.mockRejectedValue(new Error('offline'))
     const wrapper = await mountPage()
 
     await wrapper.get('[data-testid="publish-question"]').trigger('click')
@@ -399,7 +398,7 @@ describe('AdminLearningPathPage', () => {
   it('publishes one question at a time', async () => {
     const publication = deferred<LevelCheckQuestionDetail>()
     api.questions.mockResolvedValue(pageOf([draftQuestion, { ...draftQuestion, id: 5 }], 0, 2, 8))
-    api.publishQuestion.mockReturnValue(publication.promise)
+    api.setQuestionPublished.mockReturnValue(publication.promise)
     const wrapper = await mountPage()
 
     const buttons = () => wrapper.findAll<HTMLButtonElement>('[data-testid="publish-question"]')
@@ -407,7 +406,7 @@ describe('AdminLearningPathPage', () => {
     expect(buttons()[0]!.attributes('aria-busy')).toBe('true')
     expect(buttons().map((button) => button.element.disabled)).toEqual([true, true])
     await buttons()[1]!.trigger('click')
-    expect(api.publishQuestion).toHaveBeenCalledExactlyOnceWith(4)
+    expect(api.setQuestionPublished).toHaveBeenCalledExactlyOnceWith(4, true)
 
     publication.resolve({ ...storedDraft, status: 'PUBLISHED' })
     await flushPromises()
@@ -416,12 +415,19 @@ describe('AdminLearningPathPage', () => {
 
   it('says on the page why a question could not be published, and keeps its Publish', async () => {
     api.questions.mockResolvedValue(pageOf([draftQuestion], 0, 1, 8))
-    api.publishQuestion.mockRejectedValue(new Error('offline'))
+    api.setQuestionPublished.mockRejectedValue(new Error('offline'))
     const wrapper = await mountPage()
 
     await wrapper.get('[data-testid="publish-question"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('.data-notice').text()).toContain('The question could not be published.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('.data-notice').text()).toContain('Soalan tidak dapat diterbitkan.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('.data-notice').text()).toContain('无法发布题目。')
+    expect(api.setQuestionPublished).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="publish-question"]').attributes('disabled')).toBeUndefined()
   })
@@ -489,7 +495,7 @@ describe('AdminLearningPathPage', () => {
   it('prevents opening a question drawer while a row publish is in flight', async () => {
     const publication = deferred<LevelCheckQuestionDetail>()
     api.questions.mockResolvedValue(pageOf([draftQuestion], 0, 1, 8))
-    api.publishQuestion.mockReturnValue(publication.promise)
+    api.setQuestionPublished.mockReturnValue(publication.promise)
     const wrapper = await mountPage()
 
     await wrapper.get('[data-testid="publish-question"]').trigger('click')

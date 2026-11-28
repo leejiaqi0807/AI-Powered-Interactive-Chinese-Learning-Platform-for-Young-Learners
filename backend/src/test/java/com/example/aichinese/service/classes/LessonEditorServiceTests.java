@@ -1,7 +1,9 @@
 package com.example.aichinese.service.classes;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpErrorContaining;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
@@ -13,7 +15,6 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
@@ -43,6 +44,7 @@ import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.repository.FlashcardItemRepository;
 import com.example.aichinese.repository.LessonKeyPhraseRepository;
 import com.example.aichinese.repository.MatchingGameItemRepository;
+import com.example.aichinese.repository.OperationReceiptRepository;
 import com.example.aichinese.repository.QuizOptionRepository;
 import com.example.aichinese.repository.QuizQuestionRepository;
 import com.example.aichinese.repository.QuizRepository;
@@ -50,8 +52,11 @@ import com.example.aichinese.repository.RecordedLessonVideoRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.FileStorageService;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.learn.LearnerNotifications;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.persistence.EntityManager;
 
@@ -77,7 +82,10 @@ class LessonEditorServiceTests {
     private final LessonEditorService editor = new LessonEditorService(access, content, revisions, revisionDiff,
             mock(LessonEditorAssembler.class), activityEditor, quizEditor,
             mock(LessonKeyPhraseRepository.class), mock(RecordedLessonVideoRepository.class), fileStorage, safety,
-            mock(LearnerNotifications.class), new TransactionRunner(mock(PlatformTransactionManager.class)));
+            mock(LearnerNotifications.class), new TransactionRunner(mock(PlatformTransactionManager.class)),
+            new OperationReceipts(mock(OperationReceiptRepository.class), new ObjectMapper()));
+    private final LessonEditorAssembler realAssembler = new LessonEditorAssembler(
+            content, revisionDiff, quizOptionRepository, new UploadProperties());
     private final SecurityUserDetails admin = new SecurityUserDetails(adminUser());
 
     /** Checks that an invalid title is rejected before locking or touching storage. */
@@ -87,8 +95,8 @@ class LessonEditorServiceTests {
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title is required."));
         MockMultipartFile file = new MockMultipartFile("file", "lesson.mp4", "video/mp4", new byte[] { 1, 2, 3 });
 
-        assertThatThrownBy(() -> editor.saveVideo(admin, LESSON_ID, "Unsafe title", 30, file))
-                .isInstanceOf(ResponseStatusException.class);
+        assertHttpError(() -> editor.saveVideo(admin, LESSON_ID, "Unsafe title", 30, file),
+                400, "Title is required.");
         verifyNoInteractions(fileStorage, access, revisions);
     }
 
@@ -98,7 +106,7 @@ class LessonEditorServiceTests {
         stubPublishedLesson();
         when(quizRepository.existsByLessonId(LESSON_ID)).thenReturn(true);
 
-        assertHttpError(() -> editor.addQuiz(LESSON_ID, new QuizRequest("Second quiz", null)),
+        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, new QuizRequest("Second quiz", null)),
                 409, "This lesson already has a quiz.");
         verify(revisions, never()).createRevision(any());
         verify(quizRepository, never()).save(any());
@@ -110,7 +118,7 @@ class LessonEditorServiceTests {
         stubPublishedLesson();
         when(content.activities(LESSON_ID, ClassActivityType.FLASHCARDS)).thenReturn(List.of(new Flashcard()));
 
-        assertHttpError(() -> editor.addActivity(admin, LESSON_ID,
+        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID,
                 new ClassRequests.Activity("FLASHCARDS", "Cards", null, null, null)),
                 409, "This lesson already has an activity of this type.");
         verify(revisions, never()).createRevision(any());
@@ -125,7 +133,7 @@ class LessonEditorServiceTests {
 
         ClassRequests.Activity tooFewPairs = new ClassRequests.Activity("MATCHING", "Match", null,
                 List.of(new ClassRequests.MatchPair("你好", "nǐ hǎo", "hello")), null);
-        assertHttpError(() -> editor.addActivity(admin, LESSON_ID, tooFewPairs),
+        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, tooFewPairs),
                 400, "A matching activity needs at least 2 pairs.");
         verify(revisions, never()).createRevision(any());
     }
@@ -138,7 +146,7 @@ class LessonEditorServiceTests {
         when(content.quizzes(LESSON_ID)).thenReturn(List.of(quiz));
         when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
 
-        assertHttpErrorContaining(() -> editor.addQuestion(LESSON_ID, 88L, validChoiceQuestion()),
+        assertHttpErrorContaining(() -> editor.addQuestion(admin, null, LESSON_ID, 88L, validChoiceQuestion()),
                 400, "submitted attempts");
         verify(revisions, never()).createRevision(any());
     }
@@ -151,7 +159,7 @@ class LessonEditorServiceTests {
         when(content.quizzes(LESSON_ID)).thenReturn(List.of(quiz));
         when(quizQuestionRepository.countByQuizId(88L)).thenReturn(5L);
 
-        assertHttpErrorContaining(() -> editor.addQuestion(LESSON_ID, 88L, validChoiceQuestion()),
+        assertHttpErrorContaining(() -> editor.addQuestion(admin, null, LESSON_ID, 88L, validChoiceQuestion()),
                 400, "exactly 5 questions");
         verify(revisions, never()).createRevision(any());
     }
@@ -171,7 +179,7 @@ class LessonEditorServiceTests {
                 "MULTIPLE_CHOICE", "Prompt", null, 2,
                 List.of(new QuizOptionRequest("Same", true, null), new QuizOptionRequest("Same", false, null)),
                 null, null, null, null, null, null);
-        assertHttpError(() -> editor.addQuestion(LESSON_ID, 88L, duplicateOptions),
+        assertHttpError(() -> editor.addQuestion(admin, null, LESSON_ID, 88L, duplicateOptions),
                 400, "The answers of a question must all be different.");
         assertHttpError(() -> editor.updateQuestion(LESSON_ID, 301L, duplicateOptions),
                 400, "The answers of a question must all be different.");
@@ -206,9 +214,9 @@ class LessonEditorServiceTests {
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsafe text"));
 
         ClassRequests.Activity invalidActivity = new ClassRequests.Activity("FLASHCARDS", "", null, null, null);
-        assertHttpError(() -> editor.addActivity(admin, LESSON_ID, invalidActivity), 409);
+        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, invalidActivity), 409);
         assertHttpError(() -> editor.updateActivity(LESSON_ID, "FLASHCARDS", 999L, invalidActivity), 404);
-        assertHttpError(() -> editor.addQuiz(LESSON_ID, new QuizRequest("", null)), 409);
+        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, new QuizRequest("", null)), 409);
     }
 
     /** An archived class is read-only: nothing is copied or stored. */
@@ -218,7 +226,7 @@ class LessonEditorServiceTests {
         when(access.lockLesson(LESSON_ID))
                 .thenReturn(new ClassAuthoringAccess.LockedLesson(classWith(ContentStatus.ARCHIVED), lesson));
 
-        assertHttpError(() -> editor.addQuiz(LESSON_ID, new QuizRequest("Quiz", null)),
+        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, new QuizRequest("Quiz", null)),
                 409, "Restore the class before you edit it.");
         verify(revisions, never()).createRevision(any());
     }
@@ -354,11 +362,73 @@ class LessonEditorServiceTests {
                 409, "This quiz has changed. Reload the lesson before editing its questions.");
     }
 
-    /** Publishing is blocked when any key phrase or activity word (flashcards, tracing, matching) is missing pinyin. */
+    /** A complete lesson passes requireComplete (proving every negative rule test below is causal). */
     @Test
-    void assemblerRejectsPublishingWhenPinyinIsMissing() {
-        LessonEditorAssembler realAssembler = new LessonEditorAssembler(
-                content, revisionDiff, quizOptionRepository, new UploadProperties());
+    void assemblerAllowsPublishingACompleteLesson() {
+        Lesson draft = stubCompleteDraftLesson().draft();
+
+        assertThatCode(() -> realAssembler.requireComplete(draft)).doesNotThrowAnyException();
+    }
+
+    /** Publishing is blocked when any key phrase or activity word is missing pinyin. */
+    @Test
+    void assemblerRejectsPublishingWhenKeyPhrasePinyinIsMissing() {
+        CompleteLesson complete = stubCompleteDraftLesson();
+        when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of(new LessonViews.KeyPhrase("你好", "", "hello")));
+
+        assertMissingPinyinRejected(realAssembler, complete.draft());
+    }
+
+    @Test
+    void assemblerRejectsPublishingWhenFlashcardPinyinIsMissing() {
+        CompleteLesson complete = stubCompleteDraftLesson();
+        when(content.cardViews(complete.flashcard().getId()))
+                .thenReturn(List.of(new LessonViews.KeyPhrase("你好", "", "hello")));
+
+        assertMissingPinyinRejected(realAssembler, complete.draft());
+    }
+
+    @Test
+    void assemblerRejectsPublishingWhenTracingPinyinIsMissing() {
+        CompleteLesson complete = stubCompleteDraftLesson();
+        complete.tracing().setPinyin(" ");
+
+        assertMissingPinyinRejected(realAssembler, complete.draft());
+    }
+
+    @Test
+    void assemblerRejectsPublishingWhenMatchingPairPinyinIsMissing() {
+        CompleteLesson complete = stubCompleteDraftLesson();
+        when(content.matchPairs(complete.matching().getId())).thenReturn(List.of(
+                new LessonViews.KeyPhrase("你好", "", "hello"), new LessonViews.KeyPhrase("再见", "zàijiàn", "goodbye")));
+
+        assertMissingPinyinRejected(realAssembler, complete.draft());
+    }
+
+    @Test
+    void assemblerRejectsPublishingWhenMatchingActivityHasNoPairs() {
+        CompleteLesson complete = stubCompleteDraftLesson();
+        when(content.matchPairs(complete.matching().getId())).thenReturn(List.of());
+
+        assertHttpError(() -> realAssembler.requireComplete(complete.draft()), 400,
+                "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
+    }
+
+    @Test
+    void assemblerRejectsPublishingWhenTracingActivityHasNoCharacters() {
+        CompleteLesson complete = stubCompleteDraftLesson();
+        complete.tracing().setTargetCharacter("");
+        complete.tracing().setPinyin("");
+        complete.tracing().setMeaning("");
+
+        assertHttpError(() -> realAssembler.requireComplete(complete.draft()), 400,
+                "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
+    }
+
+    private record CompleteLesson(Lesson draft, Flashcard flashcard, TracingExercise tracing, MatchingGame matching) {
+    }
+
+    private CompleteLesson stubCompleteDraftLesson() {
         Lesson draft = lesson(ContentStatus.DRAFT);
         RecordedLessonVideo video = new RecordedLessonVideo();
         video.setTitle("Intro");
@@ -368,6 +438,9 @@ class LessonEditorServiceTests {
         flashcard.setId(1L);
         TracingExercise tracing = new TracingExercise();
         tracing.setId(2L);
+        tracing.setTargetCharacter("好");
+        tracing.setPinyin("hǎo");
+        tracing.setMeaning("good");
         MatchingGame matching = new MatchingGame();
         matching.setId(3L);
         when(content.activities(LESSON_ID)).thenReturn(List.of(flashcard, tracing, matching));
@@ -376,44 +449,11 @@ class LessonEditorServiceTests {
         when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
 
         var validPhrase = new LessonViews.KeyPhrase("你好", "nǐ hǎo", "hello");
-        var missingPhrase = new LessonViews.KeyPhrase("你好", "", "hello");
-        var validFlashcards = new ClassContentSupport.ActivityParts(List.of(), List.of(), List.of(validPhrase));
-        var validTracing = new ClassContentSupport.ActivityParts(
-                List.of(new LessonViews.TraceCharacter("好", "hǎo", "good")), List.of(), List.of());
-        var validMatching = new ClassContentSupport.ActivityParts(List.of(), List.of(validPhrase), List.of());
-        var emptyParts = new ClassContentSupport.ActivityParts(List.of(), List.of(), List.of());
-
-        // Missing pinyin on key phrase
-        when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of(missingPhrase));
-        when(content.activityParts(flashcard)).thenReturn(validFlashcards);
-        when(content.activityParts(tracing)).thenReturn(validTracing);
-        when(content.activityParts(matching)).thenReturn(validMatching);
-        assertMissingPinyinRejected(realAssembler, draft);
-
-        // Missing pinyin on flashcard, tracing character, or matching pair
         when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of(validPhrase));
-        when(content.activityParts(flashcard))
-                .thenReturn(new ClassContentSupport.ActivityParts(List.of(), List.of(), List.of(missingPhrase)));
-        assertMissingPinyinRejected(realAssembler, draft);
-
-        when(content.activityParts(flashcard)).thenReturn(validFlashcards);
-        when(content.activityParts(tracing)).thenReturn(new ClassContentSupport.ActivityParts(
-                List.of(new LessonViews.TraceCharacter("好", " ", "good")), List.of(), List.of()));
-        assertMissingPinyinRejected(realAssembler, draft);
-
-        when(content.activityParts(tracing)).thenReturn(validTracing);
-        when(content.activityParts(matching))
-                .thenReturn(new ClassContentSupport.ActivityParts(List.of(), List.of(missingPhrase), List.of()));
-        assertMissingPinyinRejected(realAssembler, draft);
-
-        // Empty tracing or matching activity fails the activities check rather than publishing an unplayable step
-        when(content.activityParts(matching)).thenReturn(emptyParts);
-        assertHttpError(() -> realAssembler.requireComplete(draft), 400,
-                "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
-        when(content.activityParts(matching)).thenReturn(validMatching);
-        when(content.activityParts(tracing)).thenReturn(emptyParts);
-        assertHttpError(() -> realAssembler.requireComplete(draft), 400,
-                "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
+        when(content.cardViews(flashcard.getId())).thenReturn(List.of(validPhrase));
+        when(content.matchPairs(matching.getId())).thenReturn(List.of(validPhrase,
+                new LessonViews.KeyPhrase("再见", "zàijiàn", "goodbye")));
+        return new CompleteLesson(draft, flashcard, tracing, matching);
     }
 
     private Lesson stubPublishedLesson() {
@@ -429,25 +469,6 @@ class LessonEditorServiceTests {
 
     private void stubPassThroughSafety() {
         when(safety.requireSafeText(any(), anyInt(), any())).thenAnswer(invocation -> invocation.getArgument(0));
-    }
-
-    private static void assertHttpError(ThrowingCallable call, int status) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class,
-                failure -> assertThat(failure.getStatusCode().value()).isEqualTo(status));
-    }
-
-    private static void assertHttpError(ThrowingCallable call, int status, String reason) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
-            assertThat(failure.getStatusCode().value()).isEqualTo(status);
-            assertThat(failure.getReason()).isEqualTo(reason);
-        });
-    }
-
-    private static void assertHttpErrorContaining(ThrowingCallable call, int status, String fragment) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
-            assertThat(failure.getStatusCode().value()).isEqualTo(status);
-            assertThat(failure.getReason()).contains(fragment);
-        });
     }
 
     private static void assertMissingPinyinRejected(LessonEditorAssembler assembler, Lesson draft) {

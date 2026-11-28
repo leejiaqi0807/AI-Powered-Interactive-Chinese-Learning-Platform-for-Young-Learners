@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { storageKeys } from '@/utils/storage'
 
@@ -14,16 +14,6 @@ describe('i18n navigation messages', () => {
 })
 
 describe('interface language', () => {
-  beforeEach(() => {
-    setLocale('en')
-    window.localStorage.clear()
-  })
-
-  afterEach(() => {
-    setLocale('en')
-    window.localStorage.clear()
-  })
-
   it('persists locale changes and updates the i18n plugin and document lang', () => {
     expect(appLocale.value).toBe('en')
     setLocale('zh-CN')
@@ -59,10 +49,13 @@ describe('interface language', () => {
   it('hydrates the stored language on cold module start', async () => {
     window.localStorage.setItem(storageKeys.language, 'zh-CN')
     vi.resetModules()
-    const fresh = await import('./i18n')
-    expect(fresh.appLocale.value).toBe('zh-CN')
-    expect(document.documentElement.lang).toBe('zh-CN')
-    fresh.setLocale('en')
-    vi.resetModules()
+    try {
+      const fresh = await import('./i18n')
+      expect(fresh.appLocale.value).toBe('zh-CN')
+      expect(document.documentElement.lang).toBe('zh-CN')
+      fresh.setLocale('en')
+    } finally {
+      vi.resetModules()
+    }
   })
 })

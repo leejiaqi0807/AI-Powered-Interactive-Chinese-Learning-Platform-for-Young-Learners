@@ -8,6 +8,6 @@ public enum SupportClosedBy {
 
     SUPPORT,
 
-    /** Nobody replied within 7 days of the last support reply. */
+    /** Auto-closed 7 days after the last support reply. */
     AUTO
 }

@@ -12,6 +12,7 @@ vi.mock('@/api/learn', () => ({ adminLearningApi: api }))
 import LevelCheckQuestionDrawer from './LevelCheckQuestionDrawer.vue'
 
 const question: LevelCheckQuestionDetail = {
+  revision: 'first-read',
   id: 1,
   prompt: 'Which means hello?',
   hanzi: null,
@@ -109,6 +110,25 @@ describe('LevelCheckQuestionDrawer', () => {
           { text: '谢谢', correct: false, explanation: null },
         ],
       }),
+      { expectedRevision: 'first-read' },
+    )
+  })
+
+  it('keeps the editor draft visible when another editor has changed the question', async () => {
+    const message = 'This question changed. Reopen it before saving your edits.'
+    api.saveQuestion.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+    const wrapper = await mountDrawer()
+    const prompt = wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]')
+    await prompt.setValue('My unsaved wording')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe(message)
+    expect(prompt.element.value).toBe('My unsaved wording')
+    expect(wrapper.emitted('saved')).toBeUndefined()
+    expect(api.saveQuestion).toHaveBeenCalledWith(
+      question.id,
+      expect.objectContaining({ prompt: 'My unsaved wording' }),
+      { expectedRevision: 'first-read' },
     )
   })
 
@@ -130,10 +150,10 @@ describe('LevelCheckQuestionDrawer', () => {
     await wrapper.get('form').trigger('submit')
     expect(wrapper.get('[role="alert"]').text()).toBe('The answers of a question must all be different.')
     const duplicate = wrapper.get('[data-testid="answer-1"]')
+    const alertId = wrapper.get('.overlay-footer [role="alert"]').attributes('id')
+    expect(alertId).toBeTruthy()
     expect(duplicate.attributes('aria-invalid')).toBe('true')
-    expect(duplicate.attributes('aria-errormessage')).toBe(
-      wrapper.get('.overlay-footer [role="alert"]').attributes('id'),
-    )
+    expect(duplicate.attributes('aria-errormessage')).toBe(alertId)
     expect(api.saveQuestion).not.toHaveBeenCalled()
 
     await otherAnswer.setValue('再见')
@@ -165,13 +185,14 @@ describe('LevelCheckQuestionDrawer', () => {
 
   it('words its own checks as the server words the same rules, in every language', async () => {
     api.question.mockResolvedValue({ ...question, skill: 'LISTENING', status: 'PUBLISHED' })
+    const english = 'Every listening question needs the Chinese that is read aloud.'
     for (const locale of ['en', 'ms', 'zh-CN'] as const) {
       i18n.global.locale.value = locale
       const wrapper = await mountDrawer()
       await wrapper.get('form').trigger('submit')
-      expect(wrapper.get('[role="alert"]').text(), locale).toBe(
-        localizeServerMessage('Every listening question needs the Chinese that is read aloud.', locale),
-      )
+      const expected = localizeServerMessage(english, locale)
+      if (locale !== 'en') expect(expected, locale).not.toBe(english)
+      expect(wrapper.get('[role="alert"]').text(), locale).toBe(expected)
       wrapper.unmount()
     }
   })

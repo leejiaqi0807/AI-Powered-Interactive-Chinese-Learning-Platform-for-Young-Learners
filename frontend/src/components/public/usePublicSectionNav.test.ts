@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 
 import { usePublicSectionNav } from './usePublicSectionNav'
@@ -17,7 +17,6 @@ describe('usePublicSectionNav', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    document.body.innerHTML = ''
     window.history.replaceState(null, '', '/')
   })
 
@@ -26,12 +25,11 @@ describe('usePublicSectionNav', () => {
     restoreDescriptor(window, 'innerHeight', originalInnerHeight)
     restoreDescriptor(document.documentElement, 'scrollHeight', originalScrollHeight)
     window.history.replaceState(null, '', originalHref)
-    document.body.innerHTML = ''
   })
 
-  function mountNav(initialSections = [{ id: 'a' }, { id: 'b' }, { id: 'c' }], initialHash?: string) {
+  function mountNav(initialSections = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]) {
     const sections = ref(initialSections)
-    const hash = ref<string | undefined>(initialHash)
+    const hash = ref('')
     let api!: ReturnType<typeof usePublicSectionNav>
 
     const Host = defineComponent({
@@ -40,7 +38,7 @@ describe('usePublicSectionNav', () => {
         api = usePublicSectionNav(
           () => sections.value,
           rail,
-          () => hash.value ?? '',
+          () => hash.value,
         )
         return () =>
           h('div', [
@@ -67,22 +65,12 @@ describe('usePublicSectionNav', () => {
     for (const [id, top] of Object.entries(tops)) {
       const el = document.getElementById(id)
       if (el) {
-        vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
-          top,
-          bottom: top + 200,
-          left: 0,
-          right: 100,
-          width: 100,
-          height: 200,
-          x: 0,
-          y: top,
-          toJSON: () => ({}),
-        })
+        vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 100, 200))
       }
     }
   }
 
-  it('tracks sections via scroll-spy with scrollPaddingTop and rAF throttling', async () => {
+  it('tracks sections via scroll-spy with scrollPaddingTop and rAF throttling', () => {
     const rafCallbacks: FrameRequestCallback[] = []
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
       rafCallbacks.push(cb)
@@ -108,7 +96,7 @@ describe('usePublicSectionNav', () => {
     expect(cancelSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps a pinned section through settle window and unpins on wheel or non-editable scroll keys', async () => {
+  it('keeps a pinned section through settle window and unpins on wheel or non-editable scroll keys', () => {
     const rafCallbacks: FrameRequestCallback[] = []
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
       rafCallbacks.push(cb)
@@ -118,7 +106,7 @@ describe('usePublicSectionNav', () => {
       while (rafCallbacks.length) rafCallbacks.shift()!(0)
     }
 
-    const { wrapper, api } = mountNav()
+    const { api } = mountNav()
     setSectionTops({ a: 0, b: 300, c: 600 })
 
     api.pinSection('c')
@@ -132,6 +120,7 @@ describe('usePublicSectionNav', () => {
     // Keydown inside an input does NOT unpin.
     const input = document.createElement('input')
     document.body.appendChild(input)
+    onTestFinished(() => input.remove())
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     window.dispatchEvent(new Event('scroll'))
     flushRaf()
@@ -163,12 +152,10 @@ describe('usePublicSectionNav', () => {
     window.dispatchEvent(new Event('scroll'))
     flushRaf()
     expect(api.activeId.value).toBe('a')
-
-    wrapper.unmount()
   })
 
   it('follows reactive hash updates, browser hashchange, dynamic section removal/restoration, and unknown hashes', async () => {
-    const { wrapper, sections, hash, api } = mountNav([{ id: 'a' }, { id: 'b' }], '')
+    const { sections, hash, api } = mountNav([{ id: 'a' }, { id: 'b' }])
     setSectionTops({ a: 0, b: 300 })
     window.dispatchEvent(new Event('scroll'))
     vi.advanceTimersByTime(20)
@@ -183,10 +170,20 @@ describe('usePublicSectionNav', () => {
     window.dispatchEvent(new Event('hashchange'))
     expect(api.activeId.value).toBe('a')
 
-    // Unknown hash unpins and falls back to visible section.
+    // Pin a non-visible section (#b while 'a' is visible), then switch to an unknown hash:
+    // it must unpin, fall back to the visible section ('a'), and allow subsequent scrolls to track freely.
+    window.history.replaceState(null, '', '/#b')
+    window.dispatchEvent(new Event('hashchange'))
+    expect(api.activeId.value).toBe('b')
+
     hash.value = '#missing'
     await nextTick()
     expect(api.activeId.value).toBe('a')
+
+    setSectionTops({ a: -300, b: 0 })
+    window.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersByTime(20)
+    expect(api.activeId.value).toBe('b')
 
     // Emptying sections clears activeId; restoring syncs the visible section without re-pinning a stale URL hash.
     window.history.replaceState(null, '', '/#b')
@@ -196,52 +193,25 @@ describe('usePublicSectionNav', () => {
 
     const tops: Record<string, number> = { a: 0, b: 300 }
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const top = tops[this.id] ?? 0
-      return { top, bottom: top + 200, left: 0, right: 100, width: 100, height: 200, x: 0, y: top, toJSON: () => ({}) }
+      return new DOMRect(0, tops[this.id] ?? 0, 100, 200)
     })
     sections.value = [{ id: 'a' }, { id: 'b' }]
     await nextTick()
     expect(api.activeId.value).toBe('a')
-
-    wrapper.unmount()
   })
 
   it('selects the trailing section at document bottom and auto-scrolls a short rail to reveal the active link', async () => {
-    const { wrapper, api } = mountNav([{ id: 'a' }, { id: 'b' }, { id: 'c' }], '')
+    const { wrapper, api } = mountNav()
     const nav = wrapper.get('nav').element as HTMLElement
     Object.defineProperty(nav, 'scrollHeight', { value: 300, configurable: true })
     Object.defineProperty(nav, 'clientHeight', { value: 100, configurable: true })
     nav.scrollTop = 40
 
-    const linkRects: Record<string, { top: number; bottom: number }> = {
-      '#a': { top: 0, bottom: 30 },
-      '#b': { top: -20, bottom: 10 },
-      '#c': { top: 130, bottom: 160 },
-    }
-    vi.spyOn(nav, 'getBoundingClientRect').mockReturnValue({
-      top: 0,
-      bottom: 100,
-      left: 0,
-      right: 200,
-      width: 200,
-      height: 100,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    })
+    const linkTops: Record<string, number> = { '#a': 0, '#b': -20, '#c': 130 }
+    vi.spyOn(nav, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100))
     for (const anchor of Array.from(nav.querySelectorAll('a'))) {
       const href = anchor.getAttribute('href') ?? ''
-      vi.spyOn(anchor, 'getBoundingClientRect').mockImplementation(() => ({
-        top: linkRects[href]?.top ?? 0,
-        bottom: linkRects[href]?.bottom ?? 30,
-        left: 0,
-        right: 200,
-        width: 200,
-        height: 30,
-        x: 0,
-        y: linkRects[href]?.top ?? 0,
-        toJSON: () => ({}),
-      }))
+      vi.spyOn(anchor, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, linkTops[href] ?? 0, 200, 30))
     }
 
     // Bottom-of-document fallback selects the last section even when its top is still below scrollPaddingTop.
@@ -264,8 +234,5 @@ describe('usePublicSectionNav', () => {
     api.pinSection('a')
     await nextTick()
     expect(nav.scrollTop).toBe(0)
-
-    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
-    wrapper.unmount()
   })
 })

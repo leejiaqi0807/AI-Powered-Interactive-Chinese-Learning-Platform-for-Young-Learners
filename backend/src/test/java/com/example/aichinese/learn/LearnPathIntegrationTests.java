@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,7 +93,8 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void lessonsSendNoAnswersAndLockedLessonsCannotBeOpened() throws Exception {
-        String token = api.registerStudent(uniqueEmail("path-lock"));
+        String email = uniqueEmail("path-lock");
+        String token = api.registerStudent(email);
         LearnLesson first = learnLesson(FIRST);
         LearnLesson second = learnLesson(SECOND);
 
@@ -102,16 +104,24 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andReturn());
         assertThat(lesson.path("questions").size()).isBetween(5, 8);
         assertThat(lesson.toString()).doesNotContain("\"answer\"").doesNotContain("explanation");
-        // A meaning question shows the word but not its meaning; a listening question does not show the word.
+        // Pronunciation lessons redact pinyin on PINYIN questions and hanzi on listening questions.
+        int pinyinCount = 0;
+        int listenCount = 0;
         for (JsonNode question : lesson.path("questions")) {
-            if ("MEANING".equals(question.path("type").asText())) {
-                assertThat(question.path("meaning").isNull()).isTrue();
+            String type = question.path("type").asText();
+            if ("PINYIN".equals(type)) {
+                pinyinCount++;
+                assertThat(question.path("pinyin").isNull()).isTrue();
+                assertThat(question.path("hanzi").asText()).isNotBlank();
             }
-            if (question.path("type").asText().startsWith("LISTEN")) {
+            if (type.startsWith("LISTEN")) {
+                listenCount++;
                 assertThat(question.path("hanzi").isNull()).isTrue();
                 assertThat(question.path("audioText").asText()).isNotBlank();
             }
         }
+        assertThat(pinyinCount).isPositive();
+        assertThat(listenCount).isPositive();
 
         mockMvc.perform(api.authGet("/api/v1/students/learn/lessons/" + second.getId(), token))
                 .andExpect(status().isConflict())
@@ -119,6 +129,28 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost("/api/v1/students/learn/lessons/" + second.getId() + "/complete", token,
                         Map.of("answers", rightAnswers(second))))
                 .andExpect(status().isConflict());
+
+        // Unlock Unit 2's first vocabulary lesson to verify MEANING questions redact meaning while keeping hanzi.
+        StudentProfile student = studentProfile(email);
+        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
+        completionRepository.saveAll(unitOneLessons().stream()
+                .filter(unitLesson -> unitLesson.getLessonKind() != LearnLessonKind.BONUS)
+                .map(unitLesson -> completion(student, unitLesson, yesterday))
+                .toList());
+        LearnLesson strokes = learnLesson("Strokes and order · 笔画");
+        JsonNode vocabLesson = api.data(mockMvc.perform(api.authGet("/api/v1/students/learn/lessons/" + strokes.getId(), token))
+                .andExpect(status().isOk())
+                .andReturn());
+        assertThat(vocabLesson.toString()).doesNotContain("\"answer\"").doesNotContain("explanation");
+        int meaningCount = 0;
+        for (JsonNode question : vocabLesson.path("questions")) {
+            if ("MEANING".equals(question.path("type").asText())) {
+                meaningCount++;
+                assertThat(question.path("meaning").isNull()).isTrue();
+                assertThat(question.path("hanzi").asText()).isNotBlank();
+            }
+        }
+        assertThat(meaningCount).isPositive();
     }
 
     @Test
@@ -186,6 +218,66 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         String other = api.registerStudent(uniqueEmail("path-other"));
         mockMvc.perform(api.authGet(PATH, other))
                 .andExpect(jsonPath("$.data.completedLessons").value(0));
+    }
+
+    @Test
+    void retryingTheSameWrongLessonAnswerRecordsOneMistakeOccurrence() throws Exception {
+        String email = uniqueEmail("answer-receipt");
+        String token = api.registerStudent(email);
+        LearnLesson first = learnLesson(FIRST);
+        LearnQuestion question = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(first.getId()).getFirst();
+        String url = "/api/v1/students/learn/lessons/" + first.getId() + "/check";
+        String key = UUID.randomUUID().toString();
+        var answer = Map.of("questionId", question.getId(), "answer", "wrong");
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(api.jsonPost(url, token, answer).param("operationId", key))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(false));
+        }
+        assertThat(namedJdbc.queryForObject("SELECT wrong_count FROM learning_mistakes WHERE student_id=:id",
+                Map.of("id", studentProfile(email).getId()), Integer.class)).isOne();
+        mockMvc.perform(api.jsonPost(url, token, Map.of("questionId", question.getId(), "answer", question.getAnswer()))
+                        .param("operationId", key))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void retryingLessonCompletionReturnsTheOriginalRewardAndDoesNotRecordAnotherAttempt() throws Exception {
+        String email = uniqueEmail("lesson-receipt");
+        String token = api.registerStudent(email);
+        LearnLesson first = learnLesson(FIRST);
+        String url = "/api/v1/students/learn/lessons/" + first.getId() + "/complete";
+        var submitted = Map.of("answers", rightAnswers(first));
+        String key = UUID.randomUUID().toString();
+        JsonNode earned = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(first.getXpReward())).andReturn());
+        JsonNode replay = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(replay).isEqualTo(earned);
+        assertThat(namedJdbc.queryForObject("SELECT attempts FROM learn_lesson_completions WHERE student_id=:id",
+                Map.of("id", studentProfile(email).getId()), Integer.class)).isOne();
+
+        mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0));
+    }
+
+    @Test
+    void retryingMistakeReviewReturnsTheSavedClearedCountAndReward() throws Exception {
+        String token = api.registerStudent(uniqueEmail("review-receipt"));
+        LearnLesson first = learnLesson(FIRST);
+        LearnQuestion question = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(first.getId()).getFirst();
+        mockMvc.perform(api.jsonPost("/api/v1/students/learn/lessons/" + first.getId() + "/check", token,
+                        Map.of("questionId", question.getId(), "answer", "wrong"))).andExpect(status().isOk());
+        JsonNode review = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token))
+                .andExpect(status().isOk()).andReturn());
+        long mistakeId = review.path("questions").get(0).path("id").asLong();
+        var submitted = Map.of("answers", List.of(Map.of("questionId", mistakeId, "answer", question.getAnswer())));
+        String url = "/api/v1/students/mistakes/review/complete";
+        String key = UUID.randomUUID().toString();
+        JsonNode earned = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(1)).andReturn());
+        JsonNode replay = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(replay).isEqualTo(earned);
     }
 
     @Test
@@ -375,9 +467,9 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             // A question that had its hint in this run may ask again and gets the same hint.
             mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, hintRequest(questions.get(1), run)))
                     .andExpect(status().isOk());
-            // A run starting now, which no hint of this run would count, is not one the server started.
+            // A run starting at another instant is not one the server signed.
             Map<String, Object> moved = new HashMap<>(hintRequest(questions.get(2), run));
-            moved.put("runStartedAt", OffsetDateTime.now().toString());
+            moved.put("runStartedAt", OffsetDateTime.parse(run.path("runStartedAt").asText()).plusSeconds(1).toString());
             mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, moved))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));

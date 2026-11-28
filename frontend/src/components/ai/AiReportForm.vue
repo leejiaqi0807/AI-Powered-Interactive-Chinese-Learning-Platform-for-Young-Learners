@@ -65,11 +65,15 @@
 import { ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { aiHelperApi } from '@/api/ai'
+import { getAuthSessionVersion } from '@/api/http'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import type { AiReportAttachment } from '@/types/ai'
 import type { AiResponseReportReason } from '@/types/api'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 
 const props = withDefaults(
   defineProps<{
@@ -77,7 +81,7 @@ const props = withDefaults(
     subtitle?: string
     attached: string
     initialReason: AiResponseReportReason
-    submitReport: (reason: AiResponseReportReason, note: string) => Promise<unknown>
+    payload: AiReportAttachment
     testIdPrefix?: string
   }>(),
   { subtitle: undefined, testIdPrefix: 'ai-report' },
@@ -90,16 +94,23 @@ const note = ref('')
 const sending = ref(false)
 const error = ref<string | null>(null)
 const isUnmounted = useIsUnmounted()
+const submission = retryableSubmission()
 
 async function send(): Promise<void> {
   if (sending.value) return
+  const sessionVersion = getAuthSessionVersion()
   sending.value = true
   error.value = null
   try {
-    await props.submitReport(reason.value, note.value.trim())
-    if (!isUnmounted()) emit('sent')
+    const payload = { ...props.payload, reasonCategory: reason.value, description: note.value.trim() || undefined }
+    await submission.send(payload, (operationId) => aiHelperApi.report(payload, operationId))
+    if (!isUnmounted() && sessionVersion === getAuthSessionVersion()) emit('sent')
   } catch (reasonForFailure) {
-    if (!isUnmounted()) error.value = resolveApiError(reasonForFailure, t('aiSafety.reportError'))
+    if (!isUnmounted() && sessionVersion === getAuthSessionVersion()) {
+      error.value = isWriteOutcomeUnknown(reasonForFailure)
+        ? t('aiSafety.reportError')
+        : resolveApiError(reasonForFailure)
+    }
   } finally {
     if (!isUnmounted()) sending.value = false
   }

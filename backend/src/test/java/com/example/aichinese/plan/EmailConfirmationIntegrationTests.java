@@ -20,9 +20,11 @@ import org.springframework.web.util.UriComponentsBuilder;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryRequested;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.WithEmailDelivery;
 
 /** A new student's e-mail confirmation: the link sent at sign-up, sending it again, and opening it. */
 @RecordApplicationEvents
+@WithEmailDelivery
 class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
 
     private static final String CONFIRM = "/api/v1/auth/confirm-signup-email";
@@ -111,7 +113,13 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
         ageOpenLink(user);
         mockMvc.perform(api.authPost(RESEND, token))
                 .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.message").value("You asked for several links today. Please try again tomorrow."));
+                .andExpect(jsonPath("$.message").value("You have reached the confirmation link limit for the past day. Please try again later."));
+
+        // Once the oldest link leaves the rolling window, another link is available immediately.
+        int aged = jdbc.update("update email_confirmation_tokens set created_at = ? where user_id = ? order by id limit 1",
+                Timestamp.valueOf(LocalDateTime.now().minusDays(1).minusMinutes(1)), user.getId());
+        assertThat(aged).isOne();
+        mockMvc.perform(api.authPost(RESEND, token)).andExpect(status().isOk());
     }
 
     @Test

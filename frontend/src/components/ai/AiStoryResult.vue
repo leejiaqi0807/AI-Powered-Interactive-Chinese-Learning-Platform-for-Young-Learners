@@ -38,23 +38,20 @@
       <h4 :id="`${baseId}-words`" class="page-eyebrow">{{ t('aiHelper.keyWords') }}</h4>
       <ul class="row-list ai-key-words">
         <li v-for="(word, index) in words" :key="`${index}-${word.chineseWord}`">
-          <button
-            v-if="speech.canSpeak.value"
+          <component
+            :is="speech.canSpeak.value ? 'button' : 'div'"
             class="ai-key-word"
-            type="button"
-            @click="readText(word.chineseWord, readingIndex)"
+            :type="speech.canSpeak.value ? 'button' : undefined"
+            @click="speech.canSpeak.value ? readText(word.chineseWord, readingIndex) : undefined"
           >
             <strong lang="zh-CN">{{ word.chineseWord }}</strong>
             <span class="ai-key-word-pinyin" lang="zh-Latn">{{ word.pinyin }}</span>
             <span>{{ word.meaning }}</span>
-            <IconGlyph name="audio" :size="16" />
-            <span class="sr-only">{{ t('aiHelper.listen') }}</span>
-          </button>
-          <div v-else class="ai-key-word">
-            <strong lang="zh-CN">{{ word.chineseWord }}</strong>
-            <span class="ai-key-word-pinyin" lang="zh-Latn">{{ word.pinyin }}</span>
-            <span>{{ word.meaning }}</span>
-          </div>
+            <template v-if="speech.canSpeak.value">
+              <IconGlyph name="audio" :size="16" />
+              <span class="sr-only">{{ ` ${t('aiHelper.listen')}` }}</span>
+            </template>
+          </component>
         </li>
       </ul>
     </section>

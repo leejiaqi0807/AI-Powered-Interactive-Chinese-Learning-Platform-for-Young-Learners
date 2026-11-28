@@ -1,5 +1,15 @@
 <template>
-  <button class="btn btn-link plan-report-link" type="button" data-testid="plan-report" @click="reporting = true">
+  <span v-if="reported" class="ai-reported plan-report-link" data-testid="plan-reported">
+    <IconGlyph name="status" :size="14" />{{ t('aiSafety.reported') }}
+  </span>
+  <button
+    v-else
+    class="btn btn-link plan-report-link"
+    type="button"
+    :aria-label="t('plan.report.title')"
+    data-testid="plan-report"
+    @click="reporting = true"
+  >
     {{ t('aiSafety.report') }}
   </button>
   <AiReportDialog
@@ -14,47 +24,90 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import AiReportDialog from '@/components/ai/AiReportDialog.vue'
+import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { planPathMessages } from '@/plugins/planPathMessages'
-import type { AiReportPayload } from '@/types/ai'
+import { planSetupMessages } from '@/plugins/planSetupMessages'
+import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import type { AiReportAttachment } from '@/types/ai'
 import type { LearningPlan } from '@/types/plan'
+
+import { PACES } from './planLabels'
 
 /**
  * "Report" beside a text SparkBot wrote for the plan (the goal summary, the first milestone, the path's reasons): the
- * goal in the learner's own words and SparkBot's texts are attached. `sent` lets the page confirm it with a toast.
+ * learner's structured goal plus own words and SparkBot's texts are attached. `sent` lets the page confirm it with a toast.
  */
 const props = defineProps<{ plan: LearningPlan }>()
 const emit = defineEmits<{ sent: [] }>()
 
-const { t } = useLocalMessages({ plan: planPathMessages })
+const { t } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] })
 const reporting = ref(false)
+const reported = ref(false)
 
-const payload = computed<Omit<AiReportPayload, 'reasonCategory' | 'description'>>(() => {
-  const plan = props.plan
-  const prompt = [plan.goal.reasonText, plan.goal.ownWords]
-    .map((part) => part?.trim())
-    .filter((line): line is string => Boolean(line))
-    .join('\n')
+const reportable = computed(() => {
+  const { goal, pace, steps, outcomes, milestone } = props.plan
   const written = [
-    plan.goal.title,
-    plan.goal.summary,
-    ...plan.goal.workOn,
-    ...plan.steps.map((step) => (step.reason ? `${step.title}: ${step.reason}` : null)),
-    ...plan.outcomes,
-    plan.milestone?.text,
+    goal.title,
+    goal.summary,
+    ...goal.workOn,
+    ...steps.map((step) => {
+      const reason = step.reason?.trim()
+      return reason ? `${step.title.trim()}: ${reason}` : null
+    }),
+    ...outcomes,
+    milestone?.text,
+  ]
+    .map((line) => line?.trim())
+    .filter((line): line is string => Boolean(line))
+  return {
+    reason: goal.reason,
+    reasonText: goal.reasonText?.trim() ?? '',
+    goals: goal.goals,
+    ownWords: goal.ownWords?.trim() ?? '',
+    deadline: goal.deadline,
+    pace: pace.key,
+    focus: goal.focus,
+    written,
+  }
+})
+
+const payload = computed<AiReportAttachment>(() => {
+  const r = reportable.value
+  const paceLabel = PACES[r.pace]?.label ? t(PACES[r.pace].label) : r.pace
+  const promptLines = [
+    `${t('plan.setup.reasonsLabel')}: ${t(`plan.reason.${r.reason}`)}`,
+    r.reasonText || null,
+    r.goals.length
+      ? `${t('plan.setup.goalsLabel')}: ${r.goals.map((goal) => t(`plan.goal.${goal}`)).join(', ')}`
+      : null,
+    r.ownWords || null,
+    `${t('plan.date.label')}: ${r.deadline ?? t('plan.date.noDate')}`,
+    `${t('plan.setup.timeLabel')}: ${paceLabel}`,
+    r.focus.length
+      ? `${t('plan.setup.focusLabel')}: ${r.focus.map((focus) => t(`plan.focus.${focus}`)).join(', ')}`
+      : null,
   ].filter((line): line is string => Boolean(line))
   return {
     featureKey: 'LEARNING_PLAN',
-    promptSnapshot: prompt || undefined,
-    aiResponseSnapshot: written.join('\n'),
+    promptSnapshot: promptLines.join('\n'),
+    aiResponseSnapshot: r.written.join('\n') || t(`plan.reason.${r.reason}`),
   }
+})
+
+const reportKey = computed(() => JSON.stringify(reportable.value))
+
+watch(reportKey, () => {
+  reported.value = false
+  reporting.value = false
 })
 
 function sent(): void {
   reporting.value = false
+  reported.value = true
   emit('sent')
 }
 </script>

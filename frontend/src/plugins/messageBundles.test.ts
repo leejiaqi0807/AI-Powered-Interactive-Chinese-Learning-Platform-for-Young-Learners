@@ -116,11 +116,15 @@ describe('EN / MS / zh-CN message bundles (FRLANG01, FRLANG02)', () => {
         const bundle = modules[`./${name}.ts`]?.[name] as LocaleBundle | undefined
         expect(bundle, name).toBeDefined()
         for (const key of Object.keys(flatten(bundle?.[locale]))) {
-          const clash = [...owners].find(
-            ([other]) => other === key || other.startsWith(`${key}.`) || key.startsWith(`${other}.`),
-          )
-          expect(clash, `${locale}.${key} of ${name}`).toBeUndefined()
+          expect(owners.get(key), `${locale}.${key} of ${name}`).toBeUndefined()
           owners.set(key, name)
+        }
+      }
+      // Every leaf is now indexed, so a section collision is a direct lookup at a dot boundary.
+      for (const [key, name] of owners) {
+        for (let dot = key.indexOf('.'); dot !== -1; dot = key.indexOf('.', dot + 1)) {
+          const section = key.slice(0, dot)
+          expect(owners.get(section), `${locale}.${key} of ${name} uses leaf ${section} as a section`).toBeUndefined()
         }
       }
     }

@@ -2,6 +2,7 @@ package com.example.aichinese.dto;
 
 import java.util.List;
 
+import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.TextUtils;
 
 /** Normalisation and {@code toString()} helpers shared by the request and response records. */
@@ -10,8 +11,10 @@ public final class DtoNormalization {
     private static final String REDACTED = "<redacted>";
     /** Rejects ASCII/Unicode control and format characters while allowing empty values to be handled by {@code @NotBlank}. */
     public static final String NO_CONTROL_CHARS_PATTERN = "^[^\\p{Cc}\\p{Cf}]*$";
-    /** Requires at least one non-whitespace character when a nullable optional field is present. */
-    public static final String NON_BLANK_PATTERN = "(?s).*\\S.*";
+    /** Rejects control, format/BiDi and embedded whitespace characters in email addresses alongside {@code @Email}. */
+    public static final String SAFE_EMAIL_CHARS_PATTERN = "^[^\\p{Cc}\\p{Cf}\\s\\p{Z}]*$";
+    /** Requires at least one non-space character (matching {@link TextUtils#isSpace(int)}) when a nullable field is present. */
+    public static final String NON_BLANK_PATTERN = "(?sU).*[^\\s\\p{javaWhitespace}\\x{FEFF}].*";
 
     private DtoNormalization() {
     }
@@ -21,14 +24,17 @@ public final class DtoNormalization {
         return value == null ? null : TextUtils.stripFormSpaces(value);
     }
 
-    /** Normalise CRLF/CR line breaks to LF before stripping so multipart form limits match browser textareas. */
-    public static String stripMultiline(String value) {
-        return value == null ? null : TextUtils.stripFormSpaces(value.replace("\r\n", "\n").replace('\r', '\n'));
+    /** Normalise CRLF/CR line breaks to LF and strip unsafe controls, chat tokens and outer form spaces. */
+    public static String sanitizeMultiline(String value) {
+        if (value == null) {
+            return null;
+        }
+        return AiInputSanitizer.sanitizeUnbounded(value.replace("\r\n", "\n").replace('\r', '\n'));
     }
 
-    /** Strip form whitespace (including NBSP / full-width spaces) and convert blank optional fields to {@code null}. */
-    public static String stripToNull(String value) {
-        return TextUtils.trimToNull(value);
+    /** Strip invisible control/BiDi format characters and outer form whitespace, converting blank answers to {@code null}. */
+    public static String stripAnswer(String value) {
+        return TextUtils.trimToNull(TextUtils.stripControlAndFormat(value));
     }
 
     /** Leaves null elements for Bean Validation to report at their actual list positions. */
@@ -44,6 +50,11 @@ public final class DtoNormalization {
     /** For toString(): hides a personal value but shows whether it is present. */
     public static String redactValue(String value) {
         return value == null ? "null" : REDACTED;
+    }
+
+    /** Catalog practice keys are decimal IDs or zero-based indices. Omit arbitrary request text in diagnostics. */
+    public static String diagnosticItemKey(String key) {
+        return key != null && key.matches("[0-9]{1,19}") ? key : redactValue(key);
     }
 
     /** For toString(): hides free text but keeps its length. */

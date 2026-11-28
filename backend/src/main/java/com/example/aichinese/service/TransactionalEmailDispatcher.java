@@ -17,9 +17,8 @@ import com.example.aichinese.entity.User;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Composes the account e-mails (password reset, e-mail change, sign-up confirmation, admin invite, support replies),
- * which are always sent, and the admins' daily summary e-mail they switch on or off in Account › Email notifications, in
- * transactional use cases, and sends them only after the surrounding database commit succeeds.
+ * Composes account mail, support replies and the optional admin digest. Account mail and digests are dispatched
+ * after commit. Support sends its prepared reply between transactions so it can record the SMTP outcome.
  *
  * <p>Every e-mail is written in its reader's language: an account's preferred language (which the interface language
  * switch keeps current), the inviting admin's for an admin invite, and for a visitor's support reply the language of
@@ -77,10 +76,10 @@ public class TransactionalEmailDispatcher {
      * Support's answer to a request, e-mailed to the requester (a learner or a visitor of the Help page). {@code language}
      * is the learner's language, or the one the visitor sent the request in (null when not known: English).
      */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void enqueueSupportReply(String email, String language, int requestNumber, String subject, String reply) {
-        publish(email, language, "supportReply",
-                Map.of("number", Integer.toString(requestNumber), "subject", subject, "reply", reply));
+    public EmailDeliveryRequested supportReply(String email, String language, int requestNumber, String subject,
+            String reply, String helpLink) {
+        return compose(email, language, "supportReply",
+                Map.of("number", Integer.toString(requestNumber), "subject", subject, "reply", reply, "helpLink", helpLink));
     }
 
     /** The admins' daily summary e-mail: each queue with something waiting, its count and a link to it. */
@@ -120,15 +119,23 @@ public class TransactionalEmailDispatcher {
     @Async(AsyncConfig.APPLICATION_TASK_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void deliver(EmailDeliveryRequested event) {
-        emailService.sendEmail(event.email(), event.subject(), event.body());
+        send(event);
+    }
+
+    public boolean send(EmailDeliveryRequested event) {
+        return emailService.sendEmail(event.email(), event.subject(), event.body());
     }
 
     /** An e-mail whose subject and body are the texts {@code name}.subject and {@code name}.body of {@link EmailTexts}. */
     private void publish(String email, String language, String name, Map<String, String> values) {
-        eventPublisher.publishEvent(new EmailDeliveryRequested(
+        eventPublisher.publishEvent(compose(email, language, name, values));
+    }
+
+    private EmailDeliveryRequested compose(String email, String language, String name, Map<String, String> values) {
+        return new EmailDeliveryRequested(
                 email,
                 singleLine(texts.text(language, name + ".subject", values)),
-                texts.text(language, name + ".body", values)));
+                texts.text(language, name + ".body", values));
     }
 
     /**
@@ -140,8 +147,7 @@ public class TransactionalEmailDispatcher {
     }
 
     /**
-     * Sent after the commit of the transaction that published it (never when it rolls back). Published outside a
-     * transaction it is dropped, as the listener only runs after a commit: every caller queues inside its transaction.
+     * Localized mail content. When published as an application event, delivery runs after commit.
      */
     public record EmailDeliveryRequested(String email, String subject, String body) {
 

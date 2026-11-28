@@ -21,13 +21,14 @@ export const legalMessages = {
         'Be respectful in messages to support and in AI chats. Do not share other people’s personal details, upload harmful content, share your account, try to get into other accounts, or misuse the AI Helper or get around its safety checks. Admins may deactivate an account that breaks these rules; the reason is recorded.',
       supportTitle: 'Support and changes',
       supportCopy:
-        'Contact us from the Help page if something goes wrong. MandarinSpark is a Final Year Project prototype, and these terms may change while it is being evaluated; when they do, the date at the top changes.',
+        '{link} if something goes wrong. MandarinSpark is a Final Year Project prototype, and these terms may change while it is being evaluated; when they do, the date at the top changes.',
+      supportLink: 'Contact us from the Help page',
     },
     privacy: {
       title: 'Privacy Notice',
       dataTitle: 'Data we collect',
       dataCopy:
-        'Account data (name, email, role, language and notification choices); learning data (lessons, practice, quiz attempts, XP, streaks, badges and your learning plan); the classes you join; AI Helper requests, practice scores and the reports you send; your messages to support; notifications; and an audit log of admin actions.',
+        'Account data (name, email, role, language and notification choices); learning data (lessons, practice, quiz attempts, XP, streaks, badges and your learning plan); the classes you join; AI Helper requests, practice scores and the reports you send; your messages to support; notifications; and an audit log of account security events and admin actions.',
       purposeTitle: 'Why we use it',
       purposeCopy:
         'To run your account, deliver lessons, practice and classes, build your learning plan and show your progress, answer support requests and AI reports, keep the platform safe and evaluate the prototype.',
@@ -61,8 +62,8 @@ export const legalMessages = {
       thirdPartiesCopy:
         'The web app loads fonts from Google Fonts. The configured email service delivers account emails, support replies and the optional daily summary for admins.',
       contactTitle: 'Contact',
-      contactCopy:
-        'Questions about privacy, or a deletion request? Use the Contact us form on the Help page. Never send passwords.',
+      contactCopy: 'Questions about privacy, or a deletion request? Use the {link}. Never send passwords.',
+      contactLink: 'Contact us form on the Help page',
     },
   },
   ms: {
@@ -84,13 +85,14 @@ export const legalMessages = {
         'Bersikap hormat dalam mesej kepada pasukan sokongan dan dalam sembang AI. Jangan berkongsi butiran peribadi orang lain, memuat naik kandungan berbahaya, berkongsi akaun anda, cuba memasuki akaun lain, atau menyalahgunakan Pembantu AI atau memintas semakan keselamatannya. Pentadbir boleh menyahaktifkan akaun yang melanggar peraturan ini; sebabnya direkodkan.',
       supportTitle: 'Sokongan dan perubahan',
       supportCopy:
-        'Hubungi kami dari halaman Bantuan jika ada masalah. MandarinSpark ialah prototaip Projek Tahun Akhir, dan terma ini mungkin berubah semasa ia dinilai; apabila ia berubah, tarikh di bahagian atas turut berubah.',
+        '{link} jika ada masalah. MandarinSpark ialah prototaip Projek Tahun Akhir, dan terma ini mungkin berubah semasa ia dinilai; apabila ia berubah, tarikh di bahagian atas turut berubah.',
+      supportLink: 'Hubungi kami dari halaman Bantuan',
     },
     privacy: {
       title: 'Notis Privasi',
       dataTitle: 'Data yang kami kumpul',
       dataCopy:
-        'Data akaun (nama, e-mel, peranan, bahasa dan pilihan pemberitahuan); data pembelajaran (pelajaran, latihan, cubaan kuiz, XP, rentetan, lencana dan pelan pembelajaran anda); kelas yang anda sertai; permintaan Pembantu AI, skor latihan dan laporan yang anda hantar; mesej anda kepada pasukan sokongan; pemberitahuan; dan log audit tindakan pentadbir.',
+        'Data akaun (nama, e-mel, peranan, bahasa dan pilihan pemberitahuan); data pembelajaran (pelajaran, latihan, cubaan kuiz, XP, rentetan, lencana dan pelan pembelajaran anda); kelas yang anda sertai; permintaan Pembantu AI, skor latihan dan laporan yang anda hantar; mesej anda kepada pasukan sokongan; pemberitahuan; dan log audit peristiwa keselamatan akaun serta tindakan pentadbir.',
       purposeTitle: 'Mengapa kami menggunakannya',
       purposeCopy:
         'Untuk mengendalikan akaun anda, menyampaikan pelajaran, latihan dan kelas, membina pelan pembelajaran dan menunjukkan kemajuan anda, menjawab permintaan sokongan dan laporan AI, memastikan platform selamat dan menilai prototaip.',
@@ -123,7 +125,8 @@ export const legalMessages = {
         'Aplikasi web memuatkan fon daripada Google Fonts. Perkhidmatan e-mel yang dikonfigurasikan menghantar e-mel akaun, balasan sokongan dan ringkasan harian pilihan untuk pentadbir.',
       contactTitle: 'Hubungi',
       contactCopy:
-        'Ada soalan tentang privasi, atau permintaan pemadaman? Gunakan borang Hubungi kami di halaman Bantuan. Jangan sekali-kali menghantar kata laluan.',
+        'Ada soalan tentang privasi, atau permintaan pemadaman? Gunakan {link}. Jangan sekali-kali menghantar kata laluan.',
+      contactLink: 'borang Hubungi kami di halaman Bantuan',
     },
   },
   'zh-CN': {
@@ -144,13 +147,14 @@ export const legalMessages = {
         '在给支持团队的留言和 AI 对话中请保持尊重。不得分享他人的个人信息、上传有害内容、共享账号、试图进入他人账号，或滥用 AI 助手、绕过其安全检查。管理员可以停用违反这些规则的账号，并会记录原因。',
       supportTitle: '支持与变更',
       supportCopy:
-        '遇到问题时，请在帮助页面联系我们。MandarinSpark 是一个毕业设计原型，在评估期间这些条款可能会更新；更新时，页面顶部的日期也会随之更改。',
+        '遇到问题时，请{link}。MandarinSpark 是一个毕业设计原型，在评估期间这些条款可能会更新；更新时，页面顶部的日期也会随之更改。',
+      supportLink: '在帮助页面联系我们',
     },
     privacy: {
       title: '隐私声明',
       dataTitle: '我们收集的数据',
       dataCopy:
-        '账号数据（姓名、邮箱、角色、语言和通知设置）；学习数据（课时、练习、测验记录、XP、连续学习记录、徽章和学习计划）；你加入的课堂；AI 助手请求、练习评分以及你提交的举报；你给支持团队的留言；通知；以及管理员操作的审计日志。',
+        '账号数据（姓名、邮箱、角色、语言和通知设置）；学习数据（课时、练习、测验记录、XP、连续学习记录、徽章和学习计划）；你加入的课堂；AI 助手请求、练习评分以及你提交的举报；你给支持团队的留言；通知；以及账号安全事件和管理员操作的审计日志。',
       purposeTitle: '使用目的',
       purposeCopy:
         '用于运行你的账号、提供课时、练习和课堂、制定学习计划并展示学习进度、回复支持请求和 AI 举报、保障平台安全以及评估原型。',
@@ -182,7 +186,8 @@ export const legalMessages = {
       thirdPartiesCopy:
         '网页应用从 Google Fonts 加载字体。平台通过配置的邮件服务发送账号邮件、支持团队的回复，以及管理员可选择接收的每日汇总。',
       contactTitle: '联系方式',
-      contactCopy: '对隐私有疑问，或想申请删除数据？请使用帮助页面上的“联系我们”表单。请勿发送密码。',
+      contactCopy: '对隐私有疑问，或想申请删除数据？请使用{link}。请勿发送密码。',
+      contactLink: '帮助页面上的“联系我们”表单',
     },
   },
 } as const

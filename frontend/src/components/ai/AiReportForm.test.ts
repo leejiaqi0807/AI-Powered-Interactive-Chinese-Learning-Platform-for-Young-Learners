@@ -1,11 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred, visibleElementRects } from '@/test/helpers'
+import { deferred, pressEscape, visibleElementRects } from '@/test/helpers'
 
 import AiReportForm from './AiReportForm.vue'
 
-const submitReport = vi.fn()
+const submitReport = vi.hoisted(() => vi.fn())
+vi.mock('@/api/ai', () => ({ aiHelperApi: { report: submitReport } }))
+
+const target = { featureKey: 'CHAT_TUTOR', chatMessageId: 12 } as const
 
 async function mountForm() {
   const wrapper = mount(AiReportForm, {
@@ -14,7 +17,7 @@ async function mountForm() {
       title: 'Report this answer',
       attached: 'The question and answer are attached.',
       initialReason: 'INCORRECT_CONTENT',
-      submitReport,
+      payload: target,
     },
     slots: {
       default:
@@ -50,10 +53,6 @@ describe('AiReportForm', () => {
     submitReport.mockResolvedValue(undefined)
   })
 
-  afterEach(() => {
-    document.body.innerHTML = ''
-  })
-
   it('focuses the reason select, trims the optional note and emits sent', async () => {
     const wrapper = await mountForm()
 
@@ -70,7 +69,10 @@ describe('AiReportForm', () => {
     await write('  Needs an example.  ')
     await submit()
 
-    expect(submitReport).toHaveBeenCalledExactlyOnceWith('UNCLEAR_EXPLANATION', 'Needs an example.')
+    expect(submitReport).toHaveBeenCalledExactlyOnceWith(
+      { ...target, reasonCategory: 'UNCLEAR_EXPLANATION', description: 'Needs an example.' },
+      expect.any(String),
+    )
     expect(wrapper.emitted('sent')).toHaveLength(1)
     expect(wrapper.emitted('close')).toBeUndefined()
   })
@@ -79,18 +81,21 @@ describe('AiReportForm', () => {
     await mountForm()
     await submit()
 
-    expect(submitReport).toHaveBeenCalledExactlyOnceWith('INCORRECT_CONTENT', '')
+    expect(submitReport).toHaveBeenCalledExactlyOnceWith(
+      { ...target, reasonCategory: 'INCORRECT_CONTENT', description: undefined },
+      expect.any(String),
+    )
   })
 
   it('keeps choices and shows an alert on failure, then clears the error on retry', async () => {
-    submitReport.mockRejectedValueOnce(new Error('offline'))
+    submitReport.mockRejectedValueOnce({ request: {}, code: 'ERR_NETWORK' })
     const wrapper = await mountForm()
     const note = inBody<HTMLTextAreaElement>('textarea')
     await write('Wrong translation.')
     await submit()
 
     const error = inBody('[data-testid="ai-report-error"]')
-    expect(error.textContent?.trim()).toBe('The report could not be sent. Please try again.')
+    expect(error.textContent?.trim()).toBe('We couldn’t confirm your report. Send it again to check.')
     expect(error.getAttribute('role')).toBe('alert')
     expect(inBody('textarea')).toBe(note)
     expect(note.value).toBe('Wrong translation.')
@@ -99,15 +104,26 @@ describe('AiReportForm', () => {
 
     await submit()
     expect(submitReport).toHaveBeenCalledTimes(2)
+    expect(submitReport.mock.calls[1]).toEqual(submitReport.mock.calls[0])
     expect(document.body.querySelector('[data-testid="ai-report-error"]')).toBeNull()
     expect(wrapper.emitted('sent')).toHaveLength(1)
+  })
+
+  it('uses a new submission when the learner edits the report after a connection failure', async () => {
+    submitReport.mockRejectedValueOnce({ request: {}, code: 'ERR_NETWORK' })
+    await mountForm()
+    await write('First note')
+    await submit()
+    await write('This is a different issue.')
+    await submit()
+    expect(submitReport.mock.calls[1]![1]).not.toBe(submitReport.mock.calls[0]![1])
   })
 
   it('closes from Cancel and Escape', async () => {
     const wrapper = await mountForm()
 
     inBody<HTMLButtonElement>('.overlay-footer .btn-secondary').click()
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    pressEscape()
     expect(wrapper.emitted('close')).toHaveLength(2)
   })
 
@@ -124,7 +140,7 @@ describe('AiReportForm', () => {
     expect(inBody<HTMLSelectElement>('select').disabled).toBe(true)
     expect(inBody<HTMLTextAreaElement>('textarea').disabled).toBe(true)
     expect(send.getAttribute('aria-busy')).toBe('true')
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    pressEscape()
     expect(wrapper.emitted('close')).toBeUndefined()
 
     sent.resolve()

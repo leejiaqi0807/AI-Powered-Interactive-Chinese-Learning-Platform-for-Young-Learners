@@ -4,6 +4,7 @@
     :title="set?.title ?? t('adminLearning.activity')"
     :subtitle="set ? t('adminLearning.practiceActivityOf', { type: t(`practiceType.${set.type}`) }) : ''"
     :busy="busy"
+    :loading="loading"
     test-id="set-details"
     @close="emit('close')"
   >

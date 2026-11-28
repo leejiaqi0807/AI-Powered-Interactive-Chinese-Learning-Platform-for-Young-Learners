@@ -58,9 +58,10 @@ class EmailTextsTests {
     void valuesGoInExactlyAsGivenAndLineBreaksAreThePlatformsOwn() {
         String reply = "See {link} and $1 \\ here";
 
-        assertThat(texts.text("en", "supportReply.body", Map.of("reply", reply)))
+        assertThat(texts.text("en", "supportReply.body", Map.of("reply", reply, "number", "1042", "helpLink", "https://app.example.com/help#contact")))
                 .isEqualTo(reply + System.lineSeparator() + System.lineSeparator()
-                        + "MandarinSpark support. Reply to this email or send us a message on the Help page.");
+                        + "For more help with request #1042, use the MandarinSpark contact form."
+                        + System.lineSeparator() + "https://app.example.com/help#contact");
         assertThatThrownBy(() -> texts.text("en", "supportReply.body", Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("{reply}");

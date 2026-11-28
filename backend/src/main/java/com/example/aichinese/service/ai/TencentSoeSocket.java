@@ -109,28 +109,36 @@ class TencentSoeSocket implements AutoCloseable {
         long streamStart = System.nanoTime();
         int frameIndex = 0;
         for (int offset = 0; offset < pcm.length && !result.isDone(); offset += FRAME_BYTES) {
-            if (System.nanoTime() >= deadline) {
+            if (deadline - System.nanoTime() <= 0) {
                 throw new TimeoutException();
             }
             int length = Math.min(FRAME_BYTES, pcm.length - offset);
             frameIndex++;
             long nextFrame = streamStart + frameIndex * FRAME_NANOS;
             await(socket.sendBinary(ByteBuffer.wrap(pcm, offset, length), true), deadline);
-            if (offset + length < pcm.length && !result.isDone()) {
-                long now = System.nanoTime();
-                long untilDeadline = deadline - now;
-                if (untilDeadline <= 0) {
-                    throw new TimeoutException();
-                }
-                long waitNanos = Math.min(nextFrame - now, untilDeadline);
-                if (waitNanos > 0) {
-                    try {
-                        // Wake immediately if the server finishes or sends an error mid-stream.
-                        result.get(waitNanos, TimeUnit.NANOSECONDS);
-                        return;
-                    } catch (TimeoutException pacingDone) {
-                        // Expected pacing delay elapsed; send the next audio frame unless deadline expired.
-                    }
+            if (offset + length >= pcm.length || result.isDone()) {
+                return;
+            }
+            long now = System.nanoTime();
+            long untilDeadline = deadline - now;
+            if (untilDeadline <= 0) {
+                throw new TimeoutException();
+            }
+            long pacingNanos = nextFrame - now;
+            long waitNanos = Math.min(pacingNanos, untilDeadline);
+            if (waitNanos <= 0) {
+                continue;
+            }
+            try {
+                // Wake immediately if the server finishes or sends an error mid-stream.
+                result.get(waitNanos, TimeUnit.NANOSECONDS);
+                return;
+            } catch (ExecutionException serverFailure) {
+                // Stop streaming; assess() skips END_MESSAGE and throws the server failure directly from await(result).
+                return;
+            } catch (TimeoutException pacingDone) {
+                if (untilDeadline <= pacingNanos) {
+                    throw pacingDone;
                 }
             }
         }
@@ -139,20 +147,18 @@ class TencentSoeSocket implements AutoCloseable {
     private static JsonNode recoverFromSendFailure(
             CompletableFuture<JsonNode> result, ExecutionException sendFailure, long deadline)
             throws InterruptedException, ExecutionException {
-        boolean alreadyDone = result.isDone();
-        if (!alreadyDone && !(sendFailure.getCause() instanceof IOException)) {
+        if (!result.isDone() && !(sendFailure.getCause() instanceof IOException)) {
             throw sendFailure;
         }
         try {
-            if (alreadyDone) {
-                return result.get();
-            }
             long now = System.nanoTime();
             return await(result, now + Math.min(deadline - now, TimeUnit.MILLISECONDS.toNanos(500L)));
         } catch (TimeoutException ignored) {
             // No server frame arrived before grace elapsed; propagate the send failure.
         } catch (ExecutionException serverFailure) {
-            if (serverFailure.getCause() instanceof ServiceFailure) {
+            Throwable cause = serverFailure.getCause();
+            if (cause instanceof ServiceFailure
+                    || (cause instanceof ProtocolFailure protocol && !"closed_early".equals(protocol.reason()))) {
                 throw serverFailure;
             }
         }
@@ -161,6 +167,9 @@ class TencentSoeSocket implements AutoCloseable {
 
     private static <T> T await(CompletableFuture<T> future, long deadline)
             throws InterruptedException, ExecutionException, TimeoutException {
+        if (future.isDone()) {
+            return future.get();
+        }
         long remainingNanos = deadline - System.nanoTime();
         if (remainingNanos <= 0) {
             throw new TimeoutException();
@@ -241,23 +250,27 @@ class TencentSoeSocket implements AutoCloseable {
             try {
                 JsonNode frame = mapper.readTree(message.toString());
                 JsonNode codeNode = frame == null ? null : frame.get("code");
-                if (codeNode == null || !codeNode.isIntegralNumber()) {
+                if (codeNode == null) {
                     failed(new ProtocolFailure("missing_code"));
                     return;
                 }
-                int code = codeNode.asInt();
+                if (!codeNode.isIntegralNumber() || !codeNode.canConvertToInt()) {
+                    failed(new ProtocolFailure("invalid_code"));
+                    return;
+                }
+                int code = codeNode.intValue();
                 if (code != 0) {
                     failed(new ServiceFailure(code));
                     return;
                 }
                 ready.complete(null);
-                boolean finished = frame.path("final").asInt() == 1;
+                boolean finished = "1".equals(frame.path("final").asText());
                 JsonNode latest = frame.path("result");
                 if (latest.isTextual()) {
                     latest = mapper.readTree(latest.textValue());
                 }
                 if (latest != null && latest.isObject() && !latest.isEmpty()
-                        && (finished || latest.path("SentenceId").asInt(-1) == -1)) {
+                        && (finished || !latest.hasNonNull("SentenceId") || "-1".equals(latest.path("SentenceId").asText()))) {
                     aggregate = latest;
                 }
                 if (finished) {

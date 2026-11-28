@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import com.example.aichinese.entity.enums.ActivityDifficulty;
+import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
@@ -52,44 +52,47 @@ import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.entity.enums.RecordedVideoSourceType;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.entity.enums.SupportClosedBy;
+import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.entity.enums.SupportRequesterRole;
 import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.support.FlywayMigrationFiles;
 
 /**
- * Pins Java enum values against the enum columns and CHECK constraints of the MySQL schema the migrations build: the
- * baseline's CREATE TABLE statements, followed by the later migrations' ALTER TABLE (MODIFY, ADD COLUMN, DROP COLUMN)
- * and DROP TABLE statements, in version order.
+ * Pins Java enum values against the enum columns and CHECK constraints of the consolidated MySQL schema migration.
  */
 class SchemaEnumContractTests {
 
     private static final Pattern ENUM_VALUE = Pattern.compile("'([^']+)'");
-    private static final Pattern STATEMENT_TABLE = Pattern.compile(
-            "^(CREATE|ALTER|DROP)\\s+TABLE\\s+(?:IF\\s+(?:NOT\\s+)?EXISTS\\s+)?`?(\\w+)`?",
+    private static final Pattern CREATE_TABLE = Pattern.compile(
+            "^CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?`?(\\w+)`?",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern ADD_ENUM = Pattern.compile(
+            "^ALTER\\s+TABLE\\s+(\\w+)\\s+ADD\\s+COLUMN\\s+(\\w+)\\s+ENUM\\s*\\(([^)]+)\\)\\s+NULL$",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern ALTER_TABLE = Pattern.compile(
+            "^ALTER\\s+TABLE\\s+(\\w+)\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern ADD_INTEGER_COLUMN = Pattern.compile(
+            "ADD\\s+COLUMN\\s+\\w+\\s+(?:TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|BIGINT)"
+                    + "\\s+NOT\\s+NULL\\s+DEFAULT\\s+-?\\d+",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern MODIFY_TEXT_COLUMN = Pattern.compile(
+            "MODIFY\\s+(\\w+)\\s+VARCHAR\\(\\d+\\)\\s+CHARACTER\\s+SET\\s+\\w+\\s+COLLATE\\s+\\w+\\s+"
+                    + "(?:NOT\\s+NULL|GENERATED\\s+ALWAYS\\s+AS\\s*\\([^()]*\\)\\s+STORED)",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern UNSUPPORTED_DDL = Pattern.compile(
+            "^(?:ALTER|DROP)\\s+TABLE\\b",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern ENUM_COLUMN = Pattern.compile(
             "`?(\\w+)`?\\s+enum\\s*\\(([^)]*)\\)",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern DROPPED_COLUMN = Pattern.compile(
-            "DROP\\s+(?:COLUMN\\s+|(?!(?:INDEX|KEY|PRIMARY|FOREIGN|CONSTRAINT|CHECK)\\b))`?(\\w+)`?",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern MODIFIED_COLUMN = Pattern.compile(
-            "MODIFY\\s+(?:COLUMN\\s+)?`?(\\w+)`?\\s+(\\w+)",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern CHANGED_COLUMN = Pattern.compile(
-            "CHANGE\\s+(?:COLUMN\\s+)?`?(\\w+)`?\\s+`?(\\w+)`?\\s+(\\w+)",
-            Pattern.CASE_INSENSITIVE);
     private static final Pattern CHECK_CONSTRAINT = Pattern.compile(
             "CONSTRAINT\\s+`?(\\w+)`?\\s+CHECK\\s*\\(",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern DROPPED_CHECK = Pattern.compile(
-            "DROP\\s+(?:CHECK|CONSTRAINT)\\s+`?(\\w+)`?",
-            Pattern.CASE_INSENSITIVE);
 
-    /** Table -> enum column -> its values, as the migrations leave them. */
+    /** Table -> enum column -> its values, as the schema creates them. */
     private static final Map<String, Map<String, Set<String>>> ENUM_COLUMNS = new LinkedHashMap<>();
-    /** Table -> check constraint name -> its balanced CHECK(...) body, as the migrations leave them. */
+    /** Table -> check constraint name -> its balanced CHECK(...) body, as the schema creates them. */
     private static final Map<String, Map<String, String>> CHECK_CONSTRAINTS = new LinkedHashMap<>();
 
     @BeforeAll
@@ -109,55 +112,42 @@ class SchemaEnumContractTests {
     }
 
     private static void apply(String statement) {
-        Matcher table = STATEMENT_TABLE.matcher(statement);
+        if (statement.isEmpty()) {
+            return;
+        }
+        Matcher addition = ADD_ENUM.matcher(statement);
+        if (addition.matches()) {
+            ENUM_COLUMNS.get(addition.group(1).toLowerCase(Locale.ROOT)).put(
+                    addition.group(2).toLowerCase(Locale.ROOT), extractEnumValues(addition.group(3)));
+            return;
+        }
+        Matcher alteration = ALTER_TABLE.matcher(statement);
+        if (alteration.matches()) {
+            // Plain integer additions and varchar collation changes preserve existing enum and CHECK contracts.
+            Map<String, Set<String>> enumColumns = ENUM_COLUMNS.get(alteration.group(1).toLowerCase(Locale.ROOT));
+            assertThat(enumColumns).as("Existing table in %s", statement).isNotNull();
+            for (String clause : alteration.group(2).split(",")) {
+                if (ADD_INTEGER_COLUMN.matcher(clause.strip()).matches()) {
+                    continue;
+                }
+                Matcher modified = MODIFY_TEXT_COLUMN.matcher(clause.strip());
+                assertThat(modified.matches()).as("Unhandled schema change: %s", clause).isTrue();
+                assertThat(enumColumns).as("Modified text column must not replace an enum")
+                        .doesNotContainKey(modified.group(1).toLowerCase(Locale.ROOT));
+            }
+            return;
+        }
+        assertThat(UNSUPPORTED_DDL.matcher(statement).find())
+                .as("Extend apply() to track this schema change: %s",
+                        statement)
+                .isFalse();
+        Matcher table = CREATE_TABLE.matcher(statement);
         if (!table.find()) {
             return;
         }
-        String action = table.group(1).toUpperCase(Locale.ROOT);
-        String name = table.group(2).toLowerCase(Locale.ROOT);
-        switch (action) {
-            case "DROP" -> {
-                ENUM_COLUMNS.remove(name);
-                CHECK_CONSTRAINTS.remove(name);
-            }
-            case "CREATE" -> {
-                ENUM_COLUMNS.put(name, enumColumns(statement));
-                CHECK_CONSTRAINTS.put(name, checkConstraints(statement));
-            }
-            default -> {
-                Map<String, Set<String>> columns = ENUM_COLUMNS.computeIfAbsent(name, ignored -> new LinkedHashMap<>());
-                Map<String, String> checks = CHECK_CONSTRAINTS.computeIfAbsent(name, ignored -> new LinkedHashMap<>());
-                Matcher dropped = DROPPED_COLUMN.matcher(statement);
-                while (dropped.find()) {
-                    columns.remove(dropped.group(1).toLowerCase(Locale.ROOT));
-                }
-                Matcher droppedCheck = DROPPED_CHECK.matcher(statement);
-                while (droppedCheck.find()) {
-                    checks.remove(droppedCheck.group(1).toLowerCase(Locale.ROOT));
-                }
-                // Drop columns converted away from ENUM, and remove renamed source columns on CHANGE.
-                Matcher modified = MODIFIED_COLUMN.matcher(statement);
-                while (modified.find()) {
-                    if (!"enum".equalsIgnoreCase(modified.group(2))) {
-                        columns.remove(modified.group(1).toLowerCase(Locale.ROOT));
-                    }
-                }
-                Matcher changed = CHANGED_COLUMN.matcher(statement);
-                while (changed.find()) {
-                    String oldCol = changed.group(1).toLowerCase(Locale.ROOT);
-                    String newCol = changed.group(2).toLowerCase(Locale.ROOT);
-                    String newType = changed.group(3);
-                    if (!oldCol.equals(newCol) || !"enum".equalsIgnoreCase(newType)) {
-                        columns.remove(oldCol);
-                    }
-                    if (!"enum".equalsIgnoreCase(newType)) {
-                        columns.remove(newCol);
-                    }
-                }
-                columns.putAll(enumColumns(statement));
-                checks.putAll(checkConstraints(statement));
-            }
-        }
+        String name = table.group(1).toLowerCase(Locale.ROOT);
+        ENUM_COLUMNS.put(name, enumColumns(statement));
+        CHECK_CONSTRAINTS.put(name, checkConstraints(statement));
     }
 
     private static Map<String, Set<String>> enumColumns(String statement) {
@@ -169,38 +159,59 @@ class SchemaEnumContractTests {
         return columns;
     }
 
+    private static final Map<String, Enum<?>[]> EXPECTED_ENUM_COLUMNS = Map.ofEntries(
+            Map.entry("content_status", ContentStatus.values()),
+            Map.entry("status_before_archive", ContentStatus.values()),
+            Map.entry("difficulty", LevelCheckDifficulty.values()),
+            Map.entry("notification_status", NotificationStatus.values()),
+            Map.entry("notification_type", NotificationType.values()),
+            Map.entry("source_type", RecordedVideoSourceType.values()),
+            Map.entry("name", RoleName.values()),
+            Map.entry("learning_stage", LearningStage.values()),
+            Map.entry("check_type", PracticeCheckType.values()),
+            Map.entry("feature_key", AiFeatureKey.values()),
+            Map.entry("request_status", SupportRequestStatus.values()),
+            Map.entry("request_topic", SupportTopic.values()),
+            Map.entry("requester_role", SupportRequesterRole.values()),
+            Map.entry("closed_by", SupportClosedBy.values()),
+            Map.entry("delivery_status", SupportDeliveryStatus.values()),
+            Map.entry("lesson_kind", LearnLessonKind.values()),
+            Map.entry("question_kind", LearnQuestionType.values()),
+            Map.entry("publish_status", PublishStatus.values()),
+            Map.entry("mistake_source", MistakeSource.values()),
+            Map.entry("answer_kind", AnswerKind.values()),
+            Map.entry("skill", LevelCheckSkill.values()),
+            Map.entry("mandarin_level", LevelCheckLevel.values()),
+            Map.entry("practice_type", PracticeType.values()),
+            Map.entry("activity_type", ClassActivityType.values()),
+            Map.entry("plan_setup_state", PlanSetupState.values()),
+            Map.entry("plan_reason", PlanReason.values()),
+            Map.entry("plan_pace", PlanPace.values()),
+            Map.entry("self_level", PlanSelfLevel.values()),
+            Map.entry("placed_level", MandarinLevel.values()),
+            Map.entry("target_level", MandarinLevel.values()),
+            Map.entry("step_kind", PlanStepKind.values()),
+            Map.entry("confidence", AnswerConfidence.values()),
+            Map.entry("hint_mode", HintMode.values()));
+
+    private static final Map<String, Enum<?>[]> EXPECTED_ENUM_CHECKS = Map.of(
+            "chk_ai_chat_messages_sender_role", AiChatSenderRole.values(),
+            "chk_ai_usage_logs_status", AiRequestStatus.values(),
+            "chk_ai_response_reports_status", AiResponseReportStatus.values(),
+            "chk_ai_response_reports_reason_category", AiResponseReportReason.values(),
+            "chk_ai_response_reports_review_consistency", AiResponseReportStatus.values(),
+            "chk_quiz_questions_question_type", QuizQuestionType.values(),
+            "chk_notifications_read_state", NotificationStatus.values(),
+            "chk_recorded_videos_source_reference", RecordedVideoSourceType.values());
+
     private static Map<String, String> checkConstraints(String statement) {
         Map<String, String> checks = new LinkedHashMap<>();
         Matcher matcher = CHECK_CONSTRAINT.matcher(statement);
         while (matcher.find()) {
             String constraintName = matcher.group(1).toLowerCase(Locale.ROOT);
             int openParen = matcher.end() - 1;
-            int depth = 0;
-            int end = openParen;
-            boolean inSingleQuote = false;
-            for (int i = openParen; i < statement.length(); i++) {
-                char c = statement.charAt(i);
-                if (inSingleQuote) {
-                    if (c == '\'') {
-                        if (i + 1 < statement.length() && statement.charAt(i + 1) == '\'') {
-                            i++;
-                        } else {
-                            inSingleQuote = false;
-                        }
-                    }
-                } else if (c == '\'') {
-                    inSingleQuote = true;
-                } else if (c == '(') {
-                    depth++;
-                } else if (c == ')') {
-                    depth--;
-                    if (depth == 0) {
-                        end = i + 1;
-                        break;
-                    }
-                }
-            }
-            assertThat(depth == 0 && end > openParen)
+            int end = findClosingParenEnd(statement, openParen);
+            assertThat(end > openParen)
                     .as("CHECK constraint %s must have balanced parentheses", constraintName)
                     .isTrue();
             checks.put(constraintName, statement.substring(openParen, end));
@@ -208,47 +219,39 @@ class SchemaEnumContractTests {
         return checks;
     }
 
+    private static int findClosingParenEnd(String sql, int openParen) {
+        int depth = 0;
+        boolean inSingleQuote = false;
+        for (int i = openParen; i < sql.length(); i++) {
+            char c = sql.charAt(i);
+            if (inSingleQuote) {
+                if (c == '\'' && i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
+                    i++;
+                } else if (c == '\'') {
+                    inSingleQuote = false;
+                }
+                continue;
+            }
+            if (c == '\'') {
+                inSingleQuote = true;
+            } else if (c == '(') {
+                depth++;
+            } else if (c == ')' && --depth == 0) {
+                return i + 1;
+            }
+        }
+        return openParen;
+    }
+
     @Test
     void databaseEnumColumnsContainEveryApplicationEnumValue() {
-        Set<String> verifiedColumns = new LinkedHashSet<>();
-        assertColumnEnumDefinitions("content_status", ContentStatus.values(), verifiedColumns);
-        assertColumnEnumDefinitions("status_before_archive", ContentStatus.values(), verifiedColumns);
-        assertColumnEnumDefinitions("difficulty", ActivityDifficulty.values(), verifiedColumns);
-        assertColumnEnumDefinitions("notification_status", NotificationStatus.values(), verifiedColumns);
-        assertColumnEnumDefinitions("notification_type", NotificationType.values(), verifiedColumns);
-        assertColumnEnumDefinitions("source_type", RecordedVideoSourceType.values(), verifiedColumns);
-        assertColumnEnumDefinitions("name", RoleName.values(), verifiedColumns);
-        assertColumnEnumDefinitions("learning_stage", LearningStage.values(), verifiedColumns);
-        assertColumnEnumDefinitions("check_type", PracticeCheckType.values(), verifiedColumns);
-        assertColumnEnumDefinitions("feature_key", AiFeatureKey.values(), verifiedColumns);
-        assertColumnEnumDefinitions("request_status", SupportRequestStatus.values(), verifiedColumns);
-        assertColumnEnumDefinitions("request_topic", SupportTopic.values(), verifiedColumns);
-        assertColumnEnumDefinitions("requester_role", SupportRequesterRole.values(), verifiedColumns);
-        assertColumnEnumDefinitions("closed_by", SupportClosedBy.values(), verifiedColumns);
-        assertColumnEnumDefinitions("lesson_kind", LearnLessonKind.values(), verifiedColumns);
-        assertColumnEnumDefinitions("question_kind", LearnQuestionType.values(), verifiedColumns);
-        assertColumnEnumDefinitions("publish_status", PublishStatus.values(), verifiedColumns);
-        assertColumnEnumDefinitions("mistake_source", MistakeSource.values(), verifiedColumns);
-        assertColumnEnumDefinitions("answer_kind", AnswerKind.values(), verifiedColumns);
-        assertColumnEnumDefinitions("skill", LevelCheckSkill.values(), verifiedColumns);
-        assertColumnEnumDefinitions("mandarin_level", LevelCheckLevel.values(), verifiedColumns);
-        assertColumnEnumDefinitions("practice_type", PracticeType.values(), verifiedColumns);
-        assertColumnEnumDefinitions("activity_type", ClassActivityType.values(), verifiedColumns);
-        assertColumnEnumDefinitions("plan_setup_state", PlanSetupState.values(), verifiedColumns);
-        assertColumnEnumDefinitions("plan_reason", PlanReason.values(), verifiedColumns);
-        assertColumnEnumDefinitions("plan_pace", PlanPace.values(), verifiedColumns);
-        assertColumnEnumDefinitions("self_level", PlanSelfLevel.values(), verifiedColumns);
-        assertColumnEnumDefinitions("placed_level", MandarinLevel.values(), verifiedColumns);
-        assertColumnEnumDefinitions("target_level", MandarinLevel.values(), verifiedColumns);
-        assertColumnEnumDefinitions("step_kind", PlanStepKind.values(), verifiedColumns);
-        assertColumnEnumDefinitions("confidence", AnswerConfidence.values(), verifiedColumns);
-        assertColumnEnumDefinitions("hint_mode", HintMode.values(), verifiedColumns);
+        EXPECTED_ENUM_COLUMNS.forEach(SchemaEnumContractTests::assertColumnEnumDefinitions);
 
         Set<String> allSchemaEnumColumns = ENUM_COLUMNS.values().stream()
                 .flatMap(columns -> columns.keySet().stream())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        assertThat(verifiedColumns)
-                .as("Every remaining database ENUM column must be covered by this contract test")
+        assertThat(EXPECTED_ENUM_COLUMNS.keySet())
+                .as("Every database ENUM column in the schema must be covered by this contract test")
                 .containsExactlyInAnyOrderElementsOf(allSchemaEnumColumns);
     }
 
@@ -266,23 +269,15 @@ class SchemaEnumContractTests {
 
     @Test
     void domainCheckConstraintsContainEveryApplicationEnumValue() {
-        Set<String> verifiedChecks = new LinkedHashSet<>();
-        assertCheckValues("chk_ai_chat_messages_sender_role", verifiedChecks, AiChatSenderRole.values());
-        assertCheckValues("chk_ai_usage_logs_status", verifiedChecks, AiRequestStatus.values());
-        assertCheckValues("chk_ai_response_reports_status", verifiedChecks, AiResponseReportStatus.values());
-        assertCheckValues("chk_ai_response_reports_reason_category", verifiedChecks, AiResponseReportReason.values());
-        assertCheckValues("chk_ai_response_reports_review_consistency", verifiedChecks, AiResponseReportStatus.values());
-        assertCheckValues("chk_quiz_questions_question_type", verifiedChecks, QuizQuestionType.values());
-        assertCheckValues("chk_notifications_read_state", verifiedChecks, NotificationStatus.values());
-        assertCheckValues("chk_recorded_videos_source_reference", verifiedChecks, RecordedVideoSourceType.values());
+        EXPECTED_ENUM_CHECKS.forEach(SchemaEnumContractTests::assertCheckValues);
 
         Set<String> allStringLiteralChecks = CHECK_CONSTRAINTS.values().stream()
                 .flatMap(checks -> checks.entrySet().stream())
                 .filter(entry -> !extractEnumValues(entry.getValue()).isEmpty())
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        assertThat(verifiedChecks)
-                .as("Every remaining CHECK constraint referencing string literals must be covered by this contract test")
+        assertThat(EXPECTED_ENUM_CHECKS.keySet())
+                .as("Every CHECK constraint referencing string literals in the schema must be covered by this contract test")
                 .containsExactlyInAnyOrderElementsOf(allStringLiteralChecks);
     }
 
@@ -307,9 +302,7 @@ class SchemaEnumContractTests {
     }
 
     /** Every enum column with this name, in whichever tables have one, must list exactly the application values. */
-    private static void assertColumnEnumDefinitions(
-            String columnName, Enum<?>[] applicationEnumValues, Set<String> verifiedColumns) {
-        verifiedColumns.add(columnName);
+    private static void assertColumnEnumDefinitions(String columnName, Enum<?>[] applicationEnumValues) {
         List<String> expected = enumNames(applicationEnumValues);
         assertThat(ENUM_COLUMNS.entrySet())
                 .filteredOn(table -> table.getValue().containsKey(columnName))
@@ -320,11 +313,9 @@ class SchemaEnumContractTests {
                         .containsExactlyInAnyOrderElementsOf(expected));
     }
 
-    /** The constraint as the last migration that (re)defines it leaves it. */
-    private static void assertCheckValues(
-            String constraintName, Set<String> verifiedChecks, Enum<?>... expectedValues) {
+    /** Asserts that the CHECK constraint defined in the schema lists exactly the expected enum values. */
+    private static void assertCheckValues(String constraintName, Enum<?>[] expectedValues) {
         String key = constraintName.toLowerCase(Locale.ROOT);
-        verifiedChecks.add(key);
         List<String> definitions = CHECK_CONSTRAINTS.values().stream()
                 .map(tableChecks -> tableChecks.get(key))
                 .filter(Objects::nonNull)

@@ -6,9 +6,9 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 /**
- * {@code student_profiles.school_name}, which no code maps any more. V2 drops it only where it held no value, so an
- * upgraded database may still keep the school names students gave earlier; deleting a student's account clears theirs.
- * The column is looked up on every call: a database V2 emptied of it, or a schema Hibernate built, has none.
+ * Compatibility cleanup for {@code student_profiles.school_name}, an unmapped legacy column that may still exist on
+ * databases upgraded from an earlier schema prior to consolidation into {@code V1__consolidated_schema.sql}. When a
+ * student deletes their account, their retained school name is cleared if the column is present.
  */
 @Component
 @RequiredArgsConstructor

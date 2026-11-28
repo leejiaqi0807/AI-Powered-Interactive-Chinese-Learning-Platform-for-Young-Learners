@@ -110,6 +110,7 @@
               >
                 <legend class="field-label">{{ t('common.dailyGoal') }}</legend>
                 <FilterChips
+                  ref="dailyGoalChips"
                   v-model="profile.dailyGoal"
                   :options="dailyGoalOptions"
                   :disabled="!dailyGoalResource.data.value"
@@ -118,27 +119,35 @@
                   {{ t('account.dailyGoalUnavailable') }}
                   <span aria-hidden="true"> · </span>
                   <button
+                    ref="dailyGoalRetryButton"
                     class="btn btn-link"
                     type="button"
                     :disabled="dailyGoalResource.loading.value"
                     data-testid="account-goal-retry"
-                    @click="dailyGoalResource.reload"
+                    @click="retryDailyGoal"
                   >
                     {{ t('common.retry') }}
                   </button>
                 </p>
               </fieldset>
 
-              <div v-if="profileError" class="callout is-danger" role="alert" data-testid="account-save-error">
+              <div
+                v-if="profileFeedback.length"
+                class="callout is-danger"
+                role="alert"
+                data-testid="account-save-error"
+              >
                 <IconGlyph name="alert" :size="18" />
-                <span>{{ profileError }}</span>
+                <div>
+                  <p v-for="message in profileFeedback" :key="message">{{ message }}</p>
+                </div>
               </div>
               <div class="form-actions">
                 <button
                   ref="saveProfileButton"
                   class="btn btn-primary"
                   type="submit"
-                  :disabled="savingProfile || Boolean(nameError)"
+                  :disabled="savingProfile || Boolean(nameError) || (!nameToSave && goalToSave === null)"
                   :aria-busy="savingProfile"
                   data-testid="account-save"
                   @mousedown.prevent
@@ -157,7 +166,9 @@
               <li v-if="isAdmin">
                 <label class="row-list-copy account-preference-label" for="account-pref-daily-summary">
                   <span class="row-list-title">{{ t('account.dailySummaryTitle') }}</span>
-                  <span class="row-list-meta">{{ t('account.dailySummaryHint') }}</span>
+                  <span class="row-list-meta">{{
+                    t(settings.emailDeliveryAvailable ? 'account.dailySummaryHint' : 'account.dailySummaryPaused')
+                  }}</span>
                 </label>
                 <span class="row-list-actions">
                   <span class="type-caption" aria-hidden="true">
@@ -181,7 +192,9 @@
                   <span class="row-list-title">{{ t('account.securityTitle') }}</span>
                   <span class="row-list-meta">{{ t('account.securityHint') }}</span>
                 </span>
-                <span class="tag">{{ t('account.alwaysOn') }}</span>
+                <span class="tag">{{
+                  t(settings.emailDeliveryAvailable ? 'account.alwaysOn' : 'account.deliveryPaused')
+                }}</span>
               </li>
             </ul>
             <p v-if="preferencesError" class="field-error" role="alert">{{ preferencesError }}</p>
@@ -189,7 +202,7 @@
         </div>
 
         <div class="account-column">
-          <AccountPasswordCard @changed="onPasswordChanged" />
+          <AccountPasswordCard :signing-out="signingOut" @changed="onPasswordChanged" @sign-in="signOut('/auth')" />
 
           <section class="panel account-card" aria-labelledby="account-device-title">
             <div class="account-device-copy">
@@ -205,7 +218,7 @@
                 :disabled="signingOut"
                 :aria-busy="signingOut"
                 data-testid="account-sign-out"
-                @click="signOut"
+                @click="signOut('/')"
               >
                 <IconGlyph name="logout" :size="16" />
                 {{ t('account.signOut') }}
@@ -258,7 +271,7 @@ import AccountDeleteDialog from '@/components/account/AccountDeleteDialog.vue'
 import AccountEmailChangeDialog from '@/components/account/AccountEmailChangeDialog.vue'
 import AccountPasswordCard from '@/components/account/AccountPasswordCard.vue'
 import AppToast from '@/components/common/AppToast.vue'
-import FilterChips, { type FilterChipOption } from '@/components/common/FilterChips.vue'
+import FilterChips, { type FilterChipOption, type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import HintSettingsCard from '@/components/learn/HintSettingsCard.vue'
@@ -273,7 +286,7 @@ import { accountMessages } from '@/plugins/accountMessages'
 import { appLocale } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
 import type { UserRole } from '@/types/api'
-import { hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -331,6 +344,22 @@ const { data: settings, loading, error, reload } = useResource(accountOpsApi.set
 // cannot be loaded it says so and the rest of the page works.
 const dailyGoalResource = useResource(xpApi.dailyGoal, isLearner.value)
 const sessionResource = useResource(accountOpsApi.session)
+const dailyGoalChips = ref<FilterChipsHandle | null>(null)
+const dailyGoalRetryButton = ref<HTMLButtonElement | null>(null)
+
+watch(isLearner, (learner) => {
+  if (learner && !dailyGoalResource.data.value && !dailyGoalResource.loading.value) {
+    void dailyGoalResource.reload()
+  }
+})
+
+async function retryDailyGoal(): Promise<void> {
+  await dailyGoalResource.reload()
+  await restoreFocusIfDropped(
+    () => (dailyGoalResource.data.value ? () => dailyGoalChips.value?.focusSelected() : dailyGoalRetryButton.value),
+    () => !isUnmounted(),
+  )
+}
 
 const pendingEmail = ref<string | null>(null)
 const profile = reactive<{ name: string; dailyGoal: number | null }>({ name: '', dailyGoal: null })
@@ -339,7 +368,7 @@ const dailySummary = ref(false)
 const dailyGoalOptions = computed<FilterChipOption<number | null>[]>(() =>
   DAILY_GOALS.map((xp) => ({
     value: xp,
-    label: t('account.dailyGoalOption', { xp }),
+    label: t('common.dailyGoalOption', { xp }),
     testId: `account-goal-${xp}`,
   })),
 )
@@ -376,33 +405,60 @@ const deviceLine = computed(() => {
 
 const savingProfile = ref(false)
 const saveProfileButton = ref<HTMLButtonElement | null>(null)
-const profileFailure = shallowRef<{ reason: unknown } | null>(null)
-const profileError = computed(() =>
-  profileFailure.value ? resolveApiError(profileFailure.value.reason, t('account.saveError')) : null,
-)
-watch([() => profile.name, () => profile.dailyGoal], () => {
-  profileFailure.value = null
+type ProfileFieldResult = { status: 'saved' } | { status: 'refused' | 'unconfirmed'; reason: unknown }
+const profileResult = shallowRef<{ name?: ProfileFieldResult; goal?: ProfileFieldResult }>({})
+
+function fieldResult(result: PromiseSettledResult<void>, previous?: ProfileFieldResult): ProfileFieldResult {
+  if (result.status === 'fulfilled') return { status: 'saved' }
+  // A later refusal establishes nothing about an earlier write that may already have committed.
+  const unconfirmed = previous?.status === 'unconfirmed' || isWriteOutcomeUnknown(result.reason)
+  return { status: unconfirmed ? 'unconfirmed' : 'refused', reason: result.reason }
+}
+
+const nameToSave = computed(() => {
+  const name = profile.name.trim()
+  return settings.value && (name !== settings.value.fullName || profileResult.value.name?.status === 'unconfirmed')
+    ? name
+    : null
+})
+const goalToSave = computed(() => {
+  const saved = dailyGoalResource.data.value
+  return saved && (profile.dailyGoal !== saved.dailyGoalXp || profileResult.value.goal?.status === 'unconfirmed')
+    ? profile.dailyGoal
+    : null
+})
+const profileFeedback = computed(() => {
+  const { name, goal } = profileResult.value
+  if ((!name || name.status === 'saved') && (!goal || goal.status === 'saved')) return []
+  const fields = [
+    [t('account.name'), name],
+    [t('common.dailyGoal'), goal],
+  ] as const
+  return fields.flatMap(([field, result]) => {
+    if (!result) return []
+    return result.status === 'saved'
+      ? t('account.fieldSaved', { field })
+      : t(result.status === 'refused' ? 'account.fieldRefused' : 'account.fieldUnconfirmed', {
+          field,
+          detail: resolveApiError(result.reason),
+        })
+  })
 })
 const { error: nameError, validate: checkName } = useFieldCheck(toRef(profile, 'name'), (name) =>
   name.trim() ? null : 'account.nameRequired',
 )
 
-async function saveDisplayName(version: number): Promise<void> {
-  const name = profile.name.trim()
-  if (!settings.value || name === settings.value.fullName) return
+async function saveDisplayName(version: number, name: string): Promise<void> {
   const user = await accountOpsApi.updateProfile({ displayName: name })
   if (version !== getAuthSessionVersion()) return
   // The header still needs the saved name if the user has left this page.
   auth.applySavedName(user, version)
-  if (isUnmounted()) return
+  if (isUnmounted() || !settings.value) return
   settings.value = { ...settings.value, fullName: user.fullName }
   if (profile.name.trim() === name) profile.name = user.fullName
 }
 
-async function saveDailyGoal(version: number): Promise<void> {
-  const requested = profile.dailyGoal
-  const saved = dailyGoalResource.data.value
-  if (!saved || requested === null || requested === saved.dailyGoalXp) return
+async function saveDailyGoal(version: number, requested: number): Promise<void> {
   const goal = await xpApi.setDailyGoal(requested)
   if (version !== getAuthSessionVersion()) return
   notifyProgressChanged()
@@ -413,24 +469,31 @@ async function saveDailyGoal(version: number): Promise<void> {
 
 async function saveProfile(): Promise<void> {
   if (savingProfile.value) return
-  profileFailure.value = null
   if (!checkName()) {
     await nextTick()
     document.getElementById('account-name')?.focus()
     return
   }
 
+  const name = nameToSave.value
+  const goal = goalToSave.value
+  if (name === null && goal === null) return
   savingProfile.value = true
   const version = getAuthSessionVersion()
   // A failed write must not unlock Save while the other write is still running.
-  const results = await Promise.allSettled([saveDisplayName(version), saveDailyGoal(version)])
+  const [nameResult, goalResult] = await Promise.allSettled([
+    name === null ? undefined : saveDisplayName(version, name),
+    goal === null ? undefined : saveDailyGoal(version, goal),
+  ])
   if (!isUnmounted()) savingProfile.value = false
   if (!canUpdatePage(version)) return
-  const failed = results.find((result) => result.status === 'rejected')
-  if (failed) profileFailure.value = { reason: failed.reason }
-  else showToast(t('account.changesSaved'))
+  profileResult.value = {
+    name: name === null ? undefined : fieldResult(nameResult, profileResult.value.name),
+    goal: goal === null ? undefined : fieldResult(goalResult, profileResult.value.goal),
+  }
+  if (!profileFeedback.value.length) showToast(t('account.changesSaved'))
   await restoreFocusIfDropped(
-    () => saveProfileButton.value,
+    () => (saveProfileButton.value?.disabled ? document.getElementById('account-name') : saveProfileButton.value),
     () => canUpdatePage(version),
   )
 }
@@ -453,14 +516,18 @@ async function toggleDailySummary(enabled: boolean): Promise<void> {
   preferencesFailure.value = null
   try {
     const saved = await accountOpsApi.updatePreferences({ reviewQueues: enabled })
-    if (!canUpdatePage(version)) return
-    dailySummary.value = Boolean(saved.reviewQueues)
-    showToast(t('account.changesSaved'))
+    if (canUpdatePage(version)) {
+      dailySummary.value = Boolean(saved.reviewQueues)
+      showToast(t('account.changesSaved'))
+    }
   } catch (reason) {
-    // Always restore the optimistic switch while still mounted, even if a concurrent password change rotated the token.
     if (!isUnmounted()) dailySummary.value = previous
-    if (!canUpdatePage(version)) return
-    preferencesFailure.value = { reason }
+    if (canUpdatePage(version)) {
+      const fresh = await accountOpsApi.settings().catch(() => null)
+      if (!canUpdatePage(version)) return
+      if (fresh) dailySummary.value = Boolean(fresh.notifications.reviewQueues)
+      if (!fresh || dailySummary.value !== enabled) preferencesFailure.value = { reason }
+    }
   } finally {
     if (!isUnmounted()) savingSummary.value = false
   }
@@ -477,13 +544,18 @@ const changeEmailButton = ref<HTMLButtonElement | null>(null)
 const resendEmailButton = ref<HTMLButtonElement | null>(null)
 const cancelEmailButton = ref<HTMLButtonElement | null>(null)
 const pendingBusy = ref(false)
-const pendingFailure = shallowRef<{
-  reason: unknown
-  fallbackKey: 'account.emailResendError' | 'account.emailCancelError'
-} | null>(null)
-const pendingError = computed(() =>
-  pendingFailure.value ? resolveApiError(pendingFailure.value.reason, t(pendingFailure.value.fallbackKey)) : null,
-)
+const pendingFailure = shallowRef<{ reason: unknown; action: 'resend' | 'cancel' } | null>(null)
+const pendingError = computed(() => {
+  const failure = pendingFailure.value
+  if (!failure) return null
+  if (isWriteOutcomeUnknown(failure.reason)) {
+    return t(failure.action === 'resend' ? 'account.emailResendUnconfirmed' : 'account.emailCancelUnconfirmed')
+  }
+  return resolveApiError(
+    failure.reason,
+    t(failure.action === 'resend' ? 'account.emailResendError' : 'account.emailCancelError'),
+  )
+})
 
 function onEmailChangeRequested(nextPendingEmail: string): void {
   pendingEmail.value = nextPendingEmail
@@ -505,7 +577,6 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
   const version = getAuthSessionVersion()
   pendingBusy.value = true
   pendingFailure.value = null
-  let rowRemoved = false
   try {
     if (action === 'resend') {
       const result = await accountOpsApi.resendEmailChange()
@@ -516,26 +587,24 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
       await accountOpsApi.cancelEmailChange()
       if (!canUpdatePage(version)) return
       pendingEmail.value = null
-      rowRemoved = true
       showToast(t('account.emailChangeCancelled'))
     }
   } catch (reason) {
-    if (canUpdatePage(version)) {
-      if (action === 'resend' && hasServerMessage(reason, SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE)) {
-        pendingEmail.value = null
-        rowRemoved = true
-      }
-      pendingFailure.value = {
-        reason,
-        fallbackKey: action === 'resend' ? 'account.emailResendError' : 'account.emailCancelError',
-      }
-    }
+    if (!canUpdatePage(version)) return
+    const latest =
+      action === 'cancel' && isWriteOutcomeUnknown(reason) ? await accountOpsApi.settings().catch(() => null) : null
+    if (!canUpdatePage(version)) return
+    if (latest) pendingEmail.value = latest.pendingEmail
+    else if (action === 'resend' && hasServerMessage(reason, SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE))
+      pendingEmail.value = null
+
+    if (latest && !latest.pendingEmail) showToast({ text: t('account.noPendingEmailChange'), tone: 'info' })
+    else pendingFailure.value = { reason, action }
   } finally {
     if (!isUnmounted()) pendingBusy.value = false
   }
   await restoreFocusIfDropped(
-    () =>
-      rowRemoved ? changeEmailButton.value : action === 'resend' ? resendEmailButton.value : cancelEmailButton.value,
+    () => (action === 'resend' ? resendEmailButton.value : cancelEmailButton.value) ?? changeEmailButton.value,
     () => canUpdatePage(version),
   )
 }
@@ -543,12 +612,12 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
 // Sign out and deletion
 
 const signingOut = ref(false)
-async function signOut(): Promise<void> {
+async function signOut(destination: '/' | '/auth'): Promise<void> {
   if (signingOut.value) return
   signingOut.value = true
   try {
     const signedOut = await auth.logout()
-    if (signedOut) await finishSessionEndNavigation(router, '/', !isUnmounted())
+    if (signedOut) await finishSessionEndNavigation(router, destination, !isUnmounted())
   } finally {
     if (!isUnmounted()) signingOut.value = false
   }

@@ -1,5 +1,5 @@
-/* Classes: catalogue cards, My classes, Find classes, a class, a lesson (its video and "Contact support"), the
-   activities and the lesson quiz with its hints and review. */
+/* Classes: catalogue cards, My classes, Find classes, a class, a lesson (its video and help link), the activities, and
+   the lesson quiz and review. Shared hint panel and report dialog styles live in HintPanel.vue and main.css. */
 
 .class-matching-copy,
 .class-quiz-option-copy {
@@ -29,7 +29,13 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 /* A published title can be longer in another language. Let it remain readable alongside its actions. */
 .class-catalogue-card-title,
 .student-classes-title,
-.student-class-lesson-title {
+.student-class-lesson-title,
+.student-class-locked > .row-list-title,
+.student-class-unit .card-title,
+.student-class-next .card-title,
+.student-lesson-activity .row-list-title,
+.lesson-video .row-list-title,
+.quiz-review-item-head > .row-list-title {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -39,6 +45,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 .class-catalogue-card {
   --catalogue-inset: var(--space-5);
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -80,7 +87,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
     var(--tint-bg);
 }
 
-.class-catalogue-heading .class-catalogue-cover > .class-avatar {
+.class-catalogue-card .class-catalogue-heading > .class-avatar {
   border-radius: var(--radius-md);
   background: var(--surface-card);
   box-shadow: var(--shadow-xs);
@@ -95,7 +102,8 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 
 .class-catalogue-card-tags > .tag:not(.is-strong) {
   padding: 0;
-  background: transparent;
+  border-radius: 0;
+  background: var(--tint-bg);
   color: var(--tint-fg);
   overflow-wrap: anywhere;
 }
@@ -114,6 +122,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: var(--z-raised);
   border-radius: var(--radius-lg);
 }
 
@@ -375,10 +384,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   gap: var(--space-4);
 }
 
-.student-class-next .card-title {
-  overflow-wrap: anywhere;
-}
-
 .student-class-next .btn-group {
   justify-self: start;
 }
@@ -523,10 +528,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   min-width: 0;
 }
 
-.lesson-video .row-list-title {
-  overflow-wrap: anywhere;
-}
-
 .lesson-video-row {
   display: flex;
   flex-wrap: wrap;
@@ -616,6 +617,11 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 
 /* The position slider: 24px interactive hit target around a 6px progress rail in Spark violet. */
 .lesson-video-seek {
+  --seek-track-fill: linear-gradient(
+    to right,
+    var(--color-primary-500) var(--seek-progress, 0%),
+    var(--border-field) var(--seek-progress, 0%)
+  );
   flex: 1 1 8rem;
   min-width: 0;
   height: 24px;
@@ -628,22 +634,14 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 .lesson-video-seek::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(
-    to right,
-    var(--color-primary-500) var(--seek-progress, 0%),
-    var(--border-field) var(--seek-progress, 0%)
-  );
+  background: var(--seek-track-fill);
 }
 
 .lesson-video-seek::-moz-range-track {
   height: 6px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: linear-gradient(
-    to right,
-    var(--color-primary-500) var(--seek-progress, 0%),
-    var(--border-field) var(--seek-progress, 0%)
-  );
+  background: var(--seek-track-fill);
 }
 
 .lesson-video-seek::-webkit-slider-thumb {
@@ -921,7 +919,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   display: grid;
   grid-template-rows: auto;
   grid-auto-rows: 1fr;
-  align-content: start;
   gap: var(--space-3);
   min-width: 0;
 }
@@ -1023,9 +1020,10 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 /* A quiz's review: under the result in focus mode and on an earlier attempt's page. */
 .quiz-review-item-head {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   min-width: 0;
 }
 
@@ -1065,7 +1063,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 
 .quiz-attempt-figures {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
   gap: var(--space-3);
   margin: 0;
 }
@@ -1167,6 +1165,26 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
     background: GrayText;
   }
 
+  .lesson-video-stage,
+  .lesson-video-row,
+  .lesson-video-thumb,
+  .class-tracing-model,
+  .quiz-attempt-figures > div,
+  .class-focus-band-mark {
+    border: 1px solid CanvasText;
+  }
+
+  .lesson-video-stage.is-error {
+    border: var(--border-width-thick) dashed Highlight;
+  }
+
+  .student-lesson-step.is-done {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
   .class-flashcard,
   .class-matching-item {
     border: 1px solid ButtonText;
@@ -1190,5 +1208,9 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 
   .class-matching-item.is-wrong {
     border: var(--border-width-thick) dashed Highlight;
+  }
+
+  .class-catalogue-card-tags > .tag:not(.is-strong) {
+    border: 0;
   }
 }

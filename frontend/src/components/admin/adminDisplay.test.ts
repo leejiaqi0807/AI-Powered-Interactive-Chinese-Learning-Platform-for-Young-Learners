@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
-import { AI_FEATURES } from '@/types/api'
+import { AI_FEATURES, APP_LANGUAGES } from '@/types/api'
 
 import { accountTone, adminReportTone, adminSupportTone, aiFeatureLabel, contentStatusTone } from './adminDisplay'
 
@@ -13,14 +13,16 @@ describe('aiFeatureLabel', () => {
     expect(aiFeatureLabel('QUIZ_DRAFT', translate)).toBe('[opsLabels.aiFeatures.QUIZ_DRAFT]')
   })
 
-  it('resolves a non-empty label for every logged AI feature against opsLabelMessages', () => {
-    const translate = (key: string) => {
-      const feature = key.replace(/^opsLabels\.aiFeatures\./, '') as keyof typeof opsLabelMessages.en.aiFeatures
-      return opsLabelMessages.en.aiFeatures[feature] ?? ''
-    }
+  it('resolves a non-empty label for every logged AI feature in every locale against opsLabelMessages', () => {
+    for (const locale of APP_LANGUAGES) {
+      const translate = (key: string) => {
+        const feature = key.replace(/^opsLabels\.aiFeatures\./, '') as keyof typeof opsLabelMessages.en.aiFeatures
+        return opsLabelMessages[locale].aiFeatures[feature] ?? ''
+      }
 
-    for (const feature of AI_FEATURES) {
-      expect(aiFeatureLabel(feature, translate)).toBeTruthy()
+      for (const feature of AI_FEATURES) {
+        expect(aiFeatureLabel(feature, translate).trim(), `${locale}:${feature}`).toBeTruthy()
+      }
     }
   })
 })

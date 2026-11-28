@@ -7,7 +7,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -32,6 +34,9 @@ import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.repository.PackageItemRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.ContentSafetyService;
+import com.example.aichinese.service.OperationReceipts;
+import com.example.aichinese.service.SecureTokens;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -57,10 +62,12 @@ public class ClassAuthoringService {
     static final String UNITS_FULL = "A class has 2 units.";
 
     private final ClassAuthoringAccess access;
+    private final OperationReceipts receipts;
+    private final ObjectMapper json;
     private final ClassContentSupport content;
     private final LessonRevisionService revisions;
     private final LessonRevisionDiff revisionDiff;
-    private final LessonEditorAssembler lessonEditorAssembler;
+    private final LessonEditorService lessonEditors;
     private final LearningCategoryRepository learningCategoryRepository;
     private final CoursePackageRepository coursePackageRepository;
     private final LearningModuleRepository learningModuleRepository;
@@ -69,11 +76,16 @@ public class ClassAuthoringService {
     private final ClassEnrolmentRepository enrolmentRepository;
     private final ContentSafetyService contentSafetyService;
 
-    @Transactional
-    public AdminClassViews.ClassPage createClass(SecurityUserDetails currentUser, ClassRequests.ClassDetails request) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public AdminClassViews.ClassPage createClass(SecurityUserDetails currentUser, ClassRequests.ClassDetails request, UUID operationId) {
         User admin = access.requireAdmin(currentUser);
+        return receipts.runWithReference(operationId, admin.getId(), List.of("class.create", request), Long.class,
+                () -> createDraft(admin, request), AdminClassViews.ClassPage::id, this::classPage);
+    }
+
+    private AdminClassViews.ClassPage createDraft(User admin, ClassRequests.ClassDetails request) {
         CoursePackage coursePackage = new CoursePackage();
-        applyDetails(coursePackage, request);
+        applyDetails(coursePackage, request, null);
         coursePackage.setContentStatus(ContentStatus.DRAFT);
         CoursePackage saved = coursePackageRepository.save(coursePackage);
         access.audit(admin, ACTION_CLASS_CREATE, saved, "Admin created a class as a draft.");
@@ -91,11 +103,13 @@ public class ClassAuthoringService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.ClassPage saveDetails(
-            SecurityUserDetails currentUser, Long classId, ClassRequests.ClassDetails request) {
+            SecurityUserDetails currentUser, Long classId, ClassRequests.ClassDetails request, String expectedRevision) {
         CoursePackage coursePackage = access.lockClass(classId);
         ClassAuthoringAccess.requireNotArchived(coursePackage);
-        applyDetails(coursePackage, request);
-        auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_EDIT", "Admin edited the details of a published class.");
+        if (applyDetails(coursePackage, request, expectedRevision)) {
+            auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_EDIT",
+                    "Admin edited the details of a published class.");
+        }
         return page(coursePackage);
     }
 
@@ -138,7 +152,7 @@ public class ClassAuthoringService {
         return page(coursePackage);
     }
 
-    /** Restores an archived class to the status it had (a class archived before V3 may have been a draft). */
+    /** Restores an archived class to its pre-archive status (including any legacy archived draft, defaulting to PUBLISHED). */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.ClassPage restore(SecurityUserDetails currentUser, Long classId) {
         User admin = access.requireAdmin(currentUser);
@@ -163,7 +177,7 @@ public class ClassAuthoringService {
             throw new ResponseStatusException(CONFLICT, "Only a draft class can be deleted.");
         }
         List<LearningModule> exclusiveUnits = learningModuleRepository.findAllById(
-                packageItemRepository.findExclusiveItemIdsByClassId(classId));
+                content.exclusiveUnitIds(classId));
         List<Lesson> lessons = content.lessonsByUnit(exclusiveUnits).values().stream().flatMap(List::stream).toList();
         if (!lessons.isEmpty()) {
             List<Lesson> workingCopies = lessonRepository.findByRevisionOfIdIn(
@@ -190,8 +204,13 @@ public class ClassAuthoringService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.ClassPage addUnit(
-            SecurityUserDetails currentUser, Long classId, ClassRequests.UnitTitle request) {
-        CoursePackage coursePackage = access.lockClass(classId);
+            SecurityUserDetails currentUser, Long classId, ClassRequests.UnitTitle request, UUID operationId) {
+        return receipts.runWithReference(operationId, currentUser.getUserId(), List.of("unit.add", classId, request),
+                Long.class, () -> createUnit(currentUser, access.lockClass(classId), request),
+                AdminClassViews.ClassPage::id, this::classPage);
+    }
+
+    private AdminClassViews.ClassPage createUnit(SecurityUserDetails currentUser, CoursePackage coursePackage, ClassRequests.UnitTitle request) {
         ClassAuthoringAccess.requireNotArchived(coursePackage);
         if (content.units(coursePackage).size() >= UNITS_PER_CLASS) {
             throw new ResponseStatusException(CONFLICT, UNITS_FULL);
@@ -202,7 +221,7 @@ public class ClassAuthoringService {
         PackageItem item = new PackageItem();
         item.setCoursePackage(coursePackage);
         item.setModule(saved);
-        item.setSortOrder(packageItemRepository.nextSortOrder(classId));
+        item.setSortOrder(packageItemRepository.nextSortOrder(coursePackage.getId()));
         packageItemRepository.save(item);
         touch(coursePackage);
         auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_UNIT_ADD",
@@ -217,17 +236,26 @@ public class ClassAuthoringService {
         ClassAuthoringAccess.LockedUnit locked = access.lockUnit(unitId);
         ClassAuthoringAccess.requireNotArchived(locked.coursePackage());
         String before = locked.unit().getTitle();
-        locked.unit().setTitle(contentSafetyService.requireSafeText(request.title(), 200, "Unit title is required."));
-        touch(locked.coursePackage());
-        auditIfPublished(currentUser, locked.coursePackage(), "ADMIN_CLASS_UNIT_RENAME",
-                "Admin renamed the unit \"" + before + "\" of a published class to \"" + locked.unit().getTitle() + "\".");
+        String updated = contentSafetyService.requireSafeText(request.title(), 200, "Unit title is required.");
+        if (!Objects.equals(before, updated)) {
+            locked.unit().setTitle(updated);
+            touch(locked.coursePackage());
+            auditIfPublished(currentUser, locked.coursePackage(), "ADMIN_CLASS_UNIT_RENAME",
+                    "Admin renamed the unit \"" + before + "\" of a published class to \"" + updated + "\".");
+        }
         return page(locked.coursePackage());
     }
 
     /** Adds a draft lesson at the end of the unit and returns its editor view within the same write transaction. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassViews.LessonEditor addLesson(Long unitId, ClassRequests.LessonTitle request) {
-        ClassAuthoringAccess.LockedUnit locked = access.lockUnit(unitId);
+    public AdminClassViews.LessonEditor addLesson(
+            SecurityUserDetails currentUser, Long unitId, ClassRequests.LessonTitle request, UUID operationId) {
+        Long id = receipts.run(operationId, currentUser.getUserId(), List.of("lesson.add", unitId, request), Long.class,
+                () -> createLesson(access.lockUnit(unitId), request));
+        return lessonEditors.editor(id);
+    }
+
+    private Long createLesson(ClassAuthoringAccess.LockedUnit locked, ClassRequests.LessonTitle request) {
         ClassAuthoringAccess.requireNotArchived(locked.coursePackage());
         Lesson lesson = new Lesson();
         lesson.setModule(locked.unit());
@@ -236,7 +264,7 @@ public class ClassAuthoringService {
         lesson.setContentStatus(ContentStatus.DRAFT);
         Lesson saved = lessonRepository.saveAndFlush(lesson);
         touch(locked.coursePackage());
-        return lessonEditorAssembler.view(locked.coursePackage(), saved, saved, false);
+        return saved.getId();
     }
 
     /** Audits an edit of a published class (learners see it at once); an edit of a draft class is not audited. */
@@ -260,16 +288,17 @@ public class ClassAuthoringService {
         List<Lesson> workingCopies = lessons.isEmpty() ? List.of()
                 : lessonRepository.findByRevisionOfIdIn(lessons.stream().map(Lesson::getId).toList());
         Set<Long> changedLessonIds = revisionDiff.changedLessonIds(workingCopies);
+        Set<Long> exclusiveUnits = units.isEmpty() ? Set.of() : content.exclusiveUnitIds(coursePackage.getId());
         List<AdminClassViews.Unit> unitViews = new ArrayList<>();
         for (LearningModule unit : units) {
             List<AdminClassViews.LessonRow> rows = lessonsByUnit.getOrDefault(unit.getId(), List.of()).stream()
                     .map(lesson -> new AdminClassViews.LessonRow(
                             lesson.getId(),
                             lesson.getTitle(),
-                            lesson.getContentStatus().name(),
+                            lesson.getContentStatus(),
                             changedLessonIds.contains(lesson.getId())))
                     .toList();
-            unitViews.add(new AdminClassViews.Unit(unit.getId(), unit.getTitle(), rows));
+            unitViews.add(new AdminClassViews.Unit(unit.getId(), unit.getTitle(), !exclusiveUnits.contains(unit.getId()), rows));
         }
         LearningCategory category = coursePackage.getCategory();
         return new AdminClassViews.ClassPage(
@@ -278,10 +307,11 @@ public class ClassAuthoringService {
                 coursePackage.getDescription(),
                 category == null ? null : new LearningCategoryResponse(category.getId(), category.getName()),
                 coursePackage.getBestAfterUnit(),
-                coursePackage.getContentStatus().name(),
+                coursePackage.getContentStatus(),
                 (int) lessons.stream().filter(lesson -> lesson.getContentStatus() != ContentStatus.ARCHIVED).count(),
                 unitViews,
-                canPublish(coursePackage, lessons));
+                canPublish(coursePackage, lessons),
+                detailsRevision(coursePackage));
     }
 
     /**
@@ -308,11 +338,34 @@ public class ClassAuthoringService {
                 && !enrolmentRepository.existsByCoursePackageId(coursePackage.getId());
     }
 
-    private void applyDetails(CoursePackage coursePackage, ClassRequests.ClassDetails request) {
-        coursePackage.setTitle(contentSafetyService.requireSafeText(request.title(), 200, "Class title is required."));
-        coursePackage.setDescription(contentSafetyService.optionalSafeText(request.description(), 2000));
-        coursePackage.setCategory(category(request.categoryId()));
-        coursePackage.setBestAfterUnit(request.bestAfterUnit());
+    private String detailsRevision(CoursePackage coursePackage) {
+        LearningCategory category = coursePackage.getCategory();
+        var fields = new ClassRequests.ClassDetails(coursePackage.getTitle(), coursePackage.getDescription(),
+                category == null ? null : category.getId(), coursePackage.getBestAfterUnit());
+        return SecureTokens.sha256Hex(json.valueToTree(fields).toString());
+    }
+
+    private boolean applyDetails(CoursePackage coursePackage, ClassRequests.ClassDetails request, String expectedRevision) {
+        String title = contentSafetyService.requireSafeText(request.title(), 200, "Class title is required.");
+        String description = contentSafetyService.optionalSafeText(request.description(), 2000);
+        LearningCategory nextCategory = category(request.categoryId());
+        Integer bestAfterUnit = request.bestAfterUnit();
+        Long currentCategoryId = coursePackage.getCategory() == null ? null : coursePackage.getCategory().getId();
+        boolean changed = !Objects.equals(coursePackage.getTitle(), title)
+                || !Objects.equals(coursePackage.getDescription(), description)
+                || !Objects.equals(currentCategoryId, request.categoryId())
+                || !Objects.equals(coursePackage.getBestAfterUnit(), bestAfterUnit);
+        if (!changed) {
+            return false;
+        }
+        if (coursePackage.getId() != null && !detailsRevision(coursePackage).equals(expectedRevision)) {
+            throw new ResponseStatusException(CONFLICT, "Class details changed. Review the saved details before saving again.");
+        }
+        coursePackage.setTitle(title);
+        coursePackage.setDescription(description);
+        coursePackage.setCategory(nextCategory);
+        coursePackage.setBestAfterUnit(bestAfterUnit);
+        return true;
     }
 
     private LearningCategory category(Long categoryId) {

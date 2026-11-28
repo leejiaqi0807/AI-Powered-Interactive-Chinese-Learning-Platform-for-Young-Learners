@@ -1,7 +1,7 @@
 <template>
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.learningPath') }}</h1>
-    <AdminContentTabs skip-units />
+    <AdminContentTabs skip="units" />
 
     <StatePanel
       v-if="path.loading.value"
@@ -78,6 +78,7 @@
           </span>
         </h2>
         <button
+          v-if="questions.loading.value || questions.error.value || questionRows.length"
           class="btn btn-primary"
           type="button"
           :disabled="publishingId !== null"
@@ -111,7 +112,13 @@
         :message="t('adminLearning.noQuestionsHint')"
       >
         <template #actions>
-          <button class="btn btn-primary" type="button" :disabled="publishingId !== null" @click="openQuestion(null)">
+          <button
+            class="btn btn-primary"
+            type="button"
+            :disabled="publishingId !== null"
+            data-testid="new-question"
+            @click="openQuestion(null)"
+          >
             <IconGlyph name="plus" :size="16" />
             <span>{{ t('adminLearning.newQuestion') }}</span>
           </button>
@@ -204,7 +211,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 
 import { adminLearningApi } from '@/api/learn'
 import { syncContentCount } from '@/components/admin/adminContentCounts'
@@ -220,13 +227,14 @@ import LevelCheckQuestionDrawer from '@/components/learn/admin/LevelCheckQuestio
 import UnitDetail from '@/components/learn/admin/UnitDetail.vue'
 import { unitRowMeta } from '@/components/learn/admin/unitLessons'
 import CjkText from '@/components/learning/CjkText.vue'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource, useServerPage } from '@/composables/useResource'
+import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminLearningPathMessages } from '@/plugins/adminLearningPathMessages'
 import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
 import type { LevelCheckQuestionDetail } from '@/types/learn'
-import { resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatBadgeCount, formatNumber } from '@/utils/format'
 import { hskLevelName } from '@/utils/hsk'
 import { DIFFICULTY_KEYS, LEVEL_HSK, setStatusKey, SKILL_KEYS } from '@/utils/learnLabels'
@@ -238,6 +246,7 @@ const QUESTION_PAGE_SIZE = 8
 
 const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminLearningPathMessages] })
 const { toast, toastAction, showToast, hideToast } = useToast()
+const isUnmounted = useIsUnmounted()
 
 const path = useResource(adminLearningApi.path)
 watch(
@@ -277,7 +286,7 @@ function onUnitChanged(message: string): void {
 const questionId = ref<number | null>()
 const questionsTableRef = ref<HTMLElement | null>(null)
 /** Why the last Publish of a row, or its Undo, failed (the page's notice: no drawer is open then). */
-const questionActionError = ref<string | null>(null)
+const { failure: questionActionFailure, error: questionActionError } = useRequestFailure()
 /** The row whose Publish (or its Undo) is on its way: one at a time. */
 const publishingId = ref<number | null>(null)
 
@@ -301,7 +310,7 @@ function onQuestionSaved(question: LevelCheckQuestionDetail): void {
   const isNew = typeof questionId.value !== 'number'
   const wasDraft = !isNew && questionRows.value.find((row) => row.id === question.id)?.status === 'DRAFT'
   questionId.value = undefined
-  questionActionError.value = null
+  questionActionFailure.value = null
   if ((isNew || wasDraft) && published) showPublished(question.id)
   else if (isNew) showToast(t('adminLearning.questionAddedDraft'))
   else showToast(t(published ? 'adminLearning.questionSaved' : 'adminLearning.questionSavedDraft'))
@@ -325,24 +334,35 @@ async function setQuestionPublished(id: number, publish: boolean): Promise<void>
   const hadFocus = Boolean(document.activeElement && questionsTableRef.value?.contains(document.activeElement))
   hideToast()
   publishingId.value = id
-  questionActionError.value = null
+  questionActionFailure.value = null
+  let succeeded = false
   try {
-    await (publish ? adminLearningApi.publishQuestion(id) : adminLearningApi.unpublishQuestion(id))
+    await adminLearningApi.setQuestionPublished(id, publish)
+    if (isUnmounted()) return
     await questions.reload()
+    if (isUnmounted()) return
+    succeeded = true
+  } catch (reason) {
+    if (!isUnmounted()) {
+      const failed = publish ? 'adminLearning.questionPublishFailed' : 'adminLearning.saveFailed'
+      questionActionFailure.value = { reason, fallback: () => t(failed) }
+    }
+  } finally {
+    if (!isUnmounted()) publishingId.value = null
+  }
+  if (isUnmounted()) return
+  if (succeeded) {
     if (publish) showPublished(id)
     else showToast(t('adminLearning.questionUnpublished'))
-    if (hadFocus && (!document.activeElement || document.activeElement === document.body)) {
-      await nextTick()
-      const rowBtn = questionsTableRef.value?.querySelector<HTMLButtonElement>(
-        `tr[data-question-id="${id}"] .admin-questions-actions button:last-child`,
-      )
-      ;(rowBtn ?? questionsTableRef.value)?.focus()
-    }
-  } catch (reason) {
-    const failed = publish ? 'adminLearning.questionPublishFailed' : 'adminLearning.saveFailed'
-    questionActionError.value = resolveApiError(reason, t(failed))
-  } finally {
-    publishingId.value = null
+  }
+  if (hadFocus) {
+    const selector = succeeded
+      ? `tr[data-question-id="${id}"] .admin-questions-actions button:last-child`
+      : `tr[data-question-id="${id}"] .admin-questions-actions button:not(:disabled)`
+    await restoreFocusIfDropped(
+      () => questionsTableRef.value?.querySelector<HTMLButtonElement>(selector) ?? questionsTableRef.value,
+      () => !isUnmounted(),
+    )
   }
 }
 </script>

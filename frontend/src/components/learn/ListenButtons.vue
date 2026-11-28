@@ -27,6 +27,7 @@
     </button>
     <button
       v-if="large"
+      ref="slowButton"
       class="btn btn-secondary learn-listen-slow"
       type="button"
       :aria-label="t('learn.listenSlowlyTo', { text: name })"
@@ -67,6 +68,7 @@ const emit = defineEmits<{ play: [] }>()
 const failed = defineModel<boolean>('failed', { default: false })
 const playbackFailed = ref(false)
 const playButton = ref<HTMLButtonElement | null>(null)
+const slowButton = ref<HTMLButtonElement | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
 let heard = false
 
@@ -77,10 +79,19 @@ const hasText = computed(() => Boolean(props.text.trim()))
 /** What the accessible name says is played. The audio of a listening question is its answer, so it is not spelt out. */
 const name = computed(() => (props.large ? t('learn.theAudio') : props.text))
 
-function reportPlaybackFailure(hadFocus = false): void {
+function reportPlaybackFailure(): void {
+  const active = document.activeElement
+  const keepFocus = active === playButton.value || active === slowButton.value
   playbackFailed.value = true
   failed.value = !heard
-  if (hadFocus) void nextTick(() => retryButton.value?.focus())
+  if (keepFocus) void nextTick(() => retryButton.value?.focus())
+}
+
+function clearPlaybackFailure(): void {
+  const keepFocus = playbackFailed.value && document.activeElement === retryButton.value
+  playbackFailed.value = false
+  failed.value = false
+  if (keepFocus) void nextTick(() => playButton.value?.focus())
 }
 
 function play(slow = false): void {
@@ -93,22 +104,18 @@ function play(slow = false): void {
     speak(props.text, slow)
     return
   }
-  const hadFocus = document.activeElement === playButton.value || document.activeElement === retryButton.value
-  const wasFailed = playbackFailed.value
   let started = false
   const asked = speak(props.text, slow, (speaking, reason) => {
     if (speaking) {
       started = true
       heard = true
-      playbackFailed.value = false
-      failed.value = false
-      if (hadFocus && wasFailed) void nextTick(() => playButton.value?.focus())
+      clearPlaybackFailure()
     } else if (!started && reason !== 'cancelled') {
       // It ended without ever starting: the browser's speech failed.
-      reportPlaybackFailure(hadFocus)
+      reportPlaybackFailure()
     }
   })
-  if (!asked) reportPlaybackFailure(hadFocus)
+  if (!asked) reportPlaybackFailure()
 }
 
 /** An unavailable Mandarin voice or blank text gives a listening question skip protection. */
@@ -124,9 +131,8 @@ watch(speechAvailable, (available) => {
   if (!available) {
     stopSpeaking()
     reportPlaybackFailure()
-  } else if (playbackFailed.value) {
-    playbackFailed.value = false
-    failed.value = false
+  } else if (playbackFailed.value && hasText.value) {
+    clearPlaybackFailure()
   }
 })
 // A new text is another question: what the last one's audio did no longer counts.

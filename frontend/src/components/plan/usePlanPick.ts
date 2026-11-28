@@ -7,8 +7,9 @@ import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
+import { useRequestFailure } from '@/composables/useResource'
 import type { LearningPlan, PlanStep } from '@/types/plan'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 
 /** The classes a student can still choose between. */
 export function optionalClassSteps(plan: LearningPlan): PlanStep[] {
@@ -35,13 +36,15 @@ export function bestAfterUnit(plan: LearningPlan, step: PlanStep): number | null
 
 /**
  * The pick shows at once and is saved behind it, one save at a time and in order; each answer is the plan as the
- * server has it. A failed save goes back to the plan's own pick and says so (`pickError`, else `failedMessage`). The
+ * server has it. An unconfirmed write shows the most recently confirmed pick and explains how to retry. The
  * page passes its own message: a composable must not open a second local i18n scope in the page's component.
  */
-export function usePlanPick(plan: Ref<LearningPlan | null>, failedMessage: () => string) {
+export function usePlanPick(plan: Ref<LearningPlan | null>, unconfirmedMessage: () => string) {
   /** The pick on screen while its save runs; undefined once the plan has it. */
   const pending = ref<number | null | undefined>(undefined)
-  const pickError = ref<string | null>(null)
+  const { failure: pickFailure, error: pickError } = useRequestFailure((reason) =>
+    isWriteOutcomeUnknown(reason) ? unconfirmedMessage() : resolveApiError(reason),
+  )
   let latest = 0
   let planEpoch = 0
   let saving = Promise.resolve()
@@ -61,7 +64,7 @@ export function usePlanPick(plan: Ref<LearningPlan | null>, failedMessage: () =>
       planEpoch += 1
       latest += 1
       pending.value = undefined
-      pickError.value = null
+      pickFailure.value = null
     },
     { flush: 'sync' },
   )
@@ -74,17 +77,26 @@ export function usePlanPick(plan: Ref<LearningPlan | null>, failedMessage: () =>
   })
 
   function togglePick(classId: number): void {
+    const basePlanId = plan.value?.id
+    if (basePlanId === undefined) return
     const next = picked.value === classId ? null : classId
     const request = ++latest
     const epoch = planEpoch
     const session = getAuthSessionVersion()
     pending.value = next
-    pickError.value = null
+    pickFailure.value = null
+    const samePlan = () => active && epoch === planEpoch && session === getAuthSessionVersion()
     saving = saving.then(async () => {
       try {
-        if (!active || request !== latest || epoch !== planEpoch || session !== getAuthSessionVersion()) return
-        const saved = await planApi.pickClass(next)
-        if (active && epoch === planEpoch && session === getAuthSessionVersion() && plan.value) {
+        if (!samePlan() || request !== latest) return
+        let failure: { reason: unknown } | undefined
+        const saved = await planApi.pickClass(next, basePlanId).catch(async (reason) => {
+          if (!samePlan() || request !== latest || !isWriteOutcomeUnknown(reason)) throw reason
+          failure = { reason }
+          const current = await planApi.plan(true).catch(() => null)
+          return current?.id === basePlanId ? current : null
+        })
+        if (samePlan() && plan.value && saved) {
           patching = true
           try {
             plan.value = { ...plan.value, pickedClassId: saved.pickedClassId }
@@ -92,9 +104,10 @@ export function usePlanPick(plan: Ref<LearningPlan | null>, failedMessage: () =>
             patching = false
           }
         }
+        if (failure && (!saved || saved.pickedClassId !== next)) throw failure.reason
       } catch (reason) {
-        if (active && request === latest && epoch === planEpoch && session === getAuthSessionVersion()) {
-          pickError.value = resolveApiError(reason, failedMessage())
+        if (samePlan() && request === latest) {
+          pickFailure.value = { reason }
         }
       } finally {
         if (active && request === latest && epoch === planEpoch) pending.value = undefined

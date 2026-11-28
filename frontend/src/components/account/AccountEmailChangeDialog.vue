@@ -15,8 +15,10 @@
           autocomplete="email"
           maxlength="150"
           required
-          :aria-invalid="Boolean(newEmailError)"
-          :aria-describedby="newEmailError ? 'account-new-email-error' : undefined"
+          :aria-invalid="Boolean(newEmailError) || errorTarget === 'email'"
+          :aria-describedby="
+            newEmailError ? 'account-new-email-error' : errorTarget === 'email' ? 'account-email-error' : undefined
+          "
           @input="emailTouched = true"
           @blur="onEmailBlur"
         />
@@ -35,8 +37,8 @@
           autocomplete="current-password"
           required
           :placeholder="t('account.passwordPlaceholder')"
-          :aria-invalid="Boolean(error)"
-          :aria-describedby="error ? 'account-email-error' : undefined"
+          :aria-invalid="errorTarget === 'password'"
+          :aria-describedby="errorTarget === 'password' ? 'account-email-error' : undefined"
         />
       </div>
       <div v-if="error" id="account-email-error" class="callout is-danger" role="alert">
@@ -74,9 +76,10 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { accountMessages } from '@/plugins/accountMessages'
-import { resolveApiError } from '@/utils/apiError'
+import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { isValidEmail } from '@/utils/email'
 import { isBlankPassword, isWithinPasswordByteLimit } from '@/utils/password'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 const props = defineProps<{
   currentEmail: string
@@ -89,6 +92,7 @@ const isUnmounted = useIsUnmounted()
 
 const sending = ref(false)
 const error = ref<string | null>(null)
+const errorTarget = ref<'email' | 'password' | null>(null)
 const emailTouched = ref(false)
 const form = reactive({ newEmail: '', password: '' })
 const normalizedEmail = computed(() => form.newEmail.trim().toLowerCase())
@@ -107,27 +111,40 @@ function onEmailBlur(): void {
 
 watch(form, () => {
   error.value = null
+  errorTarget.value = null
 })
 
 async function submit(): Promise<void> {
   if (sending.value || !canSend.value) return
   if (!isWithinPasswordByteLimit(form.password)) {
     error.value = t('account.currentPasswordWrong')
+    errorTarget.value = 'password'
     return
   }
   const version = getAuthSessionVersion()
+  const requestedEmail = normalizedEmail.value
   sending.value = true
   error.value = null
+  errorTarget.value = null
   try {
     const result = await accountOpsApi.requestEmailChange({
-      newEmail: normalizedEmail.value,
+      newEmail: requestedEmail,
       currentPassword: form.password,
     })
     if (isUnmounted() || version !== getAuthSessionVersion()) return
     emit('requested', result.pendingEmail)
   } catch (reason) {
-    if (!isUnmounted() && version === getAuthSessionVersion())
+    if (isUnmounted() || version !== getAuthSessionVersion()) return
+    if (isWriteOutcomeUnknown(reason)) {
+      const latest = await accountOpsApi.settings().catch(() => null)
+      if (isUnmounted() || version !== getAuthSessionVersion()) return
+      if (latest?.pendingEmail === requestedEmail) emit('requested', requestedEmail)
+      else error.value = t('account.emailRequestUnconfirmed', { email: requestedEmail })
+    } else {
       error.value = resolveApiError(reason, t('account.emailError'))
+      if (hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)) errorTarget.value = 'password'
+      else if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) errorTarget.value = 'email'
+    }
   } finally {
     if (!isUnmounted()) sending.value = false
   }

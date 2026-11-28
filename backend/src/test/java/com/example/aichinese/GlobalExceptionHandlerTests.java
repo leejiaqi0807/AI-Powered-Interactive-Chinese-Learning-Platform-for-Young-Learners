@@ -127,9 +127,9 @@ class GlobalExceptionHandlerTests {
 
     @ParameterizedTest
     @CsvSource({
-            "true, Daily AI request limit reached. Please try again tomorrow.",
+            "true, Daily AI request limit reached.",
             "true, We just sent a link. Please wait a minute before asking for another one.",
-            "true, You asked for several links today. Please try again tomorrow.",
+            "true, You have reached the confirmation link limit for the past day. Please try again later.",
             "false, AI request limit reached. Please wait a minute before trying again.",
             "false, Too many requests.",
             "false, Too many failed attempts."

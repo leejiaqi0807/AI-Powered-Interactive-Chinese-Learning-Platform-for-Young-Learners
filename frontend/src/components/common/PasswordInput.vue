@@ -2,9 +2,11 @@
   <div class="auth-password">
     <input
       :id="id"
+      ref="inputRef"
       v-model="model"
       class="input"
       :type="visible ? 'text' : 'password'"
+      :disabled="disabled"
       spellcheck="false"
       autocapitalize="off"
       autocorrect="off"
@@ -15,9 +17,9 @@
       class="btn btn-ghost btn-icon btn-sm auth-password-toggle"
       type="button"
       :aria-label="t('common.showPassword')"
-      :title="t('common.showPassword')"
       :aria-pressed="visible"
       :aria-controls="id"
+      :disabled="disabled"
       @mousedown.prevent
       @click="visible = !visible"
     >
@@ -37,18 +39,36 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
  * Every other attribute (`autocomplete`, `placeholder`, `aria-*`, `required`, listeners such as `blur`) goes to the input.
  */
 defineOptions({ inheritAttrs: false })
-defineProps<{ id: string }>()
+defineProps<{ id: string; disabled?: boolean }>()
 
 const model = defineModel<string>({ required: true })
+const inputRef = ref<HTMLInputElement | null>(null)
 const visible = ref(false)
 onDeactivated(() => {
   visible.value = false
 })
 
+defineExpose({ input: inputRef })
+
 const { t } = useI18n()
 </script>
 
 <style scoped>
+.auth-password {
+  position: relative;
+}
+
+.auth-password .input {
+  padding-right: var(--space-10);
+}
+
+.auth-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  translate: 0 -50%;
+}
+
 .input::-ms-reveal,
 .input::-ms-clear {
   display: none;

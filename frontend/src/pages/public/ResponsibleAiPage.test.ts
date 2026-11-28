@@ -33,7 +33,7 @@ function dataSectionText(wrapper: VueWrapper): string {
   return wrapper.find('#responsible-ai-data').text()
 }
 
-const OPENAI_ONLY = /OpenAI|store=false|transcription/
+const OPENAI_ONLY = /OpenAI|store=false/
 
 describe('ResponsibleAiPage (FRPUB02)', () => {
   beforeEach(() => {
@@ -131,6 +131,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
     expect(dataSectionText(wrapper)).toContain('OpenAI Responses API (model gpt-test-model);')
     expect(dataSectionText(wrapper)).toContain('store=false')
     expect(dataSectionText(wrapper)).toContain('sends the recording and the target text to Tencent Cloud')
+    expect(dataSectionText(wrapper)).not.toContain('Tavus')
     expect(mocks.platformSettings).toHaveBeenCalledOnce()
   })
 
@@ -192,6 +193,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
 
     expect(dataSectionText(wrapper)).toContain('The AI text and photo service is currently unavailable.')
     expect(dataSectionText(wrapper)).not.toMatch(OPENAI_ONLY)
+    expect(dataSectionText(wrapper)).not.toContain('Tavus')
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
     expect(dataSectionText(wrapper)).toContain('AI 文字和照片服务暂不可用。')

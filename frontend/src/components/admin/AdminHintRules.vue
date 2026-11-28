@@ -15,7 +15,7 @@
     />
 
     <form v-else class="admin-detail" novalidate @submit.prevent="save">
-      <div class="data-table-wrap" role="region" :aria-labelledby="`${baseId}-title`" tabindex="0">
+      <div ref="tableRegionRef" class="data-table-wrap" role="region" :aria-labelledby="`${baseId}-title`" tabindex="0">
         <table class="data-table admin-hint-table">
           <thead>
             <tr>
@@ -34,7 +34,7 @@
                   class="select"
                   :aria-label="`${tierLabels[row.tier]} · ${t('adminAi.hintsColAfter')}`"
                   :disabled="saving"
-                  @change="saveError = null"
+                  @change="saveFailure = null"
                 >
                   <option v-for="seconds in delayOptions" :key="seconds" :value="seconds">
                     {{ seconds }}
@@ -47,7 +47,7 @@
                   class="select"
                   :aria-label="`${tierLabels[row.tier]} · ${t('adminAi.hintsColPerSet')}`"
                   :disabled="saving"
-                  @change="saveError = null"
+                  @change="saveFailure = null"
                 >
                   <option :value="0">{{ t('adminAi.hintsEveryQuestion') }}</option>
                   <option v-for="count in 10" :key="count" :value="count">
@@ -74,16 +74,24 @@
       </div>
       <footer class="card-footer">
         <button
+          ref="saveButtonRef"
           class="btn btn-primary"
           type="submit"
-          :disabled="!changed || saving"
+          :disabled="!changed || saving || conflict"
           :aria-busy="saving"
           data-testid="save-hint-rules"
         >
           {{ t('adminAi.hintsSave') }}
         </button>
       </footer>
-      <p v-if="saveError" class="field-error" role="alert">{{ saveError }}</p>
+      <DataNotice v-if="conflict" :error="t('adminAi.editConflict')">
+        <template #actions>
+          <button type="button" class="btn btn-secondary btn-sm" @click="resource.reload">
+            {{ t('adminAi.loadSaved') }}
+          </button>
+        </template>
+      </DataNotice>
+      <p v-else-if="saveError" class="field-error" role="alert">{{ saveError }}</p>
     </form>
   </section>
 </template>
@@ -92,13 +100,16 @@
 import { computed, ref, useId, watch } from 'vue'
 
 import { adminAiApi } from '@/api/ai'
+import { getAuthSessionVersion } from '@/api/http'
+import DataNotice from '@/components/common/DataNotice.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import type { HintTier } from '@/types/learn'
-import { resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 
 interface EditableHintRule {
   tier: HintTier
@@ -128,20 +139,27 @@ const baseId = useId()
 const resource = useResource(adminAiApi.hintPolicy)
 // Existing rules can use any whole number from 5 to 120 seconds.
 const delayOptions = computed(() => {
-  const saved = resource.data.value?.map((level) => level.delaySeconds) ?? []
+  const saved = resource.data.value?.levels.map((level) => level.delaySeconds) ?? []
   return [...new Set([...SUGGESTED_DELAYS, ...saved])].sort((a, b) => a - b)
 })
 const rows = ref<EditableHintRule[]>([])
 const saving = ref(false)
-const saveError = ref<string | null>(null)
+const { failure: saveFailure, error: saveError } = useRequestFailure((reason) =>
+  resolveApiError(reason, t('adminAi.hintsSaveFailed')),
+)
+const conflict = ref(false)
+const tableRegionRef = ref<HTMLElement | null>(null)
+const saveButtonRef = ref<HTMLButtonElement | null>(null)
 const isUnmounted = useIsUnmounted()
 
-watch(resource.data, (levels) => {
-  if (levels) rows.value = levels.map((level) => ({ ...level }))
+watch(resource.data, (policy) => {
+  if (!policy) return
+  conflict.value = false
+  rows.value = policy.levels.map((level) => ({ ...level }))
 })
 
 const changed = computed(() => {
-  const savedByTier = new Map((resource.data.value ?? []).map((level) => [level.tier, level]))
+  const savedByTier = new Map((resource.data.value?.levels ?? []).map((level) => [level.tier, level]))
   return rows.value.some((row) => {
     const before = savedByTier.get(row.tier)
     return !before || row.delaySeconds !== before.delaySeconds || row.perSet !== before.perSet
@@ -149,19 +167,28 @@ const changed = computed(() => {
 })
 
 async function save(): Promise<void> {
-  if (saving.value || !changed.value) return
+  const original = resource.data.value
+  if (!original || saving.value || conflict.value || !changed.value) return
+  const sessionVersion = getAuthSessionVersion()
   saving.value = true
-  saveError.value = null
+  saveFailure.value = null
   try {
-    const saved = await adminAiApi.saveHintPolicy(rows.value)
-    if (isUnmounted()) return
+    const saved = await adminAiApi.saveHintPolicy(rows.value, original.revision)
+    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
     resource.replace(saved)
     emit('saved', t('adminAi.hintsSaved'))
   } catch (reason) {
-    if (isUnmounted()) return
-    saveError.value = resolveApiError(reason, t('adminAi.hintsSaveFailed'))
+    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    conflict.value = apiErrorStatus(reason) === 409
+    if (!conflict.value) saveFailure.value = { reason }
   } finally {
-    if (!isUnmounted()) saving.value = false
+    if (!isUnmounted()) {
+      saving.value = false
+      void restoreFocusIfDropped(
+        () => (saveButtonRef.value && !saveButtonRef.value.disabled ? saveButtonRef.value : tableRegionRef.value),
+        () => !isUnmounted(),
+      )
+    }
   }
 }
 </script>

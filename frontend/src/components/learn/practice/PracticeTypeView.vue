@@ -28,16 +28,23 @@
         @retry="sets.reload"
       />
       <StatePanel
-        v-else-if="!setList.length"
+        v-else-if="!selected"
         class="practice-stage-state"
         heading-tag="h2"
         tone="empty"
         icon="practice"
-        :title="t('practice.noSets')"
-        :message="t('practice.noSetsHint')"
-      />
+        :title="t(hasSetLink ? 'practice.setUnavailable' : 'practice.noSets')"
+        :message="defaultSet ? undefined : t('practice.noSetsHint')"
+        :data-testid="hasSetLink ? 'unavailable-set' : undefined"
+      >
+        <template v-if="defaultSet" #actions>
+          <RouterLink class="btn btn-primary" :to="practiceSetRoute(type, defaultSet.id)">
+            {{ t('practice.openAlternativeSet', { title: defaultSet.title }) }}
+          </RouterLink>
+        </template>
+      </StatePanel>
 
-      <template v-else-if="selected">
+      <template v-else>
         <!-- The set's name is in the list beside the stage; the heading stays for assistive technology. -->
         <h2 :id="`${baseId}-title`" class="sr-only">{{ selected.title }} · {{ meta }}</h2>
 
@@ -86,14 +93,14 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch, type Component } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { practiceApi } from '@/api/learn'
 import StatePanel from '@/components/common/StatePanel.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById, useResource } from '@/composables/useResource'
-import { PRACTICE_ACTIVITIES } from '@/config/practiceActivities'
+import { PRACTICE_ACTIVITIES, practiceSetRoute } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSetSummary, PracticeType } from '@/types/learn'
 import { parseRecordId } from '@/utils/recordId'
@@ -108,9 +115,8 @@ import TracingPlayer from './TracingPlayer.vue'
 import { useRankUpLater } from './useRankUpLater'
 
 /**
- * One activity: the type's sets in a list grouped by level (the first set not done yet is open unless `?set=` names
- * one) beside the stage with the set's player and, once finished, its result in the same place. A finished set that
- * takes the learner past a rank opens the rank-up dialog over its result.
+ * The activity opens the next unfinished set. A direct link opens only its named set; when that set is
+ * unavailable, the learner can choose another. A finished run keeps its result and any rank-up dialog in place.
  */
 const props = defineProps<{ type: PracticeType }>()
 
@@ -131,14 +137,12 @@ const baseId = useId()
 const sets = useResource(() => practiceApi.sets(props.type))
 const setList = computed(() => sets.data.value ?? [])
 
+const hasSetLink = computed(() => route.query.set !== undefined)
+const defaultSet = computed(() => setList.value.find((item) => !item.done) ?? setList.value[0] ?? null)
 const selected = computed<PracticeSetSummary | null>(() => {
+  if (!hasSetLink.value) return defaultSet.value
   const wanted = parseRecordId(route.query.set)
-  return (
-    setList.value.find((item) => item.id === wanted) ??
-    setList.value.find((item) => !item.done) ??
-    setList.value[0] ??
-    null
-  )
+  return setList.value.find((item) => item.id === wanted) ?? null
 })
 
 const selectedId = computed(() => selected.value?.id ?? null)

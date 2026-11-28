@@ -3,6 +3,7 @@ package com.example.aichinese;
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +39,7 @@ import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.WithEmailDelivery;
 import com.example.aichinese.support.TestUploadFixtures;
 import com.example.aichinese.util.AfterCommit;
 
@@ -45,6 +47,7 @@ import com.example.aichinese.util.AfterCommit;
  * A request admitted by authentication must recheck the account before creating personal support content, and a
  * support write that waited must see what changed meanwhile (a solve, a sign-out, the requester's account deleted).
  */
+@WithEmailDelivery
 class SupportConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
@@ -78,7 +81,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(strings = { "delete", "deactivate", "logout" })
     void delayedCreationCannotPersistAfterAccountOrSessionRevocation(String revocation) throws Exception {
         String email = uniqueEmail("support-concurrent");
-        api.registerStudent(email);
+        api.registerStudentAccount(email);
         SecurityUserDetails requester = "logout".equals(revocation)
                 ? principalFor(email).withSession(true, refreshTokenService.issue(user(email), false).sessionId())
                 : principalFor(email);
@@ -116,7 +119,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     @Test
     void creationCommittedBeforeDeletionIsRemovedWithItsScreenshot() throws Exception {
         String email = uniqueEmail("support-created-first");
-        api.registerStudent(email);
+        api.registerStudentAccount(email);
         SecurityUserDetails requester = principalFor(email);
         supportService.create(requester, new CreateSupportRequest(SupportTopic.ACCOUNT, "Account question", "Help please"),
                 new MockMultipartFile("screenshot", "screen.png", "image/png", TestUploadFixtures.minimalPng()));
@@ -137,7 +140,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(booleans = {false, true})
     void screenshotFollowsTheDatabaseOutcomeWhenAWriteOrCommitCallbackThrows(boolean afterCommit) throws Exception {
         String email = uniqueEmail("support-file-outcome");
-        api.registerStudent(email);
+        api.registerStudentAccount(email);
         SecurityUserDetails requester = principalFor(email);
         Set<Path> filesBefore = supportFiles();
         byte[] image = TestUploadFixtures.minimalPng();
@@ -169,7 +172,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         Long id = createRequest(requester);
 
         assertHttpError(() -> afterRequestRead(id,
-                () -> supportService.reply(admin, id, "Late answer"),
+                () -> supportService.reply(admin, id, "Late answer", null),
                 () -> supportService.solve(admin, id)), 400);
 
         assertThat(requestRepository.findById(id).orElseThrow().getStatus()).isEqualTo(SupportRequestStatus.SOLVED);
@@ -252,7 +255,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails requester = requester();
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long id = createRequest(requester);
-        supportService.reply(admin, id, "An earlier answer");
+        supportService.reply(admin, id, "An earlier answer", null);
         LocalDateTime deadline = LocalDateTime.now().minusDays(1).withNano(0);
         // Bound as a Timestamp, as Hibernate binds it, so the connection's time-zone conversion applies.
         jdbc.update("update support_requests set closes_at = ? where id = ?", Timestamp.valueOf(deadline), id);
@@ -304,7 +307,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         if (solve) {
             supportService.solve(admin, id);
         } else {
-            supportService.reply(admin, id, "Support reply");
+            supportService.reply(admin, id, "Support reply", null);
         }
     }
 

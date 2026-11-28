@@ -1,7 +1,7 @@
 package com.example.aichinese.dto.classes;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
-import static com.example.aichinese.dto.DtoNormalization.strip;
+import static com.example.aichinese.dto.DtoNormalization.stripAnswer;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -23,7 +23,7 @@ public record QuizSubmissionAnswerRequest(
         String answerText) {
 
     public QuizSubmissionAnswerRequest {
-        answerText = strip(answerText);
+        answerText = stripAnswer(answerText);
     }
 
     @Override

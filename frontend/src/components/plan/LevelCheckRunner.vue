@@ -18,28 +18,32 @@
       spacious
     />
     <template v-else>
-      <p v-if="eyebrow" class="page-eyebrow">{{ eyebrow }}</p>
-      <QuestionStage v-model="choice" :question="question" :locked="pending || verdict !== null" :check="verdict" />
+      <p v-if="eyebrow" class="page-eyebrow"><CjkText :text="eyebrow" /></p>
+      <QuestionStage
+        v-model="choice"
+        :question="question"
+        :locked="pending || restartable || verdict !== null"
+        :check="verdict"
+      />
     </template>
 
     <div v-if="error && question" class="callout is-danger" role="alert">
       <IconGlyph name="alert" :size="18" />
       <span>{{ error }}</span>
-      <button v-if="restartable" class="btn btn-secondary btn-sm" type="button" @click="restart">
-        {{ t('common.retry') }}
+      <button v-if="restartable" ref="restartButton" class="btn btn-secondary btn-sm" type="button" @click="restart">
+        {{ t('plan.retake.startAgain') }}
       </button>
     </div>
   </div>
 
   <CheckBar
-    v-if="question"
+    v-if="question && !restartable"
     :check="verdict"
     :can-check="choice !== null"
     :checking="pending"
     :hint="t('common.choiceKeysHint', { count: question.options.length })"
     :skip-label="t('plan.check.dontKnow')"
     :wrong-title="wrongTitle"
-    :continue-label="t('plan.common.continue')"
     @check="answer(selectedOptionId)"
     @skip="answer(null)"
     @continue="next"
@@ -47,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { levelCheckApi } from '@/api/learn'
 import { getAuthSessionVersion } from '@/api/http'
@@ -55,11 +59,12 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CheckBar from '@/components/learn/CheckBar.vue'
 import QuestionStage from '@/components/learn/QuestionStage.vue'
+import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import type { AnswerCheck, LevelCheckAnswer, LevelCheckStep, MandarinLevel, QuestionView } from '@/types/learn'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { questionShortcut } from '@/utils/questionShortcut'
 
 /**
@@ -81,7 +86,7 @@ const emit = defineEmits<{
   finished: [answers: LevelCheckAnswer[], result: NonNullable<LevelCheckStep['result']>, runToken: string | null]
 }>()
 
-const { t } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages] })
+const { t } = useLocalMessages({ plan: planSetupMessages })
 
 const answers = ref<LevelCheckAnswer[]>([])
 const current = ref<LevelCheckStep | null>(null)
@@ -90,6 +95,7 @@ const choice = ref<string | null>(null)
 const pending = ref(false)
 const error = ref<string | null>(null)
 const restartable = ref(false)
+const restartButton = ref<HTMLButtonElement | null>(null)
 const sessionVersion = getAuthSessionVersion()
 let requestVersion = 0
 
@@ -202,6 +208,7 @@ function restart(): void {
 async function answer(optionId: number | null): Promise<void> {
   const next = current.value?.next
   if (!next || pending.value || after.value) return
+  const focusAtSubmit = document.activeElement
   const version = ++requestVersion
   pending.value = true
   error.value = null
@@ -217,6 +224,12 @@ async function answer(optionId: number | null): Promise<void> {
     if (isCurrent(version)) {
       restartable.value = apiErrorStatus(reason) === 400
       error.value = resolveApiError(reason, t('plan.check.loadError'))
+      if (restartable.value) {
+        void nextTick(() => {
+          if (isCurrent(version) && restartable.value && focusStayedOrDropped(focusAtSubmit))
+            restartButton.value?.focus()
+        })
+      }
     }
   } finally {
     if (isCurrent(version)) pending.value = false
@@ -229,7 +242,7 @@ function next(): void {
 
 /** Number keys select an option; Enter checks it or continues after feedback. */
 function onKeydown(event: KeyboardEvent): void {
-  if (props.paused || pending.value || !question.value) return
+  if (props.paused || pending.value || restartable.value || !question.value) return
   const shortcut = questionShortcut(event)
   if (shortcut === null) return
   if (shortcut === 'enter') {

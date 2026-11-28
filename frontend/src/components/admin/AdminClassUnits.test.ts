@@ -32,6 +32,7 @@ function classPage(units: AdminUnit[]): AdminClassPage {
     lessonCount: 2,
     units,
     canPublish: false,
+    detailsRevision: 'class-revision',
   }
 }
 
@@ -86,7 +87,7 @@ describe('AdminClassUnits', () => {
     await dialog.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.addUnit).toHaveBeenCalledWith(5, 'Campus Life')
+    expect(api.addUnit).toHaveBeenCalledWith(5, 'Campus Life', expect.any(String))
     expect(wrapper.emitted('updated')).toEqual([[added]])
     expect(wrapper.emitted('notice')).toEqual([['Unit added.']])
     expect(wrapper.find('[data-testid="unit-dialog"]').exists()).toBe(false)
@@ -161,7 +162,7 @@ describe('AdminClassUnits', () => {
     await dialog.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.addLesson).toHaveBeenCalledWith(71, 'At the Hawker Stall')
+    expect(api.addLesson).toHaveBeenCalledWith(71, 'At the Hawker Stall', expect.any(String))
     expect(wrapper.emitted('lessonCreated')).toEqual([[99]])
     expect(wrapper.find('[data-testid="unit-dialog"]').exists()).toBe(false)
   })

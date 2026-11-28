@@ -15,7 +15,7 @@
       <div class="practice-card-stage" aria-live="polite" aria-atomic="true">
         <Transition name="practice-flip" mode="out-in">
           <div :key="`${index}-${flipped}`" class="practice-card-face">
-            <p class="practice-card-label">{{ t(flipped ? 'practice.meaning' : 'practice.word') }}</p>
+            <p class="learn-overline">{{ t(flipped ? 'practice.meaning' : 'practice.word') }}</p>
             <template v-if="!flipped">
               <p class="practice-card-hanzi hanzi" lang="zh-CN">{{ card.hanzi }}</p>
               <p v-if="card.pinyin" class="practice-card-pinyin">{{ card.pinyin }}</p>
@@ -41,7 +41,7 @@
           v-if="flipped"
           class="btn btn-secondary btn-sm"
           type="button"
-          :disabled="run.busy.value"
+          :disabled="locked"
           data-testid="flip-back"
           @click="flip"
         >
@@ -57,7 +57,7 @@
         <button
           class="btn btn-secondary"
           type="button"
-          :disabled="run.busy.value || completed"
+          :disabled="locked"
           :aria-disabled="index === 0"
           data-testid="previous-card"
           @click="back"
@@ -78,7 +78,7 @@
           <button
             class="btn btn-secondary"
             type="button"
-            :disabled="run.busy.value || completed"
+            :disabled="locked"
             :aria-busy="run.busy.value && rated === 'STILL_LEARNING'"
             data-testid="rate-learning"
             @click="rate('STILL_LEARNING')"
@@ -88,7 +88,7 @@
           <button
             class="btn btn-secondary"
             type="button"
-            :disabled="run.busy.value || completed"
+            :disabled="locked"
             :aria-busy="run.busy.value && rated === 'GOT_IT'"
             data-testid="rate-known"
             @click="rate('GOT_IT')"
@@ -101,7 +101,7 @@
           ref="flipButton"
           class="btn btn-primary"
           type="button"
-          :disabled="run.busy.value || completed"
+          :disabled="locked"
           data-testid="flip"
           @click="flip"
         >
@@ -140,6 +140,7 @@ const run = usePracticeRun(() => props.set, t)
 const index = ref(0)
 const flipped = ref(false)
 const completed = ref(false)
+const locked = computed(() => run.busy.value || completed.value)
 const ratings = new Map<string, FlashcardRating>()
 /** The rating being sent with the finished set (its button shows it is busy). */
 const rated = ref<FlashcardRating | null>(null)
@@ -153,7 +154,7 @@ const card = computed(() => props.set.items[index.value] ?? null)
  * meaning on the front.
  */
 async function flip(): Promise<void> {
-  if (run.busy.value || completed.value) return
+  if (locked.value) return
   flipped.value = !flipped.value
   await nextTick()
   if (flipped.value) ratingGroup.value?.querySelector('button')?.focus()
@@ -168,7 +169,7 @@ function flipFromCard(event: MouseEvent): void {
 }
 
 async function rate(rating: FlashcardRating): Promise<void> {
-  if (!card.value || !flipped.value || run.busy.value || completed.value) return
+  if (!card.value || !flipped.value || locked.value) return
   ratings.set(card.value.key, rating)
   if (index.value >= props.set.items.length - 1) {
     rated.value = rating
@@ -182,8 +183,8 @@ async function rate(rating: FlashcardRating): Promise<void> {
 }
 
 function back(): void {
-  if (index.value === 0 || run.busy.value || completed.value) return
-  run.error.value = null
+  if (index.value === 0 || locked.value) return
+  run.clearError()
   index.value -= 1
   flipped.value = false
 }

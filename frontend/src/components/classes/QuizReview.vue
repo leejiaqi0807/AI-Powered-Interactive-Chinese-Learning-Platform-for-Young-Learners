@@ -6,13 +6,15 @@
     <ol v-if="wrong.length" class="row-list">
       <li v-for="question in wrong" :key="question.questionId" class="quiz-review-item">
         <div class="quiz-review-item-head">
-          <strong class="row-list-title">{{ question.number }}. <CjkText :text="question.text" /></strong>
+          <strong :id="`${baseId}-q-${question.questionId}`" class="row-list-title">
+            {{ question.number }}. <CjkText :text="question.text" />
+          </strong>
           <StatusPill :label="t('classPlayer.result.incorrect')" tone="danger" icon="close" />
         </div>
         <p class="quiz-review-line">
           {{ t('classPlayer.result.yourAnswer') }}
           <strong><CjkText :text="oneLine(question.yourAnswer) || t('classPlayer.result.noAnswer')" /></strong>
-          <template v-if="question.correctAnswer">
+          <template v-if="oneLine(question.correctAnswer)">
             · {{ t('classPlayer.result.correctAnswer') }}
             <strong><CjkText :text="oneLine(question.correctAnswer)" /></strong>
           </template>
@@ -24,16 +26,11 @@
         <p v-if="question.explanation" class="quiz-review-line is-muted"><CjkText :text="question.explanation" /></p>
         <RouterLink
           class="btn btn-link quiz-review-ask"
+          :aria-describedby="`${baseId}-q-${question.questionId}`"
           :to="{
             name: 'student-ai',
             params: { tab: 'ask' },
-            query: {
-              q: t('classPlayer.result.askQuestion', {
-                question: question.text,
-                answer: oneLine(question.yourAnswer) || t('classPlayer.result.noAnswer'),
-                correct: oneLine(question.correctAnswer),
-              }),
-            },
+            query: { q: askSparkBotPrompt(question) },
           }"
         >
           <IconGlyph name="ai" :size="16" />{{ t('classPlayer.result.askSparkBot') }}
@@ -87,6 +84,15 @@ const correctSummary = computed(() => {
 
 /** An answer can hold its pinyin on a second line; here it runs on. */
 function oneLine(answer: string | null): string {
-  return (answer ?? '').replace(/\s*\n\s*/g, ' ')
+  return (answer ?? '').replace(/\s*\n\s*/g, ' ').trim()
+}
+
+function askSparkBotPrompt(question: QuizResult['questions'][number]): string {
+  const answer = oneLine(question.yourAnswer) || t('classPlayer.result.noAnswer')
+  const correct = oneLine(question.correctAnswer)
+  if (!correct) {
+    return t('classPlayer.result.askQuestionNoCorrect', { question: question.text, answer })
+  }
+  return t('classPlayer.result.askQuestion', { question: question.text, answer, correct })
 }
 </script>

@@ -10,7 +10,10 @@
 
     <div ref="stageRef" class="focus-stage">
       <template v-if="play">
-        <DataNotice :error="actionError" />
+        <DataNotice
+          :error="completionNeedsCheck && !saving ? t('classPlayer.activity.saveUnconfirmed') : actionError"
+          :on-retry="completionNeedsCheck && !saving ? complete : undefined"
+        />
         <ClassFlashcards
           v-if="play.type === 'FLASHCARDS'"
           :key="`f-${run}`"
@@ -74,7 +77,7 @@
               data-testid="finish-lesson"
               @click="finishLesson"
             >
-              {{ completesLesson ? t('classPlayer.finishLesson') : t('classPlayer.openLesson') }}
+              {{ completesLesson ? t('classPlayer.finishLesson') : t('common.openLesson') }}
             </RouterLink>
           </template>
         </FocusFooter>
@@ -95,7 +98,7 @@
           :title="t('classPlayer.activity.loadErrorTitle')"
           :message="loadError"
           :back-to="lessonRoute"
-          :back-label="t('classPlayer.openLesson')"
+          :back-label="t('common.openLesson')"
           :on-retry="isArchivedConflict ? undefined : resource.reload"
         />
       </template>
@@ -119,14 +122,14 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import CjkText from '@/components/learning/CjkText.vue'
-import { queueClassNotice } from '@/composables/useClassNotice'
+import { queueClassNoticeOnPlainClick } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById } from '@/composables/useResource'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
-import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ClassActivityType } from '@/types/classes'
-import { hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay, type ClassActivityType } from '@/types/classes'
+import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { classActivityRoute, classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatList, ratioPercent } from '@/utils/format'
@@ -196,6 +199,7 @@ const stageRef = ref<HTMLElement | null>(null)
 /** Finished once on this visit: Practise again does not take the progress bar back. */
 const finishedOnce = ref(false)
 const saving = ref(false)
+const completionNeedsCheck = ref(false)
 const matchingBusy = ref(false)
 const closeDisabled = computed(() => saving.value || matchingBusy.value)
 /** Bumped by Practise again or switching activities, so the player starts over. */
@@ -209,6 +213,7 @@ watch(activityKey, () => {
   activityVersion++
   outcome.value = null
   finishedOnce.value = false
+  completionNeedsCheck.value = false
   saving.value = false
   matchingBusy.value = false
   actionError.value = null
@@ -240,28 +245,47 @@ function finished(result: ActivityOutcome): void {
   finishedOnce.value = true
 }
 
+async function checkCompletion(current: ActivityPlay, isCurrent: () => boolean): Promise<void> {
+  const lesson = await studentClassesApi.lesson(current.lessonId).catch(() => null)
+  if (!isCurrent() || !lesson?.available || lesson.archived || lesson.classId !== current.classId) return
+  const step = lesson.activities.find((activity) => activity.type === current.type && activity.id === current.id)
+  if (!step) return
+  completionNeedsCheck.value = false
+  if (step.done) {
+    // The stored result confirms this activity. Only the write response can say this visit completed the lesson.
+    finished({ done: true, pairs: [], lessonCompletedNow: false })
+  } else {
+    actionError.value = t('classPlayer.activity.saveError')
+  }
+}
+
 async function complete(): Promise<void> {
   const current = play.value
-  if (!current || saving.value) return
+  if (!current || saving.value || outcome.value) return
   const version = activityVersion
   const session = getAuthSessionVersion()
   const isCurrent = () => version === activityVersion && session === getAuthSessionVersion()
   saving.value = true
   actionError.value = null
-  let failed = false
   try {
-    const result = await studentClassesApi.completeActivity(current.type, current.id)
-    if (!isCurrent()) return
-    finished(result)
+    if (completionNeedsCheck.value) {
+      await checkCompletion(current, isCurrent)
+    } else {
+      const result = await studentClassesApi.completeActivity(current.type, current.id)
+      if (isCurrent()) finished(result)
+    }
   } catch (reason) {
-    if (isCurrent()) {
+    if (!isCurrent()) return
+    if (isWriteOutcomeUnknown(reason)) {
+      completionNeedsCheck.value = true
+      await checkCompletion(current, isCurrent)
+    } else {
       actionError.value = resolveApiError(reason, t('classPlayer.activity.saveError'))
-      failed = true
     }
   } finally {
     if (version === activityVersion) saving.value = false
   }
-  if (failed) {
+  if (isCurrent() && !outcome.value) {
     await restoreFocusIfDropped(
       () => stageRef.value?.querySelector<HTMLElement>('[data-testid="activity-finish"]'),
       isCurrent,
@@ -294,9 +318,11 @@ watch(
 
 /** Finishing the last activity lands on the lesson, which confirms it if that completed the lesson. */
 function finishLesson(event: MouseEvent): void {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   if (completesLesson.value) {
-    queueClassNotice({ message: t('classes.lessonCompletedNotice'), targetRoute: 'student-class-lesson' })
+    queueClassNoticeOnPlainClick(event, {
+      message: t('classes.lessonCompletedNotice'),
+      targetRoute: 'student-class-lesson',
+    })
   }
 }
 

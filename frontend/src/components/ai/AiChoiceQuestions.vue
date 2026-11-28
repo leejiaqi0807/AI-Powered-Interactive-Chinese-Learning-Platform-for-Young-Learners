@@ -26,15 +26,15 @@
             <!-- One marking everywhere: the right answer has the tick, the learner's wrong pick the cross. -->
             <template v-if="mark(index, optionIndex) === 'correct'">
               <IconGlyph name="check" :size="14" />
-              <span class="sr-only">{{ t('aiHelper.markCorrectAnswer') }}</span>
+              <span class="sr-only">{{ `${t('aiHelper.markCorrectAnswer')} ` }}</span>
             </template>
             <template v-else-if="mark(index, optionIndex) === 'incorrect'">
               <IconGlyph name="close" :size="14" />
-              <span class="sr-only">{{ t('aiHelper.markYourAnswer') }}</span>
+              <span class="sr-only">{{ `${t('aiHelper.markYourAnswer')} ` }}</span>
             </template>
             <span>{{ option }}</span>
             <span v-if="!checked && ruledOut[index] === optionIndex" class="sr-only">{{
-              t('aiHelper.hintRuledOut')
+              ` ${t('aiHelper.hintRuledOut')}`
             }}</span>
           </label>
         </div>
@@ -46,8 +46,8 @@
   <AiQuizHint
     v-if="hints"
     :questions="questions"
-    :answers="answers"
     :correct-options="correctOptions"
+    :answers="answers"
     :ruled-out="ruledOut"
     :checked="checked"
     :paused="paused"
@@ -55,7 +55,9 @@
   />
 
   <footer class="ai-result-foot">
-    <p :class="{ 'is-checked': checked }" role="status" aria-live="polite">{{ footText }}</p>
+    <p ref="footStatus" :class="{ 'is-checked': checked }" role="status" aria-live="polite" tabindex="-1">
+      {{ footText }}
+    </p>
     <button class="btn btn-primary btn-sm" type="button" :disabled="checked || !allAnswered" @click="check">
       <IconGlyph name="check" :size="16" />
       {{ t('aiHelper.checkAnswers') }}
@@ -64,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -104,6 +106,7 @@ const answers = ref<(number | null)[]>([])
 /** Each question can have one hint, which rules out one option. */
 const ruledOut = ref<Partial<Record<number, number>>>({})
 const checked = ref(false)
+const footStatus = ref<HTMLElement | null>(null)
 
 /**
  * The options the answer key accepts, by the same rule as the check. None when SparkBot's key names no option: then
@@ -111,6 +114,8 @@ const checked = ref(false)
  */
 const correctOptions = computed(() =>
   props.questions.map((question) => {
+    const literal = question.options.indexOf(question.answer)
+    if (literal >= 0) return [literal]
     const matches = matchesAnswer(question.answer)
     return question.options.flatMap((option, optionIndex) => (matches(option) ? [optionIndex] : []))
   }),
@@ -148,6 +153,8 @@ watch(
 )
 
 function check(): void {
-  if (allAnswered.value) checked.value = true
+  if (!allAnswered.value) return
+  checked.value = true
+  void nextTick(() => footStatus.value?.focus({ preventScroll: true }))
 }
 </script>

@@ -30,6 +30,7 @@ import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.PlatformSettingsService;
+import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.StudentLearningAccessService;
 
 import lombok.RequiredArgsConstructor;
@@ -63,6 +64,7 @@ public class HintPolicyService {
     private final HintRunSigner runSigner;
     private final AuditLogService auditLogService;
     private final StudentLearningAccessService accessService;
+    private final LearnClock clock;
 
     /** Default setting row seeded at startup so concurrent admin updates always lock an existing row cleanly. */
     public static SystemSetting defaultSetting() {
@@ -76,11 +78,16 @@ public class HintPolicyService {
 
     @Transactional(readOnly = true)
     public HintPolicyDto.Response policy() {
-        return new HintPolicyDto.Response(levels());
+        return response(levels());
+    }
+
+    private static HintPolicyDto.Response response(List<HintPolicyDto.Level> levels) {
+        return new HintPolicyDto.Response(levels, SecureTokens.sha256Hex(encode(levels)));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public HintPolicyDto.Response update(SecurityUserDetails currentUser, HintPolicyDto.UpdateRequest request) {
+    public HintPolicyDto.Response update(SecurityUserDetails currentUser, HintPolicyDto.UpdateRequest request,
+            String expectedRevision) {
         Map<String, HintPolicyDto.Level> byTier = new LinkedHashMap<>();
         for (HintPolicyDto.Level level : request.levels()) {
             if (!TIERS.contains(level.tier()) || byTier.put(level.tier(), level) != null) {
@@ -93,11 +100,16 @@ public class HintPolicyService {
         List<HintPolicyDto.Level> ordered = TIERS.stream().map(byTier::get).toList();
         List<SystemSetting> locked = settingRepository.findLockedBySettingKeyInOrderBySettingKeyAsc(List.of(POLICY_KEY));
         SystemSetting setting = locked.isEmpty() ? defaultSetting() : locked.getFirst();
+        HintPolicyDto.Response current = response(decode(setting.getSettingValue()));
+        if (current.levels().equals(ordered)) {
+            return current;
+        }
+        PlatformSettingsService.requireCurrentRevision(expectedRevision, current.revision());
         setting.setSettingValue(encode(ordered));
         settingRepository.save(setting);
         auditLogService.record(currentUser, PlatformSettingsService.SETTINGS_UPDATED_ACTION, "SYSTEM_SETTING", null,
                 "Admin updated the hint rules for students.");
-        return new HintPolicyDto.Response(ordered);
+        return response(ordered);
     }
 
     // Students
@@ -149,7 +161,7 @@ public class HintPolicyService {
      * {@code MISTAKES#}). The player returns the start time and its signed run token with each hint request.
      */
     public Run startRun(StudentProfile student, String scope) {
-        LocalDateTime startedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+        LocalDateTime startedAt = clock.serverTimeAt(clock.now().truncatedTo(ChronoUnit.MICROS));
         return new Run(startedAt, runSigner.sign(student.getId(), scope, startedAt));
     }
 
@@ -171,8 +183,7 @@ public class HintPolicyService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HintDto.Step hintInRun(StudentProfile student, String scope, String itemRef, Run run,
             List<HintDto.Step> ladder) {
-        return serveInRun(student, scope, itemRef, run, ladder, null, null,
-                () -> new ResponseStatusException(BAD_REQUEST, "There are no hints left in this set."));
+        return hintInRun(student, scope, itemRef, run, ladder, null);
     }
 
     /**
@@ -220,7 +231,7 @@ public class HintPolicyService {
             limit = level.perSet();
             depth = HINT_DEPTH.get(level.tier());
         }
-        if (limit > 0 && allowanceUsed(locked.getId(), likePrefix(scope), itemRef, runId, run.startedAt(), limit)) {
+        if (limit > 0 && allowanceUsed(locked.getId(), scope, itemRef, runId, run.startedAt(), limit)) {
             throw onLimitExceeded.get();
         }
         HintDto.Step given = HintBuilder.single(ladder, depth);
@@ -228,15 +239,16 @@ public class HintPolicyService {
             throw noFurtherHint();
         }
         LocalDateTime dedupeAfter = dedupeAfterLookup == null ? null : dedupeAfterLookup.apply(locked.getId());
-        record(locked, itemRef, runId, dedupeAfter);
+        record(locked, itemRef, runId, run.startedAt(), dedupeAfter);
         return given;
     }
 
     private boolean allowanceUsed(
-            Long studentId, String setRefPrefix, String itemRef, String runId, LocalDateTime runStart, int limit) {
+            Long studentId, String scope, String itemRef, String runId, LocalDateTime runStartedAt, int limit) {
+        String prefix = likePrefix(scope);
         return runId != null
-                ? servedHintRepository.allowanceUsedForRun(studentId, setRefPrefix, itemRef, runId, limit)
-                : servedHintRepository.allowanceUsedForLegacyRun(studentId, setRefPrefix, itemRef, runStart, limit);
+                ? servedHintRepository.allowanceUsedForRun(studentId, prefix, itemRef, runId, limit)
+                : servedHintRepository.allowanceUsedForLegacyRun(studentId, prefix, itemRef, runStartedAt, limit);
     }
 
     private static String likePrefix(String scope) {
@@ -251,21 +263,38 @@ public class HintPolicyService {
      * Records the hint given for the item once per run (or once since {@code dedupeAfter} when retrying an answered
      * item in the same run): re-opening the same hint does not insert duplicate rows.
      */
-    private void record(StudentProfile student, String itemRef, String runId, LocalDateTime dedupeAfter) {
+    private void record(StudentProfile student, String itemRef, String runId, LocalDateTime runStartedAt,
+            LocalDateTime dedupeAfter) {
+        boolean alreadyRecorded;
         if (runId != null) {
-            boolean alreadyRecorded = dedupeAfter != null
+            alreadyRecorded = dedupeAfter != null
                     ? servedHintRepository.existsByStudentIdAndItemRefAndRunIdAndCreatedAtAfter(
                             student.getId(), itemRef, runId, dedupeAfter)
                     : servedHintRepository.existsByStudentIdAndItemRefAndRunId(student.getId(), itemRef, runId);
-            if (alreadyRecorded) {
-                return;
-            }
+        } else {
+            alreadyRecorded = dedupeAfter != null && !dedupeAfter.isBefore(runStartedAt)
+                    ? servedHintRepository.existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtAfter(
+                            student.getId(), itemRef, dedupeAfter)
+                    : servedHintRepository.existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtGreaterThanEqual(
+                            student.getId(), itemRef, runStartedAt);
+        }
+        if (alreadyRecorded) {
+            return;
+        }
+        LocalDateTime now = clock.serverTimeAt(clock.now().truncatedTo(ChronoUnit.MICROS));
+        if (dedupeAfter != null && !now.isAfter(dedupeAfter)) {
+            now = dedupeAfter.plus(1, ChronoUnit.MICROS);
+        }
+        if (runId == null && now.isBefore(runStartedAt)) {
+            now = runStartedAt;
         }
         ServedHint served = new ServedHint();
         served.setStudent(student);
         served.setItemRef(itemRef);
         served.setRunId(runId);
         served.setStep(1);
+        served.setCreatedAt(now);
+        served.setUpdatedAt(now);
         servedHintRepository.save(served);
     }
 

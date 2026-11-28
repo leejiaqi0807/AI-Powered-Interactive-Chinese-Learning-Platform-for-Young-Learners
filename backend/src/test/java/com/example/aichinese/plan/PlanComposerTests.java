@@ -53,11 +53,11 @@ class PlanComposerTests {
             List.of(JOINED, CHATS, UNRELATED), null);
 
     private static final PlanComposer.Placement BRAND_NEW = new PlanComposer.Placement(PlanSelfLevel.NEW_TO_MANDARIN,
-            MandarinLevel.NEW_TO_MANDARIN, false, List.of(), List.of(), 0, false);
+            MandarinLevel.NEW_TO_MANDARIN, List.of(), List.of(), 0, false);
     private static final PlanComposer.Placement HEAD_START = new PlanComposer.Placement(PlanSelfLevel.A_LITTLE,
-            MandarinLevel.BEGINNER_1, true, List.of(LevelCheckSkill.VOCABULARY), List.of(LevelCheckSkill.LISTENING), 4, true);
+            MandarinLevel.BEGINNER_1, List.of(LevelCheckSkill.VOCABULARY), List.of(LevelCheckSkill.LISTENING), 4, true);
     private static final PlanComposer.Placement STRONG = new PlanComposer.Placement(PlanSelfLevel.THE_BASICS,
-            MandarinLevel.BEGINNER_2, true, List.of(LevelCheckSkill.SENTENCES), List.of(), 5, true);
+            MandarinLevel.BEGINNER_2, List.of(LevelCheckSkill.SENTENCES), List.of(), 5, true);
 
     @Test
     void goalsMatchWordStartsOnly() {
@@ -276,7 +276,7 @@ class PlanComposerTests {
     void targetLevelAcceptsInRangeAiSuggestionsAndFallsBackToCeilingWhenOutOfRange() {
         PlanComposer.Goal goal = goal(List.of(PlanGoal.ORDER_FOOD), null, PlanPace.HOURS_1_TO_2, List.of());
         PlanComposer.Placement beginnerOne = new PlanComposer.Placement(
-                PlanSelfLevel.THE_BASICS, MandarinLevel.BEGINNER_1, true, List.of(), List.of(), 5, true);
+                PlanSelfLevel.THE_BASICS, MandarinLevel.BEGINNER_1, List.of(), List.of(), 5, true);
         PlanComposer.Candidates candidates = PlanComposer.candidates(goal, beginnerOne, CATALOGUE);
 
         PlanComposer.AiDraft belowPlacement = PlanAdvisor.parse(

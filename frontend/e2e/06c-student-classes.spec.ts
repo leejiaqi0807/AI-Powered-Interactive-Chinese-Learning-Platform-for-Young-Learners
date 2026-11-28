@@ -1,8 +1,8 @@
 import type { Locator, Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
-import { AMIRA, MY_CLASS, signInAmira, toast } from './studentSupport'
-import { API_BASE_URL, bestEffortApi, expect, expectFocusMode, expectLeaveStep, sidebar, test } from './support'
+import { AMIRA, MY_CLASS, signInAmira } from './studentSupport'
+import { API_BASE_URL, bestEffortApi, expect, expectFocusMode, expectLeaveStep, sidebar, test, toast } from './support'
 
 const CLASS_TO_JOIN = 'Serving Customers'
 
@@ -94,7 +94,6 @@ test.describe('Classes', () => {
     await expect(page.getByRole('listitem').filter({ hasText: 'Greeting Customers' })).toBeVisible()
     await expect(page.getByRole('link', { name: /^Greeting Customers/ })).toHaveCount(0)
 
-    await page.clock.install()
     let needsLeave = false
     try {
       await page.getByRole('button', { name: 'Join class' }).click()
@@ -291,10 +290,22 @@ test.describe('Classes', () => {
       if (index < 4) await nextQuestion.click()
     }
     await expect(page.getByRole('status').filter({ hasText: 'All answered' })).toBeVisible()
+    const submission = page.waitForResponse(
+      (response) => /\/quiz-attempts\/\d+\/submit$/.test(response.url()) && response.request().method() === 'POST',
+    )
     await page.getByRole('button', { name: 'Submit quiz' }).click()
+    const response = await submission
+    expect(response.ok()).toBe(true)
+    const { data } = (await response.json()) as { data: { submittedAt: string } }
+    const submittedAt = await page.evaluate((timestamp) => {
+      const submitted = new Date(timestamp)
+      const day = submitted.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+      const time = submitted.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+      return `${day}, ${time}`
+    }, data.submittedAt)
 
     await expect(page.getByRole('heading', { name: 'You scored 5 out of 5 (100%)', level: 1 })).toBeVisible()
-    await expect(page.getByText('Submitted just now · Your best is 5 out of 5 (100%)')).toBeVisible()
+    await expect(page.getByText(`Submitted ${submittedAt} · Your best is 5 out of 5 (100%)`)).toBeVisible()
     // The lesson still has an activity to do: the result leads on to it.
     await expect(page.getByText('Finish 1 more activity to complete this lesson')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Continue: Match the Answers' })).toBeVisible()

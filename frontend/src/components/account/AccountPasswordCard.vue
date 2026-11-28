@@ -34,6 +34,17 @@
       <div v-if="passwordError" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{ passwordError }}</span>
+        <button
+          v-if="outcomeUnknown"
+          ref="signInButton"
+          type="button"
+          class="btn btn-secondary btn-sm"
+          :disabled="signingOut"
+          data-testid="account-password-signin"
+          @click="emit('signIn')"
+        >
+          {{ t('account.signOut') }}
+        </button>
       </div>
       <div class="account-password-actions">
         <label class="choice">
@@ -41,6 +52,7 @@
           <span>{{ t('account.showPasswords') }}</span>
         </label>
         <button
+          ref="submitButton"
           class="btn btn-primary"
           type="submit"
           :disabled="changingPassword || !canChangePassword"
@@ -55,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
@@ -64,7 +76,8 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { accountMessages } from '@/plugins/accountMessages'
 import { useAuthStore } from '@/stores/auth'
-import { hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import {
   isBlankPassword,
@@ -79,7 +92,8 @@ const PASSWORD_FIELDS = [
   { key: 'confirmPassword', label: 'account.confirmPassword', autocomplete: 'new-password' },
 ] as const satisfies readonly { key: keyof PasswordChangeForm; label: string; autocomplete: string }[]
 
-const emit = defineEmits<{ changed: [] }>()
+defineProps<{ signingOut: boolean }>()
+const emit = defineEmits<{ changed: []; signIn: [] }>()
 
 const { t } = useLocalMessages({ account: accountMessages })
 const auth = useAuthStore()
@@ -88,20 +102,32 @@ const isUnmounted = useIsUnmounted()
 
 const password = reactive<PasswordChangeForm>({ currentPassword: '', newPassword: '', confirmPassword: '' })
 const passwordErrors = ref<PasswordChangeErrors>({})
-const passwordError = ref<string | null>(null)
+const passwordFailure = shallowRef<{ reason: unknown } | null>(null)
+const outcomeUnknown = computed(
+  () => passwordFailure.value !== null && isWriteOutcomeUnknown(passwordFailure.value.reason),
+)
+const passwordError = computed(() => {
+  if (!passwordFailure.value) return null
+  return outcomeUnknown.value
+    ? t('account.passwordUnconfirmed')
+    : resolveApiError(passwordFailure.value.reason, t('account.passwordError'))
+})
 const showPasswords = ref(false)
 const changingPassword = ref(false)
+const signInButton = ref<HTMLButtonElement | null>(null)
+const submitButton = ref<HTMLButtonElement | null>(null)
 
 /** Change password waits for all three fields, and for another current password after a wrong one. */
 const canChangePassword = computed(
   () =>
+    !outcomeUnknown.value &&
     passwordErrors.value.currentPassword !== 'account.currentPasswordWrong' &&
     PASSWORD_FIELDS.every((field) => !isBlankPassword(password[field.key])),
 )
 
 watch([() => password.currentPassword, () => password.newPassword, () => password.confirmPassword], (next, prev) => {
-  if (passwordError.value === null && !Object.values(passwordErrors.value).some(Boolean)) return
-  passwordError.value = null
+  if (passwordFailure.value === null && !Object.values(passwordErrors.value).some(Boolean)) return
+  passwordFailure.value = null
   const updated = { ...passwordErrors.value }
   if (next[0] !== prev[0]) {
     updated.currentPassword = undefined
@@ -128,7 +154,7 @@ function describedBy(key: keyof PasswordChangeForm): string | undefined {
 async function changePassword(): Promise<void> {
   if (changingPassword.value || !canChangePassword.value) return
   passwordErrors.value = validatePasswordChange(password)
-  passwordError.value = null
+  passwordFailure.value = null
   const invalidField = PASSWORD_FIELDS.find(({ key }) => passwordErrors.value[key])
   if (invalidField) {
     await nextTick()
@@ -138,6 +164,8 @@ async function changePassword(): Promise<void> {
 
   changingPassword.value = true
   const version = getAuthSessionVersion()
+  let succeeded = false
+  let wrongCurrent = false
   try {
     const response = await accountOpsApi.changePassword({ ...password })
     // The rotated token is needed by the session even if this page has been left.
@@ -145,18 +173,29 @@ async function changePassword(): Promise<void> {
       return
     Object.assign(password, { currentPassword: '', newPassword: '', confirmPassword: '' })
     showPasswords.value = false
+    succeeded = true
     emit('changed')
   } catch (reason) {
     if (isUnmounted() || version !== getAuthSessionVersion()) return
     if (hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)) {
+      wrongCurrent = true
       passwordErrors.value.currentPassword = 'account.currentPasswordWrong'
       await nextTick()
       document.getElementById('account-currentPassword')?.focus()
     } else {
-      passwordError.value = resolveApiError(reason, t('account.passwordError'))
+      passwordFailure.value = { reason }
     }
   } finally {
-    if (!isUnmounted()) changingPassword.value = false
+    if (!isUnmounted()) {
+      changingPassword.value = false
+      if (!wrongCurrent) {
+        void restoreFocusIfDropped(
+          () =>
+            succeeded ? document.getElementById('account-currentPassword') : (signInButton.value ?? submitButton.value),
+          () => !isUnmounted(),
+        )
+      }
+    }
   }
 }
 </script>

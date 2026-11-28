@@ -31,7 +31,7 @@
       <div class="landing-preview">
         <div class="landing-word" :class="{ 'is-speaking': speaking }">
           <div class="landing-word-head">
-            <p class="landing-preview-label">{{ t('landing.previewWord') }}</p>
+            <p class="page-eyebrow">{{ t('landing.previewWord') }}</p>
             <!-- A lesson reads its word aloud, so the preview does too, where the device has a Mandarin voice. The
                  row keeps the button's height, so nothing moves when a browser lists its voices late. -->
             <button
@@ -58,7 +58,7 @@
         </div>
 
         <div class="landing-tones" role="img" :aria-label="t('landing.toneContours')">
-          <p class="landing-preview-label">{{ t('landing.previewTones') }}</p>
+          <p class="page-eyebrow">{{ t('landing.previewTones') }}</p>
           <ul class="landing-tones-list">
             <li v-for="tone in TONES" :key="tone.pinyin">
               <!-- pathLength: the line counts as 1 long, so the stylesheet can draw it in as one dash. -->
@@ -161,7 +161,7 @@ const { toast, showToast } = useToast()
 const startRoute = computed<RouteLocationRaw>(() =>
   auth.isAuthenticated ? defaultRouteForRole(auth.activeRole) : { path: '/auth', query: { tab: 'register' } },
 )
-const startLabel = computed(() => (auth.isAuthenticated ? t('landing.openMyHome') : t('landing.startLearning')))
+const startLabel = computed(() => (auth.isAuthenticated ? t('shell.openMyHome') : t('landing.startLearning')))
 
 /** The device has a Mandarin voice: Listen is offered only where the word will really be heard. */
 const { hasInstalledVoice: canHear, speak } = useMandarinReadAloud()

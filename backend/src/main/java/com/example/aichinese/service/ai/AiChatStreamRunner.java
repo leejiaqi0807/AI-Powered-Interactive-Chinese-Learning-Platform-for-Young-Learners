@@ -7,7 +7,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +46,9 @@ public class AiChatStreamRunner {
     private static final int STREAM_CHUNK_SIZE = 24;
     private static final int MAX_CONCURRENT_STREAMS = 32;
     private static final int MAX_STREAMS_PER_USER = 3;
+    private static final int STATE_PENDING = 0;
+    private static final int STATE_RUNNING = 1;
+    private static final int STATE_CANCELLED = 2;
 
     private final AiService aiService;
     private final ExecutorService streamExecutor =
@@ -65,34 +68,32 @@ public class AiChatStreamRunner {
                     HttpStatus.TOO_MANY_REQUESTS,
                     "AI request limit reached. Please wait a minute before trying again.");
         }
-        AtomicBoolean released = new AtomicBoolean(false);
-        Runnable releaseSlot = () -> {
-            if (released.compareAndSet(false, true)) {
-                releaseStreamSlot(userId);
-            }
-        };
+        AtomicInteger state = new AtomicInteger(STATE_PENDING);
         try {
             SseEmitter emitter = new SseEmitter(CHAT_STREAM_TIMEOUT_MS);
             String requestId = RequestIdHolder.get();
             FutureTask<Void> task = new FutureTask<>(
-                    () -> sendTurn(emitter, currentUser, prepared, requestId, releaseSlot), null);
-            emitter.onCompletion(() -> {
+                    () -> sendTurn(emitter, currentUser, userId, prepared, requestId, state), null);
+            Runnable cancelStream = () -> {
                 task.cancel(true);
-                releaseSlot.run();
-            });
-            emitter.onError(ignored -> {
-                task.cancel(true);
-                releaseSlot.run();
-            });
+                // Only release the slot here if the worker never started; once running, sendTurn's finally releases it
+                // after the virtual thread actually exits so disconnected clients cannot pile up blocked workers.
+                if (state.compareAndSet(STATE_PENDING, STATE_CANCELLED)) {
+                    releaseStreamSlot(userId);
+                }
+            };
+            emitter.onCompletion(cancelStream);
+            emitter.onError(ignored -> cancelStream.run());
             emitter.onTimeout(() -> {
-                task.cancel(true);
                 completeQuietly(emitter);
-                releaseSlot.run();
+                cancelStream.run();
             });
             streamExecutor.execute(task);
             return emitter;
         } catch (RuntimeException | Error startupFailure) {
-            releaseSlot.run();
+            if (state.compareAndSet(STATE_PENDING, STATE_CANCELLED)) {
+                releaseStreamSlot(userId);
+            }
             throw startupFailure;
         }
     }
@@ -126,12 +127,16 @@ public class AiChatStreamRunner {
         activeStreams.release();
     }
 
-    private void sendTurn(SseEmitter emitter, SecurityUserDetails currentUser, AiService.PreparedChat prepared,
-            String requestId, Runnable releaseSlot) {
-        Long userId = currentUser == null ? null : currentUser.getUserId();
+    private void sendTurn(SseEmitter emitter, SecurityUserDetails currentUser, Long userId,
+            AiService.PreparedChat prepared, String requestId, AtomicInteger state) {
+        if (!state.compareAndSet(STATE_PENDING, STATE_RUNNING)) {
+            return;
+        }
         RequestIdHolder.bind(requestId);
+        boolean writingToEmitter = false;
         try {
             AiChatResponse response = aiService.completeChat(currentUser, prepared);
+            writingToEmitter = true;
             // Stream deltas only for successful model replies; non-SUCCESS responses carry fixed English server
             // messages that the frontend localizes on receipt of the complete event.
             if (Thread.currentThread().isInterrupted()
@@ -143,7 +148,9 @@ public class AiChatStreamRunner {
             emitter.send(SseEmitter.event().name("complete").data(response, MediaType.APPLICATION_JSON));
             emitter.complete();
         } catch (Exception exception) {
-            if (exception instanceof IOException || Thread.currentThread().isInterrupted()) {
+            if (exception instanceof IOException
+                    || (writingToEmitter && exception instanceof IllegalStateException)
+                    || Thread.currentThread().isInterrupted()) {
                 log.debug("AI chat stream ended early for user id {} ({}).", userId, exception.getClass().getSimpleName());
                 completeQuietly(emitter);
             } else {
@@ -157,7 +164,7 @@ public class AiChatStreamRunner {
             throw error;
         } finally {
             RequestIdHolder.unbind();
-            releaseSlot.run();
+            releaseStreamSlot(userId);
         }
     }
 

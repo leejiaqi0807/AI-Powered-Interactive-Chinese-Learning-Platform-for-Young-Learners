@@ -1,5 +1,6 @@
 package com.example.aichinese.entity;
 
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 
 import com.example.aichinese.entity.base.BaseEntity;
@@ -45,6 +46,11 @@ public class StudentProfile extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "plan_setup_state", nullable = false, length = 20)
     private PlanSetupState planSetupState = PlanSetupState.NOT_STARTED;
+
+    /** Every committed skip invalidates older setup builds, including when setup was already skipped. */
+    @ColumnDefault("0")
+    @Column(name = "plan_skip_revision", nullable = false)
+    private long planSkipRevision;
 
     /** When hints are offered in Learn lessons, Practice sets, the Mistakes review and Class lessons (Account page). */
     @Enumerated(EnumType.STRING)

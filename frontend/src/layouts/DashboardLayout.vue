@@ -1,5 +1,5 @@
 <template>
-  <a href="#main-content" class="skip-to-main">{{ t('chrome.skipToMain') }}</a>
+  <a v-if="!route.meta.focus" href="#main-content" class="skip-to-main">{{ t('chrome.skipToMain') }}</a>
   <!-- Focus mode: a learning task fills the screen; the page draws its own top bar. -->
   <main v-if="route.meta.focus" id="main-content" class="focus-main" tabindex="-1">
     <RouterView :key="route.path" />

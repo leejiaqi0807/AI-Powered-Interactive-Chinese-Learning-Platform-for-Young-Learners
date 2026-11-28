@@ -2,7 +2,8 @@ package com.example.aichinese.dto.auth;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.normalizeEmail;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.util.LanguageCodes;
@@ -18,7 +19,7 @@ public record RegisterStudentRequest(
         @Size(max = 120, message = "Full name must be at most 120 characters")
         String fullName,
         @NotBlank(message = "Email is required")
-        @Email(message = "Email format is invalid")
+        @Email(regexp = DtoNormalization.SAFE_EMAIL_CHARS_PATTERN, message = "Email format is invalid")
         @Size(max = 150, message = "Email must be at most 150 characters")
         String email,
         @NotBlank(message = "Password is required")
@@ -33,8 +34,8 @@ public record RegisterStudentRequest(
 
     public RegisterStudentRequest {
         fullName = strip(fullName);
-        email = strip(email);
-        preferredLanguage = stripToNull(preferredLanguage);
+        email = normalizeEmail(email);
+        preferredLanguage = trimToNull(preferredLanguage);
     }
 
     @Override
@@ -43,6 +44,6 @@ public record RegisterStudentRequest(
                 + ", email=" + redactValue(email)
                 + ", password=" + redactValue(password)
                 + ", confirmPassword=" + redactValue(confirmPassword)
-                + ", preferredLanguage=" + preferredLanguage + "]";
+                + ", preferredLanguage=" + LanguageCodes.normalize(preferredLanguage) + "]";
     }
 }

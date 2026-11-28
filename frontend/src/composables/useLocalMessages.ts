@@ -11,16 +11,14 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 function mergeRecord(target: Record<string, unknown>, source: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(source)) {
-    const existing = target[key]
-    if (isPlainRecord(existing) && isPlainRecord(value)) {
-      mergeRecord(existing, value)
-    } else if (isPlainRecord(value)) {
-      const copy: Record<string, unknown> = {}
-      mergeRecord(copy, value)
-      target[key] = copy
-    } else {
+    if (!isPlainRecord(value)) {
       target[key] = value
+      continue
     }
+    const existing = target[key]
+    const nested = isPlainRecord(existing) ? existing : {}
+    mergeRecord(nested, value)
+    target[key] = nested
   }
 }
 

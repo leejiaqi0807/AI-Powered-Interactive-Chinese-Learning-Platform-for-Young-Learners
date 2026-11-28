@@ -66,8 +66,8 @@ export const studentClassesApi = {
   lesson(lessonId: number) {
     return apiGet<StudentLesson>(`${STUDENT}/lessons/${lessonId}`)
   },
-  markVideoWatched(lessonId: number) {
-    return apiPost<void>(`${STUDENT}/lessons/${lessonId}/video/watched`)
+  markVideoWatched(lessonId: number, videoId: number) {
+    return apiPost<void>(`${STUDENT}/lessons/${lessonId}/video/watched`, undefined, { params: { videoId } })
   },
   activity(type: ClassActivityType, activityId: number) {
     return apiGet<ActivityPlay>(`${STUDENT}/activities/${activitySlug(type)}/${activityId}`)

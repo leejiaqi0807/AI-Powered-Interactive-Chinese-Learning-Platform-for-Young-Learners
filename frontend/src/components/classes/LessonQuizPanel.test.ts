@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, shallowRef } from 'vue'
 
 import { deferred } from '@/test/helpers'
-import { draftLesson } from '@/test/lessonEditorFixtures'
+import { draftLesson, editorQuestion } from '@/test/lessonEditorFixtures'
 import type { EditorQuestion, EditorQuiz, LessonEditor } from '@/types/adminClasses'
 import type { AiQuizGeneratorResponse } from '@/types/api'
 
 const api = vi.hoisted(() => ({
+  get: vi.fn(),
   addQuestion: vi.fn(),
   addQuiz: vi.fn(),
   updateQuiz: vi.fn(),
@@ -16,28 +17,23 @@ const api = vi.hoisted(() => ({
   keepQuestion: vi.fn(),
 }))
 
-vi.mock('@/api/adminClasses', () => ({ lessonEditorApi: api, adminQuizDraftApi: {} }))
+const generator = vi.hoisted(() => ({ availability: async () => ({ available: true }), draft: vi.fn() }))
+vi.mock('@/api/adminClasses', () => ({ lessonEditorApi: api, adminQuizDraftApi: generator }))
 
 import LessonQuizPanel from './LessonQuizPanel.vue'
 
 function question(id: number, number: number, text = `Question ${number}?`, aiDraft = false): EditorQuestion {
-  return {
+  return editorQuestion({
     id,
     number,
-    type: 'MULTIPLE_CHOICE',
     text,
-    points: 2,
-    correctAnswerText: null,
     explanation: `Explanation ${number}`,
-    hint: null,
-    audioUrl: null,
-    imageUrl: null,
     options: [
       { id: id * 10, text: 'yes', correct: true, feedback: null },
       { id: id * 10 + 1, text: 'no', correct: false, feedback: null },
     ],
     aiDraft,
-  }
+  })
 }
 
 function questions(count: number, firstId = 100): EditorQuestion[] {
@@ -47,12 +43,6 @@ function questions(count: number, firstId = 100): EditorQuestion[] {
 function lesson(quiz: Partial<EditorQuiz> | null = {}, overrides: Partial<LessonEditor> = {}): LessonEditor {
   return draftLesson({
     lessonId: 11,
-    classId: 1,
-    classTitle: 'Mandarin for Campus Life',
-    classStatus: 'PUBLISHED',
-    unitId: 1,
-    unitTitle: 'Unit 1: First Conversations',
-    units: [{ id: 1, title: 'Unit 1: First Conversations' }],
     title: 'University Life',
     quizzes: quiz === null ? [] : [{ id: 3, hintsAllowed: false, questionsLocked: false, questions: [], ...quiz }],
     ...overrides,
@@ -75,7 +65,7 @@ function draft(count: number): AiQuizGeneratorResponse {
 function mountPanel(current: LessonEditor = lesson()) {
   return mount(LessonQuizPanel, {
     props: { editor: current },
-    global: { stubs: { teleport: true, AdminQuizDraftPanel: true } },
+    global: { stubs: { teleport: true } },
   })
 }
 
@@ -87,6 +77,8 @@ const addQuestionButton = (wrapper: Panel) => wrapper.get<HTMLButtonElement>('[d
 describe('LessonQuizPanel', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
+    generator.draft.mockReset()
+    api.get.mockResolvedValue(lesson())
   })
 
   it('starts empty with a primary Add question, and offers AI drafts for all 5 questions', async () => {
@@ -132,18 +124,23 @@ describe('LessonQuizPanel', () => {
     await flushPromises()
 
     expect(api.addQuestion).toHaveBeenCalledOnce()
-    expect(api.addQuestion).toHaveBeenCalledWith(11, 3, {
-      questionType: 'MULTIPLE_CHOICE',
-      questionText: 'What does word 1 mean?',
-      points: 2,
-      correctAnswerText: 'Library',
-      explanation: null,
-      options: [
-        { optionText: 'Library', correctOption: true },
-        { optionText: 'Canteen', correctOption: false },
-      ],
-      aiDraft: true,
-    })
+    expect(api.addQuestion).toHaveBeenCalledWith(
+      11,
+      3,
+      {
+        questionType: 'MULTIPLE_CHOICE',
+        questionText: 'What does word 1 mean?',
+        points: 2,
+        correctAnswerText: 'Library',
+        explanation: null,
+        options: [
+          { optionText: 'Library', correctOption: true },
+          { optionText: 'Canteen', correctOption: false },
+        ],
+        aiDraft: true,
+      },
+      expect.any(String),
+    )
     expect(wrapper.emitted('notice')?.at(-1)).toEqual(['AI questions added. Check each one before publishing.'])
     await wrapper.setProps({ editor: wrapper.emitted<[LessonEditor]>('updated')!.at(-1)![0] })
     const rows = wrapper.findAll('[data-testid="quiz-question"]')
@@ -165,6 +162,46 @@ describe('LessonQuizPanel', () => {
     expect(rows[4]!.findAll('.row-list-actions button').map((button) => button.text())).toEqual(['', 'Keep', 'Edit'])
   })
 
+  it('retries just the unconfirmed AI questions using the same submission for a lost reply', async () => {
+    const wrapper = mountPanel()
+    const first = lesson({ questions: questions(1) })
+    const second = lesson({ questions: questions(2) })
+    const third = lesson({ questions: questions(3) })
+    api.addQuestion
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new Error('lost acknowledgement'))
+      .mockResolvedValueOnce(second)
+      .mockResolvedValueOnce(third)
+    generator.draft.mockResolvedValueOnce(draft(3))
+    await flushPromises()
+    const panel = draftPanel(wrapper)
+    await panel.get('[data-testid="quiz-draft-topic"]').setValue('Food')
+    await panel.get('[data-testid="quiz-draft-count"]').setValue(3)
+    await panel.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.setProps({ editor: first })
+    expect(wrapper.get('[role="alert"]').text()).toContain('Questions awaiting confirmation: 2.')
+    expect(draftPanel(wrapper).props('disabled')).toBe(true)
+    await panel.get('form').trigger('submit')
+    expect(generator.draft).toHaveBeenCalledTimes(1)
+    expect(api.addQuestion).toHaveBeenCalledTimes(2)
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Try again')!
+      .trigger('click')
+    await flushPromises()
+    expect(generator.draft).toHaveBeenCalledTimes(1)
+    const calls = api.addQuestion.mock.calls
+    expect(calls.map((call) => call[2].questionText)).toEqual(
+      [1, 2, 2, 3].map((index) => `What does word ${index} mean?`),
+    )
+    expect(calls[1]![3]).toBe(calls[2]![3])
+    expect(new Set(calls.map((call) => call[3])).size).toBe(3)
+    expect(wrapper.emitted('updated')).toEqual([[first], [second], [third]])
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(draftPanel(wrapper).props('disabled')).toBe(false)
+  })
+
   it('keeps an AI draft as it is: the tag and Keep go, and focus moves to its Edit', async () => {
     const current = lesson({ questions: [...questions(4), question(200, 5, 'What does 教室 mean?', true)] })
     // A published lesson's first change gives the quiz new ids: the row is found by its number.
@@ -177,7 +214,7 @@ describe('LessonQuizPanel', () => {
         h(LessonQuizPanel, { editor: editor.value, onUpdated: (next: LessonEditor) => (editor.value = next) })
     })
     const wrapper = mount(Editor, {
-      global: { stubs: { teleport: true, AdminQuizDraftPanel: true } },
+      global: { stubs: { teleport: true } },
       attachTo: document.body,
     })
 
@@ -188,7 +225,6 @@ describe('LessonQuizPanel', () => {
     expect(wrapper.find('[data-testid="ai-draft-tag"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="keep-question"]').exists()).toBe(false)
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit question 5')
-    wrapper.unmount()
   })
 
   it('says when Keep fails and leaves the AI draft as it was', async () => {
@@ -198,7 +234,7 @@ describe('LessonQuizPanel', () => {
     await wrapper.get('[data-testid="keep-question"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.emitted('error')?.[0]).toEqual(['The quiz could not be saved.'])
+    expect(wrapper.emitted('error')?.[0]).toEqual([expect.any(Error), 'lessonEditor.quiz.error'])
     expect(wrapper.emitted('updated')).toBeUndefined()
     expect(wrapper.get<HTMLButtonElement>('[data-testid="keep-question"]').element.disabled).toBe(false)
   })
@@ -227,11 +263,12 @@ describe('LessonQuizPanel', () => {
     draftPanel(wrapper).vm.$emit('quiz-draft', draft(1))
     await flushPromises()
 
-    expect(api.addQuiz).toHaveBeenCalledWith(11, { title: 'University Life', hintsAllowed: false })
+    expect(api.addQuiz).toHaveBeenCalledWith(11, { title: 'University Life', hintsAllowed: false }, expect.any(String))
     expect(api.addQuestion).toHaveBeenCalledWith(
       11,
       3,
       expect.objectContaining({ questionText: 'What does word 1 mean?' }),
+      expect.any(String),
     )
   })
 
@@ -251,7 +288,7 @@ describe('LessonQuizPanel', () => {
     const noQuiz = mountPanel(lesson(null))
     await noQuiz.get('[data-testid="quiz-hints"]').setValue(true)
     await flushPromises()
-    expect(api.addQuiz).toHaveBeenCalledWith(11, { title: 'University Life', hintsAllowed: true })
+    expect(api.addQuiz).toHaveBeenCalledWith(11, { title: 'University Life', hintsAllowed: true }, expect.any(String))
   })
 
   it('shows the switch as it is being saved, and the saved setting again when the save fails', async () => {
@@ -267,7 +304,18 @@ describe('LessonQuizPanel', () => {
     await flushPromises()
 
     expect(toggle.element.checked).toBe(false)
-    expect(wrapper.emitted('error')?.[0]).toEqual(['The quiz could not be saved.'])
+    expect(wrapper.emitted('error')?.[0]).toEqual([expect.any(Error), 'lessonEditor.quiz.error'])
+  })
+
+  it('recovers the saved quiz settings if the update response is lost', async () => {
+    api.updateQuiz.mockRejectedValueOnce(new Error('offline'))
+    api.get.mockResolvedValueOnce(lesson({ hintsAllowed: true }))
+    const wrapper = mountPanel()
+    await wrapper.get('[data-testid="quiz-hints"]').setValue(true)
+    await flushPromises()
+    expect(api.get).toHaveBeenCalledWith(11, 5)
+    expect(wrapper.emitted('updated')?.at(-1)).toEqual([lesson({ hintsAllowed: true })])
+    expect(wrapper.emitted('error')).toBeUndefined()
   })
 
   it('deletes a question at once and hands it to the editor for Undo', async () => {

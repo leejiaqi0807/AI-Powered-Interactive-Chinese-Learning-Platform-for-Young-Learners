@@ -76,38 +76,51 @@ class LessonQuizEditor {
 
     Quiz requireCanAddQuestion(Lesson lesson, Long quizId) {
         Quiz quiz = requireQuiz(lesson, quizId);
-        requireQuestionsEditable(quiz);
-        if (quizQuestionRepository.countByQuizId(quiz.getId()) >= LessonEditorService.QUIZ_QUESTIONS) {
-            throw new ResponseStatusException(BAD_REQUEST, QUIZ_FULL);
-        }
+        requireOpenQuestionSlots(quiz);
         return quiz;
     }
 
+    /** Published question ids map by position only while an existing working copy's questions are still unchanged. */
     QuizQuestion requireCanEditQuestion(Lesson lesson, Lesson current, Long questionId) {
-        return resolveQuestion(lesson, current, questionId, true);
+        QuizQuestion question = quizQuestionRepository.findById(questionId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND));
+        Quiz quiz = question.getQuiz();
+        if (quiz.getLesson().getId().equals(current.getId())) {
+            requireQuestionsEditable(quiz);
+            return question;
+        }
+        if (current.getRevisionOf() == null || !quiz.getLesson().getId().equals(lesson.getId())) {
+            throw new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND);
+        }
+        requireQuestionsEditable(quiz);
+        Quiz copy = requireQuiz(current, quiz.getId());
+        List<QuizQuestion> publishedQuestions = content.questions(quiz.getId());
+        List<QuizQuestion> revisedQuestions = content.questions(copy.getId());
+        if (!diff.sameQuestions(publishedQuestions, revisedQuestions)) {
+            throw new ResponseStatusException(CONFLICT, "This quiz has changed. Reload the lesson before editing its questions.");
+        }
+        // The same questions in the same order: the copy at the question's position.
+        return revisedQuestions.get(publishedQuestions.indexOf(question));
     }
 
-    QuizQuestion resolveQuestionInRevision(Lesson lesson, Lesson working, Long questionId) {
-        return resolveQuestion(lesson, working, questionId, false);
+    /** Maps a verified published question onto its matching position in a freshly created working copy. */
+    QuizQuestion resolveQuestionInRevision(Lesson working, QuizQuestion publishedQuestion) {
+        Quiz publishedQuiz = publishedQuestion.getQuiz();
+        Quiz copy = requireQuiz(working, publishedQuiz.getId());
+        List<QuizQuestion> publishedQuestions = content.questions(publishedQuiz.getId());
+        List<QuizQuestion> revisedQuestions = content.questions(copy.getId());
+        return revisedQuestions.get(publishedQuestions.indexOf(publishedQuestion));
     }
 
-    boolean isUnchanged(QuizQuestion existing, ValidatedQuestion validated) {
+    boolean isUnchanged(QuizQuestion existing, LessonRevisionDiff.QuestionContent validated) {
         if (existing.isAiDraft()) {
             return false;
         }
         List<QuizOption> existingOptions = quizOptionRepository.findInDisplayOrder(List.of(existing.getId()));
-        LessonRevisionDiff.QuestionContent incoming = new LessonRevisionDiff.QuestionContent(
-                validated.type(), validated.questionText(), validated.correctAnswerText(),
-                validated.explanation(), validated.hint(), validated.points(),
-                validated.audioUrl(), validated.imageUrl(), false,
-                validated.options().stream()
-                        .map(option -> new LessonRevisionDiff.OptionContent(
-                                option.optionText(), option.correctOption(), option.feedback()))
-                        .toList());
-        return LessonRevisionDiff.questionContent(existing, existingOptions).equals(incoming);
+        return LessonRevisionDiff.questionContent(existing, existingOptions).equals(validated);
     }
 
-    void addQuestion(Quiz quiz, QuizQuestionRequest request, ValidatedQuestion validated) {
+    void addQuestion(Quiz quiz, QuizQuestionRequest request, LessonRevisionDiff.QuestionContent validated) {
         List<QuizQuestion> existing = content.questions(quiz.getId());
         int index = request.position() == null ? existing.size() : Math.clamp(request.position() - 1L, 0, existing.size());
         // Number the questions 1, 2, ... leaving the new question's place free.
@@ -121,7 +134,7 @@ class LessonQuizEditor {
         applyQuestion(question, validated, true);
     }
 
-    void updateQuestion(QuizQuestion question, ValidatedQuestion validated) {
+    void updateQuestion(QuizQuestion question, LessonRevisionDiff.QuestionContent validated) {
         question.setAiDraft(false);
         applyQuestion(question, validated, false);
     }
@@ -141,7 +154,10 @@ class LessonQuizEditor {
         if (quizzes.isEmpty()) {
             return LessonEditorService.QUIZ_QUESTIONS;
         }
-        Quiz quiz = quizzes.get(0);
+        return requireOpenQuestionSlots(quizzes.getFirst());
+    }
+
+    private int requireOpenQuestionSlots(Quiz quiz) {
         requireQuestionsEditable(quiz);
         long count = quizQuestionRepository.countByQuizId(quiz.getId());
         if (count >= LessonEditorService.QUIZ_QUESTIONS) {
@@ -158,40 +174,13 @@ class LessonQuizEditor {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Requested quiz was not found."));
     }
 
-    /** Published question ids map by position only while the copied questions are still unchanged. */
-    private QuizQuestion resolveQuestion(Lesson lesson, Lesson working, Long questionId, boolean checkEditable) {
-        QuizQuestion question = quizQuestionRepository.findById(questionId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND));
-        Quiz quiz = question.getQuiz();
-        if (quiz.getLesson().getId().equals(working.getId())) {
-            if (checkEditable) {
-                requireQuestionsEditable(quiz);
-            }
-            return question;
-        }
-        if (working.getRevisionOf() == null || !quiz.getLesson().getId().equals(lesson.getId())) {
-            throw new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND);
-        }
-        if (checkEditable) {
-            requireQuestionsEditable(quiz);
-        }
-        Quiz copy = requireQuiz(working, quiz.getId());
-        List<QuizQuestion> publishedQuestions = content.questions(quiz.getId());
-        List<QuizQuestion> revisedQuestions = content.questions(copy.getId());
-        if (!diff.sameQuestions(publishedQuestions, revisedQuestions)) {
-            throw new ResponseStatusException(CONFLICT, "This quiz has changed. Reload the lesson before editing its questions.");
-        }
-        // The same questions in the same order: the copy at the question's position.
-        return revisedQuestions.get(publishedQuestions.indexOf(question));
-    }
-
     private void requireQuestionsEditable(Quiz quiz) {
         if (diff.questionsLocked(quiz)) {
             throw new ResponseStatusException(BAD_REQUEST, QUESTIONS_LOCKED);
         }
     }
 
-    ValidatedQuestion validateQuestion(QuizQuestionRequest request) {
+    LessonRevisionDiff.QuestionContent validateQuestion(QuizQuestionRequest request) {
         QuizQuestionType type = EnumLookups.tryFrom(QuizQuestionType.class, request.questionType())
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, QuizQuestionType.INVALID_TYPE_MESSAGE));
         String questionText = safety.requireSafeText(request.questionText(), 2000, "Question text is required.");
@@ -203,7 +192,7 @@ class LessonQuizEditor {
         String imageUrl = type.needsImage()
                 ? requireMediaLink(request.imageUrl(), "A word and image question needs an image link.", "Image")
                 : null;
-        List<ValidatedOption> options = new ArrayList<>();
+        List<LessonRevisionDiff.OptionContent> options = new ArrayList<>();
         String correctAnswerText;
         if (type.isOptionBased()) {
             Set<String> labels = new HashSet<>();
@@ -213,32 +202,33 @@ class LessonQuizEditor {
                 if (!labels.add(label)) {
                     throw new ResponseStatusException(BAD_REQUEST, "The answers of a question must all be different.");
                 }
-                options.add(new ValidatedOption(label, input.correctOption(), safety.optionalSafeText(input.feedback(), 300)));
+                options.add(new LessonRevisionDiff.OptionContent(
+                        label, input.correctOption(), safety.optionalSafeText(input.feedback(), 300)));
             }
             correctAnswerText = correctOptionText(type, options);
         } else {
             correctAnswerText = safety.requireSafeText(
                     request.correctAnswerText(), 1000, "Correct answer text is required for this question type.");
         }
-        return new ValidatedQuestion(type, questionText, request.points(), explanation, hint, audioUrl, imageUrl,
-                correctAnswerText, options);
+        return new LessonRevisionDiff.QuestionContent(type, questionText, correctAnswerText, explanation, hint,
+                request.points(), audioUrl, imageUrl, false, List.copyOf(options));
     }
 
-    private void applyQuestion(QuizQuestion question, ValidatedQuestion validated, boolean isNew) {
+    private void applyQuestion(QuizQuestion question, LessonRevisionDiff.QuestionContent validated, boolean isNew) {
         question.setQuestionType(validated.type());
-        question.setQuestionText(validated.questionText());
+        question.setQuestionText(validated.text());
         question.setPoints(validated.points());
         question.setExplanation(validated.explanation());
         question.setHint(validated.hint());
         question.setAudioUrl(validated.audioUrl());
         question.setImageUrl(validated.imageUrl());
-        question.setCorrectAnswerText(validated.correctAnswerText());
+        question.setCorrectAnswerText(validated.answer());
         List<QuizOption> options = new ArrayList<>(validated.options().size());
-        for (ValidatedOption validatedOption : validated.options()) {
+        for (LessonRevisionDiff.OptionContent validatedOption : validated.options()) {
             QuizOption option = new QuizOption();
             option.setQuestion(question);
-            option.setOptionText(validatedOption.optionText());
-            option.setCorrectOption(validatedOption.correctOption());
+            option.setOptionText(validatedOption.text());
+            option.setCorrectOption(validatedOption.correct());
             option.setFeedback(validatedOption.feedback());
             option.setSortOrder(options.size() + 1);
             options.add(option);
@@ -258,33 +248,19 @@ class LessonQuizEditor {
         quizOptionRepository.flush();
     }
 
-    private static String correctOptionText(QuizQuestionType type, List<ValidatedOption> options) {
+    private static String correctOptionText(QuizQuestionType type, List<LessonRevisionDiff.OptionContent> options) {
         if (type == QuizQuestionType.TRUE_FALSE && options.size() != 2) {
             throw new ResponseStatusException(BAD_REQUEST, "A true-or-false question needs exactly 2 answer options.");
         }
         if (options.size() < 2) {
             throw new ResponseStatusException(BAD_REQUEST, "At least 2 answer options are required.");
         }
-        List<ValidatedOption> correct = options.stream().filter(ValidatedOption::correctOption).toList();
+        List<LessonRevisionDiff.OptionContent> correct = options.stream()
+                .filter(LessonRevisionDiff.OptionContent::correct).toList();
         if (correct.size() != 1) {
             throw new ResponseStatusException(BAD_REQUEST, "Exactly one correct answer option is required.");
         }
-        return correct.getFirst().optionText();
-    }
-
-    record ValidatedQuestion(
-            QuizQuestionType type,
-            String questionText,
-            int points,
-            String explanation,
-            String hint,
-            String audioUrl,
-            String imageUrl,
-            String correctAnswerText,
-            List<ValidatedOption> options) {
-    }
-
-    record ValidatedOption(String optionText, boolean correctOption, String feedback) {
+        return correct.getFirst().text();
     }
 
     /** The request stripped the link to null when blank. */

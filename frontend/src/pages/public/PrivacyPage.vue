@@ -1,11 +1,21 @@
 <template>
-  <LegalDocument :title="t('legal.privacy.title')" :sections="sections" :updated="UPDATED" />
+  <LegalDocument :title="t('legal.privacy.title')" :sections="sections" :updated="UPDATED">
+    <template #privacy-contact>
+      <I18nT keypath="legal.privacy.contactCopy" :i18n="sentenceScope">
+        <template #link>
+          <RouterLink to="/help#contact">{{ t('legal.privacy.contactLink') }}</RouterLink>
+        </template>
+      </I18nT>
+    </template>
+  </LegalDocument>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { I18nT, type Composer } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 
-import LegalDocument from '@/components/public/LegalDocument.vue'
+import LegalDocument, { type LegalSection } from '@/components/public/LegalDocument.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import {
   configuredTavusDeploymentId,
@@ -15,7 +25,9 @@ import {
 import { aiDisclosureMessages } from '@/plugins/aiDisclosureMessages'
 import { legalMessages } from '@/plugins/legalMessages'
 
-const { t } = useLocalMessages({ legal: legalMessages, aiDisclosure: aiDisclosureMessages })
+const i18n = useLocalMessages({ legal: legalMessages, aiDisclosure: aiDisclosureMessages })
+const { t } = i18n
+const sentenceScope = i18n as unknown as Composer
 const { aiProvider } = usePublicPlatformSettings()
 const hasLiveVideo = Boolean(configuredTavusDeploymentId())
 
@@ -58,11 +70,16 @@ const aiParagraphs = computed(() => [
   ...(aiProvider.value.kind === 'off' ? [] : [t('legal.privacy.aiXiaomei')]),
 ])
 
-const sections = computed(() =>
+const sections = computed<LegalSection[]>(() =>
   SECTIONS.map(({ id, key }) => ({
     id,
     title: t(`legal.privacy.${key}Title`),
-    paragraphs: key === 'ai' ? aiParagraphs.value : [t(`legal.privacy.${key}Copy`)],
+    paragraphs:
+      key === 'ai'
+        ? aiParagraphs.value
+        : key === 'contact'
+          ? [{ slot: 'privacy-contact' }]
+          : [t(`legal.privacy.${key}Copy`)],
   })),
 )
 </script>

@@ -42,15 +42,14 @@ describe('navigation configuration', () => {
     }
   })
 
-  it('links every sidebar, header and status-card item to a real page the role may open', () => {
+  it('links every sidebar and header item to a real page the role may open', () => {
     for (const role of USER_ROLES) {
       const home = role === 'STUDENT' ? 'student' : 'admin'
       const links = [
         ...roleNavigation[role].map((item) => item.to),
-        // The header's bell and account chip, and the learner's status card.
+        // The header's bell and account chip.
         `/${home}/notifications`,
         `/${home}/account`,
-        ...(role === 'STUDENT' ? ['/student/progress'] : []),
       ]
       for (const link of links) {
         const resolved = router.resolve(link)

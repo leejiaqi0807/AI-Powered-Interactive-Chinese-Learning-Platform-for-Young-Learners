@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import { mountAtRoute } from '@/test/routes'
@@ -5,8 +6,7 @@ import type { AnswerInsights } from '@/types/learn'
 
 const api = vi.hoisted(() => ({ progressAnswers: vi.fn() }))
 
-vi.mock('@/api/learn', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/api/learn')>()),
+vi.mock('@/api/learn', () => ({
   xpApi: { progressAnswers: api.progressAnswers },
 }))
 
@@ -29,13 +29,24 @@ async function mountAnswers(data: AnswerInsights) {
   return (await mountAtRoute(ProgressAnswers, '/student/progress')).wrapper
 }
 
-describe('ProgressAnswers (Progress: answers and hints this week)', () => {
+describe('ProgressAnswers (Progress: answers and hints over the last seven days)', () => {
+  it('lets the learner retry failed answer statistics without leaving Progress', async () => {
+    api.progressAnswers.mockRejectedValueOnce(new Error('Offline'))
+    const wrapper = await mountAnswers(insights({ sureAndRight: 2 }))
+    const error = wrapper.get('[role="alert"]')
+    expect(error.text()).toContain('Couldn’t load answers and hints for the last 7 days')
+    await error.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="answers-this-week"]').text()).toContain('Sure and right 2')
+  })
+
   it('leaves the answers row out until there is a first answer, and keeps the hints row', async () => {
     const wrapper = await mountAnswers(insights())
 
     expect(wrapper.find('[data-testid="answers-this-week"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Answers this week')
-    expect(wrapper.text()).toContain('Hints this week')
+    expect(wrapper.text()).not.toContain('Answers in the last 7 days')
+    expect(wrapper.text()).toContain('Hints in the last 7 days')
     expect(wrapper.text()).toContain('None used')
   })
 
@@ -45,6 +56,7 @@ describe('ProgressAnswers (Progress: answers and hints this week)', () => {
     )
 
     const answers = wrapper.get('[data-testid="answers-this-week"]')
+    expect(answers.get('dt').text()).toBe('Answers in the last 7 days')
     expect(answers.findAll('.tag').map((tag) => tag.text())).toEqual([
       'Sure and right 5',
       'Lucky guesses 2',

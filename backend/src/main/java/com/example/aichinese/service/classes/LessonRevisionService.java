@@ -141,19 +141,34 @@ public class LessonRevisionService {
 
     /** A draft copy of {@code activity} (with its matching pairs or flashcards) in the working copy. */
     private void copyActivityToRevision(LessonActivity activity, Lesson revision) {
-        LessonActivity copy = ClassContentSupport.newActivity(ClassContentSupport.typeOf(activity));
-        copyActivity(activity, copy);
+        switch (activity) {
+            case Flashcard source -> {
+                Flashcard copy = new Flashcard();
+                copy.setRevisionSource(source);
+                persistActivityCopy(source, copy, revision);
+                copyFlashcardItems(content.flashcardItems(source.getId()), copy);
+            }
+            case MatchingGame source -> {
+                MatchingGame copy = new MatchingGame();
+                copy.setRevisionSource(source);
+                persistActivityCopy(source, copy, revision);
+                copyMatchingItems(content.matchingItems(source.getId()), copy);
+            }
+            case TracingExercise source -> {
+                TracingExercise copy = new TracingExercise();
+                copy.setRevisionSource(source);
+                persistActivityCopy(source, copy, revision);
+            }
+            default -> throw new IllegalStateException("Unknown lesson activity " + activity);
+        }
+    }
+
+    private void persistActivityCopy(LessonActivity source, LessonActivity copy, Lesson revision) {
+        copyActivity(source, copy);
         copy.setLesson(revision);
-        copy.setLessonPosition(activity.getLessonPosition());
-        copy.setRevisionSourceId(activity.getId());
+        copy.setLessonPosition(source.getLessonPosition());
         copy.setContentStatus(ContentStatus.DRAFT);
         entityManager.persist(copy);
-        if (activity instanceof MatchingGame game) {
-            copyMatchingItems(game, (MatchingGame) copy);
-        }
-        if (activity instanceof Flashcard flashcards) {
-            copyFlashcardItems(flashcards, (Flashcard) copy);
-        }
     }
 
     /** A lesson published for the first time: it and its parts go live. */
@@ -178,10 +193,13 @@ public class LessonRevisionService {
         boolean changed = LessonRevisionDiff.detailsChanged(lesson, revision);
         lesson.setTitle(revision.getTitle());
 
+        List<LessonKeyPhrase> livePhrases = content.keyPhrases(lesson.getId());
         List<LessonKeyPhrase> revisionPhrases = content.keyPhrases(revision.getId());
-        if (!content.keyPhraseViews(lesson.getId()).equals(ClassContentSupport.keyPhraseViewsOf(revisionPhrases))) {
+        if (!ClassContentSupport.keyPhraseViewsOf(livePhrases)
+                .equals(ClassContentSupport.keyPhraseViewsOf(revisionPhrases))) {
             changed = true;
-            deleteKeyPhrases(lesson.getId());
+            keyPhraseRepository.deleteAll(livePhrases);
+            keyPhraseRepository.flush();
             for (LessonKeyPhrase phrase : revisionPhrases) {
                 phrase.setLesson(lesson);
             }
@@ -191,7 +209,7 @@ public class LessonRevisionService {
         changed |= applyVideos(revision, lesson);
         changed |= applyActivities(revision, lesson);
         changed |= applyQuizzes(revision, lesson);
-        quizQuestionRepository.flush();
+        entityManager.flush();
         if (changed) {
             lesson.setUpdatedAt(LocalDateTime.now());
         }
@@ -215,11 +233,12 @@ public class LessonRevisionService {
                 kept.add(copy.getRevisionSourceId());
             } else {
                 copy.setLesson(lesson);
-                kept.add(copy.getId());
             }
         }
         for (RecordedLessonVideo video : liveVideos) {
             if (!kept.contains(video.getId())) {
+                // Serialize retirement with in-flight learner video-watched writes (course_packages -> recorded_lesson_videos).
+                entityManager.lock(video, LockModeType.PESSIMISTIC_WRITE);
                 if (!videoProgressRepository.existsByRecordedVideoId(video.getId())) {
                     UploadedFile supersededFile = video.getUploadedFile();
                     videoRepository.delete(video);
@@ -243,19 +262,11 @@ public class LessonRevisionService {
             if (source != null) {
                 boolean metaOrTracingChanged = LessonRevisionDiff.activityMetaOrTracingChanged(source, copy);
                 copyActivity(copy, source);
-                boolean itemsChanged = false;
-                if (copy instanceof MatchingGame game
-                        && !content.matchPairs(source.getId()).equals(content.matchPairs(game.getId()))) {
-                    deleteMatchingItems(source.getId());
-                    copyMatchingItems(game, (MatchingGame) source);
-                    itemsChanged = true;
-                }
-                if (copy instanceof Flashcard flashcards
-                        && !content.cardViews(source.getId()).equals(content.cardViews(flashcards.getId()))) {
-                    deleteFlashcardItems(source.getId());
-                    copyFlashcardItems(flashcards, (Flashcard) source);
-                    itemsChanged = true;
-                }
+                boolean itemsChanged = switch (copy) {
+                    case MatchingGame game -> replaceMatchingItems((MatchingGame) source, game);
+                    case Flashcard flashcards -> replaceFlashcardItems((Flashcard) source, flashcards);
+                    default -> false;
+                };
                 changed |= metaOrTracingChanged || itemsChanged;
             } else {
                 copy.setLesson(lesson);
@@ -264,6 +275,30 @@ public class LessonRevisionService {
             }
         }
         return changed;
+    }
+
+    private boolean replaceMatchingItems(MatchingGame source, MatchingGame copy) {
+        List<MatchingGameItem> liveItems = content.matchingItems(source.getId());
+        List<MatchingGameItem> copyItems = content.matchingItems(copy.getId());
+        if (ClassContentSupport.matchPairViewsOf(liveItems).equals(ClassContentSupport.matchPairViewsOf(copyItems))) {
+            return false;
+        }
+        matchingGameItemRepository.deleteAll(liveItems);
+        matchingGameItemRepository.flush();
+        copyMatchingItems(copyItems, source);
+        return true;
+    }
+
+    private boolean replaceFlashcardItems(Flashcard source, Flashcard copy) {
+        List<FlashcardItem> liveItems = content.flashcardItems(source.getId());
+        List<FlashcardItem> copyItems = content.flashcardItems(copy.getId());
+        if (ClassContentSupport.cardViewsOf(liveItems).equals(ClassContentSupport.cardViewsOf(copyItems))) {
+            return false;
+        }
+        flashcardItemRepository.deleteAll(liveItems);
+        flashcardItemRepository.flush();
+        copyFlashcardItems(copyItems, source);
+        return true;
     }
 
     private boolean applyQuizzes(Lesson revision, Lesson lesson) {
@@ -277,12 +312,16 @@ public class LessonRevisionService {
                 changed = true;
                 continue;
             }
-            if (!diff.questionsLocked(source) && !diff.sameQuestions(source, copy)) {
-                // Serialize question replacement with in-flight learner submits (which take PESSIMISTIC_READ on the quiz).
-                entityManager.lock(source, LockModeType.PESSIMISTIC_WRITE);
-                if (!diff.questionsLocked(source)) {
-                    replaceQuestions(source, copy);
-                    changed = true;
+            if (!diff.questionsLocked(source)) {
+                List<QuizQuestion> sourceQuestions = content.questions(source.getId());
+                List<QuizQuestion> copyQuestions = content.questions(copy.getId());
+                if (!diff.sameQuestions(sourceQuestions, copyQuestions)) {
+                    // Serialize question replacement with in-flight learner submits (which take PESSIMISTIC_READ on the quiz).
+                    entityManager.lock(source, LockModeType.PESSIMISTIC_WRITE);
+                    if (!diff.questionsLocked(source)) {
+                        replaceQuestions(source, sourceQuestions, copyQuestions);
+                        changed = true;
+                    }
                 }
             }
             // The hint setting is not a question: it is applied to a quiz learners have taken too.
@@ -298,11 +337,10 @@ public class LessonRevisionService {
      * Replaces the questions of a quiz without a submitted attempt while holding {@link LockModeType#PESSIMISTIC_WRITE}
      * on {@code source}; any answers saved in attempts still open go with the old questions.
      */
-    private void replaceQuestions(Quiz source, Quiz copy) {
+    private void replaceQuestions(Quiz source, List<QuizQuestion> sourceQuestions, List<QuizQuestion> copyQuestions) {
         quizAttemptAnswerRepository.deleteUnsubmittedByQuizId(source.getId());
-        quizAttemptAnswerRepository.flush();
-        deleteQuestions(source.getId());
-        for (QuizQuestion question : content.questions(copy.getId())) {
+        deleteQuestions(sourceQuestions);
+        for (QuizQuestion question : copyQuestions) {
             question.setQuiz(source);
         }
     }
@@ -319,7 +357,7 @@ public class LessonRevisionService {
             deleteActivity(activity);
         }
         for (Quiz quiz : content.quizzes(lesson.getId())) {
-            deleteQuestions(quiz.getId());
+            deleteQuestions(content.questions(quiz.getId()));
             quizRepository.delete(quiz);
         }
         lessonRepository.flush();
@@ -335,8 +373,7 @@ public class LessonRevisionService {
         files.forEach(fileStorage::deleteUnusedRecordedVideo);
     }
 
-    private void deleteQuestions(Long quizId) {
-        List<QuizQuestion> questions = content.questions(quizId);
+    private void deleteQuestions(List<QuizQuestion> questions) {
         deleteOptions(questions);
         quizQuestionRepository.deleteAll(questions);
         quizQuestionRepository.flush();
@@ -395,7 +432,6 @@ public class LessonRevisionService {
     private static void copyActivity(LessonActivity from, LessonActivity to) {
         to.setTitle(from.getTitle());
         to.setCreatedByUser(from.getCreatedByUser());
-        to.setLearningStage(from.getLearningStage());
         if (from instanceof TracingExercise tracing && to instanceof TracingExercise copy) {
             copy.setTargetCharacter(tracing.getTargetCharacter());
             copy.setPinyin(tracing.getPinyin());
@@ -403,8 +439,8 @@ public class LessonRevisionService {
         }
     }
 
-    private void copyMatchingItems(MatchingGame from, MatchingGame to) {
-        for (MatchingGameItem item : content.matchingItems(from.getId())) {
+    private void copyMatchingItems(List<MatchingGameItem> items, MatchingGame to) {
+        for (MatchingGameItem item : items) {
             MatchingGameItem copy = new MatchingGameItem();
             copy.setMatchingGame(to);
             copy.setLeftText(item.getLeftText());
@@ -415,8 +451,8 @@ public class LessonRevisionService {
         }
     }
 
-    private void copyFlashcardItems(Flashcard from, Flashcard to) {
-        for (FlashcardItem item : content.flashcardItems(from.getId())) {
+    private void copyFlashcardItems(List<FlashcardItem> items, Flashcard to) {
+        for (FlashcardItem item : items) {
             FlashcardItem copy = new FlashcardItem();
             copy.setFlashcard(to);
             copy.setHanzi(item.getHanzi());

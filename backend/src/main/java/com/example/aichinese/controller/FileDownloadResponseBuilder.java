@@ -13,7 +13,6 @@ import org.springframework.http.ResponseEntity;
 
 import com.example.aichinese.service.StoredFileDownload;
 import com.example.aichinese.util.FileNames;
-import com.example.aichinese.util.TextUtils;
 
 /**
  * Response for a private file download. {@code Cache-Control: no-store} and {@code Pragma: no-cache} are not set
@@ -110,14 +109,12 @@ final class FileDownloadResponseBuilder {
     }
 
     private static String resolveFileName(StoredFileDownload download) {
-        String fileName = download.originalFileName() != null
-                ? download.originalFileName()
-                : TextUtils.trimToNull(download.resource().getFilename());
-        return sanitizeFileName(fileName, "download");
+        String preferred = FileNames.sanitize(download.originalFileName());
+        return !preferred.isEmpty() ? preferred : sanitizeFileName(download.resource().getFilename(), "download");
     }
 
     private static String sanitizeFileName(String fileName, String fallback) {
-        String cleaned = fileName == null ? "" : FileNames.sanitize(fileName);
+        String cleaned = FileNames.sanitize(fileName);
         return cleaned.isEmpty() ? fallback : cleaned;
     }
 }

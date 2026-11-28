@@ -1,5 +1,7 @@
 package com.example.aichinese.controller;
 
+import java.util.UUID;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -73,17 +75,19 @@ public class AdminLearningPathController {
     @PostMapping("/level-check-questions")
     public ApiResponse<LevelCheckQuestionData.Detail> createQuestion(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody LevelCheckQuestionData.Request request) {
-        return ApiResponse.success("Question saved.", learningPathAdminService.createQuestion(currentUser, request));
+        return ApiResponse.success("Question saved.", learningPathAdminService.createQuestion(currentUser, request, operationId));
     }
 
     @PutMapping("/level-check-questions/{questionId}")
     public ApiResponse<LevelCheckQuestionData.Detail> updateQuestion(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long questionId,
+            @RequestParam(required = false) String expectedRevision,
             @Valid @RequestBody LevelCheckQuestionData.Request request) {
         return ApiResponse.success("Question saved.",
-                learningPathAdminService.updateQuestion(currentUser, questionId, request));
+                learningPathAdminService.updateQuestion(currentUser, questionId, request, expectedRevision));
     }
 
     /** Publishes the question as it is saved, without sending (and so overwriting) its content. */

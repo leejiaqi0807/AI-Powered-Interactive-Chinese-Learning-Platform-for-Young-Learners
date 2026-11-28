@@ -5,20 +5,23 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.support.CreateSupportRequest;
 import com.example.aichinese.dto.support.SupportQueueResponse;
@@ -34,6 +37,7 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.entity.enums.SupportClosedBy;
+import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.entity.enums.SupportRequesterRole;
 import com.example.aichinese.entity.enums.SupportTopic;
@@ -43,12 +47,13 @@ import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
-import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.NotificationService;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.StoredFileDownload;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
+import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryRequested;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
@@ -71,7 +76,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SupportService {
 
-    private static final Duration AUTO_CLOSE_AFTER = Duration.ofDays(7);
     private static final int AUTO_CLOSE_BATCH_SIZE = 500;
     private static final int VISITOR_SUBJECT_LENGTH = 80;
     public static final String TARGET_TYPE = "SupportRequest";
@@ -86,8 +90,10 @@ public class SupportService {
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final TransactionalEmailDispatcher emailDispatcher;
+    private final EmailProperties emailProperties;
     private final EntityManager entityManager;
     private final TransactionRunner transactions;
+    private final OperationReceipts receipts;
 
     // A learner ("Report a problem")
 
@@ -105,54 +111,66 @@ public class SupportService {
         });
         requireSelectableTopic(form.topic());
         try (var staged = stageScreenshot(screenshot)) {
+            var attachmentKey = staged != null && form.operationId() != null ? staged.fingerprint() : List.of();
             return transactions.writeReadCommitted(() -> {
                 User requester = currentAccount.lock(currentUser);
                 if (requester.requirePrimaryRole() != RoleName.STUDENT) {
                     throw new ResponseStatusException(FORBIDDEN, FriendlyErrorMessageResolver.permissionDeniedMessage());
                 }
-                UploadedFile attachment = staged == null
-                        ? null
-                        : fileStorageService.saveStagedUpload(staged, requester);
-                SupportRequest request = newRequest(
-                        requester, requester.getEmail(), null, SupportRequesterRole.STUDENT, form.topic(), form.subject());
-                addMessage(request, requester, false, form.message(), attachment);
-                notifyAdminsOfNewRequest(request, requester.getDisplayName());
-                return new SupportRequestCreatedResponse(request.getNumber(), request.getRequesterEmail());
+                int number = receipts.run(form.operationId(), requester.getId(), List.of("support.student", form, attachmentKey),
+                        Integer.class, () -> {
+                            UploadedFile attachment = staged == null ? null : fileStorageService.saveStagedUpload(staged, requester);
+                            SupportRequest request = newRequest(requester, requester.getEmail(), null,
+                                    SupportRequesterRole.STUDENT, form.topic(), form.subject());
+                            addMessage(request, requester, false, form.message(), attachment);
+                            notifyAdminsOfNewRequest(request, requester.getDisplayName());
+                            receipts.attachToSupportRequest(form.operationId(), request);
+                            return request.getNumber();
+                        });
+                return new SupportRequestCreatedResponse(number, requester.getEmail());
             });
         }
     }
 
     // Visitor (the public Help page)
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SupportRequestCreatedResponse createForVisitor(VisitorSupportRequest form) {
         requireSelectableTopic(form.topic());
-        String email = AuthService.normalizeEmail(form.email());
-        // The visitor has no account: the replies e-mailed to them follow the language they wrote from.
-        SupportRequest request = newRequest(
-                null, email, form.language(), SupportRequesterRole.VISITOR, form.topic(), subjectFrom(form.message()));
-        addMessage(request, null, false, form.message(), null);
-        notifyAdminsOfNewRequest(request, "A visitor (" + email + ")");
-        return new SupportRequestCreatedResponse(request.getNumber(), email);
+        String email = form.email();
+        int number = receipts.run(form.operationId(), null, List.of("support.visitor", form), Integer.class, () -> {
+            SupportRequest request = newRequest(null, email, form.language(), SupportRequesterRole.VISITOR, form.topic(),
+                    subjectFrom(form.message()));
+            addMessage(request, null, false, form.message(), null);
+            notifyAdminsOfNewRequest(request, "A visitor (" + email + ")");
+            receipts.attachToSupportRequest(form.operationId(), request);
+            return request.getNumber();
+        });
+        return new SupportRequestCreatedResponse(number, email);
     }
 
     // Admin queue
 
     public SupportQueueResponse queue(SupportRequestStatus status, int page, int size) {
         LocalDateTime now = LocalDateTime.now();
-        // Close expired requests in bounded, separately committed batches so locks never span the whole backlog.
+        // Close expired requests in bounded keyset batches so locks never span the whole backlog and concurrent
+        // modifications in one slice never prevent draining later expired rows.
         PageRequest autoCloseBatch = PageRequest.of(0, AUTO_CLOSE_BATCH_SIZE);
-        boolean moreExpired = true;
-        while (moreExpired) {
-            Boolean continueClosing = transactions.writeReadCommitted(() -> {
-                List<Long> batch = requestRepository.findExpiredIds(now, autoCloseBatch);
+        long afterId = 0L;
+        while (true) {
+            long cursor = afterId;
+            Long nextAfterId = transactions.writeReadCommitted(() -> {
+                List<Long> batch = requestRepository.findExpiredIdsAfter(now, cursor, autoCloseBatch);
                 if (batch.isEmpty()) {
-                    return false;
+                    return null;
                 }
-                int closed = closeExpiredLocked(batch, now);
-                return batch.size() == AUTO_CLOSE_BATCH_SIZE && closed > 0;
+                closeExpiredLocked(batch, now);
+                return batch.size() == AUTO_CLOSE_BATCH_SIZE ? batch.getLast() : null;
             });
-            moreExpired = Boolean.TRUE.equals(continueClosing);
+            if (nextAfterId == null || nextAfterId <= afterId) {
+                break;
+            }
+            afterId = nextAfterId;
         }
         return transactions.readOnly(() -> {
             PageRequest pageRequest = PaginationUtils.pageRequest(page, size);
@@ -173,54 +191,89 @@ public class SupportService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SupportRequestDetailResponse get(Long requestId) {
         SupportRequest request = require(requestId);
-        LocalDateTime now = LocalDateTime.now();
-        if (isAutoCloseDue(request, now)) {
-            if (closeExpiredLocked(List.of(request.getId()), now) == 0) {
-                entityManager.clear();
-            }
-            request = require(requestId);
+        if (isAutoCloseDue(request, LocalDateTime.now())) {
+            refreshWithWriteLock(request);
+            expireIfDue(request);
         }
         return toDetail(request);
     }
 
-    private int closeExpiredLocked(List<Long> candidateIds, LocalDateTime now) {
+    private void closeExpiredLocked(List<Long> candidateIds, LocalDateTime now) {
         List<Long> lockedIds = requestRepository.lockIdsInOrder(candidateIds);
         if (lockedIds.isEmpty()) {
-            return 0;
+            return;
         }
         List<Long> expiredIds = requestRepository.findExpiredIdsIn(lockedIds, now);
-        return expiredIds.isEmpty() ? 0 : requestRepository.closeLockedByIds(expiredIds, now);
+        if (!expiredIds.isEmpty()) {
+            requestRepository.closeLockedByIds(expiredIds, now);
+        }
     }
 
-    /**
-     * Support answers: the reply is e-mailed to the requester (a learner at the account's address, in the account's
-     * language; a visitor at the address and in the language of the Help page form). The request becomes ANSWERED and
-     * closes by itself 7 days later.
-     */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public SupportRequestDetailResponse reply(SecurityUserDetails currentUser, Long requestId, String body) {
+    /** Commit the attempt before contacting SMTP. A retry can inspect it without sending a second email. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public SupportRequestDetailResponse reply(SecurityUserDetails currentUser, Long requestId, String body, UUID operationId) {
+        Delivery delivery = transactions.writeReadCommitted(() -> prepareReply(currentUser, requestId, body, operationId));
+        if (delivery != null) {
+            boolean accepted = emailDispatcher.send(delivery.mail());
+            transactions.writeReadCommitted(() -> finishDelivery(requestId, delivery.messageId(), accepted));
+        }
+        return transactions.readOnly(() -> {
+            currentAccount.require(currentUser);
+            return toDetail(require(requestId));
+        });
+    }
+
+    private record Delivery(long messageId, EmailDeliveryRequested mail) {
+    }
+
+    private Delivery prepareReply(SecurityUserDetails currentUser, Long requestId, String body, UUID operationId) {
         LockedSupportWrite locked = lockForWrite(currentUser, requestId);
         User agent = locked.agent();
         SupportRequest request = locked.request();
+        var input = List.of("support.reply", requestId, body);
+        if (receipts.completed(operationId, agent.getId(), input, Long.class).isPresent()) {
+            return null;
+        }
         if (request.getStatus() == SupportRequestStatus.SOLVED) {
             throw new ResponseStatusException(BAD_REQUEST,
                     "This request is solved. Reopen it first if you need to reply.");
         }
-        LocalDateTime now = LocalDateTime.now();
-        addMessage(request, agent, true, body, null);
-        request.setStatus(SupportRequestStatus.ANSWERED);
-        request.setLastSupportReplyAt(now);
-        request.setClosesAt(now.plus(AUTO_CLOSE_AFTER));
-        // The queue orders by the last change, so a reply moves the request.
-        request.setUpdatedAt(now);
-
+        if (!emailProperties.enabled()) {
+            throw new ResponseStatusException(CONFLICT,
+                    "Email delivery is turned off. Your reply is still in the editor.");
+        }
+        long messageId = receipts.run(operationId, agent.getId(), input, Long.class, () -> {
+            SupportMessage message = addMessage(request, agent, true, body, null);
+            message.setDeliveryStatus(SupportDeliveryStatus.PENDING);
+            receipts.attachToSupportRequest(operationId, request);
+            request.setStatus(SupportRequestStatus.OPEN);
+            request.setLastSupportReplyAt(null);
+            request.setClosesAt(null);
+            request.setUpdatedAt(LocalDateTime.now());
+            return message.getId();
+        });
         User requester = request.getRequester();
         String email = requester == null ? request.getRequesterEmail() : requester.getEmail();
         String language = requester == null ? request.getRequesterLanguage() : requester.getPreferredLanguage();
-        emailDispatcher.enqueueSupportReply(email, language, request.getNumber(), request.getSubject(), body);
-        auditLogService.record(agent, "SUPPORT_REPLY_SENT", target(request), null,
-                "Support replied to request #" + request.getNumber() + ".");
-        return toDetail(request);
+        String helpLink = emailProperties.resolveFrontendUrl("help#contact");
+        return new Delivery(messageId, emailDispatcher.supportReply(
+                email, language, request.getNumber(), request.getSubject(), body, helpLink));
+    }
+
+    private void finishDelivery(Long requestId, long messageId, boolean accepted) {
+        SupportRequest request = entityManager.find(SupportRequest.class, requestId, LockModeType.PESSIMISTIC_WRITE);
+        if (request == null) {
+            return;
+        }
+        SupportMessage message = messageRepository.findById(messageId).orElseThrow();
+        message.setDeliveryStatus(accepted ? SupportDeliveryStatus.ACCEPTED : SupportDeliveryStatus.UNCONFIRMED);
+        if (accepted) {
+            auditLogService.record(message.getAuthor(), "SUPPORT_REPLY_SENT", target(request), null,
+                    "Email transport accepted the reply to request #" + request.getNumber() + ".");
+            if (Objects.equals(messageId, messageRepository.latestReplyId(requestId))) {
+                request.recordSupportReply(LocalDateTime.now());
+            }
+        }
     }
 
     /** Marks the request solved, answered or not; solving it again changes nothing. */
@@ -232,9 +285,7 @@ public class SupportService {
         if (request.getStatus() == SupportRequestStatus.SOLVED) {
             return toDetail(request);
         }
-        LocalDateTime now = LocalDateTime.now();
-        markSolved(request, SupportClosedBy.SUPPORT, now);
-        request.setUpdatedAt(now);
+        request.markSolved(SupportClosedBy.SUPPORT, LocalDateTime.now());
         auditLogService.record(agent, "SUPPORT_REQUEST_SOLVED", target(request), null,
                 "Support marked request #" + request.getNumber() + " as solved.");
         return toDetail(request);
@@ -253,19 +304,7 @@ public class SupportService {
         if (request.getStatus() != SupportRequestStatus.SOLVED) {
             throw new ResponseStatusException(CONFLICT, "Only a solved request can be reopened.");
         }
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime lastReply = request.getLastSupportReplyAt();
-        if (lastReply == null) {
-            request.setStatus(SupportRequestStatus.OPEN);
-            request.setClosesAt(null);
-        } else {
-            LocalDateTime closesAt = lastReply.plus(AUTO_CLOSE_AFTER);
-            request.setStatus(SupportRequestStatus.ANSWERED);
-            request.setClosesAt(closesAt.isAfter(now) ? closesAt : now.plus(AUTO_CLOSE_AFTER));
-        }
-        request.setSolvedAt(null);
-        request.setClosedBy(null);
-        request.setUpdatedAt(now);
+        request.reopen(LocalDateTime.now());
         auditLogService.record(agent, "SUPPORT_REQUEST_REOPENED", target(request), null,
                 "Support reopened request #" + request.getNumber() + ".");
         return toDetail(request);
@@ -310,20 +349,23 @@ public class SupportService {
         }
         // No account lock guards a visitor's request, yet deleting the account with its address removes it (under the
         // request's lock): a write that waited for that lock, or came after it, finds no request.
+        refreshWithWriteLock(request);
+        expireIfDue(request);
+        return new LockedSupportWrite(actor, request);
+    }
+
+    private void refreshWithWriteLock(SupportRequest request) {
         try {
             entityManager.refresh(request, LockModeType.PESSIMISTIC_WRITE);
         } catch (EntityNotFoundException deleted) {
             throw new ResponseStatusException(NOT_FOUND, NOT_FOUND_MESSAGE, deleted);
         }
-        expireIfDue(request);
-        return new LockedSupportWrite(actor, request);
     }
 
     private void expireIfDue(SupportRequest request) {
         LocalDateTime now = LocalDateTime.now();
         if (isAutoCloseDue(request, now)) {
-            markSolved(request, SupportClosedBy.AUTO, request.getClosesAt());
-            request.setUpdatedAt(now);
+            request.markSolved(SupportClosedBy.AUTO, now);
         }
     }
 
@@ -352,25 +394,18 @@ public class SupportService {
         return requestRepository.saveAndFlush(request);
     }
 
-    private void addMessage(SupportRequest request, User author, boolean fromSupport, String body, UploadedFile attachment) {
+    private SupportMessage addMessage(SupportRequest request, User author, boolean fromSupport, String body, UploadedFile attachment) {
         SupportMessage message = new SupportMessage();
         message.setRequest(request);
         message.setAuthor(author);
         message.setFromSupport(fromSupport);
         message.setBody(body);
         message.setAttachment(attachment);
-        messageRepository.save(message);
-    }
-
-    private void markSolved(SupportRequest request, SupportClosedBy closedBy, LocalDateTime solvedAt) {
-        request.setStatus(SupportRequestStatus.SOLVED);
-        request.setSolvedAt(solvedAt);
-        request.setClosedBy(closedBy);
-        request.setClosesAt(null);
+        return messageRepository.save(message);
     }
 
     private FileStorageService.StagedUpload stageScreenshot(MultipartFile screenshot) {
-        if (screenshot == null || screenshot.isEmpty()) {
+        if (screenshot == null || (screenshot.isEmpty() && !StringUtils.hasText(screenshot.getOriginalFilename()))) {
             return null;
         }
         return fileStorageService.stageSupportScreenshot(screenshot);
@@ -408,6 +443,7 @@ public class SupportService {
                         message.getAuthor() == null ? null : message.getAuthor().getDisplayName(),
                         message.getBody(),
                         message.getCreatedAt(),
+                        message.getDeliveryStatus(),
                         message.getAttachment() == null ? null : new SupportRequestDetailResponse.Attachment(
                                 message.getAttachment().getFileName(),
                                 message.getAttachment().getFileSize())))

@@ -26,6 +26,7 @@ export function useSelectedRecord<T>(
   const detail = useRecordById(selectedId, load)
 
   function select(id: number | null) {
+    if (route.name !== pageName) return Promise.resolve()
     return router.replace({
       query: { ...route.query, ...listQuery(), [param]: id === null ? undefined : String(id) },
     })

@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { checkChoice } from '@/test/helpers'
+import { checkChoice, deferred } from '@/test/helpers'
 import { checkDone, checkStep } from '@/test/planFixtures'
 import type { LevelCheckStep } from '@/types/learn'
 
@@ -217,6 +217,23 @@ describe('LevelCheckRunner', () => {
     expect(wrapper.emitted('finished')![0]![2]).toBe('v1.done.sig')
   })
 
+  it('keeps the learner’s new focus when an expired check offers a restart', async () => {
+    const response = deferred<LevelCheckStep>()
+    api.next.mockResolvedValueOnce(question(1, 0)).mockReturnValueOnce(response.promise)
+    const wrapper = await mountRunner()
+    const leave = document.body.appendChild(document.createElement('button'))
+    try {
+      await checkChoice(wrapper, 1)
+      leave.focus()
+      response.reject({ isAxiosError: true, response: { status: 400, data: { message: 'Run expired.' } } })
+      await flushPromises()
+      expect(wrapper.find('.callout.is-danger button').exists()).toBe(true)
+      expect(document.activeElement).toBe(leave)
+    } finally {
+      leave.remove()
+    }
+  })
+
   it('focuses the first question heading on mount and restores focus after a 400 restart', async () => {
     api.next
       .mockResolvedValueOnce(question(1, 0))
@@ -228,11 +245,10 @@ describe('LevelCheckRunner', () => {
 
     await checkChoice(wrapper, 1)
     const retry = wrapper.get('.callout.is-danger button')
-    ;(retry.element as HTMLButtonElement).focus()
+    expect(document.activeElement).toBe(retry.element)
     await retry.trigger('click')
     await flushPromises()
 
     expect(document.activeElement).toBe(wrapper.get('h2.focus-title').element)
-    wrapper.unmount()
   })
 })

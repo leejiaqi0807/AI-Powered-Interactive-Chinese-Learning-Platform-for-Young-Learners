@@ -23,7 +23,7 @@
           data-autofocus
           :disabled="inviting"
           :placeholder="EMAIL_EXAMPLE"
-          :aria-invalid="Boolean(inviteProblem)"
+          :aria-invalid="Boolean(inviteError)"
           :aria-describedby="
             inviteProblem ? 'admin-users-invite-error admin-users-invite-hint' : 'admin-users-invite-hint'
           "
@@ -68,8 +68,9 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { isValidEmail } from '@/utils/email'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 
 /**
  * Invite admin (A2.07): the e-mail address to invite, checked when the field is left and when the invite is sent;
@@ -90,9 +91,10 @@ const { error: inviteError, validate: validateInvite } = useFieldCheck(inviteEma
   if (!email) return t('adminUsers.inviteEmailMissing')
   return isValidEmail(email) ? null : t('adminUsers.inviteEmailInvalid', { example: EMAIL_EXAMPLE })
 })
-/** Why the server did not send the invite; the same address can be sent again. */
+/** The outcome of sending the invite, announced separately from address validation. */
 const inviteFailure = ref<string | null>(null)
 const inviteProblem = computed(() => inviteError.value ?? inviteFailure.value)
+const submission = retryableSubmission()
 const inviting = ref(false)
 const isUnmounted = useIsUnmounted()
 
@@ -111,12 +113,14 @@ async function sendInvite(): Promise<void> {
   const sessionVersion = getAuthSessionVersion()
   inviting.value = true
   try {
-    await adminUsersApi.invite(email)
+    await submission.send(email, (id) => adminUsersApi.invite(email, id))
     if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
     emit('sent', email)
   } catch (failure) {
     if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
-    inviteFailure.value = resolveApiError(failure, t('adminUsers.inviteFailed'))
+    inviteFailure.value = isWriteOutcomeUnknown(failure)
+      ? t('adminUsers.inviteSendUnconfirmed')
+      : resolveApiError(failure, t('adminUsers.inviteFailed'))
   } finally {
     if (!isUnmounted()) inviting.value = false
   }

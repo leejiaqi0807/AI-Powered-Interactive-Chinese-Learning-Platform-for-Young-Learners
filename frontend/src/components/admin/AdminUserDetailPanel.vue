@@ -87,13 +87,7 @@
             <span>{{ t('adminUsers.reactivate') }}</span>
           </button>
           <p class="admin-meta" data-testid="admin-users-access-hint">
-            {{
-              user.self
-                ? t('adminUsers.selfNote')
-                : user.active
-                  ? t('adminUsers.deactivateHint')
-                  : t('adminUsers.reactivateHint')
-            }}
+            {{ accessHint(user) }}
           </p>
           <p v-if="accessError" class="field-error" role="alert" data-testid="admin-users-access-error">
             {{ accessError }}
@@ -148,6 +142,7 @@ import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { auditActionMessages } from '@/plugins/auditActionMessages'
 import type { AdminUserDetail, AuditEntry } from '@/types/ops'
 import { auditActionLabel } from '@/utils/auditActions'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime } from '@/utils/format'
 
 const props = defineProps<{
@@ -181,19 +176,22 @@ watch(
   () => props.saving,
   (saving, wasSaving) => {
     if (saving || !wasSaving || !panelRef.value) return
-    const active = document.activeElement
-    if (!active || active === document.body || !panelRef.value.contains(active)) {
-      if (actionButtonRef.value && !actionButtonRef.value.disabled) {
-        actionButtonRef.value.focus({ preventScroll: true })
-      } else {
-        focus()
-      }
-    }
+    void restoreFocusIfDropped(
+      () => (actionButtonRef.value && !actionButtonRef.value.disabled ? actionButtonRef.value : focus),
+      () => Boolean(panelRef.value),
+      { preventScroll: true },
+    )
   },
-  { flush: 'post' },
 )
 
 defineExpose({ focus })
+
+function accessHint(user: AdminUserDetail): string {
+  if (user.self) return t('adminUsers.selfNote')
+  if (!user.active) return t('adminUsers.reactivateHint')
+  if (user.role === 'STUDENT') return t('adminUsers.deactivateHint')
+  return t('adminUsers.impactSignedOut', { name: user.fullName })
+}
 
 const deactivationLine = computed(() => {
   const deactivation = props.user?.deactivation

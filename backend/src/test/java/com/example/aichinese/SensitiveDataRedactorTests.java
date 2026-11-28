@@ -22,6 +22,12 @@ class SensitiveDataRedactorTests {
     private static final String RIGHT_TO_LEFT_OVERRIDE = "\u202E";
 
     @Test
+    void removesStoredMailboxSpellingsFromDiagnosticText() {
+        assertThat(SensitiveDataRedactor.redactText("Delivery to \"mei..li@school\"@localhost or o'neil@school."))
+                .isEqualTo("Delivery to " + TEXT_REDACTED + " or " + TEXT_REDACTED + ".");
+    }
+
+    @Test
     void theWordsBearerTokensAreNotACredentialButABearerValueIs() {
         String redacted = SensitiveDataRedactor.redactText(
                 "User signed out and invalidated existing bearer tokens. Header was Bearer " + RAW_BEARER);
@@ -198,5 +204,21 @@ class SensitiveDataRedactorTests {
                 .doesNotContain("eyJ-bracketed-secret", "inv-secret-99", "inv-link-secret", "confirm-secret")
                 .contains("Authorization=" + TEXT_REDACTED, "invite=" + TEXT_REDACTED, "lang=en",
                         "inviteLink=" + TEXT_REDACTED, "confirmationLink=" + TEXT_REDACTED);
+    }
+
+    @Test
+    void redactTextCoversJsonEscapedQuotedCredentialsAndC1ControlCharacters() {
+        String value = """
+                {"error":"bad Authorization: \\"Bearer eyJ-top-secret-token\\""}
+                {"error":"bad Authorization: \\"Basic dXNlcjpwYXNz\\""}
+                {"error":"bad password=\\"MySecret123\\""}
+                {"error":"bad resetLink=\\"https://learn.example/reset?token=raw-escaped\\""}
+                CSI\u009B31mNEL\u0085text
+                """;
+        String redacted = SensitiveDataRedactor.redactText(value);
+        assertThat(redacted)
+                .doesNotContain("eyJ-top-secret-token", "dXNlcjpwYXNz", "MySecret123", "raw-escaped", "\u009B", "\u0085")
+                .contains("Authorization: " + TEXT_REDACTED, "password=" + TEXT_REDACTED,
+                        "resetLink=" + TEXT_REDACTED, "CSI 31mNEL text");
     }
 }

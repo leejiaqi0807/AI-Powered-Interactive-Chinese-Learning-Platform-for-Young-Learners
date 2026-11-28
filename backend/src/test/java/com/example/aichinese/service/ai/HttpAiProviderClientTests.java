@@ -41,13 +41,12 @@ class HttpAiProviderClientTests {
     @Test
     void aCallIsAbandonedAtItsDeadline() throws Exception {
         CountDownLatch releaseServer = new CountDownLatch(1);
-        try (StubHttpServer server = blockedResponses(null, releaseServer)) {
+        try (StubHttpServer server = blockedResponses(null, releaseServer);
+                AutoCloseable release = releaseServer::countDown) {
             assertThatThrownBy(() -> HttpAiProviderClient.post(calls, unboundedClient, Duration.ofMillis(250),
                     server.baseUrl() + "/responses", "key", Map.of("model", "m")))
                     .isInstanceOf(ResourceAccessException.class)
                     .hasMessageContaining("deadline");
-        } finally {
-            releaseServer.countDown();
         }
     }
 

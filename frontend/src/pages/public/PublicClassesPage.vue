@@ -1,5 +1,5 @@
 <template>
-  <div class="public-page public-doc">
+  <div class="page-stack public-doc">
     <PageHeaderBlock :title="t('common.exploreClasses')" />
 
     <ClassCatalogueList :load="publicClassesApi.search" show-all-link>

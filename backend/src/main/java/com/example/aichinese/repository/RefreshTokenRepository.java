@@ -16,26 +16,24 @@ import jakarta.persistence.LockModeType;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
 
+    /** The recorded end of a session cannot precede creation even if the clock steps back. */
+    String REVOKE_ACTIVE_FOR_USER = """
+            update RefreshToken t
+            set t.revokedAt = greatest(t.createdAt, :now), t.updatedAt = greatest(t.createdAt, :now)
+            where t.user.id = :userId and t.revokedAt is null
+            """;
+
     /** Resolve ownership without taking a token lock ahead of the account lock. */
     @Query("select t.user.id from RefreshToken t where t.tokenHash = :tokenHash")
     Optional<Long> findUserIdByTokenHash(@Param("tokenHash") String tokenHash);
 
-    /**
-     * Unlocked lookup by token hash; callers that mutate the token acquire the write lock via
-     * {@code entityManager.refresh(token, LockModeType.PESSIMISTIC_WRITE)} after locking the owning account so only
-     * one {@code SELECT ... FOR UPDATE} runs and any earlier L1 snapshot is replaced.
-     */
-    Optional<RefreshToken> findByTokenHash(String tokenHash);
+    /** Write-locks the refresh-token row after the owning account is already write-locked ({@code users -> refresh_tokens}). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<RefreshToken> findWithWriteLockByTokenHash(String tokenHash);
 
     /** Omits {@code clearAutomatically} because callers keep mutating the managed {@code User} afterward. */
     @Modifying(flushAutomatically = true)
-    @Query("""
-            UPDATE RefreshToken t
-            SET t.revokedAt = :now
-              , t.updatedAt = :now
-            WHERE t.user.id = :userId
-              AND t.revokedAt IS NULL
-            """)
+    @Query(REVOKE_ACTIVE_FOR_USER)
     int revokeActiveTokensForUser(@Param("userId") Long userId, @Param("now") LocalDateTime now);
 
     /**
@@ -43,14 +41,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
      * Omits {@code clearAutomatically} so the caller's managed {@code User} stays attached.
      */
     @Modifying(flushAutomatically = true)
-    @Query("""
-            UPDATE RefreshToken t
-            SET t.revokedAt = :now
-              , t.updatedAt = :now
-            WHERE t.user.id = :userId
-              AND t.familyId = :familyId
-              AND t.revokedAt IS NULL
-            """)
+    @Query(REVOKE_ACTIVE_FOR_USER + "and t.familyId = :familyId")
     int revokeActiveTokenFamilyOfUser(
             @Param("userId") Long userId,
             @Param("familyId") String familyId,

@@ -64,6 +64,7 @@ class AiProviderConfigTests {
         properties.setApiKey("key with spaces");
         assertThat(properties.getApiKey()).isNull();
         properties.setApiKey(null);
+        assertThat(properties.getApiKey()).isEqualTo("second-test-key");
         Files.writeString(file, "two\nlines");
         assertThat(properties.getApiKey()).isNull();
         Files.writeString(file, "  \r\n");

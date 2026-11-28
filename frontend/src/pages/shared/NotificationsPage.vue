@@ -151,7 +151,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
@@ -243,7 +243,7 @@ const resource = useResource(() =>
     size: PAGE_SIZE,
   }),
 )
-const { data: unread, reload: reloadUnread } = inject(unreadNotificationsKey)!
+const { data: unread, error: unreadError, reload: reloadUnread } = inject(unreadNotificationsKey)!
 
 // Reading the last item of a later Unread page leaves that page empty: it steps back a page.
 const { items, displayedPage, totalPages, goToPage } = useServerPage(resource, page, { stepBackFromEmpty: true })
@@ -258,12 +258,24 @@ const rows = computed(() =>
   })),
 )
 
+const localDate = ref(new Date())
+let dayTimer: number | undefined
+function followLocalDate(): void {
+  const now = new Date()
+  localDate.value = now
+  const nextMidnight = new Date(now)
+  nextMidnight.setHours(24, 0, 0, 0)
+  dayTimer = window.setTimeout(followLocalDate, nextMidnight.getTime() - now.getTime())
+}
+onMounted(followLocalDate)
+onBeforeUnmount(() => window.clearTimeout(dayTimer))
+
 /**
  * The rows by the day they arrived (Today, Yesterday, Earlier), newest first as the server sends them. A day is the
  * browser's, like the times on the rows.
  */
 const days = computed(() => {
-  const today = new Date()
+  const today = new Date(localDate.value)
   today.setHours(0, 0, 0, 0)
   const yesterday = new Date(today)
   yesterday.setDate(yesterday.getDate() - 1)
@@ -280,46 +292,46 @@ const days = computed(() => {
   }))
 })
 
-// The account-wide total, whatever filter is on screen: the All filter reports it, and the page opens on All.
-const allTotal = ref<number>()
-watch(resource.data, (data) => {
-  if (data && filter.value === 'ALL') allTotal.value = data.totalItems
-})
-const hasNoNotifications = computed(() => allTotal.value === 0 && unreadTotal.value === 0)
+const readTotal = ref<number>()
+watch(
+  () => resource.data.value?.counts,
+  (totals) => {
+    if (totals) {
+      readTotal.value = totals.read
+      unread.value = { unreadCount: totals.unread }
+    }
+  },
+)
 
-const filterOptions = computed(() => {
+const counts = computed(() => {
   const unreadCount = unread.value?.unreadCount
-  const readTotal = filter.value === 'READ' ? resource.data.value?.totalItems : undefined
-  const all =
-    readTotal !== undefined
-      ? unreadCount !== undefined
-        ? readTotal + unreadCount
-        : Math.max(allTotal.value ?? 0, readTotal)
-      : allTotal.value !== undefined && unreadCount !== undefined
-        ? Math.max(allTotal.value, unreadCount)
-        : allTotal.value
-  const readCount =
-    readTotal !== undefined
-      ? readTotal
-      : all !== undefined && unreadCount !== undefined
-        ? Math.max(0, all - unreadCount)
-        : undefined
-  return [
-    { value: 'ALL' as const, label: t('notifications.filterAll'), count: all, testId: 'notifications-filter-all' },
-    {
-      value: 'UNREAD' as const,
-      label: t('notifications.unread'),
-      count: unreadCount,
-      testId: 'notifications-filter-unread',
-    },
-    {
-      value: 'READ' as const,
-      label: t('notifications.filterRead'),
-      count: readCount,
-      testId: 'notifications-filter-read',
-    },
-  ]
+  const read = readTotal.value
+  const all = read !== undefined && unreadCount !== undefined ? read + unreadCount : undefined
+  return { all, unread: unreadCount, read }
 })
+
+const hasNoNotifications = computed(() => counts.value.all === 0)
+
+const filterOptions = computed(() => [
+  {
+    value: 'ALL' as const,
+    label: t('notifications.filterAll'),
+    count: counts.value.all,
+    testId: 'notifications-filter-all',
+  },
+  {
+    value: 'UNREAD' as const,
+    label: t('notifications.unread'),
+    count: counts.value.unread,
+    testId: 'notifications-filter-unread',
+  },
+  {
+    value: 'READ' as const,
+    label: t('notifications.filterRead'),
+    count: counts.value.read,
+    testId: 'notifications-filter-read',
+  },
+])
 
 const emptyMessage = computed(() =>
   role.value === 'ADMIN' ? t('notifications.emptyAllAdmin') : t('notifications.emptyAllLearner'),
@@ -385,9 +397,12 @@ function showStatus(ids: readonly number[], status: NotificationStatus): void {
       items: data.items.map((row) => (selected.has(row.id) ? { ...row, status } : row)),
     }
   }
+  const readDelta = status === 'READ' ? ids.length : -ids.length
+  if (readTotal.value !== undefined) {
+    readTotal.value = Math.max(0, readTotal.value + readDelta)
+  }
   if (unread.value) {
-    const delta = status === 'READ' ? -ids.length : ids.length
-    unread.value = { ...unread.value, unreadCount: Math.max(0, unread.value.unreadCount + delta) }
+    unread.value = { ...unread.value, unreadCount: Math.max(0, unread.value.unreadCount - readDelta) }
   }
 }
 
@@ -404,20 +419,28 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
   if (version !== getAuthSessionVersion()) return
   pendingUndos.value += 1
   actionFailure.value = null
+  let start = 0
   try {
     let missing = false
-    for (let start = 0; start < ids.length; start += UNREAD_BATCH_SIZE) {
+    for (; start < ids.length; start += UNREAD_BATCH_SIZE) {
       const restored = await notificationsApi.markUnread(ids.slice(start, start + UNREAD_BATCH_SIZE))
       if (version !== getAuthSessionVersion()) return
       const shown = new Set(resource.data.value?.items.map((row) => row.id))
-      missing ||= restored.some((id) => !shown.has(id))
+      missing ||= (filter.value === 'READ' && restored.length > 0) || restored.some((id) => !shown.has(id))
       if (restored.length) showStatus(restored, 'UNREAD')
     }
     await (missing ? refresh() : reloadUnread())
   } catch (reason) {
     if (version !== getAuthSessionVersion()) return
-    actionFailure.value = { reason, fallbackKey: 'notifications.undoError' }
     await refresh()
+    if (version !== getAuthSessionVersion()) return
+    // Earlier batches were acknowledged. The refreshed page can confirm the remaining rows it actually contains.
+    const confirmedUnread = new Set(
+      resource.data.value?.items.filter((row) => row.status === 'UNREAD').map((row) => row.id),
+    )
+    if (resource.loading.value || resource.error.value || !ids.slice(start).every((id) => confirmedUnread.has(id))) {
+      actionFailure.value = { reason, fallbackKey: 'notifications.undoError' }
+    }
   } finally {
     pendingUndos.value -= 1
   }
@@ -429,8 +452,13 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
   markingIds.add(item.id)
   actionFailure.value = null
   try {
-    await notificationsApi.markAsRead(item.id)
+    const { changed } = await notificationsApi.markAsRead(item.id)
     if (version !== getAuthSessionVersion()) return false
+    if (!changed) {
+      // Another tab already read this item. Refresh the counts without offering to undo its change.
+      await refresh()
+      return version === getAuthSessionVersion()
+    }
     showStatus([item.id], 'READ')
     void reloadUnread()
     if (!quiet) {
@@ -441,8 +469,16 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     }
     return true
   } catch (reason) {
-    if (version === getAuthSessionVersion())
-      actionFailure.value = { reason, fallbackKey: 'notifications.markReadError' }
+    if (version !== getAuthSessionVersion()) return false
+    await refresh()
+    if (version !== getAuthSessionVersion()) return false
+    if (
+      !resource.error.value &&
+      resource.data.value?.items.some((row) => row.id === item.id && row.status === 'READ')
+    ) {
+      return true
+    }
+    actionFailure.value = { reason, fallbackKey: 'notifications.markReadError' }
     return false
   } finally {
     markingIds.delete(item.id)
@@ -454,15 +490,11 @@ async function markReadInRow(item: NotificationResponse, event: Event): Promise<
   const button = event.currentTarget as HTMLButtonElement
   const row = button.closest('li')
   const succeeded = await markRead(item)
-  if (!succeeded) {
-    await restoreFocusIfDropped(() => (button.isConnected ? button : row))
-    return
-  }
-  await nextTick()
-  if (row?.isConnected && (document.activeElement === document.body || document.activeElement === button)) {
-    const next = row.querySelector<HTMLElement>('button') ?? row
-    next.focus()
-  }
+  await restoreFocusIfDropped(() => {
+    if (!succeeded && button.isConnected) return button
+    if (row?.isConnected) return row.querySelector<HTMLElement>('button') ?? row
+    return toolbar.value?.querySelector<HTMLElement>('[aria-pressed="true"]')
+  })
 }
 
 async function markAllRead(): Promise<void> {
@@ -483,7 +515,14 @@ async function markAllRead(): Promise<void> {
       ids.length ? { label: t('common.undo'), run: () => void markUnread(ids, version) } : undefined,
     )
   } catch (reason) {
-    if (version === getAuthSessionVersion()) actionFailure.value = { reason, fallbackKey: 'notifications.markAllError' }
+    if (version !== getAuthSessionVersion()) return
+    await refresh()
+    if (
+      version === getAuthSessionVersion() &&
+      (resource.error.value || unreadError.value || unread.value?.unreadCount !== 0)
+    ) {
+      actionFailure.value = { reason, fallbackKey: 'notifications.markAllError' }
+    }
   } finally {
     markingAll.value = false
   }

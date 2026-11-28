@@ -3,6 +3,7 @@
     variant="drawer"
     :title="unitTitle || t(detail.error.value ? 'adminLearning.unitError' : 'adminLearning.unitLoading')"
     :subtitle="unitMeta"
+    :loading="detail.loading.value"
     :busy="busy"
     test-id="unit-detail"
     @close="emit('close')"
@@ -148,20 +149,12 @@ const stops = computed(() => {
         meta: t('adminLearning.bonusMeta', { lesson: number }),
       }
     }
-    if (stop.kind === 'CHECKPOINT') {
-      return {
-        id: stop.id,
-        number: null,
-        icon: 'trophy' as const,
-        title: stop.title,
-        meta: t('adminLearning.stopMeta', { kind: t(KIND_KEYS[stop.kind]), minutes: stop.minutes, xp: stop.xpReward }),
-      }
-    }
-    number += 1
+    const checkpoint = stop.kind === 'CHECKPOINT'
+    if (!checkpoint) number += 1
     return {
       id: stop.id,
-      number,
-      icon: null,
+      number: checkpoint ? null : number,
+      icon: checkpoint ? ('trophy' as const) : null,
       title: stop.title,
       meta: t('adminLearning.stopMeta', { kind: t(KIND_KEYS[stop.kind]), minutes: stop.minutes, xp: stop.xpReward }),
     }

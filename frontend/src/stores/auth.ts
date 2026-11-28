@@ -15,7 +15,8 @@ import { accountOpsApi } from '@/api/ops'
 import { authApi } from '@/api/services'
 import { applyPreferredLanguage } from '@/plugins/i18n'
 import type { AppLanguage, CurrentUserResponse, UserRole } from '@/types/api'
-import { announceSessionOwner, sessionOwner } from '@/utils/storage'
+import { apiErrorStatus } from '@/utils/apiError'
+import { announceSessionOwner, safeGetItem, sessionOwner, storageKeys } from '@/utils/storage'
 
 interface LanguageChoice {
   locale: AppLanguage
@@ -38,6 +39,7 @@ export const useAuthStore = defineStore('auth', () => {
   let restoreInFlight: Promise<void> | null = null
   let queuedLanguage: LanguageChoice | null = null
   let languageSave: Promise<void> | null = null
+  const unconfirmedLanguage = ref<AppLanguage | null>(null)
   // Increments only on actual session boundaries (clear/login/restore), never on in-place token rotation.
   let sessionGeneration = 0
 
@@ -52,6 +54,7 @@ export const useAuthStore = defineStore('auth', () => {
     bootstrapped = true
     restoreInFlight = null
     queuedLanguage = null
+    unconfirmedLanguage.value = null
     setAccessToken(null)
   }
 
@@ -71,14 +74,17 @@ export const useAuthStore = defineStore('auth', () => {
   async function runRestore(): Promise<void> {
     // The refresh cookie restores a session; refreshAccessToken() serialises it across tabs.
     const version = getAuthSessionVersion()
-    // On startup an unreachable server leaves the tab signed out. The maintenance page can retry.
-    const token = await refreshAccessToken().catch(() => null)
+    const token = await refreshAccessToken()
     if (version !== getAuthSessionVersion()) return
     if (!token) {
       bootstrapped = true
       return
     }
-    const user = await authApi.me().catch(() => null)
+    const user = await authApi.me().catch((reason: unknown) => {
+      const status = apiErrorStatus(reason)
+      if (version !== getAuthSessionVersion() || status === 401 || status === 403) return null
+      throw reason
+    })
     if (version !== getAuthSessionVersion()) return
     if (!user) {
       clearSession()
@@ -116,6 +122,7 @@ export const useAuthStore = defineStore('auth', () => {
     let version = getAuthSessionVersion()
     loading.value = true
     let tokenIssued = false
+    const previousAnnouncement = safeGetItem(storageKeys.sessionOwner)
 
     try {
       const response = await authApi.login({ email, password, keepSignedIn })
@@ -134,9 +141,10 @@ export const useAuthStore = defineStore('auth', () => {
       applyPreferredLanguage(user.preferredLanguage)
     } catch (reason) {
       requireCurrentSession(version)
-      // POST /auth/login already set the HttpOnly refresh cookie; if /auth/me failed, revoke that new session
-      // immediately so an uncompleted sign-in never leaves a live refresh cookie orphaned in the browser.
-      if (tokenIssued) {
+      // A failed profile load leaves this sign-in incomplete. Mark it signed out before attempting server cleanup
+      // so a lost connection cannot restore it on reload. A newer sign-in in another tab owns the shared cookie.
+      if (tokenIssued && safeGetItem(storageKeys.sessionOwner) === previousAnnouncement) {
+        announceSessionOwner(null)
         await authApi.logout().catch(() => undefined)
         requireCurrentSession(version)
       }
@@ -156,13 +164,18 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function persistLanguageChoice({ locale, sessionVersion }: LanguageChoice): Promise<void> {
     const user = currentUser.value
-    if (!user || user.preferredLanguage === locale || sessionVersion !== getAuthSessionVersion()) return
+    if (!user || sessionVersion !== getAuthSessionVersion()) return
 
-    // The switch applies to this tab immediately. A failed account save can be retried by the next choice.
+    // Another tab or a write whose response was lost may have changed the stored preference.
     const saved = await accountOpsApi.updateProfile({ preferredLanguage: locale }).catch(() => null)
-    if (!saved || sessionVersion !== getAuthSessionVersion() || currentUser.value?.id !== saved.id) return
+    if (sessionVersion !== getAuthSessionVersion() || currentUser.value?.id !== user.id) return
+    if (!saved || saved.id !== user.id || saved.preferredLanguage !== locale) {
+      if (!queuedLanguage) unconfirmedLanguage.value = locale
+      return
+    }
 
     // A name saved meanwhile on the Account page stays.
+    unconfirmedLanguage.value = null
     currentUser.value = { ...currentUser.value, preferredLanguage: saved.preferredLanguage }
   }
 
@@ -277,9 +290,11 @@ export const useAuthStore = defineStore('auth', () => {
     activeRole,
     bootstrap,
     restoreSession,
+    isRestoringSession: () => restoreInFlight !== null,
     login,
     applySavedName,
     savePreferredLanguage,
+    unconfirmedLanguage,
     replaceAccessToken,
     clearSession,
     clearSessionInAllTabs,

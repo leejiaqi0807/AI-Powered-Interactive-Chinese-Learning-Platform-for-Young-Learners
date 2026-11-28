@@ -82,7 +82,7 @@
         </section>
 
         <aside class="panel plan-rail">
-          <section class="plan-rail-block" aria-labelledby="plan-week-heading">
+          <section v-if="tasks.length" class="plan-rail-block" aria-labelledby="plan-week-heading">
             <h2 id="plan-week-heading" class="card-title">{{ t('plan.page.thisWeek') }}</h2>
             <ul class="plan-tasks" :aria-label="t('plan.page.tasksLabel')" data-testid="plan-tasks">
               <li v-for="task in tasks" :key="task.key" :class="{ 'is-done': task.done }">
@@ -101,11 +101,11 @@
             </ul>
           </section>
           <PlanOutcomes :plan="data" heading-tag="h2" />
-          <!-- Who wrote what: an AI-made plan can make mistakes and its texts can be reported. -->
+          <!-- Learners can report suggestions when SparkBot helped build the plan. -->
           <div class="plan-ai-note" data-testid="plan-ai-note">
             <IconGlyph :name="data.aiAssisted ? 'magic' : 'info'" :size="14" />
             <p>
-              {{ data.aiAssisted ? t('plan.page.aiNote') : t('plan.page.rulesNote') }}
+              {{ data.aiAssisted ? t('plan.page.aiNote') : t('plan.path.rulesNote') }}
               <PlanReportLink v-if="data.aiAssisted" :plan="data" @sent="showToast(t('aiSafety.reportSent'))" />
             </p>
           </div>
@@ -118,6 +118,7 @@
       variant="drawer"
       :title="t('plan.page.update')"
       :busy="rebuilding"
+      :loading="options.loading.value"
       test-id="update-goal-drawer"
       @close="closeUpdate"
     >
@@ -133,16 +134,6 @@
         {{ actionError }}
       </p>
       <template v-if="drawerOptions">
-        <fieldset class="field-set" :disabled="rebuilding">
-          <legend class="sr-only">{{ t('plan.page.update') }}</legend>
-          <GoalForm
-            v-model="draft"
-            :options="drawerOptions"
-            :sections="['reason', 'goals', 'deadline', 'pace', 'focus']"
-            compact
-            :calendar-no-date="false"
-          />
-        </fieldset>
         <p
           v-if="data && deadlinePassed(data.goal.deadline, effectiveToday) && !deadlineReady(draft)"
           class="callout is-compact"
@@ -151,9 +142,15 @@
         >
           <IconGlyph name="calendar" :size="16" /><span>{{ t('plan.page.deadlinePassed') }}</span>
         </p>
-        <p v-if="otherGoalMissing" class="field-hint" role="status" data-testid="other-goal-hint">
-          {{ t('plan.page.otherGoalHint') }}
-        </p>
+        <fieldset class="field-set" :disabled="rebuilding">
+          <legend class="sr-only">{{ t('plan.page.update') }}</legend>
+          <GoalForm
+            v-model="draft"
+            :options="drawerOptions"
+            :sections="['reason', 'goals', 'deadline', 'pace', 'focus']"
+            compact
+          />
+        </fieldset>
         <p class="callout is-compact">
           <IconGlyph name="info" :size="16" /><span>{{ t('plan.page.keptNote') }}</span>
         </p>
@@ -168,6 +165,15 @@
       <StatePanel v-else tone="loading" :title="t('plan.page.optionsLoading')" :message="t('plan.check.loadingHint')" />
       <template #footer>
         <p v-if="rebuilding" class="type-caption is-far-left" role="status">{{ t('plan.page.readingGoal') }}</p>
+        <p
+          v-else-if="otherGoalMissing"
+          id="plan-other-goal-hint"
+          class="type-caption is-far-left"
+          role="status"
+          data-testid="other-goal-hint"
+        >
+          {{ t('plan.page.otherGoalHint') }}
+        </p>
         <button class="btn btn-secondary" type="button" :disabled="rebuilding" @click="closeUpdate">
           {{ t('common.cancel') }}
         </button>
@@ -177,6 +183,7 @@
           data-testid="rebuild"
           :disabled="rebuilding || !canRebuild"
           :aria-busy="rebuilding"
+          :aria-describedby="otherGoalMissing ? 'plan-other-goal-hint' : undefined"
           @click="rebuild"
         >
           {{ rebuilding ? t('plan.page.rebuilding') : t('plan.page.rebuild') }}
@@ -187,9 +194,9 @@
     <!-- Closing the drawer with changes in it asks first (X2.31); without changes it just closes. -->
     <ConfirmDialog
       :open="discarding"
-      :title="t('plan.page.discardTitle')"
-      :message="t('plan.page.discardMessage')"
-      :confirm-label="t('plan.page.discardChanges')"
+      :title="t(unconfirmed ? 'plan.page.checkSavedTitle' : 'plan.page.discardTitle')"
+      :message="t(unconfirmed ? 'plan.page.updateUnconfirmed' : 'plan.page.discardMessage')"
+      :confirm-label="t(unconfirmed ? 'plan.page.closeAndReload' : 'plan.page.discardChanges')"
       :cancel-label="t('plan.page.keepEditing')"
       @confirm="discardChanges"
       @cancel="discarding = false"
@@ -219,29 +226,38 @@ import {
   deadlineReady,
   draftFromPlan,
   emptyDraft,
-  goalInput,
   sameGoal,
   type GoalDraft,
 } from '@/components/plan/goalDraft'
-import { goalTitle, levelSpan, paceDaily, planExpired, practiceSetTitle } from '@/components/plan/planFormat'
+import {
+  goalTitle,
+  levelSpan,
+  paceDaily,
+  planExpired,
+  planWhenLine,
+  practiceSetTitle,
+} from '@/components/plan/planFormat'
 import { LEVEL_KEYS } from '@/components/plan/planLabels'
 import PlanOutcomes from '@/components/plan/PlanOutcomes.vue'
 import PlanPath from '@/components/plan/PlanPath.vue'
 import PlanReportLink from '@/components/plan/PlanReportLink.vue'
 import { usePlanOptions } from '@/components/plan/usePlanOptions'
+import { planGoalSubmission } from '@/components/plan/usePlanBuilder'
+import { canTalkWithXiaomei } from '@/composables/usePublicPlatformSettings'
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { practiceSetRoute } from '@/config/practiceActivities'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { planPathMessages } from '@/plugins/planPathMessages'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
-import { formatDate, formatWeekdayLongDate } from '@/utils/format'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
+import { formatDate } from '@/utils/format'
 
 /**
  * My learning plan (nested under Progress): the Mandarin level, plan progress, this week's days and the daily time; the
@@ -272,7 +288,12 @@ const updating = ref(false)
 const rebuilding = ref(false)
 /** "Discard your changes?" over the drawer. */
 const discarding = ref(false)
-const actionError = ref<string | null>(null)
+const unconfirmed = ref(false)
+const { failure: actionFailure, error: actionError } = useRequestFailure((reason, fallback) => {
+  if (!unconfirmed.value) return resolveApiError(reason, fallback)
+  const status = t('plan.page.updateUnconfirmed')
+  return isWriteOutcomeUnknown(reason) ? status : `${resolveApiError(reason)} ${status}`
+})
 const errorNotice = ref<HTMLElement | null>(null)
 const draft = ref<GoalDraft>(emptyDraft())
 
@@ -305,60 +326,68 @@ const goalLine = computed(() => {
   const plan = data.value
   if (!plan) return ''
   const goal = goalTitle(t, plan.goal.title, plan.goal.reason)
-  const { deadline } = plan.goal
-  if (!deadline) return t('plan.page.meta', { goal, week: plan.weeks.current, total: plan.weeks.total })
-  const date = formatWeekdayLongDate(deadline, locale.value)
-  return ended.value
-    ? t('plan.page.metaEnded', { goal, date })
-    : t('plan.page.metaBy', { goal, date, week: plan.weeks.current, total: plan.weeks.total })
+  const when = planWhenLine(t, locale.value, {
+    ended: ended.value,
+    deadline: plan.goal.deadline,
+    milestoneDate: plan.milestone?.date ?? null,
+    week: plan.weeks.current,
+    totalWeeks: plan.weeks.total,
+  })
+  return `${goal} · ${when}`
 })
 
 const tasks = computed<{ key: string; done: boolean; title: string; meta: string; to: RouteLocationRaw | null }[]>(() =>
-  (data.value?.thisWeek ?? []).map((task, index) => {
-    const key = `${task.kind}-${index}`
-    switch (task.kind) {
-      case 'LEARN_DONE':
-        return {
-          key,
-          done: true,
-          title: task.title,
-          meta: t('plan.page.learnDone', { day: formatDate(task.doneOn, { weekday: 'long' }, locale.value) }),
-          to: null,
+  (data.value?.thisWeek ?? [])
+    .filter((task) => task.kind !== 'XIAOMEI' || task.done || canTalkWithXiaomei(task.textConversationAvailable))
+    .map((task, index) => {
+      const key = `${task.kind}-${index}`
+      switch (task.kind) {
+        case 'LEARN_DONE':
+          return {
+            key,
+            done: true,
+            title: task.title,
+            meta: t('plan.page.learnDone', { day: formatDate(task.doneOn, { weekday: 'long' }, locale.value) }),
+            to: null,
+          }
+        case 'LEARN_NEXT': {
+          const isCheckpoint = task.lessonKind === 'CHECKPOINT'
+          return {
+            key,
+            done: false,
+            title: task.title,
+            meta: t(isCheckpoint ? 'plan.page.learnCheckpoint' : 'plan.page.learnNext', { minutes: task.minutes }),
+            to: { name: 'student-learn-lesson', params: { lessonId: task.lessonId } },
+          }
         }
-      case 'LEARN_NEXT': {
-        const isCheckpoint = task.lessonKind === 'CHECKPOINT'
-        return {
-          key,
-          done: false,
-          title: task.title,
-          meta: t(isCheckpoint ? 'plan.page.learnCheckpoint' : 'plan.page.learnNext', { minutes: task.minutes }),
-          to: { name: 'student-learn-lesson', params: { lessonId: task.lessonId } },
-        }
+        case 'PRACTICE':
+          return {
+            key,
+            done: false,
+            title: practiceSetTitle(t, task.practiceType, task.title),
+            meta: t('plan.page.practice'),
+            to: practiceSetRoute(task.practiceType, task.practiceSetId),
+          }
+        case 'XIAOMEI':
+          return {
+            key,
+            done: task.done,
+            title: t('plan.page.xiaomei'),
+            meta: t('plan.page.xiaomeiMeta'),
+            to: { name: 'student-ai', params: { tab: 'talk' } },
+          }
       }
-      case 'PRACTICE':
-        return {
-          key,
-          done: false,
-          title: practiceSetTitle(t, task.practiceType, task.title),
-          meta: t('plan.page.practice'),
-          to: practiceSetRoute(task.practiceType, task.practiceSetId),
-        }
-      case 'XIAOMEI':
-        return {
-          key,
-          done: task.done,
-          title: t('plan.page.xiaomei'),
-          meta: t('plan.page.xiaomeiMeta'),
-          to: { name: 'student-ai', params: { tab: 'talk' } },
-        }
-    }
-  }),
+    }),
 )
+
+const goalSubmission = planGoalSubmission()
 
 function openUpdate(): void {
   if (!data.value) return
+  goalSubmission.reset()
+  unconfirmed.value = false
   draft.value = draftFromPlan({ ...data.value, today: effectiveToday.value })
-  actionError.value = null
+  actionFailure.value = null
   updating.value = true
   if (!options.data.value) {
     if (!options.loading.value) void options.reload()
@@ -377,7 +406,7 @@ watch(options.data, (loaded) => {
 
 /** Cancel, × and Escape: changes to the goal are lost on close, so the learner confirms that first (X2.31). */
 function closeUpdate(): void {
-  if (goalChanged.value) discarding.value = true
+  if (goalChanged.value || unconfirmed.value) discarding.value = true
   else updating.value = false
 }
 
@@ -386,28 +415,45 @@ async function discardChanges(): Promise<void> {
   discarding.value = false
   await nextTick()
   updating.value = false
+  if (unconfirmed.value && !isUnmounted()) {
+    resource.replace(null)
+    await resource.reload()
+  }
 }
 
 async function rebuild(): Promise<void> {
   if (rebuilding.value || !canRebuild.value) return
   rebuilding.value = true
-  actionError.value = null
+  actionFailure.value = null
   const session = getAuthSessionVersion()
   const stillCurrent = () => !isUnmounted() && session === getAuthSessionVersion()
-  const goal = goalInput(draft.value)
+  const target = draft.value
+  const base = data.value?.id
   const language = locale.value
   try {
     await whenSaved()
     if (!stillCurrent()) return
-    const updated = await planApi.updateGoal(goal, language)
+    const updated = await goalSubmission.send(target, language, base)
     if (!stillCurrent()) return
     resource.replace(updated)
     updating.value = false
     showToast(t('plan.page.updated'))
   } catch (reason) {
     if (!stillCurrent()) return
+    unconfirmed.value ||= isWriteOutcomeUnknown(reason) || hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)
+    if (unconfirmed.value) {
+      const latest = await planApi.plan().catch(() => undefined)
+      if (!stillCurrent()) return
+      if (latest !== undefined && latest?.id !== base) {
+        resource.replace(latest)
+        updating.value = false
+        const goalMatches = latest && sameGoal(target, draftFromPlan(latest))
+        showToast(t(goalMatches ? 'plan.page.updated' : 'plan.page.planReloaded'))
+        return
+      }
+    }
     if (apiErrorStatus(reason) === 400) void options.refresh()
-    actionError.value = resolveApiError(reason, t('plan.page.rebuildError'))
+    actionFailure.value = { reason, fallback: () => t('plan.page.rebuildError') }
     await nextTick()
     errorNotice.value?.focus()
   } finally {

@@ -98,7 +98,7 @@ describe('AdminAnalyticsPage', () => {
     // The 7 days still on screen are not passed off as the last 30.
     expect(wrapper.get('[data-testid="admin-insights-period-7"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="admin-insights-period-30"]').attributes('aria-pressed')).toBe('false')
-    expect(wrapper.findAll('.admin-insights-axis li:not(.is-quiet)')).toHaveLength(7)
+    expect(wrapper.findAll('.admin-insights-axis li')).toHaveLength(7)
 
     await wrapper.get('[data-testid="admin-insights-period-30"]').trigger('click')
     await flushPromises()
@@ -149,6 +149,27 @@ describe('AdminAnalyticsPage', () => {
     expect(lines).toContain('Published,68')
     expect(lines).toContain('Unavailable,32')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('CSV downloaded.')
+  })
+
+  it('ignores a stale in-flight period reload after navigating back to the displayed period', async () => {
+    const { wrapper, router } = await mountAtRoute(AdminAnalyticsPage, '/admin/analytics')
+    const monthRequest = deferred<AdminAnalyticsResponse>()
+    overview.analytics.mockReturnValueOnce(monthRequest.promise)
+
+    await router.push('/admin/analytics?days=30')
+    await flushPromises()
+    expect(overview.analytics).toHaveBeenLastCalledWith(30)
+    expect(wrapper.get('[data-testid="admin-insights-period-30"]').attributes('disabled')).toBeDefined()
+
+    await router.push('/admin/analytics')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-insights-period-30"]').attributes('disabled')).toBeUndefined()
+
+    monthRequest.resolve(analytics(30))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-insights-period-7"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="admin-insights-period-30"]').attributes('aria-pressed')).toBe('false')
+    expect(wrapper.findAll('.admin-insights-axis li')).toHaveLength(7)
   })
 
   it('cannot export before the numbers are loaded and offers a retry', async () => {

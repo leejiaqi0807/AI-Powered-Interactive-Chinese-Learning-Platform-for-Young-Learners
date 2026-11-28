@@ -45,26 +45,24 @@ export function useLessonPanelGuard(options: LessonPanelGuardOptions) {
     work: (isCurrent: () => boolean) => Promise<void>,
     hooks?: {
       onError?: (reason: unknown) => void
-      onFinally?: () => void
+      onFinally?: (isCurrent: () => boolean, succeeded: boolean) => void | Promise<void>
     },
-  ): Promise<boolean> {
+  ): Promise<void> {
     const captured = version
     const isCurrent = () => captured === version
     let succeeded = false
     try {
       await work(isCurrent)
-      succeeded = isCurrent()
+      succeeded = true
     } catch (reason) {
       if (isCurrent()) hooks?.onError?.(reason)
     } finally {
-      if (isCurrent()) hooks?.onFinally?.()
+      if (isCurrent()) {
+        const pending = hooks?.onFinally?.(isCurrent, succeeded)
+        if (pending) await pending
+      }
     }
-    return succeeded
   }
 
-  return {
-    capture: () => version,
-    isCurrent: (captured: number) => captured === version,
-    run,
-  }
+  return { run }
 }

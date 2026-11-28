@@ -79,9 +79,13 @@ class DemoOpsSeederTests {
                 entry(1042, SupportRequestStatus.OPEN));
         assertThat(userRepository.findByEmailWithRoles(DemoPersonas.ZHANG_YUXI.email()).orElseThrow().isActive()).isFalse();
         assertThat(auditLogRepository.count()).isGreaterThanOrEqualTo(10);
+        long notificationsBefore = notificationRepository.count();
+        long auditLogsBefore = auditLogRepository.count();
 
         demoOpsSeeder.run();
         assertThat(supportRequestRepository.count()).isEqualTo(requests.size());
+        assertThat(notificationRepository.count()).isEqualTo(notificationsBefore);
+        assertThat(auditLogRepository.count()).isEqualTo(auditLogsBefore);
         assertThat(supportService.createForVisitor(new VisitorSupportRequest(
                 "new-visitor@example.invalid", SupportTopic.ACCOUNT, "A request after the demo fixtures", null)).number())
                 .isEqualTo(1043);

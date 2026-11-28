@@ -1,13 +1,11 @@
 package com.example.aichinese.service;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
-import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -50,6 +48,7 @@ import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.account.EmailConfirmationService;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.LanguageCodes;
+import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -88,7 +87,7 @@ public class AuthService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LinkTokenResponse registerStudent(RegisterStudentRequest request) {
         validatePasswords(request.password(), request.confirmPassword());
-        String email = normalizeEmail(request.email());
+        String email = TextUtils.normalizeEmail(request.email());
         AccountGuards.requireUnregisteredEmail(userRepository, email);
         // Pre-encode before acquiring row locks so BCrypt(12) never holds write locks on admin_invites or users.
         String encodedPassword = passwordEncoder.encode(request.password());
@@ -100,7 +99,7 @@ public class AuthService {
         StudentProfile profile = new StudentProfile();
         profile.setUser(savedUser);
         studentProfileRepository.save(profile);
-        // The learner can learn at once; Home asks them to confirm the address with the link sent now.
+        // An unverified learner can start immediately, including when confirmation email is disabled.
         emailConfirmationService.sendFirstLink(savedUser);
         auditUser(savedUser, ACTION_ACCOUNT_CREATED, "User created a learner account.");
 
@@ -108,8 +107,8 @@ public class AuthService {
     }
 
     /**
-     * An active account of one role for a lower-case address not registered yet: sign-up, an accepted admin invite and
-     * the seeded accounts.
+     * Creates an active account of one role for a lower-case address not registered yet (used by bootstrap seeding;
+     * callers taking row locks pre-encode the password and call {@link #createAccountWithEncodedPassword}).
      */
     @Transactional
     public User createAccount(String fullName, String email, String password, String language, RoleName roleName) {
@@ -120,7 +119,7 @@ public class AuthService {
     @Transactional
     public User createAccountWithEncodedPassword(
             String fullName, String email, String encodedPassword, String language, RoleName roleName) {
-        String normalizedEmail = normalizeEmail(email);
+        String normalizedEmail = TextUtils.normalizeEmail(email);
         AccountGuards.requireUnregisteredEmail(userRepository, normalizedEmail);
 
         User user = new User();
@@ -136,7 +135,7 @@ public class AuthService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AuthSessionResponse login(LoginRequest request, String clientIp) {
-        String email = normalizeEmail(request.email());
+        String email = TextUtils.normalizeEmail(request.email());
         requireNotLockedOut(email, clientIp);
 
         // Verify BCrypt before locking the account row so repeated wrong passwords cannot hold write locks.
@@ -154,7 +153,7 @@ public class AuthService {
         // password or status changes committed while BCrypt ran are observed under the write lock.
         entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
         requireNotLockedOut(email, clientIp);
-        if (!email.equalsIgnoreCase(user.getEmail())) {
+        if (!email.equals(user.getEmail())) {
             throw invalidCredentials(email, clientIp);
         }
         if (!checkedHash.equals(user.getPasswordHash())
@@ -162,9 +161,7 @@ public class AuthService {
             throw invalidCredentials(email, clientIp);
         }
         // FRAUTH05: reveal "unavailable" only after the password matched, without counting a failed attempt.
-        if (!AccountGuards.isAvailable(user)) {
-            throw new ResponseStatusException(FORBIDDEN, AccountGuards.ACCOUNT_UNAVAILABLE_MESSAGE);
-        }
+        AccountGuards.requireAvailable(user);
 
         RefreshTokenIssue refreshToken = refreshTokenService.issue(user, request.keepSignedIn());
         AfterCommit.run(() -> loginAttemptLimiter.recordSuccess(email, clientIp));
@@ -237,14 +234,14 @@ public class AuthService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void forgotPassword(ForgotPasswordRequest request) {
-        String email = normalizeEmail(request.email());
+        String email = TextUtils.normalizeEmail(request.email());
         User user = userRepository.findByEmail(email).orElse(null);
         if (user == null) {
             return;
         }
         entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
         // Deactivated or deleted accounts receive no reset link, with the same non-enumerating response.
-        if (!email.equalsIgnoreCase(user.getEmail()) || !AccountGuards.isAvailable(user)) {
+        if (!email.equals(user.getEmail()) || !AccountGuards.isAvailable(user)) {
             return;
         }
 
@@ -321,14 +318,22 @@ public class AuthService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CurrentUserResponse updateProfile(SecurityUserDetails currentUser, UpdateProfileRequest request) {
+        if (request.displayName() == null && request.preferredLanguage() == null) {
+            throw new ResponseStatusException(BAD_REQUEST, "Provide a display name or preferred language.");
+        }
         User user = currentAccount.lock(currentUser);
-        if (request.displayName() != null) {
+        boolean nameChanged = request.displayName() != null && !request.displayName().equals(user.getDisplayName());
+        boolean languageChanged = request.preferredLanguage() != null
+                && !request.preferredLanguage().equals(user.getPreferredLanguage());
+        if (nameChanged) {
             user.setDisplayName(request.displayName());
         }
-        if (request.preferredLanguage() != null) {
+        if (languageChanged) {
             user.setPreferredLanguage(request.preferredLanguage());
         }
-        auditUser(user, "PROFILE_UPDATED", "User updated their display name or preferred language.");
+        if (nameChanged || languageChanged) {
+            auditUser(user, "PROFILE_UPDATED", "User updated their display name or preferred language.");
+        }
         return currentUserResponse(user);
     }
 
@@ -343,14 +348,14 @@ public class AuthService {
             SecurityUserDetails currentUser,
             ChangePasswordRequest request,
             String clientIp) {
-        // Verify session liveness, current password and encode the new one before locking so BCrypt work never holds
-        // the account row lock.
-        User unlocked = currentAccount.findById(currentUser.getUserId());
-        String checkedHash = verifyCurrentPasswordUnlocked(currentUser, request.currentPassword(), clientIp, unlocked);
         validatePasswords(request.newPassword(), request.confirmPassword());
         if (request.newPassword().equals(request.currentPassword())) {
             throw new ResponseStatusException(BAD_REQUEST, "New password must be different from the current password.");
         }
+        // Verify session liveness, current password and encode the new one before locking so BCrypt work never holds
+        // the account row lock.
+        User unlocked = currentAccount.findById(currentUser.getUserId());
+        String checkedHash = verifyCurrentPasswordUnlocked(currentUser, request.currentPassword(), clientIp, unlocked);
         String encodedNewPassword = passwordEncoder.encode(request.newPassword());
 
         User user = lockAndRecheckCurrentPassword(currentUser, request.currentPassword(), clientIp, unlocked, checkedHash);
@@ -427,8 +432,7 @@ public class AuthService {
     private void requireNotLockedOut(String email, String clientIp) {
         Duration retryAfter = loginAttemptLimiter.retryAfter(email, clientIp);
         if (!retryAfter.isZero()) {
-            long retrySeconds = Math.max(1L, retryAfter.toSeconds());
-            throw new RetryLaterException("Too many failed attempts.", retrySeconds);
+            throw new RetryLaterException("Too many failed attempts.", retryAfter);
         }
     }
 
@@ -437,14 +441,6 @@ public class AuthService {
         if (!password.equals(confirmPassword)) {
             throw new ResponseStatusException(BAD_REQUEST, "Confirm password does not match.");
         }
-    }
-
-    /**
-     * An e-mail address in the form it is stored and compared in (accounts, admin invites, support requests): stripped
-     * and lower case, with Locale.ROOT so the server's locale cannot change a letter.
-     */
-    public static String normalizeEmail(String email) {
-        return email.strip().toLowerCase(Locale.ROOT);
     }
 
     private AuthSessionResponse sessionWithAccessToken(User user, RefreshTokenIssue refreshToken) {

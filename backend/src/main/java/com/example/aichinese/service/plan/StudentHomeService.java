@@ -3,7 +3,6 @@ package com.example.aichinese.service.plan;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +23,7 @@ import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.account.EmailConfirmationService;
+import com.example.aichinese.service.ai.AiHelperStatusService;
 import com.example.aichinese.service.learn.XpService;
 import com.example.aichinese.util.TextUtils;
 
@@ -39,11 +39,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class StudentHomeService {
 
-    private static final Pattern NAME_PART = Pattern.compile("[^\\s\\uFEFF]+", Pattern.UNICODE_CHARACTER_CLASS);
     private final StudentLearningAccessService accessService;
     private final LearningPlanRepository planRepository;
     private final PlanViewAssembler assembler;
     private final XpService xpService;
+    private final AiHelperStatusService aiStatus;
     private final LearnQuestionRepository questionRepository;
     private final EmailConfirmationService emailConfirmationService;
 
@@ -58,6 +58,9 @@ public class StudentHomeService {
                 firstName(user.getDisplayName()),
                 xpService.today(student),
                 student.getTotalPoints() == 0 && live.catalogue().path().completedLessons() == 0,
+                live.catalogue().path().levels().stream()
+                        .flatMap(level -> level.units().stream()).anyMatch(unit -> unit.lessonCount() > 0),
+                aiStatus.canStartConversation(user.getId()),
                 emailConfirmationService.status(user),
                 student.getPlanSetupState(),
                 next(live),
@@ -159,7 +162,7 @@ public class StudentHomeService {
     }
 
     private static String firstName(String displayName) {
-        var words = NAME_PART.matcher(displayName);
-        return words.find() ? words.group() : "";
+        List<String> words = TextUtils.splitSpaces(displayName);
+        return words.isEmpty() ? "" : words.getFirst();
     }
 }

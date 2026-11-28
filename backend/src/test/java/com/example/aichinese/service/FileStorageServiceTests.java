@@ -85,7 +85,7 @@ class FileStorageServiceTests {
     }
 
     @Test
-    void aWebmLessonVideoAcceptsVideoCodecsAndRejectsAnAudioOnlyUpload() throws IOException {
+    void aWebmLessonAcceptsVideoMimeParametersAndRejectsAnAudioContentType() throws IOException {
         FileStorageService storage = storageService();
         byte[] webm = TestUploadFixtures.minimalWebm();
         assertThatThrownBy(() -> storage.stageRecordedVideo(multipart("lesson.webm", "audio/webm", webm)))

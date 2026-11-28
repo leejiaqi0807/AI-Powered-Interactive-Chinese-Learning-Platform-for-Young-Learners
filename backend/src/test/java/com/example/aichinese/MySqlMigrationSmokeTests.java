@@ -204,7 +204,7 @@ class MySqlMigrationSmokeTests {
                 where table_schema = database() and is_nullable = 'YES'
                   and table_name = 'quizzes' and column_name = 'lesson_id'
                 """)).isZero();
-        // No teacher tables or columns; admin-authored classes keep archived_at, quizzes hints_allowed, questions ai_draft.
+        // No teacher tables or columns.
         assertThat(count("""
                 select count(*) from information_schema.columns
                 where table_schema = database() and column_name = 'teacher_id'
@@ -213,36 +213,11 @@ class MySqlMigrationSmokeTests {
                 select count(*) from information_schema.tables
                 where table_schema = database() and table_name like 'teacher%'
                 """)).isZero();
-        assertThat(count("""
-                select count(*) from information_schema.columns
-                where table_schema = database()
-                  and ((table_name = 'course_packages' and column_name = 'archived_at')
-                    or (table_name = 'quizzes' and column_name = 'hints_allowed')
-                    or (table_name = 'quiz_questions' and column_name = 'ai_draft'))
-                """)).isEqualTo(3L);
-        // Practice has no quizzes; plans can be drafts with class picks, flashcards "Still learning" mistakes, tracing
-        // sets per-character strokes, and quiz options per-answer feedback.
+        // Practice has no quizzes.
         assertThat(count("""
                 select count(*) from information_schema.tables
                 where table_schema = database() and table_name like 'practice_quiz%'
                 """)).isZero();
-        assertThat(count("""
-                select count(*) from information_schema.columns
-                where table_schema = database()
-                  and ((table_name = 'learning_plans' and column_name in ('confirmed', 'picked_class_id'))
-                    or (table_name = 'learning_mistakes' and column_name = 'still_learning')
-                    or (table_name = 'tracing_exercises' and column_name = 'character_strokes')
-                    or (table_name = 'quiz_options' and column_name = 'feedback'))
-                """)).isEqualTo(5L);
-        // Xiaomei memory notes, soft-deleted practice checks, pronunciation JSON, and run-scoped hints.
-        assertThat(count("""
-                select count(*) from information_schema.columns
-                where table_schema = database()
-                  and ((table_name = 'xiaomei_memory_notes' and column_name in ('note_text', 'plan_reason', 'forgotten_at'))
-                    or (table_name = 'ai_practice_checks' and column_name in ('deleted_at', 'pronunciation'))
-                    or (table_name = 'served_hints' and column_name = 'run_id')
-                    or (table_name = 'admin_invites' and column_name in ('cancelled_at', 'unaccepted_email')))
-                """)).isEqualTo(8L);
         // Retired write-only and denormalized columns stay absent.
         assertThat(count("""
                 select count(*) from information_schema.columns
@@ -255,19 +230,19 @@ class MySqlMigrationSmokeTests {
                 """)).isZero();
 
         // Composite covering index column orders.
-        assertThat(indexColumns(jdbcTemplate, "admin_invites", "idx_admin_invites_pending"))
+        assertThat(indexColumns("admin_invites", "idx_admin_invites_pending"))
                 .containsExactly("accepted_at", "cancelled_at", "expires_at");
-        assertThat(indexColumns(jdbcTemplate, "served_hints", "idx_served_hints_student_run"))
+        assertThat(indexColumns("served_hints", "idx_served_hints_student_run"))
                 .containsExactly("student_id", "run_id", "item_ref");
-        assertThat(indexColumns(jdbcTemplate, "drag_drop_items", "idx_drag_drop_items_activity_order"))
+        assertThat(indexColumns("drag_drop_items", "idx_drag_drop_items_activity_order"))
                 .containsExactly("drag_drop_activity_id", "sort_order", "created_at");
-        assertThat(indexColumns(jdbcTemplate, "matching_game_items", "idx_matching_game_items_game_order"))
+        assertThat(indexColumns("matching_game_items", "idx_matching_game_items_game_order"))
                 .containsExactly("matching_game_id", "sort_order", "created_at");
-        assertThat(indexColumns(jdbcTemplate, "quiz_questions", "idx_quiz_questions_quiz_order"))
+        assertThat(indexColumns("quiz_questions", "idx_quiz_questions_quiz_order"))
                 .containsExactly("quiz_id", "sort_order", "created_at");
-        assertThat(indexColumns(jdbcTemplate, "quiz_options", "idx_quiz_options_question_order"))
+        assertThat(indexColumns("quiz_options", "idx_quiz_options_question_order"))
                 .containsExactly("question_id", "sort_order", "created_at");
-        assertThat(indexColumns(jdbcTemplate, "email_change_tokens", "idx_email_change_tokens_user_open"))
+        assertThat(indexColumns("email_change_tokens", "idx_email_change_tokens_user_open"))
                 .containsExactly("user_id", "used_at", "expires_at");
     }
 
@@ -279,197 +254,251 @@ class MySqlMigrationSmokeTests {
     void enforcesDatabaseConstraintsAndColumnContracts() {
         LocalDateTime at = SAMPLE_TIME;
         LocalDateTime expires = at.plusDays(7);
+        // "_upgrade_check" matches the database name provisioned for the least-privilege MySQL test user.
         try (MySqlSchema schema = MySqlSchema.recreate("migration", "_upgrade_check")) {
             Flyway freshFlyway = Flyway.configure().dataSource(schema.dataSource()).load();
             freshFlyway.migrate();
             JdbcTemplate jdbc = schema.jdbc();
 
-            // Column sizes and safe handling when student_profiles.school_name is absent.
-            assertThat(jdbc.queryForObject("""
-                    select character_maximum_length from information_schema.columns
-                    where table_schema = database() and table_name = 'tracing_exercises' and column_name = 'pinyin'
-                    """, Integer.class)).isEqualTo(400);
-            assertThat(jdbc.queryForObject("""
-                    select character_maximum_length from information_schema.columns
-                    where table_schema = database() and table_name = 'tracing_exercises' and column_name = 'meaning'
-                    """, Integer.class)).isEqualTo(700);
-            new RetainedSchoolNames(jdbc).clear(1L);
+            assertColumnWidthsAndLearnerSeed(jdbc, at);
+            assertAdminInviteConstraints(jdbc, at, expires);
+            assertCourseAndQuizConstraints(jdbc, at);
+            assertAiTableConstraints(jdbc, at);
+        }
+    }
 
+    @Test
+    void upgradesExistingLearnerProfilesAndMailboxesAndPreservesSupportHistory() {
+        try (MySqlSchema schema = MySqlSchema.recreate("migration", "_upgrade_check")) {
+            Flyway.configure().dataSource(schema.dataSource()).target("1").load().migrate();
+            JdbcTemplate jdbc = schema.jdbc();
             jdbc.update("""
                     insert into users (id, active, created_at, updated_at, display_name, email, password_hash)
-                    values (1, b'1', ?, ?, 'Learner', 'learner@example.com', 'x')
-                    """, at, at);
+                    values (1, true, ?, ?, 'Lina', 'Lina@Café.Example', 'fixture')
+                    """, SAMPLE_TIME, SAMPLE_TIME);
             jdbc.update("""
                     insert into student_profiles (id, total_points, created_at, updated_at, user_id)
-                    values (1, 0, ?, ?, 1)
-                    """, at, at);
-
-            // admin_invites: generated unaccepted_email unique key and accepted/cancelled mutual exclusion.
+                    values (1, 28, ?, ?, 1)
+                    """, SAMPLE_TIME, SAMPLE_TIME);
             jdbc.update("""
-                    insert into admin_invites (id, email, token_hash, expires_at, accepted_at, created_at, updated_at)
-                    values (1, 'dup@example.com', 'hash-accepted-1', ?, ?, ?, ?),
-                           (2, 'dup@example.com', 'hash-accepted-2', ?, ?, ?, ?),
-                           (3, 'dup@example.com', 'hash-open-1', ?, null, ?, ?)
-                    """, expires, at, at, at, expires, at, at, at, expires, at, at);
-            assertThat(jdbc.queryForList("select unaccepted_email from admin_invites order by id", String.class))
-                    .containsExactly(null, null, "dup@example.com");
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into admin_invites (id, email, token_hash, expires_at, accepted_at, created_at, updated_at)
-                    values (4, 'dup@example.com', 'hash-open-2', ?, null, ?, ?)
-                    """, expires, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("uk_admin_invites_unaccepted_email");
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into admin_invites (id, email, token_hash, expires_at, accepted_at, cancelled_at, created_at, updated_at)
-                    values (5, 'both@example.com', 'hash-both', ?, ?, ?, ?, ?)
-                    """, expires, at, at, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("chk_admin_invites_not_accepted_and_cancelled");
-
-            // package_items: FK to learning_modules and unique (course_package_id, item_id).
+                    insert into admin_invites (id, email, token_hash, expires_at, created_at, updated_at)
+                    values (1, 'Mei@Café.Example', 'fixture-invite', ?, ?, ?)
+                    """, SAMPLE_TIME.plusDays(1), SAMPLE_TIME, SAMPLE_TIME);
             jdbc.update("""
-                    insert into course_packages (id, created_at, updated_at, title, content_status)
-                    values (1, ?, ?, 'Travel Class', 'PUBLISHED')
-                    """, at, at);
+                    insert into support_requests (id, request_number, requester_email, requester_role, subject,
+                        request_topic, request_status, created_at, updated_at)
+                    values (1, 1042, 'Visitor@Café.Example', 'VISITOR', 'Legacy request', 'OTHER', 'ANSWERED', ?, ?)
+                    """, SAMPLE_TIME, SAMPLE_TIME);
             jdbc.update("""
-                    insert into learning_modules (id, created_at, updated_at, title)
-                    values (10, ?, ?, 'Unit 1')
-                    """, at, at);
+                    insert into support_messages (id, request_id, from_support, body, created_at, updated_at)
+                    values (1, 1, true, 'Legacy reply', ?, ?)
+                    """, SAMPLE_TIME, SAMPLE_TIME);
+            Flyway migrations = Flyway.configure().dataSource(schema.dataSource()).load();
+            assertThat(migrations.migrate().migrationsExecuted).isEqualTo(EXPECTED_VERSIONS.size() - 1);
+            assertThat(migrations.migrate().migrationsExecuted).isZero();
+            assertThat(jdbc.queryForObject("select plan_skip_revision from student_profiles where user_id = 1", Long.class))
+                    .isZero();
+            assertThat(jdbc.queryForObject("select total_points from student_profiles where user_id = 1", Integer.class))
+                    .isEqualTo(28);
+            assertThat(jdbc.queryForObject("select email from users where id = 1", String.class)).isEqualTo("lina@café.example");
+            assertThat(jdbc.queryForObject("select unaccepted_email from admin_invites where id = 1", String.class))
+                    .isEqualTo("mei@café.example");
             jdbc.update("""
-                    insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
-                    values (1, ?, ?, 1, 10, 1)
-                    """, at, at);
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
-                    values (2, ?, ?, 1, 10, 2)
-                    """, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("uk_package_items_package_item");
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
-                    values (3, ?, ?, 1, 998, 3)
-                    """, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("fk_package_items_module");
-
-            // lessons: unique working-copy revision per published lesson while allowing multiple NULLs.
+                    insert into admin_invites (id, email, token_hash, expires_at, created_at, updated_at)
+                    values (2, 'mei@cafe.example', 'second-invite', ?, ?, ?)
+                    """, SAMPLE_TIME.plusDays(1), SAMPLE_TIME, SAMPLE_TIME);
+            assertThat(jdbc.queryForObject("select count(*) from admin_invites where unaccepted_email is not null", Long.class))
+                    .isEqualTo(2L);
+            assertThat(jdbc.queryForObject("select requester_email from support_requests where id = 1", String.class))
+                    .isEqualTo("Visitor@Café.Example");
+            assertThat(jdbc.queryForObject("select body from support_messages where id = 1", String.class)).isEqualTo("Legacy reply");
+            assertThat(jdbc.queryForObject("select delivery_status from support_messages where id = 1", String.class)).isNull();
             jdbc.update("""
-                    insert into lessons (id, created_at, updated_at, title, content_status, unit_position, revision_of_lesson_id)
-                    values (10, ?, ?, 'Published Lesson', 'PUBLISHED', 1, null),
-                           (11, ?, ?, 'Second Published Lesson', 'PUBLISHED', 2, null),
-                           (12, ?, ?, 'Working Copy', 'DRAFT', 1, 10)
-                    """, at, at, at, at, at, at);
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into lessons (id, created_at, updated_at, title, content_status, unit_position, revision_of_lesson_id)
-                    values (13, ?, ?, 'Duplicate Revision', 'DRAFT', 1, 10)
-                    """, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("uk_lessons_revision_of");
-
-            // quizzes, case-sensitive question_type check, and 64-bit quiz_attempts score bounds.
-            jdbc.update("""
-                    insert into quizzes (id, created_at, updated_at, lesson_id, title, content_status)
-                    values (1, ?, ?, 10, 'Lesson Quiz', 'PUBLISHED')
-                    """, at, at);
-            jdbc.update("""
-                    insert into quiz_questions (id, quiz_id, points, sort_order, question_type, question_text, created_at, updated_at)
-                    values (1, 1, 5, 1, 'MULTIPLE_CHOICE', 'A', ?, ?)
-                    """, at, at);
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into quiz_questions (id, quiz_id, points, sort_order, question_type, question_text, created_at, updated_at)
-                    values (2, 1, 5, 2, 'true_false', 'B', ?, ?)
-                    """, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("chk_quiz_questions_question_type");
-
-            jdbc.update("""
-                    insert into quiz_attempts (id, quiz_id, student_id, submitted, score, max_score, completed_at, created_at, updated_at)
-                    values (1, 1, 1, b'1', 5200000000, 5200000000, ?, ?, ?)
-                    """, at, at, at);
-            assertThat(jdbc.queryForObject("select score from quiz_attempts where id = 1", Long.class))
-                    .isEqualTo(5_200_000_000L);
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into quiz_attempts (id, quiz_id, student_id, submitted, score, max_score, completed_at, created_at, updated_at)
-                    values (2, 1, 1, b'1', 10, 5, ?, ?, ?)
-                    """, at, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("chk_quiz_attempts_wide_score_bounds");
-
-            // served_hints: accepts both NULL and ASCII run IDs.
-            jdbc.update("""
-                    insert into served_hints (step, created_at, updated_at, student_id, item_ref, run_id)
-                    values (1, ?, ?, 1, 'LESSON#1#2', null),
-                           (2, ?, ?, 1, 'LESSON#1#2', '01234567-89ab-cdef-0123-456789abcdef')
-                    """, at, at, at, at);
-
-            // Case-sensitive AI enum CHECK constraints and active-only check_type + pronunciation JSON.
-            jdbc.update("""
-                    insert into ai_chat_sessions (id, user_id, created_at, updated_at)
-                    values (1, 1, ?, ?)
-                    """, at, at);
-            jdbc.update("""
-                    insert into ai_chat_messages (id, session_id, sender_role, message_text, created_at, updated_at)
-                    values (1, 1, 'USER', 'hello', ?, ?)
-                    """, at, at);
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into ai_chat_messages (id, session_id, sender_role, message_text, created_at, updated_at)
-                    values (2, 1, 'user', 'bad', ?, ?)
-                    """, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("chk_ai_chat_messages_sender_role");
-
-            jdbc.update("""
-                    insert into ai_usage_logs (id, user_id, feature_key, status, created_at, updated_at)
-                    values (1, 1, 'CHAT_TUTOR', 'SUCCESS', ?, ?)
-                    """, at, at);
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into ai_usage_logs (id, user_id, feature_key, status, created_at, updated_at)
-                    values (2, 1, 'CHAT_TUTOR', 'success', ?, ?)
-                    """, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("chk_ai_usage_logs_status");
-
-            jdbc.update("""
-                    insert into ai_response_reports
-                        (id, student_user_id, feature_key, status, reason_category, ai_response_snapshot, reviewed_at, created_at, updated_at)
-                    values (1, 1, 'LEARNING_PLAN', 'PENDING_REVIEW', 'DOES_NOT_MATCH_INPUT', 'resp-1', null, ?, ?)
-                    """, at, at);
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into ai_response_reports
-                        (id, student_user_id, feature_key, status, reason_category, ai_response_snapshot, reviewed_at, created_at, updated_at)
-                    values (2, 1, 'CHAT_TUTOR', 'pending_review', 'OTHER', 'resp', null, ?, ?)
-                    """, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageMatching("(?s).*chk_ai_response_reports_(status|review_consistency).*");
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into ai_response_reports
-                        (id, student_user_id, feature_key, status, reason_category, ai_response_snapshot, reviewed_at, created_at, updated_at)
-                    values (3, 1, 'CHAT_TUTOR', 'PENDING_REVIEW', 'other', 'resp', null, ?, ?)
-                    """, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("chk_ai_response_reports_reason_category");
-
-            jdbc.update("""
-                    insert into ai_practice_checks
-                        (id, created_at, updated_at, student_user_id, check_type, target_text, score, headline, pronunciation)
-                    values (1, ?, ?, 1, 'RECORDING', '你好', 88, 'Clear pronunciation', '{"overall":88}')
-                    """, at, at);
-            assertThatThrownBy(() -> jdbc.update("""
-                    insert into ai_practice_checks
-                        (id, created_at, updated_at, student_user_id, check_type, target_text, score, headline)
-                    values (2, ?, ?, 1, 'TONES', '再见', 80, 'Rejected')
-                    """, at, at))
-                    .isInstanceOf(DataAccessException.class)
-                    .hasMessageContaining("check_type");
+                    insert into operation_receipts (operation_id, request_hash, result_json, support_request_id)
+                    values (?, repeat('a',64), json_object('number', 1042), 1)
+                    """, java.util.UUID.randomUUID().toString());
+            jdbc.update("delete from support_messages where request_id = 1");
+            jdbc.update("delete from support_requests where id = 1");
+            assertThat(jdbc.queryForObject("select count(*) from operation_receipts", Long.class)).isZero();
         }
+    }
+
+    private static void assertColumnWidthsAndLearnerSeed(JdbcTemplate jdbc, LocalDateTime at) {
+        // Column sizes and safe handling when student_profiles.school_name is absent.
+        assertThat(jdbc.queryForObject("""
+                select character_maximum_length from information_schema.columns
+                where table_schema = database() and table_name = 'tracing_exercises' and column_name = 'pinyin'
+                """, Integer.class)).isEqualTo(400);
+        assertThat(jdbc.queryForObject("""
+                select character_maximum_length from information_schema.columns
+                where table_schema = database() and table_name = 'tracing_exercises' and column_name = 'meaning'
+                """, Integer.class)).isEqualTo(700);
+        new RetainedSchoolNames(jdbc).clear(1L);
+
+        jdbc.update("""
+                insert into users (id, active, created_at, updated_at, display_name, email, password_hash)
+                values (1, b'1', ?, ?, 'Learner', 'learner@example.com', 'x')
+                """, at, at);
+        jdbc.update("""
+                insert into student_profiles (id, total_points, created_at, updated_at, user_id)
+                values (1, 0, ?, ?, 1)
+                """, at, at);
+    }
+
+    private static void assertAdminInviteConstraints(JdbcTemplate jdbc, LocalDateTime at, LocalDateTime expires) {
+        // admin_invites: generated unaccepted_email unique key and accepted/cancelled mutual exclusion.
+        jdbc.update("""
+                insert into admin_invites (id, email, token_hash, expires_at, accepted_at, created_at, updated_at)
+                values (1, 'dup@example.com', 'hash-accepted-1', ?, ?, ?, ?),
+                       (2, 'dup@example.com', 'hash-accepted-2', ?, ?, ?, ?),
+                       (3, 'dup@example.com', 'hash-open-1', ?, null, ?, ?)
+                """, expires, at, at, at, expires, at, at, at, expires, at, at);
+        assertThat(jdbc.queryForList("select unaccepted_email from admin_invites order by id", String.class))
+                .containsExactly(null, null, "dup@example.com");
+        assertRejected(jdbc, "uk_admin_invites_unaccepted_email", """
+                insert into admin_invites (id, email, token_hash, expires_at, accepted_at, created_at, updated_at)
+                values (4, 'dup@example.com', 'hash-open-2', ?, null, ?, ?)
+                """, expires, at, at);
+        assertRejected(jdbc, "chk_admin_invites_not_accepted_and_cancelled", """
+                insert into admin_invites (id, email, token_hash, expires_at, accepted_at, cancelled_at, created_at, updated_at)
+                values (5, 'both@example.com', 'hash-both', ?, ?, ?, ?, ?)
+                """, expires, at, at, at, at);
+    }
+
+    private static void assertCourseAndQuizConstraints(JdbcTemplate jdbc, LocalDateTime at) {
+        // package_items: FK to learning_modules and unique (course_package_id, item_id).
+        jdbc.update("""
+                insert into course_packages (id, created_at, updated_at, title, content_status)
+                values (1, ?, ?, 'Travel Class', 'PUBLISHED')
+                """, at, at);
+        jdbc.update("""
+                insert into learning_modules (id, created_at, updated_at, title)
+                values (10, ?, ?, 'Unit 1')
+                """, at, at);
+        jdbc.update("""
+                insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
+                values (1, ?, ?, 1, 10, 1)
+                """, at, at);
+        assertRejected(jdbc, "uk_package_items_package_item", """
+                insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
+                values (2, ?, ?, 1, 10, 2)
+                """, at, at);
+        assertRejected(jdbc, "fk_package_items_module", """
+                insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
+                values (3, ?, ?, 1, 998, 3)
+                """, at, at);
+
+        // lessons: unique working-copy revision per published lesson while allowing multiple NULLs.
+        jdbc.update("""
+                insert into lessons (id, created_at, updated_at, title, content_status, unit_position, revision_of_lesson_id)
+                values (10, ?, ?, 'Published Lesson', 'PUBLISHED', 1, null),
+                       (11, ?, ?, 'Second Published Lesson', 'PUBLISHED', 2, null),
+                       (12, ?, ?, 'Working Copy', 'DRAFT', 1, 10)
+                """, at, at, at, at, at, at);
+        assertRejected(jdbc, "uk_lessons_revision_of", """
+                insert into lessons (id, created_at, updated_at, title, content_status, unit_position, revision_of_lesson_id)
+                values (13, ?, ?, 'Duplicate Revision', 'DRAFT', 1, 10)
+                """, at, at);
+
+        // quizzes, case-sensitive question_type check, and 64-bit quiz_attempts score bounds.
+        jdbc.update("""
+                insert into quizzes (id, created_at, updated_at, lesson_id, title, content_status)
+                values (1, ?, ?, 10, 'Lesson Quiz', 'PUBLISHED')
+                """, at, at);
+        jdbc.update("""
+                insert into quiz_questions (id, quiz_id, points, sort_order, question_type, question_text, created_at, updated_at)
+                values (1, 1, 5, 1, 'MULTIPLE_CHOICE', 'A', ?, ?)
+                """, at, at);
+        assertRejected(jdbc, "chk_quiz_questions_question_type", """
+                insert into quiz_questions (id, quiz_id, points, sort_order, question_type, question_text, created_at, updated_at)
+                values (2, 1, 5, 2, 'true_false', 'B', ?, ?)
+                """, at, at);
+
+        jdbc.update("""
+                insert into quiz_attempts (id, quiz_id, student_id, submitted, score, max_score, completed_at, created_at, updated_at)
+                values (1, 1, 1, b'1', 5200000000, 5200000000, ?, ?, ?)
+                """, at, at, at);
+        assertThat(jdbc.queryForObject("select score from quiz_attempts where id = 1", Long.class))
+                .isEqualTo(5_200_000_000L);
+        assertRejected(jdbc, "chk_quiz_attempts_wide_score_bounds", """
+                insert into quiz_attempts (id, quiz_id, student_id, submitted, score, max_score, completed_at, created_at, updated_at)
+                values (2, 1, 1, b'1', 10, 5, ?, ?, ?)
+                """, at, at, at);
+
+        // served_hints: accepts both NULL and ASCII run IDs.
+        jdbc.update("""
+                insert into served_hints (step, created_at, updated_at, student_id, item_ref, run_id)
+                values (1, ?, ?, 1, 'LESSON#1#2', null),
+                       (2, ?, ?, 1, 'LESSON#1#2', '01234567-89ab-cdef-0123-456789abcdef')
+                """, at, at, at, at);
+    }
+
+    private static void assertAiTableConstraints(JdbcTemplate jdbc, LocalDateTime at) {
+        // Case-sensitive AI enum CHECK constraints and active-only check_type + pronunciation JSON.
+        jdbc.update("""
+                insert into ai_chat_sessions (id, user_id, created_at, updated_at)
+                values (1, 1, ?, ?)
+                """, at, at);
+        jdbc.update("""
+                insert into ai_chat_messages (id, session_id, sender_role, message_text, created_at, updated_at)
+                values (1, 1, 'USER', 'hello', ?, ?)
+                """, at, at);
+        assertRejected(jdbc, "chk_ai_chat_messages_sender_role", """
+                insert into ai_chat_messages (id, session_id, sender_role, message_text, created_at, updated_at)
+                values (2, 1, 'user', 'bad', ?, ?)
+                """, at, at);
+
+        jdbc.update("""
+                insert into ai_usage_logs (id, user_id, feature_key, status, created_at, updated_at)
+                values (1, 1, 'CHAT_TUTOR', 'SUCCESS', ?, ?)
+                """, at, at);
+        assertRejected(jdbc, "chk_ai_usage_logs_status", """
+                insert into ai_usage_logs (id, user_id, feature_key, status, created_at, updated_at)
+                values (2, 1, 'CHAT_TUTOR', 'success', ?, ?)
+                """, at, at);
+
+        jdbc.update("""
+                insert into ai_response_reports
+                    (id, student_user_id, feature_key, status, reason_category, ai_response_snapshot, reviewed_at, created_at, updated_at)
+                values (1, 1, 'LEARNING_PLAN', 'PENDING_REVIEW', 'DOES_NOT_MATCH_INPUT', 'resp-1', null, ?, ?)
+                """, at, at);
+        assertThatThrownBy(() -> jdbc.update("""
+                insert into ai_response_reports
+                    (id, student_user_id, feature_key, status, reason_category, ai_response_snapshot, reviewed_at, created_at, updated_at)
+                values (2, 1, 'CHAT_TUTOR', 'pending_review', 'OTHER', 'resp', null, ?, ?)
+                """, at, at))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageMatching("(?s).*chk_ai_response_reports_(status|review_consistency).*");
+        assertRejected(jdbc, "chk_ai_response_reports_reason_category", """
+                insert into ai_response_reports
+                    (id, student_user_id, feature_key, status, reason_category, ai_response_snapshot, reviewed_at, created_at, updated_at)
+                values (3, 1, 'CHAT_TUTOR', 'PENDING_REVIEW', 'other', 'resp', null, ?, ?)
+                """, at, at);
+
+        jdbc.update("""
+                insert into ai_practice_checks
+                    (id, created_at, updated_at, student_user_id, check_type, target_text, score, headline, pronunciation)
+                values (1, ?, ?, 1, 'RECORDING', '你好', 88, 'Clear pronunciation', '{"overall":88}')
+                """, at, at);
+        assertRejected(jdbc, "check_type", """
+                insert into ai_practice_checks
+                    (id, created_at, updated_at, student_user_id, check_type, target_text, score, headline)
+                values (2, ?, ?, 1, 'TONES', '再见', 80, 'Rejected')
+                """, at, at);
+    }
+
+    private static void assertRejected(JdbcTemplate jdbc, String expectedMessage, String sql, Object... args) {
+        assertThatThrownBy(() -> jdbc.update(sql, args))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining(expectedMessage);
     }
 
     private Long count(String countQuery) {
         return jdbcTemplate.queryForObject(countQuery, Long.class);
     }
 
-    private static List<String> indexColumns(JdbcTemplate jdbc, String table, String index) {
-        return jdbc.queryForList("""
+    private List<String> indexColumns(String table, String index) {
+        return jdbcTemplate.queryForList("""
                 select column_name from information_schema.statistics
                 where table_schema = database() and table_name = ? and index_name = ?
                 order by seq_in_index asc

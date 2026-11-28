@@ -12,6 +12,7 @@ public record AdminAiSettingsResponse(
         String aiNoticeText,
         boolean sensitiveWordFilter,
         boolean aiSafetyCheck,
+        String revision,
         int requestsPerMinute,
         int requestsPerDay,
         LocalDateTime lastChangedAt,

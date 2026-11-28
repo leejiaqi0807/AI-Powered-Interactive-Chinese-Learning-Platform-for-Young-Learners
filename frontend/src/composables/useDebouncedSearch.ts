@@ -25,18 +25,18 @@ export function useDebouncedSearch(initial = '') {
     { flush: 'sync' },
   )
 
-  function setTerm(value: string): void {
+  function apply(value = searchTerm.value): void {
     keyword.value = value.trim()
     searchTerm.value = value
   }
 
   function restore(value: string): void {
-    if (value.trim() !== keyword.value) setTerm(value)
+    if (value.trim() !== keyword.value) apply(value)
   }
 
   function clear(): void {
-    setTerm('')
+    apply('')
   }
 
-  return { searchTerm, keyword, restore, clear }
+  return { searchTerm, keyword, apply, restore, clear }
 }

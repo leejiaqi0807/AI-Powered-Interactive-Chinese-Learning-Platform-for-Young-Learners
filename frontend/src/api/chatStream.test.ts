@@ -59,8 +59,21 @@ function mockHangingFetch(): void {
   )
 }
 
+const TEXT_ENCODER = new TextEncoder()
+
 function sseResponse(body: BodyInit): Response {
   return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
+}
+
+function openStream(events?: string): { body: ReadableStream<Uint8Array>; cancel: ReturnType<typeof vi.fn> } {
+  const cancel = vi.fn()
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (events !== undefined) controller.enqueue(TEXT_ENCODER.encode(events))
+    },
+    cancel,
+  })
+  return { body, cancel }
 }
 
 function streamErrorExpectation(message: string, status?: number) {
@@ -114,14 +127,8 @@ describe('apiChatStream', () => {
 
   it('finishes at the complete event even if the server keeps the connection open', async () => {
     const payload = chatPayload()
-    const cancel = vi.fn()
     const onDelta = vi.fn()
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(`${completeEvent(payload)}\n\nevent:delta\ndata:late\n\n`))
-      },
-      cancel,
-    })
+    const { body, cancel } = openStream(`${completeEvent(payload)}\n\nevent:delta\ndata:late\n\n`)
     mockFetchResponse(sseResponse(body))
 
     await expect(apiChatStream(chatRequest(), { onDelta })).resolves.toEqual(payload)
@@ -132,8 +139,7 @@ describe('apiChatStream', () => {
 
   it('times out a stalled response body after the headers have arrived', async () => {
     vi.useFakeTimers()
-    const cancel = vi.fn()
-    const body = new ReadableStream<Uint8Array>({ cancel })
+    const { body, cancel } = openStream()
     const headers = deferred<Response>()
     window.fetch = vi.fn().mockReturnValue(headers.promise)
     const failure = streamErrorExpectation(STREAM_TIMEOUT_MESSAGE)
@@ -257,11 +263,13 @@ describe('apiChatStream', () => {
 
   it('invalidates the browser auth session when stream refresh cannot recover a 401', async () => {
     const dispatchEvent = vi.spyOn(window, 'dispatchEvent')
+    setAccessToken(STALE_TOKEN)
     mockFetchResponse(new Response('', { status: 401 }))
     mockRefresh(null)
 
     await streamErrorExpectation(SIGN_IN_AGAIN_MESSAGE, 401)
 
+    expect(getAccessToken()).toBeNull()
     expect(dispatchEvent).toHaveBeenCalledTimes(1)
     expect(dispatchEvent.mock.calls[0]?.[0]).toMatchObject({ type: AUTH_INVALIDATED_EVENT })
   })
@@ -354,12 +362,14 @@ describe('apiChatStream', () => {
 
   it('invalidates the browser auth session when the retried stream still gets a 401', async () => {
     const dispatchEvent = vi.spyOn(window, 'dispatchEvent')
-    mockFetchResponse(new Response('', { status: 401 }))
+    setAccessToken(STALE_TOKEN)
+    window.fetch = vi.fn(() => Promise.resolve(new Response('', { status: 401 })))
     mockRefresh(FRESH_TOKEN)
 
     await streamErrorExpectation(SIGN_IN_AGAIN_MESSAGE, 401)
 
     expect(window.fetch).toHaveBeenCalledTimes(2)
+    expect(getAccessToken()).toBeNull()
     expect(dispatchEvent).toHaveBeenCalledTimes(1)
     expect(dispatchEvent.mock.calls[0]?.[0]).toMatchObject({ type: AUTH_INVALIDATED_EVENT })
   })
@@ -371,15 +381,9 @@ describe('apiChatStream', () => {
   })
 
   it('closes the stream before delivering another event after the account changes', async () => {
-    const cancel = vi.fn()
     const onDelta = vi.fn(() => setAccessToken(FRESH_TOKEN))
     const events = `event:delta\ndata:first\n\nevent:delta\ndata:old account\n\n${completeEvent(chatPayload())}\n\n`
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(events))
-      },
-      cancel,
-    })
+    const { body, cancel } = openStream(events)
     mockFetchResponse(sseResponse(body))
     setAccessToken(STALE_TOKEN)
 
@@ -463,13 +467,7 @@ describe('apiChatStream', () => {
     ['event:complete\ndata:{not-json}', STREAM_UNFINISHED_MESSAGE],
     ['event:error\ndata:SparkBot could not answer that.', 'SparkBot could not answer that.'],
   ])('cancels the open response body after a terminal event fails', async (event, message) => {
-    const cancel = vi.fn()
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(`${event}\n\n`))
-      },
-      cancel,
-    })
+    const { body, cancel } = openStream(`${event}\n\n`)
     mockFetchResponse(sseResponse(body))
 
     await streamErrorExpectation(message)
@@ -500,16 +498,7 @@ describe('apiChatStream', () => {
   })
 
   it('stops reading the stream when the caller aborts after the first delta', async () => {
-    const encoder = new TextEncoder()
-    let cancelled = false
-    const body = new ReadableStream<Uint8Array>({
-      start(streamController) {
-        streamController.enqueue(encoder.encode('event:delta\ndata:ni\n\nevent:delta\ndata: hao\n\n'))
-      },
-      cancel() {
-        cancelled = true
-      },
-    })
+    const { body, cancel } = openStream('event:delta\ndata:ni\n\nevent:delta\ndata: hao\n\n')
     mockFetchResponse(sseResponse(body))
     const controller = new AbortController()
     const onDelta = vi.fn(() => controller.abort())
@@ -519,7 +508,8 @@ describe('apiChatStream', () => {
     })
 
     expect(onDelta).toHaveBeenCalledExactlyOnceWith('ni')
-    expect(cancelled).toBe(true)
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(body.locked).toBe(false)
   })
 
   it('rejects a 200 response with no body stream as unstarted, or canceled if the session changed first', async () => {
@@ -536,8 +526,7 @@ describe('apiChatStream', () => {
   })
 
   it('cancels an open 200 response body when the session changes before the stream reader starts', async () => {
-    const cancel = vi.fn()
-    const body = new ReadableStream<Uint8Array>({ cancel })
+    const { body, cancel } = openStream()
     const answer = deferred<Response>()
     window.fetch = vi.fn().mockReturnValueOnce(answer.promise)
     setAccessToken(STALE_TOKEN)
@@ -553,11 +542,10 @@ describe('apiChatStream', () => {
 
   it('rejects as canceled if the session changes before the final stream chunk closes without trailing newline', async () => {
     const secondChunk = deferred<void>()
-    const encoder = new TextEncoder()
     const payload = chatPayload()
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
-        controller.enqueue(encoder.encode(completeEvent(payload)))
+        controller.enqueue(TEXT_ENCODER.encode(completeEvent(payload)))
         await secondChunk.promise
         controller.close()
       },

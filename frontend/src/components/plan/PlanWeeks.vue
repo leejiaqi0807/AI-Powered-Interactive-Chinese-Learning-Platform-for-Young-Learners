@@ -69,27 +69,30 @@ const rows = computed(() => {
   const laterClasses: string[] = []
   let slot = 0
   let inLater = false
+  let row: (typeof list)[number] | undefined
   for (const step of props.plan.steps) {
-    if (step.status === 'UNAVAILABLE') continue
     if (step.kind === 'LEARN_UNIT') {
+      row = undefined
       inLater = step.weekFrom > total
+      if (step.status === 'UNAVAILABLE') continue
       if (inLater) {
         if (step.unitNumber !== null) laterUnits.push(step.unitNumber)
         continue
       }
-      list.push({
+      row = {
         key: `step-${step.position}`,
         when: when(step.weekFrom, Math.min(step.weekTo, total)),
         what: learnLabel(step),
         unit: step.unitNumber,
-      })
+      }
+      list.push(row)
       continue
     }
+    if (step.status === 'UNAVAILABLE') continue
     const named = namedOptional(step, slot)
     const label =
       (step.joined ? step.title : named?.title) ?? t(slot === 0 ? 'plan.side.firstClass' : 'plan.side.nextClass')
     if (!step.joined) slot += 1
-    const row = list.at(-1)
     // Optional classes come after a first milestone, even when anchored to an in-window Learn unit.
     if (inLater || step.weekFrom > total || (props.plan.milestone !== null && !step.joined)) {
       laterClasses.push(label)
@@ -97,20 +100,21 @@ const rows = computed(() => {
       const after = named !== null && row.unit !== null && bestAfterUnit(props.plan, named) === row.unit
       row.what = after ? t('plan.side.thenClass', { first: row.what, second: label }) : `${row.what} + ${label}`
     } else {
-      // A plan with no Learn unit left is its classes alone.
-      list.push({
+      // Without an available unit to anchor this class, use the class’s own scheduled weeks.
+      row = {
         key: `class-${step.position}`,
         when: when(step.weekFrom, Math.min(step.weekTo, total)),
         what: label,
         unit: null,
-      })
+      }
+      list.push(row)
     }
   }
   if (total > content && !laterUnits.length) {
     list.push({ key: 'review', when: when(content + 1, total), what: t('plan.side.reviewWeeks'), unit: null })
   }
   if (laterUnits.length || laterClasses.length) {
-    const units = laterUnits.length ? unitsWord(t, laterUnits, locale.value) : ''
+    const units = unitsWord(t, laterUnits, locale.value)
     list.push({
       key: 'later',
       when: t('plan.side.later'),

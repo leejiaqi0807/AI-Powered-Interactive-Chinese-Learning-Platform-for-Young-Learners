@@ -365,11 +365,11 @@ public final class LearningApiTestClient {
     }
 
     /** Takes the quiz of {@link #readyLesson} as {@link #answerQuiz} answers it, then submits. */
-    public MvcResult submitQuiz(String studentToken, Long quizId, boolean optionCorrect, String fillBlank) throws Exception {
+    public JsonNode submitQuiz(String studentToken, Long quizId, boolean optionCorrect, String fillBlank) throws Exception {
         long attemptId = answerQuiz(studentToken, quizId, optionCorrect, fillBlank);
-        return mockMvc.perform(authPost("/api/v1/students/classes/quiz-attempts/" + attemptId + "/submit", studentToken))
+        return data(mockMvc.perform(authPost("/api/v1/students/classes/quiz-attempts/" + attemptId + "/submit", studentToken))
                 .andExpect(status().isOk())
-                .andReturn();
+                .andReturn());
     }
 
     /**

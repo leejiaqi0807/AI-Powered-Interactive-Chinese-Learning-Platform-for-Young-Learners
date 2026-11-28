@@ -14,8 +14,8 @@
         class="sidebar-link"
         :class="{ 'is-active': item.active }"
         :aria-current="item.active ? 'page' : undefined"
-        :aria-label="item.count > 0 ? `${item.label}, ${t('dashboard.countBadge', { count: item.count })}` : undefined"
-        :title="item.count > 0 ? `${item.label}, ${t('dashboard.countBadge', { count: item.count })}` : undefined"
+        :aria-label="item.countLabel"
+        :title="item.countLabel"
       >
         <IconGlyph :name="item.icon" />
         <span class="sidebar-link-label">{{ item.label }}</span>
@@ -96,12 +96,15 @@ const role = useWorkspaceRole()
 const homePath = computed(() => defaultRouteForRole(role.value))
 
 function toSidebarItem(item: RoleNavItem) {
+  const label = t(item.labelKey)
+  const count = item.countKey ? (props.navCounts?.[item.countKey] ?? 0) : 0
   return {
     to: item.to,
-    label: t(item.labelKey),
+    label,
     icon: item.icon,
     active: isNavItemActive(item.to, route),
-    count: item.countKey ? (props.navCounts?.[item.countKey] ?? 0) : 0,
+    count,
+    countLabel: count > 0 ? `${label}, ${t('dashboard.countBadge', { count })}` : undefined,
   }
 }
 

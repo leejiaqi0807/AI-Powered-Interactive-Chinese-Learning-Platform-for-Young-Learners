@@ -2,7 +2,7 @@
   <div class="class-player">
     <AppToast :message="toast" />
     <header class="class-focus-head">
-      <p class="page-eyebrow">{{ t('classPlayer.matching.title') }}</p>
+      <p class="page-eyebrow">{{ t('practiceType.MATCHING') }}</p>
       <h1 class="focus-title"><CjkText :text="title" /></h1>
       <div class="class-player-row class-focus-sub">
         <span>{{

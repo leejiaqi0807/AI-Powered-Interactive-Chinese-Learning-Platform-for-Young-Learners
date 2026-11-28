@@ -63,9 +63,9 @@
 
     <PracticeFeedback
       v-if="checked"
+      :id="`${baseId}-verdict`"
       :correct="rightCount === set.items.length"
       :title="t('practice.pairsRight', { right: rightCount, total: set.items.length })"
-      :xp="rightCount === set.items.length && !set.done ? set.xpReward : 0"
     />
     <p v-if="run.error.value" class="field-error" role="alert">{{ run.error.value }}</p>
 
@@ -100,8 +100,9 @@
           ref="resultButton"
           class="btn btn-primary"
           type="button"
-          :disabled="run.busy.value"
+          :disabled="run.busy.value || completed"
           :aria-busy="run.busy.value"
+          :aria-describedby="`${baseId}-verdict`"
           data-testid="continue"
           @click="finish"
         >
@@ -113,8 +114,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 
+import { focusStayedOrDropped } from '@/utils/focus'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { getAuthSessionVersion } from '@/api/http'
 import { practiceApi } from '@/api/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -138,11 +141,13 @@ const props = defineProps<{ set: PracticeSet }>()
 const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages })
+const baseId = useId()
 const run = usePracticeRun(() => props.set, t)
 
 const selected = ref<string | null>(null)
 const pairs = ref(new Map<string, string>())
 const results = ref(new Map<string, boolean>())
+const completed = ref(false)
 const wordButtons = new Map<string, HTMLButtonElement>()
 const checkButton = ref<HTMLButtonElement | null>(null)
 const resultButton = ref<HTMLButtonElement | null>(null)
@@ -213,7 +218,7 @@ function reset(): void {
   if (locked.value || !pairs.value.size) return
   pairs.value = new Map()
   selected.value = null
-  run.error.value = null
+  run.clearError()
 }
 
 function tileClass(key: string, isSelected = false): string | undefined {
@@ -233,23 +238,33 @@ function meaningLabel(meaning: string, wordKey?: string, wordHanzi?: string | nu
 const answers = computed(() =>
   props.set.items.map((item) => ({ itemKey: item.key, answer: pairs.value.get(item.key) ?? null })),
 )
-const checkedPairs = new Map<string, { answer: string | null; verdict: AnswerCheck }>()
+const checkedPairs = new Map<
+  string,
+  { answer: string | null; submission: ReturnType<typeof retryableSubmission>; verdict?: AnswerCheck }
+>()
 
 async function checkPairs(): Promise<void> {
   if (locked.value || pairs.value.size < props.set.items.length) return
+  const focusAtSubmit = document.activeElement
   const current = props.set
   const session = getAuthSessionVersion()
-  const runKey = `${current.type}:${current.id}:${current.runSignature ?? ''}`
+  const runKey = `${session}:${current.type}:${current.id}:${current.runSignature ?? ''}`
   const verdicts = await run.run(async () => {
     let recordedMistake = false
     try {
       const checks = await Promise.allSettled(
         answers.value.map(async (answer) => {
           const cacheKey = `${runKey}:${answer.itemKey}`
-          const previous = checkedPairs.get(cacheKey)
-          if (previous && previous.answer === answer.answer) return previous.verdict
-          const verdict = await practiceApi.check(current.type, current.id, answer)
-          checkedPairs.set(cacheKey, { answer: answer.answer, verdict })
+          let pair = checkedPairs.get(cacheKey)
+          if (!pair || pair.answer !== answer.answer) {
+            pair = { answer: answer.answer, submission: retryableSubmission() }
+            checkedPairs.set(cacheKey, pair)
+          }
+          if (pair.verdict) return pair.verdict
+          const verdict = await pair.submission.send(answer, (id) =>
+            practiceApi.check(current.type, current.id, answer, id),
+          )
+          pair.verdict = verdict
           if (!verdict.correct) recordedMistake = true
           return verdict
         }),
@@ -265,12 +280,14 @@ async function checkPairs(): Promise<void> {
   if (!verdicts) return
   results.value = new Map(props.set.items.map((item, index) => [item.key, verdicts[index]?.correct === true]))
   await nextTick()
-  resultButton.value?.focus()
+  if (focusStayedOrDropped(focusAtSubmit)) resultButton.value?.focus()
 }
 
 async function finish(): Promise<void> {
+  if (!checked.value || completed.value) return
   const result = await run.complete(answers.value)
   if (!result) return
+  completed.value = true
   const recap = props.set.items.map((item) => `${item.hanzi} ${pairs.value.get(item.key)}`).join(' · ')
   emit('finished', { result, recap })
 }

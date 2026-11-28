@@ -57,34 +57,33 @@
       <p v-else-if="mistakes.loading.value || changingSource" class="type-caption" role="status">
         {{ t('practice.mistakesLoading') }}
       </p>
-      <ul v-else-if="rows.length" class="practice-mistake-list">
-        <li v-for="row in rows" :key="row.id" class="practice-mistake" data-testid="mistake-row">
-          <div class="practice-mistake-copy">
-            <p class="practice-mistake-question"><CjkText :text="questionOf(row)" /></p>
-            <p class="practice-mistake-answers"><CjkText :text="detailOf(row)" /></p>
-          </div>
-          <span class="practice-mistake-tags">
-            <span v-if="row.sureWrong" class="tag is-strong">{{ t('practice.youWereSure') }}</span>
-            <span class="tag is-outline">
-              {{ row.source === 'LEARN' ? t('nav.learn') : t('nav.practice') }}
+      <template v-else>
+        <ul v-if="rows.length" class="practice-mistake-list">
+          <li v-for="row in rows" :key="row.id" class="practice-mistake" data-testid="mistake-row">
+            <div class="practice-mistake-copy">
+              <p class="practice-mistake-question"><CjkText :text="questionOf(row)" /></p>
+              <p class="practice-mistake-answers"><CjkText :text="detailOf(row)" /></p>
+            </div>
+            <span class="practice-mistake-tags">
+              <span v-if="row.sureWrong" class="tag is-strong">{{ t('practice.youWereSure') }}</span>
+              <span class="tag is-outline">
+                {{ row.source === 'LEARN' ? t('nav.learn') : t('nav.practice') }}
+              </span>
             </span>
-          </span>
-        </li>
-      </ul>
-      <StatePanel
-        v-else
-        class="practice-stage-state"
-        tone="empty"
-        icon="correct"
-        :title="t('practice.noneFromSource')"
-        :message="t('practice.noneFromSourceHint')"
-      />
-      <p
-        v-if="!mistakes.loading.value && !mistakes.error.value && !changingSource && moreCount > 0"
-        class="practice-mistakes-more"
-      >
-        {{ t('practice.moreMistakes', { more: moreCount }) }}
-      </p>
+          </li>
+        </ul>
+        <StatePanel
+          v-else
+          class="practice-stage-state"
+          tone="empty"
+          icon="correct"
+          :title="t('practice.noneFromSource')"
+          :message="t('practice.noneFromSourceHint')"
+        />
+        <p v-if="moreCount > 0" class="practice-mistakes-more">
+          {{ t('practice.moreMistakes', { more: moreCount }) }}
+        </p>
+      </template>
 
       <div class="practice-footer">
         <p class="practice-mistakes-call">{{ reviewLine }}</p>
@@ -116,9 +115,7 @@ import type { MistakeRow, MistakeSource } from '@/types/learn'
 /**
  * The Mistakes tab: the waiting mistakes filtered by where they came from (All · Learn · Practice, each with its
  * count), each with what was asked and either what was answered and the right answer, or the flashcard marked "Still
- * learning" (reviewed as a multiple-choice question). The footer says what the review takes ("Review all 6 · about
- * 3 min · +10 XP"): one review works through up to MISTAKES_REVIEW_SIZE at a time, whatever the filter, and clears the
- * mistakes answered right.
+ * learning" (reviewed as a multiple-choice question). Reviews cover up to MISTAKES_REVIEW_SIZE across all filters.
  */
 const VISIBLE_ROWS = 6
 
@@ -141,11 +138,11 @@ const counts = computed(() => ({
   practice: mistakes.data.value?.practice ?? 0,
 }))
 
-/** "Review all 6 · about 3 min · +10 XP", or "Review 20 of 25 · …" for a list longer than one review. */
+/** The next review covers the whole waiting list or the first batch. */
 const reviewLine = computed(() => {
   const total = counts.value.all
   const review = mistakesReview(total)
-  const values = { ...review, total }
+  const values = { ...review, total, reward: t('common.mistakeReward', { xp: review.xp }) }
   return total <= MISTAKES_REVIEW_SIZE
     ? t('practice.reviewAll', values, review.count)
     : t('practice.reviewSome', values)

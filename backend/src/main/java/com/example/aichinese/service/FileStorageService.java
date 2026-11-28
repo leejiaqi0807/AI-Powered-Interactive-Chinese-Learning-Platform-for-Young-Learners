@@ -3,6 +3,13 @@ package com.example.aichinese.service;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
@@ -132,6 +139,18 @@ public class FileStorageService {
         private final UploadStorageSupport.ValidatedUpload validated;
         private final long size;
         private boolean saved;
+
+        /** Identifies the actual attachment of a retry before the account or ticket row is locked. */
+        public List<String> fingerprint() {
+            try (var input = new DigestInputStream(Files.newInputStream(path), MessageDigest.getInstance("SHA-256"))) {
+                input.transferTo(OutputStream.nullOutputStream());
+                return List.of(validated.originalFileName(), HexFormat.of().formatHex(input.getMessageDigest().digest()));
+            } catch (IOException exception) {
+                throw new UncheckedIOException("Unable to read the staged attachment", exception);
+            } catch (NoSuchAlgorithmException exception) {
+                throw new IllegalStateException("SHA-256 is unavailable", exception);
+            }
+        }
 
         @Override
         public void close() {

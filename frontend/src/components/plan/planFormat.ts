@@ -2,16 +2,17 @@ import type { Translate } from '@/plugins/i18n'
 /** Study time, levels and titles of the learning plan, written in the interface language. */
 import type { MandarinLevel, PracticeType } from '@/types/learn'
 import type { PlanPace, PlanPaceBand, PlanReason, PlanStatus } from '@/types/plan'
-import { formatList } from '@/utils/format'
+import { formatList, formatWeekdayLongDate } from '@/utils/format'
 
 import { LEVEL_CODE_KEYS, PACES } from './planLabels'
 
-/** "61–122 hours": the study time of so many days of a band, in whole hours. */
-function studyHours(t: Translate, days: number, pace: PlanPaceBand): string {
-  const hours = (minutes: number) => Math.round((days * minutes) / 60)
+/** Keep a single day in its original units and retain half-hours when adding several days. */
+function studyTime(t: Translate, days: number, pace: PlanPaceBand): string {
+  if (days === 1 && PACES[pace.key]) return paceInSentence(t, pace.key)
+  const hours = (minutes: number) => (days * minutes) / 60
   const least = hours(pace.minMinutesPerDay)
-  if (pace.maxMinutesPerDay === null) return t('plan.hours.atLeast', { hours: Math.max(1, least) })
-  const most = Math.max(1, hours(pace.maxMinutesPerDay))
+  if (pace.maxMinutesPerDay === null) return t('plan.hours.atLeast', { hours: least })
+  const most = hours(pace.maxMinutesPerDay)
   if (least === 0) return t('plan.hours.under', { hours: most }, most)
   if (least === most) return t('plan.hours.exact', { hours: least }, least)
   return t('plan.hours.range', { least, most })
@@ -30,7 +31,7 @@ export function paceInSentence(t: Translate, key: PlanPace): string {
  */
 export function studyFormula(t: Translate, days: number, pace: PlanPaceBand, sentence = false): string {
   const safeDays = Math.max(1, Math.round(days))
-  const hours = studyHours(t, safeDays, pace)
+  const hours = studyTime(t, safeDays, pace)
   if (sentence) return t('plan.formula.total', { daily: paceDaily(t, pace), hours })
   return t('plan.formula.plain', {
     days: t('plan.common.days', { count: safeDays }, safeDays),
@@ -56,6 +57,31 @@ export function goalTitle(t: Translate, title: string | null, reason: PlanReason
 /** Only unfinished plans expire, on the platform day after the goal date. */
 export function planExpired(status: PlanStatus, deadline: string | null, today: string | null): boolean {
   return status !== 'COMPLETE' && deadline !== null && today !== null && deadline < today
+}
+
+/** "by Sat 18 Jul 2026 · week 2 of 10", the first milestone's date, an ended date, or the week alone without a date. */
+export function planWhenLine(
+  t: Translate,
+  locale: string,
+  plan: {
+    ended: boolean
+    deadline: string | null
+    milestoneDate?: string | null
+    week: number
+    totalWeeks: number
+  },
+): string {
+  if (plan.ended && plan.deadline) {
+    return t('plan.cards.wasDue', { date: formatWeekdayLongDate(plan.deadline, locale) })
+  }
+  const weeks = { week: plan.week, total: plan.totalWeeks }
+  if (plan.milestoneDate) {
+    return t('plan.cards.milestoneWeek', { date: formatWeekdayLongDate(plan.milestoneDate, locale), ...weeks })
+  }
+  if (plan.deadline) {
+    return t('plan.cards.byWeek', { date: formatWeekdayLongDate(plan.deadline, locale), ...weeks })
+  }
+  return t('plan.cards.weekOnly', weeks)
 }
 
 /** A practice set the plan suggests, named with its type ("Listening set: At the Café"). */

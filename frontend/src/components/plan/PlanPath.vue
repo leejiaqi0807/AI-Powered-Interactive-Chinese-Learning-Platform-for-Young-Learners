@@ -12,7 +12,12 @@
       />
     </svg>
 
-    <ol class="plan-road-list" :aria-label="t('plan.path.listLabel')" data-testid="plan-path">
+    <ol
+      class="plan-road-list"
+      :class="{ 'has-side-joined': Boolean(current) && joinedClasses.length === 1 }"
+      :aria-label="t('plan.path.listLabel')"
+      data-testid="plan-path"
+    >
       <li class="plan-road-here">
         <span class="plan-road-mark is-you" data-road="you" aria-hidden="true">{{ t('plan.result.you') }}</span>
         <div class="plan-road-copy">

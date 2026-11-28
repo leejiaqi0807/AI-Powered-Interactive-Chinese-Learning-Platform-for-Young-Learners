@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -21,7 +22,6 @@ import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 
 import lombok.RequiredArgsConstructor;
 
@@ -46,10 +46,11 @@ public class RefreshTokenService {
     /** Issues a new session; callers acquire the account write lock after BCrypt verification and hold it through this insert. */
     @Transactional
     public RefreshTokenIssue issue(User user, boolean persistent) {
-        return saveToken(user, UUID.randomUUID().toString(), persistent, LocalDateTime.now());
+        return saveToken(user, UUID.randomUUID().toString(), persistent, LocalDateTime.now()).issue();
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ResponseStatusException.class)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED,
+            noRollbackFor = ResponseStatusException.class)
     public RefreshSession rotate(String rawToken) {
         String token = TextUtils.trimToNull(rawToken);
         if (token == null || token.length() > MAX_RAW_TOKEN_LENGTH) {
@@ -59,13 +60,11 @@ public class RefreshTokenService {
         String currentHash = SecureTokens.sha256Hex(token);
         Long userId = refreshTokenRepository.findUserIdByTokenHash(currentHash)
                 .orElseThrow(RefreshTokenService::unauthorizedRefresh);
-        User user = userRepository.findById(userId).orElseThrow(RefreshTokenService::unauthorizedRefresh);
-        // Match password/email/logout/deletion: account first, then tokens. Refresh bypasses stale managed values.
-        entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
-        RefreshToken current = refreshTokenRepository.findByTokenHash(currentHash)
+        // Match password/email/logout/deletion: account first, then tokens, in a fresh REQUIRES_NEW persistence context.
+        User user = userRepository.findWithWriteLockById(userId)
                 .orElseThrow(RefreshTokenService::unauthorizedRefresh);
-        // Single locking SELECT ... FOR UPDATE that also replaces any earlier L1 snapshot.
-        entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
+        RefreshToken current = refreshTokenRepository.findWithWriteLockByTokenHash(currentHash)
+                .orElseThrow(RefreshTokenService::unauthorizedRefresh);
         LocalDateTime now = LocalDateTime.now();
 
         if (current.getRotatedAt() != null) {
@@ -87,11 +86,13 @@ public class RefreshTokenService {
             throw unauthorizedRefresh();
         }
 
-        RefreshTokenIssue replacement = saveToken(user, current.getFamilyId(), current.isPersistent(), now);
-        current.setRotatedAt(now);
-        current.setRevokedAt(now);
-        current.setReplacedByTokenHash(SecureTokens.sha256Hex(replacement.rawToken()));
-        return new RefreshSession(user, replacement);
+        SavedToken replacement = saveToken(user, current.getFamilyId(), current.isPersistent(), now);
+        LocalDateTime effectiveNow =
+                current.getCreatedAt() != null && now.isBefore(current.getCreatedAt()) ? current.getCreatedAt() : now;
+        current.setRotatedAt(effectiveNow);
+        current.setRevokedAt(effectiveNow);
+        current.setReplacedByTokenHash(replacement.tokenHash());
+        return new RefreshSession(user, replacement.issue());
     }
 
     /**
@@ -145,17 +146,23 @@ public class RefreshTokenService {
     }
 
     /** Stores a new token of the browser session {@code sessionId} (its hash; the raw value is for the cookie). */
-    private RefreshTokenIssue saveToken(User user, String sessionId, boolean persistent, LocalDateTime now) {
+    private SavedToken saveToken(User user, String sessionId, boolean persistent, LocalDateTime now) {
         String rawToken = SecureTokens.newRawToken();
+        String tokenHash = SecureTokens.sha256Hex(rawToken);
         Duration ttl = Duration.ofMillis(securityProperties.refreshTokenExpiration());
         RefreshToken token = new RefreshToken();
         token.setUser(user);
-        token.setTokenHash(SecureTokens.sha256Hex(rawToken));
+        token.setTokenHash(tokenHash);
         token.setFamilyId(sessionId);
+        token.setCreatedAt(now);
+        token.setUpdatedAt(now);
         token.setExpiresAt(now.plus(ttl));
         token.setPersistent(persistent);
         refreshTokenRepository.save(token);
-        return new RefreshTokenIssue(rawToken, ttl, persistent, sessionId);
+        return new SavedToken(new RefreshTokenIssue(rawToken, ttl, persistent, sessionId), tokenHash);
+    }
+
+    private record SavedToken(RefreshTokenIssue issue, String tokenHash) {
     }
 
     private void advanceSessionVersion(User user) {

@@ -1,7 +1,6 @@
 package com.example.aichinese.service.learn;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +18,7 @@ import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.entity.enums.LearnQuestionType;
 import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.TextUtils;
 
@@ -34,6 +34,15 @@ public final class LearnAnswers {
     /** A space with no Latin letter on either side. */
     private static final Pattern SPACE_OUTSIDE_LATIN = Pattern.compile("(?<=\\P{IsLatin}) (?=\\P{IsLatin})");
 
+    /** Alternate positions of the time phrase in the translation exercises that use these tiles. */
+    private static final Map<String, String> TRANSLATION_ALTERNATIVES = Map.of(
+            "我昨天很忙", "昨天我很忙",
+            "今天下午我去学校", "我今天下午去学校",
+            "我昨天去了学校", "昨天我去了学校",
+            "下课以后我回家", "我下课以后回家",
+            "上课以前我喝咖啡", "我上课以前喝咖啡",
+            "我刚才吃了饭", "刚才我吃了饭");
+
     private LearnAnswers() {
     }
 
@@ -44,6 +53,15 @@ public final class LearnAnswers {
     public static boolean matches(String expected, String given) {
         String normalizedExpected = normalize(expected);
         return !normalizedExpected.isEmpty() && normalizedExpected.equals(normalize(given));
+    }
+
+    public static boolean isCorrect(LearnQuestionType type, String expected, String given) {
+        if (type != LearnQuestionType.TRANSLATE_BUILD) {
+            return matches(expected, given);
+        }
+        String key = normalize(expected);
+        String response = normalize(given);
+        return !response.isEmpty() && (response.equals(key) || response.equals(TRANSLATION_ALTERNATIVES.get(key)));
     }
 
     public static String normalize(String value) {
@@ -67,8 +85,7 @@ public final class LearnAnswers {
 
     /** Sentence tiles in order: the words of a "我 叫 小美" answer. */
     public static List<String> tiles(String spaceSeparated) {
-        return Arrays.stream(TextUtils.stripFormSpaces(spaceSeparated).split("(?U)[\\s\\x{FEFF}]+"))
-                .filter(tile -> !tile.isBlank()).toList();
+        return TextUtils.splitSpaces(spaceSeparated);
     }
 
     /**

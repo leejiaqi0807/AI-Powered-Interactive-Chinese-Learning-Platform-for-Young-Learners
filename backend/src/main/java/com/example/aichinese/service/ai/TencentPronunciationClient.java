@@ -126,42 +126,42 @@ public class TencentPronunciationClient {
             return Assessment.failed(Failure.PROVIDER_FAILURE);
         }
         try {
-            byte[] pcm;
-            try {
-                pcm = decoder.pcm(upload);
-            } catch (PracticeAudioDecoder.DecodeException exception) {
-                return Assessment.failed(exception.failure());
-            }
+            byte[] pcm = decoder.pcm(upload);
             boolean recordingMode = pcm.length <= SINGLE_FRAME_MAX_SECONDS * PracticeAudioDecoder.BYTES_PER_SECOND;
             boolean paragraph = !recordingMode || reference.codePointCount(0, reference.length()) > SENTENCE_MAX_CHARACTERS;
-            try {
-                URI uri = signedUri(reference, paragraph, recordingMode, Instant.now().getEpochSecond(),
-                        ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE), UUID.randomUUID().toString());
-                var json = socket.assess(uri, pcm, recordingMode, properties.getTimeoutSeconds());
-                var reply = mapper.treeToValue(json, ProviderReply.class);
-                return readAssessment(reply, reference);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
-                return Assessment.failed(Failure.PROVIDER_FAILURE);
-            } catch (ExecutionException exception) {
-                if (exception.getCause() instanceof Error error) {
-                    throw error;
-                }
-                if (exception.getCause() instanceof TencentSoeSocket.ServiceFailure service) {
-                    log.warn("Tencent pronunciation assessment returned code {}.", service.code());
-                    return Assessment.failed(serviceFailure(service.code()));
-                }
-                if (exception.getCause() instanceof TencentSoeSocket.ProtocolFailure protocol) {
-                    log.warn("Tencent pronunciation assessment protocol failure: {}.", protocol.reason());
-                    return Assessment.failed(Failure.PROVIDER_FAILURE);
-                }
-                return providerFailure(exception.getCause());
-            } catch (GeneralSecurityException | JsonProcessingException | TimeoutException exception) {
-                return providerFailure(exception);
-            }
+            URI uri = signedUri(reference, paragraph, recordingMode, Instant.now().getEpochSecond(),
+                    ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE), UUID.randomUUID().toString());
+            var json = socket.assess(uri, pcm, recordingMode, properties.getTimeoutSeconds());
+            var reply = mapper.treeToValue(json, ProviderReply.class);
+            return readAssessment(reply, reference);
+        } catch (PracticeAudioDecoder.DecodeException exception) {
+            return Assessment.failed(exception.failure());
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return Assessment.failed(Failure.PROVIDER_FAILURE);
+        } catch (ExecutionException exception) {
+            return executionFailure(exception);
+        } catch (GeneralSecurityException | JsonProcessingException | TimeoutException exception) {
+            return providerFailure(exception);
         } finally {
             assessmentBulkhead.release();
         }
+    }
+
+    private static Assessment executionFailure(ExecutionException exception) {
+        Throwable cause = exception.getCause();
+        if (cause instanceof Error error) {
+            throw error;
+        }
+        if (cause instanceof TencentSoeSocket.ServiceFailure service) {
+            log.warn("Tencent pronunciation assessment returned code {}.", service.code());
+            return Assessment.failed(serviceFailure(service.code()));
+        }
+        if (cause instanceof TencentSoeSocket.ProtocolFailure protocol) {
+            log.warn("Tencent pronunciation assessment protocol failure: {}.", protocol.reason());
+            return Assessment.failed(Failure.PROVIDER_FAILURE);
+        }
+        return providerFailure(cause);
     }
 
     /** Logs the failure's type only: its text can include the signed URL or the learner's reference text. */

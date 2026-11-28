@@ -48,14 +48,17 @@ class DatabaseMigrationConfigurationTests {
         assertThat(baseApp.getProperty("spring.datasource.username")).isEqualTo("${DB_USERNAME:}");
         assertThat(baseApp.getProperty("spring.datasource.password")).isEqualTo("${DB_PASSWORD:}");
         assertThat(String.valueOf(baseApp.getProperty("spring.datasource.url")))
-                .contains("connectionTimeZone=${APP_DEFAULT_TIME_ZONE:Asia/Singapore}", "useUnicode=true", "characterEncoding=utf8");
+                .contains("connectionTimeZone=${DB_CONNECTION_TIME_ZONE:%2B08:00}",
+                        "forceConnectionTimeZoneToSession=true", "useUnicode=true", "characterEncoding=utf8");
 
         PropertySource<?> prodDoc = appDocs.stream()
                 .filter(doc -> "prod | production".equals(doc.getProperty("spring.config.activate.on-profile")))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Missing prod | production document in application.yml"));
         assertThat(String.valueOf(prodDoc.getProperty("spring.datasource.url")))
-                .contains("sslMode=${DB_SSL_MODE:REQUIRED}&allowPublicKeyRetrieval=false");
+                .contains("sslMode=${DB_SSL_MODE:REQUIRED}&allowPublicKeyRetrieval=false",
+                        "connectionTimeZone=${DB_CONNECTION_TIME_ZONE:%2B08:00}",
+                        "forceConnectionTimeZoneToSession=true");
         assertThat(prodDoc.getProperty("spring.flyway.baseline-on-migrate")).isEqualTo(false);
 
         PropertySource<?> localDoc = localDocs.getFirst();
@@ -117,7 +120,7 @@ class DatabaseMigrationConfigurationTests {
         assertThat(flyway.isValidateOnMigrate()).isTrue();
     }
 
-    /** Versions run without gaps or duplicates: each is the next whole version or the next step (5, 5.1, 5.2, 6). */
+    /** Every migration follows Flyway naming and the complete sequence matches the pinned version list. */
     @Test
     void migrationsAreVersionedFromTheUntouchedBaseline() throws IOException {
         List<Path> migrations = FlywayMigrationFiles.inVersionOrder();
@@ -129,20 +132,7 @@ class DatabaseMigrationConfigurationTests {
                     .hasSize(sqlFiles.size());
         }
         assertThat(versions).containsExactlyElementsOf(FlywayMigrationFiles.EXPECTED_VERSIONS);
-        assertThat(migrations.get(0)).isEqualTo(BASELINE_MIGRATION);
-        assertThat(versions.get(0)).isEqualTo("1");
-        for (int index = 1; index < versions.size(); index++) {
-            assertThat(versions.get(index)).as("the version after " + versions.get(index - 1))
-                    .isIn(versionsAfter(versions.get(index - 1)));
-        }
-    }
-
-    /** The versions that may follow {@code version}: the next whole version, or the next step of this one. */
-    private static List<String> versionsAfter(String version) {
-        String[] parts = version.split("\\.");
-        int whole = Integer.parseInt(parts[0]);
-        int step = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
-        return List.of(String.valueOf(whole + 1), whole + "." + (step + 1));
+        assertThat(migrations.getFirst()).isEqualTo(BASELINE_MIGRATION);
     }
 
     /**
