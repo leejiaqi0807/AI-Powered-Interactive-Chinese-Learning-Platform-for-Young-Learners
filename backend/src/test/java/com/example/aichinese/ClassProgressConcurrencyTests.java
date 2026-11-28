@@ -2,6 +2,7 @@ package com.example.aichinese;
 
 import static com.example.aichinese.support.ConcurrentTransactions.readCommitted;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
@@ -15,17 +16,20 @@ import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import com.example.aichinese.dto.classes.LessonViews.QuizResult;
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.StudentBadgeRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.RewardBadge;
 import com.example.aichinese.service.classes.ClassAuthoringService;
 import com.example.aichinese.service.classes.ClassQuizService;
+import com.example.aichinese.service.classes.LessonEditorService;
 import com.example.aichinese.service.classes.StudentClassActivityService;
 import com.example.aichinese.service.classes.StudentClassService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.TestUploadFixtures;
 
 /**
  * Overlapping class requests from one learner. The first request holds its transaction open after taking the student
@@ -44,6 +48,9 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
     private ClassAuthoringService authoring;
+
+    @Autowired
+    private LessonEditorService lessonEditor;
 
     @Autowired
     private StudentBadgeRepository studentBadgeRepository;
@@ -67,8 +74,9 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from class_enrolments where student_id = ? and course_package_id = ?",
                 Long.class, studentId, published.classId())).isOne();
 
+        long watchedVideoId = activeVideoId(published.lessonId());
         Supplier<Boolean> watch = () -> {
-            classes.markVideoWatched(learner, published.lessonId());
+            classes.markVideoWatched(learner, published.lessonId(), watchedVideoId);
             return classes.lesson(learner, published.lessonId()).video().watched();
         };
         assertThat(whileTheFirstHoldsTheLock(watch, watch)).containsExactly(true, true);
@@ -158,6 +166,81 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         assertThat(results).extracting(QuizResult::percent).containsOnly(100);
         assertThat(studentBadgeRepository.existsByStudentIdAndBadgeName(
                 studentProfile(email).getId(), RewardBadge.QUIZ_STAR.badgeName())).isTrue();
+    }
+
+    /**
+     * Watching takes a share lock on the active video row while publishing takes a write lock before deciding whether
+     * to delete or deactivate the superseded video. When the learner locks first, publishing waits, observes the new
+     * progress row, and deactivates the old video instead of failing on the foreign key.
+     */
+    @Test
+    void videoWatchedBeforeReplacementPublishDeactivatesOldVideoInsteadOfFailingFk() throws Exception {
+        String email = uniqueEmail("watch-before-video-publish");
+        String token = api.registerStudent(email);
+        var published = api.publishedClass(api.adminToken(), "Watch before video publish " + uniqueSuffix());
+        api.join(token, published.classId());
+        SecurityUserDetails learner = principalFor(email);
+        SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
+        long studentId = studentProfile(email).getId();
+        long originalVideoId = activeVideoId(published.lessonId());
+        uploadReplacementVideo(admin, published.lessonId(), "Updated clip");
+
+        withRowLock(jdbc, "recorded_lesson_videos", readCommitted(transactions),
+                () -> classes.markVideoWatched(learner, published.lessonId(), originalVideoId),
+                () -> {
+                    lessonEditor.publish(admin, published.lessonId());
+                    return null;
+                });
+
+        assertThat(jdbc.queryForObject("select active from recorded_lesson_videos where id = ?",
+                Boolean.class, originalVideoId)).isFalse();
+        assertThat(jdbc.queryForObject("select count(*) from video_progress where student_id = ? and recorded_video_id = ?",
+                Long.class, studentId, originalVideoId)).isOne();
+        assertThat(activeVideoId(published.lessonId())).isNotEqualTo(originalVideoId);
+    }
+
+    /**
+     * The other order: publishing locks and deletes an unwatched superseded video while a learner's markVideoWatched
+     * waits on the video lock. The learner confirmed the old video, so the replacement must remain unwatched.
+     */
+    @Test
+    void videoWatchedWaitingBehindReplacementPublishLeavesTheNewVideoUnwatched() throws Exception {
+        String email = uniqueEmail("watch-after-video-publish");
+        String token = api.registerStudent(email);
+        var published = api.publishedClass(api.adminToken(), "Watch after video publish " + uniqueSuffix());
+        api.join(token, published.classId());
+        SecurityUserDetails learner = principalFor(email);
+        SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
+        long studentId = studentProfile(email).getId();
+        long originalVideoId = activeVideoId(published.lessonId());
+        uploadReplacementVideo(admin, published.lessonId(), "Replacement clip");
+
+        withRowLock(jdbc, "recorded_lesson_videos", readCommitted(transactions),
+                () -> lessonEditor.publish(admin, published.lessonId()),
+                () -> {
+                    assertHttpError(() -> classes.markVideoWatched(learner, published.lessonId(), originalVideoId),
+                            409, "Reload the lesson to confirm the current video.");
+                    return null;
+                });
+
+        assertThat(jdbc.queryForObject("select count(*) from recorded_lesson_videos where id = ?",
+                Long.class, originalVideoId)).isZero();
+        long replacementVideoId = activeVideoId(published.lessonId());
+        assertThat(replacementVideoId).isNotEqualTo(originalVideoId);
+        assertThat(jdbc.queryForObject("select count(*) from video_progress where student_id = ? and recorded_video_id = ?",
+                Long.class, studentId, replacementVideoId)).isZero();
+    }
+
+    private long activeVideoId(long lessonId) {
+        return jdbc.queryForObject(
+                "select id from recorded_lesson_videos where lesson_id = ? and active = true order by sort_order asc, id asc limit 1",
+                Long.class, lessonId);
+    }
+
+    private void uploadReplacementVideo(SecurityUserDetails admin, long lessonId, String title) {
+        MockMultipartFile replacement = new MockMultipartFile(
+                "file", "replacement.mp4", "video/mp4", TestUploadFixtures.minimalMp4());
+        lessonEditor.saveVideo(admin, lessonId, title, 45, replacement);
     }
 
     /**

@@ -11,7 +11,7 @@ vi.mock('@/api/adminClasses', () => ({ adminQuizDraftApi: api }))
 
 import AdminQuizDraftPanel from './AdminQuizDraftPanel.vue'
 
-function mountPanel(props: { remaining?: number; disabled?: boolean } = {}) {
+function mountPanel(props: { remaining?: number } = {}) {
   return mount(AdminQuizDraftPanel, {
     props: { lessonId: 11, remaining: 5, countHintId: 'count-hint', ...props },
   })
@@ -97,7 +97,7 @@ describe('AdminQuizDraftPanel', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
-  it('shows the timed "Generating…" state and tells the quiz while it works', async () => {
+  it('shows the "Generating…" state and tells the quiz while it works', async () => {
     const pending = deferred<AiQuizGeneratorResponse>()
     api.draft.mockReturnValue(pending.promise)
     const wrapper = mountPanel()

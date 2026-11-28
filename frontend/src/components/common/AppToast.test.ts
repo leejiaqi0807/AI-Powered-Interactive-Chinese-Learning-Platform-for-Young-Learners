@@ -1,9 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 
 import { useOverlayFocus } from '@/composables/useOverlayFocus'
 import type { ToastAction } from '@/composables/useToast'
+import { byTestId } from '@/test/helpers'
 
 import AppToast from './AppToast.vue'
 
@@ -20,71 +21,75 @@ function makeAction(): ToastAction & {
   }
 }
 
+function mountToast(message: string, action: ToastAction | null) {
+  const wrapper = mount(AppToast, {
+    attachTo: document.body,
+    props: { message, action },
+    global: { stubs: { IconGlyph: true } },
+  })
+  return { wrapper, toast: byTestId('toast')! }
+}
+
 describe('AppToast', () => {
-  afterEach(() => {
-    document.body.innerHTML = ''
+  it('changes the icon and readable message when a confirmation is replaced by a notice or failure', async () => {
+    const { wrapper, toast } = mountToast('Saved.', null)
+    expect(toast.querySelector('icon-glyph-stub')?.getAttribute('name')).toBe('check')
+    await wrapper.setProps({ message: { text: 'Check your newest mail.', tone: 'info' } })
+    expect(toast.textContent).toBe('Check your newest mail.')
+    expect(toast.querySelector('icon-glyph-stub')?.getAttribute('name')).toBe('info')
+    await wrapper.setProps({ message: { text: 'The record could not be restored.', tone: 'error' } })
+    expect(toast.textContent).toBe('The record could not be restored.')
+    expect(toast.querySelector('icon-glyph-stub')?.getAttribute('name')).toBe('alert')
+    await wrapper.setProps({ message: 'Saved again.' })
+    expect(toast.querySelector('icon-glyph-stub')?.getAttribute('name')).toBe('check')
   })
 
-  it('holds on pointer hover and releases on pointer leave when not focused', async () => {
+  it('holds on pointer hover and releases on pointer leave when not focused', () => {
     const action = makeAction()
-    const wrapper = mount(AppToast, {
-      attachTo: document.body,
-      props: { message: 'Archived.', action },
-      global: { stubs: { IconGlyph: true } },
-    })
-
-    const toast = document.body.querySelector<HTMLElement>('[data-testid="toast"]')!
+    const { toast } = mountToast('Archived.', action)
     toast.dispatchEvent(new MouseEvent('mouseenter'))
     expect(action.hold).toHaveBeenCalledTimes(1)
 
     toast.dispatchEvent(new MouseEvent('mouseleave'))
     expect(action.release).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
   })
 
-  it('keeps holding across focusout while hovered or moving focus within the toast, and releases on leaving both', async () => {
+  it('keeps holding across focusout while hovered or mouseleave while focused, and releases on leaving both', () => {
     const action = makeAction()
-    const wrapper = mount(AppToast, {
-      attachTo: document.body,
-      props: { message: 'Archived.', action },
-      global: { stubs: { IconGlyph: true } },
-    })
-
-    const toast = document.body.querySelector<HTMLElement>('[data-testid="toast"]')!
+    const { toast } = mountToast('Archived.', action)
     const button = toast.querySelector<HTMLButtonElement>('.toast-action')!
 
-    // Focus inside the toast holds the timer without marking it hovered.
-    toast.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    // Genuinely focusing the button sets document.activeElement inside the toast and holds the timer.
+    button.focus()
+    expect(document.activeElement).toBe(button)
     expect(action.hold).toHaveBeenCalledTimes(1)
+
+    // Pointer leave while focus remains inside the toast must NOT release the hold.
+    toast.dispatchEvent(new MouseEvent('mouseenter'))
+    toast.dispatchEvent(new MouseEvent('mouseleave'))
+    expect(action.release).not.toHaveBeenCalled()
 
     // Moving focus to another child inside the toast does not release.
     toast.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: button }))
     expect(action.release).not.toHaveBeenCalled()
 
     // Leaving focus when not hovered releases immediately.
-    toast.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }))
+    button.blur()
     expect(action.release).toHaveBeenCalledTimes(1)
 
     // When hovered, focusout keeps holding until mouseleave.
     toast.dispatchEvent(new MouseEvent('mouseenter'))
-    toast.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }))
+    button.focus()
+    button.blur()
     expect(action.release).toHaveBeenCalledTimes(1)
     toast.dispatchEvent(new MouseEvent('mouseleave'))
     expect(action.release).toHaveBeenCalledTimes(2)
-
-    wrapper.unmount()
   })
 
   it('clears hovered state when an action toast is replaced in place by a plain toast', async () => {
     const first = makeAction()
     const second = makeAction()
-    const wrapper = mount(AppToast, {
-      attachTo: document.body,
-      props: { message: 'First action.', action: first },
-      global: { stubs: { IconGlyph: true } },
-    })
-
-    const toast = document.body.querySelector<HTMLElement>('[data-testid="toast"]')!
+    const { wrapper, toast } = mountToast('First action.', first)
     toast.dispatchEvent(new MouseEvent('mouseenter'))
     expect(first.hold).toHaveBeenCalledTimes(1)
 
@@ -100,18 +105,11 @@ describe('AppToast', () => {
     // Clicking the action button invokes run().
     document.body.querySelector<HTMLButtonElement>('.toast-action')!.click()
     expect(second.run).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
   })
 
   it('syncs hover hold on in-place update under a stationary cursor and releases when an overlay opens', async () => {
     const action = makeAction()
-    const wrapper = mount(AppToast, {
-      attachTo: document.body,
-      props: { message: 'Plain notice.', action: null },
-      global: { stubs: { IconGlyph: true } },
-    })
-
-    const toast = document.body.querySelector<HTMLElement>('[data-testid="toast"]')!
+    const { wrapper, toast } = mountToast('Plain notice.', null)
     const matchesSpy = vi.spyOn(toast, 'matches').mockReturnValue(true)
 
     await wrapper.setProps({ message: 'Archived.', action })
@@ -120,7 +118,7 @@ describe('AppToast', () => {
 
     matchesSpy.mockReturnValue(false)
     const overlayActive = ref(false)
-    const overlayHost = mount({
+    mount({
       setup() {
         const container = ref<HTMLElement | null>(null)
         useOverlayFocus({ active: overlayActive, container, onClose: () => {} })
@@ -138,8 +136,5 @@ describe('AppToast', () => {
     await wrapper.setProps({ message: 'Updated behind modal.', action: nextAction })
     await nextTick()
     expect(nextAction.hold).not.toHaveBeenCalled()
-
-    overlayHost.unmount()
-    wrapper.unmount()
   })
 })

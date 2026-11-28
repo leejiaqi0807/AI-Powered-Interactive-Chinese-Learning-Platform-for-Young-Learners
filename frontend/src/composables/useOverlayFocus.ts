@@ -52,6 +52,20 @@ function isHiddenByStyle(node: HTMLElement): boolean {
   return false
 }
 
+function isSkippedUncheckedRadio(node: HTMLElement, container: HTMLElement): boolean {
+  if (!(node instanceof HTMLInputElement) || node.type !== 'radio' || node.checked || !node.name) return false
+  const scope: ParentNode = node.form ?? container
+  return Array.from(scope.querySelectorAll<HTMLInputElement>('input[type="radio"]')).some(
+    (radio) =>
+      radio !== node &&
+      radio.name === node.name &&
+      radio.checked &&
+      !radio.matches(':disabled') &&
+      !radio.closest('[inert]') &&
+      !isHiddenByStyle(radio),
+  )
+}
+
 /**
  * Keyboard and focus behaviour of the modal dialogs and drawers (AppOverlay): Escape closes, focus moves into the
  * overlay on open (to its `[data-autofocus]` element, else the first focusable one), Tab stays inside it, the page
@@ -63,13 +77,16 @@ export function useOverlayFocus(options: OverlayFocusOptions): void {
   let openVersion = 0
 
   function focusables(): HTMLElement[] {
-    const nodes = options.container.value?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []
+    const container = options.container.value
+    if (!container) return []
+    const nodes = container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
     return Array.from(nodes).filter(
       (node) =>
         node.tabIndex >= 0 &&
         !node.matches(':disabled') &&
         !node.closest('[inert]') &&
         !isHiddenByStyle(node) &&
+        !isSkippedUncheckedRadio(node, container) &&
         node.getClientRects().length > 0,
     )
   }
@@ -77,7 +94,7 @@ export function useOverlayFocus(options: OverlayFocusOptions): void {
   function handleKeydown(event: KeyboardEvent): void {
     if (openOverlays.at(-1) !== options) return
     if (event.key === 'Escape') {
-      if (event.isComposing) return
+      if (event.isComposing || event.defaultPrevented) return
       event.preventDefault()
       options.onClose()
       return
@@ -122,10 +139,10 @@ export function useOverlayFocus(options: OverlayFocusOptions): void {
     if (wasTop) {
       const parent = openOverlays.at(-1)?.container.value
       const canReturn =
-        Boolean(returnTarget) &&
-        returnTarget!.isConnected &&
-        !returnTarget!.closest('[inert], :disabled') &&
-        !isHiddenByStyle(returnTarget!) &&
+        returnTarget !== null &&
+        returnTarget.isConnected &&
+        !returnTarget.closest('[inert], :disabled') &&
+        !isHiddenByStyle(returnTarget) &&
         returnTarget !== document.body
       const target =
         canReturn && (!parent || parent.contains(returnTarget))

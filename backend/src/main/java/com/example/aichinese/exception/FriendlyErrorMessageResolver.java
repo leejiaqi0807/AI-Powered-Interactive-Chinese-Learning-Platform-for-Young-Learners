@@ -3,7 +3,6 @@ package com.example.aichinese.exception;
 import java.util.List;
 import java.util.Locale;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 
 import com.example.aichinese.util.TextUtils;
@@ -15,14 +14,14 @@ public final class FriendlyErrorMessageResolver {
     /**
      * Specific, user-actionable messages that must reach the user verbatim for any 4xx status (5xx responses always
      * return the generic server error): account state, the learner's own hints-off setting, the daily AI quota and the
-     * two limits of "Send the link again" (wait a minute, or until tomorrow).
+     * two limits of "Send the link again" (a one-minute interval and a rolling one-day cap).
      */
     private static final List<String> EXPLICIT_PASSTHROUGH_HINTS = List.of(
             "account is currently unavailable",
             "hints are off in your settings",
             "daily ai request limit reached",
             "we just sent a link. please wait a minute before asking for another one",
-            "you asked for several links today");
+            "you have reached the confirmation link limit");
 
     private static final String BAD_CREDENTIALS_HINT = "invalid email or password";
 
@@ -36,35 +35,23 @@ public final class FriendlyErrorMessageResolver {
         }
 
         String message = TextUtils.collapseWhitespaceToNull(rawMessage);
+        return switch (status) {
+            case 401 -> isExplicitPassthrough(message, true) ? passthrough(message) : sessionExpiredMessage();
+            case 403 -> isExplicitPassthrough(message, false) ? passthrough(message) : permissionDeniedMessage();
+            case 429 -> isExplicitPassthrough(message, false) ? passthrough(message) : tooManyRequestsMessage();
+            case 404 -> message != null ? passthrough(message) : notFoundMessage();
+            // Other 4xx messages (validation, uploads, conflicts) are written for users and shown as they are.
+            default -> message != null ? passthrough(message) : operationFailedMessage();
+        };
+    }
+
+    private static boolean isExplicitPassthrough(String message, boolean allowBadCredentials) {
         if (message == null) {
-            return switch (status) {
-                case 401 -> sessionExpiredMessage();
-                case 403 -> permissionDeniedMessage();
-                case 404 -> notFoundMessage();
-                case 429 -> tooManyRequestsMessage();
-                default -> operationFailedMessage();
-            };
+            return false;
         }
-
         String normalized = message.toLowerCase(Locale.ROOT);
-        if (EXPLICIT_PASSTHROUGH_HINTS.stream().anyMatch(normalized::contains)) {
-            return passthrough(message);
-        }
-
-        if (status == HttpStatus.UNAUTHORIZED.value()) {
-            return normalized.contains(BAD_CREDENTIALS_HINT) ? passthrough(message) : sessionExpiredMessage();
-        }
-
-        if (status == HttpStatus.FORBIDDEN.value()) {
-            return permissionDeniedMessage();
-        }
-
-        if (status == HttpStatus.TOO_MANY_REQUESTS.value()) {
-            return tooManyRequestsMessage();
-        }
-
-        // Other 4xx messages (validation, uploads, conflicts, not found) are written for users and shown as they are.
-        return passthrough(message);
+        return (allowBadCredentials && normalized.contains(BAD_CREDENTIALS_HINT))
+                || EXPLICIT_PASSTHROUGH_HINTS.stream().anyMatch(normalized::contains);
     }
 
     public static String sessionExpiredMessage() {

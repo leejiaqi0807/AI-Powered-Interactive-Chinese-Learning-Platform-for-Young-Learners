@@ -27,10 +27,15 @@ type GuardRoute = Pick<RouteLocationNormalized, 'fullPath' | 'name' | 'meta' | '
 export async function resolveNavigation(to: GuardRoute, auth: GuardAuthState): Promise<RouteLocationRaw | true> {
   // Maintenance opens immediately even when the API is unreachable (no refresh call blocking the status page).
   if (to.name === 'maintenance') return true
-  await auth.bootstrap()
   if (hasInvalidRecordId(to.params)) return '/not-found'
 
   const requiredRoles = to.meta.roles ?? []
+  try {
+    await auth.bootstrap()
+  } catch {
+    // A temporary failure leaves the account unconfirmed. Only protected pages need to wait.
+    return requiredRoles.length ? { name: 'maintenance', query: { redirect: to.fullPath } } : true
+  }
 
   if (typeof to.name === 'string' && SIGNED_OUT_ROUTE_NAMES.has(to.name) && auth.isAuthenticated) {
     return signedInDestination(to.query.redirect, auth.roles)

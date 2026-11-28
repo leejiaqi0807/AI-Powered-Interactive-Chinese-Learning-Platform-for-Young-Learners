@@ -3,6 +3,7 @@ import type {
   AdminPracticeSetDetail,
   AnswerCheck,
   HintSettings,
+  HintStep,
   LearnPath,
   LessonPlay,
   LessonResult,
@@ -197,6 +198,19 @@ export function hintSettings(overrides: Partial<HintSettings> = {}): HintSetting
   return { mode: 'AUTOMATIC', tier: 'HSK1', delaySeconds: 15, perSet: 0, ...overrides }
 }
 
+/** A server-issued practice or lesson hint step. */
+export function hintStep(overrides: Partial<HintStep> = {}): HintStep {
+  return {
+    kind: 'RULE_OUT',
+    words: ['Cup'],
+    pinyin: [],
+    text: null,
+    count: null,
+    ruledOut: ['Cup'],
+    ...overrides,
+  }
+}
+
 /** One item of a practice set with nothing filled in; `overrides` give it what its activity shows. */
 export function practiceItem(key: string, overrides: Partial<PracticeItem> = {}): PracticeItem {
   return {
@@ -234,6 +248,7 @@ export function adminPracticeItem(overrides: Partial<PracticeItemData> = {}): Pr
 export function tracingSet(overrides: Partial<AdminPracticeSetDetail> = {}): AdminPracticeSetDetail {
   return {
     id: 2,
+    revision: 'tracing-revision',
     type: 'TRACING',
     title: 'Write 你好',
     stage: 'GUIDED',

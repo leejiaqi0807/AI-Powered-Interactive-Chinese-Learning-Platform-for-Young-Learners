@@ -97,12 +97,8 @@ describe('HelpPage (FRSUP01)', () => {
 
   it('discloses Tavus live calls in the AI FAQ only when the live-call deployment is configured', () => {
     vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', ' example ')
-    try {
-      const answer = mountPage().get('#ai-and-safety li:last-child .help-answer')
-      expect(answer.text()).toContain('Tavus receives the call audio and recent messages')
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    const answer = mountPage().get('#ai-and-safety li:last-child .help-answer')
+    expect(answer.text()).toContain('Tavus receives the call audio and recent messages')
   })
 
   it('marks every contact field as required', () => {
@@ -222,12 +218,15 @@ describe('HelpPage (FRSUP01)', () => {
     await fillForm(wrapper)
     await sendForm(wrapper)
 
-    expect(mocks.sendHelpMessage).toHaveBeenCalledWith({
-      email: 'mei@example.com',
-      topic: 'LEARNING',
-      message: 'I cannot open my lesson.',
-      language: 'en',
-    })
+    expect(mocks.sendHelpMessage).toHaveBeenCalledWith(
+      {
+        email: 'mei@example.com',
+        topic: 'LEARNING',
+        message: 'I cannot open my lesson.',
+        language: 'en',
+      },
+      expect.any(String),
+    )
     expect(wrapper.get(TOAST).text()).toBe('Message sent. We’ll reply by email within 2 working days.')
     const sent = wrapper.get('[data-testid="help-sent"]')
     expect(sent.get('h3').text()).toBe('Message sent')
@@ -254,7 +253,10 @@ describe('HelpPage (FRSUP01)', () => {
     await fillForm(wrapper)
     await sendForm(wrapper)
 
-    expect(mocks.sendHelpMessage).toHaveBeenCalledWith(expect.objectContaining({ language: 'zh-CN' }))
+    expect(mocks.sendHelpMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ language: 'zh-CN' }),
+      expect.any(String),
+    )
   })
 
   it('goes back to the form in place with "Send another message", keeping the address and topic', async () => {
@@ -284,7 +286,7 @@ describe('HelpPage (FRSUP01)', () => {
     const banner = wrapper.get('#help-send-error')
     expect(banner.attributes('role')).toBe('alert')
     expect(banner.text()).toBe(
-      'We couldn’t send your message. Check your connection and try again. What you wrote is still here.',
+      'We couldn’t confirm your message was received. Check your connection and try again. What you wrote is still here.',
     )
     expect(wrapper.get(SEND).text()).toBe('Try again')
     expect(wrapper.get(SEND).attributes('aria-describedby')).toBe('help-send-error')
@@ -309,13 +311,45 @@ describe('HelpPage (FRSUP01)', () => {
     await sendForm(wrapper)
 
     expect(wrapper.get('#help-send-error').text()).toBe(
-      'We couldn’t send your message. You are doing that too often. Please wait a moment and try again. What you wrote is still here.',
+      'Your message was not sent. You are doing that too often. Please wait a moment and try again. What you wrote is still here.',
     )
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
-    expect(wrapper.get('#help-send-error').text()).toBe(
-      '留言未能发送。操作过于频繁，请稍等片刻再试。你写的内容都还在。',
-    )
+    expect(wrapper.get('#help-send-error').text()).toBe('留言未发送。操作过于频繁，请稍等片刻再试。你写的内容都还在。')
+  })
+
+  it('retries an unconfirmed message with its original language and operation ID after switching languages', async () => {
+    mocks.sendHelpMessage
+      .mockRejectedValueOnce(NETWORK_FAILURE)
+      .mockRejectedValueOnce({ response: { status: 429 } })
+      .mockResolvedValueOnce({ email: 'mei@example.com' })
+    const wrapper = mountPage()
+    await fillForm(wrapper)
+    await sendForm(wrapper)
+    const firstAttempt = mocks.sendHelpMessage.mock.calls[0]
+    i18n.global.locale.value = 'zh-CN'
+
+    await sendForm(wrapper)
+    expect(mocks.sendHelpMessage.mock.calls[1]).toEqual(firstAttempt)
+    expect(wrapper.get('#help-send-error').text()).toContain('暂时无法确认留言是否已收到。')
+    await sendForm(wrapper)
+    expect(mocks.sendHelpMessage.mock.calls[2]).toEqual(firstAttempt)
+    expect(wrapper.find('[data-testid="help-sent"]').exists()).toBe(true)
+  })
+
+  it('uses the current language and a fresh operation ID for an edited message after a lost reply', async () => {
+    mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE).mockRejectedValueOnce({ response: { status: 429 } })
+    const wrapper = mountPage()
+    await fillForm(wrapper)
+    await sendForm(wrapper)
+    const firstId = mocks.sendHelpMessage.mock.calls[0]![1]
+
+    i18n.global.locale.value = 'ms'
+    await wrapper.get('#help-message').setValue('I have a different question.')
+    await sendForm(wrapper)
+    expect(mocks.sendHelpMessage.mock.calls[1]![0]).toEqual(expect.objectContaining({ language: 'ms' }))
+    expect(mocks.sendHelpMessage.mock.calls[1]![1]).not.toBe(firstId)
+    expect(wrapper.get('#help-send-error').text()).toContain('Mesej anda tidak dihantar.')
   })
 
   it('keeps the banner and the busy button in place while the retry runs', async () => {
@@ -359,24 +393,19 @@ describe('HelpPage (FRSUP01)', () => {
     wrapper.get<HTMLTextAreaElement>('#help-message').element.focus()
     await sendForm(wrapper)
     expect(document.activeElement).toBe(wrapper.get('#help-message').element)
-    wrapper.unmount()
   })
 
   it('does not steal focus if the visitor moved elsewhere while their message was sending', async () => {
     const pending = deferred<{ email: string }>()
     mocks.sendHelpMessage.mockReturnValueOnce(pending.promise)
     const wrapper = mountPage(document.body)
-    try {
-      await fillForm(wrapper)
-      await wrapper.get('form.help-form').trigger('submit')
-      const search = wrapper.get<HTMLInputElement>('#help-search').element
-      search.focus()
-      pending.resolve({ email: 'mei@example.com' })
-      await flushPromises()
-      expect(document.activeElement).toBe(search)
-    } finally {
-      wrapper.unmount()
-    }
+    await fillForm(wrapper)
+    await wrapper.get('form.help-form').trigger('submit')
+    const search = wrapper.get<HTMLInputElement>('#help-search').element
+    search.focus()
+    pending.resolve({ email: 'mei@example.com' })
+    await flushPromises()
+    expect(document.activeElement).toBe(search)
   })
 
   it('prevents mousedown on Send from blurring an active field before submit runs', () => {
@@ -474,29 +503,22 @@ describe('HelpPage search', () => {
       'ai-and-safety': 900,
       contact: 1200,
     }
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: HTMLElement,
-    ) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const top = tops[this.id] ?? 0
       return { top, bottom: top + 200, left: 0, right: 100, width: 100, height: 200, x: 0, y: top, toJSON: () => ({}) }
     })
     const wrapper = mountPage(document.body)
-    try {
-      router.route.hash = '#contact'
-      await flushPromises()
-      expect(wrapper.get('a[href="#contact"]').attributes('aria-current')).toBe('location')
+    router.route.hash = '#contact'
+    await flushPromises()
+    expect(wrapper.get('a[href="#contact"]').attributes('aria-current')).toBe('location')
 
-      await wrapper.get('#help-search').setValue('refund')
-      await flushPromises()
-      expect(wrapper.find('.public-rail nav').exists()).toBe(false)
+    await wrapper.get('#help-search').setValue('refund')
+    await flushPromises()
+    expect(wrapper.find('.public-rail nav').exists()).toBe(false)
 
-      await wrapper.get(`${RESULTS} button`).trigger('click')
-      await flushPromises()
-      expect(wrapper.get('a[href="#getting-started"]').attributes('aria-current')).toBe('location')
-      expect(wrapper.get('a[href="#contact"]').attributes('aria-current')).toBeUndefined()
-    } finally {
-      rectSpy.mockRestore()
-      wrapper.unmount()
-    }
+    await wrapper.get(`${RESULTS} button`).trigger('click')
+    await flushPromises()
+    expect(wrapper.get('a[href="#getting-started"]').attributes('aria-current')).toBe('location')
+    expect(wrapper.get('a[href="#contact"]').attributes('aria-current')).toBeUndefined()
   })
 })

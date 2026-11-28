@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { nextTick } from 'vue'
 
 import { stubSpeech } from '@/test/fakeSpeech'
@@ -49,11 +49,10 @@ describe('QuestionStage', () => {
     // A focus kept elsewhere stays where it is.
     const elsewhere = document.createElement('button')
     document.body.append(elsewhere)
+    onTestFinished(() => elsewhere.remove())
     elsewhere.focus()
     await wrapper.setProps({ question: choice })
     expect(document.activeElement).toBe(elsewhere)
-    elsewhere.remove()
-    wrapper.unmount()
   })
 
   it('takes back a chosen answer that a hint rules out, and keeps one it does not', async () => {
@@ -126,6 +125,20 @@ describe('QuestionStage', () => {
       props: { question: listening, modelValue: null, locked: false, check: null, context },
     })
     expect(heard.get('.learn-question-context').text()).toBe(context)
+  })
+
+  it('shows the right option when saved text contains an invisible formatting character', () => {
+    const question: QuestionView = {
+      ...choice,
+      options: [
+        { text: 'h\u00adello!', pinyin: null },
+        { text: 'night', pinyin: null },
+      ],
+    }
+    const wrapper = mountStage(question, 'night', answerCheck({ correct: false, correctAnswer: 'hello' }))
+    expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
+    expect(wrapper.get('[data-testid="option-0"]').text()).toContain('Correct answer:')
+    expect(wrapper.get('[data-testid="option-1"]').classes()).toContain('is-wrong')
   })
 
   it('marks the right option as the server compares answers: case, width, spaces and punctuation do not count', () => {

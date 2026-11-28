@@ -43,7 +43,7 @@ public final class NetworkAddresses {
                 // Validate any embedded IPv4 tail explicitly so octal-ambiguous forms like ::ffff:012.0.0.1 are rejected.
                 if (host.indexOf('.') >= 0) {
                     int lastColon = host.lastIndexOf(':');
-                    if (lastColon < 0 || parseIpv4Bytes(host.substring(lastColon + 1), allowZeroPaddedIpv4) == null) {
+                    if (parseIpv4Bytes(host.substring(lastColon + 1), allowZeroPaddedIpv4) == null) {
                         return null;
                     }
                 }

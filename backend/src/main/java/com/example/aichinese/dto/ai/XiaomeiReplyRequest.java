@@ -3,11 +3,12 @@ package com.example.aichinese.dto.ai;
 import static com.example.aichinese.dto.DtoNormalization.immutableListOrEmpty;
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.util.List;
 
 import com.example.aichinese.entity.enums.XiaomeiScenario;
+import com.example.aichinese.util.LanguageCodes;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -32,7 +33,7 @@ public record XiaomeiReplyRequest(
     public XiaomeiReplyRequest {
         turns = immutableListOrEmpty(turns);
         message = strip(message);
-        languagePreference = stripToNull(languagePreference);
+        languagePreference = trimToNull(languagePreference);
     }
 
     @Override
@@ -40,6 +41,6 @@ public record XiaomeiReplyRequest(
         return "XiaomeiReplyRequest[scenario=" + scenario
                 + ", turns=" + turns.size()
                 + ", message=" + redactLength(message)
-                + ", languagePreference=" + languagePreference + "]";
+                + ", languagePreference=" + LanguageCodes.normalize(languagePreference) + "]";
     }
 }

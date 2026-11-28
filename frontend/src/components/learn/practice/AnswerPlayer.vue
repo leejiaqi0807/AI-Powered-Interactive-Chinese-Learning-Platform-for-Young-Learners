@@ -18,7 +18,6 @@
       :meaning="item.meaning"
       :locked="locked"
       :check="check"
-      :ruled-out="hint.ruledOut.value"
       @poke="hint.poke"
     />
 
@@ -41,7 +40,13 @@
       :report-context="hintReportContext(set, item?.key)"
     />
 
-    <PracticeVerdict v-if="check && given" :check="check" :sent="given" :comes-back="comesBack" :xp="setXp" />
+    <PracticeVerdict
+      v-if="check && given"
+      :id="`${baseId}-verdict`"
+      :check="check"
+      :sent="given"
+      :comes-back="comesBack"
+    />
     <p v-if="run.error.value" class="field-error" role="alert">{{ run.error.value }}</p>
 
     <div class="practice-footer">
@@ -75,6 +80,7 @@
           type="button"
           :disabled="run.busy.value || completed"
           :aria-busy="run.busy.value"
+          :aria-describedby="`${baseId}-verdict`"
           data-testid="continue"
           @click="next"
         >
@@ -122,6 +128,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { AnswerCheck, AnswerConfidence, PracticeItemAnswer, PracticeSet, QuestionView } from '@/types/learn'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { questionShortcut } from '@/utils/questionShortcut'
 
 import PracticeHint from './PracticeHint.vue'
@@ -155,7 +162,6 @@ const isAgain = computed(() => item.value !== null && position.value >= firstRet
 
 const answers: PracticeItemAnswer[] = []
 const tally = { answered: 0, mistakes: 0 }
-const allRight = ref(true)
 const answer = ref<string | null>(null)
 const typed = ref('')
 const check = ref<AnswerCheck | null>(null)
@@ -167,9 +173,6 @@ const typingStage = useTemplateRef<InstanceType<typeof TypingStage>>('typingStag
 const locked = computed(() => check.value !== null || run.busy.value)
 const answerDisabled = computed(() => answer.value === null || run.busy.value || hint.loading.value)
 const comesBack = computed(() => check.value?.correct === true && given.value?.confidence === 'GUESS' && !isAgain.value)
-const setXp = computed(() =>
-  check.value?.correct && isLast.value && allRight.value && !props.set.done ? props.set.xpReward : 0,
-)
 const hint = useStuckHint({
   itemKey: computed(() => (item.value ? position.value + ':' + item.value.key : null)),
   budgetKey: computed(() => item.value?.key ?? null),
@@ -247,8 +250,9 @@ function clearAnswer(): void {
 }
 
 function resetAnswer(): void {
-  run.error.value = null
-  if (hasAnswer.value) clearAnswer()
+  if (locked.value || !hasAnswer.value) return
+  run.clearError()
+  clearAnswer()
 }
 
 async function submit(value: string | null, confidence: AnswerConfidence | null): Promise<void> {
@@ -258,6 +262,7 @@ async function submit(value: string | null, confidence: AnswerConfidence | null)
     value === null && isListening.value && audioFailed.value
       ? { itemKey: current.key, answer: null, confidence, audioFailed: true }
       : { itemKey: current.key, answer: value, confidence }
+  const focusAtSubmit = document.activeElement
   submittingConfidence.value = confidence
   let verdict: AnswerCheck | null
   try {
@@ -274,11 +279,10 @@ async function submit(value: string | null, confidence: AnswerConfidence | null)
   if (!isAgain.value) {
     answers.push({ itemKey: current.key, answer: value })
     if (value !== null) tally.answered += 1
-    if (!verdict.correct) allRight.value = false
     if (verdict.correct && effectiveConfidence === 'GUESS') queue.value.push(current)
   }
   await nextTick()
-  nextButton.value?.focus()
+  if (focusStayedOrDropped(focusAtSubmit)) nextButton.value?.focus()
 }
 
 const completed = ref(false)

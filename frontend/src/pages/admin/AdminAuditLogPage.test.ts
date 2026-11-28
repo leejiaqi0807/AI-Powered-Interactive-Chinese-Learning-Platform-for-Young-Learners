@@ -208,20 +208,30 @@ describe('AdminAuditLogPage', () => {
     expect(router.currentRoute.value.query).toEqual({})
   })
 
+  it.each([
+    ['en', 'Account created'],
+    ['ms', 'Akaun dicipta'],
+    ['zh-CN', '账号已创建'],
+  ] as const)('uses the displayed %s event name for the results and CSV', async (language, label) => {
+    i18n.global.locale.value = language
+    overview.exportAuditLog.mockResolvedValue({ blob: new Blob(['csv']), fileName: 'audit.csv' })
+    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?q=' + encodeURIComponent(label))
+    const filters = { keyword: label, matchedActions: 'ACCOUNT_CREATED' }
+    expect(overview.auditLog).toHaveBeenLastCalledWith(expect.objectContaining(filters))
+    await wrapper.get('[data-testid="admin-audit-export"]').trigger('click')
+    await flushPromises()
+    expect(overview.exportAuditLog).toHaveBeenCalledWith(expect.objectContaining(filters))
+  })
+
   it('names the account on the chip in the interface language', async () => {
     users.get.mockResolvedValue({ id: 9, fullName: 'Daniel Tan' })
     const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=9')
-    const language = i18n.global.locale.value
-    try {
-      i18n.global.locale.value = 'ms'
-      await flushPromises()
-      expect(wrapper.get('[data-testid="admin-audit-user-chip"]').text()).toBe('Oleh atau tentang Daniel Tan')
-      i18n.global.locale.value = 'zh-CN'
-      await flushPromises()
-      expect(wrapper.get('[data-testid="admin-audit-user-chip"]').text()).toBe('Daniel Tan 的操作及与其相关的记录')
-    } finally {
-      i18n.global.locale.value = language
-    }
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-audit-user-chip"]').text()).toBe('Oleh atau tentang Daniel Tan')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-audit-user-chip"]').text()).toBe('Daniel Tan 的操作及与其相关的记录')
   })
 
   it('keeps the page in the address, starts from it and goes back to the first page on a filter change', async () => {
@@ -425,6 +435,31 @@ describe('AdminAuditLogPage', () => {
     const drawer = wrapper.get('[data-testid="admin-audit-drawer"]')
     expect(drawer.text()).toContain('Nur Admin: Support reply sent')
     expect(wrapper.find('[data-testid="admin-audit-open-target"]').exists()).toBe(false)
+  })
+
+  it('exports the search and actor shown in the form even before the typing delay ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    overview.exportAuditLog.mockResolvedValue({ blob: new Blob(['csv']), fileName: 'audit.csv' })
+    const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?action=ACCOUNT_CREATED')
+    await wrapper.get('[data-testid="admin-audit-search"]').setValue(' Account created ')
+    await wrapper.get('#admin-audit-actor').setValue(' admin@example.com ')
+    await wrapper.get('[data-testid="admin-audit-export"]').trigger('click')
+    await flushPromises()
+
+    const filters = {
+      actionType: 'ACCOUNT_CREATED',
+      keyword: 'Account created',
+      matchedActions: 'ACCOUNT_CREATED',
+      actor: 'admin@example.com',
+    }
+    expect(overview.exportAuditLog).toHaveBeenCalledWith(expect.objectContaining(filters))
+    expect(overview.auditLog).toHaveBeenLastCalledWith(expect.objectContaining(filters))
+    expect(router.currentRoute.value.query.actor).toBe(filters.actor)
+    expect(router.currentRoute.value.query.q).toBe(filters.keyword)
+    const calls = overview.auditLog.mock.calls.length
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    expect(overview.auditLog).toHaveBeenCalledTimes(calls)
   })
 
   it('exports the filtered log as CSV', async () => {

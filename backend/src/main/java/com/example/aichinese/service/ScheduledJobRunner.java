@@ -4,8 +4,10 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.IntSupplier;
+import java.util.function.LongFunction;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,11 +45,45 @@ public class ScheduledJobRunner {
         return result == null ? 0 : result;
     }
 
-    /**
-     * Claims {@code period} in a short transaction and releases the {@code system_settings} row lock immediately, so
-     * multi-batch jobs can process recipients in bounded chunks outside the settings lock.
-     */
-    public boolean claimPeriod(String key, LocalDate period, Clock clock) {
-        return runOnce(key, period, clock, () -> 1) > 0;
+    /** Null cursor means that the last page of the period was processed. */
+    public record Batch(int delivered, Long nextCursor) {
+    }
+
+    /** Commit each page of notifications and its cursor together. A competing scheduler resumes under the same lock. */
+    public int runBatches(String key, LocalDate period, Clock clock, LongFunction<Batch> dispatch) {
+        String day = period.toString();
+        if (completedOrSuperseded(settingRepository.findValueByKey(key).orElse(""), day)) {
+            return 0;
+        }
+        int delivered = 0;
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault());
+        while (true) {
+            Batch batch = transactionTemplate.execute(status -> {
+                settingRepository.lockOrCreateEmpty(key, now);
+                var marker = settingRepository.findLockedBySettingKeyInOrderBySettingKeyAsc(List.of(key)).getFirst();
+                String value = marker.getSettingValue();
+                if (completedOrSuperseded(value, day)) {
+                    return new Batch(0, null);
+                }
+                long after = value.startsWith(day + "/") ? Long.parseLong(value.substring(day.length() + 1)) : 0L;
+                Batch page = dispatch.apply(after);
+                if (page.nextCursor() != null && page.nextCursor() <= after) {
+                    throw new IllegalStateException("Notification cursor did not advance");
+                }
+                marker.setSettingValue(page.nextCursor() == null ? day : day + "/" + page.nextCursor());
+                return page;
+            });
+            if (batch == null) {
+                throw new IllegalStateException("Missing notification batch result");
+            }
+            delivered += batch.delivered();
+            if (batch.nextCursor() == null) {
+                return delivered;
+            }
+        }
+    }
+
+    private static boolean completedOrSuperseded(String marker, String day) {
+        return marker.compareTo(day) >= 0 && !marker.startsWith(day + "/");
     }
 }

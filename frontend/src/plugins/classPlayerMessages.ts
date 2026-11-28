@@ -1,18 +1,17 @@
 /** Focus-mode class work: lesson activities (flashcards, tracing, matching), the lesson quiz with its result, hints. */
 export const classPlayerMessages = {
   en: {
-    openLesson: 'Open lesson',
     finishLesson: 'Finish lesson',
     activity: {
       leaveLabel: 'Leave the activity',
       next: 'Next activity',
       completed: 'Completed',
       saveError: 'Your progress could not be saved.',
+      saveUnconfirmed: 'We couldn’t confirm whether your progress was saved. Try again to check, or open the lesson.',
       loadingMessage: 'Getting the activity ready.',
       loadErrorTitle: 'This activity could not be loaded',
     },
     flashcards: {
-      title: 'Flashcards',
       instruction: 'Flip each card to check its meaning.',
       card: 'Card {number} of {total}',
       phrase: 'Phrase',
@@ -39,7 +38,6 @@ export const classPlayerMessages = {
       empty: 'This activity has no characters yet.',
     },
     matching: {
-      title: 'Matching',
       instruction: 'Click a Chinese word, then its meaning.',
       instructionAnswers: 'Click a question, then its answer.',
       paired: '{paired} of {total} paired',
@@ -67,6 +65,8 @@ export const classPlayerMessages = {
       title: 'Lesson quiz: {lesson}',
       leaveLabel: 'Leave the quiz',
       leaveTitle: 'Leave the quiz?',
+      leave: 'Leave',
+      keepGoing: 'Keep going',
       leaveMessage: 'Your answers in this attempt won’t be saved. Your best score, {percent}%, stays.',
       leaveMessageFirst: 'Your answers in this attempt won’t be saved.',
       leaveError: 'Couldn’t discard this attempt. Try again.',
@@ -79,6 +79,7 @@ export const classPlayerMessages = {
       playAudio: 'Play audio',
       audioError: 'The audio could not be played.',
       imageAlt: 'Picture for this question',
+      imageError: 'The question picture could not be loaded.',
       previous: 'Previous',
       next: 'Next',
       allAnswered: 'All answered',
@@ -90,7 +91,6 @@ export const classPlayerMessages = {
     },
     result: {
       scored: 'You scored {correct} out of {total} ({percent}%)',
-      submittedNow: 'Submitted just now · Your best is {best} out of {total} ({percent}%)',
       submittedAt: 'Submitted {when} · Your best is {best} out of {total} ({percent}%)',
       submitted: 'Submitted {when}',
       scoreLine: '{correct} out of {total} ({percent}%)',
@@ -108,21 +108,22 @@ export const classPlayerMessages = {
       askSparkBot: 'Ask SparkBot about this',
       askQuestion:
         'Explain this quiz question: "{question}". My answer was "{answer}" and the correct answer is "{correct}".',
+      askQuestionNoCorrect: 'Explain this quiz question: "{question}". My answer was "{answer}".',
     },
   },
   ms: {
-    openLesson: 'Buka pelajaran',
     finishLesson: 'Tamatkan pelajaran',
     activity: {
       leaveLabel: 'Keluar dari aktiviti',
       next: 'Aktiviti seterusnya',
       completed: 'Selesai',
       saveError: 'Kemajuan anda tidak dapat disimpan.',
+      saveUnconfirmed:
+        'Kami belum dapat mengesahkan sama ada kemajuan anda telah disimpan. Cuba semak lagi atau buka pelajaran.',
       loadingMessage: 'Menyediakan aktiviti.',
       loadErrorTitle: 'Aktiviti ini tidak dapat dimuatkan',
     },
     flashcards: {
-      title: 'Kad imbas',
       instruction: 'Terbalikkan setiap kad untuk menyemak maksudnya.',
       card: 'Kad {number} daripada {total}',
       phrase: 'Frasa',
@@ -130,7 +131,7 @@ export const classPlayerMessages = {
       showWord: 'Tunjuk frasa',
       previous: 'Sebelumnya',
       next: 'Seterusnya',
-      done: 'Kesemua {count} kad sudah diulang kaji.',
+      done: '1 kad sudah diulang kaji. | Kesemua {count} kad sudah diulang kaji.',
       empty: 'Set ini belum mempunyai kad.',
     },
     tracing: {
@@ -149,7 +150,6 @@ export const classPlayerMessages = {
       empty: 'Aktiviti ini belum mempunyai aksara.',
     },
     matching: {
-      title: 'Padanan',
       instruction: 'Klik perkataan Cina, kemudian maksudnya.',
       instructionAnswers: 'Klik soalan, kemudian jawapannya.',
       paired: '{paired} daripada {total} dipadankan',
@@ -164,7 +164,7 @@ export const classPlayerMessages = {
       wrongPair: 'Pasangan salah',
       wrongTitle: '{count} daripada {total} pasangan salah',
       wrongHint: 'Klik pasangan yang ditandakan untuk membetulkannya.',
-      done: 'Kesemua {count} pasangan betul.',
+      done: '1 pasangan betul. | Kesemua {count} pasangan betul.',
       checkError: 'Jawapan anda tidak dapat disemak.',
       hintMeaning: '{word} bermaksud “{meaning}”.',
       hintAnswer: 'Jawapan kepada {word} ialah “{meaning}”.',
@@ -177,6 +177,8 @@ export const classPlayerMessages = {
       title: 'Kuiz pelajaran: {lesson}',
       leaveLabel: 'Keluar dari kuiz',
       leaveTitle: 'Keluar dari kuiz?',
+      leave: 'Keluar',
+      keepGoing: 'Teruskan',
       leaveMessage: 'Jawapan anda dalam percubaan ini tidak akan disimpan. Skor terbaik anda, {percent}%, kekal.',
       leaveMessageFirst: 'Jawapan anda dalam percubaan ini tidak akan disimpan.',
       leaveError: 'Percubaan ini tidak dapat dibuang. Cuba lagi.',
@@ -189,6 +191,7 @@ export const classPlayerMessages = {
       playAudio: 'Main audio',
       audioError: 'Audio tidak dapat dimainkan.',
       imageAlt: 'Gambar untuk soalan ini',
+      imageError: 'Gambar untuk soalan ini tidak dapat dimuatkan.',
       previous: 'Sebelumnya',
       next: 'Seterusnya',
       allAnswered: 'Semua sudah dijawab',
@@ -200,7 +203,6 @@ export const classPlayerMessages = {
     },
     result: {
       scored: 'Skor anda {correct} daripada {total} ({percent}%)',
-      submittedNow: 'Baru dihantar · Skor terbaik anda {best} daripada {total} ({percent}%)',
       submittedAt: 'Dihantar {when} · Skor terbaik anda {best} daripada {total} ({percent}%)',
       submitted: 'Dihantar {when}',
       scoreLine: '{correct} daripada {total} ({percent}%)',
@@ -217,21 +219,21 @@ export const classPlayerMessages = {
       askSparkBot: 'Tanya SparkBot tentang ini',
       askQuestion:
         'Terangkan soalan kuiz ini: "{question}". Jawapan saya "{answer}" dan jawapan betul ialah "{correct}".',
+      askQuestionNoCorrect: 'Terangkan soalan kuiz ini: "{question}". Jawapan saya ialah "{answer}".',
     },
   },
   'zh-CN': {
-    openLesson: '打开课时',
     finishLesson: '完成课时',
     activity: {
       leaveLabel: '离开活动',
       next: '下一个活动',
       completed: '已完成',
       saveError: '无法保存你的进度。',
+      saveUnconfirmed: '暂时无法确认你的进度是否已保存。请重试以核对进度，或返回课时查看。',
       loadingMessage: '正在准备活动。',
       loadErrorTitle: '无法加载这个活动',
     },
     flashcards: {
-      title: '闪卡',
       instruction: '翻开每张卡片，看看它的意思。',
       card: '第 {number}/{total} 张',
       phrase: '短语',
@@ -239,7 +241,7 @@ export const classPlayerMessages = {
       showWord: '显示短语',
       previous: '上一张',
       next: '下一张',
-      done: '已复习全部 {count} 张卡片。',
+      done: '已复习 1 张卡片。 | 已复习全部 {count} 张卡片。',
       empty: '这组还没有卡片。',
     },
     tracing: {
@@ -258,7 +260,6 @@ export const classPlayerMessages = {
       empty: '这个活动还没有汉字。',
     },
     matching: {
-      title: '配对',
       instruction: '先点中文词语，再点它的释义。',
       instructionAnswers: '先点问题，再点它的回答。',
       paired: '已配对 {paired}/{total}',
@@ -273,7 +274,7 @@ export const classPlayerMessages = {
       wrongPair: '配对错误',
       wrongTitle: '{total} 组中有 {count} 组配对错误',
       wrongHint: '点击标出的配对进行改正。',
-      done: '全部 {count} 组配对正确。',
+      done: '1 组配对正确。 | 全部 {count} 组配对正确。',
       checkError: '无法检查你的答案。',
       hintMeaning: '{word} 的意思是“{meaning}”。',
       hintAnswer: '{word} 的回答是“{meaning}”。',
@@ -286,6 +287,8 @@ export const classPlayerMessages = {
       title: '课时测验：{lesson}',
       leaveLabel: '离开测验',
       leaveTitle: '离开测验？',
+      leave: '离开',
+      keepGoing: '继续学习',
       leaveMessage: '这次作答的答案不会保存。你的最佳成绩 {percent}% 会保留。',
       leaveMessageFirst: '这次作答的答案不会保存。',
       leaveError: '未能丢弃本次作答，请重试。',
@@ -298,6 +301,7 @@ export const classPlayerMessages = {
       playAudio: '播放音频',
       audioError: '无法播放音频。',
       imageAlt: '这道题的图片',
+      imageError: '无法加载这道题的图片。',
       previous: '上一题',
       next: '下一题',
       allAnswered: '已全部作答',
@@ -309,7 +313,6 @@ export const classPlayerMessages = {
     },
     result: {
       scored: '你答对了 {correct}/{total} 题（{percent}%）',
-      submittedNow: '刚刚提交 · 你的最佳成绩是 {best}/{total} 题（{percent}%）',
       submittedAt: '{when}提交 · 你的最佳成绩是 {best}/{total} 题（{percent}%）',
       submitted: '{when}提交',
       scoreLine: '{correct}/{total} 题（{percent}%）',
@@ -325,6 +328,7 @@ export const classPlayerMessages = {
       correctAnswer: '正确答案：',
       askSparkBot: '问 SparkBot',
       askQuestion: '请解释这道测验题：“{question}”。我的答案是“{answer}”，正确答案是“{correct}”。',
+      askQuestionNoCorrect: '请解释这道测验题：“{question}”。我的答案是“{answer}”。',
     },
   },
 } as const

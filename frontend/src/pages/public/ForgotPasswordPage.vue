@@ -20,17 +20,17 @@
           :aria-describedby="emailError ? 'forgot-email-error' : undefined"
           @blur="validateEmail"
         />
-        <p v-if="emailError" id="forgot-email-error" class="field-error">
+        <p v-if="emailError" id="forgot-email-error" class="field-error" role="alert">
           <IconGlyph name="alert" :size="14" />{{ t(emailError) }}
         </p>
       </div>
-      <p v-if="sendFailure" id="forgot-send-error" class="callout is-danger" role="alert">
+      <p v-if="sendError" id="forgot-send-error" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
-        <span>{{ resolveApiError(sendFailure.reason, t('recovery.sendFailed')) }}</span>
+        <span>{{ sendError }}</span>
       </p>
 
       <!-- What the product says after sending: the link is in the inbox of this address, if it has an account. -->
-      <div v-if="sent" id="forgot-sent" class="callout" role="status" data-testid="forgot-sent">
+      <div v-else-if="sent" id="forgot-sent" class="callout" role="status" data-testid="forgot-sent">
         <IconGlyph name="mail" :size="18" />
         <span>
           <strong>{{ t('recovery.sentTitle') }}</strong>
@@ -47,7 +47,9 @@
         type="submit"
         :disabled="submitting || Boolean(emailError)"
         :aria-busy="submitting"
-        :aria-describedby="sendFailure ? 'forgot-send-error' : sent ? 'forgot-sent' : undefined"
+        :aria-describedby="
+          emailError ? 'forgot-email-error' : sendFailure ? 'forgot-send-error' : sent ? 'forgot-sent' : undefined
+        "
         data-testid="forgot-submit"
         @mousedown.prevent
       >
@@ -65,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { authApi } from '@/api/services'
@@ -74,10 +76,11 @@ import AppToast from '@/components/common/AppToast.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
-import { resolveApiError } from '@/utils/apiError'
-import { isValidEmail } from '@/utils/email'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { isPlausibleAccountEmail } from '@/utils/email'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { getSessionStorage, safeGetItem, safeRemoveItem, storageKeys } from '@/utils/storage'
 
@@ -90,10 +93,12 @@ const normalizedEmail = computed(() => email.value.trim().toLowerCase())
 /** The link went to the address in the field (the confirmation speaks of "this email"). */
 const sent = ref(false)
 const submitting = ref(false)
-const sendFailure = shallowRef<{ reason: unknown } | null>(null)
+const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
+  isWriteOutcomeUnknown(reason) ? t('common.emailLinkUnconfirmed') : resolveApiError(reason, t('recovery.sendFailed')),
+)
 
 const { error: emailError, validate: validateEmail } = useFieldCheck(email, (value) =>
-  isValidEmail(value.trim()) ? null : 'recovery.emailInvalid',
+  isPlausibleAccountEmail(value.trim()) ? null : 'recovery.emailInvalid',
 )
 
 const submitLabel = computed(() => {

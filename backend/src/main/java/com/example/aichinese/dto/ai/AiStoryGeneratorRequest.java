@@ -2,7 +2,9 @@ package com.example.aichinese.dto.ai;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
+
+import com.example.aichinese.util.LanguageCodes;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -16,13 +18,13 @@ public record AiStoryGeneratorRequest(
 
     public AiStoryGeneratorRequest {
         topic = strip(topic);
-        languagePreference = stripToNull(languagePreference);
+        languagePreference = trimToNull(languagePreference);
     }
 
     @Override
     public String toString() {
         return "AiStoryGeneratorRequest[topic=" + redactLength(topic)
-                + ", languagePreference=" + languagePreference
+                + ", languagePreference=" + LanguageCodes.normalize(languagePreference)
                 + "]";
     }
 }

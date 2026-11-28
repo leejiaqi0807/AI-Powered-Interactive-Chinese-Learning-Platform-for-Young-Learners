@@ -22,11 +22,13 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
 
     /**
      * What deleting a verified account removes: its own requests and the ones sent from its address through the public
-     * Help page (no account; MySQL utf8mb4_0900_ai_ci matches any letter case while still using the email index).
+     * Help page. The indexed comparison finds candidates, then the lowercase binary comparison checks the exact
+     * mailbox spelling, including for previously stored mixed-case addresses.
      */
     @Query("""
             select r.id from SupportRequest r
-            where r.requester.id = :userId or (r.requester is null and r.requesterEmail = lower(:email))
+            where r.requester.id = :userId or (r.requester is null and r.requesterEmail = :email
+                and collate(lower(r.requesterEmail) as utf8mb4_0900_bin) = lower(:email))
             order by r.id asc
             """)
     List<Long> findIdsSentBy(@Param("userId") Long userId, @Param("email") String email);
@@ -63,14 +65,16 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
     @Query("select coalesce(max(r.number), 0) from SupportRequest r")
     int findHighestNumber();
 
-    /** Bounded slice of answered requests past their auto-close deadline, in ascending id order for ordered locking. */
+    /** Bounded keyset slice of answered requests past their auto-close deadline, in ascending id order. */
     @Query("""
             select r.id from SupportRequest r
             where r.status = com.example.aichinese.entity.enums.SupportRequestStatus.ANSWERED
               and r.closesAt <= :now
+              and r.id > :afterId
             order by r.id asc
             """)
-    List<Long> findExpiredIds(@Param("now") LocalDateTime now, Pageable pageable);
+    List<Long> findExpiredIdsAfter(
+            @Param("now") LocalDateTime now, @Param("afterId") Long afterId, Pageable pageable);
 
     /** Acquires primary-key write locks in ascending id order for account deletion and bulk auto-close. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

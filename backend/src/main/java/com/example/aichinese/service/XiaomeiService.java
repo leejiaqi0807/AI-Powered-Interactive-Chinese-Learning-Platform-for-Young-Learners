@@ -8,7 +8,6 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.aichinese.dto.ai.AiStoryLineResponse;
 import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.ai.XiaomeiResponses;
@@ -64,7 +63,7 @@ public class XiaomeiService {
                 + AiPromptBuilder.translationLanguage(language) + "), naturalVersion, tip.";
         AiExecutionResult result = gateway.execute(
                 AiGateway.AiCall.json(user, currentUser.getSessionId(), AiFeatureKey.XIAOMEI_CONVERSATION, language, prompt,
-                                json -> line(AiJson.object(json, "reply")) != null)
+                                json -> AiJson.translatedLine(AiJson.object(json, "reply")) != null)
                         .withHistory(history(request.turns())));
         // A "more natural" version that repeats the student's own line corrects nothing: then there is no tip either.
         String suggested = AiJson.text(result.json(), "naturalVersion");
@@ -72,7 +71,7 @@ public class XiaomeiService {
         return new XiaomeiResponses.Reply(
                 result.status(),
                 result.userMessage(),
-                line(AiJson.object(result.json(), "reply")),
+                AiJson.translatedLine(AiJson.object(result.json(), "reply")),
                 naturalVersion,
                 naturalVersion == null ? null : AiJson.text(result.json(), "tip"));
     }
@@ -107,16 +106,16 @@ public class XiaomeiService {
                 + " remembers; an empty array when there is nothing worth remembering).";
         AiExecutionResult result = gateway.execute(
                 AiGateway.AiCall.json(user, currentUser.getSessionId(), AiFeatureKey.XIAOMEI_CONVERSATION, language, prompt,
-                                json -> AiJson.hasText(json, "feedback"))
+                                json -> AiJson.hasText(json, "feedback") && AiJson.translatedLine(AiJson.object(json, "goodbye")) != null)
                         .withHistory(turns));
         Map<String, Object> json = result.json();
         return new XiaomeiResponses.Summary(
                 result.status(),
                 result.userMessage(),
-                line(AiJson.object(json, "goodbye")),
+                AiJson.translatedLine(AiJson.object(json, "goodbye")),
                 AiJson.text(json, "feedback"),
-                AiJson.objects(json, "newExpressions", MAX_EXPRESSIONS, XiaomeiService::line),
-                AiJson.objects(json, "wordsUsed", MAX_WORDS, XiaomeiService::line),
+                AiJson.objects(json, "newExpressions", MAX_EXPRESSIONS, AiJson::translatedLine),
+                AiJson.objects(json, "wordsUsed", MAX_WORDS, AiJson::translatedLine),
                 memory.remember(currentUser, AiJson.strings(json, "remember")));
     }
 
@@ -132,13 +131,5 @@ public class XiaomeiService {
                         AiInputSanitizer.sanitize(turn.text(), XiaomeiTurn.MAX_TEXT_LENGTH)))
                 .filter(turn -> turn.content() != null)
                 .toList();
-    }
-
-    /** A line with Chinese text, or null. */
-    private static AiStoryLineResponse line(Map<?, ?> value) {
-        String chinese = AiJson.text(value, "chinese");
-        return chinese == null
-                ? null
-                : new AiStoryLineResponse(chinese, AiJson.text(value, "pinyin"), AiJson.text(value, "translation"));
     }
 }

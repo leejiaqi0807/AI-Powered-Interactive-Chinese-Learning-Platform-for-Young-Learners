@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import { defineConfig, devices } from '@playwright/test'
 
 import { E2E_ACCOUNTS, E2E_BACKEND_PORT, E2E_FRONTEND_PORT } from './e2e/accounts'
@@ -12,6 +14,9 @@ const isWindows = process.platform === 'win32'
 const backendUrl = `http://127.0.0.1:${E2E_BACKEND_PORT}`
 const frontendUrl = `http://127.0.0.1:${E2E_FRONTEND_PORT}`
 const backendBuildDir = 'target-e2e'
+const javaBin = process.env.JAVA_HOME
+  ? `"${path.join(process.env.JAVA_HOME, 'bin', isWindows ? 'java.exe' : 'java')}"`
+  : 'java'
 
 export default defineConfig({
   testDir: './e2e',
@@ -29,7 +34,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `${isWindows ? '.\\mvnw.cmd' : './mvnw'} -q -Dmaven.test.skip=true -Dmandarinspark.build.directory=${backendBuildDir} package && java -jar ${backendBuildDir}/mandarinspark.jar --spring.profiles.active=demo`,
+      command: `${isWindows ? '.\\mvnw.cmd' : './mvnw'} -q -Dmaven.test.skip=true -Dmandarinspark.build.directory=${backendBuildDir} clean package && ${javaBin} -jar ${backendBuildDir}/mandarinspark.jar --spring.profiles.active=demo`,
       cwd: '../backend',
       url: `${backendUrl}/api/v1/health`,
       timeout: 300_000,
@@ -55,6 +60,7 @@ export default defineConfig({
       command: `npm run dev -- --host 127.0.0.1 --port ${E2E_FRONTEND_PORT} --strictPort`,
       url: `${frontendUrl}/`,
       env: {
+        VITE_API_BASE_URL: '/api/v1',
         VITE_API_PROXY_TARGET: backendUrl,
         // The tests expect the AI Helper without the live video call, whatever a developer's .env.local names.
         VITE_TAVUS_DEPLOYMENT_ID: '',

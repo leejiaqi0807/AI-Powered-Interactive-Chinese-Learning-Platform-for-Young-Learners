@@ -37,7 +37,8 @@ describe('ops API', () => {
       [() => adminUsersApi.deactivate(2, 'Reason'), 'POST /admin/users/2/deactivate'],
       [() => adminUsersApi.reactivate(2), 'POST /admin/users/2/reactivate'],
       [() => adminUsersApi.invites(), 'GET /admin/admin-invites'],
-      [() => adminUsersApi.invite('new@b.co'), 'POST /admin/admin-invites'],
+      [() => adminUsersApi.inviteStatus(4), 'GET /admin/admin-invites/4'],
+      [() => adminUsersApi.invite('new@b.co', 'operation-key'), 'POST /admin/admin-invites'],
       [() => adminUsersApi.cancelInvite(4), 'DELETE /admin/admin-invites/4'],
       [() => adminUsersApi.restoreInvite(4), 'POST /admin/admin-invites/4/restore'],
       [() => adminSupportApi.queue('OPEN', 0, 20), 'GET /admin/support'],
@@ -50,7 +51,6 @@ describe('ops API', () => {
       [() => adminOverviewApi.auditLog({ actor: 'olivia', page: 0 }), 'GET /admin/audit-logs'],
       [() => adminOverviewApi.auditEntry(4), 'GET /admin/audit-logs/4'],
       [() => adminOverviewApi.auditActions(), 'GET /admin/audit-logs/actions'],
-      [() => adminOverviewApi.exportAuditLog({ actor: 'olivia' }), 'GET /admin/audit-logs/export'],
     ])
   })
 
@@ -96,8 +96,8 @@ describe('ops API', () => {
     expect(attachment.fileName).toBe('audit.csv')
     expect(blobCalls).toHaveLength(2)
     expect(blobCalls).toMatchObject([
-      { url: '/admin/audit-logs/export', params: { actor: 'olivia' }, responseType: 'blob' },
-      { url: '/admin/support/attachments/9', params: undefined, responseType: 'blob' },
+      { method: 'GET', url: '/admin/audit-logs/export', params: { actor: 'olivia' }, responseType: 'blob' },
+      { method: 'GET', url: '/admin/support/attachments/9', params: undefined, responseType: 'blob' },
     ])
   })
 })

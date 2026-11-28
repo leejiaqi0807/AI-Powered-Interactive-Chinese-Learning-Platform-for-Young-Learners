@@ -3,6 +3,7 @@ package com.example.aichinese;
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
 import static com.example.aichinese.support.ConcurrentTransactions.withEarlierRead;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
@@ -43,12 +44,14 @@ import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.account.AccountEmailService;
 import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.WithEmailDelivery;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * The admin Users section: learners and admins, user search and detail with the account's own recent events,
  * deactivation with its reason, reactivation, and admin invites.
  */
+@WithEmailDelivery
 class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
     private static final String USERS = "/api/v1/admin/users";
@@ -200,8 +203,8 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     }
 
     /**
-     * A teacher account lost its role when teachers went (V3 deactivated it and kept the row for its history): it is no
-     * longer listed, its detail shows no role, and it cannot be reactivated.
+     * A legacy former-teacher account whose role was removed when teacher accounts were retired prior to schema
+     * consolidation is no longer listed, its detail shows no role, and it cannot be reactivated.
      */
     @Test
     void anAccountWithoutARoleIsNotListedAndCannotBeReactivated() throws Exception {
@@ -301,6 +304,9 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                         "token", rawToken, "fullName", "Too Late",
                         "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD)))
                 .andExpect(status().isBadRequest());
+        assertThat(auditEntriesAbout("AdminInvite", inviteId))
+                .extracting(AuditLog::getActionType)
+                .contains("ADMIN_INVITE_CANCELLED");
         assertThat(userRepository.existsByEmailIgnoreCase(email)).isFalse();
     }
 
@@ -377,7 +383,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void anAcceptanceThatReadTheInviteBeforeItChangedCreatesNoAccount(String change) throws Exception {
         String email = uniqueEmail("users-invite-race");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email).id();
+        Long inviteId = adminInviteService.invite(admin, email, null).id();
         String rawToken = knownInviteToken(inviteId);
 
         assertHttpError(() -> withEarlierRead(transactionManager,
@@ -386,7 +392,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 () -> {
                     switch (change) {
                         case "cancel" -> adminInviteService.cancel(admin, inviteId);
-                        case "send again" -> adminInviteService.invite(admin, email);
+                        case "send again" -> adminInviteService.invite(admin, email, null);
                         case "accept" -> adminInviteService.accept(acceptance(rawToken));
                         default -> throw new AssertionError(change);
                     }
@@ -401,7 +407,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void changesToAnInviteAcceptedSinceItWasReadAreRefused(String operation) throws Exception {
         String email = uniqueEmail("users-invite-cancel-race");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email).id();
+        Long inviteId = adminInviteService.invite(admin, email, null).id();
         String rawToken = knownInviteToken(inviteId);
 
         assertHttpError(() -> withEarlierRead(transactionManager,
@@ -427,7 +433,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void changesToAnInviteDeletedSinceItWasReadReturnNotFound(String operation) throws Exception {
         String email = uniqueEmail("users-invite-delete-race");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email).id();
+        Long inviteId = adminInviteService.invite(admin, email, null).id();
         api.registerStudentAccount(email);
         jdbc.update("update users set email_verified_at = ? where email = ?",
                 Timestamp.valueOf(LocalDateTime.now()), email);
@@ -463,7 +469,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             throws Exception {
         String email = uniqueEmail("users-invite-lock-order");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email).id();
+        Long inviteId = adminInviteService.invite(admin, email, null).id();
         String rawInviteToken = knownInviteToken(inviteId);
         String emailChangeToken = null;
         if (competingFlow.equals("email-change")) {
@@ -495,7 +501,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void anExpiredCancelledInviteStaysCancelled() throws Exception {
         String email = uniqueEmail("users-invite-expired");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email).id();
+        Long inviteId = adminInviteService.invite(admin, email, null).id();
         adminInviteService.cancel(admin, inviteId);
         jdbc.update("update admin_invites set expires_at = ? where id = ?",
                 Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), inviteId);

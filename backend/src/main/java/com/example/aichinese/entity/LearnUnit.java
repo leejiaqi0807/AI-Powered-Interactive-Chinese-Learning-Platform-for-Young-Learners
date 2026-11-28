@@ -15,7 +15,7 @@ import com.example.aichinese.entity.base.BaseEntity;
 import com.example.aichinese.entity.enums.PublishStatus;
 
 /**
- * One unit of the platform's own Learn path (Unit 1 "Say hello · 你好" ...). Units are numbered across the whole
+ * One unit of the platform's own Learn path (Unit 1 "Pinyin and tones · 拼音" ...). Units are numbered across the whole
  * path ({@code position}) and grouped into path levels (1 = Beginner 1 / HSK 1, 2 = Beginner 2 / HSK 2). Only admins
  * change them; a draft unit is hidden from students.
  */

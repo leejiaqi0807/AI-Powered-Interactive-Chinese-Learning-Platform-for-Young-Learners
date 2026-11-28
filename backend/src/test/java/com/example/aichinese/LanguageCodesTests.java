@@ -25,13 +25,20 @@ class LanguageCodesTests {
         assertThat(LanguageCodes.normalize("MS")).isNull();
         assertThat(LanguageCodes.normalize("fr")).isNull();
         assertThat(LanguageCodes.normalize("  ")).isNull();
+        assertThat(LanguageCodes.normalize(null)).isNull();
+        assertThat(LanguageCodes.normalize("e".repeat(33))).isNull();
         assertThat(LanguageCodes.normalizeOrDefault("fr")).isEqualTo("en");
         assertThat(LanguageCodes.normalizeOrDefault(null)).isEqualTo("en");
+        assertThat(LanguageCodes.forRequest(" ms ", "zh-CN")).isEqualTo("ms");
+        assertThat(LanguageCodes.forRequest("fr", " zh-CN ")).isEqualTo("zh-CN");
+        assertThat(LanguageCodes.forRequest(null, "ms")).isEqualTo("ms");
+        assertThat(LanguageCodes.forRequest("fr", "de")).isEqualTo("en");
+        assertThat(LanguageCodes.forRequest(null, null)).isEqualTo("en");
     }
 
     @Test
     void studentRegistrationAcceptsTheSupportedLanguagesOnly() {
-        RegisterStudentRequest zhCn = request("zh-CN");
+        RegisterStudentRequest zhCn = request(" zh-CN ");
 
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             Validator validator = factory.getValidator();

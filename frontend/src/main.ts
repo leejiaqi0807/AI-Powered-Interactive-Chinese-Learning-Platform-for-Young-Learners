@@ -4,6 +4,7 @@ import { createApp } from 'vue'
 import { AUTH_INVALIDATED_EVENT, SERVICE_UNAVAILABLE_EVENT } from './api/http'
 import { systemApi } from './api/services'
 import App from './App.vue'
+import { openSessionDestination } from './composables/usePageNavigation'
 import { i18n } from './plugins/i18n'
 import { router } from './router'
 import { createMaintenanceCheck, sessionExpiredRedirect } from './router/redirects'
@@ -21,7 +22,7 @@ function handleAuthInvalidated(): void {
   auth.clearSession()
 
   if (redirect) {
-    void router.replace(redirect).catch(() => undefined)
+    void openSessionDestination(router, redirect, true).catch(() => undefined)
   }
 }
 
@@ -32,8 +33,17 @@ window.addEventListener('storage', (event) => {
   if (event.key === storageKeys.sessionOwner) useAuthStore(pinia).followOtherTabSession(event.newValue)
 })
 
-// An API 503 is confirmed with the health check before the maintenance page opens.
 const checkMaintenance = createMaintenanceCheck(router, () => systemApi.health())
-window.addEventListener(SERVICE_UNAVAILABLE_EVENT, () => void checkMaintenance())
+window.addEventListener(SERVICE_UNAVAILABLE_EVENT, () => {
+  // The route guard and retry button handle restoration errors and preserve the requested page.
+  if (!useAuthStore(pinia).isRestoringSession()) void checkMaintenance()
+})
 
 createApp(App).use(pinia).use(i18n).use(router).mount('#app')
+
+// Start with the system fonts so the app remains usable while the optional typefaces load.
+const fonts = document.createElement('link')
+fonts.rel = 'stylesheet'
+fonts.href =
+  'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@700&family=Onest:wght@400;500;600;700&display=swap'
+document.head.append(fonts)

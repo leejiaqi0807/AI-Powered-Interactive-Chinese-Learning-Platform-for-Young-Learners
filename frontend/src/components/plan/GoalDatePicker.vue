@@ -73,7 +73,7 @@
           </table>
         </section>
       </div>
-      <p class="plan-calendar-picked" aria-live="polite" data-testid="calendar-picked">
+      <p class="plan-calendar-picked" aria-live="polite" aria-atomic="true" data-testid="calendar-picked">
         <IconGlyph name="flag" :size="16" />
         <template v-if="pending">
           <strong>{{ formatWeekdayLongDate(pending, locale) }}</strong>
@@ -173,23 +173,33 @@ const focusDay = ref(pending.value ?? earliest.value)
 const firstMonth = ref(windowFor(focusDay.value))
 const announcedRange = ref('')
 
+function clampFocusToWindow(): void {
+  if (!inWindow(focusDay.value)) {
+    const start = isoDay(monthStart(firstMonth.value))
+    focusDay.value = start < earliest.value ? earliest.value : start
+  }
+}
+
 watch(
   () => props.today,
   () => {
     const activeDay = calendar.value?.contains(document.activeElement)
       ? (document.activeElement as HTMLElement | null)?.dataset.day
       : undefined
+    const previousFirstMonth = firstMonth.value
     if (pending.value !== null && !isPickable(pending.value)) pending.value = null
     if (focusDay.value < earliest.value) focusDay.value = earliest.value
     else if (focusDay.value > latest.value) focusDay.value = latest.value
     const maxStart = Math.max(todayMonth.value, lastMonth.value - (MONTHS_SHOWN - 1))
     if (firstMonth.value < todayMonth.value) firstMonth.value = todayMonth.value
     else if (firstMonth.value > maxStart) firstMonth.value = maxStart
-    if (!inWindow(focusDay.value)) {
-      const start = isoDay(monthStart(firstMonth.value))
-      focusDay.value = start < earliest.value ? earliest.value : start
+    clampFocusToWindow()
+    if (
+      activeDay &&
+      (!isPickable(activeDay) || activeDay !== focusDay.value || firstMonth.value !== previousFirstMonth)
+    ) {
+      void focusDate()
     }
-    if (activeDay && (!isPickable(activeDay) || activeDay !== focusDay.value)) void focusDate()
   },
 )
 
@@ -250,10 +260,7 @@ function pick(day: string): void {
 function moveWindow(step: -1 | 1): void {
   firstMonth.value += step
   // Keep a visible date in the tab order; only move focus onto it if the clicked arrow button is now disabled.
-  if (!inWindow(focusDay.value)) {
-    const start = isoDay(monthStart(firstMonth.value))
-    focusDay.value = start < earliest.value ? earliest.value : start
-  }
+  clampFocusToWindow()
   if ((step === -1 && !canGoBack.value) || (step === 1 && !canGoForward.value)) void focusDate()
 }
 

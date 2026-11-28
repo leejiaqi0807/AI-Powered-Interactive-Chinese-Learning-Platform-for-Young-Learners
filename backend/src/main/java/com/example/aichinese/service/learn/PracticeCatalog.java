@@ -49,6 +49,9 @@ import com.example.aichinese.repository.MatchingGameItemRepository;
 import com.example.aichinese.service.RewardRules;
 
 import jakarta.persistence.EntityManager;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
 
 /**
  * The Practice library's six set types on top of their activity tables. A practice set is platform content: an
@@ -62,19 +65,22 @@ public class PracticeCatalog {
     private static final String ITEM_REQUIRED = "Add at least one item to this set.";
     /** Max distractor meanings included alongside the right meaning in Mistakes review choice questions. */
     private static final int CHOICE_DECOYS = 3;
-    private static final int MAX_TRACING_CHARACTERS = 10;
-    private static final int MAX_STROKES_PER_CHARACTER = 60;
-    private static final int MAX_TOTAL_STROKES = MAX_TRACING_CHARACTERS * MAX_STROKES_PER_CHARACTER;
+    private static final int MAX_TRACING_CHARACTERS = PracticeSetRequest.MAX_TRACING_CHARACTERS;
+    private static final int MAX_STROKES_PER_CHARACTER = PracticeSetRequest.MAX_STROKES_PER_CHARACTER;
+    private static final int MAX_TOTAL_STROKES = PracticeSetRequest.MAX_TOTAL_STROKES;
 
     private final EntityManager entityManager;
+    private final Validator validator;
     private final Map<PracticeType, TypeSupport<?>> types;
 
     public PracticeCatalog(
             EntityManager entityManager,
             FlashcardItemRepository flashcardItemRepository,
             DragDropItemRepository dragDropItemRepository,
-            MatchingGameItemRepository matchingItemRepository) {
+            MatchingGameItemRepository matchingItemRepository,
+            Validator validator) {
         this.entityManager = entityManager;
+        this.validator = validator;
         types = Map.of(
                 PracticeType.FLASHCARDS, new Flashcards(flashcardItemRepository),
                 PracticeType.LISTENING, new Listening(),
@@ -154,46 +160,37 @@ public class PracticeCatalog {
     void update(PracticeType type, PracticeActivityContent set, PracticeSetRequest request) {
         TypeSupport<?> support = types.get(type);
         support.validate(request);
+        boolean isNew = set.getId() == null;
         set.setTitle(request.title());
         set.setLearningStage(request.stage());
         set.setHskLevel(request.hskLevel());
         set.setXpReward(RewardRules.practiceSetXp(type, request.hskLevel(), request.items().size()));
-        if (set.getId() != null) {
+        if (!isNew) {
             set.setUpdatedAt(LocalDateTime.now());
         }
-        support.write(set, request, entityManager);
+        support.write(set, request, entityManager, isNew);
     }
 
-    /** Publishing an existing draft checks the same editable items as saving it. */
+    static PracticeSetRequest editableRequest(PracticeActivityContent set, SetContent content) {
+        return new PracticeSetRequest(set.getTitle(), set.getLearningStage(), set.getHskLevel(),
+                content.editableItems(), content.strokeCount(), content.characterStrokes());
+    }
+
+    /** Publishing an existing draft checks both Bean Validation bounds and type-specific rules as on save. */
     void validateForPublication(PracticeType type, PracticeActivityContent set, SetContent content) {
         if (isBlankOrSpaces(set.getTitle())) {
             throw new ResponseStatusException(BAD_REQUEST, "Title is required.");
         }
-        var saved = new PracticeSetRequest(set.getTitle(), set.getLearningStage(), set.getHskLevel(),
-                content.editableItems(), content.strokeCount(), content.characterStrokes());
+        var saved = editableRequest(set, content);
+        Set<ConstraintViolation<PracticeSetRequest>> violations = validator.validate(saved);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
         types.get(type).validateForPublication(set, saved);
     }
 
     private static String textOf(JsonNode node, String field) {
         return node.hasNonNull(field) ? trimToNull(node.get(field).asText()) : null;
-    }
-
-    private static PracticeItemData wordItem(String hanzi, String pinyin, String meaning) {
-        return new PracticeItemData(hanzi, pinyin, meaning, null, null, null, null, List.of(), null, null, null);
-    }
-
-    private static PracticeItemData tileItem(String hanzi, String pinyin, String meaning, String distractors) {
-        return new PracticeItemData(hanzi, pinyin, meaning, null, null, null, null, List.of(), null, null, distractors);
-    }
-
-    private static PracticeItemData flashcardItem(
-            String hanzi, String pinyin, String meaning, String example, String exampleMeaning) {
-        return new PracticeItemData(hanzi, pinyin, meaning, null, null, example, exampleMeaning, List.of(), null, null, null);
-    }
-
-    private static PracticeItemData listeningItem(
-            String prompt, String audioText, List<ChoiceOption> options, Integer correctIndex, String explanation) {
-        return new PracticeItemData(null, null, null, prompt, audioText, null, null, options, correctIndex, explanation, null);
     }
 
     /**
@@ -265,7 +262,7 @@ public class PracticeCatalog {
         }
 
         /** The items as child rows of the saved set, by position ({@link ChildRows}). */
-        void writeChildren(E saved, PracticeSetRequest request) {
+        void writeChildren(E saved, PracticeSetRequest request, boolean isNew) {
         }
 
         /** The set's items; only a tracing set has strokes. */
@@ -273,11 +270,13 @@ public class PracticeCatalog {
             return new SetContent(items(entityClass.cast(set)), null, null);
         }
 
-        void write(PracticeActivityContent set, PracticeSetRequest request, EntityManager entityManager) {
+        void write(PracticeActivityContent set, PracticeSetRequest request, EntityManager entityManager, boolean isNew) {
             E entity = entityClass.cast(set);
             applyFields(entity, request);
-            entityManager.persist(entity);
-            writeChildren(entity, request);
+            if (isNew) {
+                entityManager.persist(entity);
+            }
+            writeChildren(entity, request, isNew);
         }
     }
 
@@ -315,14 +314,16 @@ public class PracticeCatalog {
         @Override
         List<Item> items(Flashcard entity) {
             return itemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(entity.getId()).stream()
-                    .map(card -> new Item(String.valueOf(card.getId()), flashcardItem(card.getHanzi(),
+                    .map(card -> new Item(String.valueOf(card.getId()), PracticeItemData.flashcard(card.getHanzi(),
                             card.getPinyin(), card.getMeaning(), card.getExample(), card.getExampleMeaning()), null))
                     .toList();
         }
 
         @Override
-        void writeChildren(Flashcard saved, PracticeSetRequest request) {
-            ChildRows.writeByPosition(itemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(saved.getId()),
+        void writeChildren(Flashcard saved, PracticeSetRequest request, boolean isNew) {
+            List<FlashcardItem> existing = isNew ? List.of()
+                    : itemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(saved.getId());
+            ChildRows.writeByPosition(existing,
                     request.items(), FlashcardItem::new, itemRepository, (card, position, data) -> {
                         card.setFlashcard(saved);
                         card.setSortOrder(position);
@@ -375,7 +376,7 @@ public class PracticeCatalog {
                 String prompt = textOf(node, "question");
                 String audio = textOf(node, "audioText");
                 String explanation = textOf(node, "explanation");
-                PracticeItemData data = listeningItem(prompt, audio, options, found < 0 ? null : found, explanation);
+                PracticeItemData data = PracticeItemData.listening(prompt, audio, options, found < 0 ? null : found, explanation);
                 GradableItem gradable = new GradableItem(AnswerKind.CHOICE, null, prompt, null, null, null, audio,
                         options, List.of(), answer, explanation);
                 items.add(new Item(String.valueOf(index++), data, gradable));
@@ -455,7 +456,7 @@ public class PracticeCatalog {
 
         @Override
         List<Item> items(TracingExercise entity) {
-            return List.of(new Item("0", wordItem(entity.getTargetCharacter(), entity.getPinyin(), entity.getMeaning()), null));
+            return List.of(new Item("0", PracticeItemData.word(entity.getTargetCharacter(), entity.getPinyin(), entity.getMeaning()), null));
         }
 
         @Override
@@ -564,7 +565,7 @@ public class PracticeCatalog {
                     .map(sentence -> {
                         List<String> tiles = new ArrayList<>(LearnAnswers.tiles(sentence.getDragText()));
                         tiles.addAll(LearnAnswers.tiles(sentence.getDistractors()));
-                        PracticeItemData data = tileItem(sentence.getDragText(), sentence.getPinyin(),
+                        PracticeItemData data = PracticeItemData.withDistractors(sentence.getDragText(), sentence.getPinyin(),
                                 sentence.getTargetZone(), sentence.getDistractors());
                         GradableItem gradable = new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD,
                                 null, LearnAnswers.joinTiles(sentence.getDragText()), sentence.getPinyin(),
@@ -576,8 +577,9 @@ public class PracticeCatalog {
         }
 
         @Override
-        void writeChildren(DragDropActivity saved, PracticeSetRequest request) {
-            ChildRows.writeByPosition(itemRepository.findInDisplayOrder(saved.getId()),
+        void writeChildren(DragDropActivity saved, PracticeSetRequest request, boolean isNew) {
+            List<DragDropItem> existing = isNew ? List.of() : itemRepository.findInDisplayOrder(saved.getId());
+            ChildRows.writeByPosition(existing,
                     request.items(), DragDropItem::new, itemRepository, (sentence, position, data) -> {
                         sentence.setDragDropActivity(saved);
                         sentence.setSortOrder(position);
@@ -601,28 +603,28 @@ public class PracticeCatalog {
 
         @Override
         void validate(PracticeSetRequest request) {
-            List<PracticeItemData> pairs = request.items();
-            if (pairs.size() < 2) {
-                throw new ResponseStatusException(BAD_REQUEST, "Add at least 2 pairs.");
-            }
-            if (!allPairsComplete(pairs)) {
-                throw new ResponseStatusException(BAD_REQUEST, "Every pair needs Chinese and a meaning.");
-            }
-            if (!distinctNormalized(pairs, PracticeItemData::hanzi)) {
-                throw new ResponseStatusException(BAD_REQUEST, "Each pair needs different Chinese.");
-            }
-            if (!distinctNormalized(pairs, PracticeItemData::meaning)) {
-                throw new ResponseStatusException(BAD_REQUEST, "Each pair needs a different meaning.");
+            String problem = matchingProblem(request.items());
+            if (problem != null) {
+                throw new ResponseStatusException(BAD_REQUEST, problem);
             }
         }
 
         @Override
         boolean playable(SetContent content) {
-            List<PracticeItemData> pairs = content.editableItems();
-            return pairs.size() >= 2
-                    && allPairsComplete(pairs)
-                    && distinctNormalized(pairs, PracticeItemData::hanzi)
-                    && distinctNormalized(pairs, PracticeItemData::meaning);
+            return matchingProblem(content.editableItems()) == null;
+        }
+
+        private static String matchingProblem(List<PracticeItemData> pairs) {
+            if (pairs.size() < 2) {
+                return "Add at least 2 pairs.";
+            }
+            if (!allPairsComplete(pairs)) {
+                return "Every pair needs Chinese and a meaning.";
+            }
+            if (!distinctNormalized(pairs, PracticeItemData::hanzi)) {
+                return "Each pair needs different Chinese.";
+            }
+            return distinctNormalized(pairs, PracticeItemData::meaning) ? null : "Each pair needs a different meaning.";
         }
 
         private static boolean allPairsComplete(List<PracticeItemData> pairs) {
@@ -642,7 +644,7 @@ public class PracticeCatalog {
             List<String> allMeanings = pairs.stream().map(MatchingGameItem::getRightText).toList();
             return pairs.stream()
                     .map(pair -> {
-                        PracticeItemData data = wordItem(pair.getLeftText(), pair.getPinyin(), pair.getRightText());
+                        PracticeItemData data = PracticeItemData.word(pair.getLeftText(), pair.getPinyin(), pair.getRightText());
                         List<ChoiceOption> choices = meaningChoices(pair.getRightText(), allMeanings, pair.getId());
                         GradableItem gradable = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, null,
                                 pair.getLeftText(), pair.getPinyin(), pair.getRightText(), null, choices, List.of(),
@@ -653,8 +655,9 @@ public class PracticeCatalog {
         }
 
         @Override
-        void writeChildren(MatchingGame saved, PracticeSetRequest request) {
-            ChildRows.writeByPosition(itemRepository.findInDisplayOrder(saved.getId()),
+        void writeChildren(MatchingGame saved, PracticeSetRequest request, boolean isNew) {
+            List<MatchingGameItem> existing = isNew ? List.of() : itemRepository.findInDisplayOrder(saved.getId());
+            ChildRows.writeByPosition(existing,
                     request.items(), MatchingGameItem::new, itemRepository, (pair, position, data) -> {
                         pair.setMatchingGame(saved);
                         pair.setSortOrder(position);
@@ -730,7 +733,7 @@ public class PracticeCatalog {
                 List<ChoiceOption> candidates = shuffled(words, seed).stream()
                         .map(word -> new ChoiceOption(word, null))
                         .toList();
-                PracticeItemData data = tileItem(hanzi, pinyin, meaning, decoys);
+                PracticeItemData data = PracticeItemData.withDistractors(hanzi, pinyin, meaning, decoys);
                 GradableItem gradable = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.HANZI, null, hanzi,
                         pinyin, meaning, null, candidates, List.of(), hanzi, null);
                 items.add(new Item(String.valueOf(index++), data, gradable));

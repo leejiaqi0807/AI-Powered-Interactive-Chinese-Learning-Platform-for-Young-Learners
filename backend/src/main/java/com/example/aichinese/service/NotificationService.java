@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
@@ -25,11 +24,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
+import com.example.aichinese.dto.communication.NotificationPageResponse;
 import com.example.aichinese.dto.communication.NotificationResponse;
 import com.example.aichinese.dto.communication.NotificationUnreadCountResponse;
 import com.example.aichinese.entity.Notification;
@@ -103,49 +104,35 @@ public class NotificationService {
             Pageable slice = PageRequest.of(0, DELIVERY_BATCH_SIZE);
             while (true) {
                 long cursor = afterId;
-                List<Long> recipientIds;
-                try {
-                    recipientIds = notificationTransactionTemplate.execute(
-                            status -> findNextRecipientIds.apply(cursor, slice));
-                } catch (RuntimeException exception) {
-                    log.warn("Notification recipient lookup failed for {}: {}",
-                            logContext, ExceptionLogUtils.safeSummary(exception));
-                    ExceptionLogUtils.debugOrigin(log, exception);
-                    return;
-                }
+                List<Long> recipientIds = executeBestEffort(
+                        () -> findNextRecipientIds.apply(cursor, slice),
+                        exception -> log.warn("Notification recipient lookup failed for {}: {}",
+                                logContext, ExceptionLogUtils.safeSummary(exception)));
                 if (recipientIds == null || recipientIds.isEmpty()) {
                     return;
                 }
-                deliverInChunks(recipientIds, recipient -> draftSupplier.get(), logContext);
+                List<Long> advancingIds = recipientIds.stream()
+                        .filter(id -> id != null && id > cursor)
+                        .distinct()
+                        .sorted()
+                        .toList();
+                if (advancingIds.isEmpty()) {
+                    return;
+                }
+                deliverInChunks(advancingIds, draftSupplier, logContext);
                 if (recipientIds.size() < DELIVERY_BATCH_SIZE) {
                     return;
                 }
-                long nextAfterId = recipientIds.stream()
-                        .filter(Objects::nonNull)
-                        .mapToLong(Long::longValue)
-                        .max()
-                        .orElse(afterId);
-                if (nextAfterId <= afterId) {
-                    return;
-                }
-                afterId = nextAfterId;
+                afterId = advancingIds.getLast();
             }
         });
     }
 
-    /**
-     * Best-effort batch notification when each recipient gets a personalized {@link #draft} (e.g. scheduled reminders):
-     * locks each chunk in ascending id order under one {@code REQUIRES_NEW} transaction per chunk after commit.
-     */
-    public void safeCreatePersonalizedNotifications(
-            Map<Long, Notification> notificationsByRecipientId,
-            NotificationType notificationType) {
-        if (notificationsByRecipientId == null || notificationsByRecipientId.isEmpty()) {
-            return;
-        }
-        Map<Long, Notification> snapshot = Map.copyOf(notificationsByRecipientId);
-        AfterCommit.run(() -> deliverInChunks(
-                snapshot.keySet(), recipient -> snapshot.get(recipient.getId()), notificationType.name()));
+    /** Called inside the transaction that also records the scheduled job's last processed recipient. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int persistReminderBatch(Map<Long, Notification> reminders) {
+        return reminders.isEmpty() ? 0 : persistBatch(reminders.keySet().stream().sorted().toList(),
+                user -> reminders.get(user.getId()));
     }
 
     /** Builds an unsaved notification so callers can supply distinct per-recipient texts to batch delivery. */
@@ -161,42 +148,28 @@ public class NotificationService {
         return notification;
     }
 
-    private void deliverInChunks(
-            Collection<Long> recipientIds,
-            Function<User, Notification> buildNotification,
-            String logContext) {
-        if (recipientIds == null || recipientIds.isEmpty()) {
-            return;
-        }
-        TreeSet<Long> uniqueIds = new TreeSet<>();
-        for (Long id : recipientIds) {
-            if (id != null) {
-                uniqueIds.add(id);
-            }
-        }
-        if (uniqueIds.isEmpty()) {
-            return;
-        }
-        List<Long> orderedIds = new ArrayList<>(uniqueIds);
+    private void deliverInChunks(List<Long> orderedIds, Supplier<Notification> draftSupplier, String logContext) {
         for (int start = 0; start < orderedIds.size(); start += DELIVERY_BATCH_SIZE) {
             List<Long> chunk = orderedIds.subList(start, Math.min(start + DELIVERY_BATCH_SIZE, orderedIds.size()));
-            runBestEffort(() -> {
-                List<Notification> items = new ArrayList<>(chunk.size());
-                for (User recipient : userRepository.findWithReadLockByIdInOrderByIdAsc(chunk)) {
-                    if (recipient.getDeletedAt() == null && recipient.isActive()) {
-                        Notification item = buildNotification.apply(recipient);
-                        if (item != null) {
-                            item.setUser(recipient);
-                            items.add(item);
-                        }
-                    }
-                }
-                if (!items.isEmpty()) {
-                    notificationRepository.saveAll(items);
-                }
-            }, exception -> log.warn("Batch notification creation failed for {} ({} recipients): {}",
-                    logContext, chunk.size(), ExceptionLogUtils.safeSummary(exception)));
+            runBestEffort(() -> persistBatch(chunk, recipient -> draftSupplier.get()),
+                    exception -> log.warn("Batch notification creation failed for {} ({} recipients): {}",
+                            logContext, chunk.size(), ExceptionLogUtils.safeSummary(exception)));
         }
+    }
+
+    private int persistBatch(List<Long> recipientIds, Function<User, Notification> buildNotification) {
+        List<Notification> items = new ArrayList<>(recipientIds.size());
+        for (User recipient : userRepository.findWithReadLockByIdInOrderByIdAsc(recipientIds)) {
+            if (recipient.getDeletedAt() == null && recipient.isActive()) {
+                Notification item = buildNotification.apply(recipient);
+                if (item != null) {
+                    item.setUser(recipient);
+                    items.add(item);
+                }
+            }
+        }
+        if (!items.isEmpty()) notificationRepository.saveAll(items);
+        return items.size();
     }
 
     /** Checks the target under its read lock before saving: deletion may have removed these notices since commit. */
@@ -261,25 +234,41 @@ public class NotificationService {
     }
 
     private void runBestEffort(Runnable work, Consumer<Exception> logFailure) {
+        executeBestEffort(() -> {
+            work.run();
+            return null;
+        }, logFailure);
+    }
+
+    private <T> T executeBestEffort(Supplier<T> work, Consumer<Exception> logFailure) {
         try {
-            notificationTransactionTemplate.executeWithoutResult(status -> work.run());
+            return notificationTransactionTemplate.execute(status -> work.get());
         } catch (Exception exception) {
             logFailure.accept(exception);
             ExceptionLogUtils.debugOrigin(log, exception);
+            return null;
         }
     }
 
     /** Notifications page (FRNOTIF02): optional READ / UNREAD filter, newest first. */
-    @Transactional(readOnly = true)
-    public PageResponse<NotificationResponse> getCurrentUserNotifications(
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public NotificationPageResponse getCurrentUserNotifications(
             SecurityUserDetails currentUser,
             NotificationStatus status,
             int page,
             int size) {
-        return PageResponse.from(
+        Long userId = currentUser.getUserId();
+        var result = PageResponse.from(
                 PaginationUtils.readPage(PaginationUtils.newestFirst(page, size),
-                        request -> notificationRepository.findByUserIdAndStatus(currentUser.getUserId(), status, request)),
+                        request -> notificationRepository.findByUserIdAndStatus(userId, status, request)),
                 NotificationService::toNotificationResponse);
+        if (status == NotificationStatus.UNREAD) {
+            long read = notificationRepository.countByUserIdAndNotificationStatus(userId, NotificationStatus.READ);
+            return new NotificationPageResponse(result, new NotificationPageResponse.Counts(read, result.totalItems()));
+        }
+        long unread = notificationRepository.countByUserIdAndNotificationStatus(userId, NotificationStatus.UNREAD);
+        long read = status == NotificationStatus.READ ? result.totalItems() : result.totalItems() - unread;
+        return new NotificationPageResponse(result, new NotificationPageResponse.Counts(read, unread));
     }
 
     @Transactional(readOnly = true)
@@ -289,16 +278,17 @@ public class NotificationService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public NotificationResponse markAsRead(SecurityUserDetails currentUser, Long notificationId) {
+    public NotificationResponse.ReadResult markAsRead(SecurityUserDetails currentUser, Long notificationId) {
         Notification notification = notificationRepository.findLockedByIdAndUserId(notificationId, currentUser.getUserId())
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Notification was not found."));
 
-        if (notification.getNotificationStatus() == NotificationStatus.UNREAD) {
+        boolean changed = notification.getNotificationStatus() == NotificationStatus.UNREAD;
+        if (changed) {
             notification.setNotificationStatus(NotificationStatus.READ);
             notification.setReadAt(LocalDateTime.now());
         }
 
-        return toNotificationResponse(notification);
+        return new NotificationResponse.ReadResult(toNotificationResponse(notification), changed);
     }
 
     /** Marks every unread notification of the user read; returns their ids (for the Undo, {@link #markUnread}). */

@@ -4,7 +4,6 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.time.LocalDateTime;
 import java.util.function.BiPredicate;
-import java.util.function.Supplier;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -38,8 +37,15 @@ class EmailVerificationTokenClaimer {
     <T extends OneTimeUserToken> Claimed<T> claim(
             OneTimeUserTokenRepository<T> repository,
             String rawToken,
+            String expiredMessage) {
+        return claim(repository, rawToken, (user, token) -> true, expiredMessage);
+    }
+
+    <T extends OneTimeUserToken> Claimed<T> claim(
+            OneTimeUserTokenRepository<T> repository,
+            String rawToken,
             BiPredicate<User, T> isStillValid,
-            Supplier<ResponseStatusException> onExpired) {
+            String expiredMessage) {
         T token = repository.findByTokenHash(SecureTokens.sha256Hex(rawToken.strip()))
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, INVALID_LINK));
         User user = token.getUser();
@@ -58,7 +64,7 @@ class EmailVerificationTokenClaimer {
             throw new ResponseStatusException(BAD_REQUEST, INVALID_LINK);
         }
         if (!token.getExpiresAt().isAfter(now)) {
-            throw onExpired.get();
+            throw new ResponseStatusException(BAD_REQUEST, expiredMessage);
         }
         // Consume atomically so a retired or replayed link can never proceed.
         if (repository.consumeActiveToken(token.getId(), now) != 1) {

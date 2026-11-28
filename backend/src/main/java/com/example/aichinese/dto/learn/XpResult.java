@@ -2,9 +2,11 @@ package com.example.aichinese.dto.learn;
 
 import java.util.List;
 
+import com.example.aichinese.entity.enums.RewardBadge;
+
 /**
  * What a finished lesson, set or review changed: XP earned now (0 on a repeat), the daily-goal bonus when the goal was
- * reached by it, today's XP against the goal, the streak, the badges earned now ({@code RewardBadge} names) and, when
+ * reached by it, today's XP against the goal, the streak, the badges earned now ({@link RewardBadge} values) and, when
  * the XP took the learner past a rank threshold, the rank reached ({@code rankUp}, else null).
  */
 public record XpResult(
@@ -14,7 +16,7 @@ public record XpResult(
         int dailyGoalXp,
         boolean goalReached,
         int currentStreak,
-        List<String> newBadges,
+        List<RewardBadge> newBadges,
         RankUp rankUp) {
 
     /**

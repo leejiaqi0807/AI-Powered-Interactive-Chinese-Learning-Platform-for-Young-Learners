@@ -29,6 +29,28 @@ test('visitors open the class catalogue from the landing page', async ({ page })
   await expect(page.getByRole('link', { name: 'Study Group Mandarin' })).toHaveCount(0)
 })
 
+test('visitors can open Help while the optional font stylesheet is still loading', async ({ page }) => {
+  const stylesheet = 'https://fonts.googleapis.com/**'
+  let releaseFonts!: () => void
+  const pending = new Promise<void>((resolve) => {
+    releaseFonts = resolve
+  })
+  await page.route(stylesheet, async (route) => {
+    await pending
+    await route.fulfill({ contentType: 'text/css', body: ':root { --e2e-font-stylesheet: applied; }' })
+  })
+
+  try {
+    await Promise.all([page.waitForRequest(stylesheet), page.goto('/', { waitUntil: 'commit' })])
+    await expect(page.getByRole('heading', { name: 'Spark your progress in Mandarin.', level: 1 })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Help' }).click()
+    await expect(page.getByRole('heading', { name: 'Help', level: 1 })).toBeVisible()
+  } finally {
+    releaseFonts()
+  }
+  await expect(page.locator('html')).toHaveCSS('--e2e-font-stylesheet', 'applied')
+})
+
 test('Theme chips filter the class catalogue', async ({ page }) => {
   await page.goto('/classes')
   const themes = page.getByRole('group', { name: 'Filter classes by theme' })

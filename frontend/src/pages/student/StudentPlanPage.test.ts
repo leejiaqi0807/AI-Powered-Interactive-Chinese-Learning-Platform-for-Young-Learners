@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { setLocale } from '@/plugins/i18n'
 import { setAccessToken } from '@/api/http'
 import { mountAtRoute } from '@/test/routes'
 import { buttonNamed, deferred } from '@/test/helpers'
@@ -31,6 +32,33 @@ describe('StudentPlanPage', () => {
     api.plan.mockResolvedValue(learningPlan())
     api.options.mockResolvedValue(planOptions())
   })
+
+  it.each([
+    [false, '', false],
+    [true, '', true],
+    [false, 'deployment-test', true],
+  ] as const)(
+    'retains completed conversations and offers a new one only through an available method',
+    async (textConversationAvailable, deployment, canStart) => {
+      vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', deployment)
+      api.plan.mockResolvedValue(
+        learningPlan({
+          thisWeek: [
+            { kind: 'XIAOMEI', done: true, textConversationAvailable },
+            { kind: 'XIAOMEI', done: false, textConversationAvailable },
+          ],
+        }),
+      )
+      try {
+        const { wrapper } = await mountPage()
+        const list = wrapper.get('[data-testid="plan-tasks"]')
+        expect(list.findAll('li.is-done')).toHaveLength(1)
+        expect(list.find('a[href="/student/ai/talk"]').exists()).toBe(canStart)
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    },
+  )
 
   it('shows the goal, the stats, this week and the road from You to the goal', async () => {
     const { wrapper } = await mountPage()
@@ -78,7 +106,7 @@ describe('StudentPlanPage', () => {
     expect(tasks.text()).toContain('Listening set: At the Café')
     expect(tasks.text()).toContain('AI Helper · no XP')
     expect(wrapper.get('[data-testid="plan-ai-note"]').text()).toContain(
-      'AI-made plan. It updates as you learn and can make mistakes.',
+      'SparkBot helped build this plan. Its suggestions can contain mistakes. Your progress updates as you learn.',
     )
     expect(wrapper.find('[data-testid="plan-report"]').exists()).toBe(true)
   })
@@ -192,13 +220,13 @@ describe('StudentPlanPage', () => {
     )
     expect(wrapper.get('[data-testid="plan-step-5"]').text()).toContain('Best after Unit 2')
     await flushPromises()
-    expect(api.pickClass).toHaveBeenLastCalledWith(23)
+    expect(api.pickClass).toHaveBeenLastCalledWith(23, learningPlan().id)
     expect(pick().attributes('aria-pressed')).toBe('true')
 
     // A second click takes it back.
     await pick().trigger('click')
     await flushPromises()
-    expect(api.pickClass).toHaveBeenLastCalledWith(null)
+    expect(api.pickClass).toHaveBeenLastCalledWith(null, learningPlan().id)
     expect(pick().attributes('aria-pressed')).toBe('false')
   })
 
@@ -213,11 +241,15 @@ describe('StudentPlanPage', () => {
     expect(pressed(23)).toBe('true')
     await wrapper.get(`[data-testid="pick-class-${plan.steps[3]!.refId}"]`).trigger('click')
     expect(pressed(plan.steps[3]!.refId)).toBe('true')
-    save.reject(new Error('offline'))
+    api.plan.mockRejectedValueOnce(new Error('readback offline'))
+    save.reject({ request: {}, message: 'Network Error' })
     await flushPromises()
 
     expect(pressed(23)).toBe('true')
-    expect(wrapper.get('[data-testid="pick-error"]').text()).toBe('Your pick couldn’t be saved. Try again.')
+    expect(wrapper.get('[data-testid="pick-error"]').text()).toBe(
+      'We couldn’t confirm your class choice. The last confirmed choice is shown. Try your selection again.',
+    )
+    expect(api.pickClass).toHaveBeenCalledOnce()
   })
 
   it('moves on to the next unit when a Learn unit of the plan was unpublished', async () => {
@@ -257,12 +289,12 @@ describe('StudentPlanPage', () => {
       learningPlan({ goal: { ...learningPlan().goal, reason: 'WORK', title: 'Chat with customers' } }),
     )
     const { wrapper } = await mountPage()
-    expect(wrapper.find('[data-testid="deadline-passed"]').exists()).toBe(false)
 
     await wrapper.get('[data-testid="update-goal"]').trigger('click')
     await flushPromises()
     // Queried again after every change: the test's Teleport stub renders the drawer's content anew.
     const drawer = () => wrapper.get('[data-testid="update-goal-drawer"]')
+    expect(drawer().find('[data-testid="deadline-passed"]').exists()).toBe(false)
     expect(drawer().text()).toContain('Your progress and level stay.')
     // The goal's date and daily time, and the hours they make.
     expect(drawer().get('[data-testid="date-field"]').text()).toBe('Sat 18 Jul 2026')
@@ -276,13 +308,17 @@ describe('StudentPlanPage', () => {
     expect(drawer().findAll('[data-testid="focus-choices"] [aria-pressed="true"]')).toHaveLength(2)
     await drawer().get('[data-testid="reason-choices"] [data-value="WORK"]').trigger('click')
     await drawer().get('[data-testid="pace-choices"] [data-value="MINUTES_30_TO_60"]').trigger('click')
-    expect(drawer().get('[data-testid="study-line"]').text()).toBe('61 days × 30–60 min a day = 31–61 hours of Chinese')
+    expect(drawer().get('[data-testid="study-line"]').text()).toBe(
+      '61 days × 30–60 min a day = 30.5–61 hours of Chinese',
+    )
     await drawer().get('[data-testid="rebuild"]').trigger('click')
     await flushPromises()
 
     expect(api.updateGoal).toHaveBeenCalledWith(
       expect.objectContaining({ reason: 'WORK', pace: 'MINUTES_30_TO_60', deadline: '2026-07-18' }),
       'en',
+      1,
+      expect.any(String),
     )
     expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Chat with customers')
@@ -318,7 +354,12 @@ describe('StudentPlanPage', () => {
     )
     await wrapper.get('[data-testid="rebuild"]').trigger('click')
     await flushPromises()
-    expect(api.updateGoal).toHaveBeenCalledWith(expect.objectContaining({ deadline: '2026-11-18' }), 'en')
+    expect(api.updateGoal).toHaveBeenCalledWith(
+      expect.objectContaining({ deadline: '2026-11-18' }),
+      'en',
+      1,
+      expect.any(String),
+    )
   })
 
   it('asks for a new date when the goal date has passed, and rebuilds once one is chosen', async () => {
@@ -345,7 +386,12 @@ describe('StudentPlanPage', () => {
     expect(wrapper.find('[data-testid="deadline-passed"]').exists()).toBe(false)
     await wrapper.get('[data-testid="rebuild"]').trigger('click')
     await flushPromises()
-    expect(api.updateGoal).toHaveBeenCalledWith(expect.objectContaining({ deadline: null }), 'en')
+    expect(api.updateGoal).toHaveBeenCalledWith(
+      expect.objectContaining({ deadline: null }),
+      'en',
+      1,
+      expect.any(String),
+    )
   })
 
   it('keeps a completed plan complete after its goal date', async () => {
@@ -383,7 +429,12 @@ describe('StudentPlanPage', () => {
     await wrapper.get('[data-testid="calendar-use"]').trigger('click')
     await wrapper.get('[data-testid="rebuild"]').trigger('click')
     await flushPromises()
-    expect(api.updateGoal).toHaveBeenCalledWith(expect.objectContaining({ deadline: '2026-11-29' }), 'en')
+    expect(api.updateGoal).toHaveBeenCalledWith(
+      expect.objectContaining({ deadline: '2026-11-29' }),
+      'en',
+      1,
+      expect.any(String),
+    )
   })
 
   it('opens on the plan’s own goal and offers Rebuild my plan only once something changes', async () => {
@@ -441,8 +492,8 @@ describe('StudentPlanPage', () => {
     expect(drawerOpen()).toBe(false)
   })
 
-  it('says at the top of the drawer that a failed rebuild left the plan as it was', async () => {
-    api.updateGoal.mockRejectedValueOnce(new Error('offline'))
+  it('says at the top of the drawer that a refused rebuild left the plan as it was', async () => {
+    api.updateGoal.mockRejectedValueOnce({ response: { status: 422 } })
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="update-goal"]').trigger('click')
     await flushPromises()
@@ -463,6 +514,55 @@ describe('StudentPlanPage', () => {
     expect(wrapper.text()).toContain('Travel to Shanghai · by Sat 18 Jul 2026 · week 2 of 10')
   })
 
+  it('shows the saved plan after a rebuild succeeds but its response is lost', async () => {
+    const updated = learningPlan({
+      id: 2,
+      pace: { key: 'HOURS_2_PLUS', minMinutesPerDay: 120, maxMinutesPerDay: null },
+    })
+    api.plan.mockResolvedValueOnce(learningPlan()).mockResolvedValue(updated)
+    api.updateGoal.mockRejectedValueOnce(new Error('connection lost'))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="update-goal"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
+    await wrapper.get('[data-testid="rebuild"]').trigger('click')
+    await flushPromises()
+    expect(api.plan).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('2+ hours')
+    expect(api.updateGoal).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the same goal request across a language change and refreshes on leaving an unconfirmed update', async () => {
+    api.plan.mockResolvedValueOnce(learningPlan()).mockRejectedValue(new Error('offline'))
+    api.updateGoal
+      .mockRejectedValueOnce(new Error('lost response'))
+      .mockRejectedValueOnce({ response: { status: 429 } })
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="update-goal"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
+    await wrapper.get('[data-testid="rebuild"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('couldn’t confirm')
+    setLocale('zh-CN')
+    try {
+      await wrapper.get('[data-testid="rebuild"]').trigger('click')
+      await flushPromises()
+      expect(api.updateGoal.mock.calls[1]).toEqual(api.updateGoal.mock.calls[0])
+      expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('无法确认')
+      await buttonNamed(wrapper, '取消').trigger('click')
+      expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('无法确认')
+      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="plan-stats"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
+      expect(api.updateGoal).toHaveBeenCalledTimes(2)
+    } finally {
+      setLocale('en')
+    }
+  })
+
   it('shows the rebuild in progress in the drawer footer', async () => {
     const rebuilt = deferred<ReturnType<typeof learningPlan>>()
     api.updateGoal.mockReturnValue(rebuilt.promise)
@@ -477,7 +577,7 @@ describe('StudentPlanPage', () => {
     const rebuild = wrapper.get('[data-testid="rebuild"]')
     expect(rebuild.text()).toBe('Rebuilding…')
     expect(rebuild.attributes('disabled')).toBeDefined()
-    expect(wrapper.get('[data-testid="update-goal-drawer"]').text()).toContain('SparkBot is reading your new goal…')
+    expect(wrapper.get('[data-testid="update-goal-drawer"]').text()).toContain('Updating your plan…')
     rebuilt.resolve(learningPlan())
     await flushPromises()
   })
@@ -489,7 +589,9 @@ describe('StudentPlanPage', () => {
     const { wrapper } = await mountPage()
 
     expect(wrapper.text()).toContain('Travel · by')
-    expect(wrapper.get('[data-testid="plan-ai-note"]').text()).toContain('Built from your answers')
+    expect(wrapper.get('[data-testid="plan-ai-note"]').text()).toBe(
+      'Your plan was built from your answers using the course rules.',
+    )
     expect(wrapper.find('[data-testid="plan-report"]').exists()).toBe(false)
     // Outcomes come from the goals.
     expect(wrapper.get('[data-testid="plan-outcomes"]').text()).toContain('Have a short everyday chat')
@@ -560,5 +662,21 @@ describe('StudentPlanPage', () => {
     refreshedOptions.resolve({ ...planOptions(), today: '2026-07-19' })
     await flushPromises()
     expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('Plan ended')
+  })
+
+  it('shows the first milestone date in the header subtitle, including when the overall plan has no deadline', async () => {
+    const milestone = { date: '2026-06-15', text: 'First conversations', stepPositions: [1, 2] }
+    api.plan.mockResolvedValue(learningPlan({ milestone }))
+    const withDeadline = await mountPage()
+    expect(withDeadline.wrapper.text()).toContain(
+      'Travel to Shanghai · first milestone by Mon 15 Jun 2026 · week 2 of 10',
+    )
+    withDeadline.wrapper.unmount()
+
+    api.plan.mockResolvedValue(learningPlan({ goal: { ...learningPlan().goal, deadline: null }, milestone }))
+    const withoutDeadline = await mountPage()
+    expect(withoutDeadline.wrapper.text()).toContain(
+      'Travel to Shanghai · first milestone by Mon 15 Jun 2026 · week 2 of 10',
+    )
   })
 })

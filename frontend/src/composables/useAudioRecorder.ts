@@ -45,19 +45,13 @@ export function useAudioRecorder() {
   let recorder: MediaRecorder | null = null
   let timer: ReturnType<typeof setInterval> | undefined
   let startedAt = 0
+  let recordedSeconds = 0
   /** Incremented by every start() and reset(), so a getUserMedia result that arrives late can be discarded. */
   let startAttempt = 0
 
   function stopTracks(): void {
     stream?.getTracks().forEach((track) => track.stop())
     stream = null
-  }
-
-  function clearRecording(): void {
-    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-    previewUrl.value = null
-    recording.value = null
-    elapsedSeconds.value = 0
   }
 
   function updateElapsed(): void {
@@ -74,19 +68,22 @@ export function useAudioRecorder() {
     stopTracks()
     recorder = null
     if (!chunks.length) {
+      elapsedSeconds.value = recordedSeconds
       status.value = 'error'
       return
     }
     const file = new File(chunks, recordingFileName(), { type: RECORDING_FILE_TYPE })
+    const url = URL.createObjectURL(file)
+    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
+    recordedSeconds = elapsedSeconds.value
     recording.value = file
-    previewUrl.value = URL.createObjectURL(file)
+    previewUrl.value = url
     status.value = 'recorded'
   }
 
   async function start(): Promise<void> {
     if (status.value === 'recording' || status.value === 'requesting') return
 
-    clearRecording()
     if (!supported || !mediaDevices || !Recorder) {
       status.value = 'error'
       return
@@ -129,6 +126,7 @@ export function useAudioRecorder() {
     }
 
     startedAt = Date.now()
+    elapsedSeconds.value = 0
     status.value = 'recording'
     timer = setInterval(tick, 250)
   }
@@ -140,7 +138,7 @@ export function useAudioRecorder() {
    */
   function stop(): void {
     if (status.value === 'requesting') {
-      reset()
+      teardown(recording.value ? 'recorded' : 'idle')
       return
     }
     // An inactive recorder is already stopping (Stop pressed twice, or at the time limit): its `stop` event finishes.
@@ -171,14 +169,19 @@ export function useAudioRecorder() {
       // The underlying media track or device may already have ended.
     } finally {
       stopTracks()
-      clearRecording()
+      elapsedSeconds.value = recordedSeconds
       status.value = nextStatus
     }
   }
 
-  /** Discards the current recording (re-record) and releases the microphone. */
+  /** Discards the saved recording and releases the microphone. */
   function reset(): void {
     teardown('idle')
+    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
+    previewUrl.value = null
+    recording.value = null
+    recordedSeconds = 0
+    elapsedSeconds.value = 0
   }
 
   onScopeDispose(reset)

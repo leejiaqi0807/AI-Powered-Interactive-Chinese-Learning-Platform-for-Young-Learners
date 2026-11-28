@@ -3,14 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from '@/api/http'
 import { withSetup } from '@/test/helpers'
 
-import { clearClassNotice, queueClassNotice, reconcileClassNoticeNavigation, useClassNotice } from './useClassNotice'
+import {
+  clearClassNotice,
+  queueClassNotice,
+  queueClassNoticeOnPlainClick,
+  reconcileClassNoticeNavigation,
+  useClassNotice,
+} from './useClassNotice'
 
 function mountConsumer(
   routeName: string,
   undoJoin?: { label: string; run: (classId: number, title?: string) => void },
 ) {
-  const { result: state, wrapper } = withSetup(() => useClassNotice(routeName, undoJoin))
-  return { wrapper, state }
+  return withSetup(() => useClassNotice(routeName, undoJoin)).result
 }
 
 afterEach(() => {
@@ -21,49 +26,33 @@ afterEach(() => {
 describe('useClassNotice', () => {
   it('displays a queued notice on the matching route and clears it after showing', () => {
     queueClassNotice({ message: 'Lesson completed.', targetRoute: 'student-class-lesson' })
-    const first = mountConsumer('student-class-lesson')
-    expect(first.state.toast.value).toBe('Lesson completed.')
-    first.wrapper.unmount()
+    expect(mountConsumer('student-class-lesson').toast.value).toBe('Lesson completed.')
 
-    const second = mountConsumer('student-class-lesson')
-    expect(second.state.toast.value).toBeNull()
-    second.wrapper.unmount()
+    expect(mountConsumer('student-class-lesson').toast.value).toBeNull()
   })
 
   it('drops a notice when mounted on a different route, cleared, or after a session switch', () => {
     queueClassNotice({ message: 'Lesson completed.', targetRoute: 'student-class-lesson' })
-    const wrong = mountConsumer('student-classes')
-    expect(wrong.state.toast.value).toBeNull()
-    wrong.wrapper.unmount()
-    const laterMatch = mountConsumer('student-class-lesson')
-    expect(laterMatch.state.toast.value).toBeNull()
-    laterMatch.wrapper.unmount()
+    expect(mountConsumer('student-classes').toast.value).toBeNull()
+    expect(mountConsumer('student-class-lesson').toast.value).toBeNull()
 
     queueClassNotice({ message: 'Class joined.', targetRoute: 'student-classes' })
     clearClassNotice()
-    const cleared = mountConsumer('student-classes')
-    expect(cleared.state.toast.value).toBeNull()
-    cleared.wrapper.unmount()
+    expect(mountConsumer('student-classes').toast.value).toBeNull()
 
     queueClassNotice({ message: 'Class joined.', targetRoute: 'student-classes' })
     setAccessToken('next-session-token')
-    const afterSession = mountConsumer('student-classes')
-    expect(afterSession.state.toast.value).toBeNull()
-    afterSession.wrapper.unmount()
+    expect(mountConsumer('student-classes').toast.value).toBeNull()
   })
 
   it('reconciles router transitions by discarding notices on failed or diverted navigations', () => {
     queueClassNotice({ message: 'Lesson completed.', targetRoute: 'student-class-lesson' })
     reconcileClassNoticeNavigation('student-class-lesson', true)
-    const afterFailure = mountConsumer('student-class-lesson')
-    expect(afterFailure.state.toast.value).toBeNull()
-    afterFailure.wrapper.unmount()
+    expect(mountConsumer('student-class-lesson').toast.value).toBeNull()
 
     queueClassNotice({ message: 'Lesson completed.', targetRoute: 'student-class-lesson' })
     reconcileClassNoticeNavigation('student-home', false)
-    const afterDivert = mountConsumer('student-class-lesson')
-    expect(afterDivert.state.toast.value).toBeNull()
-    afterDivert.wrapper.unmount()
+    expect(mountConsumer('student-class-lesson').toast.value).toBeNull()
 
     const undo = vi.fn()
     queueClassNotice({
@@ -74,13 +63,40 @@ describe('useClassNotice', () => {
     })
     reconcileClassNoticeNavigation('student-classes', false)
     const matched = mountConsumer('student-classes', { label: 'Undo', run: undo })
-    expect(matched.state.toast.value).toBe('Joined.')
-    matched.state.toastAction.value?.run()
+    expect(matched.toast.value).toBe('Joined.')
+    expect(matched.toastAction.value).not.toBeNull()
+    matched.toastAction.value!.run()
     expect(undo).toHaveBeenCalledWith(7, 'Mandarin 101')
+
     undo.mockClear()
+    queueClassNotice({
+      message: 'Joined.',
+      targetRoute: 'student-classes',
+      joinedClassId: 7,
+      joinedClassTitle: 'Mandarin 101',
+    })
+    reconcileClassNoticeNavigation('student-classes', false)
+    const stale = mountConsumer('student-classes', { label: 'Undo', run: undo })
+    expect(stale.toastAction.value).not.toBeNull()
     setAccessToken('other-session')
-    matched.state.toastAction.value?.run()
+    stale.toastAction.value!.run()
     expect(undo).not.toHaveBeenCalled()
-    matched.wrapper.unmount()
+  })
+
+  it('queues a notice on plain primary click only and ignores modified or non-primary clicks', () => {
+    const notice = { message: 'Lesson completed.', targetRoute: 'student-class-lesson' }
+    for (const init of [
+      { button: 1 },
+      { button: 0, ctrlKey: true },
+      { button: 0, metaKey: true },
+      { button: 0, shiftKey: true },
+      { button: 0, altKey: true },
+    ]) {
+      queueClassNoticeOnPlainClick(new MouseEvent('click', init), notice)
+      expect(mountConsumer('student-class-lesson').toast.value).toBeNull()
+    }
+
+    queueClassNoticeOnPlainClick(new MouseEvent('click', { button: 0 }), notice)
+    expect(mountConsumer('student-class-lesson').toast.value).toBe('Lesson completed.')
   })
 })

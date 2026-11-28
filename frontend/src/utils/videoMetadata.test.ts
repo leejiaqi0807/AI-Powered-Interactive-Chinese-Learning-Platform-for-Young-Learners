@@ -1,59 +1,67 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { probeVideoDuration } from './videoMetadata'
+import { probeVideoMetadata } from './videoMetadata'
 
-function stubObjectUrls() {
+function setupVideoProbe(options: { duration?: number; hasPicture?: boolean; loadThrows?: boolean } = {}) {
   const createObjectURL = vi.fn(() => 'blob:video-probe')
   const revokeObjectURL = vi.fn()
   vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
-  return { createObjectURL, revokeObjectURL }
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    videoWidth: { value: options.hasPicture === false ? 0 : 320 },
+    videoHeight: { value: options.hasPicture === false ? 0 : 180 },
+  })
+  if (options.duration !== undefined) {
+    Object.defineProperty(video, 'duration', { value: options.duration, configurable: true })
+  }
+  vi.spyOn(video, 'load').mockImplementation(() => {
+    if (options.loadThrows) throw new Error('not implemented')
+  })
+  vi.spyOn(document, 'createElement').mockReturnValue(video)
+  return { video, createObjectURL, revokeObjectURL }
 }
 
-describe('probeVideoDuration', () => {
+describe('probeVideoMetadata', () => {
   it('resolves rounded duration on loadedmetadata and revokes the Blob URL even if load() throws', async () => {
-    const { revokeObjectURL } = stubObjectUrls()
-    const video = document.createElement('video')
-    Object.defineProperty(video, 'duration', { value: 42.6, configurable: true })
-    vi.spyOn(video, 'load').mockImplementation(() => {
-      throw new Error('not implemented')
-    })
-    vi.spyOn(document, 'createElement').mockReturnValue(video)
+    const { video, revokeObjectURL } = setupVideoProbe({ duration: 42.6, loadThrows: true })
 
-    const pending = probeVideoDuration(new File(['mp4'], 'lesson.mp4', { type: 'video/mp4' }))
+    const pending = probeVideoMetadata(new File(['mp4'], 'lesson.mp4', { type: 'video/mp4' }))
     video.onloadedmetadata?.(new Event('loadedmetadata'))
 
-    await expect(pending).resolves.toBe(43)
+    await expect(pending).resolves.toEqual({ durationSeconds: 43, hasPicture: true })
     expect(revokeObjectURL).toHaveBeenCalledTimes(1)
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:video-probe')
   })
 
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 2_147_483_648])(
-    'returns null for invalid duration %s',
-    async (invalid) => {
-      const { revokeObjectURL } = stubObjectUrls()
-      const video = document.createElement('video')
-      Object.defineProperty(video, 'duration', { value: invalid, configurable: true })
-      vi.spyOn(video, 'load').mockImplementation(() => undefined)
-      vi.spyOn(document, 'createElement').mockReturnValue(video)
+  it('distinguishes a playable audio stream from an unreadable file', async () => {
+    const { video } = setupVideoProbe({ duration: 1.008, hasPicture: false })
+    const pending = probeVideoMetadata(new File(['audio'], 'notes.webm', { type: 'video/webm' }))
+    video.onloadedmetadata?.(new Event('loadedmetadata'))
+    await expect(pending).resolves.toEqual({ durationSeconds: 1, hasPicture: false })
+  })
 
-      const pending = probeVideoDuration(new File(['mp4'], 'lesson.mp4'))
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 2_147_483_648])(
+    'retains picture information for invalid duration %s',
+    async (invalid) => {
+      const { video, revokeObjectURL } = setupVideoProbe({ duration: invalid })
+
+      const pending = probeVideoMetadata(new File(['mp4'], 'lesson.mp4'))
       video.onloadedmetadata?.(new Event('loadedmetadata'))
 
-      await expect(pending).resolves.toBeNull()
+      await expect(pending).resolves.toEqual({ durationSeconds: null, hasPicture: true })
       expect(revokeObjectURL).toHaveBeenCalledTimes(1)
     },
   )
 
   it('returns null on video error, cancels the timeout, and revokes the Blob URL once', async () => {
     vi.useFakeTimers()
-    const { revokeObjectURL } = stubObjectUrls()
-    const video = document.createElement('video')
-    vi.spyOn(video, 'load').mockImplementation(() => undefined)
-    vi.spyOn(document, 'createElement').mockReturnValue(video)
+    const { video, revokeObjectURL } = setupVideoProbe()
 
-    const pending = probeVideoDuration(new File(['mp4'], 'lesson.mp4'), 200)
+    const pending = probeVideoMetadata(new File(['mp4'], 'lesson.mp4'), 200)
+    expect(vi.getTimerCount()).toBe(1)
     expect(video.onerror).toBeTypeOf('function')
     video.onerror!(new Event('error'))
+    expect(vi.getTimerCount()).toBe(0)
     vi.advanceTimersByTime(200)
 
     await expect(pending).resolves.toBeNull()
@@ -62,12 +70,9 @@ describe('probeVideoDuration', () => {
 
   it('returns null on timeout and ignores a late error callback without revoking twice', async () => {
     vi.useFakeTimers()
-    const { revokeObjectURL } = stubObjectUrls()
-    const video = document.createElement('video')
-    vi.spyOn(video, 'load').mockImplementation(() => undefined)
-    vi.spyOn(document, 'createElement').mockReturnValue(video)
+    const { video, revokeObjectURL } = setupVideoProbe()
 
-    const pending = probeVideoDuration(new File(['mp4'], 'lesson.mp4'), 200)
+    const pending = probeVideoMetadata(new File(['mp4'], 'lesson.mp4'), 200)
     const onError = video.onerror
     expect(onError).toBeTypeOf('function')
     vi.advanceTimersByTime(200)
@@ -78,13 +83,15 @@ describe('probeVideoDuration', () => {
   })
 
   it('returns null if URL.createObjectURL throws', async () => {
+    const revokeObjectURL = vi.fn()
     vi.stubGlobal('URL', {
       createObjectURL: vi.fn(() => {
         throw new Error('unsupported')
       }),
-      revokeObjectURL: vi.fn(),
+      revokeObjectURL,
     })
 
-    await expect(probeVideoDuration(new File(['mp4'], 'lesson.mp4'))).resolves.toBeNull()
+    await expect(probeVideoMetadata(new File(['mp4'], 'lesson.mp4'))).resolves.toBeNull()
+    expect(revokeObjectURL).not.toHaveBeenCalled()
   })
 })

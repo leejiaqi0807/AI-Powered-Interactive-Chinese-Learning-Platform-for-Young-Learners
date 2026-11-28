@@ -17,7 +17,6 @@ export function usePlanOptions(immediate = true) {
   const refreshing = ref(false)
   const busy = computed(() => resource.loading.value || refreshing.value)
 
-  let refreshSeq = 0
   let inFlightRefresh: { session: number; promise: Promise<PlanOptions | null> } | null = null
 
   function refresh(): Promise<PlanOptions | null> {
@@ -25,19 +24,20 @@ export function usePlanOptions(immediate = true) {
     if (inFlightRefresh && inFlightRefresh.session === session) {
       return inFlightRefresh.promise
     }
-    const seq = ++refreshSeq
     refreshing.value = true
     const promise = planApi
       .options()
       .then((fresh) => {
-        if (isUnmounted() || seq !== refreshSeq || session !== getAuthSessionVersion()) return null
+        if (isUnmounted() || session !== getAuthSessionVersion()) return null
         resource.replace(fresh)
         return fresh
       })
       .catch(() => null)
       .finally(() => {
-        if (inFlightRefresh?.promise === promise) inFlightRefresh = null
-        if (!isUnmounted() && seq === refreshSeq) refreshing.value = false
+        if (inFlightRefresh?.promise === promise) {
+          inFlightRefresh = null
+          if (!isUnmounted()) refreshing.value = false
+        }
       })
     inFlightRefresh = { session, promise }
     return promise

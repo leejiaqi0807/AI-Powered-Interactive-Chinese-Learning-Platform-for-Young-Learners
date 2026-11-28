@@ -18,6 +18,10 @@ import { apiGet, apiPost, apiPut } from './request'
 /** SparkBot may take a while to read the goal; the server falls back to rules when it does not answer. */
 const BUILD_CONFIG = { timeout: 60_000 }
 
+function planVersion(basePlanId?: number) {
+  return basePlanId === undefined ? undefined : { params: { basePlanId } }
+}
+
 export const planApi = {
   home() {
     return apiGet<HomeView>('/students/home')
@@ -26,8 +30,8 @@ export const planApi = {
     return apiGet<PlanOptions>('/students/plan/options')
   },
   /** Null without a plan. */
-  plan() {
-    return apiGet<LearningPlan | null>('/students/plan')
+  plan(includeDraft = false) {
+    return apiGet<LearningPlan | null>('/students/plan', includeDraft ? { params: { includeDraft: true } } : undefined)
   },
   overview() {
     return apiGet<PlanOverview>('/students/plan/overview')
@@ -40,23 +44,27 @@ export const planApi = {
    * "Start my path": the draft becomes the learner's plan; 409 when it was built more than a day ago or its goal date has
    * passed.
    */
-  confirm() {
-    return apiPost<LearningPlan>('/students/plan/confirm')
+  confirm(basePlanId?: number) {
+    return apiPost<LearningPlan>('/students/plan/confirm', undefined, planVersion(basePlanId))
   },
   /** Changes the plan, or, before "Start my path", rebuilds the setup's draft. */
-  updateGoal(goal: GoalInput, language: AppLanguage) {
-    return apiPut<LearningPlan>('/students/plan/goal', { goal, language }, BUILD_CONFIG)
+  updateGoal(goal: GoalInput, language: AppLanguage, basePlanId?: number, operationId?: string) {
+    return apiPut<LearningPlan>('/students/plan/goal', { goal, language, basePlanId, operationId }, BUILD_CONFIG)
   },
   /** "Pick this first": the optional class to take first (null for the plan's own order), on the plan or the draft. */
-  pickClass(classId: number | null) {
-    return apiPut<LearningPlan>('/students/plan/class-pick', { classId })
+  pickClass(classId: number | null, basePlanId?: number) {
+    return apiPut<LearningPlan>('/students/plan/class-pick', { classId }, planVersion(basePlanId))
   },
   retake(answers: readonly LevelCheckAnswer[], language: AppLanguage, runToken?: string | null) {
     const body = runToken ? { answers, language, runToken } : { answers, language }
     return apiPost<RetakeResult>('/students/plan/level-check', body, BUILD_CONFIG)
   },
-  /** "Set up later", also after the plan was built: a draft that was not started is discarded. */
-  skip() {
-    return apiPost<void>('/students/plan/skip')
+  /** Leave setup before building a plan, or discard the specific draft currently on screen. */
+  skip(basePlanId?: number) {
+    return apiPost<void>(
+      '/students/plan/skip',
+      undefined,
+      planVersion(basePlanId) ?? { params: { discardDraft: false } },
+    )
   },
 }

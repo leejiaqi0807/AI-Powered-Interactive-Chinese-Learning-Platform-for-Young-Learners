@@ -68,7 +68,7 @@
         <XiaomeiAvatar class="ai-talk-face" :state="avatarState === 'thinking' ? 'idle' : avatarState" />
         <p class="ai-talk-name">
           <span class="ai-talk-seal" aria-hidden="true"><IconGlyph name="sparkles" :size="12" /></span>
-          <span><span lang="zh-CN">小美</span> Xiaomei</span>
+          <span class="ai-talk-name-text"><span lang="zh-CN">小美</span> Xiaomei</span>
           <AiResultLabel v-if="currentEntry.ai" class="is-sm" />
         </p>
       </div>
@@ -183,7 +183,7 @@
           </button>
         </form>
         <div v-else class="ai-talk-dock ai-talk-voice-dock" :class="{ 'is-listening': listening }">
-          <button v-if="listening" class="btn btn-secondary is-start" type="button" @click="speech.cancelListening">
+          <button v-if="listening" class="btn btn-secondary is-start" type="button" @click="cancelVoiceReply">
             {{ t('common.cancel') }}
           </button>
           <button
@@ -248,9 +248,11 @@
             <span v-if="entry.speaker === 'XIAOMEI'" class="ai-transcript-who" lang="zh-CN">小美</span>
             <span v-else class="ai-transcript-who is-you">{{ t('aiHelper.you') }}</span>
             <span class="ai-transcript-line" lang="zh-CN">{{ entry.chinese }}</span>
-            <span v-if="entry.natural" class="ai-transcript-tip">
-              {{ t('aiHelper.tip') }}: <span lang="zh-CN">{{ entry.natural }}</span>
-            </span>
+            <I18nT v-if="entry.natural" keypath="aiHelper.transcriptTip" tag="span" class="ai-transcript-tip">
+              <template #text>
+                <span lang="zh-CN">{{ entry.natural }}</span>
+              </template>
+            </I18nT>
           </li>
         </ol>
       </div>
@@ -306,6 +308,7 @@
 import '@/styles/ai-talk.css'
 
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, useId } from 'vue'
+import { I18nT } from 'vue-i18n'
 
 import { aiHelperApi } from '@/api/ai'
 import { getAuthSessionVersion } from '@/api/http'
@@ -316,11 +319,13 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinSpeech } from '@/composables/useMandarinSpeech'
+import type { ToastMessage } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { aiTalkMessages } from '@/plugins/aiTalkMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { XiaomeiScenario, XiaomeiTurn } from '@/types/ai'
 import { resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
 import { redactPersonalData } from '@/utils/personalDataRedactor'
 import { serverMessageOr } from '@/utils/serverMessages'
@@ -332,7 +337,7 @@ import AiResultLabel from './AiResultLabel.vue'
 import AiTalkSummary from './AiTalkSummary.vue'
 import XiaomeiAvatar, { type XiaomeiState } from './XiaomeiAvatar.vue'
 import XiaomeiLiveVideo from './XiaomeiLiveVideo.vue'
-import { revealResult, type AiBlockedReason } from './aiHelper'
+import { type AiBlockedReason } from './aiHelper'
 import { useXiaomeiSummaryMemory } from './useXiaomeiSummaryMemory'
 import { useXiaomeiVoiceReply } from './useXiaomeiVoiceReply'
 import {
@@ -352,7 +357,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   used: []
   reported: []
-  toast: [message: string, action?: { label: string; run: () => void }]
+  toast: [message: ToastMessage, action?: { label: string; run: () => void }]
 }>()
 
 const MAX_REPLY = 200
@@ -467,12 +472,7 @@ async function openLiveVideo(): Promise<void> {
   startActiveClock()
   stopAudio()
   error.value = null
-  const earlier = studentEntries.value.length
-    ? xiaomeiTurns(entries.value).map((turn) => ({
-        speaker: turn.speaker,
-        text: redactPersonalData(turn.text),
-      }))
-    : []
+  const earlier = studentEntries.value.length ? xiaomeiTurns(entries.value) : []
   const situation = t(currentScenario.value.labelKey)
   const context = `The learner is practising beginner Mandarin in this scenario: ${situation}. Keep the role-play going in short, simple Mandarin.`
   liveCall.value = {
@@ -541,14 +541,21 @@ function useMicrophone(): void {
   else void mic.request()
 }
 
+function cancelVoiceReply(): void {
+  speech.cancelListening()
+  void nextTick(() => {
+    if (!typing.value && !ended.value) micButton.value?.focus({ preventScroll: true })
+  })
+}
+
 async function retryMicrophone(): Promise<void> {
   if (!canStartMic.value) return
   typedMode.value = false
   error.value = null
   useMicrophone()
-  if (!hasLiveVideo.value) {
+  if (!hasLiveVideo.value && !mic.asking.value && !typing.value) {
     await nextTick()
-    micButton.value?.focus()
+    if (!mic.asking.value && !typing.value) micButton.value?.focus()
   }
 }
 
@@ -571,7 +578,7 @@ const stageStateLabel = computed(() => {
     case 'speaking':
       return t('aiHelper.stateSpeaking')
     case 'away':
-      return props.blocked === 'limit' ? t('aiHelper.stateBackTomorrow') : t('aiHelper.stateAway')
+      return props.blocked === 'limit' ? t('aiHelper.stateDailyLimit') : t('aiHelper.stateAway')
     default:
       return t('aiHelper.stateYourTurn')
   }
@@ -607,21 +614,26 @@ function chooseScenario(key: XiaomeiScenario): void {
 }
 
 async function send(text: string, via: TalkEntry['via']): Promise<void> {
-  const message = truncateText(text.trim(), MAX_REPLY)
+  const heardOrTyped = text.trim()
+  // Recognition can exceed the input limit. Mask contacts while they are still complete.
+  const message =
+    heardOrTyped.length > MAX_REPLY ? truncateText(redactPersonalData(heardOrTyped), MAX_REPLY) : heardOrTyped
   if (!message || !canSend.value) return
   const hadReplyFocus = via === 'voice' || Boolean(replyDock.value?.contains(document.activeElement))
   startActiveClock()
   const mine = conversation
   const sessionVersion = getAuthSessionVersion()
-  const stillCurrent = () => mine === conversation && sessionVersion === getAuthSessionVersion()
+  const sameSession = () => sessionVersion === getAuthSessionVersion()
+  const stillCurrent = () => mine === conversation && sameSession()
   error.value = null
   notHeard.value = false
   const earlier = xiaomeiTurns(entries.value)
   entries.value.push({ id: nextId++, speaker: 'STUDENT', ai: false, chinese: message, via })
   const student = entries.value.at(-1)!
-  const takeBack = (problem: string): void => {
-    entries.value = entries.value.filter((entry) => entry.id !== student.id)
-    if (via === 'typed') draft.value = message
+  let replied = false
+  const failSend = (problem: string): void => {
+    draft.value = message
+    if (via === 'voice') typedMode.value = true
     error.value = problem
   }
   draft.value = ''
@@ -634,37 +646,33 @@ async function send(text: string, via: TalkEntry['via']): Promise<void> {
       message,
       languagePreference: appLocale.value,
     })
-    if (!stillCurrent()) {
-      if (mine === conversation) entries.value = entries.value.filter((entry) => entry.id !== student.id)
-      return
-    }
+    if (!stillCurrent()) return
     if (result.status !== 'SUCCESS' || !result.reply) {
-      takeBack(serverMessageOr(result.message, t('aiHelper.xiaomeiError')))
+      failSend(serverMessageOr(result.message, t('aiHelper.xiaomeiError')))
       return
     }
     student.natural = result.naturalVersion ?? null
     student.tip = result.tip ?? null
     entries.value.push({ id: nextId++, speaker: 'XIAOMEI', ai: true, ...result.reply })
+    replied = true
     if (voiceOn.value && onScreen) speech.speak(result.reply.chinese, slow.value)
   } catch (reason) {
-    if (stillCurrent()) takeBack(resolveApiError(reason, t('aiHelper.xiaomeiError')))
-    else if (mine === conversation) entries.value = entries.value.filter((entry) => entry.id !== student.id)
+    if (stillCurrent()) failSend(resolveApiError(reason, t('aiHelper.xiaomeiError')))
   } finally {
-    if (!isUnmounted() && sessionVersion === getAuthSessionVersion()) emit('used')
+    if (!isUnmounted() && sameSession()) emit('used')
     if (mine === conversation) {
+      if (!replied) entries.value = entries.value.filter((entry) => entry.id !== student.id)
       thinking.value = false
-      if (sessionVersion === getAuthSessionVersion()) {
+      if (sameSession()) {
+        const restoreFocus = hadReplyFocus
+          ? restoreFocusIfDropped(
+              () => (typing.value ? draftInput.value : micButton.value),
+              () => stillCurrent() && onScreen && !ended.value && !props.blocked,
+              { preventScroll: true },
+            )
+          : null
         await showLatest()
-        if (
-          hadReplyFocus &&
-          onScreen &&
-          !ended.value &&
-          !props.blocked &&
-          (!document.activeElement || document.activeElement === document.body)
-        ) {
-          const replyControl = typing.value ? draftInput.value : micButton.value
-          replyControl?.focus({ preventScroll: true })
-        }
+        await restoreFocus
       }
     }
   }
@@ -704,17 +712,17 @@ async function endConversation(): Promise<void> {
   ended.value = true
   void loadSummary()
   await nextTick()
-  if (!isUnmounted()) revealResult(summaryView.value?.$el as Element | undefined)
+  if (!isUnmounted()) summaryView.value?.reveal()
 }
 
 onBeforeUnmount(() => {
-  pauseActiveClock()
   onScreen = false
   conversation += 1
 })
 onActivated(() => {
   onScreen = true
   if (elapsedMs > 0 && !ended.value) activeSince = Date.now()
+  if (!ended.value && entries.value.length > 1) void showLatest()
 })
 onDeactivated(() => {
   pauseActiveClock()

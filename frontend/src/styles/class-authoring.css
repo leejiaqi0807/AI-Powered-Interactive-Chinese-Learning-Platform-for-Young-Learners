@@ -130,11 +130,9 @@
   padding-top: var(--space-3);
 }
 
-/* One line for a long title; the full title is in the row's tooltip and link label. */
 .class-lesson-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Lesson editor */
@@ -181,7 +179,7 @@
   font-size: var(--type-caption-size);
 }
 
-.lesson-phrase-field input:read-only {
+.lesson-phrase-field input:read-only:not(:disabled) {
   background: var(--surface-subtle);
 }
 
@@ -212,6 +210,7 @@
   border-radius: var(--radius-md);
 }
 
+.lesson-with-rail .field-hint,
 .lesson-video-file .row-list-title {
   overflow-wrap: anywhere;
 }
@@ -225,6 +224,9 @@
     grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr) auto;
     align-items: end;
     padding-block: var(--space-3);
+  }
+
+  .lesson-phrase-row:not(.is-head) + .lesson-phrase-row {
     border-top: 1px solid var(--border-subtle);
   }
 
@@ -411,18 +413,8 @@
   gap: var(--space-6);
 }
 
-.lesson-preview-head {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.lesson-preview-head p {
-  margin: 0;
-}
-
 .lesson-preview-title {
   color: var(--text-primary);
-  font-family: var(--font-display);
   font-size: var(--type-question-size);
   line-height: var(--line-height-snug);
 }
@@ -490,5 +482,33 @@
 @media (max-width: 75rem) {
   .lesson-with-rail {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 36rem) {
+  .class-unit-body {
+    padding-left: var(--space-3);
+  }
+
+  .class-unit-body .row-list > li {
+    flex-wrap: wrap;
+  }
+
+  .class-unit-body .row-list > li > .row-list-actions {
+    margin-left: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .authoring-tile,
+  .lesson-preview-video-tile {
+    border: 1px solid CanvasText;
+  }
+
+  .authoring-tile.is-filled {
+    border: var(--border-width-thick) solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
   }
 }

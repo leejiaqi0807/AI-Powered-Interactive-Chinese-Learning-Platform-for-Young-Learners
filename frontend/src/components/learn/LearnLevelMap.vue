@@ -169,8 +169,9 @@ function levelLabel(stop: PathStop): string {
 
 function lockedMessage(stop: PathStop): string {
   if (stop.unlockAfter) return t('learn.finishToUnlock', { title: stop.unlockAfter })
-  const previousUnit = props.unit.unlockAfterUnit ?? (props.unit.number > 1 ? props.unit.number - 1 : null)
-  return previousUnit !== null ? t('learn.finishUnitToUnlock', { number: previousUnit }) : t('learn.stateLocked')
+  return props.unit.unlockAfterUnit !== null
+    ? t('learn.finishUnitToUnlock', { number: props.unit.unlockAfterUnit })
+    : t('learn.stateLocked')
 }
 
 // A level's card, one open at a time.

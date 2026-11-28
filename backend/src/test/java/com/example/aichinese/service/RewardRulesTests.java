@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.entity.enums.RewardBadge;
 
 /** XP levels, streak rules and the badge catalogue. */
 class RewardRulesTests {

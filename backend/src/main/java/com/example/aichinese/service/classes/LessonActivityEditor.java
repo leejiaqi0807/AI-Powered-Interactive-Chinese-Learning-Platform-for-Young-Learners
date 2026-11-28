@@ -70,9 +70,9 @@ class LessonActivityEditor {
 
     record ValidatedActivity(
             String title,
-            List<ClassRequests.Card> cards,
+            List<LessonViews.KeyPhrase> cards,
             List<ClassRequests.TraceCharacter> characters,
-            List<ClassRequests.MatchPair> pairs) {
+            List<LessonViews.KeyPhrase> pairs) {
     }
 
     boolean isUnchanged(LessonActivity existing, ValidatedActivity validated) {
@@ -80,14 +80,10 @@ class LessonActivityEditor {
             return false;
         }
         return switch (existing) {
-            case Flashcard flashcards -> content.cardViews(flashcards.getId()).equals(validated.cards().stream()
-                    .map(card -> new LessonViews.KeyPhrase(card.chinese(), card.pinyin(), card.meaning()))
-                    .toList());
+            case Flashcard flashcards -> content.cardViews(flashcards.getId()).equals(validated.cards());
             case TracingExercise tracing ->
                     TracingCharacters.read(tracing).equals(TracingCharacters.normalize(validated.characters()));
-            case MatchingGame game -> content.matchPairs(game.getId()).equals(validated.pairs().stream()
-                    .map(pair -> new LessonViews.KeyPhrase(pair.chinese(), pair.pinyin(), pair.meaning()))
-                    .toList());
+            case MatchingGame game -> content.matchPairs(game.getId()).equals(validated.pairs());
             default -> false;
         };
     }
@@ -131,13 +127,13 @@ class LessonActivityEditor {
         }
     }
 
-    private List<ClassRequests.Card> validateCards(List<ClassRequests.Card> cards) {
-        List<ClassRequests.Card> safe = new ArrayList<>(cards.size());
+    private List<LessonViews.KeyPhrase> validateCards(List<ClassRequests.Card> cards) {
+        List<LessonViews.KeyPhrase> safe = new ArrayList<>(cards.size());
         for (ClassRequests.Card card : cards) {
             String chinese = safety.requireSafeText(card.chinese(), 100, "Chinese is required for every card.");
             String pinyin = safety.requireSafeText(card.pinyin(), 200, "Pinyin is required for every card.");
             String meaning = safety.requireSafeText(card.meaning(), 200, "Meaning is required for every card.");
-            safe.add(new ClassRequests.Card(chinese, pinyin, meaning));
+            safe.add(new LessonViews.KeyPhrase(chinese, pinyin, meaning));
         }
         return List.copyOf(safe);
     }
@@ -163,13 +159,13 @@ class LessonActivityEditor {
      * Replaces the activity's cards (A3.16: Chinese · Pinyin · Meaning). An activity without cards has its learners
      * review the lesson's key phrases.
      */
-    private void applyCards(Flashcard flashcards, List<ClassRequests.Card> cards, boolean isNew) {
+    private void applyCards(Flashcard flashcards, List<LessonViews.KeyPhrase> cards, boolean isNew) {
         if (!isNew) {
             flashcardItemRepository.deleteAll(content.flashcardItems(flashcards.getId()));
             flashcardItemRepository.flush();
         }
         int order = 1;
-        for (ClassRequests.Card card : cards) {
+        for (LessonViews.KeyPhrase card : cards) {
             FlashcardItem item = new FlashcardItem();
             item.setFlashcard(flashcards);
             item.setHanzi(card.chinese());
@@ -180,36 +176,55 @@ class LessonActivityEditor {
         }
     }
 
-    private List<ClassRequests.MatchPair> validatePairs(List<ClassRequests.MatchPair> pairs) {
-        if (pairs.size() < 2) {
-            throw new ResponseStatusException(BAD_REQUEST, "A matching activity needs at least 2 pairs.");
-        }
-        Set<String> words = new HashSet<>();
-        Set<String> meanings = new HashSet<>();
-        List<ClassRequests.MatchPair> safe = new ArrayList<>(pairs.size());
+    private List<LessonViews.KeyPhrase> validatePairs(List<ClassRequests.MatchPair> pairs) {
+        List<LessonViews.KeyPhrase> safe = new ArrayList<>(pairs.size());
         for (ClassRequests.MatchPair pair : pairs) {
             String chinese = safety.requireSafeText(pair.chinese(), 100, "Chinese is required for every pair.");
             String pinyin = safety.requireSafeText(pair.pinyin(), 200, "Pinyin is required for every pair.");
             String meaning = safety.requireSafeText(pair.meaning(), 300, "Meaning is required for every pair.");
-            if (!words.add(TextUtils.normalizeAnswerText(chinese))) {
-                throw new ResponseStatusException(BAD_REQUEST, "Each Chinese word can only be used once.");
-            }
-            if (!meanings.add(TextUtils.normalizeAnswerText(meaning))) {
-                throw new ResponseStatusException(BAD_REQUEST, "Each meaning can only be used once.");
-            }
-            safe.add(new ClassRequests.MatchPair(chinese, pinyin, meaning));
+            safe.add(new LessonViews.KeyPhrase(chinese, pinyin, meaning));
+        }
+        String problem = matchingChoiceProblem(safe);
+        if (problem != null) {
+            throw new ResponseStatusException(BAD_REQUEST, problem);
         }
         return List.copyOf(safe);
     }
 
+    /** Editor submissions and stored lessons need the same unambiguous choices before publication. */
+    static String matchingChoiceProblem(List<LessonViews.KeyPhrase> pairs) {
+        if (pairs.size() < 2) {
+            return "A matching activity needs at least 2 pairs.";
+        }
+        Set<String> words = new HashSet<>();
+        Set<String> meanings = new HashSet<>();
+        for (LessonViews.KeyPhrase pair : pairs) {
+            String word = TextUtils.normalizeAnswerText(pair.chinese());
+            String meaning = TextUtils.normalizeAnswerText(pair.meaning());
+            if (word.isEmpty()) {
+                return "Chinese is required for every pair.";
+            }
+            if (meaning.isEmpty()) {
+                return "Meaning is required for every pair.";
+            }
+            if (!words.add(word)) {
+                return "Each Chinese word can only be used once.";
+            }
+            if (!meanings.add(meaning)) {
+                return "Each meaning can only be used once.";
+            }
+        }
+        return null;
+    }
+
     /** Replaces the game's matching pairs. */
-    private void applyPairs(MatchingGame game, List<ClassRequests.MatchPair> pairs, boolean isNew) {
+    private void applyPairs(MatchingGame game, List<LessonViews.KeyPhrase> pairs, boolean isNew) {
         if (!isNew) {
             matchingGameItemRepository.deleteAll(content.matchingItems(game.getId()));
             matchingGameItemRepository.flush();
         }
         int order = 1;
-        for (ClassRequests.MatchPair pair : pairs) {
+        for (LessonViews.KeyPhrase pair : pairs) {
             MatchingGameItem item = new MatchingGameItem();
             item.setMatchingGame(game);
             item.setLeftText(pair.chinese());

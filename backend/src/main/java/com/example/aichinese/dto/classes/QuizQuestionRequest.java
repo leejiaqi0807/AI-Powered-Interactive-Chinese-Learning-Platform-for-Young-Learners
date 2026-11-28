@@ -2,11 +2,12 @@ package com.example.aichinese.dto.classes;
 
 import static com.example.aichinese.dto.DtoNormalization.immutableListOrEmpty;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.util.List;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -24,8 +25,9 @@ public record QuizQuestionRequest(
         String correctAnswerText,
         @NotNull(message = "Question points are required.")
         @Positive(message = "Question points must be greater than 0.")
+        @Max(value = 100, message = "Question points must be 100 or fewer.")
         Integer points,
-        @Size(max = 200, message = "A quiz question cannot contain more than 200 options.")
+        @Size(max = 10, message = "A quiz question cannot contain more than 10 options.")
         @Valid
         List<@NotNull(message = "Quiz option must not be null.") QuizOptionRequest> options,
         @Size(max = 2000, message = "Explanation must be 2000 characters or fewer.")
@@ -55,11 +57,11 @@ public record QuizQuestionRequest(
     public QuizQuestionRequest {
         questionType = strip(questionType);
         questionText = strip(questionText);
-        correctAnswerText = stripToNull(correctAnswerText);
-        explanation = stripToNull(explanation);
-        hint = stripToNull(hint);
-        audioUrl = stripToNull(audioUrl);
-        imageUrl = stripToNull(imageUrl);
+        correctAnswerText = trimToNull(correctAnswerText);
+        explanation = trimToNull(explanation);
+        hint = trimToNull(hint);
+        audioUrl = trimToNull(audioUrl);
+        imageUrl = trimToNull(imageUrl);
         options = immutableListOrEmpty(options);
     }
 }

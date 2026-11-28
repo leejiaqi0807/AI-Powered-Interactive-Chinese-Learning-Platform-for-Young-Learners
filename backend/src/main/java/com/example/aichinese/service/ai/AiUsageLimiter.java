@@ -90,11 +90,15 @@ public class AiUsageLimiter {
         quotaCounterRepository.save(counter);
     }
 
-    /** Provider requests reserved for this user during the current platform day. */
+    public record DailyUsage(int used, Instant resetsAt) {
+    }
+
+    /** The count and its next reset refer to the same platform day, even if a read spans midnight. */
     @Transactional(readOnly = true)
-    public int usedToday(Long userId) {
+    public DailyUsage dailyUsage(Long userId) {
         LocalDate today = learnClock.dayAt(clock.instant());
-        return quotaCounterRepository.findDayCount(userId, today).orElse(0);
+        int used = quotaCounterRepository.findDayCount(userId, today).orElse(0);
+        return new DailyUsage(used, learnClock.startOfDayInstant(today.plusDays(1)));
     }
 
     public int requestsPerDay() {
@@ -108,7 +112,7 @@ public class AiUsageLimiter {
     private void enforceLimits(AiUsageQuotaCounter counter) {
         if (counter.getDayCount() >= requestsPerDay) {
             throw new ResponseStatusException(TOO_MANY_REQUESTS,
-                    "Daily AI request limit reached. Please try again tomorrow.");
+                    "Daily AI request limit reached.");
         }
         if (counter.getMinuteCount() >= requestsPerMinute) {
             throw new ResponseStatusException(TOO_MANY_REQUESTS,

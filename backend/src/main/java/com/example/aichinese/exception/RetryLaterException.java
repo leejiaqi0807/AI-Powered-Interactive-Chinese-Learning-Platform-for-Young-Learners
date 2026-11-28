@@ -2,6 +2,8 @@ package com.example.aichinese.exception;
 
 import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
+import java.time.Duration;
+
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -10,9 +12,10 @@ public class RetryLaterException extends ResponseStatusException {
 
     private final long retryAfterSeconds;
 
-    public RetryLaterException(String reason, long retryAfterSeconds) {
+    public RetryLaterException(String reason, Duration remaining) {
         super(TOO_MANY_REQUESTS, reason);
-        this.retryAfterSeconds = Math.max(1L, retryAfterSeconds);
+        // HTTP accepts whole seconds. A client retrying on time must reach the end of the lockout.
+        this.retryAfterSeconds = Math.max(1L, remaining.getSeconds() + (remaining.getNano() == 0 ? 0 : 1));
     }
 
     @Override

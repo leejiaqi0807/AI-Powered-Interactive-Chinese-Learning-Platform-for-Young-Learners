@@ -52,7 +52,7 @@ public record GradableItem(
     }
 
     public boolean isCorrect(String given) {
-        return LearnAnswers.matches(answer, given);
+        return LearnAnswers.isCorrect(type, answer, given);
     }
 
     /** The same item with options that show no pinyin (a typing word's candidates: see PracticeCatalog.Typing). */

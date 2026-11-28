@@ -15,13 +15,11 @@
   <label class="field">
     <span class="field-label">{{ t('adminLearning.question') }}</span>
     <input
-      :value="item.prompt ?? ''"
+      v-model="prompt"
       class="input"
       maxlength="300"
-      :aria-label="t('adminLearning.questionNumber', { number: index + 1 })"
+      :aria-label="t('adminLearning.questionPromptFor', { number: index + 1 })"
       :placeholder="t('adminLearning.question')"
-      @input="onTextInput($event, (prompt) => patch({ prompt }))"
-      @compositionend="onTextInput($event, (prompt) => patch({ prompt }))"
     />
   </label>
   <label class="field">
@@ -29,15 +27,13 @@
       {{ t('adminLearning.readAloud') }}<span class="required-mark" aria-hidden="true">*</span>
     </span>
     <input
-      :value="item.audioText ?? ''"
+      v-model="audioText"
       class="input cjk-text"
       lang="zh-CN"
       required
       maxlength="200"
       :aria-label="t('adminLearning.readAloudFor', { number: index + 1 })"
       :placeholder="t('adminLearning.readAloud')"
-      @input="onTextInput($event, (audioText) => patch({ audioText }))"
-      @compositionend="onTextInput($event, (audioText) => patch({ audioText }))"
     />
   </label>
   <div
@@ -52,7 +48,7 @@
       <span>{{ t('adminLearning.pinyin') }}</span>
       <span />
     </div>
-    <div v-for="(option, optionIndex) in item.options" :key="optionIndex" class="admin-learning-option" data-row-item>
+    <div v-for="(option, optionIndex) in optionModels" :key="optionIndex" class="admin-learning-option" data-row-item>
       <label class="choice">
         <input
           type="radio"
@@ -64,22 +60,18 @@
         <span class="sr-only">{{ t('adminLearning.rightAnswerFor', { number: optionIndex + 1 }) }}</span>
       </label>
       <input
-        :value="option.text"
+        v-model="option.text"
         class="input"
         maxlength="200"
         :aria-label="t('adminLearning.answerNumber', { number: optionIndex + 1 })"
         :placeholder="t('adminLearning.answer')"
-        @input="onTextInput($event, (text) => updateOption(optionIndex, { text }))"
-        @compositionend="onTextInput($event, (text) => updateOption(optionIndex, { text }))"
       />
       <input
-        :value="option.pinyin ?? ''"
+        v-model="option.pinyin"
         class="input"
         maxlength="200"
         :aria-label="t('adminLearning.answerPinyin', { number: optionIndex + 1 })"
         :placeholder="t('adminLearning.pinyin')"
-        @input="onTextInput($event, (pinyin) => updateOption(optionIndex, { pinyin }))"
-        @compositionend="onTextInput($event, (pinyin) => updateOption(optionIndex, { pinyin }))"
       />
       <button
         class="btn btn-ghost btn-icon btn-sm"
@@ -106,19 +98,17 @@
   <label class="field">
     <span class="field-label">{{ t('adminLearning.explanation') }}</span>
     <input
-      :value="item.explanation ?? ''"
+      v-model="explanation"
       class="input"
       maxlength="500"
       :aria-label="t('adminLearning.questionExplanationFor', { number: index + 1 })"
       :placeholder="t('adminLearning.explanation')"
-      @input="onTextInput($event, (explanation) => patch({ explanation }))"
-      @compositionend="onTextInput($event, (explanation) => patch({ explanation }))"
     />
   </label>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -142,10 +132,34 @@ const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, ad
 const optionsContainer = ref<HTMLElement | null>(null)
 const addOptionButton = ref<HTMLButtonElement | null>(null)
 
-function onTextInput(event: Event, apply: (value: string) => void): void {
-  if ('isComposing' in event && event.isComposing) return
-  apply((event.target as HTMLInputElement).value)
-}
+const prompt = computed({
+  get: () => props.item.prompt ?? '',
+  set: (value: string) => patch({ prompt: value }),
+})
+const audioText = computed({
+  get: () => props.item.audioText ?? '',
+  set: (value: string) => patch({ audioText: value }),
+})
+const explanation = computed({
+  get: () => props.item.explanation ?? '',
+  set: (value: string) => patch({ explanation: value }),
+})
+const optionModels = computed(() =>
+  props.item.options.map((option, optionIndex) => ({
+    get text() {
+      return option.text
+    },
+    set text(text: string) {
+      updateOption(optionIndex, { text })
+    },
+    get pinyin() {
+      return option.pinyin ?? ''
+    },
+    set pinyin(pinyin: string) {
+      updateOption(optionIndex, { pinyin })
+    },
+  })),
+)
 
 function patch(changes: Partial<PracticeItemData>): void {
   emit('update:item', { ...props.item, ...changes })

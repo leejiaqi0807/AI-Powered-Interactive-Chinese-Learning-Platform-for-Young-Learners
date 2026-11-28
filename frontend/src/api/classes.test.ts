@@ -19,7 +19,7 @@ describe('class API wrappers', () => {
       [() => studentClassesApi.join(7), 'POST /students/classes/7/join'],
       [() => studentClassesApi.leave(7), 'POST /students/classes/7/leave'],
       [() => studentClassesApi.lesson(11), 'GET /students/classes/lessons/11'],
-      [() => studentClassesApi.markVideoWatched(11), 'POST /students/classes/lessons/11/video/watched'],
+      [() => studentClassesApi.markVideoWatched(11, 3), 'POST /students/classes/lessons/11/video/watched'],
       [() => studentClassesApi.activity('FLASHCARDS', 3), 'GET /students/classes/activities/flashcards/3'],
       [() => studentClassesApi.completeActivity('TRACING', 4), 'POST /students/classes/activities/tracing/4/complete'],
       [() => studentClassesApi.checkMatching(5, []), 'POST /students/classes/activities/matching/5/check'],
@@ -42,12 +42,14 @@ describe('class API wrappers', () => {
     await studentClassesApi.matchingHint(5, 2)
     await studentClassesApi.saveAnswer(40, { questionId: 1, optionId: 2 })
     await studentClassesApi.hint(40, 1)
+    await studentClassesApi.markVideoWatched(11, 3)
 
     expect(calls[0]?.params).toEqual({ page: 1, size: 12 })
     expect(calls[1]?.data).toEqual({ pairs: [{ wordId: 1, meaning: 'tea' }] })
     expect(calls[2]?.data).toEqual({ wordId: 2 })
     expect(calls[3]?.data).toEqual({ questionId: 1, optionId: 2 })
     expect(calls[4]?.data).toEqual({ questionId: 1 })
+    expect(calls[5]?.params).toEqual({ videoId: 3 })
   })
 
   it('downloads an uploaded lesson video blob, stripping /api/v1 and forwarding timeout and abort signal', async () => {

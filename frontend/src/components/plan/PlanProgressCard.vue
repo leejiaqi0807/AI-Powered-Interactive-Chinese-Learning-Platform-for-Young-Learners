@@ -68,9 +68,8 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
-import { formatWeekdayLongDate } from '@/utils/format'
 
-import { goalTitle, levelSpan, planExpired } from './planFormat'
+import { goalTitle, levelSpan, planExpired, planWhenLine } from './planFormat'
 
 /**
  * The strip at the top of Progress: where the learner is heading (the goal, its date and its week), the Mandarin level
@@ -86,21 +85,16 @@ const ended = computed(() => {
   return value !== null && planExpired(value.status, value.deadline, value.today)
 })
 
-/** "by Sat 18 Jul 2026 · week 2 of 10", the first milestone's date, an ended date, or the week alone without a date. */
 const whenLine = computed(() => {
   const value = summary.value
   if (!value) return ''
-  if (ended.value && value.deadline) {
-    return t('plan.cards.wasDue', { date: formatWeekdayLongDate(value.deadline, locale.value) })
-  }
-  const weeks = { week: value.week, total: value.totalWeeks }
-  if (value.milestoneDate) {
-    return t('plan.cards.milestoneWeek', { date: formatWeekdayLongDate(value.milestoneDate, locale.value), ...weeks })
-  }
-  if (value.deadline) {
-    return t('plan.cards.byWeek', { date: formatWeekdayLongDate(value.deadline, locale.value), ...weeks })
-  }
-  return t('plan.cards.weekOnly', weeks)
+  return planWhenLine(t, locale.value, {
+    ended: ended.value,
+    deadline: value.deadline,
+    milestoneDate: value.milestoneDate,
+    week: value.week,
+    totalWeeks: value.totalWeeks,
+  })
 })
 
 const statusLine = computed(() => {

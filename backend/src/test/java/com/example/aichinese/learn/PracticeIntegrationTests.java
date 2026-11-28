@@ -58,6 +58,40 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void practiceRetriesReturnTheirOriginalGradeAndRewardWhileANewAttemptStillCounts() throws Exception {
+        String email = uniqueEmail("practice-retry");
+        String token = api.registerStudent(email);
+        var listening = practiceSet(PracticeType.LISTENING, "At the Café");
+        var item = practiceCatalog.content(PracticeType.LISTENING, listening).items().getFirst();
+        String checks = "/api/v1/students/practice/listening/sets/" + listening.getId() + "/check?operationId=";
+        String firstCheck = checks + java.util.UUID.randomUUID();
+        var answer = Map.of("itemKey", item.key(), "answer", "一杯茶", "confidence", "SURE");
+        for (int retry = 0; retry < 2; retry++) {
+            mockMvc.perform(api.jsonPost(firstCheck, token, answer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(true));
+        }
+        mockMvc.perform(api.jsonPost(firstCheck, token, Map.of("itemKey", item.key(), "answer", "一碗米饭")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
+                .andExpect(jsonPath("$.data.sureAndRight").value(1));
+        mockMvc.perform(api.jsonPost(checks + java.util.UUID.randomUUID(), token, answer)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
+                .andExpect(jsonPath("$.data.sureAndRight").value(2));
+
+        var cards = practiceSet(PracticeType.FLASHCARDS, "Campus Words");
+        String finish = "/api/v1/students/practice/flashcards/sets/" + cards.getId() + "/complete?operationId=";
+        String firstFinish = finish + java.util.UUID.randomUUID();
+        var ratings = Map.of("answers", gotItRatings(cards));
+        JsonNode original = api.data(mockMvc.perform(api.jsonPost(firstFinish, token, ratings))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(10)).andReturn());
+        JsonNode replay = api.data(mockMvc.perform(api.jsonPost(firstFinish, token, ratings))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(replay).isEqualTo(original);
+        mockMvc.perform(api.jsonPost(finish + java.util.UUID.randomUUID(), token, ratings))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0));
+    }
+
+    @Test
     void reviewingFlashcardsEarnsTheirXpOnce() throws Exception {
         String token = api.registerStudent(uniqueEmail("practice-cards"));
         PracticeActivityContent set = practiceSet(PracticeType.FLASHCARDS, "Campus Words");
@@ -68,14 +102,22 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].hanzi").value("图书馆"))
                 .andExpect(jsonPath("$.data.items[0].meaning").value("library"))
                 .andExpect(jsonPath("$.data.items[0].example").value("我在图书馆看书。"));
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", gotItRatings(set))))
-                .andExpect(jsonPath("$.data.allCorrect").value(true))
-                .andExpect(jsonPath("$.data.correctCount").value(6))
+        var stillLearning = practiceCatalog.content(PracticeType.FLASHCARDS, set).items().stream()
+                .map(card -> Map.of("itemKey", card.key(), "answer", "STILL_LEARNING")).toList();
+        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", stillLearning)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allCorrect").value(false))
+                .andExpect(jsonPath("$.data.correctCount").value(0))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(10))
                 .andExpect(jsonPath("$.data.xp.rankUp").doesNotExist())
                 .andExpect(jsonPath("$.data.nextSet.title").value("Food and Drink"))
                 .andExpect(jsonPath("$.data.xp.newBadges[0]").value("FIRST_STEPS"));
+        mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.done").value(false));
         mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", gotItRatings(set))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allCorrect").value(true))
+                .andExpect(jsonPath("$.data.correctCount").value(6))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(0));
         mockMvc.perform(api.authGet("/api/v1/students/practice/flashcards/sets", token))
                 .andExpect(jsonPath("$.data.sets[0].done").value(true));
@@ -234,8 +276,6 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(setsPath, token))
                 .andExpect(jsonPath(summary + ".done").value(true))
                 .andExpect(jsonPath(summary + ".started").value(false));
-        mockMvc.perform(api.authGet("/api/v1/students/practice/quizzes/sets", token))
-                .andExpect(status().isNotFound());
     }
 
     /** Passing 100 XP opens Rank 2: the result says so (the rank-up dialog) and Progress gets a notification. */
@@ -429,9 +469,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 """, title);
         Long id = jdbc.queryForObject("select id from typing_exercises where title = ?", Long.class, title);
         try {
-            mockMvc.perform(api.authGet("/api/v1/students/practice/typing/sets/" + id, student))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("This activity has no learning material yet."));
+            assertCannotPlay(student, "/api/v1/students/practice/typing/sets/" + id);
         } finally {
             jdbc.update("delete from typing_exercises where id = ?", id);
         }

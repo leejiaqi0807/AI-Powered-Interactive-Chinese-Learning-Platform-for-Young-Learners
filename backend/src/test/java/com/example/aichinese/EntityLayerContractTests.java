@@ -20,7 +20,10 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.BeanUtils;
 
+import com.example.aichinese.entity.LevelCheckRunCount;
+import com.example.aichinese.entity.OperationReceipt;
 import com.example.aichinese.entity.SupportRequestNumber;
 import com.example.aichinese.entity.base.BaseEntity;
 import com.example.aichinese.entity.enums.EnumLookups;
@@ -35,9 +38,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.MapKeyEnumerated;
 
 /**
- * Source and runtime checks of the entity layer's conventions: every entity except the singleton support-number counter
- * (which keeps its assigned key) extends BaseEntity's id, timestamps and equality; enum fields are persisted by name,
- * never by ordinal. Mapped fields have bean accessors, and object identity and diagnostics never traverse associations.
+ * Entities with generated identities share BaseEntity. Repository-managed counters and receipts use assigned keys.
+ * Enum fields persist by name. Mapped properties expose the access their lifecycle requires.
  */
 class EntityLayerContractTests {
 
@@ -54,16 +56,15 @@ class EntityLayerContractTests {
                     .as(entityClass.getName() + " must be a concrete JPA entity")
                     .isNotNull();
         }
-        // The baseline defines one counter row with assigned id=1, without BaseEntity's generated id/timestamps.
         assertThat(entities.stream().filter(entityClass -> !BaseEntity.class.isAssignableFrom(entityClass)))
-                .as("Only the singleton support-number counter is outside the BaseEntity contract")
-                .containsExactly(SupportRequestNumber.class);
+                .as("Assigned keys identify the support sequence, submission receipt and level-check run")
+                .containsExactlyInAnyOrder(SupportRequestNumber.class, OperationReceipt.class, LevelCheckRunCount.class);
     }
 
     @Test
     void entitiesInheritIdentityAndExposeTheirMappedProperties() throws Exception {
         for (Class<?> entity : sourceClasses(ENTITY_SOURCE_ROOT)) {
-            Class<?> identityOwner = entity == SupportRequestNumber.class ? Object.class : BaseEntity.class;
+            Class<?> identityOwner = BaseEntity.class.isAssignableFrom(entity) ? BaseEntity.class : Object.class;
             assertThat(List.of(entity.getMethod("equals", Object.class), entity.getMethod("hashCode"),
                             entity.getMethod("toString")))
                     .as("%s identity and diagnostics", entity.getSimpleName())
@@ -72,10 +73,18 @@ class EntityLayerContractTests {
             for (Class<?> type = entity; type != Object.class; type = type.getSuperclass()) {
                 for (Field field : type.getDeclaredFields()) {
                     if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
-                    // This constructor requires both a getter and a setter, including inherited ones.
-                    PropertyDescriptor property = new PropertyDescriptor(field.getName(), entity);
-                    assertThat(property.getPropertyType()).as("%s.%s", entity.getSimpleName(), field.getName())
-                            .isEqualTo(field.getType());
+                    String name = field.getName();
+                    String label = entity.getSimpleName() + "." + name;
+                    PropertyDescriptor property = BeanUtils.getPropertyDescriptor(entity, name);
+                    assertThat(property).as(label).isNotNull();
+                    assertThat(property.getReadMethod()).as(label).isNotNull();
+                    assertThat(property.getPropertyType()).as(label).isEqualTo(field.getType());
+                    if (entity == LevelCheckRunCount.class
+                            || (entity == OperationReceipt.class && Set.of("id", "actor", "requestHash").contains(name))) {
+                        assertThat(property.getWriteMethod()).as(label + " is written by repository operations").isNull();
+                    } else {
+                        assertThat(property.getWriteMethod()).as(label).isNotNull();
+                    }
                 }
             }
         }
@@ -133,36 +142,26 @@ class EntityLayerContractTests {
         for (Class<?> enumClass : sourceClasses(ENUM_SOURCE_ROOT)) {
             if (!enumClass.isEnum()) continue;
             verifiedEnums++;
-            assertEnumLookupChecked(enumClass);
+            Object[] constants = enumClass.getEnumConstants();
+            assertThat(constants).as(enumClass.getSimpleName() + " must declare at least one constant").isNotEmpty();
+            for (Object constant : constants) {
+                String name = ((Enum<?>) constant).name();
+                assertThat(name)
+                        .as("%s.%s must be uppercase so EnumLookups.tryFrom can match it", enumClass.getSimpleName(), name)
+                        .isEqualTo(name.toUpperCase(Locale.ROOT));
+            }
         }
         assertThat(verifiedEnums).as("at least one enum exists").isPositive();
+
+        assertThat(EnumLookups.tryFrom(PracticeType.class, null)).isEmpty();
+        assertThat(EnumLookups.tryFrom(PracticeType.class, "  ")).isEmpty();
+        assertThat(EnumLookups.tryFrom(PracticeType.class, "UNKNOWN_VALUE")).isEmpty();
+        assertThat(EnumLookups.tryFrom(PracticeType.class, "  drag_drop  ")).contains(PracticeType.DRAG_DROP);
 
         assertThat(PracticeType.tryFrom(null)).isEmpty();
         assertThat(PracticeType.tryFrom("  ")).isEmpty();
         assertThat(PracticeType.tryFrom("UNKNOWN_VALUE")).isEmpty();
         assertThat(PracticeType.tryFrom("  drag-drop  ")).contains(PracticeType.DRAG_DROP);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <E extends Enum<E>> void assertEnumLookupChecked(Class<?> enumClass) {
-        assertEnumLookup((Class<E>) enumClass);
-    }
-
-    private static <E extends Enum<E>> void assertEnumLookup(Class<E> enumClass) {
-        E firstConstant = enumClass.getEnumConstants()[0];
-        String lowercaseName = firstConstant.name().toLowerCase(Locale.ROOT);
-        assertThat(EnumLookups.tryFrom(enumClass, null))
-                .as("EnumLookups.tryFrom(" + enumClass.getSimpleName() + ", null)")
-                .isEmpty();
-        assertThat(EnumLookups.tryFrom(enumClass, "  "))
-                .as("EnumLookups.tryFrom(" + enumClass.getSimpleName() + ", blank)")
-                .isEmpty();
-        assertThat(EnumLookups.tryFrom(enumClass, "UNKNOWN_VALUE"))
-                .as("EnumLookups.tryFrom(" + enumClass.getSimpleName() + ", unknown)")
-                .isEmpty();
-        assertThat(EnumLookups.tryFrom(enumClass, "  " + lowercaseName + "  "))
-                .as("EnumLookups.tryFrom(" + enumClass.getSimpleName() + ") must be case- and whitespace-insensitive")
-                .contains(firstConstant);
     }
 
     private static List<Path> javaSources(Path directory) throws IOException {

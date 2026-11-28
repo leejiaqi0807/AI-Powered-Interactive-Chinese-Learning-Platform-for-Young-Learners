@@ -107,12 +107,14 @@
 /* The streak: the last seven days as squares, then the line. */
 .learn-done-streak {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
   max-width: 100%;
   margin: 0;
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
-  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg);
   background: var(--surface-sunken);
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-strong);
@@ -166,11 +168,19 @@
   font-weight: var(--font-weight-strong);
 }
 
-.learn-done-badges svg {
+.learn-done-badges .icon-glyph {
   color: var(--text-brand);
 }
 
 @media (forced-colors: active) {
+  .learn-stamp-seal {
+    border: var(--border-width-thick) solid Highlight;
+  }
+
+  .learn-done-streak {
+    border: 1px solid CanvasText;
+  }
+
   .learn-done-week > span {
     border: 1px solid ButtonText;
   }

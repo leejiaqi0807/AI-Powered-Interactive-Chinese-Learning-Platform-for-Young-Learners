@@ -1,12 +1,13 @@
 const DEFAULT_TIMEOUT_MS = 5000
 const MAX_DURATION_SECONDS = 2_147_483_647
 
-/**
- * Probes a local video file's duration in rounded seconds via an off-DOM `<video>` element. Resolves to `null` if the
- * browser cannot decode metadata, reports an out-of-range duration, or does not respond within `timeoutMs`, so uploads
- * never hang on metadata probing.
- */
-export function probeVideoDuration(file: File, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<number | null> {
+interface VideoMetadata {
+  hasPicture: boolean
+  durationSeconds: number | null
+}
+
+/** Reads the picture dimensions and duration exposed by this browser. Unsupported or stalled metadata stays unknown. */
+export function probeVideoMetadata(file: File, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<VideoMetadata | null> {
   return new Promise((resolve) => {
     let url: string
     try {
@@ -18,7 +19,7 @@ export function probeVideoDuration(file: File, timeoutMs = DEFAULT_TIMEOUT_MS): 
     const probe = document.createElement('video')
     let settled = false
     const timeout = window.setTimeout(() => finish(null), timeoutMs)
-    function finish(seconds: number | null): void {
+    function finish(metadata: VideoMetadata | null): void {
       if (settled) return
       settled = true
       window.clearTimeout(timeout)
@@ -31,13 +32,16 @@ export function probeVideoDuration(file: File, timeoutMs = DEFAULT_TIMEOUT_MS): 
         // jsdom and restricted media environments may throw on unimplemented HTMLMediaElement.load().
       } finally {
         URL.revokeObjectURL(url)
-        resolve(seconds)
+        resolve(metadata)
       }
     }
     probe.preload = 'metadata'
     probe.onloadedmetadata = () => {
       const seconds = Number.isFinite(probe.duration) ? Math.round(probe.duration) : null
-      finish(seconds !== null && seconds >= 0 && seconds <= MAX_DURATION_SECONDS ? seconds : null)
+      finish({
+        hasPicture: probe.videoWidth > 0 && probe.videoHeight > 0,
+        durationSeconds: seconds !== null && seconds >= 0 && seconds <= MAX_DURATION_SECONDS ? seconds : null,
+      })
     }
     probe.onerror = () => finish(null)
     probe.src = url

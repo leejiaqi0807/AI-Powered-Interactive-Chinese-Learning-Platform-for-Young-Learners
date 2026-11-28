@@ -82,18 +82,37 @@ describe('AiQuizHint (SparkBot hints in the Quick quiz)', () => {
     await flushPromises()
     await vi.advanceTimersByTimeAsync(10_000)
 
-    expect(wrapper.findAll('.ai-option.is-ruled-out').map((option) => option.text())).toEqual(['水ruled out by a hint'])
+    expect(wrapper.findAll('.ai-option.is-ruled-out').map((option) => option.text())).toEqual([
+      '水 ruled out by a hint',
+    ])
     expect(wrapper.findAll('[data-testid="ai-quiz-hint"] button')).toHaveLength(0)
     expect(wrapper.find('[data-testid="ai-quiz-hint-offer"]').exists()).toBe(false)
   })
 
-  it.each([
-    ['茶', '水'],
-    ['茶', '茶。', '水'],
-    ['茶', '茶。', '茶！'],
-  ])('withholds a hint when too few wrong choices remain (%s, %s)', async (...options) => {
+  it('uses the graded answer when the punctuation distinguishes a question from a statement', async () => {
     hintSettings.value = settings({ mode: 'ON_REQUEST' })
-    const wrapper = mountQuiz([{ text: 'Which is tea?', options, answer: '茶' }])
+    const wrapper = mountQuiz([
+      { text: 'Which sentence is a question?', options: ['真的。', '真的？', '谢谢。'], answer: '真的？' },
+    ])
+
+    await wrapper.get('[data-testid="ai-quiz-hint-show"]').trigger('click')
+    const options = wrapper.findAll('.ai-option')
+    expect(options[0]!.get<HTMLInputElement>('input').element.disabled).toBe(true)
+    expect(options[2]!.get<HTMLInputElement>('input').element.disabled).toBe(false)
+    await pickAiQuizOption(wrapper, 0, 1)
+    await wrapper.get('.ai-result-foot button').trigger('click')
+
+    expect(options[1]!.classes()).toContain('is-correct')
+  })
+
+  it.each([
+    { options: ['茶', '水'], answer: '茶' },
+    { options: ['茶', '茶。', '水'], answer: ' 茶 ' },
+    { options: ['茶', '茶。', '茶！'], answer: ' 茶 ' },
+    { options: ['茶', '水', '饭'], answer: '汤' },
+  ])('withholds a hint when too few wrong choices remain (%j)', async ({ options, answer }) => {
+    hintSettings.value = settings({ mode: 'ON_REQUEST' })
+    const wrapper = mountQuiz([{ text: 'Which is tea?', options, answer }])
     await flushPromises()
 
     expect(wrapper.find('.ai-hint').exists()).toBe(false)

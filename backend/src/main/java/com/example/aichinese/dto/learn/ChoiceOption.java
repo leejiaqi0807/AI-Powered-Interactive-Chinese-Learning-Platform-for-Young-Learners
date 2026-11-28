@@ -1,7 +1,7 @@
 package com.example.aichinese.dto.learn;
 
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -17,6 +17,6 @@ public record ChoiceOption(
 
     public ChoiceOption {
         text = strip(text);
-        pinyin = stripToNull(pinyin);
+        pinyin = trimToNull(pinyin);
     }
 }

@@ -2,9 +2,9 @@ package com.example.aichinese.service.ai;
 
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,7 +20,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.PlatformProperties;
 import com.example.aichinese.entity.AiUsageQuotaCounter;
@@ -62,9 +61,8 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
         allow(limiter, user);
         allow(limiter, user);
 
-        assertThatThrownBy(() -> allow(limiter, user))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Please wait a minute");
+        assertHttpError(() -> allow(limiter, user), 429,
+                "AI request limit reached. Please wait a minute before trying again.");
 
         AiUsageQuotaCounter counter = persistedCounter(user.getId());
         assertThat(counter.getMinuteCount()).isEqualTo(MINUTE_QUOTA);
@@ -89,9 +87,8 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
 
         allow(limiter, user);
 
-        assertThatThrownBy(() -> allow(limiter, user))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Daily AI request limit reached");
+        assertHttpError(() -> allow(limiter, user), 429,
+                "Daily AI request limit reached.");
     }
 
     @Test
@@ -156,12 +153,23 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
         AiUsageLimiter limiter = new AiUsageLimiter(lateEveningInUtc, platformClock(), GENEROUS_QUOTA, DAILY_QUOTA,
                 currentAccount, quotaCounterRepository);
 
-        assertThat(limiter.usedToday(user.getId())).isZero();
+        var usage = limiter.dailyUsage(user.getId());
+        assertThat(usage.used()).isZero();
+        assertThat(usage.resetsAt()).isEqualTo(Instant.parse("2026-05-26T16:00:00Z"));
         assertThatCode(() -> allow(limiter, user)).doesNotThrowAnyException();
         AiUsageQuotaCounter counter = persistedCounter(user.getId());
         assertThat(counter.getUsageDay()).isEqualTo(LocalDate.of(2026, 5, 26));
         assertThat(counter.getDayCount()).isEqualTo(1);
-        assertThat(limiter.usedToday(user.getId())).isEqualTo(1);
+        assertThat(limiter.dailyUsage(user.getId()).used()).isEqualTo(1);
+    }
+
+    @Test
+    void dailyResetUsesTheNextLocalDayAfterTheClockChanges() {
+        Clock beforeChange = Clock.fixed(Instant.parse("2026-03-08T08:00:00Z"), ZoneOffset.UTC);
+        var localDay = new LearnClock(new PlatformProperties("America/Los_Angeles"), beforeChange);
+        var limiter = new AiUsageLimiter(beforeChange, localDay, GENEROUS_QUOTA, DAILY_QUOTA,
+                mock(CurrentAccount.class), mock(AiUsageQuotaCounterRepository.class));
+        assertThat(limiter.dailyUsage(MOCK_USER_ID).resetsAt()).isEqualTo(Instant.parse("2026-03-09T07:00:00Z"));
     }
 
     /**

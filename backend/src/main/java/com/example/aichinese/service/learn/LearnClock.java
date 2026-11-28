@@ -61,9 +61,14 @@ public class LearnClock {
         return startOf(today().minusDays(6));
     }
 
+    /** First instant of a platform day, including changes to the zone offset. */
+    public Instant startOfDayInstant(LocalDate day) {
+        return day.atStartOfDay(platformZone).toInstant();
+    }
+
     /** Server-local start of a platform day. */
     public LocalDateTime startOf(LocalDate day) {
-        return day.atStartOfDay(platformZone).withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+        return serverTimeAt(startOfDayInstant(day));
     }
 
     /** The platform day of a server-local timestamp. */

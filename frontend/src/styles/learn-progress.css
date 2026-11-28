@@ -1,11 +1,6 @@
 /* Progress: "Am I improving?" The plan strip (PlanProgressCard.vue), the skills beside the rank, then the streak
    calendar beside the badges. Page-prefixed classes only (`.progress-*`); tokens only. */
 
-.progress-sections {
-  display: grid;
-  gap: var(--page-gap);
-}
-
 /* Two rows with the same columns: the wide card and the 380 card line up from row to row. */
 .progress-row {
   display: grid;
@@ -35,8 +30,8 @@
 /* Skills */
 .progress-skills {
   container-type: inline-size;
-  display: grid;
-  align-content: space-between;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
 }
 
@@ -118,6 +113,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  margin-top: auto;
 }
 
 .progress-skills-foot > :only-child {
@@ -128,6 +124,15 @@
   margin: 0;
   font-size: var(--type-body-size);
   line-height: var(--line-height-normal);
+}
+
+/* A large number (level, streak days). */
+.progress-stat-figure {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--type-stat-size);
+  font-weight: var(--font-weight-heading);
+  line-height: 1;
+  letter-spacing: var(--letter-spacing-display);
 }
 
 /* The rank: its number and title, the bar to the next rank and what it still takes. */
@@ -203,7 +208,8 @@
   padding: 0;
 }
 
-/* A day: a quiet number. A day you learned is filled; today wears a ring; days to come are the lightest. */
+/* A day: a quiet number. A day you learned is filled; today wears a ring; missed days sit on a framed tile; days before
+   joining or yet to come stay unframed. */
 .progress-day {
   display: grid;
   place-items: center;
@@ -211,9 +217,14 @@
   min-height: var(--control-height-sm);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  background: transparent;
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-medium);
+}
+
+.progress-day.is-missed {
+  border-color: var(--border-default);
+  background: var(--surface-sunken);
 }
 
 .progress-day.is-learned,
@@ -243,7 +254,6 @@
 }
 
 .progress-day.is-future {
-  background: transparent;
   color: var(--color-ink-500);
   font-weight: var(--font-weight-regular);
 }
@@ -271,7 +281,7 @@
   height: var(--space-3);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xs);
-  background: var(--surface-subtle);
+  background: var(--surface-sunken);
 }
 
 .progress-legend-dot.is-learned {
@@ -412,8 +422,9 @@
   .progress-day.is-learned-today,
   .progress-legend-dot.is-learned,
   .is-earned > .progress-badge-icon {
-    border-color: Highlight;
+    border: 1px solid Highlight;
     background: Highlight;
+    box-shadow: none;
     color: HighlightText;
     forced-color-adjust: none;
   }

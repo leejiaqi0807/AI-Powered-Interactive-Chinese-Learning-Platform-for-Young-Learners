@@ -13,8 +13,7 @@ const api = vi.hoisted(() => ({
   overview: vi.fn(),
 }))
 
-vi.mock('@/api/learn', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/api/learn')>()),
+vi.mock('@/api/learn', () => ({
   xpApi: { progress: api.progress, progressSkills: api.skills, progressAnswers: api.answers },
 }))
 vi.mock('@/api/plan', () => ({ planApi: { overview: api.overview } }))
@@ -55,7 +54,8 @@ describe('StudentProgressPage', () => {
     expect(wrapper.get('h1').classes()).toContain('sr-only')
     const skills = wrapper.get('[data-testid="skills"]')
     expect(skills.findAll('.progress-skill')).toHaveLength(4)
-    expect(skills.text()).toContain('+4 this week')
+    expect(skills.text()).toContain('Percentage points gained in the last 7 days')
+    expect(skills.get('.progress-skill-change').text()).toBe('+4')
     expect(skills.text()).toContain('72%')
     expect(skills.text()).toContain('Weakest right now: Listening.')
     const practise = skills.get('.progress-skills-foot a')
@@ -63,7 +63,7 @@ describe('StudentProgressPage', () => {
     expect(practise.attributes('href')).toBe('/student/practice/listening')
   })
 
-  it('says skills start after the first lesson, and leads to it', async () => {
+  it('offers the first lesson when skills are empty without implying that practice does not count', async () => {
     api.skills.mockResolvedValue({
       skills: [
         { skill: 'VOCABULARY', percent: 0, weeklyChange: 0 },
@@ -76,7 +76,7 @@ describe('StudentProgressPage', () => {
     const wrapper = await mountPage()
 
     const skills = wrapper.get('[data-testid="skills"]')
-    expect(skills.text()).toContain('Starts after your first lesson')
+    expect(skills.find('.progress-card-head .type-caption').exists()).toBe(false)
     expect(skills.text()).toContain('Not started')
     expect(skills.get('.progress-skills-foot a').text()).toBe('Start Unit 1')
   })
@@ -87,7 +87,7 @@ describe('StudentProgressPage', () => {
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="xp-level"]').text()).toContain('Rank 3')
     expect(wrapper.get('[data-testid="streak"]').text()).toContain('Best: 9 days')
-    expect(wrapper.get('[data-testid="skills"]').text()).not.toContain('Starts after your first lesson')
+    expect(wrapper.find('[data-testid="skills"] .progress-card-head .type-caption').exists()).toBe(false)
     pending.reject(new Error('offline'))
     await flushPromises()
     await wrapper.get('[data-testid="skills"] .state-panel button').trigger('click')
@@ -101,7 +101,7 @@ describe('StudentProgressPage', () => {
 
     expect(api.progress).toHaveBeenCalledWith(null)
     const level = wrapper.get('[data-testid="xp-level"]')
-    expect(level.get('.stat-figure').text()).toBe('3')
+    expect(level.get('.progress-stat-figure').text()).toBe('3')
     expect(level.get('.progress-level-title').text()).toBe('Rank 3 · Regular')
     expect(level.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('40')
     expect(level.get('.progress-level-next').text()).toBe('60 XP to Rank 4 · Committed')

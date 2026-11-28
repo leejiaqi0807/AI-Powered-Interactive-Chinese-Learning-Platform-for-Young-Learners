@@ -35,13 +35,17 @@ public record PracticeSetRequest(
         List<@NotNull(message = "Item is required.") @Valid PracticeItemData> items,
 
         @Min(value = 1, message = "Total strokes must be between 1 and 600.")
-        @Max(value = 600, message = "Total strokes must be between 1 and 600.")
+        @Max(value = PracticeSetRequest.MAX_TOTAL_STROKES, message = "Total strokes must be between 1 and 600.")
         Integer strokeCount,
 
-        @Size(max = 10, message = "A tracing set has at most 10 characters.")
+        @Size(max = PracticeSetRequest.MAX_TRACING_CHARACTERS, message = "A tracing set has at most 10 characters.")
         List<@NotNull(message = "Strokes must be between 1 and 60.")
                 @Min(value = 1, message = "Strokes must be between 1 and 60.")
-                @Max(value = 60, message = "Strokes must be between 1 and 60.") Integer> characterStrokes) {
+                @Max(value = PracticeSetRequest.MAX_STROKES_PER_CHARACTER, message = "Strokes must be between 1 and 60.") Integer> characterStrokes) {
+
+    public static final int MAX_TRACING_CHARACTERS = 10;
+    public static final int MAX_STROKES_PER_CHARACTER = 60;
+    public static final int MAX_TOTAL_STROKES = MAX_TRACING_CHARACTERS * MAX_STROKES_PER_CHARACTER;
 
     public PracticeSetRequest {
         title = strip(title);

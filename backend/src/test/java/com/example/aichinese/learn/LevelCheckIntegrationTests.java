@@ -1,6 +1,7 @@
 package com.example.aichinese.learn;
 
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
+import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,9 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -20,22 +21,27 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
+import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.LevelCheckQuestion;
-import com.example.aichinese.entity.enums.ActivityDifficulty;
+import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.repository.LevelCheckQuestionRepository;
+import com.example.aichinese.service.learn.LevelCheckService;
 import com.example.aichinese.support.ApiIntegrationTest;
 
-/** The stateless adaptive level check the student setup calls. */
+/** The adaptive level check the student setup calls, including retry-safe question statistics. */
 class LevelCheckIntegrationTests extends ApiIntegrationTest {
 
     private static final String NEXT = "/api/v1/students/level-check/next";
 
     @Autowired
     private LevelCheckQuestionRepository questionRepository;
+
+    @Autowired
+    private AutowireCapableBeanFactory beanFactory;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -118,6 +124,66 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aRetriedLevelCheckStepCountsOnceAcrossServiceInstances() throws Exception {
+        String email = uniqueEmail("check-statistics-retry");
+        String token = api.registerStudent(email);
+        JsonNode first = next(token, List.of(), null);
+        long id = first.path("next").path("id").asLong();
+        long option = rightLevelCheckOption(id);
+        String runToken = first.path("runToken").asText();
+        LevelCheckQuestion before = questionRepository.findById(id).orElseThrow();
+
+        next(token, List.of(levelCheckAnswer(id, option)), runToken);
+        var retry = new LevelCheckNextRequest(null, List.of(new LevelCheckNextRequest.Answer(id, option)), runToken);
+        LevelCheckService secondInstance = beanFactory.createBean(LevelCheckService.class);
+        assertThat(secondInstance.next(principalFor(email), retry).feedback().correct()).isTrue();
+
+        LevelCheckQuestion after = questionRepository.findById(id).orElseThrow();
+        assertThat(after.getAnsweredCount()).isEqualTo(before.getAnsweredCount() + 1);
+        assertThat(after.getCorrectCount()).isEqualTo(before.getCorrectCount() + 1);
+    }
+
+    @Test
+    void aConcurrentRetryCountsTheStepWhenTheFirstTransactionRollsBack() throws Exception {
+        String email = uniqueEmail("check-statistics-rollback");
+        JsonNode first = next(api.registerStudent(email), List.of(), null);
+        long id = first.path("next").path("id").asLong();
+        var answer = new LevelCheckNextRequest.Answer(id, rightLevelCheckOption(id));
+        var request = new LevelCheckNextRequest(null, List.of(answer), first.path("runToken").asText());
+        var principal = principalFor(email);
+        LevelCheckService service = beanFactory.createBean(LevelCheckService.class);
+        LevelCheckService retry = beanFactory.createBean(LevelCheckService.class);
+        LevelCheckQuestion before = questionRepository.findById(id).orElseThrow();
+
+        var response = withRowLock(namedJdbc.getJdbcTemplate(), "level_check_run_counts",
+                startRetry -> new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+                    service.next(principal, request);
+                    startRetry.run();
+                    transaction.setRollbackOnly();
+                }), () -> retry.next(principal, request));
+
+        assertThat(response.feedback().correct()).isTrue();
+        LevelCheckQuestion after = questionRepository.findById(id).orElseThrow();
+        assertThat(after.getAnsweredCount()).isEqualTo(before.getAnsweredCount() + 1);
+        assertThat(after.getCorrectCount()).isEqualTo(before.getCorrectCount() + 1);
+    }
+
+    @Test
+    void startingACheckPrunesOnlyExpiredStatisticsReceipts() throws Exception {
+        var jdbc = namedJdbc.getJdbcTemplate();
+        String expired = java.util.UUID.randomUUID().toString();
+        String current = java.util.UUID.randomUUID().toString();
+        jdbc.update("""
+                insert into level_check_run_counts (run_id, counted_through, last_seen_at)
+                values (?, 1, utc_timestamp(6) - interval 26 hour), (?, 1, utc_timestamp(6) - interval 23 hour)
+                """, expired, current);
+        next(api.registerStudent(uniqueEmail("check-statistics-expiry")), List.of(), null);
+        assertThat(jdbc.queryForList("""
+                select run_id from level_check_run_counts where run_id in (?, ?)
+                """, String.class, expired, current)).containsExactly(current);
+    }
+
+    @Test
     void aWrongAnswerExplainsWhyAndCountsInTheStatistics() throws Exception {
         String token = api.registerStudent(uniqueEmail("check-wrong"));
         JsonNode first = next(token, List.of(), null);
@@ -171,7 +237,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
             assertThat(feedback.path("correctAnswer").asText()).isEqualTo("你好");
         }
 
-        long otherId = questionRepository.findPublishedOrAnswered(Set.of()).stream()
+        long otherId = questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED).stream()
                 .map(LevelCheckQuestion::getId).filter(id -> id != questionId).findFirst().orElseThrow();
         LevelCheckOption foreign = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(otherId).getFirst();
         foreign.setOptionText("你好");
@@ -191,7 +257,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckQuestion before = questionRepository.findById(questionId).orElseThrow();
 
         Map<String, Object> right = levelCheckAnswer(questionId, rightLevelCheckOption(questionId));
-        LevelCheckQuestion sameSkill = questionRepository.findPublishedOrAnswered(Set.of()).stream()
+        LevelCheckQuestion sameSkill = questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED).stream()
                 .filter(question -> question.getSkill() == before.getSkill() && !question.getId().equals(questionId))
                 .findFirst().orElseThrow();
         mockMvc.perform(api.jsonPost(NEXT, token, Map.of("answers", List.of(right, right), "runToken", runToken)))
@@ -218,7 +284,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckQuestion draft = new LevelCheckQuestion();
         draft.setPrompt("Draft secret prompt");
         draft.setMandarinLevel(LevelCheckLevel.BEGINNER_2);
-        draft.setDifficulty(ActivityDifficulty.HARD);
+        draft.setDifficulty(LevelCheckDifficulty.HARD);
         draft.setSkill(LevelCheckSkill.VOCABULARY);
         draft.setPublishStatus(PublishStatus.DRAFT);
         Long draftId = questionRepository.save(draft).getId();
@@ -267,7 +333,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckQuestion question = new LevelCheckQuestion();
         question.setPrompt("What does 你好 mean?");
         question.setMandarinLevel(LevelCheckLevel.BEGINNER_1);
-        question.setDifficulty(ActivityDifficulty.EASY);
+        question.setDifficulty(LevelCheckDifficulty.EASY);
         question.setSkill(LevelCheckSkill.VOCABULARY);
         Long id = questionRepository.save(question).getId();
         try {
@@ -294,7 +360,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         long questionId = first.path("next").path("id").asLong();
         String runToken = first.path("runToken").asText();
         LevelCheckQuestion question = questionRepository.findById(questionId).orElseThrow();
-        List<Long> skillQuestions = questionRepository.findPublishedOrAnswered(Set.of()).stream()
+        List<Long> skillQuestions = questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED).stream()
                 .filter(published -> published.getSkill() == question.getSkill()).map(LevelCheckQuestion::getId).toList();
         String setStatus = "update level_check_questions set publish_status = :status where id in (:ids)";
         namedJdbc.update(setStatus, Map.of("status", PublishStatus.DRAFT.name(), "ids", skillQuestions));
@@ -361,18 +427,18 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     }
 
     private JsonNode next(String token, List<Map<String, Object>> answers, String runToken) throws Exception {
-        Map<String, Object> body = runToken == null
-                ? Map.of("answers", answers)
-                : Map.of("answers", answers, "runToken", runToken);
-        return api.data(mockMvc.perform(api.jsonPost(NEXT, token, body))
-                .andExpect(status().isOk())
-                .andReturn());
+        return next(token, null, answers, runToken);
     }
 
     private JsonNode next(String token, String startLevel, List<Map<String, Object>> answers, String runToken) throws Exception {
-        Map<String, Object> body = runToken == null
-                ? Map.of("startLevel", startLevel, "answers", answers)
-                : Map.of("startLevel", startLevel, "answers", answers, "runToken", runToken);
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        if (startLevel != null) {
+            body.put("startLevel", startLevel);
+        }
+        body.put("answers", answers);
+        if (runToken != null) {
+            body.put("runToken", runToken);
+        }
         return api.data(mockMvc.perform(api.jsonPost(NEXT, token, body))
                 .andExpect(status().isOk())
                 .andReturn());

@@ -23,13 +23,12 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * A pronunciation or handwriting practice score that SparkBot gave a student. Only the student sees it, and only the
- * result is kept: the recording or photo is never stored (it is held in memory while it is scored).
- * The old score columns hold historical transcript estimates. New recordings have structured acoustic feedback.
- * {@code tips} holds one "what to work on" point per line. The unused columns {@code shape_score}
- * and {@code tone_detail} of V1 are dropped by V2 where empty (kept unmapped where an older version stored values).
- * {@code deletedAt} is set while a deleted check can still be brought back (the Undo of Delete): it is out of the
- * student's list then, and deleted for good once the Undo window has passed.
+ * A pronunciation or handwriting practice check score saved for a student. Only the student sees it, and only the
+ * scored result is persisted: the recording or photo is held in memory while scored (via Tencent SOE for pronunciation
+ * or the configured multimodal AI provider for handwriting). The legacy flat score columns hold historical transcript
+ * estimates, while new pronunciation checks carry structured acoustic feedback in {@code pronunciation}. {@code tips}
+ * holds one "what to work on" point per line. {@code deletedAt} is set while a deleted check can still be brought back
+ * (the Undo of Delete): it is hidden from the student's list then, and purged once the Undo window has passed.
  */
 @Getter
 @Setter
@@ -58,9 +57,6 @@ public class AiPracticeCheck extends BaseEntity {
 
     @Column(name = "score", nullable = false, updatable = false)
     private int score;
-
-    @Column(name = "tones_score", updatable = false)
-    private Integer tonesScore;
 
     @Column(name = "clarity_score", updatable = false)
     private Integer clarityScore;

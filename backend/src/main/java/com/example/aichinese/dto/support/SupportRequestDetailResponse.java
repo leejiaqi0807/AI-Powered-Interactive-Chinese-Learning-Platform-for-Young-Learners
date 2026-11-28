@@ -6,6 +6,8 @@ import static com.example.aichinese.dto.DtoNormalization.redactValue;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import com.example.aichinese.entity.enums.SupportDeliveryStatus;
+
 /** A support request with its whole thread, oldest message first. */
 public record SupportRequestDetailResponse(
         SupportRequestSummaryResponse request,
@@ -20,6 +22,7 @@ public record SupportRequestDetailResponse(
             String authorName,
             String body,
             LocalDateTime createdAt,
+            SupportDeliveryStatus deliveryStatus,
             Attachment attachment) {
 
         @Override

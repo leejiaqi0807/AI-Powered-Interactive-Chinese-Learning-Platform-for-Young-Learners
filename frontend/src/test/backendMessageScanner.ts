@@ -72,6 +72,23 @@ function paramSlots(parts: MessageParts): number[] {
   return [...new Set(parts.flatMap((part) => ('param' in part ? [part.param] : [])))]
 }
 
+function isMark(token: JavaToken | undefined, value: string): boolean {
+  return token?.kind === 'mark' && token.value === value
+}
+
+function isAllLiterals(parts: MessageParts): parts is Array<{ lit: string }> {
+  return parts.every((part) => 'lit' in part)
+}
+
+function isNullHole(parts: MessageParts): boolean {
+  return parts.length === 1 && 'hole' in parts[0] && parts[0].hole === 'null'
+}
+
+function singleLiteral(alternatives: readonly MessageParts[]): string | null {
+  if (alternatives.length !== 1 || !isAllLiterals(alternatives[0])) return null
+  return alternatives[0].map((part) => part.lit).join('')
+}
+
 /** Replaces unresolved parameter/record placeholders with opaque `{}` holes. */
 function asHoles(parts: MessageParts): MessageParts {
   return parts.map((p) => ('record' in p || 'param' in p ? { hole: p.text } : p))
@@ -109,7 +126,7 @@ function substituteSlots(
       const index = slots.indexOf(part.param)
       if (index < 0) return [part]
       const value = combination[index]
-      if (value.every((entry) => 'lit' in entry)) substitutedLiteral = true
+      if (isAllLiterals(value)) substitutedLiteral = true
       return value
     })
     return { parts, substitutedLiteral }
@@ -165,11 +182,29 @@ export class BackendMessageExtractor {
 
   /** The `List.of("...", ...)` strings of a constant, e.g. the pass-through hints of FriendlyErrorMessageResolver. */
   stringList(cls: string, constant: string): string[] {
-    const tokens = this.classes.get(cls)?.tokens ?? []
+    const file = this.classes.get(cls)
+    if (!file) return []
+    const tokens = file.tokens
     for (let k = 0; k < tokens.length - 5; k++) {
-      if (tokens[k].value !== constant || tokens[k + 1].value !== '=' || tokens[k + 4].value !== 'of') continue
+      if (
+        tokens[k].kind !== 'word' ||
+        tokens[k].value !== constant ||
+        !isMark(tokens[k + 1], '=') ||
+        tokens[k + 2].kind !== 'word' ||
+        tokens[k + 2].value !== 'List' ||
+        !isMark(tokens[k + 3], '.') ||
+        tokens[k + 4].kind !== 'word' ||
+        tokens[k + 4].value !== 'of' ||
+        !isMark(tokens[k + 5], '(')
+      ) {
+        continue
+      }
       const close = matchClose(tokens, k + 5)
-      return tokens.slice(k + 6, close).flatMap((token) => (token.kind === 'text' ? [token.value] : []))
+      return splitTopLevel(tokens, k + 6, close, ',').map(([start, end], index) => {
+        const text = singleLiteral(this.evaluate(file, start, end, null))
+        if (text === null) throw new Error(`Cannot resolve ${cls}.${constant} item ${index + 1} as a fixed string.`)
+        return text
+      })
     }
     return []
   }
@@ -180,9 +215,7 @@ export class BackendMessageExtractor {
     const entry = file?.constants.get(constant)
     if (!file || !entry || entry.numeric) return null
     const end = expressionEnd(file.tokens, entry.index)
-    const evaluated = this.evaluate(file, entry.index, end, null)
-    if (evaluated.length !== 1 || evaluated[0].some((part) => !('lit' in part))) return null
-    return evaluated[0].map((part) => ('lit' in part ? part.lit : '')).join('')
+    return singleLiteral(this.evaluate(file, entry.index, end, null))
   }
 
   private indexRecords(file: JavaFile) {
@@ -232,10 +265,8 @@ export class BackendMessageExtractor {
     const size = to - from
     if (size === 1 && t[from].kind === 'number') return true
     if (size === 1 && t[from].kind === 'word') {
-      const name = t[from].value
-      const type = declaredType(file, method, name, from)
-      if (type !== null) return NUMERIC_TYPES.has(type)
-      return file.constants.get(name)?.numeric === true
+      const type = declaredType(file, method, t[from].value, from)
+      return type !== null && NUMERIC_TYPES.has(type)
     }
     if (size === 3 && t[from + 1].value === '.' && this.classes.has(t[from].value)) {
       return this.classes.get(t[from].value)!.constants.get(t[from + 2].value)?.numeric === true
@@ -248,10 +279,10 @@ export class BackendMessageExtractor {
     const alternatives: MessageParts[] = []
     const limit = Math.min(before, method.end - 2)
     for (let k = method.start; k < limit; k++) {
-      if (t[k].value !== name || t[k - 1]?.value === '.') continue
+      if (t[k].kind !== 'word' || t[k].value !== name || isMark(t[k - 1], '.')) continue
       // Compound `+=` mutates the message dynamically: treat as opaque instead of dropping the appended suffix.
-      if (t[k + 1].value === '+' && t[k + 2].value === '=') return null
-      if (t[k + 1].value === '=' && t[k + 2].value !== '=') {
+      if (isMark(t[k + 1], '+') && isMark(t[k + 2], '=')) return null
+      if (isMark(t[k + 1], '=') && !isMark(t[k + 2], '=')) {
         alternatives.push(...this.evaluate(file, k + 2, expressionEnd(t, k + 2), method))
       }
     }
@@ -316,26 +347,45 @@ export class BackendMessageExtractor {
       const constant = this.constant(file, name)
       if (constant) return constant
     }
-    if (size === 3 && t[from + 1].value === '.' && this.classes.has(t[from].value)) {
+    if (
+      size === 3 &&
+      t[from].kind === 'word' &&
+      isMark(t[from + 1], '.') &&
+      t[from + 2].kind === 'word' &&
+      this.classes.has(t[from].value)
+    ) {
       const constant = this.constant(this.classes.get(t[from].value)!, t[from + 2].value)
       if (constant) return constant
     }
-    if (t[from].value === '(' && matchClose(t, from) === to - 1) {
+    if (isMark(t[from], '(') && matchClose(t, from) === to - 1) {
       return this.evaluateParenthesised(file, from + 1, to - 1, method, sourceText())
     }
     // `helper(x)` or `this.helper(x)`: all same-file implementations (including inner-class overrides) of that arity.
-    const callStart = t[from].value === 'this' && t[from + 1]?.value === '.' ? from + 2 : from
-    if (t[callStart]?.kind === 'word' && t[callStart + 1]?.value === '(' && matchClose(t, callStart + 1) === to - 1) {
+    const callStart = t[from].kind === 'word' && t[from].value === 'this' && isMark(t[from + 1], '.') ? from + 2 : from
+    if (t[callStart]?.kind === 'word' && isMark(t[callStart + 1], '(') && matchClose(t, callStart + 1) === to - 1) {
       const arity = splitTopLevel(t, callStart + 2, to - 1, ',').length
       const returned = this.evaluateSameFileCall(file, t[callStart].value, arity, sourceText())
       if (returned) return returned
     }
     // A fixed-message helper, or `value.component()` of a record that carries the message.
-    if (size === 5 && t[from + 1].value === '.' && t[from + 3].value === '(' && t[from + 4].value === ')') {
+    if (
+      size === 5 &&
+      t[from].kind === 'word' &&
+      isMark(t[from + 1], '.') &&
+      t[from + 2].kind === 'word' &&
+      isMark(t[from + 3], '(') &&
+      isMark(t[from + 4], ')')
+    ) {
       const owner = this.classes.get(t[from].value)
       const getter = owner?.methods.find((m) => m.name === t[from + 2].value && m.params.length === 0)
       const body = owner && getter ? owner.tokens.slice(getter.start + 1, getter.end) : []
-      if (body.length === 3 && body[0].value === 'return' && body[1].kind === 'text' && body[2].value === ';') {
+      if (
+        body.length === 3 &&
+        body[0].kind === 'word' &&
+        body[0].value === 'return' &&
+        body[1].kind === 'text' &&
+        isMark(body[2], ';')
+      ) {
         return [[{ lit: body[1].value }]]
       }
       const records = this.recordComponents.get(t[from + 2].value)
@@ -351,6 +401,21 @@ export class BackendMessageExtractor {
     return [[{ hole: sourceText() }]]
   }
 
+  private collectLiteralReturns(
+    file: JavaFile,
+    from: number,
+    to: number,
+    method: JavaMethod,
+    out: MessageParts[],
+  ): boolean {
+    for (const parts of this.evaluate(file, from, to, method)) {
+      if (isNullHole(parts)) continue
+      if (!isAllLiterals(parts)) return false
+      out.push(parts)
+    }
+    return true
+  }
+
   /**
    * The texts a helper method returns: each fixed text of a body that picks one (`return switch (...) { case A ->
    * "..."; }`, or `if (...) return "..."; return "...";`), or the text of a body that is one `return` (its parameters
@@ -363,31 +428,29 @@ export class BackendMessageExtractor {
       const arms: MessageParts[] = []
       const end = matchClose(t, block)
       for (let k = block + 1; k < end; k++) {
-        if (t[k].value !== '->') continue
-        if (t[k + 1].kind !== 'text' || t[k + 2].value !== ';') return null
-        arms.push([{ lit: t[k + 1].value }])
+        if (!isMark(t[k], '->')) continue
+        const armEnd = expressionEnd(t, k + 1)
+        if (!isMark(t[armEnd], ';')) return null
+        if (!this.collectLiteralReturns(file, k + 1, armEnd, helper, arms)) return null
+        k = armEnd
       }
       return arms.length ? arms : null
     }
     if (t[helper.start + 1].value === 'return' && expressionEnd(t, helper.start + 2) === helper.end - 1) {
-      return this.evaluate(file, helper.start + 2, helper.end - 1, helper).map((alt) =>
-        alt.map((p) => ('param' in p ? { hole: p.text } : p)),
-      )
+      return this.evaluate(file, helper.start + 2, helper.end - 1, helper)
+        .filter((alt) => !isNullHole(alt))
+        .map((alt) => alt.map((p) => ('param' in p ? { hole: p.text } : p)))
     }
     const texts: MessageParts[] = []
     for (let k = helper.start + 1; k < helper.end; k++) {
       // Skip lambda block bodies (which return values for stream predicates, etc.), but enter arrow-switch arms.
-      if (t[k].value === '->' && t[k + 1].value === '{' && !isSwitchArrowArm(t, k)) {
+      if (isMark(t[k], '->') && isMark(t[k + 1], '{') && !isSwitchArrowArm(t, k)) {
         k = matchClose(t, k + 1)
         continue
       }
       if (t[k].kind !== 'word' || t[k].value !== 'return') continue
       const end = expressionEnd(t, k + 1)
-      for (const parts of this.evaluate(file, k + 1, end, helper)) {
-        if (parts.length === 1 && 'hole' in parts[0] && parts[0].hole === 'null') continue
-        if (!parts.every((part) => 'lit' in part)) return null
-        texts.push(parts)
-      }
+      if (!this.collectLiteralReturns(file, k + 1, end, helper, texts)) return null
       k = end
     }
     return texts.length ? texts : null
@@ -404,22 +467,26 @@ export class BackendMessageExtractor {
   }
 
   /** True when tokens[k] (the sink's name followed by `(`) calls the sink's method or constructs its record. */
-  private isCallOf(sink: Pick<MessageSink, 'kind' | 'cls' | 'isPrivate'>, file: JavaFile, k: number): boolean {
+  private isCallOf(
+    sink: Pick<MessageSink, 'kind' | 'cls'>,
+    file: JavaFile,
+    k: number,
+    getMethod: () => JavaMethod | null,
+  ): boolean {
     const t = file.tokens
     const prev = t[k - 1]
     if (sink.kind === 'new') {
       let q = k - 1
-      while (t[q]?.value === '.' && t[q - 1]?.kind === 'word') q -= 2
-      return t[q]?.value === 'new'
+      while (isMark(t[q], '.') && t[q - 1]?.kind === 'word') q -= 2
+      return t[q]?.kind === 'word' && t[q].value === 'new'
     }
-    if (sink.isPrivate && file.cls !== sink.cls) return false
-    if (['>', ']', '::'].includes(prev.value)) return false
-    const qualifier = prev.value === '.' ? t[k - 2] : null
+    if (prev.kind === 'mark' && ['>', ']', '::'].includes(prev.value)) return false
+    const qualifier = isMark(prev, '.') ? t[k - 2] : null
     if (qualifier) {
+      if (qualifier.kind !== 'word') return true
       if (qualifier.value === 'this') return file.cls === sink.cls
       if (this.classes.has(qualifier.value)) return qualifier.value === sink.cls
-      const method = enclosingMethod(file.methods, k)
-      const receiverType = declaredType(file, method, qualifier.value, k)
+      const receiverType = declaredType(file, getMethod(), qualifier.value, k)
       if (receiverType && (file.cls !== sink.cls || this.classes.has(receiverType))) {
         return receiverType === sink.cls
       }
@@ -431,11 +498,15 @@ export class BackendMessageExtractor {
 
   private *callsOf(sink: Pick<MessageSink, 'kind' | 'cls' | 'name' | 'arity' | 'isPrivate'>) {
     for (const file of this.files) {
+      if (sink.kind === 'call' && sink.isPrivate && file.cls !== sink.cls) continue
       const tokens = file.tokens
       for (let k = 1; k < tokens.length - 1; k++) {
-        if (tokens[k].value !== sink.name || tokens[k + 1].value !== '(' || !this.isCallOf(sink, file, k)) continue
+        if (tokens[k].kind !== 'word' || tokens[k].value !== sink.name || !isMark(tokens[k + 1], '(')) continue
+        let method: JavaMethod | null | undefined
+        const getMethod = () => (method === undefined ? (method = enclosingMethod(file.methods, k)) : method)
+        if (!this.isCallOf(sink, file, k, getMethod)) continue
         const args = splitTopLevel(tokens, k + 2, matchClose(tokens, k + 1), ',')
-        if (args.length === sink.arity) yield { file, args, method: enclosingMethod(file.methods, k) }
+        if (args.length === sink.arity) yield { file, args, method: getMethod() }
       }
     }
   }
@@ -471,38 +542,36 @@ export class BackendMessageExtractor {
     example = false,
   ): void {
     for (const alt of alternatives) {
-      const forwarded = alt.find((p) => 'param' in p || 'record' in p)
-      if (forwarded && alt.length === 1) {
-        if ('record' in forwarded) {
-          collectDistinct(state.sinks, {
-            kind: 'new',
-            cls: '',
-            name: forwarded.record,
-            arity: forwarded.arity,
-            isPrivate: false,
-            fieldIndex: forwarded.index,
-            status,
-            template: alt,
-            embedded: false,
-            example: false,
-          })
-          continue
-        }
-        if ('param' in forwarded && method) {
-          this.addCallSink(state.sinks, file, method, {
-            status,
-            template: alt,
-            embedded: false,
-            example: false,
-          })
-          continue
-        }
+      const only = alt.length === 1 ? alt[0] : null
+      if (only && 'record' in only && 'code' in status) {
+        collectDistinct(state.sinks, {
+          kind: 'new',
+          cls: '',
+          name: only.record,
+          arity: only.arity,
+          isPrivate: false,
+          fieldIndex: only.index,
+          status,
+          template: alt,
+          embedded: false,
+          example: false,
+        })
+        continue
+      }
+      if (only && 'param' in only && method) {
+        this.addCallSink(state.sinks, file, method, {
+          status,
+          template: alt,
+          embedded: false,
+          example: false,
+        })
+        continue
       }
       if ('code' in status) {
         collectDistinct(state.found, {
           status: status.code,
           parts: asHoles(alt),
-          example: example && alt.every((p) => 'lit' in p),
+          example: example && isAllLiterals(alt),
         })
       }
       if ((paramSlots(alt).length > 0 || 'param' in status) && method) {
@@ -546,7 +615,7 @@ export class BackendMessageExtractor {
       if (paramSlots(parts).length > 0) {
         enqueue(parts, nextExample)
         if (nextExample && 'param' in status && !sink.example) enqueue(asHoles(sink.template), false)
-      } else if (parts.every((p) => 'lit' in p)) {
+      } else if (isAllLiterals(parts)) {
         if ('code' in status) {
           collectDistinct(state.found, { status: status.code, parts, example: true })
         } else {
@@ -604,7 +673,7 @@ export class BackendMessageExtractor {
         collectDistinct(state.found, {
           status: 'code' in sink.status ? sink.status.code : 400,
           parts: asHoles(sink.template),
-          example: sink.example && sink.template.every((p) => 'lit' in p),
+          example: sink.example && isAllLiterals(sink.template),
         })
       }
     }

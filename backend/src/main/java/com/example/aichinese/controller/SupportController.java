@@ -1,5 +1,6 @@
 package com.example.aichinese.controller;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -32,7 +33,7 @@ public class SupportController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<SupportRequestCreatedResponse> create(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @Valid @ModelAttribute CreateSupportRequest request,
+            @ParameterObject @Valid @ModelAttribute CreateSupportRequest request,
             @RequestParam(value = "screenshot", required = false) MultipartFile screenshot) {
         rateLimiter.checkLearnerSupportAllowed(currentUser.getUserId());
         return ApiResponse.success("Support request sent.", supportService.create(currentUser, request, screenshot));

@@ -3,7 +3,7 @@
     <h2 :id="`${baseId}-title`" ref="heading" class="focus-title" tabindex="-1">{{ t('learn.instructionSay') }}</h2>
 
     <div class="learn-question-prompt">
-      <ListenButtons :text="hanzi" prompt @play="stopPlayback" />
+      <ListenButtons v-if="!recorder.isBusy.value" :text="hanzi" prompt @play="stopPlayback" />
       <div class="learn-question-word">
         <p class="hanzi learn-question-hanzi" lang="zh-CN">{{ hanzi }}</p>
         <p v-if="caption" class="learn-question-pinyin">{{ caption }}</p>
@@ -60,14 +60,15 @@
         @ended="playing = false"
         @error="onPlaybackError"
       />
-      <!-- While recording: keep the ticking clock outside the live region so screen readers are not interrupted every second. -->
+      <!-- Persistently mounted polite live region (keeps ticking clock out so screen readers announce transitions cleanly). -->
+      <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ liveStatus }}</span>
       <p v-if="recorder.isRecording.value" class="learn-say-note">
-        <span role="status" aria-live="polite">{{ t('learn.sayRecording') }}</span
+        <span>{{ t('learn.sayRecording') }}</span
         >{{ ' ' }}<span aria-hidden="true">{{ formatClock(recorder.elapsedSeconds.value) }}</span
-        >{{ ' ' }}<span>{{ t('learn.sayRecordingLine', { phrase: hanzi }) }}</span>
+        >{{ ' ' }}<span><CjkText :text="t('learn.sayRecordingLine', { phrase: hanzi })" /></span>
       </p>
       <p v-else-if="problem" class="learn-say-note" role="alert">{{ problem }}</p>
-      <p v-else class="learn-say-note" aria-live="polite">{{ status }}</p>
+      <p v-else class="learn-say-note">{{ status }}</p>
     </div>
 
     <!-- Our own question first; only Allow lets the browser ask for the microphone. -->
@@ -99,6 +100,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import CjkText from '@/components/learning/CjkText.vue'
 import { useAudioRecorder } from '@/composables/useAudioRecorder'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
@@ -162,8 +164,7 @@ async function togglePlayback(): Promise<void> {
   const audio = player.value
   if (!audio) return
   if (playing.value) {
-    audio.pause()
-    audio.currentTime = 0
+    stopPlayback()
     return
   }
   stopSpeaking()
@@ -178,7 +179,10 @@ async function togglePlayback(): Promise<void> {
 }
 
 function stopPlayback(): void {
-  player.value?.pause()
+  if (player.value) {
+    player.value.pause()
+    player.value.currentTime = 0
+  }
   playing.value = false
 }
 
@@ -216,5 +220,11 @@ const status = computed(() => {
     return t('learn.sayRecorded', { time: formatClock(recorder.elapsedSeconds.value) })
   }
   return t('learn.sayNote')
+})
+
+const liveStatus = computed(() => {
+  if (recorder.isRecording.value) return t('learn.sayRecording')
+  if (problem.value) return ''
+  return status.value
 })
 </script>

@@ -7,11 +7,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.BiConsumer;
-import java.util.function.BiPredicate;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Predicate;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -28,9 +25,12 @@ import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.LessonKeyPhrase;
+import com.example.aichinese.entity.Quiz;
+import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.UploadedFile;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ClassActivityType;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.RecordedVideoSourceType;
@@ -39,6 +39,7 @@ import com.example.aichinese.repository.RecordedLessonVideoRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.FileStorageService;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.learn.LearnerNotifications;
 
@@ -75,6 +76,7 @@ public class LessonEditorService {
     private final ContentSafetyService safety;
     private final LearnerNotifications learnerNotifications;
     private final TransactionRunner transactions;
+    private final OperationReceipts receipts;
 
     /** The version shown in the editor, which can still be the live lesson until the first valid change. */
     private record EditTarget(Lesson lesson, CoursePackage coursePackage, Lesson version) {
@@ -113,8 +115,16 @@ public class LessonEditorService {
 
     @Transactional(readOnly = true)
     public AdminClassViews.LessonEditor editor(Long lessonId) {
+        return editor(lessonId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public AdminClassViews.LessonEditor editor(Long lessonId, Long classId) {
         Lesson lesson = access.requireLesson(lessonId);
-        return assembler.view(content.requireClassOfLesson(lesson), lesson);
+        List<CoursePackage> owners = content.classesOfLesson(lesson);
+        CoursePackage owner = owners.stream().filter(candidate -> candidate.getId().equals(classId)).findFirst()
+                .orElseGet(() -> ClassContentSupport.requireOnly(owners, ClassContentSupport.LESSON_NOT_FOUND));
+        return assembler.view(owner, lesson);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -137,7 +147,7 @@ public class LessonEditorService {
             if (targetUnit != null) {
                 moveLesson(currentUser, editable.coursePackage(), lesson, null, targetUnit);
             }
-            return assembler.view(editable.coursePackage(), lesson, lesson, false);
+            return noOpView(editable);
         }
 
         EditTarget target = prepareWrite(editable);
@@ -239,7 +249,7 @@ public class LessonEditorService {
     public AdminClassViews.LessonEditor removeVideo(Long lessonId) {
         EditTarget editable = editTarget(lessonId);
         if (editable.needsWorkingCopy() && content.video(editable.lesson().getId()).isEmpty()) {
-            return assembler.view(editable.coursePackage(), editable.lesson(), editable.lesson(), false);
+            return noOpView(editable);
         }
         EditTarget target = prepareWrite(editable);
         revisions.removeDraftVideos(target.version());
@@ -253,17 +263,17 @@ public class LessonEditorService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.LessonEditor addActivity(
-            SecurityUserDetails currentUser,
-            Long lessonId,
-            ClassRequests.Activity request) {
-        ClassActivityType type = LessonActivityEditor.parseType(request.type());
-        EditTarget editable = editTarget(lessonId);
-        activityEditor.requireSlotFree(editable.version(), type);
-        LessonActivityEditor.ValidatedActivity validated = activityEditor.validate(type, request);
-        User admin = access.requireAdmin(currentUser);
-        EditTarget target = prepareWrite(editable);
-        activityEditor.add(target.version(), admin, type, validated);
-        return saved(target);
+            SecurityUserDetails currentUser, UUID operationId, Long lessonId, ClassRequests.Activity request) {
+        return createPart(currentUser, operationId, List.of("lesson.activity.add", lessonId, request), () -> {
+            ClassActivityType type = LessonActivityEditor.parseType(request.type());
+            EditTarget editable = editTarget(lessonId);
+            activityEditor.requireSlotFree(editable.version(), type);
+            LessonActivityEditor.ValidatedActivity validated = activityEditor.validate(type, request);
+            User admin = access.requireAdmin(currentUser);
+            EditTarget target = prepareWrite(editable);
+            activityEditor.add(target.version(), admin, type, validated);
+            return saved(target);
+        });
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -276,23 +286,32 @@ public class LessonEditorService {
         if (pathType != LessonActivityEditor.parseType(request.type())) {
             throw new ResponseStatusException(BAD_REQUEST, "The activity type can't be changed.");
         }
-        return editPart(lessonId,
-                editable -> activityEditor.requireActivity(editable.version(), pathType, activityId),
-                existing -> activityEditor.validate(pathType, request),
-                activityEditor::isUnchanged,
-                target -> activityEditor.requireActivity(target.version(), pathType, activityId),
-                activityEditor::update);
+        EditTarget editable = editTarget(lessonId);
+        LessonActivity existing = activityEditor.requireActivity(editable.version(), pathType, activityId);
+        LessonActivityEditor.ValidatedActivity validated = activityEditor.validate(pathType, request);
+        if (editable.needsWorkingCopy() && activityEditor.isUnchanged(existing, validated)) {
+            return noOpView(editable);
+        }
+        EditTarget target = prepareWrite(editable);
+        LessonActivity toUpdate = editable.needsWorkingCopy()
+                ? activityEditor.requireActivity(target.version(), pathType, activityId)
+                : existing;
+        activityEditor.update(toUpdate, validated);
+        return saved(target);
     }
 
     /** Creates the lesson's quiz; a lesson has one. "Allow SparkBot hints" is off unless the request turns it on. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassViews.LessonEditor addQuiz(Long lessonId, QuizRequest request) {
-        EditTarget editable = editTarget(lessonId);
-        quizEditor.requireNoQuiz(editable.version());
-        String safeTitle = quizEditor.validateQuiz(request);
-        EditTarget target = prepareWrite(editable);
-        quizEditor.addQuiz(target.version(), safeTitle, request);
-        return saved(target);
+    public AdminClassViews.LessonEditor addQuiz(
+            SecurityUserDetails currentUser, UUID operationId, Long lessonId, QuizRequest request) {
+        return createPart(currentUser, operationId, List.of("lesson.quiz.add", lessonId, request), () -> {
+            EditTarget editable = editTarget(lessonId);
+            quizEditor.requireNoQuiz(editable.version());
+            String safeTitle = quizEditor.validateQuiz(request);
+            EditTarget target = prepareWrite(editable);
+            quizEditor.addQuiz(target.version(), safeTitle, request);
+            return saved(target);
+        });
     }
 
     /**
@@ -302,11 +321,15 @@ public class LessonEditorService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.LessonEditor updateQuiz(Long lessonId, Long quizId, ClassRequests.QuizSettings request) {
-        return editPart(lessonId,
-                editable -> quizEditor.requireQuiz(editable.version(), quizId),
-                existing -> existing.isHintsAllowed() == request.hintsAllowed(),
-                target -> quizEditor.requireQuiz(target.version(), quizId),
-                toUpdate -> quizEditor.updateQuiz(toUpdate, request));
+        EditTarget editable = editTarget(lessonId);
+        Quiz existing = quizEditor.requireQuiz(editable.version(), quizId);
+        if (editable.needsWorkingCopy() && existing.isHintsAllowed() == request.hintsAllowed()) {
+            return noOpView(editable);
+        }
+        EditTarget target = prepareWrite(editable);
+        Quiz toUpdate = editable.needsWorkingCopy() ? quizEditor.requireQuiz(target.version(), quizId) : existing;
+        quizEditor.updateQuiz(toUpdate, request);
+        return saved(target);
     }
 
     /**
@@ -315,76 +338,72 @@ public class LessonEditorService {
      * taken from the AI quiz draft ({@code aiDraft}) stays an unchecked AI draft until an admin keeps or edits it.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassViews.LessonEditor addQuestion(Long lessonId, Long quizId, QuizQuestionRequest request) {
-        return editPart(lessonId,
-                editable -> quizEditor.requireCanAddQuestion(editable.version(), quizId),
-                existing -> quizEditor.validateQuestion(request),
-                (existing, validated) -> false,
-                target -> quizEditor.requireQuiz(target.version(), quizId),
-                (toUpdate, validated) -> quizEditor.addQuestion(toUpdate, request, validated));
+    public AdminClassViews.LessonEditor addQuestion(
+            SecurityUserDetails currentUser, UUID operationId, Long lessonId, Long quizId, QuizQuestionRequest request) {
+        return createPart(currentUser, operationId, List.of("lesson.question.add", lessonId, quizId, request), () -> {
+            EditTarget editable = editTarget(lessonId);
+            Quiz existing = quizEditor.requireCanAddQuestion(editable.version(), quizId);
+            LessonRevisionDiff.QuestionContent validated = quizEditor.validateQuestion(request);
+            EditTarget target = prepareWrite(editable);
+            Quiz toUpdate = editable.needsWorkingCopy() ? quizEditor.requireQuiz(target.version(), quizId) : existing;
+            quizEditor.addQuestion(toUpdate, request, validated);
+            return saved(target);
+        });
+    }
+
+    private AdminClassViews.LessonEditor createPart(
+            SecurityUserDetails currentUser, UUID operationId, List<?> intent, Supplier<AdminClassViews.LessonEditor> write) {
+        return receipts.runWithReference(operationId, currentUser.getUserId(), intent, Long.class, write,
+                AdminClassViews.LessonEditor::lessonId, this::editor);
     }
 
     /** Saves the question; an edit checks an AI draft question too. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.LessonEditor updateQuestion(Long lessonId, Long questionId, QuizQuestionRequest request) {
-        return editPart(lessonId,
-                editable -> quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId),
-                existing -> quizEditor.validateQuestion(request),
-                quizEditor::isUnchanged,
-                target -> quizEditor.resolveQuestionInRevision(target.lesson(), target.version(), questionId),
-                quizEditor::updateQuestion);
+        EditTarget editable = editTarget(lessonId);
+        QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
+        LessonRevisionDiff.QuestionContent validated = quizEditor.validateQuestion(request);
+        if (editable.needsWorkingCopy() && quizEditor.isUnchanged(existing, validated)) {
+            return noOpView(editable);
+        }
+        EditTarget target = prepareWrite(editable);
+        QuizQuestion toUpdate = editable.needsWorkingCopy()
+                ? quizEditor.resolveQuestionInRevision(target.version(), existing)
+                : existing;
+        quizEditor.updateQuestion(toUpdate, validated);
+        return saved(target);
     }
 
     /** Keeps an AI draft question as it is: it is checked. Keeping a checked question changes nothing. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.LessonEditor keepQuestion(Long lessonId, Long questionId) {
-        return editPart(lessonId,
-                editable -> quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId),
-                existing -> !existing.isAiDraft(),
-                target -> quizEditor.resolveQuestionInRevision(target.lesson(), target.version(), questionId),
-                quizEditor::keepQuestion);
+        EditTarget editable = editTarget(lessonId);
+        QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
+        if (editable.needsWorkingCopy() && !existing.isAiDraft()) {
+            return noOpView(editable);
+        }
+        EditTarget target = prepareWrite(editable);
+        QuizQuestion toUpdate = editable.needsWorkingCopy()
+                ? quizEditor.resolveQuestionInRevision(target.version(), existing)
+                : existing;
+        quizEditor.keepQuestion(toUpdate);
+        return saved(target);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.LessonEditor deleteQuestion(Long lessonId, Long questionId) {
-        return editPart(lessonId,
-                editable -> quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId),
-                existing -> false,
-                target -> quizEditor.resolveQuestionInRevision(target.lesson(), target.version(), questionId),
-                quizEditor::deleteQuestion);
-    }
-
-    /**
-     * Loads and validates an existing part before cloning a published lesson, skipping cloning on a no-op edit and
-     * re-resolving the part in the new working copy when a clone is created.
-     */
-    private <T, V> AdminClassViews.LessonEditor editPart(
-            Long lessonId,
-            Function<EditTarget, T> load,
-            Function<T, V> validate,
-            BiPredicate<T, V> isUnchanged,
-            Function<EditTarget, T> resolveInRevision,
-            BiConsumer<T, V> apply) {
         EditTarget editable = editTarget(lessonId);
-        T existing = load.apply(editable);
-        V validated = validate.apply(existing);
-        if (editable.needsWorkingCopy() && isUnchanged.test(existing, validated)) {
-            return assembler.view(editable.coursePackage(), editable.lesson(), editable.lesson(), false);
-        }
+        QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         EditTarget target = prepareWrite(editable);
-        T toMutate = editable.needsWorkingCopy() ? resolveInRevision.apply(target) : existing;
-        apply.accept(toMutate, validated);
+        QuizQuestion toDelete = editable.needsWorkingCopy()
+                ? quizEditor.resolveQuestionInRevision(target.version(), existing)
+                : existing;
+        quizEditor.deleteQuestion(toDelete);
         return saved(target);
     }
 
-    private <T> AdminClassViews.LessonEditor editPart(
-            Long lessonId,
-            Function<EditTarget, T> load,
-            Predicate<T> isUnchanged,
-            Function<EditTarget, T> resolveInRevision,
-            Consumer<T> apply) {
-        return editPart(lessonId, load, existing -> null, (existing, ignored) -> isUnchanged.test(existing),
-                resolveInRevision, (target, ignored) -> apply.accept(target));
+    private AdminClassViews.LessonEditor noOpView(EditTarget editable) {
+        return assembler.view(editable.coursePackage(), editable.lesson(), editable.lesson(), false);
     }
 
     /**

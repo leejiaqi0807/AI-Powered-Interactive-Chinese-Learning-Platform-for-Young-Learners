@@ -20,15 +20,28 @@ describe('responsible AI guidance translations', () => {
   })
 
   it('says the level and the lesson topic are sent too, in every locale, as the Help and Privacy pages do', () => {
-    expect(responsibleAiMessages.en.dataWhat).toContain('relevant context such as your level and the lesson topic')
-    expect(responsibleAiMessages.en.dataWhatText).toContain('relevant context such as your level and the lesson topic')
-    expect(responsibleAiMessages.ms.dataWhat).toContain('tahap anda dan topik pelajaran')
-    expect(responsibleAiMessages.ms.dataWhatText).toContain('tahap anda dan topik pelajaran')
-    expect(responsibleAiMessages['zh-CN'].dataWhat).toContain('你的水平和课时主题')
-    expect(responsibleAiMessages['zh-CN'].dataWhatText).toContain('你的水平和课时主题')
-    const { aiOpenAi, aiOther, aiUnknown } = legalMessages.en.privacy
-    for (const copy of [aiOpenAi, aiOther, aiUnknown]) {
-      expect(copy).toContain('plus your level and the lesson topic')
+    const contextByLocale = {
+      en: {
+        ai: 'relevant context such as your level and the lesson topic',
+        privacy: 'plus your level and the lesson topic',
+      },
+      ms: {
+        ai: 'tahap anda dan topik pelajaran',
+        privacy: 'tahap anda dan topik pelajaran',
+      },
+      'zh-CN': {
+        ai: '你的水平和课时主题',
+        privacy: '你的水平和课时主题',
+      },
+    } as const
+
+    for (const locale of APP_LANGUAGES) {
+      expect(responsibleAiMessages[locale].dataWhat, locale).toContain(contextByLocale[locale].ai)
+      expect(responsibleAiMessages[locale].dataWhatText, locale).toContain(contextByLocale[locale].ai)
+      const { aiOpenAi, aiOther, aiUnknown } = legalMessages[locale].privacy
+      for (const copy of [aiOpenAi, aiOther, aiUnknown]) {
+        expect(copy, locale).toContain(contextByLocale[locale].privacy)
+      }
     }
   })
 
@@ -71,10 +84,9 @@ describe('responsible AI guidance translations', () => {
         ai.dataUnknown,
         ai.dataMinimise,
         ai.targetOther,
+        privacy.aiOther,
+        privacy.aiUnknown,
       ]) {
-        expect(copy, locale).not.toMatch(OPENAI_ONLY)
-      }
-      for (const copy of [privacy.aiOther, privacy.aiUnknown]) {
         expect(copy, locale).not.toMatch(OPENAI_ONLY)
       }
     }

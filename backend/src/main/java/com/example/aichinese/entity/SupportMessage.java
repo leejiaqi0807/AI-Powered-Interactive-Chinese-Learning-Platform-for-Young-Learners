@@ -1,9 +1,12 @@
 package com.example.aichinese.entity;
 
 import com.example.aichinese.entity.base.BaseEntity;
+import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
@@ -27,16 +30,20 @@ public class SupportMessage extends BaseEntity {
 
     /** The writer; null for a visitor's message. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "author_user_id")
+    @JoinColumn(name = "author_user_id", updatable = false)
     private User author;
 
     @Column(name = "from_support", nullable = false, updatable = false)
     private boolean fromSupport;
 
-    @Column(name = "body", nullable = false, length = 4000)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_status")
+    private SupportDeliveryStatus deliveryStatus;
+
+    @Column(name = "body", nullable = false, updatable = false, length = 4000)
     private String body;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "attachment_file_id")
+    @JoinColumn(name = "attachment_file_id", updatable = false)
     private UploadedFile attachment;
 }

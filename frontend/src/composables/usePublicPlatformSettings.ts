@@ -20,6 +20,11 @@ export function configuredTavusDeploymentId(): string {
   return (import.meta.env.VITE_TAVUS_DEPLOYMENT_ID ?? '').trim()
 }
 
+/** Xiaomei offers a typed exchange or a configured live call. */
+export function canTalkWithXiaomei(textConversationAvailable: boolean): boolean {
+  return textConversationAvailable || Boolean(configuredTavusDeploymentId())
+}
+
 /** The public platform settings (`GET /public/platform-settings`), loaded once the page is mounted. */
 export function usePublicPlatformSettings() {
   const { data: settings } = useResource(() => publicApi.platformSettings().catch(() => null))

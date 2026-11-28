@@ -117,9 +117,9 @@ export const ACTIVE_NOTIFICATION_MESSAGES: readonly MessageRow[] = [
 ]
 
 /**
- * Retired notification wordings no longer written by the backend that can still exist in post-V3 databases (admin
- * support replies, admin teacher-application queue entries, and earlier AI-report reply wordings).
- * `serverMessages.test.ts` asserts the backend writes none of these.
+ * Retired notification wordings no longer written by the backend that can still exist in existing databases upgraded
+ * from earlier releases (admin support replies, admin teacher-application queue entries, and earlier AI-report reply
+ * wordings). `serverMessages.test.ts` asserts the backend writes none of these.
  */
 export const RETIRED_NOTIFICATION_MESSAGES: readonly MessageRow[] = [
   ['Reply on a support request', 'Balasan pada permintaan sokongan', '支持请求有新回复'],

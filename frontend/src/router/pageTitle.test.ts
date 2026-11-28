@@ -1,20 +1,23 @@
 import { describe, expect, it } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { i18n } from '@/plugins/i18n'
 import { pageTitleMessages } from '@/plugins/pageTitleMessages'
 
-import { router } from './index'
 import { applyDocumentTitle } from './pageTitle'
+import { routes } from './routes'
 
 describe('localised browser tab titles (FRLANG02)', () => {
   it('has a title for every named route in every language', () => {
-    const routeNames = router
+    const memoryRouter = createRouter({ history: createMemoryHistory(), routes })
+    const routeNames = memoryRouter
       .getRoutes()
       .map((record) => record.name)
       .filter((name): name is string => typeof name === 'string')
     expect(routeNames.length).toBeGreaterThan(30)
 
     // Key parity and non-empty text in every locale are checked for every bundle in messageBundles.test.ts.
+    expect(Object.keys(pageTitleMessages.en).sort()).toEqual([...routeNames].sort())
     for (const name of routeNames)
       expect(pageTitleMessages.en[name as keyof typeof pageTitleMessages.en], name).toBeTruthy()
   })

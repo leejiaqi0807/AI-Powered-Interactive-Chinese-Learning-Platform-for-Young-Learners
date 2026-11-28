@@ -1,8 +1,10 @@
 package com.example.aichinese.dto.ai;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
-import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.dto.DtoNormalization.sanitizeMultiline;
+import static com.example.aichinese.util.TextUtils.trimToNull;
+
+import com.example.aichinese.util.LanguageCodes;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
@@ -18,14 +20,14 @@ public record AiChatRequest(
         Long sessionId) {
 
     public AiChatRequest {
-        message = strip(message);
-        languagePreference = stripToNull(languagePreference);
+        message = sanitizeMultiline(message);
+        languagePreference = trimToNull(languagePreference);
     }
 
     @Override
     public String toString() {
         return "AiChatRequest[message=" + redactLength(message)
-                + ", languagePreference=" + languagePreference
+                + ", languagePreference=" + LanguageCodes.normalize(languagePreference)
                 + ", sessionId=" + sessionId + "]";
     }
 }

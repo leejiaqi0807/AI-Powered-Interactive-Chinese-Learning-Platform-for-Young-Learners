@@ -56,24 +56,24 @@
 }
 
 .admin-questions-col-skill {
-  width: 120px;
+  width: 8rem;
 }
 
 .admin-questions-col-difficulty {
-  width: 96px;
+  width: 7rem;
 }
 
 .admin-questions-col-level {
-  width: 104px;
+  width: 7rem;
 }
 
 .admin-questions-col-status {
-  width: 120px;
+  width: 8.5rem;
 }
 
 /* A draft question's row has Publish before Open; the main one, Open, is rightmost. */
 .admin-questions-table .admin-questions-col-actions {
-  width: 184px;
+  width: 12.5rem;
 }
 
 .admin-questions-actions {
@@ -85,24 +85,24 @@
 /* Practice library */
 
 .admin-library-col-type {
-  width: 132px;
+  width: 9.25rem;
 }
 
 .admin-library-col-level {
-  width: 72px;
+  width: 5rem;
 }
 
 .admin-library-col-status {
-  width: 120px;
+  width: 8.5rem;
 }
 
 .admin-library-col-updated {
-  width: 88px;
+  width: 6rem;
 }
 
 /* An archived row offers Restore, a longer word than Open. */
 .admin-library-table .admin-library-col-open {
-  width: 104px;
+  width: 7.5rem;
 }
 
 /* Editor forms (practice set and level check question drawers) */
@@ -130,21 +130,13 @@
   gap: var(--space-2);
 }
 
-/* A sentence: its tiles need the whole row, pinyin and meaning go under them. */
+/* A sentence: its tiles need the whole row, pinyin and meaning auto-place under them. */
 .admin-learning-word-row.is-sentence {
   grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
 }
 
 .admin-learning-word-row.is-sentence > :first-child {
   grid-column: 1 / 3;
-}
-
-.admin-learning-word-row.is-sentence > :nth-child(2) {
-  grid-area: 2 / 1;
-}
-
-.admin-learning-word-row.is-sentence > :nth-child(3) {
-  grid-area: 2 / 2;
 }
 
 .admin-learning-word-row.is-sentence > .btn {
@@ -215,10 +207,14 @@
   align-items: center;
 }
 
+.admin-learning-option .choice input[type='radio'] {
+  margin-top: 0;
+}
+
 /* A level check answer: its text, the right / wrong mark and why. */
 .admin-learning-answer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px minmax(0, 1fr) var(--control-height-sm);
+  grid-template-columns: minmax(0, 1fr) minmax(8.5rem, max-content) minmax(0, 1fr) var(--control-height-sm);
   align-items: center;
   gap: var(--space-2);
 }
@@ -235,6 +231,14 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-strong);
   cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.admin-learning-right:where(:hover:not(:has(input:disabled))) {
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-interactive);
 }
 
 .admin-learning-right.is-right {
@@ -243,8 +247,8 @@
   color: var(--text-primary);
 }
 
-.admin-learning-right input {
-  accent-color: var(--color-primary-600);
+.admin-learning-right:has(input[aria-invalid='true']) {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
 }
 
 .admin-learning-right input:focus-visible {
@@ -252,6 +256,8 @@
 }
 
 .admin-learning-right:has(input:disabled) {
+  background: var(--surface-sunken);
+  color: var(--text-disabled);
   cursor: not-allowed;
 }
 
@@ -282,8 +288,6 @@
   }
 
   .admin-learning-word-row.is-sentence > :first-child,
-  .admin-learning-word-row.is-sentence > :nth-child(2),
-  .admin-learning-word-row.is-sentence > :nth-child(3),
   .admin-learning-word-row.is-sentence > .btn {
     grid-area: auto;
   }
@@ -307,11 +311,25 @@
 }
 
 @media (forced-colors: active) {
+  .admin-learning-item,
+  .admin-step {
+    border: 1px solid CanvasText;
+  }
+
   .admin-learning-right {
     border: 1px solid ButtonText;
   }
 
   .admin-learning-right.is-right {
     border: var(--border-width-thick) solid Highlight;
+  }
+
+  .admin-learning-right:has(input[aria-invalid='true']) {
+    border: var(--border-width-thick) dashed Highlight;
+  }
+
+  .admin-learning-right:has(input:disabled) {
+    border-color: GrayText;
+    color: GrayText;
   }
 }

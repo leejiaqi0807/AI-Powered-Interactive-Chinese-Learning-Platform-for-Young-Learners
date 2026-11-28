@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { expectRequests, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
+import {
+  axiosHttpError,
+  axiosResponse,
+  expectRequests,
+  installAxiosCapture,
+  restoreAxiosAdapterAfterEach,
+} from '@/test/axiosCapture'
 import type { LevelCheckQuestionPayload, PracticeSetPayload } from '@/types/learn'
 
+import { setAccessToken } from './http'
 import { adminLearningApi, hintApi, learnApi, levelCheckApi, mistakesApi, practiceApi, xpApi } from './learn'
 
 restoreAxiosAdapterAfterEach()
@@ -34,6 +41,35 @@ const SET: PracticeSetPayload = {
 }
 
 describe('Learn API', () => {
+  it.each([
+    { writeStatus: 504, stored: 30, confirmed: true },
+    { writeStatus: 504, stored: 20, confirmed: false },
+    { writeStatus: 504, stored: null, confirmed: false },
+    { writeStatus: 400, stored: 30, confirmed: false },
+  ])(
+    'confirms a daily goal only from a matching read after an uncertain write ($writeStatus, $stored)',
+    async ({ writeStatus, stored, confirmed }) => {
+      const calls = installAxiosCapture((config) => {
+        if (config.method === 'put') throw axiosHttpError(config, writeStatus, { message: 'Goal write failed.' })
+        if (stored === null) throw axiosHttpError(config, 503, { message: 'Goal read failed.' })
+        return axiosResponse(config, 200, { success: true, data: { dailyGoalXp: stored } })
+      })
+      const saving = xpApi.setDailyGoal(30)
+      if (confirmed) await expect(saving).resolves.toEqual({ dailyGoalXp: 30 })
+      else await expect(saving).rejects.toMatchObject({ response: { status: writeStatus } })
+      expect(calls.map((call) => call.method)).toEqual(writeStatus === 400 ? ['PUT'] : ['PUT', 'GET'])
+    },
+  )
+
+  it('does not look up a previous account’s uncertain write after sign-out', async () => {
+    const calls = installAxiosCapture((config) => {
+      setAccessToken(null)
+      throw axiosHttpError(config, 504, { message: 'Goal write timed out.' })
+    })
+    await expect(xpApi.setDailyGoal(30)).rejects.toMatchObject({ response: { status: 504 } })
+    expect(calls.map((call) => call.method)).toEqual(['PUT'])
+  })
+
   it('maps the Learn path, Practice, hint, Mistakes, XP and level check endpoints', async () => {
     await expectRequests([
       [() => learnApi.path(), 'GET /students/learn/path'],
@@ -99,6 +135,16 @@ describe('Learn API', () => {
     ])
   })
 
+  it('attaches creation and edit preconditions to their respective question requests', async () => {
+    const calls = installAxiosCapture()
+    await adminLearningApi.saveQuestion(null, QUESTION, { operationId: 'new-question' })
+    await adminLearningApi.saveQuestion(7, QUESTION, { expectedRevision: 'opened-question' })
+    expect(calls.map((call) => call.params)).toEqual([
+      { operationId: 'new-question' },
+      { expectedRevision: 'opened-question' },
+    ])
+  })
+
   it('maps the admin Learning path and Practice library, creating without an id and saving with one', async () => {
     await expectRequests([
       [() => adminLearningApi.path(), 'GET /admin/learning-path'],
@@ -109,8 +155,14 @@ describe('Learn API', () => {
       [() => adminLearningApi.question(7), 'GET /admin/learning-path/level-check-questions/7'],
       [() => adminLearningApi.saveQuestion(null, QUESTION), 'POST /admin/learning-path/level-check-questions'],
       [() => adminLearningApi.saveQuestion(7, QUESTION), 'PUT /admin/learning-path/level-check-questions/7'],
-      [() => adminLearningApi.publishQuestion(7), 'POST /admin/learning-path/level-check-questions/7/publish'],
-      [() => adminLearningApi.unpublishQuestion(7), 'POST /admin/learning-path/level-check-questions/7/unpublish'],
+      [
+        () => adminLearningApi.setQuestionPublished(7, true),
+        'POST /admin/learning-path/level-check-questions/7/publish',
+      ],
+      [
+        () => adminLearningApi.setQuestionPublished(7, false),
+        'POST /admin/learning-path/level-check-questions/7/unpublish',
+      ],
       [() => adminLearningApi.practiceSets({ page: 0, size: 10 }), 'GET /admin/practice-sets'],
       [() => adminLearningApi.practiceSet('DRAG_DROP', 4), 'GET /admin/practice-sets/drag-drop/4'],
       [() => adminLearningApi.savePracticeSet('DRAG_DROP', null, SET), 'POST /admin/practice-sets/drag-drop'],
@@ -118,6 +170,70 @@ describe('Learn API', () => {
       [() => adminLearningApi.changePracticeSet('TYPING', 4, 'archive'), 'POST /admin/practice-sets/typing/4/archive'],
     ])
   })
+
+  it.each([
+    ['publish', 'PUBLISHED', true],
+    ['unpublish', 'DRAFT', true],
+    ['archive', 'ARCHIVED', true],
+    ['restore', 'DRAFT', true],
+    ['unarchive', 'PUBLISHED', true],
+    ['unarchive', 'DRAFT', true],
+    ['publish', 'DRAFT', false],
+    ['restore', 'PUBLISHED', false],
+    ['unarchive', 'ARCHIVED', false],
+  ] as const)('reads the saved set after a lost %s response (%s)', async (action, status, applied) => {
+    const stored = { type: 'TYPING', id: 4, status }
+    const calls = installAxiosCapture((config) => {
+      if (config.method === 'post') throw axiosHttpError(config, 504, { message: 'Response timed out.' })
+      return axiosResponse(config, 200, { success: true, data: stored })
+    })
+    const changing = adminLearningApi.changePracticeSet('TYPING', 4, action)
+    if (applied) await expect(changing).resolves.toEqual(stored)
+    else await expect(changing).rejects.toMatchObject({ response: { status: 504 } })
+    expect(calls.map((call) => [call.method, call.url])).toEqual([
+      ['POST', '/admin/practice-sets/typing/4/' + action],
+      ['GET', '/admin/practice-sets/typing/4'],
+    ])
+  })
+
+  it('reports a refused practice change without reading or writing it again', async () => {
+    const calls = installAxiosCapture((config) => {
+      throw axiosHttpError(config, 403, { message: 'Forbidden.' })
+    })
+    await expect(adminLearningApi.changePracticeSet('TYPING', 4, 'publish')).rejects.toMatchObject({
+      response: { status: 403 },
+    })
+    expect(calls.map((call) => call.method)).toEqual(['POST'])
+  })
+
+  it.each([
+    ['unit', true, 'PUBLISHED', true],
+    ['unit', false, 'DRAFT', true],
+    ['unit', true, 'DRAFT', false],
+    ['question', true, 'PUBLISHED', true],
+    ['question', false, 'DRAFT', true],
+    ['question', false, 'PUBLISHED', false],
+  ] as const)(
+    'verifies the stored %s after publication=%s loses its receipt (%s)',
+    async (kind, publish, status, applied) => {
+      const stored = kind === 'unit' ? { unit: { id: 7, status }, lessons: [] } : { id: 7, status }
+      const calls = installAxiosCapture((config) => {
+        if (config.method === 'post') throw axiosHttpError(config, 504, { message: 'No receipt.' })
+        return axiosResponse(config, 200, { success: true, data: stored })
+      })
+      const changing =
+        kind === 'unit'
+          ? adminLearningApi.setUnitPublished(7, publish)
+          : adminLearningApi.setQuestionPublished(7, publish)
+      if (applied) await expect(changing).resolves.toEqual(stored)
+      else await expect(changing).rejects.toMatchObject({ response: { status: 504 } })
+      const url = '/admin/learning-path/' + (kind === 'unit' ? 'units' : 'level-check-questions') + '/7'
+      expect(calls.map((call) => [call.method, call.url])).toEqual([
+        ['POST', url + (publish ? '/publish' : '/unpublish')],
+        ['GET', url],
+      ])
+    },
+  )
 
   it('filters the Practice library by the type slug and leaves out the empty filters', async () => {
     const calls = installAxiosCapture()
@@ -129,5 +245,32 @@ describe('Learn API', () => {
       { q: undefined, type: 'drag-drop', status: undefined, page: 1, size: 10 },
       { q: 'food', type: undefined, status: 'PUBLISHED', page: 0, size: 10 },
     ])
+  })
+
+  it('unwraps practice sets and typing candidates and forwards runToken only when present', async () => {
+    const sets = [{ id: 1, title: 'Greetings', done: false, started: false }]
+    const words = ['谢谢', '写写']
+    const calls = installAxiosCapture((config) => {
+      if (config.url === '/students/practice/drag-drop/sets') {
+        return axiosResponse(config, 200, { success: true, data: { sets } })
+      }
+      if (config.url === '/students/practice/typing/sets/3/candidates') {
+        return axiosResponse(config, 200, { success: true, data: { words } })
+      }
+      return axiosResponse(config, 200, { success: true, data: {} })
+    })
+
+    await expect(practiceApi.sets('DRAG_DROP')).resolves.toEqual(sets)
+    await expect(practiceApi.candidates(3, 'w1', 'xiexie')).resolves.toEqual(words)
+    await levelCheckApi.next('BEGINNER_1', [{ questionId: 1, optionId: 2 }], 'signed-token')
+    await levelCheckApi.next(null, [], null)
+
+    expect(calls[1]?.data).toEqual({ itemKey: 'w1', pinyin: 'xiexie' })
+    expect(calls[2]?.data).toEqual({
+      startLevel: 'BEGINNER_1',
+      answers: [{ questionId: 1, optionId: 2 }],
+      runToken: 'signed-token',
+    })
+    expect(calls[3]?.data).toEqual({ startLevel: null, answers: [] })
   })
 })

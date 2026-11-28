@@ -5,7 +5,7 @@
   align-items: start;
 }
 
-.ai-voice-rail,
+.ai-check-card,
 .ai-check-form,
 .ai-check-result,
 .ai-check-score {
@@ -23,7 +23,7 @@
 .ai-check-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: end;
+  align-items: start;
   gap: var(--space-4);
 }
 
@@ -90,9 +90,9 @@
 
 .ai-file:has(:focus-visible) {
   border-color: var(--color-primary-500);
-  outline: var(--border-width-focus) solid var(--focus-ring-color);
-  outline-offset: var(--focus-ring-offset);
-  box-shadow: var(--focus-halo);
+  box-shadow:
+    inset 0 0 0 1px var(--color-primary-500),
+    var(--focus-halo);
 }
 
 .ai-file:has(:disabled) {
@@ -112,9 +112,9 @@
 
 .ai-file.is-invalid:has(:focus-visible) {
   border-color: var(--color-danger);
-  outline: var(--border-width-focus) solid var(--color-danger);
-  outline-offset: var(--focus-ring-offset);
-  box-shadow: 0 0 0 4px var(--color-danger-a12);
+  box-shadow:
+    inset 0 0 0 1px var(--color-danger),
+    0 0 0 4px var(--color-danger-a12);
 }
 
 .ai-file .btn {
@@ -163,7 +163,6 @@
 
 .ai-check-number strong {
   color: var(--text-primary);
-  font-family: var(--font-display);
   font-size: var(--font-size-5xl);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-tight);
@@ -357,8 +356,13 @@
 
 .ai-check-detail-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.ai-check-item .row-list-title {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 48rem) {
@@ -367,9 +371,29 @@
   }
 }
 
+@media (max-width: 36rem) {
+  .ai-check-item {
+    flex-wrap: wrap;
+  }
+
+  .ai-check-item .row-list-actions {
+    margin-left: auto;
+  }
+}
+
 @media (forced-colors: active) {
   .ai-file .btn {
     border-color: ButtonText;
+  }
+
+  .ai-file:has(:disabled),
+  .ai-file:has(:disabled) .btn {
+    border-color: GrayText;
+  }
+
+  .ai-file:has(:disabled) .ai-file-name,
+  .ai-file:has(:disabled) .btn {
+    color: GrayText;
   }
 
   .ai-file:has(:focus-visible) {
@@ -377,7 +401,9 @@
     outline-offset: var(--focus-ring-offset);
   }
 
-  .ai-tone-card {
+  .ai-tone-card,
+  .ai-subscores > div,
+  .ai-recording {
     border: 1px solid CanvasText;
   }
 
@@ -390,6 +416,6 @@
   }
 
   .ai-tone-curves .is-target {
-    stroke: GrayText;
+    stroke: CanvasText;
   }
 }

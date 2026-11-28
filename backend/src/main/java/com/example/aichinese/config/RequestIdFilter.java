@@ -48,10 +48,7 @@ public class RequestIdFilter extends OncePerRequestFilter {
         if (stripped == null) {
             return null;
         }
-        String bounded = TextUtils.trimToNull(stripped.substring(0, Math.min(stripped.length(), MAX_REQUEST_ID_LENGTH)));
-        if (bounded == null) {
-            return null;
-        }
+        String bounded = TextUtils.stripFormSpaces(stripped.substring(0, Math.min(stripped.length(), MAX_REQUEST_ID_LENGTH)));
         StringBuilder sanitized = new StringBuilder(bounded.length());
         boolean hasSafeChar = false;
         for (int i = 0; i < bounded.length(); i++) {

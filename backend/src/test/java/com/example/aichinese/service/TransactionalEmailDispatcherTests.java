@@ -104,22 +104,23 @@ class TransactionalEmailDispatcherTests {
     @Test
     void supportReplyFormatsTheFooterInTheSuppliedLanguage() {
         String reply = "Reset your password again: $1 {subject}";
+        String helpLink = "https://app.example.com/mandarin/help#contact";
         String subject = "Re: #1042 Can't sign in";
-        Sent english = assertEmail(dispatcher -> dispatcher.enqueueSupportReply(EMAIL, "en", 1042, "Can't sign in", reply),
-                subject, "MandarinSpark support. Reply to this email or send us a message on the Help page.");
-        assertThat(english.email()).isEqualTo(EMAIL);
-        assertThat(english.body()).startsWith(reply + LINE + LINE);
-        assertEmail(dispatcher -> dispatcher.enqueueSupportReply(EMAIL, "ms", 1042, "Can't sign in", reply),
-                subject, "Sokongan MandarinSpark. Balas e-mel ini atau hantar mesej kepada kami di halaman Bantuan.");
-        assertEmail(dispatcher -> dispatcher.enqueueSupportReply(EMAIL, "zh-CN", 1042, "Can't sign in", reply),
-                subject, "MandarinSpark 客服。直接回复这封邮件，或在帮助页面给我们留言。");
-        // A request sent before its language was kept: English.
-        assertEmail(dispatcher -> dispatcher.enqueueSupportReply(EMAIL, null, 1042, "Can't sign in", reply),
-                subject, "MandarinSpark support. Reply to this email");
-        // The requester typed the subject: control characters in it do not reach the header.
-        String typedSubject = "Can't\u000Bsign\tin";
-        assertThat(delivered(dispatcher -> dispatcher.enqueueSupportReply(EMAIL, "en", 1042, typedSubject, reply))
-                .subject()).isEqualTo(subject);
+        var dispatcher = new TransactionalEmailDispatcher(mock(ApplicationEventPublisher.class),
+                (recipient, header, text) -> true, TEXTS);
+        for (String language : List.of("en", "ms", "zh-CN")) {
+            var mail = dispatcher.supportReply(EMAIL, language, 1042, "Can't sign in", reply, helpLink);
+            assertThat(mail.email()).isEqualTo(EMAIL);
+            assertThat(mail.subject()).isEqualTo(subject);
+            assertThat(mail.body()).startsWith(reply + LINE + LINE).endsWith(switch (language) {
+                case "ms" -> "Untuk pertanyaan lanjut tentang permintaan #1042, gunakan borang hubungan MandarinSpark.";
+                case "zh-CN" -> "如需跟进工单 #1042，请通过 MandarinSpark 联系表单留言。";
+                default -> "For more help with request #1042, use the MandarinSpark contact form.";
+            } + LINE + helpLink);
+        }
+        var legacy = dispatcher.supportReply(EMAIL, null, 1042, "Can't\u000Bsign\tin", reply, helpLink);
+        assertThat(legacy.subject()).isEqualTo(subject);
+        assertThat(legacy.body()).endsWith("For more help with request #1042, use the MandarinSpark contact form." + LINE + helpLink);
     }
 
     @Test

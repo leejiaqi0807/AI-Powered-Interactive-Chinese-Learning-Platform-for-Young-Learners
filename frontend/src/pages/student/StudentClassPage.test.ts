@@ -1,7 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred } from '@/test/helpers'
+import { buttonNamed, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard, StudentClass } from '@/types/classes'
 
@@ -77,8 +77,8 @@ function joined(): StudentClass {
   }
 }
 
-function mountPage() {
-  return mountAtRoute(StudentClassPage, '/student/classes/7')
+function mountPage(options?: { attachTo?: HTMLElement }) {
+  return mountAtRoute(StudentClassPage, '/student/classes/7', options)
 }
 
 describe('StudentClassPage', () => {
@@ -125,14 +125,68 @@ describe('StudentClassPage', () => {
     expect(router.currentRoute.value.name).toBe('student-classes')
   })
 
-  it('shows the error and stays when joining fails', async () => {
-    api.join.mockRejectedValue(new Error('nope'))
+  it('continues to My classes when the join committed before the connection failed', async () => {
+    api.classPage.mockResolvedValueOnce(preview()).mockResolvedValueOnce(joined())
+    api.join.mockRejectedValue(new Error('Lost response'))
     const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="join-class"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-classes')
+    expect(api.join).toHaveBeenCalledTimes(1)
+    expect(queueClassNotice).toHaveBeenCalledWith(expect.objectContaining({ joinedClassId: 7 }))
+  })
+
+  it.each(['join', 'leave'] as const)('checks an unconfirmed %s again without repeating the write', async (action) => {
+    const joining = action === 'join'
+    api.classPage
+      .mockResolvedValueOnce(joining ? preview() : joined())
+      .mockRejectedValueOnce(new Error('Read offline'))
+      .mockResolvedValueOnce(joining ? joined() : preview())
+    api[action].mockRejectedValue(new Error('Write response lost'))
+    const { wrapper } = await mountPage()
+    await wrapper.get(`[data-testid="${action}-class"]`).trigger('click')
+    if (!joining) await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('We couldn’t confirm your class membership.')
+    expect(wrapper.find('[data-testid="join-class"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(false)
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(api.classPage).toHaveBeenCalledTimes(3)
+    expect(api[action]).toHaveBeenCalledTimes(1)
+    expect(wrapper.find(`[data-testid="${joining ? 'leave' : 'join'}-class"]`).exists()).toBe(true)
+    expect(queueClassNotice).not.toHaveBeenCalled()
+  })
+
+  it('shows the error, stays and restores focus to Join when joining fails', async () => {
+    const failed = deferred<void>()
+    api.join.mockReturnValueOnce(failed.promise)
+    const { wrapper, router } = await mountPage({ attachTo: document.body })
+
+    const join = wrapper.get<HTMLButtonElement>('[data-testid="join-class"]')
+    join.element.focus()
+    await join.trigger('click')
+    // Simulate browser dropping focus to document.body when the button disables during the request.
+    join.element.blur()
+    failed.reject(new Error('nope'))
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('You could not join this class.')
+    expect(router.currentRoute.value.name).toBe('student-class')
+    expect(document.activeElement).toBe(join.element)
+  })
+
+  it('clears the queued notice and reloads when returning to My classes is cancelled', async () => {
+    api.join.mockResolvedValue(undefined)
+    api.classPage.mockResolvedValueOnce(preview()).mockResolvedValueOnce(joined())
+    const { wrapper, router } = await mountPage()
+    router.beforeEach((to) => to.name !== 'student-classes')
 
     await wrapper.get('[data-testid="join-class"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('You could not join this class.')
+    expect(clearClassNotice).toHaveBeenCalledOnce()
+    expect(api.classPage).toHaveBeenCalledTimes(2)
     expect(router.currentRoute.value.name).toBe('student-class')
   })
 
@@ -165,7 +219,6 @@ describe('StudentClassPage', () => {
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-classes')
     expect(queueClassNotice).toHaveBeenCalledWith(expect.objectContaining({ joinedClassId: 8 }))
-    wrapper.unmount()
   })
 
   it('does not navigate or leave a notice when a join finishes after unmount', async () => {
@@ -191,7 +244,6 @@ describe('StudentClassPage', () => {
     expect(api.join).toHaveBeenCalledTimes(1)
     request.resolve()
     await flushPromises()
-    wrapper.unmount()
   })
 
   it('shows the next step and each lesson with its status, made by the team (no teacher anywhere)', async () => {
@@ -295,5 +347,24 @@ describe('StudentClassPage', () => {
 
     expect(wrapper.find('[data-testid="class-next"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('You finished every lesson of this class.')
+  })
+
+  it('keeps the reload error and Retry button when navigation and reload both fail after joining', async () => {
+    api.classPage
+      .mockResolvedValueOnce(preview())
+      .mockRejectedValueOnce(new Error('Reload offline'))
+      .mockResolvedValueOnce(joined())
+    api.join.mockResolvedValue(undefined)
+    const { wrapper, router } = await mountPage()
+    vi.spyOn(router, 'push').mockRejectedValueOnce(new Error('Chunk load failed'))
+
+    await wrapper.get('[data-testid="join-class"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="join-class"]').exists()).toBe(false)
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(true)
   })
 })

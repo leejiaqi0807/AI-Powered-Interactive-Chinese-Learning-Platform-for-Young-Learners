@@ -27,7 +27,6 @@ import DailyGoalMeter from '@/components/learn/DailyGoalMeter.vue'
 import PracticeMistakesPanel from '@/components/learn/practice/PracticeMistakesPanel.vue'
 import PracticeTypeView from '@/components/learn/practice/PracticeTypeView.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { usePageRedirect } from '@/composables/usePageNavigation'
 import { progressVersion } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
 import { PRACTICE_ACTIVITIES, PRACTICE_TYPES } from '@/config/practiceActivities'
@@ -72,21 +71,9 @@ const tabs = computed<RouteTab[]>(() => [
   },
 ])
 
-// A link without a tab of its own (the sidebar, Home) lands on the first tab; the stage is already showing it.
-usePageRedirect(() =>
-  slug.value !== 'mistakes' && !activity.value
-    ? {
-        name: 'student-practice',
-        params: { type: PRACTICE_ACTIVITIES[FIRST_TAB].slug },
-        query: route.query,
-        hash: route.hash,
-      }
-    : null,
-)
-
 // Practice here (a finished set or a recorded mistake) changes today's goal, the streak and the mistakes waiting.
 watch(progressVersion, () => void today.reload())
-watch(view, (next, previous) => {
-  if ((next === 'mistakes' && previous !== 'mistakes') || today.error.value !== null) void today.reload()
+watch(view, (next) => {
+  if (next === 'mistakes' || today.error.value !== null) void today.reload()
 })
 </script>

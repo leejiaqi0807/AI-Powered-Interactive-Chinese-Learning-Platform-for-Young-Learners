@@ -105,7 +105,7 @@ const mistakesAdded = computed(() => props.tally?.mistakes ?? props.result.itemC
 const counterLabel = computed(() => {
   const total =
     props.result.type === 'TRACING' ? (props.set.strokeCount ?? props.result.itemCount) : props.result.itemCount
-  if (props.result.type === 'TRACING') return t('practice.strokesOf', { count: total, total })
+  if (props.result.type === 'TRACING') return t('practice.strokesOf', { drawn: total, total }, total)
   if (props.result.type === 'MATCHING') return t('practice.pairedOf', { paired: total, total })
   if (props.result.type === 'FLASHCARDS') return t('practice.cardsOf', { count: total, total })
   // A skipped item is not answered.

@@ -3,22 +3,25 @@ package com.example.aichinese.dto.plan;
 import static com.example.aichinese.dto.DtoNormalization.immutableListOrEmpty;
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.dto.learn.LevelCheckNextRequest.Answer;
 import com.example.aichinese.entity.enums.PlanFocus;
 import com.example.aichinese.entity.enums.PlanGoal;
 import com.example.aichinese.entity.enums.PlanPace;
 import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanSelfLevel;
+import com.example.aichinese.util.LanguageCodes;
 
 /** Requests of the learning plan: the setup, a new goal, the class to take first, and a retaken level check. */
 public final class PlanRequests {
@@ -31,13 +34,13 @@ public final class PlanRequests {
             @NotNull(message = "Pick your main reason.")
             PlanReason reason,
 
-            @Size(max = 120, message = "Keep your reason to 120 characters.")
+            @Size(max = GoalInput.MAX_REASON_TEXT, message = "Keep your reason to 120 characters.")
             String reasonText,
 
             @Size(max = 16, message = "Pick fewer goals.")
             List<@NotNull(message = "Goal must not be null.") PlanGoal> goals,
 
-            @Size(max = 200, message = "Keep your goal to 200 characters.")
+            @Size(max = GoalInput.MAX_GOAL_TEXT, message = "Keep your goal to 200 characters.")
             String goalText,
 
             LocalDate deadline,
@@ -48,10 +51,13 @@ public final class PlanRequests {
             @Size(max = 2, message = "Pick up to 2 things to get better at.")
             List<@NotNull(message = "Focus must not be null.") PlanFocus> focus) {
 
+        public static final int MAX_REASON_TEXT = 120;
+        public static final int MAX_GOAL_TEXT = 200;
+
         public GoalInput {
-            reasonText = stripToNull(reasonText);
+            reasonText = trimToNull(reasonText);
             goals = immutableListOrEmpty(goals);
-            goalText = stripToNull(goalText);
+            goalText = trimToNull(goalText);
             focus = immutableListOrEmpty(focus);
         }
 
@@ -77,15 +83,15 @@ public final class PlanRequests {
 
             boolean skipped,
 
-            @Size(max = 8, message = "The level check has at most 8 questions.")
+            @Size(max = LevelCheckNextRequest.MAX_ANSWERS, message = "The level check has at most 8 questions.")
             List<@NotNull(message = "Question is required.") @Valid Answer> answers,
 
-            @Size(max = 512, message = "Start the level check again.")
+            @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = "Start the level check again.")
             String runToken) {
 
         public LevelCheckInput {
             answers = immutableListOrEmpty(answers);
-            runToken = stripToNull(runToken);
+            runToken = trimToNull(runToken);
         }
 
         @Override
@@ -111,7 +117,13 @@ public final class PlanRequests {
             String language) {
 
         public BuildRequest {
-            language = stripToNull(language);
+            language = trimToNull(language);
+        }
+
+        @Override
+        public String toString() {
+            return "BuildRequest[goal=" + goal + ", levelCheck=" + levelCheck
+                    + ", language=" + LanguageCodes.normalize(language) + "]";
         }
     }
 
@@ -122,10 +134,18 @@ public final class PlanRequests {
             GoalInput goal,
 
             @Size(max = 20, message = "Language preference must not exceed 20 characters.")
-            String language) {
+            String language,
+            @Positive Long basePlanId,
+            UUID operationId) {
 
         public UpdateGoalRequest {
-            language = stripToNull(language);
+            language = trimToNull(language);
+        }
+
+        @Override
+        public String toString() {
+            return "UpdateGoalRequest[goal=" + goal + ", language=" + LanguageCodes.normalize(language)
+                    + ", basePlanId=" + basePlanId + "]";
         }
     }
 
@@ -137,25 +157,25 @@ public final class PlanRequests {
 
     /** A retaken level check: every answer and the server-signed run token of that check. */
     public record RetakeRequest(
-            @Size(max = 8, message = "The level check has at most 8 questions.")
+            @Size(max = LevelCheckNextRequest.MAX_ANSWERS, message = "The level check has at most 8 questions.")
             List<@NotNull(message = "Question is required.") @Valid Answer> answers,
 
             @Size(max = 20, message = "Language preference must not exceed 20 characters.")
             String language,
 
-            @Size(max = 512, message = "Start the level check again.")
+            @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = "Start the level check again.")
             String runToken) {
 
         public RetakeRequest {
             answers = immutableListOrEmpty(answers);
-            language = stripToNull(language);
-            runToken = stripToNull(runToken);
+            language = trimToNull(language);
+            runToken = trimToNull(runToken);
         }
 
         @Override
         public String toString() {
             return "RetakeRequest[answers=" + answers.size()
-                    + ", language=" + language
+                    + ", language=" + LanguageCodes.normalize(language)
                     + ", runToken=" + redactValue(runToken) + "]";
         }
     }

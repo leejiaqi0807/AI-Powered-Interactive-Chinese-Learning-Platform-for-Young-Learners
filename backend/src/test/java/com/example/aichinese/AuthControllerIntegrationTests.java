@@ -46,6 +46,7 @@ import com.example.aichinese.repository.RefreshTokenRepository;
 import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryRequested;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.WithEmailDelivery;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import jakarta.servlet.http.Cookie;
@@ -72,6 +73,7 @@ import jakarta.servlet.http.Cookie;
  * </ul>
  */
 @RecordApplicationEvents
+@WithEmailDelivery
 class AuthControllerIntegrationTests extends ApiIntegrationTest {
 
     private static final Pattern RESET_TOKEN_PATTERN = Pattern.compile("[?&]token=([A-Za-z0-9]+)");
@@ -97,6 +99,18 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private ApplicationEvents events;
+
+    @Test
+    void registersDistinctMailboxDomainsWithAndWithoutAnAccent() throws Exception {
+        String local = uniqueEmail("mailbox-spelling").split("@", 2)[0];
+        String plain = local + "@cafe.example";
+        String accented = local + "@café.example";
+        api.registerStudentAccount(plain);
+        api.registerStudentAccount(accented);
+
+        assertThat(user(plain).getEmail()).isEqualTo(plain);
+        assertThat(user(accented).getEmail()).isEqualTo(accented);
+    }
 
     @Test
     void shouldRegisterStudentSuccessfully() throws Exception {

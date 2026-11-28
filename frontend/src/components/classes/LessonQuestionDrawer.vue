@@ -33,13 +33,13 @@
         />
       </div>
       <!-- The server refuses a listen-and-choose question without its recording, and a word-image one without its picture. -->
-      <div v-if="type === 'LISTEN_CHOOSE'" class="field">
-        <label class="field-label" :for="`${formId}-audio`">
-          {{ t('lessonEditor.question.audioUrl') }}<span class="required-mark" aria-hidden="true">*</span>
+      <div v-if="mediaField" class="field">
+        <label class="field-label" :for="`${formId}-${mediaField.id}`">
+          {{ t(mediaField.label) }}<span class="required-mark" aria-hidden="true">*</span>
         </label>
         <input
-          :id="`${formId}-audio`"
-          v-model="audioUrl"
+          :id="`${formId}-${mediaField.id}`"
+          v-model="mediaField.url"
           :disabled="busy"
           class="input"
           type="url"
@@ -48,22 +48,6 @@
           placeholder="https://…"
         />
       </div>
-      <div v-if="type === 'MATCH_WORD_IMAGE'" class="field">
-        <label class="field-label" :for="`${formId}-image`">
-          {{ t('lessonEditor.question.imageUrl') }}<span class="required-mark" aria-hidden="true">*</span>
-        </label>
-        <input
-          :id="`${formId}-image`"
-          v-model="imageUrl"
-          :disabled="busy"
-          class="input"
-          type="url"
-          maxlength="500"
-          required
-          placeholder="https://…"
-        />
-      </div>
-
       <div v-if="isTypedQuestion(type)" class="field">
         <label class="field-label" :for="`${formId}-answer`">
           {{ t('lessonEditor.question.correctAnswer') }}<span class="required-mark" aria-hidden="true">*</span>
@@ -261,8 +245,23 @@ const trueFalseDraft = buildDraft(initialType === 'TRUE_FALSE' ? props.question?
 const activeDraft = computed(() => (type.value === 'TRUE_FALSE' ? trueFalseDraft : customDraft))
 const correctAnswerText = ref(props.question?.correctAnswerText ?? '')
 const explanation = ref(props.question?.explanation ?? '')
-const audioUrl = ref(props.question?.audioUrl ?? '')
-const imageUrl = ref(props.question?.imageUrl ?? '')
+const mediaFields = reactive({
+  LISTEN_CHOOSE: {
+    id: 'audio',
+    label: 'lessonEditor.question.audioUrl',
+    key: 'audioUrl',
+    url: props.question?.audioUrl ?? '',
+  },
+  MATCH_WORD_IMAGE: {
+    id: 'image',
+    label: 'lessonEditor.question.imageUrl',
+    key: 'imageUrl',
+    url: props.question?.imageUrl ?? '',
+  },
+})
+const mediaField = computed(() =>
+  type.value === 'LISTEN_CHOOSE' || type.value === 'MATCH_WORD_IMAGE' ? mediaFields[type.value] : null,
+)
 
 function requiresAnswerText(option: DraftOption): boolean {
   return option === activeDraft.value.right || Boolean(option.feedback.trim())
@@ -270,8 +269,7 @@ function requiresAnswerText(option: DraftOption): boolean {
 
 const missingRequired = computed(() => {
   if (!text.value.trim()) return true
-  if (type.value === 'LISTEN_CHOOSE' && !audioUrl.value.trim()) return true
-  if (type.value === 'MATCH_WORD_IMAGE' && !imageUrl.value.trim()) return true
+  if (mediaField.value && !mediaField.value.url.trim()) return true
   if (isTypedQuestion(type.value)) return !correctAnswerText.value.trim()
   const { options, right } = activeDraft.value
   const nonBlankCount = options.filter((option) => option.text.trim()).length
@@ -314,8 +312,7 @@ function save(): void {
     explanation: explanation.value.trim() || null,
     // Keep any hint attached to an existing question untouched when editing.
     hint: props.question?.hint ?? null,
-    ...(type.value === 'LISTEN_CHOOSE' ? { audioUrl: audioUrl.value.trim() || null } : {}),
-    ...(type.value === 'MATCH_WORD_IMAGE' ? { imageUrl: imageUrl.value.trim() || null } : {}),
+    ...(mediaField.value ? { [mediaField.value.key]: mediaField.value.url.trim() } : {}),
     options: typed
       ? []
       : options

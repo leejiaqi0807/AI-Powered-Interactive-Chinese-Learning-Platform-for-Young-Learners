@@ -91,7 +91,7 @@ public class UserAccountController {
             @Valid @RequestBody EmailChangeRequest request,
             HttpServletRequest httpRequest) {
         return ApiResponse.success(
-                "Confirmation link sent.",
+                "Confirmation link requested.",
                 accountEmailService.requestChange(
                         currentUser, request.newEmail(), request.currentPassword(), clientIpResolver.resolve(httpRequest)));
     }
@@ -102,7 +102,7 @@ public class UserAccountController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             HttpServletRequest httpRequest) {
         return ApiResponse.success(
-                "Confirmation link sent again.",
+                "New confirmation link requested.",
                 accountEmailService.resendLink(currentUser, clientIpResolver.resolve(httpRequest)));
     }
 
@@ -116,7 +116,8 @@ public class UserAccountController {
     @PostMapping("/email-confirmation")
     public ApiResponse<EmailConfirmationView> resendEmailConfirmation(
             @AuthenticationPrincipal SecurityUserDetails currentUser) {
-        return ApiResponse.success("We sent a new confirmation link.", emailConfirmationService.resend(currentUser));
+        var status = emailConfirmationService.resend(currentUser);
+        return ApiResponse.success(status.deliveryAvailable() ? "Confirmation email requested." : "Email delivery is unavailable.", status);
     }
 
     @PostMapping("/password")

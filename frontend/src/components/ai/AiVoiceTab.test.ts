@@ -2,9 +2,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, ref } from 'vue'
 
+import type { ToastMessage } from '@/composables/useToast'
 import { FakeMediaRecorder } from '@/test/fakeMediaRecorder'
 import { buttonNamed, chooseFile, deferred, fileWithSize, pageOf } from '@/test/helpers'
 import type { AiHelperStatus, PracticeCheck } from '@/types/ai'
+import { formatDateTime } from '@/utils/format'
 
 const api = vi.hoisted(() => ({
   practiceCheckLessons: vi.fn(),
@@ -96,8 +98,13 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     Object.values(api).forEach((fn) => fn.mockReset())
     api.practiceCheckLessons.mockResolvedValue([{ id: 5, title: 'Hello and Self-introduction', phrases: [] }])
     api.practiceChecks.mockResolvedValue(pageOf([HANDWRITING_CHECK], 0, 1, 5))
-    URL.createObjectURL = vi.fn(() => 'blob:photo')
-    URL.revokeObjectURL = vi.fn()
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = vi.fn(() => 'blob:photo')
+        static revokeObjectURL = vi.fn()
+      },
+    )
   })
 
   it('refuses a file the server would not accept before uploading anything', async () => {
@@ -159,6 +166,23 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(wrapper.get('.ai-check-item').text()).toContain('Handwriting · 谢')
   })
 
+  it('retries an unacknowledged score with the same ID and gives a replacement upload its own ID', async () => {
+    api.checkPractice.mockRejectedValue(new Error('Response lost'))
+    const wrapper = await mountVoice()
+    await submitRecording(wrapper)
+    await flushPromises()
+    const first = api.checkPractice.mock.lastCall?.[0].operationId
+    expect(first).toEqual(expect.any(String))
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.checkPractice.mock.lastCall?.[0].operationId).toBe(first)
+    // Another take can have exactly the same filename, byte count and media type.
+    await chooseFile(wrapper.get('input[type="file"]'), new File(['other'], 'xie.webm', { type: 'audio/webm' }))
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.checkPractice.mock.lastCall?.[0].operationId).not.toBe(first)
+  })
+
   it('sends a handwriting photo with its target and lesson and shows the score', async () => {
     api.checkPractice.mockResolvedValue({ status: 'SUCCESS', message: null, check: HANDWRITING_CHECK })
     const wrapper = await mountVoice()
@@ -172,6 +196,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     await flushPromises()
 
     expect(api.checkPractice).toHaveBeenCalledWith({
+      operationId: expect.any(String),
       type: 'HANDWRITING',
       file: photo,
       targetText: '好',
@@ -387,16 +412,24 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
       lessonTitle: null,
     }
     api.checkPractice.mockResolvedValue({ status: 'SUCCESS', message: null, check: recording })
-    const wrapper = await mountVoice()
+    api.practiceChecks.mockResolvedValue(pageOf([recording], 0, 1, 5))
+    const { page, onVoice } = await mountCachedVoice()
+    const wrapper = page.getComponent(AiVoiceTab)
 
     await chooseFile(wrapper.get('input[type="file"]'), new File(['mp3'], 'xiexie.mp3', { type: 'audio/mpeg' }))
     await wrapper.get('input.cjk-text').setValue('谢谢')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
+    onVoice.value = false
+    await flushPromises()
+    onVoice.value = true
+    await flushPromises()
     const result = wrapper.get('[data-testid="ai-check-result"]')
+    const checkedAt = formatDateTime(recording.checkedAt)
     expect(result.get('h2').text().replace(/\s+/g, ' ')).toBe('Your score · Audio file · 谢谢')
-    expect(result.text()).toContain('xiexie.mp3 · checked just now')
+    expect.soft(result.text()).toContain(`xiexie.mp3 · checked ${checkedAt}`)
+    expect(wrapper.get('.ai-check-item .row-list-meta').text()).toBe(checkedAt)
   })
 
   it('shows the server reason when the recording could not be scored', async () => {
@@ -445,6 +478,36 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
       'Microphone blocked. Allow it from the lock icon in the address bar, then press Start recording, or upload a file below.',
     )
     expect(wrapper.find('input[type="file"]').exists()).toBe(true)
+  })
+
+  it('can still check the selected audio file when the microphone is refused', async () => {
+    const getUserMedia = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+      .mockResolvedValue({ getTracks: () => [] })
+    vi.stubGlobal('navigator', {
+      mediaDevices: { getUserMedia },
+    })
+    vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
+    const wrapper = await mountVoice()
+    const file = new File(['voice'], 'original.webm', { type: 'audio/webm' })
+    await wrapper.get('input.cjk-text').setValue('你好')
+    await chooseFile(wrapper.get('input[type="file"]'), file)
+    await wrapper.get('[data-testid="ai-record"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="ai-recorder-status"]').text()).toContain('Microphone blocked')
+    expect(wrapper.get('.ai-file-name').text()).toContain('original.webm')
+    api.checkPractice.mockResolvedValue({ status: 'FAILED', check: null })
+    await wrapper.get('form').trigger('submit')
+    expect(api.checkPractice).toHaveBeenCalledWith(expect.objectContaining({ file }))
+    await flushPromises()
+    await wrapper.get('[data-testid="ai-record"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="ai-record-stop"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.ai-file-name').text()).toBe('No file chosen')
+    await wrapper.get('form').trigger('submit')
+    expect(api.checkPractice.mock.lastCall?.[0].file.name).toMatch(/^pronunciation-.*\.webm$/)
   })
 
   it('shows Stop and the clock with what to say while recording, then the recording to check', async () => {
@@ -510,7 +573,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(api.deletePracticeCheck).toHaveBeenCalledWith(41)
     expect(wrapper.find('.overlay-panel--drawer').exists()).toBe(false)
     expect(wrapper.find('.ai-check-item').exists()).toBe(false)
-    const [message, undo] = wrapper.emitted<[string, { label: string; run: () => void }]>('toast')!.at(-1)!
+    const [message, undo] = wrapper.emitted<[ToastMessage, { label: string; run: () => void }]>('toast')!.at(-1)!
     expect(message).toBe('Check deleted.')
     expect(undo.label).toBe('Undo')
 
@@ -521,8 +584,8 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(wrapper.get('.ai-check-item').text()).toContain('Handwriting · 好')
   })
 
-  it('keeps a check its Delete could not delete, saying why in the drawer', async () => {
-    api.deletePracticeCheck.mockRejectedValue(new Error('offline'))
+  it('keeps a check after a definite rejection and shows the reason in the drawer', async () => {
+    api.deletePracticeCheck.mockRejectedValue({ response: { status: 400 } })
     const wrapper = await mountVoice()
 
     await wrapper.get('.ai-check-item button').trigger('click')
@@ -536,20 +599,75 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(wrapper.emitted('toast')).toBeUndefined()
   })
 
-  it('goes back a page after deleting the only check on the last page', async () => {
-    api.deletePracticeCheck.mockResolvedValue(null)
-    api.practiceChecks.mockImplementation(async (page: number) => pageOf([HANDWRITING_CHECK], page, 6, 5))
+  it.each([false, true])('keeps Undo available after an unconfirmed deletion, committed=%s', async (committed) => {
     const wrapper = await mountVoice()
-
-    await wrapper.findAll('.pagination-pages button')[1]!.trigger('click')
-    await flushPromises()
-    expect(api.practiceChecks).toHaveBeenLastCalledWith(1, 5)
-
+    api.deletePracticeCheck.mockRejectedValueOnce({ request: {} })
+    api.practiceChecks.mockResolvedValueOnce(pageOf(committed ? [] : [HANDWRITING_CHECK], 0, committed ? 0 : 1, 5))
     await wrapper.get('.ai-check-item button').trigger('click')
     await buttonNamed(wrapper.get('.overlay-panel'), 'Delete').trigger('click')
     await flushPromises()
 
-    expect(api.practiceChecks).toHaveBeenLastCalledWith(0, 5)
+    expect(wrapper.find('.overlay-panel--drawer').exists()).toBe(false)
+    expect(wrapper.find('.ai-check-item').exists()).toBe(!committed)
+    const [message, undo] = wrapper.emitted<[ToastMessage, { label: string; run: () => void }]>('toast')!.at(-1)!
+    expect(message).toEqual({ text: expect.stringContaining('couldn’t confirm'), tone: 'info' })
+    expect(undo.label).toBe('Undo')
+    undo.run()
+    await flushPromises()
+    expect(api.restorePracticeCheck).toHaveBeenCalledWith(41)
+    expect(api.deletePracticeCheck).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('.ai-check-item').text()).toContain('Handwriting')
+  })
+
+  it.each([false, true])(
+    'reloads after an unconfirmed Undo and offers a retry if the entry is still missing, restored=%s',
+    async (restored) => {
+      const wrapper = await mountVoice()
+      api.practiceChecks.mockResolvedValueOnce(pageOf([], 0, 0, 5))
+      await wrapper.get('.ai-check-item button').trigger('click')
+      await buttonNamed(wrapper.get('.overlay-panel'), 'Delete').trigger('click')
+      await flushPromises()
+
+      api.restorePracticeCheck.mockRejectedValueOnce({ request: {} })
+      api.practiceChecks.mockResolvedValueOnce(pageOf(restored ? [HANDWRITING_CHECK] : [], 0, restored ? 1 : 0, 5))
+      const events = () => wrapper.emitted<[ToastMessage, { label: string; run: () => void }]>('toast')!
+      events()[0]![1].run()
+      await flushPromises()
+      expect(wrapper.find('.ai-check-item').exists()).toBe(restored)
+      expect(events()).toHaveLength(restored ? 1 : 2)
+      if (!restored) {
+        const [message, retry] = events()[1]!
+        expect(message).toEqual({ text: expect.stringContaining('couldn’t confirm'), tone: 'info' })
+        expect(retry.label).toBe('Try again')
+        retry.run()
+        await flushPromises()
+        expect(wrapper.get('.ai-check-item').text()).toContain('Handwriting')
+      }
+      expect(api.deletePracticeCheck).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('goes back one page without double-fetching when deleting the only check on the last page (page 3)', async () => {
+    api.deletePracticeCheck.mockResolvedValue(null)
+    let deleted = false
+    api.practiceChecks.mockImplementation(async (page: number) =>
+      pageOf(deleted && page === 2 ? [] : [HANDWRITING_CHECK], page, deleted ? 10 : 11, 5),
+    )
+    const wrapper = await mountVoice()
+
+    await wrapper.findAll('.pagination-pages button')[1]!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('.pagination-pages button')[1]!.trigger('click')
+    await flushPromises()
+    expect(api.practiceChecks).toHaveBeenLastCalledWith(2, 5)
+    api.practiceChecks.mockClear()
+
+    deleted = true
+    await wrapper.get('.ai-check-item button').trigger('click')
+    await buttonNamed(wrapper.get('.overlay-panel'), 'Delete').trigger('click')
+    await flushPromises()
+
+    expect(api.practiceChecks.mock.calls).toEqual([[1, 5]])
   })
 
   it('explains the recording score and shows that tones are not measured', async () => {
@@ -629,6 +747,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
         featureKey: 'PRACTICE_CHECK',
         practiceCheckId: HANDWRITING_CHECK.id,
       }),
+      expect.any(String),
     )
     expect(wrapper.emitted('reported')).toHaveLength(1)
     expect(wrapper.get('.ai-reported').text()).toContain('Reported')

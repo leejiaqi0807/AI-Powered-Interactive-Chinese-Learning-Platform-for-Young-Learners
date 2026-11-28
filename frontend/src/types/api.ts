@@ -105,6 +105,10 @@ export interface NotificationResponse {
   createdAt: string
 }
 
+export interface NotificationPageResponse extends PageResponse<NotificationResponse> {
+  counts: { read: number; unread: number }
+}
+
 export interface NotificationUnreadCountResponse {
   unreadCount: number
 }

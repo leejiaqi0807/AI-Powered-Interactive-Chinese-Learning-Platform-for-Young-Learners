@@ -32,7 +32,7 @@ import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
-import com.example.aichinese.repository.QuizAttemptRepository;
+import com.example.aichinese.repository.RecordedLessonVideoRepository;
 import com.example.aichinese.repository.VideoProgressRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.FileStorageService;
@@ -58,7 +58,7 @@ public class StudentClassService {
     private final ClassCatalogueService catalogue;
     private final ClassEnrolmentRepository enrolmentRepository;
     private final LearningPlanStepRepository planSteps;
-    private final QuizAttemptRepository quizAttemptRepository;
+    private final RecordedLessonVideoRepository videoRepository;
     private final VideoProgressRepository videoProgressRepository;
     private final FileStorageService fileStorageService;
 
@@ -255,11 +255,13 @@ public class StudentClassService {
 
     /** Marks the lesson video as watched (it is not a lesson step, but it counts as starting the lesson). */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void markVideoWatched(SecurityUserDetails currentUser, Long lessonId) {
+    public void markVideoWatched(SecurityUserDetails currentUser, Long lessonId, Long expectedVideoId) {
         StudentProfile student = studentAccess.requireLockedStudent(currentUser);
         ClassAccessService.StudentLesson found = access.requireOpenLesson(student, lessonId);
-        RecordedLessonVideo video = content.video(lessonId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recorded video was not found."));
+        RecordedLessonVideo video = lockActiveVideo(lessonId);
+        if (!video.getId().equals(expectedVideoId)) {
+            throw new ResponseStatusException(CONFLICT, "Reload the lesson to confirm the current video.");
+        }
         VideoProgress watched = videoProgressRepository.findByStudentIdAndRecordedVideoId(student.getId(), video.getId())
                 .orElseGet(() -> {
                     VideoProgress created = new VideoProgress();
@@ -270,6 +272,21 @@ public class StudentClassService {
         watched.setCompleted(true);
         videoProgressRepository.save(watched);
         progress.recordProgress(student, found.lesson());
+    }
+
+    /**
+     * Share-locks the lesson's active video ({@code student_profiles -> recorded_lesson_videos}) so concurrent lesson
+     * publishing waits before deleting a superseded unwatched video; retries once if a waited-on row was replaced.
+     */
+    private RecordedLessonVideo lockActiveVideo(Long lessonId) {
+        List<RecordedLessonVideo> active = videoRepository.findActiveForShareByLessonId(lessonId);
+        if (active.isEmpty()) {
+            active = videoRepository.findActiveForShareByLessonId(lessonId);
+        }
+        if (active.isEmpty()) {
+            throw new ResponseStatusException(NOT_FOUND, "Recorded video was not found.");
+        }
+        return active.getFirst();
     }
 
     @Transactional(readOnly = true)
@@ -298,7 +315,7 @@ public class StudentClassService {
         // In an archived class the video is listed but no longer plays: no link to it.
         RecordedLessonVideo video = state.video();
         LessonViews.Video videoView = video == null ? null : new LessonViews.Video(
-                video.getTitle(),
+                video.getId(), video.getTitle(),
                 archived ? null : video.getExternalVideoUrl(),
                 archived || video.getUploadedFile() == null
                         ? null
@@ -319,23 +336,22 @@ public class StudentClassService {
                 videoView,
                 content.keyPhraseViews(lesson.getId()),
                 activities,
-                quizCards(student.getId(), state, archived),
+                quizCards(state, archived),
                 state.stepsDone(),
                 state.stepsTotal(),
                 state.status(),
                 archived);
     }
 
-    private List<LessonViews.QuizCard> quizCards(Long studentId, ClassProgressService.LessonState state, boolean archived) {
+    private List<LessonViews.QuizCard> quizCards(ClassProgressService.LessonState state, boolean archived) {
         List<Long> quizIds = state.quizzes().stream().map(Quiz::getId).toList();
         if (quizIds.isEmpty()) {
             return List.of();
         }
         Map<Long, Integer> questionCounts = content.questionCounts(quizIds);
-        Set<Long> inProgress = archived ? Set.of() : quizAttemptRepository.findOpenQuizIds(studentId, quizIds);
         return state.quizzes().stream()
                 .map(quiz -> quizCard(quiz, questionCounts.getOrDefault(quiz.getId(), 0), state,
-                        inProgress.contains(quiz.getId())))
+                        !archived && state.openQuizIds().contains(quiz.getId())))
                 .toList();
     }
 

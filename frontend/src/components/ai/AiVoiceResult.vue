@@ -15,10 +15,9 @@
     </header>
     <AiCheckScore
       :check="result.check"
-      :meta="formatPracticeCheckMeta(result.check, t('aiHelper.checkedJustNow'), result.fileName)"
+      :meta="formatPracticeCheckMeta(result.check, t, result.fileName)"
       :photo="result.photo"
     />
-    <p class="callout">{{ t('aiHelper.practiceScoreNote', { notice: aiNotice }) }}</p>
     <div class="form-actions">
       <button v-if="!reported" class="btn btn-secondary" type="button" @click="emit('report', result.check)">
         <IconGlyph name="flag" :size="16" />
@@ -27,7 +26,7 @@
       <span v-else class="ai-reported"><IconGlyph name="status" :size="14" />{{ t('aiSafety.reported') }}</span>
       <button class="btn btn-primary" type="button" @click="emit('tryAgain')">{{ t('aiHelper.tryAgain') }}</button>
     </div>
-    <AiNotice :text="aiNotice" />
+    <AiNotice :text="t('aiHelper.practiceScoreNote', { notice: aiNotice })" />
   </section>
 </template>
 

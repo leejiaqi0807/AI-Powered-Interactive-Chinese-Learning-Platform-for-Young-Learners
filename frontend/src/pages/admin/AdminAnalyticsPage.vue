@@ -160,7 +160,9 @@ import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import SegmentedControl from '@/components/common/SegmentedControl.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { usePageActive } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminAnalyticsMessages } from '@/plugins/adminAnalyticsMessages'
@@ -168,6 +170,7 @@ import type { AiResultStatus, ContentStatus } from '@/types/api'
 import type { AdminAnalyticsResponse } from '@/types/ops'
 import { csvBlob } from '@/utils/csv'
 import { saveBlobDownload } from '@/utils/download'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatNumber, formatPercent, formatShortDate, ratioPercent } from '@/utils/format'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
@@ -199,6 +202,9 @@ function periodFromQuery(raw: unknown): Period {
 
 const requestedDays = ref<Period>(periodFromQuery(route.query.days))
 const changingPeriod = ref(false)
+const isUnmounted = useIsUnmounted()
+const pageActive = usePageActive()
+let loadSequence = 0
 const analytics = useResource(() => adminOverviewApi.analytics(requestedDays.value))
 const data = analytics.data
 
@@ -207,7 +213,15 @@ watch(
   (raw) => {
     if (route.name !== 'admin-analytics') return
     const next = periodFromQuery(raw)
-    if (next !== requestedDays.value) void loadPeriod(next, { syncAddress: false })
+    if (changingPeriod.value && requestedDays.value === next) return
+    if (next !== data.value?.days || analytics.error.value !== null) {
+      void loadPeriod(next, { syncAddress: false })
+    } else if (changingPeriod.value) {
+      loadSequence += 1
+      requestedDays.value = next
+      changingPeriod.value = false
+      analytics.replace(data.value)
+    }
   },
 )
 
@@ -220,15 +234,32 @@ const periodOptions = computed(() =>
 )
 
 async function loadPeriod(period: Period, { syncAddress = true } = {}): Promise<void> {
+  const sequence = ++loadSequence
+  const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   requestedDays.value = period
   changingPeriod.value = true
   try {
     await analytics.reload()
-    if (syncAddress && analytics.error.value === null) {
-      void router.replace({ query: { ...route.query, days: period === 30 ? '30' : undefined } })
+    if (
+      sequence === loadSequence &&
+      !isUnmounted() &&
+      pageActive.value &&
+      syncAddress &&
+      analytics.error.value === null &&
+      data.value?.days === period
+    ) {
+      void router.replace({ query: { ...route.query, days: period === 30 ? '30' : undefined } }).catch(() => undefined)
     }
   } finally {
-    changingPeriod.value = false
+    if (sequence === loadSequence && !isUnmounted()) {
+      changingPeriod.value = false
+      if (trigger) {
+        void restoreFocusIfDropped(
+          () => (trigger.isConnected && !trigger.hasAttribute('disabled') ? trigger : null),
+          () => !isUnmounted() && sequence === loadSequence,
+        )
+      }
+    }
   }
 }
 

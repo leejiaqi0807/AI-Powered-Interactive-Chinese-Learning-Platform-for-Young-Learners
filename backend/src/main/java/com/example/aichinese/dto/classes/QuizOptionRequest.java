@@ -1,7 +1,7 @@
 package com.example.aichinese.dto.classes;
 
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -20,6 +20,6 @@ public record QuizOptionRequest(
 
     public QuizOptionRequest {
         optionText = strip(optionText);
-        feedback = stripToNull(feedback);
+        feedback = trimToNull(feedback);
     }
 }

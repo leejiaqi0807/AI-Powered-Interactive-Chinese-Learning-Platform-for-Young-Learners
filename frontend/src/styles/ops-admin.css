@@ -15,10 +15,6 @@
   min-width: 0;
 }
 
-.admin-table.admin-table-static tbody tr {
-  cursor: default;
-}
-
 .data-table .admin-col-chevron {
   width: 44px;
 }
@@ -91,7 +87,6 @@
 }
 
 .admin-detail-title {
-  font-family: var(--font-display);
   font-size: var(--type-h2-size);
   line-height: var(--line-height-snug);
   overflow-wrap: anywhere;
@@ -194,16 +189,50 @@
   box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-primary-500);
 }
 
-@media (max-width: 75rem) {
-  .admin-list-detail {
-    --list-column: 280px;
-  }
+/* Text as it was written (AI reports exchange, Support thread). */
+.admin-ai-said p:not(.admin-meta),
+.admin-support-message-body {
+  margin: 0;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
-@media (max-width: 48rem) {
-  .admin-list-detail {
-    grid-template-columns: minmax(0, 1fr);
-  }
+/* Metric figure blocks shared by AI usage and Analytics. */
+.admin-figure,
+.admin-insights-learning > div {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.admin-figure {
+  padding: var(--space-4);
+}
+
+.admin-figure dt,
+.admin-insights-learning dt {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.admin-figure dd {
+  display: grid;
+  gap: var(--space-0-5);
+  margin: 0;
+  min-width: 0;
+}
+
+.admin-figure-value,
+.admin-insights-learning dd {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-heading);
+  line-height: var(--line-height-snug);
+  overflow-wrap: break-word;
 }
 
 /* Dashboard: what needs attention, three equal cards */
@@ -247,12 +276,6 @@
 
 .admin-home-card > .admin-link-action {
   grid-area: link;
-}
-
-.admin-home-card .count-badge {
-  background: var(--color-accent-500);
-  color: var(--text-on-accent);
-  font-variant-numeric: tabular-nums;
 }
 
 .admin-home-card > :is(.row-list, .admin-meta, .admin-home-skeleton-rows) {
@@ -385,12 +408,6 @@
   gap: var(--space-1) var(--space-3);
 }
 
-@media (max-width: 75rem) {
-  .admin-users.has-detail {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* Content › Classes: the table of classes and lessons */
 
 .admin-classes-col-type {
@@ -419,13 +436,6 @@
   white-space: nowrap;
 }
 
-@media (max-width: 75rem) {
-  .admin-classes-table .admin-cell-line {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
 /* AI reports: what was asked, what the AI answered and the student's note */
 
 .admin-ai-facts {
@@ -442,26 +452,8 @@
   gap: var(--space-1);
 }
 
-/* Text as it was written: what was asked and answered, and a support message (below). */
-.admin-ai-said p:not(.admin-meta),
-.admin-support-message-body {
-  margin: 0;
-  font-size: var(--font-size-md);
-  line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-
 .admin-ai-said p.is-strong {
   font-weight: var(--font-weight-strong);
-}
-
-.admin-ai-decision {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
 }
 
 .admin-ai-decision > .admin-meta {
@@ -470,43 +462,11 @@
 
 /* AI usage: totals, the request log and requests by feature */
 
-/* The label over a figure (AI usage, Analytics). */
-.admin-figure dt,
-.admin-insights-learning dt {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
-}
-
 .admin-ai-totals {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--grid-gap);
   margin: 0;
-}
-
-.admin-figure {
-  display: grid;
-  align-content: start;
-  gap: var(--space-1);
-  padding: var(--space-4);
-}
-
-.admin-figure dd {
-  display: grid;
-  gap: var(--space-0-5);
-  margin: 0;
-  min-width: 0;
-}
-
-/* A figure's value (AI usage, Analytics). */
-.admin-figure-value,
-.admin-insights-learning dd {
-  font-family: var(--font-display);
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-heading);
-  line-height: var(--line-height-snug);
-  overflow-wrap: break-word;
 }
 
 .admin-ai-usage {
@@ -535,10 +495,14 @@
   gap: var(--space-1);
 }
 
-.admin-ai-log-detail td {
+.admin-table.admin-ai-log tbody tr.admin-ai-log-detail td,
+.admin-table.admin-ai-log tbody tr.admin-ai-log-detail:is(:hover, :focus-within) td {
   padding-top: var(--space-2);
   padding-bottom: var(--space-3);
   background: var(--surface-sunken);
+  box-shadow:
+    calc(-1 * var(--space-3)) 0 0 var(--surface-sunken),
+    var(--space-3) 0 0 var(--surface-sunken);
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   overflow-wrap: anywhere;
@@ -563,56 +527,12 @@
   gap: var(--grid-gap);
 }
 
-.admin-ai-toggles {
-  display: grid;
-}
-
-.admin-ai-toggle {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  cursor: pointer;
-}
-
-.admin-ai-toggle:first-child {
-  padding-top: 0;
-}
-
-.admin-ai-toggle + .admin-ai-toggle {
-  border-top: 1px solid var(--border-subtle);
-}
-
-.admin-ai-toggle-state {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-
 .admin-ai-settings-foot {
   justify-content: flex-start;
 }
 
 .admin-ai-save {
   margin-left: auto;
-}
-
-@media (max-width: 75rem) {
-  .admin-ai-usage.has-summary,
-  .admin-ai-settings-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .admin-ai-totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 29rem) {
-  .admin-ai-facts,
-  .admin-ai-totals {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* Support: the conversation with the requester */
@@ -726,39 +646,6 @@
   margin: 0;
 }
 
-.admin-insights-learning > div {
-  display: grid;
-  align-content: start;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.admin-insights-learning dd {
-  margin: 0;
-}
-
-@media (max-width: 75rem) {
-  .admin-insights-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .admin-insights-grid > :first-child {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 48rem) {
-  .admin-insights-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 29rem) {
-  .admin-insights-learning {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* Audit log */
 
 .admin-audit-col-category {
@@ -778,6 +665,47 @@
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 75rem) {
+  .admin-list-detail {
+    --list-column: 280px;
+  }
+
+  .admin-users.has-detail,
+  .admin-ai-usage.has-summary,
+  .admin-ai-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-ai-totals,
+  .admin-insights-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-insights-grid > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .admin-classes-table .admin-cell-line {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 48rem) {
+  .admin-list-detail,
+  .admin-insights-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 29rem) {
+  .admin-ai-facts,
+  .admin-ai-totals,
+  .admin-insights-learning {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (forced-colors: active) {

@@ -37,7 +37,7 @@ export interface RouteTab {
   readonly icon?: IconName
   /** A count shown after the label (items in the tab); zero, null or undefined shows no badge. */
   readonly count?: number | null
-  /** The count is work waiting (a review queue), shown as a yellow badge; otherwise it is the dark count. */
+  /** The count is work waiting (a review queue), shown as an amber badge; otherwise it is neutral grey (or violet on the active tab). */
   readonly attention?: boolean
   readonly testId?: string
 }
@@ -59,10 +59,12 @@ const props = defineProps<Props>()
 const route = useRoute()
 const router = useRouter()
 
+const normalizePath = (path: string): string => path.replace(/\/+$/, '') || '/'
+
 const resolvedTabs = computed(() =>
   props.tabs.map((tab) => {
     const resolved = router.resolve(tab.to)
-    const isCurrent = resolved.path === route.path
+    const isCurrent = normalizePath(resolved.path) === normalizePath(route.path)
     return { ...tab, key: resolved.fullPath, isCurrent, isDisabled: Boolean(props.disabled && !isCurrent) }
   }),
 )

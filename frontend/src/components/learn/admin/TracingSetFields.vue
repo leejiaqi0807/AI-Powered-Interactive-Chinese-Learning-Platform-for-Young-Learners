@@ -12,6 +12,7 @@
           class="input cjk-text"
           lang="zh-CN"
           maxlength="100"
+          required
           :aria-invalid="tracing.characterLimitError ? 'true' : undefined"
           :aria-describedby="tracing.characterLimitError ? `${formId}-chars-error` : undefined"
         />
@@ -25,13 +26,15 @@
         </label>
         <input
           :id="`${formId}-strokes`"
-          v-model.number="strokeCount"
+          :value="tracing.strokeCount"
           class="input"
           type="number"
+          required
           :min="tracing.minTotalStrokes"
           :max="tracing.maxTotalStrokes"
           :aria-invalid="tracing.totalStrokesError ? 'true' : undefined"
           :aria-describedby="tracing.totalStrokesError ? `${formId}-strokes-error` : undefined"
+          @input="tracing.setStrokeCount(($event.target as HTMLInputElement).value)"
           @blur="tracing.checkStrokes()"
         />
         <p v-if="tracing.totalStrokesError" :id="`${formId}-strokes-error`" class="field-error" role="alert">
@@ -88,10 +91,6 @@ const MAX_CHARACTERS = 10
 const MAX_STROKES_PER_CHARACTER = 60
 const MAX_TOTAL_STROKES = MAX_CHARACTERS * MAX_STROKES_PER_CHARACTER
 
-function isStrokeNumber(value: number | string | null): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
 interface TracingSetFieldsOptions {
   active: ComputedRef<boolean>
   hanzi: ComputedRef<string>
@@ -101,11 +100,10 @@ interface TracingSetFieldsOptions {
 }
 
 /**
- * Owns tracing stroke counts, per-character stroke breakdown, and server-aligned stroke validation for PracticeSetEditor.
- * Lives outside AppOverlay so teleport-stubbed tests preserve state across parent re-renders.
+ * Keeps the stroke counts and their validation together so the fields and the editor submit the same values.
  */
 export function useTracingSetFields(options: TracingSetFieldsOptions) {
-  const strokeCount = ref<number | string | null>(options.initialStrokeCount)
+  const strokeCount = ref(options.initialStrokeCount)
   const submitted = ref(false)
   const characters = computed(() => (options.active.value ? tracingGlyphs(options.hanzi.value) : []))
   const characterLimitError = computed(() => {
@@ -132,7 +130,7 @@ export function useTracingSetFields(options: TracingSetFieldsOptions) {
     { immediate: true },
   )
 
-  const strokeValues = computed(() => characterStrokes.value.filter(isStrokeNumber))
+  const strokeValues = computed(() => characterStrokes.value.filter((strokes) => strokes !== null))
   const minTotalStrokes = computed(() =>
     characters.value.length > 1 && characters.value.length <= MAX_CHARACTERS ? characters.value.length : 1,
   )
@@ -144,7 +142,7 @@ export function useTracingSetFields(options: TracingSetFieldsOptions) {
 
   const totalStrokesProblem = computed(() => {
     if (!options.active.value) return null
-    if (!isStrokeNumber(strokeCount.value)) {
+    if (strokeCount.value === null) {
       return submitted.value ? options.serverRule('Enter how many strokes the characters have.') : null
     }
     const count = characters.value.length
@@ -170,7 +168,7 @@ export function useTracingSetFields(options: TracingSetFieldsOptions) {
     if (given.some((strokes) => !Number.isInteger(strokes) || strokes < 1 || strokes > MAX_STROKES_PER_CHARACTER)) {
       return options.serverRule('Each character needs 1 to 60 strokes.')
     }
-    if (!isStrokeNumber(strokeCount.value)) return null
+    if (strokeCount.value === null || !Number.isFinite(strokeCount.value)) return null
     const total = given.reduce((sum, strokes) => sum + strokes, 0)
     return given.length === characterStrokes.value.length && total === strokeCount.value
       ? null
@@ -184,8 +182,8 @@ export function useTracingSetFields(options: TracingSetFieldsOptions) {
       Boolean(characterLimitError.value) || totalStrokesError.value !== null || characterStrokesError.value !== null,
   )
 
-  function setStrokeCount(value: number | string | null): void {
-    strokeCount.value = value
+  function setStrokeCount(value: string): void {
+    strokeCount.value = value === '' ? null : Number(value)
   }
 
   function setCharacterStroke(index: number, raw: string): void {
@@ -209,7 +207,7 @@ export function useTracingSetFields(options: TracingSetFieldsOptions) {
     strokesChecked.value = true
     if (characterLimitError.value || totalStrokesProblem.value || characterStrokesProblem.value) return null
     return {
-      strokeCount: isStrokeNumber(strokeCount.value) ? strokeCount.value : null,
+      strokeCount: strokeCount.value,
       characterStrokes: characters.value.length > 1 ? strokeValues.value : [],
     }
   }
@@ -244,16 +242,11 @@ const hanzi = defineModel<string | null>('hanzi', { required: true })
 const pinyin = defineModel<string | null>('pinyin', { required: true })
 const meaning = defineModel<string | null>('meaning', { required: true })
 
-const props = defineProps<{
+defineProps<{
   formId: string
   disabled: boolean
   tracing: TracingSetFieldsState
 }>()
-
-const strokeCount = computed({
-  get: () => props.tracing.strokeCount,
-  set: (value) => props.tracing.setStrokeCount(value),
-})
 
 const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
 </script>

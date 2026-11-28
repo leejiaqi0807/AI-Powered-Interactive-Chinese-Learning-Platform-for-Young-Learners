@@ -235,9 +235,10 @@
 
 .home-rail-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   min-height: var(--control-height-sm);
 }
 
@@ -258,12 +259,13 @@
 
 .home-timeline-item {
   display: grid;
-  grid-template-columns: var(--space-16) var(--space-3) minmax(0, 1fr);
+  grid-template-columns: minmax(4.5rem, 5.5rem) var(--space-3) minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
 }
 
 .home-timeline-when {
+  min-width: 0;
   padding-top: var(--space-0-5);
   color: var(--color-ink-500);
   font-size: var(--type-overline-size);
@@ -271,6 +273,7 @@
   letter-spacing: var(--letter-spacing-wide);
   line-height: var(--line-height-normal);
   text-transform: uppercase;
+  overflow-wrap: break-word;
 }
 
 /* A ring on the line; the line runs on to the next item. */
@@ -432,8 +435,7 @@
     forced-color-adjust: none;
   }
 
-  .home-steps li.is-done + li.is-done::before,
-  .home-steps li.is-done + li.is-current::before {
+  .home-steps li.is-done + li::before {
     background: Highlight;
   }
 }

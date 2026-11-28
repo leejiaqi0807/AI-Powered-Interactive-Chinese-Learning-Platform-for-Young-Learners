@@ -6,7 +6,10 @@ public enum SupportRequestStatus {
     /** Waiting for support: a new request, or a solved one reopened before support replied. */
     OPEN,
 
-    /** Support replied; the requester's turn. Closes by itself 7 days after the last support reply. */
+    /**
+     * Support replied by e-mail; open until support replies again (resetting the 7-day window), marks it solved, or
+     * it auto-closes after 7 days.
+     */
     ANSWERED,
 
     /** Marked solved, or closed by itself. It takes no reply; support can reopen it (the Undo of "Mark as solved"). */

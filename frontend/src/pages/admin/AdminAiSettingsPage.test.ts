@@ -5,13 +5,14 @@ import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import type { AdminAiSettings } from '@/types/ai'
 
-const api = vi.hoisted(() => ({ settings: vi.fn(), updateSettings: vi.fn(), hintPolicy: vi.fn() }))
+const api = vi.hoisted(() => ({ settings: vi.fn(), updateSettings: vi.fn() }))
 
 vi.mock('@/api/ai', () => ({ adminAiApi: api }))
 
 import AdminAiSettingsPage from './AdminAiSettingsPage.vue'
 
 const SETTINGS: AdminAiSettings = {
+  revision: 'settings-version',
   aiNoticeText: 'AI can make mistakes. Check important answers.',
   sensitiveWordFilter: true,
   aiSafetyCheck: true,
@@ -23,7 +24,7 @@ const SETTINGS: AdminAiSettings = {
 
 async function mountPage() {
   const wrapper = mount(AdminAiSettingsPage, {
-    global: { stubs: { AdminAiTabs: true, IconGlyph: true, RouterLink: true, teleport: true } },
+    global: { stubs: { AdminAiTabs: true, AdminHintRules: true, IconGlyph: true, RouterLink: true, teleport: true } },
   })
   await flushPromises()
   return wrapper
@@ -33,7 +34,6 @@ describe('AdminAiSettingsPage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
     api.settings.mockResolvedValue(SETTINGS)
-    api.hintPolicy.mockResolvedValue([{ tier: 'HSK1', delaySeconds: 15, perSet: 0 }])
   })
 
   it('shows the request limits from the server and who changed the settings last', async () => {
@@ -72,13 +72,55 @@ describe('AdminAiSettingsPage', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.updateSettings).toHaveBeenCalledWith({
-      aiNoticeText: 'Check AI answers.',
-      sensitiveWordFilter: true,
-      aiSafetyCheck: false,
-    })
+    expect(api.updateSettings).toHaveBeenCalledWith(
+      {
+        aiNoticeText: 'Check AI answers.',
+        sensitiveWordFilter: true,
+        aiSafetyCheck: false,
+      },
+      SETTINGS.revision,
+    )
     expect(wrapper.text()).toContain('Settings saved.')
     expect(save.element.disabled).toBe(true)
+  })
+
+  it('keeps the draft after a conflict until the admin chooses to load the saved values', async () => {
+    api.updateSettings.mockRejectedValue({ response: { status: 409 } })
+    api.settings
+      .mockResolvedValueOnce(SETTINGS)
+      .mockResolvedValueOnce({ ...SETTINGS, revision: 'new', aiNoticeText: 'Saved elsewhere.' })
+    const wrapper = await mountPage()
+    const field = wrapper.get<HTMLTextAreaElement>('textarea')
+    await field.setValue('My draft.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(field.element.value).toBe('My draft.')
+    expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(field.element.value).toBe('Saved elsewhere.')
+    expect(api.updateSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('updates the shared change history after a hint save without replacing the open settings draft or its revision', async () => {
+    const wrapper = await mountPage()
+    await wrapper.get('textarea').setValue('My draft.')
+    api.settings.mockResolvedValue({
+      ...SETTINGS,
+      aiNoticeText: 'Another saved notice.',
+      revision: 'other',
+      lastChangedBy: 'Mira',
+    })
+    wrapper.getComponent({ name: 'AdminHintRules' }).vm.$emit('saved', 'Hint rules saved.')
+    await flushPromises()
+    expect(wrapper.get('.admin-ai-settings-foot').text()).toContain('Mira')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('My draft.')
+    api.updateSettings.mockRejectedValue({ response: { status: 409 } })
+    await wrapper.get('form').trigger('submit')
+    expect(api.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ aiNoticeText: 'My draft.' }),
+      SETTINGS.revision,
+    )
   })
 
   it('does not save an empty notice', async () => {
@@ -154,6 +196,10 @@ describe('AdminAiSettingsPage', () => {
       }
       if (outcome === 'failure') {
         expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('The settings could not be saved.')
+        i18n.global.locale.value = 'ms'
+        await flushPromises()
+        expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('Tetapan tidak dapat disimpan.')
+        expect(api.updateSettings).toHaveBeenCalledTimes(1)
       }
       expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Submitted notice.')
       await wrapper.get('textarea').setValue('Next edit.')

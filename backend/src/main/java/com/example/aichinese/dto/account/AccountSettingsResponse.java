@@ -6,15 +6,16 @@ import static com.example.aichinese.dto.DtoNormalization.redactValue;
 public record AccountSettingsResponse(
         String fullName,
         String email,
-        /** The address a confirmation link was sent to, while that link can still be opened. */
+        /** The requested address while its confirmation link is valid. */
         String pendingEmail,
-        NotificationPreferences notifications) {
+        NotificationPreferences notifications,
+        boolean emailDeliveryAvailable) {
 
     @Override
     public String toString() {
         return "AccountSettingsResponse[fullName=" + redactValue(fullName)
                 + ", email=" + redactValue(email)
                 + ", pendingEmail=" + redactValue(pendingEmail)
-                + ", notifications=" + notifications + "]";
+                + ", notifications=" + notifications + ", emailDeliveryAvailable=" + emailDeliveryAvailable + "]";
     }
 }

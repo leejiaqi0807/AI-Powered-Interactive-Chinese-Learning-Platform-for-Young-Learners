@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useHintSettings } from '@/composables/useHintSettings'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred, withSetup } from '@/test/helpers'
-import type { HintMode, HintSettings } from '@/types/learn'
+import { buttonNamed, deferred } from '@/test/helpers'
+import { hintSettings } from '@/test/learnFixtures'
+import type { HintMode } from '@/types/learn'
 import type { ActivityOutcome } from '@/types/classes'
 
 const api = vi.hoisted(() => ({ checkMatching: vi.fn(), matchingHint: vi.fn() }))
@@ -31,15 +32,9 @@ const BOTH_WRONG: ActivityOutcome = {
   lessonCompletedNow: false,
 }
 
-function settings(mode: HintMode): HintSettings {
-  return { mode, tier: 'HSK1', delaySeconds: 4, perSet: 0 }
-}
-
-let hintSettings: ReturnType<typeof useHintSettings>
-
 /** The learner's hint setting, as the Account page would have saved it. */
 function useMode(mode: HintMode): void {
-  hintSettings.remember(settings(mode))
+  useHintSettings().remember(hintSettings({ mode, delaySeconds: 4 }))
 }
 
 function mountMatching(hintsAllowed = true, meanings = ['dad', 'mum']) {
@@ -58,14 +53,11 @@ async function pair(wrapper: ReturnType<typeof mountMatching>, wordId: number, m
 }
 
 describe('ClassMatching', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     api.checkMatching.mockReset()
     api.matchingHint.mockReset()
     aiHelperApi.report.mockReset()
-    hintApi.settings.mockResolvedValue(settings('OFF'))
-    // The setting loads once for the file; each test starts with hints off and sets the mode it needs.
-    hintSettings = withSetup(useHintSettings).result
-    await flushPromises()
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF', delaySeconds: 4 }))
     useMode('OFF')
   })
 
@@ -186,6 +178,7 @@ describe('ClassMatching', () => {
         aiResponseSnapshot: '妈妈 means “mum”.',
         reasonCategory: 'INCORRECT_CONTENT',
       }),
+      expect.any(String),
     )
     expect(aiHelperApi.report.mock.calls[0]![0].promptSnapshot).toContain('My Family · Family')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe(

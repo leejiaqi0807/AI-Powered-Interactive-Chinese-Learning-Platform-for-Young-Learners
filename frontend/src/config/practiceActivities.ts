@@ -39,10 +39,7 @@ const MISTAKES_REVIEW_XP = 10
 /** About half a minute a mistake, as the weekly mistakes reminder counts it (LearnerNotifications.mistakesToReviewDraft). */
 const MISTAKES_PER_MINUTE = 2
 
-/**
- * What the next Mistakes review takes, for "Review all 6 · about 3 min · +10 XP" (Practice) and "Fix 6 mistakes ·
- * Practice · 3 min · +10 XP" (Home): the mistakes one review works through and the minutes they take.
- */
+/** Size and estimated duration of the next review, and the reward for the first mistake cleared that day. */
 export function mistakesReview(waiting: number): { count: number; minutes: number; xp: number } {
   const count = Math.min(waiting, MISTAKES_REVIEW_SIZE)
   return { count, minutes: Math.ceil(count / MISTAKES_PER_MINUTE), xp: MISTAKES_REVIEW_XP }

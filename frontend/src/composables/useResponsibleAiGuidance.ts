@@ -2,7 +2,11 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import type { LegalSection } from '@/components/public/LegalDocument.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { resolveAiProviderLabel, usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
+import {
+  configuredTavusDeploymentId,
+  resolveAiProviderLabel,
+  usePublicPlatformSettings,
+} from '@/composables/usePublicPlatformSettings'
 import { aiDisclosureMessages } from '@/plugins/aiDisclosureMessages'
 import { aiSafetyMessages, shownAiNotice } from '@/plugins/aiSafetyMessages'
 import { responsibleAiMessages } from '@/plugins/responsibleAiMessages'
@@ -24,7 +28,7 @@ const BUNDLES = {
  * Its messages live in their own (isolated) i18n scope, so the component that shows the guidance can keep its own
  * `useLocalMessages` (vue-i18n keeps one local scope per component).
  */
-export function useResponsibleAiGuidance(hasLiveVideo: MaybeRefOrGetter<boolean>) {
+export function useResponsibleAiGuidance(hasLiveVideo?: MaybeRefOrGetter<boolean | undefined>) {
   const { t } = useLocalMessages(BUNDLES, 'isolated')
   const { settings, aiProvider } = usePublicPlatformSettings()
 
@@ -74,7 +78,7 @@ export function useResponsibleAiGuidance(hasLiveVideo: MaybeRefOrGetter<boolean>
       paragraphs: [
         ...dataParagraphs.value,
         t('aiDisclosure.pronunciation'),
-        ...(toValue(hasLiveVideo) ? [t('aiDisclosure.liveVideo')] : []),
+        ...((toValue(hasLiveVideo) ?? Boolean(configuredTavusDeploymentId())) ? [t('aiDisclosure.liveVideo')] : []),
       ],
     },
     { id: 'responsible-ai-safety', title: t('responsibleAi.safetyTitle'), paragraphs: [t('responsibleAi.safetyCopy')] },

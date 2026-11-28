@@ -16,7 +16,6 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,12 +34,12 @@ import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.LearnQuestionType;
 import com.example.aichinese.entity.enums.MistakeSource;
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.BadgeRepository;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearnLessonRepository;
 import com.example.aichinese.repository.LearnQuestionRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
-import com.example.aichinese.service.RewardBadge;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.learn.GradableItem;
 import com.example.aichinese.service.learn.LearnPathService;
@@ -67,7 +66,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Component
 @Order(5)
-@Profile("demo & !prod & !production")
+@DemoOnly
 @RequiredArgsConstructor
 public class DemoLearnSeeder implements CommandLineRunner {
 
@@ -93,13 +92,23 @@ public class DemoLearnSeeder implements CommandLineRunner {
         if (amira.isEmpty() || lessonCompletionRepository.countByStudentId(amira.get().getId()) > 0) {
             return;
         }
-        seedAmira(amira.get());
-        student(DemoPersonas.CHEN_HAO).ifPresent(this::seedChenHao);
-        student(DemoPersonas.ZHANG_YI).ifPresent(this::seedZhangYi);
+        SeedCatalog catalog = loadCatalog();
+        seedAmira(amira.get(), catalog);
+        student(DemoPersonas.CHEN_HAO).ifPresent(student -> seedChenHao(student, catalog));
+        student(DemoPersonas.ZHANG_YI).ifPresent(student -> seedZhangYi(student, catalog));
     }
 
-    private void seedAmira(StudentProfile student) {
-        History history = new History(student);
+    private SeedCatalog loadCatalog() {
+        List<LearnLesson> path = lessonRepository.findPathInOrder();
+        Map<String, Badge> badgesByName = new LinkedHashMap<>();
+        for (Badge badge : badgeRepository.findAll()) {
+            badgesByName.put(badge.getName(), badge);
+        }
+        return new SeedCatalog(path, new EnumMap<>(PracticeType.class), badgesByName);
+    }
+
+    private void seedAmira(StudentProfile student, SeedCatalog catalog) {
+        History history = new History(student, catalog);
         // Her class quiz in Mandarin Foundations (DemoClassesSeeder) scored 80 % or more.
         history.badge(RewardBadge.QUIZ_STAR, 38);
         // A few sets before the streak, one a day, each short of the 20 XP goal.
@@ -154,8 +163,8 @@ public class DemoLearnSeeder implements CommandLineRunner {
         history.save();
     }
 
-    private void seedChenHao(StudentProfile student) {
-        History history = new History(student);
+    private void seedChenHao(StudentProfile student, SeedCatalog catalog) {
+        History history = new History(student, catalog);
         // His class quiz on Meeting Classmates (DemoClassesSeeder) scored 80 %.
         history.badge(RewardBadge.QUIZ_STAR, 12);
         history.lesson(FOUR_TONES, 3, 71);
@@ -169,8 +178,9 @@ public class DemoLearnSeeder implements CommandLineRunner {
         history.badge(RewardBadge.XP_STARTER, 1);
         history.save();
     }
-    private void seedZhangYi(StudentProfile student) {
-        History history = new History(student);
+
+    private void seedZhangYi(StudentProfile student, SeedCatalog catalog) {
+        History history = new History(student, catalog);
         history.lesson(FOUR_TONES, 14, 85);
         history.practice(PracticeType.FLASHCARDS, "Campus Words", 14, 6, 6);
         history.badge(RewardBadge.FIRST_STEPS, 14);
@@ -194,12 +204,18 @@ public class DemoLearnSeeder implements CommandLineRunner {
         return studentProfileRepository.findByUserEmail(persona.email());
     }
 
+    /** Read-only curriculum and badge metadata loaded once per seed run and shared across demo students. */
+    private record SeedCatalog(
+            List<LearnLesson> path,
+            Map<PracticeType, List<PracticeActivityContent>> publishedSets,
+            Map<String, Badge> badgesByName) {
+    }
+
     /** One student's back-dated learning history; {@link #save()} writes the goal days, the streak and the XP total. */
     private final class History {
 
         private final StudentProfile student;
-        private final List<LearnLesson> path = lessonRepository.findPathInOrder();
-        private final Map<PracticeType, List<PracticeActivityContent>> publishedSets = new EnumMap<>(PracticeType.class);
+        private final SeedCatalog catalog;
         /** The daily goal the account had while the history was made (before today). */
         private final int goalBeforeToday;
         /** XP earned per day (days ago), the daily-goal bonus aside; the oldest day first. */
@@ -207,11 +223,11 @@ public class DemoLearnSeeder implements CommandLineRunner {
         private final Set<RewardBadge> awardedBadges = EnumSet.noneOf(RewardBadge.class);
         private final Set<Long> completedLessonIds = new HashSet<>();
         private final Set<String> finishedPracticeSets = new HashSet<>();
-        private int finishedCount;
         private int totalXp;
 
-        History(StudentProfile student) {
+        History(StudentProfile student, SeedCatalog catalog) {
             this.student = student;
+            this.catalog = catalog;
             this.goalBeforeToday = student.getDailyGoalXp();
         }
 
@@ -227,8 +243,8 @@ public class DemoLearnSeeder implements CommandLineRunner {
             completion.setLastCompletedAt(completedAt);
             completion.setCreatedAt(completedAt);
             lessonCompletionRepository.save(completion);
-            if (lesson.getLessonKind().countsAsLesson() && completedLessonIds.add(lesson.getId())) {
-                finishedCount++;
+            if (lesson.getLessonKind().countsAsLesson()) {
+                completedLessonIds.add(lesson.getId());
             }
             xp(XpService.SOURCE_LEARN_LESSON, lesson.getId(), lesson.getXpReward(), lesson.getTitle(), daysAgo);
         }
@@ -244,11 +260,9 @@ public class DemoLearnSeeder implements CommandLineRunner {
             completion.setCreatedAt(clock.onDayAgo(daysAgo, 12));
             entityManager.persist(completion);
             // A flashcard set is a review: its first one pays the XP whatever the ratings.
-            if (items > 0 && (correct == items || type == PracticeType.FLASHCARDS)) {
-                if (finishedPracticeSets.add(type.name() + ":" + set.getId())) {
-                    finishedCount++;
-                    xp(type.referenceType(), set.getId(), set.getXpReward(), set.getTitle(), daysAgo);
-                }
+            if (items > 0 && (correct == items || type == PracticeType.FLASHCARDS)
+                    && finishedPracticeSets.add(type.name() + ":" + set.getId())) {
+                xp(type.referenceType(), set.getId(), set.getXpReward(), set.getTitle(), daysAgo);
             }
         }
 
@@ -276,7 +290,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
         }
 
         void badge(RewardBadge rewardBadge, int daysAgo) {
-            Badge badge = badgeRepository.findByName(rewardBadge.badgeName()).orElseThrow();
+            Badge badge = Optional.ofNullable(catalog.badgesByName().get(rewardBadge.badgeName())).orElseThrow();
             StudentBadge earned = new StudentBadge();
             earned.setStudent(student);
             earned.setBadge(badge);
@@ -365,12 +379,12 @@ public class DemoLearnSeeder implements CommandLineRunner {
 
         /** Guard against seeding an unearned badge that disagrees with the real {@link RewardRules}. */
         private void verifyBadges(int bestStreak) {
-            boolean completedUnit = completedAnyWholeUnit();
+            int finishedCount = completedLessonIds.size() + finishedPracticeSets.size();
             for (RewardBadge badge : awardedBadges) {
                 boolean eligible = switch (badge) {
                     case FIRST_STEPS -> finishedCount >= 1;
                     case LESSON_FINISHER -> finishedCount >= RewardRules.LESSON_FINISHER_COUNT;
-                    case UNIT_CHAMPION -> completedUnit;
+                    case UNIT_CHAMPION -> completedAnyWholeUnit();
                     case STREAK_EXPLORER -> bestStreak >= RewardRules.STREAK_EXPLORER_DAYS;
                     case TEN_DAY_STREAK -> bestStreak >= RewardRules.TEN_DAY_STREAK_DAYS;
                     case XP_STARTER -> totalXp >= RewardRules.XP_STARTER_THRESHOLD;
@@ -387,22 +401,23 @@ public class DemoLearnSeeder implements CommandLineRunner {
         /** Matches LearnPathService's UnitState.DONE: every mandatory stop (lesson + review) in a unit is completed. */
         private boolean completedAnyWholeUnit() {
             Map<Long, List<LearnLesson>> mandatoryByUnit = new LinkedHashMap<>();
-            for (LearnLesson lesson : path) {
+            for (LearnLesson lesson : catalog.path()) {
                 if (lesson.getLessonKind().countsAsLesson()) {
                     mandatoryByUnit.computeIfAbsent(lesson.getUnit().getId(), ignored -> new ArrayList<>()).add(lesson);
                 }
             }
             return mandatoryByUnit.values().stream()
-                    .anyMatch(unitLessons -> !unitLessons.isEmpty()
-                            && unitLessons.stream().allMatch(lesson -> completedLessonIds.contains(lesson.getId())));
+                    .anyMatch(unitLessons -> unitLessons.stream()
+                            .allMatch(lesson -> completedLessonIds.contains(lesson.getId())));
         }
 
         private LearnLesson lesson(String title) {
-            return path.stream().filter(lesson -> lesson.getTitle().equals(title)).findFirst().orElseThrow();
+            return catalog.path().stream().filter(lesson -> lesson.getTitle().equals(title)).findFirst().orElseThrow();
         }
 
         private PracticeActivityContent set(PracticeType type, String title) {
-            return publishedSets.computeIfAbsent(type, kind -> practiceSets.sets(kind, ContentStatus.PUBLISHED))
+            return catalog.publishedSets()
+                    .computeIfAbsent(type, kind -> practiceSets.sets(kind, ContentStatus.PUBLISHED))
                     .stream()
                     .filter(set -> Objects.equals(set.getTitle(), title))
                     .findFirst()

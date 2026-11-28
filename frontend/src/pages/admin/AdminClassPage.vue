@@ -13,6 +13,7 @@
         <template #actions>
           <template v-if="page.status === 'DRAFT'">
             <button
+              ref="deleteClassButton"
               type="button"
               class="btn btn-ghost"
               :disabled="saving"
@@ -22,6 +23,7 @@
               <IconGlyph name="trash" :size="16" />{{ t('adminClasses.page.delete') }}
             </button>
             <button
+              ref="publishClassButton"
               type="button"
               class="btn btn-primary"
               :disabled="!page.canPublish || saving"
@@ -34,6 +36,7 @@
           </template>
           <button
             v-else-if="page.status === 'PUBLISHED'"
+            ref="archiveClassButton"
             type="button"
             class="btn btn-ghost"
             :disabled="saving"
@@ -44,6 +47,7 @@
           </button>
           <button
             v-else
+            ref="restoreClassButton"
             type="button"
             class="btn btn-secondary"
             :disabled="saving"
@@ -56,7 +60,18 @@
         </template>
       </PageHeaderBlock>
 
-      <DataNotice :error="actionError ?? resource.error.value" :on-retry="actionError ? undefined : resource.reload" />
+      <DataNotice v-if="detailsConflict" :error="actionError ?? t('adminClasses.details.conflict')">
+        <template #actions>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="saving" @click="reviewSavedDetails">
+            {{ t('adminClasses.details.reviewSaved') }}
+          </button>
+        </template>
+      </DataNotice>
+      <DataNotice
+        v-else
+        :error="actionError ?? resource.error.value"
+        :on-retry="actionError ? undefined : resource.reload"
+      />
       <p v-if="page.status === 'DRAFT'" :id="noticeId" class="callout" role="note" data-testid="class-notice">
         <IconGlyph name="info" :size="18" />
         <span>
@@ -86,6 +101,7 @@
         <DataNotice :error="topicsError" @retry="reloadTopics" />
         <form :id="formId" novalidate @submit.prevent="saveDetails">
           <ClassDetailsFields
+            ref="detailsFields"
             v-model="form"
             :themes="themeOptions"
             :learn-units="learnUnits"
@@ -96,10 +112,11 @@
         </form>
         <div v-if="editable" class="class-details-actions">
           <button
+            ref="saveDetailsButton"
             type="submit"
             class="btn btn-primary"
             :form="formId"
-            :disabled="saving || !detailsDirty || Boolean(titleError)"
+            :disabled="saving || detailsConflict || !detailsDirty || Boolean(titleError)"
             :aria-busy="saving"
             data-testid="save-details"
             @mousedown.prevent
@@ -132,7 +149,7 @@
 
     <AppOverlay
       :open="dialog === 'publish'"
-      :title="t('adminClasses.publish.title', { title: page?.title ?? '' })"
+      :title="t('adminClasses.publish.title', { title: pendingTitle })"
       :busy="saving"
       test-id="publish-class-dialog"
       @close="dialog = null"
@@ -145,6 +162,7 @@
           <strong class="row-list-title">{{ item.label }}</strong>
         </li>
       </ul>
+      <p v-if="detailsDirty" class="overlay-message">{{ t('adminClasses.details.saveFirst') }}</p>
       <p class="overlay-message">{{ t('adminClasses.publish.message') }}</p>
       <p v-if="dialogError" class="field-error" role="alert">{{ dialogError }}</p>
       <template #footer>
@@ -166,8 +184,8 @@
 
     <ConfirmDialog
       :open="dialog === 'archive'"
-      :title="t('adminClasses.archive.title', { title: page?.title ?? '' })"
-      :message="t('adminClasses.archive.message')"
+      :title="t('adminClasses.archive.title', { title: pendingTitle })"
+      :message="archiveMessage"
       :confirm-label="t('adminClasses.archive.confirm')"
       :cancel-label="t('adminClasses.keepClass')"
       tone="danger"
@@ -223,12 +241,13 @@ import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useRecordById } from '@/composables/useResource'
+import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
-import type { AdminClassPage } from '@/types/adminClasses'
-import { resolveApiError } from '@/utils/apiError'
+import type { AdminClassPage, AdminUnit, ClassDetailsPayload } from '@/types/adminClasses'
+import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { classDetailsForm, classDetailsPayload } from '@/utils/classes'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/class-authoring.css'
 
@@ -240,8 +259,13 @@ const noticeId = useId()
 
 /** One write at a time (see `run`); its error shows under the header, or in the dialog that started it. */
 const saving = ref(false)
-const savingDetailsSnapshot = ref<string | null>(null)
-const actionError = ref<string | null>(null)
+const detailsConflict = ref(false)
+const { failure: actionFailure, error: actionError } = useRequestFailure(describeFailure)
+function describeFailure(reason: unknown, fallback?: string): string {
+  return detailsConflict.value && apiErrorStatus(reason) === 409
+    ? t('adminClasses.details.conflict')
+    : resolveApiError(reason, fallback)
+}
 const dialogError = ref<string | null>(null)
 const dialog = ref<'publish' | 'archive' | 'delete' | null>(null)
 
@@ -263,10 +287,10 @@ watch(
   classId,
   () => {
     pageVersion++
+    detailsConflict.value = false
     saving.value = false
-    savingDetailsSnapshot.value = null
     dialog.value = null
-    actionError.value = null
+    actionFailure.value = null
     hideToast()
   },
   { flush: 'sync' },
@@ -314,7 +338,14 @@ const tabs = computed<RouteTab[]>(() => [
 // Details
 
 const formId = useId()
+const detailsFields = ref<InstanceType<typeof ClassDetailsFields> | null>(null)
+const saveDetailsButton = ref<HTMLButtonElement | null>(null)
+const archiveClassButton = ref<HTMLButtonElement | null>(null)
+const publishClassButton = ref<HTMLButtonElement | null>(null)
+const deleteClassButton = ref<HTMLButtonElement | null>(null)
+const restoreClassButton = ref<HTMLButtonElement | null>(null)
 const form = ref(classDetailsForm())
+let detailsBase: AdminClassPage | undefined
 const formTitle = computed(() => form.value.title)
 const {
   error: titleError,
@@ -323,24 +354,49 @@ const {
 } = useFieldCheck(formTitle, (value) => (value.trim() ? null : t('adminClasses.form.titleMissing')))
 
 function fillDetails(current: AdminClassPage): void {
+  detailsBase = current
+  detailsConflict.value = false
   form.value = classDetailsForm(current)
   resetTitleError()
+}
+
+function detailsSnapshotOf(current: AdminClassPage): string {
+  return JSON.stringify(classDetailsPayload(classDetailsForm(current)))
 }
 
 /** Details typed but not saved, compared as the server stores them: trimmed, an empty description is none. */
 const detailsPayload = computed(() => classDetailsPayload(form.value))
 const detailsSnapshot = computed(() => JSON.stringify(detailsPayload.value))
-const savedDetailsSnapshot = computed(() =>
-  page.value ? JSON.stringify(classDetailsPayload(classDetailsForm(page.value))) : null,
-)
+const savedDetailsSnapshot = computed(() => (page.value ? detailsSnapshotOf(page.value) : null))
 const detailsDirty = computed(() => editable.value && detailsSnapshot.value !== savedDetailsSnapshot.value)
+const pendingTitle = computed(() => detailsPayload.value.title || page.value?.title || '')
+const archiveMessage = computed(() => {
+  const message = t('adminClasses.archive.message')
+  return detailsDirty.value
+    ? t('adminClasses.details.saveFirstThen', { saveFirst: t('adminClasses.details.saveFirst'), message })
+    : message
+})
+
+let selfSyncedPage: AdminClassPage | null = null
+
+function replaceFromDetailsSave(saved: AdminClassPage, syncForm: boolean): void {
+  selfSyncedPage = saved
+  detailsBase = saved
+  resource.replace(saved)
+  if (syncForm) fillDetails(saved)
+}
 
 /**
- * A class opened fills the form. A unit added or renamed on the Lessons tab also answers with the whole class: the
- * details typed on the Details tab but not saved yet stay in the form.
+ * A class opened fills the form. Same-class refreshes (adding/renaming a unit, reload, restore) sync the form whenever
+ * it had no local edits relative to the previous snapshot, while keeping genuine unsaved edits intact.
  */
 watch(page, (current, previous) => {
-  if (current && previous?.id !== current.id) fillDetails(current)
+  const skipped = current === selfSyncedPage
+  selfSyncedPage = null
+  if (!current || skipped) return
+  if (previous?.id !== current.id || (previous != null && detailsSnapshot.value === detailsSnapshotOf(previous))) {
+    fillDetails(current)
+  }
 })
 
 /** The class a write answered with, on the page; the details typed but not saved stay in the form. */
@@ -353,7 +409,7 @@ async function openCreatedLesson(lessonId: number): Promise<void> {
   const ownerClassId = classId.value
   if (ownerClassId === null) return
   const version = pageVersion
-  actionError.value = null
+  actionFailure.value = null
   try {
     const failure = await router.push({
       name: 'admin-lesson',
@@ -362,61 +418,108 @@ async function openCreatedLesson(lessonId: number): Promise<void> {
     })
     if (!failure) return
   } catch (reason) {
-    if (version === pageVersion) actionError.value = resolveApiError(reason)
+    if (version === pageVersion) actionFailure.value = { reason }
   }
   // Unsaved class details can keep the admin here after the lesson has already been created.
   if (version === pageVersion) await resource.reload()
 }
 
-const { leaveTarget, leaveTo, leaveWithoutSaving } = useEditorLeaveGuard(
+const { leaveTarget, leaveTo, leaveWithoutSaving, trackSave } = useEditorLeaveGuard(
   (target) =>
     target.name === 'admin-class' && classId.value !== null && parseRecordId(target.params.classId) === classId.value,
   detailsDirty,
-  computed(() => savingDetailsSnapshot.value === detailsSnapshot.value),
 )
 
 /**
  * Runs one write transaction of the open class; only the class still open may apply UI effects. A write from a dialog
  * shows its error in the dialog; any other one under the header.
  */
-async function run(fallback: string, action: (id: number, isCurrent: () => boolean) => Promise<void>): Promise<void> {
-  if (saving.value || !page.value || classId.value === null || page.value.id !== classId.value) return
+async function run(
+  errorKey: string,
+  action: (id: number, isCurrent: () => boolean) => Promise<void>,
+): Promise<boolean> {
+  if (saving.value || !page.value || classId.value === null || page.value.id !== classId.value) return false
   const id = classId.value
   const version = pageVersion
   const fromDialog = dialog.value !== null
   saving.value = true
-  actionError.value = null
+  actionFailure.value = null
   dialogError.value = null
   try {
     await action(id, () => version === pageVersion)
+    return version === pageVersion
   } catch (reason) {
-    if (version !== pageVersion) return
-    const message = resolveApiError(reason, fallback)
-    if (fromDialog && dialog.value !== null) dialogError.value = message
-    else actionError.value = message
+    if (version !== pageVersion) return false
+    if (fromDialog && dialog.value !== null) dialogError.value = describeFailure(reason, t(errorKey))
+    else actionFailure.value = { reason, fallback: () => t(errorKey) }
+    return false
   } finally {
     if (version === pageVersion) saving.value = false
   }
 }
 
-/** Saved at once, also on a published class: learners see the new details right away (X1.01). */
-async function saveDetails(): Promise<void> {
-  if (saving.value || !detailsDirty.value || !validateTitle()) return
-  const submittedSnapshot = detailsSnapshot.value
-  const payload = detailsPayload.value
-  await run(t('adminClasses.details.error'), async (id, isCurrent) => {
-    savingDetailsSnapshot.value = submittedSnapshot
-    try {
-      const saved = await adminClassesApi.saveDetails(id, payload)
-      if (!isCurrent()) return
-      resource.replace(saved)
-      showToast(t('adminClasses.details.saved'))
-      // The form shows the details as they were saved (trimmed) unless newer edits were typed while saving.
-      if (detailsSnapshot.value === submittedSnapshot) fillDetails(saved)
-    } finally {
-      if (isCurrent()) savingDetailsSnapshot.value = null
+/** Keep the revision the form was filled from even when a separate unit or lesson refreshes the page. */
+async function writeDetails(
+  id: number,
+  payload: ClassDetailsPayload,
+  isCurrent: () => boolean,
+): Promise<AdminClassPage> {
+  try {
+    return await adminClassesApi.saveDetails(id, payload, detailsBase?.detailsRevision ?? '')
+  } catch (reason) {
+    if (isCurrent() && apiErrorStatus(reason) === 409) {
+      detailsConflict.value = true
+      dialog.value = null
+    }
+    throw reason
+  }
+}
+
+async function reviewSavedDetails(): Promise<void> {
+  await run('adminClasses.details.error', async (id, isCurrent) => {
+    const latest = await adminClassesApi.classPage(id)
+    if (!isCurrent()) return
+    const before = classDetailsForm(detailsBase)
+    const draft = form.value
+    replaceFromDetailsSave(latest, true)
+    // Preserve edits to fields untouched by the other editor. Show their saved value where edits overlap.
+    for (const key of ['title', 'description'] as const) {
+      if (form.value[key] === before[key]) form.value[key] = draft[key]
+    }
+    for (const key of ['categoryId', 'bestAfterUnit'] as const) {
+      if (form.value[key] === before[key]) form.value[key] = draft[key]
     }
   })
+}
+
+/** Saved at once, also on a published class: learners see the new details right away (X1.01). */
+async function saveDetails(): Promise<void> {
+  if (saving.value || detailsConflict.value || !detailsDirty.value) return
+  if (!validateTitle()) {
+    detailsFields.value?.focusTitle()
+    return
+  }
+  const hadFocus = document.activeElement === saveDetailsButton.value
+  const version = pageVersion
+  const submittedSnapshot = detailsSnapshot.value
+  const payload = detailsPayload.value
+  const save = run('adminClasses.details.error', async (id, isCurrent) => {
+    const saved = await writeDetails(id, payload, isCurrent)
+    if (!isCurrent()) return
+    // Preserve newer edits while applying the server's saved details.
+    replaceFromDetailsSave(saved, detailsSnapshot.value === submittedSnapshot)
+    showToast(t('adminClasses.details.saved'))
+  })
+  await trackSave(save, () => detailsSnapshot.value === submittedSnapshot)
+  if (hadFocus && version === pageVersion) {
+    void restoreFocusIfDropped(
+      () =>
+        saveDetailsButton.value && !saveDetailsButton.value.disabled
+          ? saveDetailsButton.value
+          : () => detailsFields.value?.focusTitle(),
+      () => version === pageVersion,
+    )
+  }
 }
 
 // Publish, archive, restore, delete
@@ -436,15 +539,18 @@ const publishChecklist = computed(() => {
 
 async function saveDirtyDetails(id: number, isCurrent: () => boolean): Promise<boolean> {
   if (!detailsDirty.value) return true
+  if (detailsConflict.value) {
+    dialog.value = null
+    return false
+  }
   if (!validateTitle()) {
     dialogError.value = titleError.value
     return false
   }
   try {
-    const saved = await adminClassesApi.saveDetails(id, detailsPayload.value)
+    const saved = await writeDetails(id, detailsPayload.value, isCurrent)
     if (!isCurrent()) return false
-    resource.replace(saved)
-    fillDetails(saved)
+    replaceFromDetailsSave(saved, true)
     return true
   } catch (reason) {
     if (isCurrent()) dialogError.value = resolveApiError(reason, t('adminClasses.details.error'))
@@ -453,7 +559,7 @@ async function saveDirtyDetails(id: number, isCurrent: () => boolean): Promise<b
 }
 
 async function publish(): Promise<void> {
-  await run(t('adminClasses.publish.error'), async (id, isCurrent) => {
+  await run('adminClasses.publish.error', async (id, isCurrent) => {
     if (!(await saveDirtyDetails(id, isCurrent))) return
     const published = await adminClassesApi.publish(id)
     if (!isCurrent()) return
@@ -464,12 +570,11 @@ async function publish(): Promise<void> {
 }
 
 async function archive(): Promise<void> {
-  await run(t('adminClasses.archive.error'), async (id, isCurrent) => {
+  await run('adminClasses.archive.error', async (id, isCurrent) => {
     if (!(await saveDirtyDetails(id, isCurrent))) return
     const archived = await adminClassesApi.archive(id)
     if (!isCurrent()) return
     resource.replace(archived)
-    fillDetails(archived)
     dialog.value = null
     showToast(t('adminClasses.archive.done'))
   })
@@ -480,34 +585,48 @@ async function archive(): Promise<void> {
  * as a draft before classes were authored here comes back a draft, and the toast says which.
  */
 async function restore(): Promise<void> {
-  await run(t('adminClasses.page.restoreError'), async (id, isCurrent) => {
+  const hadFocus = document.activeElement === restoreClassButton.value
+  const version = pageVersion
+  await run('adminClasses.page.restoreError', async (id, isCurrent) => {
     const restored = await adminClassesApi.restore(id)
     if (!isCurrent()) return
     resource.replace(restored)
     const asDraft = restored.status === 'DRAFT'
     showToast(t(asDraft ? 'adminClasses.page.restoredDraft' : 'adminClasses.page.restored', { title: restored.title }))
   })
+  if (hadFocus && version === pageVersion) {
+    void restoreFocusIfDropped(
+      () =>
+        archiveClassButton.value ??
+        (publishClassButton.value && !publishClassButton.value.disabled ? publishClassButton.value : null) ??
+        deleteClassButton.value ??
+        restoreClassButton.value,
+      () => version === pageVersion,
+    )
+  }
 }
 
-/**
- * What deleting the draft takes with it, counted (A3.09): "The draft class, its unit and 2 draft lessons are removed."
- * Its lessons are called drafts while none of them is published.
- */
-const deleteMessage = computed(() => {
-  const units = page.value?.units ?? []
-  const lessons = units.flatMap((unit) => unit.lessons)
+function removedContentMessage(units: AdminUnit[]): string {
   if (!units.length) return t('adminClasses.remove.message')
   const unitsText = t('adminClasses.remove.units', units.length)
+  const lessons = units.flatMap((unit) => unit.lessons)
   if (!lessons.length) return t('adminClasses.remove.messageUnits', { units: unitsText })
   const allDrafts = lessons.every((lesson) => lesson.status === 'DRAFT')
   return t('adminClasses.remove.messageUnitsLessons', {
     units: unitsText,
     lessons: t(allDrafts ? 'adminClasses.remove.draftLessons' : 'adminClasses.page.lessons', lessons.length),
   })
+}
+
+const deleteMessage = computed(() => {
+  const units = page.value?.units ?? []
+  const exclusive = units.filter((unit) => !unit.shared)
+  const removed = removedContentMessage(exclusive)
+  return exclusive.length === units.length ? removed : [removed, t('adminClasses.remove.sharedPreserved')].join(' ')
 })
 
 async function remove(): Promise<void> {
-  await run(t('adminClasses.remove.error'), async (id, isCurrent) => {
+  await run('adminClasses.remove.error', async (id, isCurrent) => {
     const title = page.value?.title ?? ''
     await adminClassesApi.remove(id)
     if (!isCurrent()) return
@@ -516,7 +635,7 @@ async function remove(): Promise<void> {
     } catch (reason) {
       if (isCurrent()) {
         dialog.value = null
-        actionError.value = resolveApiError(reason)
+        actionFailure.value = { reason }
       }
     }
   })

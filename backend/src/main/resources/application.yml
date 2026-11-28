@@ -2,7 +2,7 @@ spring:
   application:
     name: ai-chinese-learning-platform-backend
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/${DB_NAME:ai_chinese_learning}?sslMode=${DB_SSL_MODE:DISABLED}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:true}&connectionTimeZone=${APP_DEFAULT_TIME_ZONE:Asia/Singapore}&useUnicode=true&characterEncoding=utf8
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/${DB_NAME:ai_chinese_learning}?sslMode=${DB_SSL_MODE:DISABLED}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:true}&connectionTimeZone=${DB_CONNECTION_TIME_ZONE:%2B08:00}&forceConnectionTimeZoneToSession=true&useUnicode=true&characterEncoding=utf8
     username: ${DB_USERNAME:}
     password: ${DB_PASSWORD:}
     hikari:
@@ -52,6 +52,7 @@ spring:
 # /swagger-ui.html and reads the JSON description from /v3/api-docs.
 springdoc:
   default-produces-media-type: application/json
+  default-support-form-data: true
   swagger-ui:
     # Keep resource resolution aligned with the patched WebJar in pom.xml.
     version: '@swagger-ui.version@'
@@ -127,7 +128,7 @@ spring:
     activate:
       on-profile: prod | production
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/${DB_NAME:ai_chinese_learning}?sslMode=${DB_SSL_MODE:REQUIRED}&allowPublicKeyRetrieval=false&connectionTimeZone=${APP_DEFAULT_TIME_ZONE:Asia/Singapore}&useUnicode=true&characterEncoding=utf8
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/${DB_NAME:ai_chinese_learning}?sslMode=${DB_SSL_MODE:REQUIRED}&allowPublicKeyRetrieval=false&connectionTimeZone=${DB_CONNECTION_TIME_ZONE:%2B08:00}&forceConnectionTimeZoneToSession=true&useUnicode=true&characterEncoding=utf8
   flyway:
     baseline-on-migrate: false
 springdoc:

@@ -10,7 +10,7 @@
       @try-again="tryAgain"
     />
 
-    <section v-else class="panel" :aria-labelledby="`${baseId}-form`">
+    <section v-else class="panel ai-check-card" :aria-labelledby="`${baseId}-form`">
       <form class="ai-check-form" novalidate @submit.prevent="submit">
         <h2 :id="`${baseId}-form`" class="card-title">{{ t('aiHelper.checkTitle') }}</h2>
 
@@ -79,25 +79,21 @@
           <span class="field-label">{{ t('aiHelper.recordInBrowser') }}</span>
           <div v-if="recorder.supported" class="ai-recorder">
             <button
-              v-if="!recorder.isBusy.value"
-              class="btn btn-secondary"
+              ref="recordButton"
+              :class="recorder.isBusy.value ? 'btn btn-danger-soft' : 'btn btn-secondary'"
               type="button"
-              :disabled="!typeAvailable || Boolean(blocked) || checking"
-              data-testid="ai-record"
-              @click="mic.request"
+              :disabled="!recorder.isBusy.value && (!typeAvailable || Boolean(blocked) || checking)"
+              :data-testid="recorder.isBusy.value ? 'ai-record-stop' : 'ai-record'"
+              @click="recorder.isBusy.value ? recorder.stop() : mic.request()"
             >
-              <IconGlyph name="mic" :size="16" />
-              {{ recorder.recording.value ? t('aiHelper.recordAgain') : t('aiHelper.startRecording') }}
-            </button>
-            <button
-              v-else
-              class="btn btn-danger-soft"
-              type="button"
-              data-testid="ai-record-stop"
-              @click="recorder.stop()"
-            >
-              <IconGlyph name="stop" :size="16" />
-              {{ t('aiHelper.stop') }}
+              <IconGlyph :name="recorder.isBusy.value ? 'stop' : 'mic'" :size="16" />
+              {{
+                recorder.isBusy.value
+                  ? t('aiHelper.stop')
+                  : recorder.recording.value
+                    ? t('aiHelper.recordAgain')
+                    : t('aiHelper.startRecording')
+              }}
             </button>
             <p class="field-hint" role="status" data-testid="ai-recorder-status">
               <!-- The clock is for the eye: a screen reader is not told every second. -->
@@ -112,7 +108,10 @@
           <p v-else class="callout is-compact">
             <IconGlyph name="info" :size="16" /> {{ t('aiHelper.recorderUnsupported') }}
           </p>
-          <div v-if="recorder.previewUrl.value && (!chosenFile || chosenFileError)" class="ai-recording">
+          <div
+            v-if="recorder.previewUrl.value && !recorder.isBusy.value && (!chosenFile || chosenFileError)"
+            class="ai-recording"
+          >
             <IconGlyph name="audio" :size="18" />
             <div class="row-list-copy">
               <strong class="ai-recording-name">{{ t('aiHelper.yourRecording') }}</strong>
@@ -175,7 +174,7 @@
               type="button"
               :aria-label="t('aiHelper.remove')"
               :disabled="checking"
-              @click="clearFile"
+              @click="clearChosenFile"
             >
               <IconGlyph name="close" :size="16" />
             </button>
@@ -213,7 +212,6 @@
       :reported-ids="reportedIds"
       :ai-notice="aiNotice"
       @report="(check) => (reportingCheckId = check.id)"
-      @deleted="onCheckDeleted"
       @toast="(message, action) => emit('toast', message, action)"
     />
   </div>
@@ -251,12 +249,14 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { useResource } from '@/composables/useResource'
+import type { ToastMessage } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiHelperStatus, PracticeCheckLesson, PracticeCheckType } from '@/types/ai'
 import { resolveApiError } from '@/utils/apiError'
 import { formatClock, formatFileSize } from '@/utils/format'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { serverMessageOr } from '@/utils/serverMessages'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
 
@@ -275,7 +275,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   used: []
   reported: []
-  toast: [message: string, action?: { label: string; run: () => void }]
+  toast: [message: ToastMessage, action?: { label: string; run: () => void }]
 }>()
 
 const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiVoiceMessages] })
@@ -335,6 +335,7 @@ const checkTypeOptions = computed<SegmentedOption<PracticeCheckType>[]>(() => [
 const lessonId = ref<number | null>(null)
 const target = ref('')
 const targetInput = ref<HTMLInputElement | null>(null)
+const recordButton = ref<HTMLButtonElement | null>(null)
 const chosenFile = shallowRef<File | null>(null)
 const photoUrl = ref<string | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -369,6 +370,9 @@ const phraseChips = computed(() => {
   }
 })
 const upload = computed(() => chosenFile.value ?? (type.value === 'RECORDING' ? recorder.recording.value : null))
+const submission = retryableSubmission()
+// A new File represents a fresh take even if its filename, size and modification time match.
+watch(upload, () => submission.reset(), { flush: 'sync' })
 const maxBytes = computed(() =>
   type.value === 'RECORDING' ? props.status?.audioUploadMaxBytes : props.status?.imageUploadMaxBytes,
 )
@@ -413,6 +417,9 @@ const canCheck = computed(
 
 watch(recorder.previewUrl, () => {
   previewPlaying.value = false
+})
+watch(recorder.recording, (file) => {
+  if (file) clearFile()
 })
 watch(
   () => (type.value === 'HANDWRITING' && !chosenFileError.value ? chosenFile.value : null),
@@ -459,9 +466,15 @@ function clearFile(): void {
   error.value = null
 }
 
+function clearChosenFile(): void {
+  clearFile()
+  void nextTick(() => fileInput.value?.focus({ preventScroll: true }))
+}
+
 function removeRecording(): void {
   recorder.reset()
   error.value = null
+  void nextTick(() => recordButton.value?.focus({ preventScroll: true }))
 }
 
 function chooseFile(event: Event): void {
@@ -475,7 +488,8 @@ function chooseFile(event: Event): void {
 
 async function startRecording(): Promise<void> {
   if (result.value || type.value !== 'RECORDING' || !typeAvailable.value || props.blocked || locked.value) return
-  clearFile()
+  pausePreview()
+  error.value = null
   await recorder.start()
 }
 
@@ -512,13 +526,15 @@ async function submit(): Promise<void> {
   error.value = null
   checking.value = true
   try {
-    const outcome = await aiHelperApi.checkPractice({
+    const fields = {
       type: kind,
-      file: chosen,
-      targetText: target.value,
+      targetText: target.value.trim(),
       lessonId: lessonId.value,
       languagePreference: appLocale.value,
-    })
+    }
+    const outcome = await submission.send(fields, (operationId) =>
+      aiHelperApi.checkPractice({ ...fields, file: chosen, operationId }),
+    )
     if (!stillActive()) return
     if (outcome.status !== 'SUCCESS' || !outcome.check) {
       error.value = serverMessageOr(outcome.message, t('aiHelper.checkError'))
@@ -534,11 +550,14 @@ async function submit(): Promise<void> {
     photoUrl.value = null
     clearFile()
     recorder.reset()
-    historyRef.value?.showNewest(outcome.check.id)
+    historyRef.value?.showNewest()
     await nextTick()
     if (stillActive()) resultView.value?.reveal()
   } catch (reason) {
-    if (stillActive()) error.value = resolveApiError(reason, t('aiHelper.checkError'))
+    if (stillActive()) {
+      error.value = resolveApiError(reason, t('aiHelper.checkError'))
+      historyRef.value?.showNewest()
+    }
   } finally {
     if (!isUnmounted()) checking.value = false
     if (stillActive()) emit('used')
@@ -548,10 +567,6 @@ async function submit(): Promise<void> {
 function clearResult(): void {
   if (result.value?.photo) URL.revokeObjectURL(result.value.photo)
   result.value = null
-}
-
-function onCheckDeleted(checkId: number): void {
-  if (result.value?.check.id === checkId) clearResult()
 }
 
 async function tryAgain(): Promise<void> {

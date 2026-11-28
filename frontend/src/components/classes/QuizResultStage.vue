@@ -23,6 +23,7 @@
     <FocusFooter>
       <template v-if="playableLesson" #start>
         <button
+          ref="retakeButton"
           type="button"
           class="btn btn-secondary btn-lg"
           :disabled="starting"
@@ -48,18 +49,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import QuizReview from '@/components/classes/QuizReview.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
-import { queueClassNotice } from '@/composables/useClassNotice'
+import { queueClassNoticeOnPlainClick } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import type { QuizResult, StudentLesson } from '@/types/classes'
 import { classActivityRoute } from '@/utils/classes'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
 
 const props = defineProps<{
@@ -83,19 +85,26 @@ const { t } = useLocalMessages({
 })
 
 const scoreHeading = ref<HTMLHeadingElement | null>(null)
+const retakeButton = ref<HTMLButtonElement | null>(null)
 onMounted(() => {
   if (props.justSubmitted) scoreHeading.value?.focus()
 })
 
-const submittedLine = computed(() => {
-  const best = {
+watch(
+  () => props.starting,
+  (starting, wasStarting) => {
+    if (wasStarting && !starting) void restoreFocusIfDropped(() => retakeButton.value)
+  },
+)
+
+const submittedLine = computed(() =>
+  t('classPlayer.result.submittedAt', {
+    when: formatDateTime(props.result.submittedAt),
     best: props.result.bestCorrect,
     total: props.result.bestTotal,
     percent: props.result.bestPercent,
-  }
-  if (props.justSubmitted) return t('classPlayer.result.submittedNow', best)
-  return t('classPlayer.result.submittedAt', { ...best, when: formatDateTime(props.result.submittedAt) })
-})
+  }),
+)
 
 const resultNext = computed(() => {
   const available = props.playableLesson
@@ -109,7 +118,7 @@ const resultNext = computed(() => {
     props.result.lessonStatus === 'COMPLETED' &&
     available !== null &&
     available.status !== 'COMPLETED'
-  const label = t(finishesLesson ? 'classPlayer.finishLesson' : 'classPlayer.openLesson')
+  const label = t(finishesLesson ? 'classPlayer.finishLesson' : 'common.openLesson')
   return { to: props.lessonRoute, label, finishesLesson }
 })
 
@@ -120,9 +129,11 @@ const resultNote = computed(() => {
 })
 
 function finishLesson(event: MouseEvent): void {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   if (resultNext.value.finishesLesson) {
-    queueClassNotice({ message: t('classes.lessonCompletedNotice'), targetRoute: 'student-class-lesson' })
+    queueClassNoticeOnPlainClick(event, {
+      message: t('classes.lessonCompletedNotice'),
+      targetRoute: 'student-class-lesson',
+    })
   }
 }
 </script>

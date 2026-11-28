@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +39,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Component
 @Order(5)
-@Profile("demo & !prod & !production")
+@DemoOnly
 @RequiredArgsConstructor
 public class DemoAiSeeder implements CommandLineRunner {
 

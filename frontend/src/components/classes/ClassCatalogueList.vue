@@ -123,6 +123,7 @@ const restoreCatalogueQuery = watch(
 pauseDuringNavigation(restoreCatalogueQuery)
 
 function filterByTheme(next: string | null): void {
+  if (next === theme.value) return
   selectTheme(next)
   updateAddress()
 }

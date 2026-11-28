@@ -18,6 +18,9 @@ public interface SupportMessageRepository extends JpaRepository<SupportMessage, 
     @EntityGraph(attributePaths = { "author", "attachment" })
     List<SupportMessage> findByRequestIdOrderByCreatedAtAscIdAsc(Long requestId);
 
+    @Query("select max(m.id) from SupportMessage m where m.request.id = :requestId and m.fromSupport = true")
+    Long latestReplyId(@Param("requestId") Long requestId);
+
     @Query("select attachment from SupportMessage m join m.attachment attachment where m.id = :messageId")
     Optional<UploadedFile> findAttachmentByMessageId(@Param("messageId") Long messageId);
 

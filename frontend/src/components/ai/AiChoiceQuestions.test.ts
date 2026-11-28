@@ -30,6 +30,20 @@ function checkButton(wrapper: VueWrapper) {
 }
 
 describe('AiChoiceQuestions', () => {
+  it('grades the exact punctuation chosen by the question when two options otherwise read the same', async () => {
+    const wrapper = mountQuestions([
+      { text: 'Which asks a question?', options: ['你来。', '你来？', '再见。'], answer: '你来？' },
+    ])
+    await pickAiQuizOption(wrapper, 0, 0)
+    await checkButton(wrapper).trigger('click')
+    expect(marks(wrapper, 0)).toEqual([
+      [['is-incorrect'], 'Your answer:'],
+      [['is-correct'], 'Correct answer:'],
+      [[], ''],
+    ])
+    expect(wrapper.get('.ai-result-foot p').text()).toBe('0 of 1 correct')
+  })
+
   it('marks nothing before the answers are checked', async () => {
     const wrapper = mountQuestions()
     await pickAiQuizOption(wrapper, 0, 1)

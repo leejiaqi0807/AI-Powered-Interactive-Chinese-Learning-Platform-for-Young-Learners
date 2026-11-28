@@ -134,7 +134,6 @@
      below 20px (--font-cjk). */
   --font-body:
     'Onest', 'Noto Sans SC', system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-display: var(--font-body);
   --font-cjk: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Onest', sans-serif;
   --font-hanzi: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
   --font-size-2xs: 0.6875rem; /* 11px */
@@ -252,8 +251,8 @@
   --z-raised: 1;
   --z-sticky: 20;
   --z-sidebar: 30;
+  --z-toast: 50;
   --z-drawer: 60;
-  --z-tooltip: 90;
   --z-skip-link: 100;
 
   /* Motion: quick and quiet. */

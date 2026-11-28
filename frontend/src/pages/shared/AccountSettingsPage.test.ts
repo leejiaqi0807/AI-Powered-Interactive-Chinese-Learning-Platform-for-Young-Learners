@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick, reactive } from 'vue'
 
 import type { AccountSettingsResponse } from '@/types/ops'
 import type { UserRole } from '@/types/api'
@@ -22,18 +23,23 @@ const xpApi = vi.hoisted(() => ({ dailyGoal: vi.fn(), setDailyGoal: vi.fn() }))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn(), setMode: vi.fn() }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 const currentRoute = vi.hoisted(() => ({ value: { meta: {} as { roles?: UserRole[] } } }))
-const auth = vi.hoisted(() => ({
-  roles: ['STUDENT'] as UserRole[],
-  applySavedName: vi.fn(),
-  replaceAccessToken: vi.fn(),
-  clearSessionInAllTabs: vi.fn(),
-  logout: vi.fn(),
-}))
 
 vi.mock('@/api/ops', () => ({ accountOpsApi }))
 vi.mock('@/api/learn', () => ({ xpApi, hintApi }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ ...router, currentRoute }) }))
+
+const authMocks = {
+  applySavedName: vi.fn(),
+  replaceAccessToken: vi.fn(),
+  clearSessionInAllTabs: vi.fn(),
+  logout: vi.fn(),
+}
+
+const auth = reactive({
+  roles: ['STUDENT'] as UserRole[],
+  ...authMocks,
+})
 
 import type { HintSettings } from '@/types/learn'
 
@@ -47,6 +53,7 @@ function settings(overrides: Partial<AccountSettingsResponse> = {}): AccountSett
     fullName: 'Amira Hassan',
     email: 'amira.hassan@example.com',
     pendingEmail: null,
+    emailDeliveryAvailable: true,
     notifications: { reviewQueues: null },
     ...overrides,
   }
@@ -67,15 +74,11 @@ async function submitPasswordChange(wrapper: Awaited<ReturnType<typeof mountPage
 
 describe('AccountSettingsPage', () => {
   beforeEach(() => {
-    for (const group of [accountOpsApi, xpApi, hintApi, router]) {
+    for (const group of [accountOpsApi, xpApi, hintApi, router, authMocks]) {
       Object.values(group).forEach((fn) => fn.mockReset())
     }
     router.push.mockResolvedValue(undefined)
     router.replace.mockResolvedValue(undefined)
-    auth.applySavedName.mockReset()
-    auth.replaceAccessToken.mockReset()
-    auth.clearSessionInAllTabs.mockReset()
-    auth.logout.mockReset()
 
     setAccessToken('account-session')
     currentRoute.value = { meta: {} }
@@ -106,7 +109,7 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.text()).toContain('Profile and daily goal')
     expect(wrapper.find('[data-testid="account-goal-20"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="account-hints"] h2').text()).toBe('AI hints')
-    // A learner's mails about the account always go: nothing to switch.
+    // Learners have no optional subscriptions.
     expect(wrapper.text()).toContain('Account and security')
     expect(wrapper.text()).toContain('Always on')
     expect(wrapper.find('input[role="switch"]').exists()).toBe(false)
@@ -124,9 +127,7 @@ describe('AccountSettingsPage', () => {
     const wrapper = await mountPage()
     const card = wrapper.get('[data-testid="account-hints"]')
     expect(card.text()).toContain('SparkBot offers a hint when you’ve been stuck on a question for a while.')
-    expect(card.text()).toContain(
-      'At your level (HSK 1): offered after about 15 seconds. Hints come later and say less as your level goes up.',
-    )
+    expect(card.text()).toContain('At your level (HSK 1): offered after about 15 seconds.')
     expect(card.get('[data-testid="hint-mode-automatic"]').attributes('aria-pressed')).toBe('true')
 
     await card.get('[data-testid="hint-mode-on-request"]').trigger('click')
@@ -247,7 +248,7 @@ describe('AccountSettingsPage', () => {
     })
     expect(wrapper.find('[data-testid="account-email-dialog"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe(
-      'Link sent to amira.new@example.com. Your email changes when you open it.',
+      'Check amira.new@example.com for the confirmation link. Your email changes when you open it.',
     )
     expect(wrapper.get('[data-testid="account-email-pending"]').text()).toContain('amira.new@example.com')
   })
@@ -263,6 +264,8 @@ describe('AccountSettingsPage', () => {
 
     expect(wrapper.get('#account-new-email-error').text()).toBe('This is already your email. Enter a different one.')
     expect(wrapper.get<HTMLButtonElement>('[data-testid="account-email-send"]').element.disabled).toBe(true)
+    await wrapper.get('#account-email-form').trigger('submit')
+    await flushPromises()
     expect(accountOpsApi.requestEmailChange).not.toHaveBeenCalled()
     await wrapper.get('#account-new-email').setValue('another@example.com')
     expect(wrapper.get('#account-new-email').attributes('aria-invalid')).toBe('false')
@@ -303,7 +306,7 @@ describe('AccountSettingsPage', () => {
     resend.resolve({ pendingEmail: 'amira.new@example.com' })
     await flushPromises()
     expect(accountOpsApi.resendEmailChange).toHaveBeenCalledOnce()
-    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Link sent again.')
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('New confirmation link requested.')
 
     await wrapper.get('[data-testid="account-email-cancel"]').trigger('click')
     await flushPromises()
@@ -313,20 +316,65 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Email change cancelled.')
   })
 
-  it('returns keyboard focus to Change email after removing a pending request', async () => {
-    accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'another@example.com' }))
-    accountOpsApi.cancelEmailChange.mockResolvedValue(null)
-    const wrapper = await mountPage(document.body)
-    try {
-      const cancel = wrapper.get<HTMLButtonElement>('[data-testid="account-email-cancel"]')
-      cancel.element.focus()
-      await cancel.trigger('click')
-      await flushPromises()
-      expect(document.activeElement).toBe(wrapper.get('[data-testid="account-change-email"]').element)
-    } finally {
-      wrapper.unmount()
-    }
+  it('recognizes an email-change request already waiting on the server after its response was lost', async () => {
+    const wrapper = await mountPage()
+    accountOpsApi.requestEmailChange.mockRejectedValueOnce({ request: {} })
+    accountOpsApi.settings.mockResolvedValueOnce(settings({ pendingEmail: 'new@example.com' }))
+    await wrapper.get('[data-testid="account-change-email"]').trigger('click')
+    await wrapper.get('#account-new-email').setValue('new@example.com')
+    await wrapper.get('#account-email-password').setValue('Password123!')
+    await wrapper.get('#account-email-form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="account-email-pending"]').text()).toContain('new@example.com')
+    expect(wrapper.find('[data-testid="account-email-dialog"]').exists()).toBe(false)
+    expect(accountOpsApi.requestEmailChange).toHaveBeenCalledTimes(1)
   })
+
+  it('reconciles a cancellation from settings without overwriting an edited profile', async () => {
+    accountOpsApi.settings.mockResolvedValueOnce(settings({ pendingEmail: 'new@example.com' }))
+    const wrapper = await mountPage()
+    await wrapper.get('#account-name').setValue('Unsaved name')
+    accountOpsApi.cancelEmailChange.mockRejectedValueOnce({ request: {} })
+    await wrapper.get('[data-testid="account-email-cancel"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="account-email-pending"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('#account-name').element.value).toBe('Unsaved name')
+    expect(accountOpsApi.cancelEmailChange).toHaveBeenCalledOnce()
+  })
+
+  it('suggests checking the newest email when a resend is unconfirmed', async () => {
+    accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'new@example.com' }))
+    const wrapper = await mountPage()
+    accountOpsApi.resendEmailChange.mockRejectedValueOnce({ request: {} })
+    await wrapper.get('[data-testid="account-email-resend"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="account-email-pending-error"]').text()).toContain('newest')
+    expect(accountOpsApi.resendEmailChange).toHaveBeenCalledOnce()
+  })
+
+  it.each(['cancel', 'resend'] as const)(
+    'returns keyboard focus when %s removes the pending request',
+    async (action) => {
+      accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'another@example.com' }))
+      accountOpsApi.cancelEmailChange.mockResolvedValue(null)
+      accountOpsApi.resendEmailChange.mockRejectedValue({
+        response: {
+          status: 400,
+          data: { message: 'No email change is waiting for confirmation. Use Change email to start again.' },
+        },
+      })
+      const wrapper = await mountPage(document.body)
+      const button = wrapper.get<HTMLButtonElement>(`[data-testid="account-email-${action}"]`)
+      button.element.focus()
+      await button.trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="account-email-pending"]').exists()).toBe(false)
+      expect(document.activeElement).toBe(wrapper.get('[data-testid="account-change-email"]').element)
+    },
+  )
 
   it('says why a waiting email change could not be sent again, and keeps it', async () => {
     accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'amira.new@example.com' }))
@@ -370,6 +418,57 @@ describe('AccountSettingsPage', () => {
     expect(router.replace).toHaveBeenCalledWith({ name: 'landing', query: { notice: 'account-deleted' } })
   })
 
+  it('lets the owner sign in to check an unconfirmed deletion without submitting it again', async () => {
+    accountOpsApi.deleteAccount.mockRejectedValueOnce({ request: {} })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="account-delete"]').trigger('click')
+    await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
+    await wrapper.get('#account-delete-form').trigger('submit')
+    await flushPromises()
+
+    const dialog = wrapper.get('[data-testid="account-delete-dialog"]')
+    expect(dialog.get('[role="alert"]').text()).toContain('confirm whether your account was deleted')
+    expect(dialog.find('#account-delete-form').exists()).toBe(false)
+    expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
+    await dialog.get('[data-testid="account-delete-signin"]').trigger('click')
+    await flushPromises()
+
+    expect(accountOpsApi.deleteAccount).toHaveBeenCalledTimes(1)
+    expect(auth.logout).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledWith({ name: 'auth' })
+  })
+
+  it('keeps a refused deletion editable without suggesting the account may have been deleted', async () => {
+    accountOpsApi.deleteAccount.mockRejectedValueOnce({
+      response: { status: 400, data: { message: 'Email mismatch.' } },
+    })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="account-delete"]').trigger('click')
+    await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
+    await wrapper.get('#account-delete-form').trigger('submit')
+    await flushPromises()
+
+    const dialog = wrapper.get('[data-testid="account-delete-dialog"]')
+    expect(dialog.get('[role="alert"]').text()).toContain('Email mismatch')
+    expect(dialog.find('[data-testid="account-delete-signin"]').exists()).toBe(false)
+    expect(dialog.get('[data-testid="account-delete-confirm"]').attributes('disabled')).toBeUndefined()
+    expect(auth.logout).not.toHaveBeenCalled()
+  })
+
+  it('shows when delivery is paused while keeping the saved admin preference editable', async () => {
+    auth.roles = ['ADMIN']
+    accountOpsApi.settings.mockResolvedValue(
+      settings({ emailDeliveryAvailable: false, notifications: { reviewQueues: true } }),
+    )
+    const wrapper = await mountPage()
+    expect(wrapper.text()).toContain('Email paused')
+    expect(wrapper.text()).toContain('Your preference will apply when it resumes.')
+    const preference = wrapper.get<HTMLInputElement>('[data-testid="account-pref-daily-summary"]')
+    expect(preference.element.checked).toBe(true)
+    await preference.setValue(false)
+    expect(accountOpsApi.updatePreferences).toHaveBeenCalledWith({ reviewQueues: false })
+  })
+
   it('gives admins their profile, the daily summary switch and no deletion', async () => {
     auth.roles = ['ADMIN']
     accountOpsApi.settings.mockResolvedValue(settings({ notifications: { reviewQueues: true } }))
@@ -397,11 +496,29 @@ describe('AccountSettingsPage', () => {
     expect(summary.element.checked).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Changes saved.')
 
+    accountOpsApi.settings.mockResolvedValueOnce(settings({ notifications: { reviewQueues: false } }))
     accountOpsApi.updatePreferences.mockRejectedValueOnce(new Error('offline'))
     await summary.setValue(true)
     await flushPromises()
     expect(summary.element.checked).toBe(false)
-    expect(wrapper.get('[role="alert"]').text()).toBe('Your notification setting was not saved.')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Could not confirm your notification setting. Please try again.')
+  })
+
+  it('reflects the committed daily summary after a lost response without resetting a name draft', async () => {
+    auth.roles = ['ADMIN']
+    accountOpsApi.settings
+      .mockResolvedValueOnce(settings({ notifications: { reviewQueues: true } }))
+      .mockResolvedValueOnce(settings({ notifications: { reviewQueues: false } }))
+    const wrapper = await mountPage()
+    const name = wrapper.get<HTMLInputElement>('#account-name')
+    await name.setValue('Unsaved name')
+    accountOpsApi.updatePreferences.mockRejectedValueOnce(new Error('offline'))
+    const summary = wrapper.get<HTMLInputElement>('[data-testid="account-pref-daily-summary"]')
+    await summary.setValue(false)
+    await flushPromises()
+    expect(summary.element.checked).toBe(false)
+    expect(name.element.value).toBe('Unsaved name')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('keeps learner settings and admin preferences available together with admin deletion rules', async () => {
@@ -512,29 +629,50 @@ describe('AccountSettingsPage', () => {
     await flushPromises()
     expect(auth.applySavedName).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
-    wrapper.unmount()
   })
 
-  it.each(['leave', 'new-session'])(
-    'handles a password response after %s without damaging authentication',
-    async (change) => {
-      const response = deferred<{ token: string }>()
-      accountOpsApi.changePassword.mockReturnValueOnce(response.promise)
-      const wrapper = await mountPage()
-      const version = getAuthSessionVersion()
-      await submitPasswordChange(wrapper)
-      if (change === 'leave') wrapper.unmount()
-      else setAccessToken('another-session')
-      response.resolve({ token: 'password-token' })
-      await flushPromises()
-      if (change === 'leave') expect(auth.replaceAccessToken).toHaveBeenCalledWith('password-token', version)
-      else {
-        expect(auth.replaceAccessToken).not.toHaveBeenCalled()
-        expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
-        wrapper.unmount()
-      }
-    },
-  )
+  it('rotates the access token when a password change finishes after leaving the page', async () => {
+    const response = deferred<{ token: string }>()
+    accountOpsApi.changePassword.mockReturnValueOnce(response.promise)
+    const wrapper = await mountPage()
+    const version = getAuthSessionVersion()
+    await submitPasswordChange(wrapper)
+    wrapper.unmount()
+    response.resolve({ token: 'password-token' })
+    await flushPromises()
+    expect(auth.replaceAccessToken).toHaveBeenCalledWith('password-token', version)
+  })
+
+  it('ignores a stale password change response after another session starts', async () => {
+    const response = deferred<{ token: string }>()
+    accountOpsApi.changePassword.mockReturnValueOnce(response.promise)
+    const wrapper = await mountPage()
+    await submitPasswordChange(wrapper)
+    setAccessToken('another-session')
+    response.resolve({ token: 'password-token' })
+    await flushPromises()
+    expect(auth.replaceAccessToken).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it('offers a fresh sign-in when a password-change response is missing', async () => {
+    accountOpsApi.changePassword.mockRejectedValueOnce({ request: {} })
+    const wrapper = await mountPage()
+    await submitPasswordChange(wrapper)
+    await flushPromises()
+
+    expect(wrapper.get('#account-password-form [role="alert"]').text()).toContain(
+      'couldn’t confirm the password change',
+    )
+    expect(wrapper.get('[data-testid="account-change-password"]').attributes('disabled')).toBeDefined()
+    expect(auth.logout).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="account-password-signin"]').trigger('click')
+    await flushPromises()
+
+    expect(auth.logout).toHaveBeenCalledOnce()
+    expect(router.push).toHaveBeenCalledWith('/auth')
+    expect(accountOpsApi.changePassword).toHaveBeenCalledTimes(1)
+  })
 
   it('does not clear or redirect a newer session after an old account deletion', async () => {
     const deletion = deferred<void>()
@@ -548,7 +686,6 @@ describe('AccountSettingsPage', () => {
     await flushPromises()
     expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
-    wrapper.unmount()
   })
 
   it('does not redirect when sign-out belongs to an earlier session', async () => {
@@ -557,10 +694,9 @@ describe('AccountSettingsPage', () => {
     await wrapper.get('[data-testid="account-sign-out"]').trigger('click')
     await flushPromises()
     expect(router.push).not.toHaveBeenCalled()
-    wrapper.unmount()
   })
 
-  it('does not flash the admin deletion notice when roles clear, and redirects if leaving to a protected route during sign-out', async () => {
+  it('redirects if leaving to a protected route while sign-out is in flight', async () => {
     const signOut = deferred<boolean>()
     auth.logout.mockReturnValueOnce(signOut.promise)
     const wrapper = await mountPage()
@@ -572,13 +708,23 @@ describe('AccountSettingsPage', () => {
     await flushPromises()
     expect(router.push).not.toHaveBeenCalled()
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/')
+  })
 
-    // When a learner's roles are empty (mid sign-out/deletion), admin-only copy stays hidden.
+  it('keeps the learner view stable without flashing admin deletion copy when roles clear mid sign-out', async () => {
+    const wrapper = await mountPage()
+    expect(wrapper.find('[data-testid="account-delete"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Admin accounts are deactivated')
+
     auth.roles = []
+    await nextTick()
+    expect(wrapper.text()).not.toContain('Admin accounts are deactivated')
+    expect(wrapper.find('[data-testid="account-delete"]').exists()).toBe(true)
+    wrapper.unmount()
+
+    // An initial mount with empty roles hides both learner deletion and admin-only copy.
     const signedOutView = await mountPage()
     expect(signedOutView.text()).not.toContain('Admin accounts are deactivated')
     expect(signedOutView.find('[data-testid="account-delete"]').exists()).toBe(false)
-    signedOutView.unmount()
   })
 
   it('rolls back the daily summary switch when a concurrent token rotation cancels the request', async () => {
@@ -624,7 +770,9 @@ describe('AccountSettingsPage', () => {
       expect(xpApi.setDailyGoal).toHaveBeenCalledTimes(1)
       expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeUndefined()
       // The failure is the form's, not the name field's.
-      expect(wrapper.get('[data-testid="account-save-error"]').text()).not.toBe('')
+      const feedback = wrapper.get('[data-testid="account-save-error"]').text()
+      expect(feedback).toContain(first === 'profile' ? 'Daily goal saved.' : 'Name saved.')
+      expect(feedback).toContain(first === 'profile' ? 'change to Name' : 'change to Daily goal')
       expect(wrapper.find('#account-name-error').exists()).toBe(false)
       expect(wrapper.get('#account-name').attributes('aria-invalid')).toBe('false')
       expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
@@ -638,6 +786,66 @@ describe('AccountSettingsPage', () => {
       expect(accountOpsApi.updateProfile).toHaveBeenCalledTimes(first === 'profile' ? 2 : 1)
     },
   )
+
+  it('keeps an untouched profile quiet, including submission with Enter', async () => {
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await flushPromises()
+    expect(accountOpsApi.updateProfile).not.toHaveBeenCalled()
+    expect(xpApi.setDailyGoal).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it.each(['name', 'goal'] as const)(
+    'reports a refused %s change and skips a write when reverting to the saved value',
+    async (field) => {
+      const wrapper = await mountPage()
+      const update = field === 'name' ? accountOpsApi.updateProfile : xpApi.setDailyGoal
+      update.mockRejectedValueOnce({ response: { status: 400, data: { message: 'Change refused.' } } })
+      if (field === 'name') await wrapper.get('#account-name').setValue('New name')
+      else await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+      await wrapper.get('#account-profile-form').trigger('submit')
+      await flushPromises()
+      const label = field === 'name' ? 'Name' : 'Daily goal'
+      expect(wrapper.get('[data-testid="account-save-error"]').text()).toBe(`Couldn’t save ${label}. Change refused.`)
+
+      if (field === 'name') await wrapper.get('#account-name').setValue('Amira Hassan')
+      else await wrapper.get('[data-testid="account-goal-20"]').trigger('click')
+      expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
+      await wrapper.get('#account-profile-form').trigger('submit')
+      expect(update).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('still lets the learner restore the original goal after a lost response followed by a refusal', async () => {
+    xpApi.setDailyGoal.mockRejectedValueOnce({ request: {} }).mockRejectedValueOnce({ response: { status: 429 } })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="account-save-error"]').text()).toContain('Couldn’t confirm')
+    await wrapper.get('[data-testid="account-goal-20"]').trigger('click')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await flushPromises()
+    expect(xpApi.setDailyGoal.mock.calls.map(([xp]) => xp)).toEqual([30, 30, 20])
+  })
+
+  it('sends the original goal again when an earlier write has an unknown outcome', async () => {
+    const wrapper = await mountPage()
+    const original = wrapper.get('[data-testid="account-goal-20"]')
+    expect(original.attributes('aria-pressed')).toBe('true')
+    xpApi.setDailyGoal.mockRejectedValueOnce(new Error('Response lost'))
+    await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await flushPromises()
+    await original.trigger('click')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await flushPromises()
+    expect(xpApi.setDailyGoal.mock.calls.map(([xp]) => xp)).toEqual([30, 20])
+  })
 
   it('keeps a newer daily-goal choice while the previous one finishes saving', async () => {
     const goalSave = deferred<{ dailyGoalXp: number }>()

@@ -12,7 +12,9 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 
+import com.example.aichinese.dto.account.DeleteAccountRequest;
 import com.example.aichinese.dto.admin.AdminDeactivationRequest;
+import com.example.aichinese.dto.admin.AdminInviteRequest;
 import com.example.aichinese.dto.admin.AdminReactivationRequest;
 import com.example.aichinese.dto.ai.AdminAiSettingsUpdateRequest;
 import com.example.aichinese.dto.ai.AiChatRequest;
@@ -24,6 +26,9 @@ import com.example.aichinese.dto.ai.ReviewAiResponseReportRequest;
 import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.ai.XiaomeiTurn;
+import com.example.aichinese.dto.auth.EmailChangeRequest;
+import com.example.aichinese.dto.auth.ForgotPasswordRequest;
+import com.example.aichinese.dto.auth.LoginRequest;
 import com.example.aichinese.dto.auth.RegisterStudentRequest;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.QuizOptionRequest;
@@ -38,7 +43,8 @@ import com.example.aichinese.dto.learn.PracticeCompleteRequest;
 import com.example.aichinese.dto.learn.PracticeItemAnswer;
 import com.example.aichinese.dto.learn.QuestionAnswer;
 import com.example.aichinese.dto.support.CreateSupportRequest;
-import com.example.aichinese.entity.enums.ActivityDifficulty;
+import com.example.aichinese.dto.support.VisitorSupportRequest;
+import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
@@ -65,7 +71,7 @@ class RequestDtoValidationTests {
     private static final String IDEOGRAPHIC_SPACE = "\u3000";
     private static final String MULTIPLE_CHOICE = "MULTIPLE_CHOICE";
     private static final String QUESTION_PROMPT = "Choose the correct answer.";
-    private static final int TOO_MANY_ITEMS = 201;
+    private static final int TOO_MANY_OPTIONS = 11;
 
     @Test
     void contentRequestIdsMustBePositive() {
@@ -87,6 +93,8 @@ class RequestDtoValidationTests {
         assertViolationPathsContain(new QuizDraftRequest(1L, "Greetings", null, 0, null), "numberOfQuestions");
         assertViolationPathsContain(new QuizQuestionRequest(MULTIPLE_CHOICE, QUESTION_PROMPT, null, 5,
                 List.of(new QuizOptionRequest("A", true, null)), null, null, null, null, 0, true), "position");
+        assertViolationPathsContain(new QuizQuestionRequest(MULTIPLE_CHOICE, QUESTION_PROMPT, null, 101,
+                List.of(new QuizOptionRequest("A", true, null)), null, null, null, null, 1, false), "points");
         assertViolationPathsContain(new ClassRequests.QuizSettings(null), "hintsAllowed");
     }
 
@@ -140,10 +148,10 @@ class RequestDtoValidationTests {
 
     @Test
     void aiQuizGeneratorRejectsNonPositiveQuestionCountAndAllowsNullDefault() {
-        assertThat(VALIDATOR.validate(new AiQuizGeneratorRequest("Tones", null, null, null))).isEmpty();
-        assertThat(VALIDATOR.validate(new AiQuizGeneratorRequest("Tones", null, 1, null))).isEmpty();
-        assertViolationPathsContain(new AiQuizGeneratorRequest("Tones", null, 0, null), "numberOfQuestions");
-        assertViolationPathsContain(new AiQuizGeneratorRequest("Tones", null, -5, null), "numberOfQuestions");
+        assertThat(VALIDATOR.validate(new AiQuizGeneratorRequest("Tones", null, null))).isEmpty();
+        assertThat(VALIDATOR.validate(new AiQuizGeneratorRequest("Tones", 1, null))).isEmpty();
+        assertViolationPathsContain(new AiQuizGeneratorRequest("Tones", 0, null), "numberOfQuestions");
+        assertViolationPathsContain(new AiQuizGeneratorRequest("Tones", -5, null), "numberOfQuestions");
     }
 
     @Test
@@ -153,7 +161,7 @@ class RequestDtoValidationTests {
                 new LevelCheckQuestionData.Option("Goodbye", false, IDEOGRAPHIC_SPACE)));
         LevelCheckQuestionData.Request blankPrompt = new LevelCheckQuestionData.Request(
                 IDEOGRAPHIC_SPACE, IDEOGRAPHIC_SPACE, IDEOGRAPHIC_SPACE, IDEOGRAPHIC_SPACE,
-                LevelCheckSkill.VOCABULARY, ActivityDifficulty.EASY, LevelCheckLevel.BEGINNER_1,
+                LevelCheckSkill.VOCABULARY, LevelCheckDifficulty.EASY, LevelCheckLevel.BEGINNER_1,
                 PublishStatus.DRAFT, mutableOptions);
         mutableOptions.clear();
 
@@ -178,7 +186,7 @@ class RequestDtoValidationTests {
 
     @Test
     void quizAggregateRequestsRejectUnboundedNestedCollections() {
-        List<QuizOptionRequest> options = IntStream.rangeClosed(1, TOO_MANY_ITEMS)
+        List<QuizOptionRequest> options = IntStream.rangeClosed(1, TOO_MANY_OPTIONS)
                 .mapToObj(index -> new QuizOptionRequest("Option " + index, index == 1, null))
                 .toList();
 
@@ -233,7 +241,6 @@ class RequestDtoValidationTests {
                 true);
         AiQuizGeneratorRequest quizGeneratorRequest = new AiQuizGeneratorRequest(
                 ideographicWrapped("tones"),
-                ideographicWrapped("beginner"),
                 3,
                 " en ");
         QuizDraftRequest quizDraftRequest = new QuizDraftRequest(
@@ -267,7 +274,6 @@ class RequestDtoValidationTests {
         assertThat(quizAnswerRequest.answerText()).isEqualTo("Answer A");
         assertThat(settingsRequest.aiNoticeText()).isEqualTo("AI can make mistakes");
         assertThat(quizGeneratorRequest.topic()).isEqualTo("tones");
-        assertThat(quizGeneratorRequest.level()).isEqualTo("beginner");
         assertThat(quizGeneratorRequest.languagePreference()).isEqualTo("en");
         assertThat(quizDraftRequest.topic()).isEqualTo("greetings");
         assertThat(quizDraftRequest.level()).isEqualTo("beginner");
@@ -327,8 +333,41 @@ class RequestDtoValidationTests {
         assertThat(new PracticeItemAnswer(" item-1 ", ideographicWrapped("GOT_IT"), null, false).answer())
                 .isEqualTo("GOT_IT");
         assertThat(new PracticeItemAnswer("item-1", IDEOGRAPHIC_SPACE, null, false).answer()).isNull();
+        assertThat(new PracticeItemAnswer("item-1", "\u200B\u202E\u0007", null, false).answer()).isNull();
+        assertThat(new PracticeItemAnswer("item-1", " 你好\u200B ", null, false).answer()).isEqualTo("你好");
         assertThat(new QuestionAnswer(1L, ideographicWrapped("你好")).answer()).isEqualTo("你好");
         assertThat(new QuestionAnswer(1L, IDEOGRAPHIC_SPACE).answer()).isNull();
+        assertThat(new QuestionAnswer(1L, "\u200B\u202E\u0007").answer()).isNull();
+        assertThat(new QuestionAnswer(1L, " 你好\u202E ").answer()).isEqualTo("你好");
+
+        assertThat(new AiChatRequest("Line 1\r\nLine 2\u200B", "en", null).message()).isEqualTo("Line 1\nLine 2");
+        assertViolationPathsContain(new AiChatRequest("\u200B\u202E", "en", null), "message");
+
+        assertThat(new QuizSubmissionAnswerRequest(1L, null, "\u200B\u202E\u0007").answerText()).isNull();
+        assertThat(new QuizSubmissionAnswerRequest(1L, null, " 你好\u200B ").answerText()).isEqualTo("你好");
+    }
+
+    @Test
+    void emailDtosRejectControlFormatEmbeddedSpacesAndLowercaseBeforeLengthChecks() {
+        List<String> unsafeEmails = List.of(
+                "alice\u200B@example.com",
+                "alice\u202E@example.com",
+                "alice\u0085@example.com",
+                "alice\u00A0bob@example.com");
+        for (String bad : unsafeEmails) {
+            assertViolationPathsContain(new RegisterStudentRequest("Alice", bad, "Strong1!", "Strong1!", "en"), "email");
+            assertViolationPathsContain(new EmailChangeRequest(bad, "Strong1!"), "newEmail");
+            assertViolationPathsContain(new ForgotPasswordRequest(bad), "email");
+            assertViolationPathsContain(new LoginRequest(bad, "Strong1!", true), "email");
+            assertViolationPathsContain(new VisitorSupportRequest(bad, SupportTopic.ACCOUNT, "Help", "en"), "email");
+            assertViolationPathsContain(new AdminInviteRequest(bad), "email");
+        }
+        String expanding = "\u0130".repeat(32) + "@" + "a".repeat(113) + ".com";
+        assertThat(expanding).hasSize(150);
+        assertViolationPathsContain(new VisitorSupportRequest(expanding, SupportTopic.ACCOUNT, "Help", "en"), "email");
+        assertViolationPathsContain(new DeleteAccountRequest(expanding), "confirmEmail");
+        assertThat(new LoginRequest("  Alice@Example.COM ", "Strong1!", true).email()).isEqualTo("alice@example.com");
+        assertThat(new DeleteAccountRequest("\u00A0Alice@Example.COM\uFEFF").confirmEmail()).isEqualTo("alice@example.com");
     }
 
     private static QuizQuestionRequest questionWithOptions(List<QuizOptionRequest> options) {

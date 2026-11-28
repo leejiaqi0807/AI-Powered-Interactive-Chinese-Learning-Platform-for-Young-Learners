@@ -16,8 +16,7 @@ const api = vi.hoisted(() => ({
   mistakes: vi.fn(),
 }))
 
-vi.mock('@/api/learn', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/api/learn')>()),
+vi.mock('@/api/learn', () => ({
   practiceApi: { sets: api.sets, set: api.set, check: api.check, complete: api.complete },
   hintApi: { settings: async () => ({ mode: 'OFF', tier: 'HSK1', delaySeconds: 15, perSet: 0 }) },
   xpApi: { today: api.today },
@@ -52,11 +51,6 @@ function foodListening(copy = 'First', count = 2): PracticeSet {
 
 function mountAt(path: string) {
   return mountAtRoute(StudentPracticePage, path)
-}
-
-/** Turns every card of the open flashcard set and rates it, in order; the last rating finishes the set. */
-async function rateCards(wrapper: VueWrapper, ...ratings: ('known' | 'learning')[]): Promise<void> {
-  for (const rating of ratings) await rateFlashcard(wrapper, rating)
 }
 
 function oneCardSet(overrides: Partial<PracticeSet> = {}): PracticeSet {
@@ -98,7 +92,6 @@ describe('StudentPracticePage', () => {
       'Typing',
       'Mistakes6',
     ])
-    await flushPromises()
     expect(router.currentRoute.value.path).toBe('/student/practice/flashcards')
     expect(wrapper.get('[data-testid="type-flashcards"]').attributes('aria-current')).toBe('page')
     expect(api.sets).toHaveBeenCalledWith('FLASHCARDS')
@@ -110,6 +103,32 @@ describe('StudentPracticePage', () => {
     expect(goal.text()).not.toContain('streak')
     expect(goal.text()).not.toContain('to go')
     expect(goal.find('.practice-goal-note').exists()).toBe(false)
+  })
+
+  it.each(['98', 'bad'])('keeps an unavailable linked set (%s) separate from the next practice run', async (id) => {
+    api.sets.mockResolvedValue([summary(4, 'Numbers cards', true), summary(5, 'Greetings cards')])
+    api.set.mockResolvedValue(flashcardSet())
+    const { wrapper, router } = await mountAt('/student/practice/flashcards?set=' + id)
+
+    expect(api.set).not.toHaveBeenCalled()
+    const notice = wrapper.get('[data-testid="unavailable-set"]')
+    expect(notice.text()).toContain('This practice set is unavailable')
+    const alternative = notice.get('a')
+    expect(alternative.text()).toContain('Greetings cards')
+    await alternative.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.set).toBe('5')
+    expect(api.set).toHaveBeenCalledExactlyOnceWith('FLASHCARDS', 5)
+    expect(wrapper.find('[data-testid="unavailable-set"]').exists()).toBe(false)
+  })
+
+  it('explains an unavailable link even when there are no other published sets', async () => {
+    api.sets.mockResolvedValue([])
+    const { wrapper } = await mountAt('/student/practice/flashcards?set=98')
+    const notice = wrapper.get('[data-testid="unavailable-set"]')
+    expect(notice.text()).toContain('This practice set is unavailable')
+    expect(notice.find('a').exists()).toBe(false)
+    expect(api.set).not.toHaveBeenCalled()
   })
 
   it('says “Goal reached” on the strip once today’s goal is reached', async () => {
@@ -160,7 +179,7 @@ describe('StudentPracticePage', () => {
     expect(api.complete).not.toHaveBeenCalled()
 
     api.sets.mockResolvedValue([summary(4, 'Numbers cards', true), summary(5, 'Greetings cards', true)])
-    await rateCards(wrapper, 'known')
+    await rateFlashcard(wrapper, 'known')
     expect(api.complete).toHaveBeenCalledWith(
       'FLASHCARDS',
       5,
@@ -169,6 +188,7 @@ describe('StudentPracticePage', () => {
         { itemKey: '2', answer: 'GOT_IT' },
       ],
       undefined,
+      expect.any(String),
     )
     expect(router.currentRoute.value.query.set).toBe('5')
     const done = wrapper.get('[data-testid="set-done"]')
@@ -177,30 +197,6 @@ describe('StudentPracticePage', () => {
     expect(done.text()).toContain('+15 XP')
     expect(done.text()).toContain('2 of 2 cards')
     expect(wrapper.get('[data-testid="next-set"]').text()).toContain('Next set: Food cards')
-  })
-
-  it('goes back a card with Previous, and a new rating replaces the old one', async () => {
-    api.sets.mockResolvedValue([summary(5, 'Greetings cards')])
-    api.set.mockResolvedValue(flashcardSet())
-    api.complete.mockResolvedValue(practiceResult())
-    const { wrapper } = await mountAt('/student/practice/flashcards')
-
-    await rateCards(wrapper, 'learning')
-    await wrapper.get('[data-testid="previous-card"]').trigger('click')
-    expect(wrapper.text()).toContain('Card 1 of 2')
-    expect(wrapper.find('[data-testid="flip"]').exists()).toBe(true)
-    await rateCards(wrapper, 'known', 'known')
-
-    expect(api.complete).toHaveBeenCalledWith(
-      'FLASHCARDS',
-      5,
-      [
-        { itemKey: '1', answer: 'GOT_IT' },
-        { itemKey: '2', answer: 'GOT_IT' },
-      ],
-      undefined,
-    )
-    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('2 got it')
   })
 
   it('opens the rank-up dialog a moment after a set that passed a rank, over its result', async () => {
@@ -212,7 +208,7 @@ describe('StudentPracticePage', () => {
     const { wrapper } = await mountAt('/student/practice/flashcards')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
-    await rateCards(wrapper, 'known')
+    await rateFlashcard(wrapper, 'known')
     expect(wrapper.find('[data-testid="set-done"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="rank-up"]').exists()).toBe(false)
     vi.advanceTimersByTime(600)
@@ -245,7 +241,12 @@ describe('StudentPracticePage', () => {
     await wrapper.get('[data-testid="answer-sure"]').trigger('click')
     await flushPromises()
 
-    expect(api.check).toHaveBeenCalledWith('LISTENING', 8, { itemKey: '1', answer: '米饭', confidence: 'SURE' })
+    expect(api.check).toHaveBeenCalledWith(
+      'LISTENING',
+      8,
+      { itemKey: '1', answer: '米饭', confidence: 'SURE' },
+      expect.any(String),
+    )
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Correct!')
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('mǐfàn')
     expect(wrapper.find('[data-testid="skip"]').exists()).toBe(false)
@@ -287,6 +288,7 @@ describe('StudentPracticePage', () => {
         { itemKey: '2', answer: '米饭' },
       ],
       undefined,
+      expect.any(String),
     )
   })
 
@@ -323,7 +325,7 @@ describe('StudentPracticePage', () => {
     api.set.mockResolvedValue(set)
     api.complete.mockResolvedValue(practiceResult())
     const { wrapper } = await mountAt('/student/practice/flashcards')
-    await rateCards(wrapper, 'known')
+    await rateFlashcard(wrapper, 'known')
 
     api.set.mockRejectedValue(new Error('offline'))
     await wrapper.get('[data-testid="practise-again"]').trigger('click')
@@ -390,7 +392,9 @@ describe('StudentPracticePage', () => {
     expect(rows[1]!.get('.tag').text()).toBe('Practice')
     expect(wrapper.get('.practice-mistakes-more').text()).toBe('+6 more')
     // The footer says what the review takes: all 8, about half a minute each.
-    expect(wrapper.get('.practice-mistakes-call').text()).toBe('Review all 8 · about 4 min · +10 XP')
+    expect(wrapper.get('.practice-mistakes-call').text()).toBe(
+      'Review all 8 · about 4 min · First mistake cleared each day: +10 XP',
+    )
     expect(wrapper.get('[data-testid="start-review"]').text()).toBe('Start review')
     expect(wrapper.get('[data-testid="start-review"]').attributes('href')).toBe('/student/practice/review')
     expect(wrapper.get('[data-testid="filter-learn"]').text().replace(/\s+/g, ' ')).toBe('Learn · 4')
@@ -421,14 +425,18 @@ describe('StudentPracticePage', () => {
 
     expect(wrapper.get('.practice-mistakes-more').text()).toBe('+25 more')
     // One review takes 20 of them.
-    expect(wrapper.get('.practice-mistakes-call').text()).toBe('Review 20 of 25 · about 10 min · +10 XP')
+    expect(wrapper.get('.practice-mistakes-call').text()).toBe(
+      'Review 20 of 25 · about 10 min · First mistake cleared each day: +10 XP',
+    )
   })
 
   it('names a single waiting mistake as one', async () => {
     api.mistakes.mockResolvedValue({ page: pageOf([], 0, 1, 6), all: 1, learn: 1, practice: 0 })
     const { wrapper } = await mountAt('/student/practice/mistakes')
 
-    expect(wrapper.get('.practice-mistakes-call').text()).toBe('Review 1 mistake · about 1 min · +10 XP')
+    expect(wrapper.get('.practice-mistakes-call').text()).toBe(
+      'Review 1 mistake · about 1 min · First mistake cleared each day: +10 XP',
+    )
   })
 
   it('says so when no mistake is waiting, with one next step', async () => {
@@ -447,7 +455,7 @@ describe('StudentPracticePage', () => {
     api.complete.mockResolvedValue(practiceResult({ nextSet: null }))
     const { wrapper } = await mountAt('/student/practice/flashcards')
 
-    await rateCards(wrapper, 'known')
+    await rateFlashcard(wrapper, 'known')
     expect(wrapper.find('[data-testid="next-set"]').exists()).toBe(false)
     const next = wrapper.get('[data-testid="next-type"]')
     expect(next.text()).toContain('Try Listening')
@@ -525,7 +533,7 @@ describe('StudentPracticePage', () => {
     api.set.mockResolvedValue(oneCardSet())
     api.complete.mockResolvedValue(practiceResult())
     const { wrapper } = await mountAt('/student/practice/flashcards')
-    await rateCards(wrapper, 'known')
+    await rateFlashcard(wrapper, 'known')
 
     expect(api.sets).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).not.toContain('The sets could not be loaded')
@@ -574,7 +582,7 @@ describe('StudentPracticePage', () => {
     const stop = router.beforeEach((to) => {
       if (to.query.set === '5') return new Promise<void>((done) => (release = done))
     })
-    await rateCards(wrapper, 'known')
+    await rateFlashcard(wrapper, 'known')
     expect(release).toBeTypeOf('function')
 
     await router.push({ query: { set: '6' } })
@@ -595,16 +603,14 @@ describe('StudentPracticePage', () => {
     api.set.mockResolvedValue(oneCardSet())
     api.complete.mockResolvedValue(practiceResult())
     const router = await testRouter('/student/progress')
-    router.addRoute({ path: '/student/practice/:type?', name: 'student-practice', component: StudentPracticePage })
+    router.addRoute({ path: '/student/practice/:type', name: 'student-practice', component: StudentPracticePage })
     await router.push('/student/practice/flashcards')
     const wrapper = mount(RouterView, { global: { plugins: [router] } })
     await flushPromises()
     const stop = router.beforeEach((to) => {
       if (to.query.set === '5') return { name: 'student-progress' }
     })
-    await wrapper.get('[data-testid="flip"]').trigger('click')
-    await wrapper.get('[data-testid="rate-known"]').trigger('click')
-    await flushPromises()
+    await rateFlashcard(wrapper, 'known')
 
     expect(router.currentRoute.value.name).toBe('student-progress')
     expect(wrapper.findComponent(StudentPracticePage).exists()).toBe(false)

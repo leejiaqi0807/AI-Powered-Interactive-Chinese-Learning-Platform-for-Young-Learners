@@ -1,6 +1,7 @@
 package com.example.aichinese.service.learn;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -36,9 +38,13 @@ import com.example.aichinese.repository.LevelCheckQuestionRepository;
 import com.example.aichinese.repository.projection.IdCountProjection;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
+import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -62,6 +68,8 @@ public class LearningPathAdminService {
     private final LevelCheckQuestionRepository levelCheckQuestionRepository;
     private final LevelCheckOptionRepository levelCheckOptionRepository;
     private final AuditLogService auditLogService;
+    private final OperationReceipts receipts;
+    private final ObjectMapper json;
 
     // Units
 
@@ -125,12 +133,19 @@ public class LearningPathAdminService {
 
     /** A new question; one saved as a draft is not audited until it is published. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LevelCheckQuestionData.Detail createQuestion(SecurityUserDetails admin, LevelCheckQuestionData.Request request) {
-        LevelCheckQuestion saved = write(new LevelCheckQuestion(), request);
+    public LevelCheckQuestionData.Detail createQuestion(SecurityUserDetails admin, LevelCheckQuestionData.Request request,
+            UUID operationId) {
+        return receipts.runWithReference(operationId, admin.getUserId(), List.of("levelCheckQuestion.create", request),
+                Long.class, () -> addQuestion(admin, request), LevelCheckQuestionData.Detail::id, this::question);
+    }
+
+    private LevelCheckQuestionData.Detail addQuestion(SecurityUserDetails admin, LevelCheckQuestionData.Request request) {
+        validateRequest(request);
+        LevelCheckQuestion saved = write(new LevelCheckQuestion(), request, List.of());
         if (saved.getPublishStatus() == PublishStatus.PUBLISHED) {
             auditQuestion(admin, QUESTION_PUBLISH, saved, "Admin added a level check question as published.");
         }
-        return toQuestionDetail(saved);
+        return toQuestionDetail(saved, request);
     }
 
     /**
@@ -139,10 +154,19 @@ public class LearningPathAdminService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LevelCheckQuestionData.Detail updateQuestion(
-            SecurityUserDetails admin, Long id, LevelCheckQuestionData.Request request) {
+            SecurityUserDetails admin, Long id, LevelCheckQuestionData.Request request, String expectedRevision) {
         LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
+        validateRequest(request);
+        var options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id);
+        var current = editableFields(question, optionData(options));
+        if (current.equals(request)) {
+            return toQuestionDetail(question, current);
+        }
+        if (expectedRevision != null && !revision(current).equals(expectedRevision)) {
+            throw new ResponseStatusException(CONFLICT, "This question changed. Reopen it before saving your edits.");
+        }
         PublishStatus before = question.getPublishStatus();
-        LevelCheckQuestion saved = write(question, request);
+        LevelCheckQuestion saved = write(question, request, options);
         PublishStatus after = saved.getPublishStatus();
         if (before != after) {
             boolean published = after == PublishStatus.PUBLISHED;
@@ -152,7 +176,7 @@ public class LearningPathAdminService {
         } else if (after == PublishStatus.PUBLISHED) {
             auditQuestion(admin, QUESTION_UPDATE, saved, "Admin edited a published level check question.");
         }
-        return toQuestionDetail(saved);
+        return toQuestionDetail(saved, request);
     }
 
     /** Checks the stored choices and audio again, including drafts written before the current validation. */
@@ -191,27 +215,30 @@ public class LearningPathAdminService {
         auditLogService.record(admin, action, QUESTION_TARGET, question.getId(), description);
     }
 
-    private LevelCheckQuestion write(LevelCheckQuestion question, LevelCheckQuestionData.Request request) {
+    private static void validateRequest(LevelCheckQuestionData.Request request) {
         validateOptions(request.options());
-        String audioText = TextUtils.trimToNull(request.audioText());
-        validateAudioForPublication(request.status(), request.skill(), audioText);
-        question.setPrompt(TextUtils.stripFormSpaces(request.prompt()));
-        question.setHanzi(TextUtils.trimToNull(request.hanzi()));
-        question.setPinyin(TextUtils.trimToNull(request.pinyin()));
-        question.setAudioText(audioText);
+        validateAudioForPublication(request.status(), request.skill(), request.audioText());
+    }
+
+    private LevelCheckQuestion write(LevelCheckQuestion question, LevelCheckQuestionData.Request request,
+            List<LevelCheckOption> existing) {
+        question.setPrompt(request.prompt());
+        question.setHanzi(request.hanzi());
+        question.setPinyin(request.pinyin());
+        question.setAudioText(request.audioText());
         question.setSkill(request.skill());
         question.setDifficulty(request.difficulty());
         question.setMandarinLevel(request.level());
         question.setPublishStatus(request.status());
         LevelCheckQuestion saved = levelCheckQuestionRepository.save(question);
         // A student part-way through the level check keeps the answers already given when a question is corrected.
-        ChildRows.writeByPosition(levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(saved.getId()),
+        ChildRows.writeByPosition(existing,
                 request.options(), LevelCheckOption::new, levelCheckOptionRepository, (option, position, data) -> {
                     option.setQuestion(saved);
                     option.setPosition(position);
-                    option.setOptionText(TextUtils.stripFormSpaces(data.text()));
+                    option.setOptionText(data.text());
                     option.setCorrect(data.correct());
-                    option.setExplanation(TextUtils.trimToNull(data.explanation()));
+                    option.setExplanation(data.explanation());
                 });
         return saved;
     }
@@ -294,28 +321,37 @@ public class LearningPathAdminService {
     }
 
     private List<LevelCheckQuestionData.Option> questionOptions(LevelCheckQuestion question) {
-        return levelCheckOptionRepository
-                .findByQuestionIdOrderByPositionAscIdAsc(question.getId()).stream()
+        return optionData(levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(question.getId()));
+    }
+
+    private static List<LevelCheckQuestionData.Option> optionData(List<LevelCheckOption> options) {
+        return options.stream()
                 .map(option -> new LevelCheckQuestionData.Option(
                         option.getOptionText(), option.isCorrect(), option.getExplanation()))
                 .toList();
     }
 
-    private static LevelCheckQuestionData.Detail toQuestionDetail(
+    private LevelCheckQuestionData.Detail toQuestionDetail(
             LevelCheckQuestion question, List<LevelCheckQuestionData.Option> options) {
+        return toQuestionDetail(question, editableFields(question, options));
+    }
+
+    private static LevelCheckQuestionData.Request editableFields(
+            LevelCheckQuestion question, List<LevelCheckQuestionData.Option> options) {
+        return new LevelCheckQuestionData.Request(question.getPrompt(), question.getHanzi(), question.getPinyin(),
+                question.getAudioText(), question.getSkill(), question.getDifficulty(), question.getMandarinLevel(),
+                question.getPublishStatus(), options);
+    }
+
+    private String revision(LevelCheckQuestionData.Request fields) {
+        return SecureTokens.sha256Hex(json.valueToTree(fields).toString());
+    }
+
+    private LevelCheckQuestionData.Detail toQuestionDetail(LevelCheckQuestion question, LevelCheckQuestionData.Request fields) {
         int answered = question.getAnsweredCount();
-        return new LevelCheckQuestionData.Detail(
-                question.getId(),
-                question.getPrompt(),
-                question.getHanzi(),
-                question.getPinyin(),
-                question.getAudioText(),
-                question.getSkill(),
-                question.getDifficulty(),
-                question.getMandarinLevel(),
-                question.getPublishStatus(),
-                answered,
+        return new LevelCheckQuestionData.Detail(question.getId(), fields.prompt(), fields.hanzi(), fields.pinyin(),
+                fields.audioText(), fields.skill(), fields.difficulty(), fields.level(), fields.status(), answered,
                 answered == 0 ? null : RewardRules.accuracyPercent(question.getCorrectCount(), answered),
-                options);
+                fields.options(), revision(fields));
     }
 }

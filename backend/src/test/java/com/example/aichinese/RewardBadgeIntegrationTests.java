@@ -12,9 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.BadgeRepository;
 import com.example.aichinese.repository.DailyStreakRepository;
-import com.example.aichinese.service.RewardBadge;
 import com.example.aichinese.support.ApiIntegrationTest;
 
 /**

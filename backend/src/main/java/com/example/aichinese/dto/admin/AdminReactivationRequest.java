@@ -1,9 +1,7 @@
 package com.example.aichinese.dto.admin;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
-import static com.example.aichinese.dto.DtoNormalization.stripMultiline;
-
-import com.example.aichinese.util.AiInputSanitizer;
+import static com.example.aichinese.dto.DtoNormalization.sanitizeMultiline;
 
 import jakarta.validation.constraints.Size;
 
@@ -16,7 +14,7 @@ public record AdminReactivationRequest(
         String reason) {
 
     public AdminReactivationRequest {
-        reason = AiInputSanitizer.sanitizeUnbounded(stripMultiline(reason));
+        reason = sanitizeMultiline(reason);
     }
 
     @Override

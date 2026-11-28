@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * The admins' daily summary e-mail (Account › Email notifications › Daily summary, the {@code reviewQueues}
- * preference). On each platform day (APP_DEFAULT_TIME_ZONE, the day of LearnClock) the first run at or after 8:00 looks
+ * preference). When mail delivery is enabled, on each platform day (APP_DEFAULT_TIME_ZONE, the day of LearnClock) the first run at or after 8:00 looks
  * at the queues once: when AI reports or support requests are waiting, every active admin who keeps the switch on gets
  * one e-mail (in the admin's language) with the numbers of the admin badges and a link to each queue; when nothing
  * waits, no e-mail goes out that day. The day of the last run is kept in system_settings and moved on with a
@@ -66,7 +66,7 @@ public class ReviewQueueDigestService {
     /** Runs the day's look at the queues if it is due; returns how many e-mails were queued. */
     public int sendIfDue(Clock clock) {
         LocalDateTime now = learnClock.dateTimeAt(clock.instant());
-        if (now.toLocalTime().isBefore(SEND_FROM)) {
+        if (!emailProperties.enabled() || now.toLocalTime().isBefore(SEND_FROM)) {
             return 0;
         }
         return jobs.runOnce(LAST_RUN_DAY_KEY, now.toLocalDate(), clock, () -> {

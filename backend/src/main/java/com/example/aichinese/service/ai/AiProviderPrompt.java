@@ -18,7 +18,16 @@ public record AiProviderPrompt(
         List<AiMessage> messageHistory,
         AiImageInput image) {
 
+    @Override
+    public String toString() {
+        return "AiProviderPrompt[featureKey=" + featureKey + ", expectJson=" + expectJson + ", hasImage=" + (image != null) + "]";
+    }
+
     public record AiMessage(String role, String content) {
+        @Override
+        public String toString() {
+            return "AiMessage[role=" + role + "]";
+        }
     }
 
     /**

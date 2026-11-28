@@ -2,6 +2,7 @@ package com.example.aichinese.service;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
+import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -10,6 +11,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
+import com.example.aichinese.dto.ai.CreatePracticeCheckRequest;
 import com.example.aichinese.dto.ai.PracticeCheckResponses;
 import com.example.aichinese.entity.AiPracticeCheck;
 import com.example.aichinese.entity.Lesson;
@@ -74,70 +77,128 @@ public class AiPracticeCheckService {
     /** The lesson of a check is read in a short transaction of its own: the AI call runs outside any transaction. */
     private final TransactionRunner transactions;
 
-    /** The uploaded file, the learner's target, and its context. */
-    public record CheckRequest(
-            String type,
-            MultipartFile file,
-            String targetText,
-            Long lessonId,
-            String languagePreference) {
+    private final OperationReceipts receipts;
+
+    /** A successful receipt holds only a reference. An unsuccessful one can replay its original user-facing reason. */
+    private record ScoreReceipt(Long checkId, AiRequestStatus status, String message) {
+    }
+
+    private record Assessment(AiRequestStatus status, String message, AiPracticeCheck score) {
+        static Assessment scored(AiPracticeCheck check) {
+            return new Assessment(AiRequestStatus.SUCCESS, null, check);
+        }
     }
 
     /** Scores one recording or photo; only a scored check is saved. */
-    public PracticeCheckResponses.Result check(SecurityUserDetails currentUser, CheckRequest request) {
+    public PracticeCheckResponses.Result check(
+            SecurityUserDetails currentUser, CreatePracticeCheckRequest request, MultipartFile file, UUID operationId) {
         User user = currentAccount.require(currentUser);
         PracticeCheckType type = EnumLookups.tryFrom(PracticeCheckType.class, request.type())
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Check type must be RECORDING or HANDWRITING."));
         String target = AiInputSanitizer.requireText(
                 request.targetText(), MAX_TARGET_TEXT_LENGTH, "Target text is required.");
-        Long lessonId = request.lessonId() == null ? null : linkableLesson(user, request.lessonId()).getId();
+        Long lessonId = request.lessonId();
         String language = LanguageCodes.forRequest(request.languagePreference(), user.getPreferredLanguage());
+        var upload = type == PracticeCheckType.RECORDING
+                ? fileStorageService.readPracticeAudio(file) : fileStorageService.readPracticeImage(file);
+        var input = operationId == null ? List.of() : Arrays.asList("practice.check", type, target, lessonId, language,
+                upload.contentType(), SecureTokens.sha256Hex(upload.data()));
+        if (operationId != null) {
+            var preparation = transactions.writeReadCommitted(() -> {
+                currentAccount.lock(currentUser);
+                var claim = receipts.prepareExternal(operationId, user.getId(), input, ScoreReceipt.class,
+                        Duration.ofMinutes(10), "This practice check is in progress. Please try again shortly.");
+                if (claim.callProvider() && lessonId != null) {
+                    requireLinkableLesson(user.getId(), lessonId);
+                }
+                return claim;
+            });
+            if (preparation.completed().isPresent()) {
+                return transactions.readOnly(() -> {
+                    currentAccount.require(currentUser);
+                    return replay(user.getId(), preparation.completed().get());
+                });
+            }
+            if (!preparation.callProvider()) {
+                return finish(currentUser, lessonId, operationId, input, new Assessment(AiRequestStatus.FAILED,
+                        "The previous check was interrupted. Check the recording or photo again for a new score.", null));
+            }
+        } else if (lessonId != null) {
+            requireLinkableLesson(user.getId(), lessonId);
+        }
+        Assessment assessment;
+        try {
+            assessment = assess(currentUser, user, type, target, language, upload);
+        } catch (ResponseStatusException refused) {
+            if (operationId != null && refused.getStatusCode() == TOO_MANY_REQUESTS) {
+                transactions.writeReadCommitted(() -> receipts.releaseBeforeProvider(operationId, user.getId()));
+            }
+            throw refused;
+        }
+        return finish(currentUser, lessonId, operationId, input, assessment);
+    }
 
+    private Assessment assess(SecurityUserDetails currentUser, User user, PracticeCheckType type, String target,
+            String language, FileStorageService.PracticeUpload upload) {
         if (type == PracticeCheckType.RECORDING) {
-            FileStorageService.PracticeUpload audio = fileStorageService.readPracticeAudio(request.file());
             AiGateway.PronunciationOutcome outcome = gateway.assessPronunciation(
-                    user, currentUser.getSessionId(), language, target, audio);
+                    user, currentUser.getSessionId(), language, target, upload);
             if (outcome.status() != AiRequestStatus.SUCCESS) {
-                return new PracticeCheckResponses.Result(outcome.status(), outcome.message(), null);
+                return new Assessment(outcome.status(), outcome.message(), null);
             }
             AiPracticeCheck check = newCheck(type, target, outcome.score(), "Pronunciation check complete.");
             check.setPronunciation(outcome.feedback());
-            return save(currentUser, lessonId, check);
+            return Assessment.scored(check);
         }
 
         String safeTarget = PersonalDataRedactor.redact(target);
-        FileStorageService.PracticeUpload photo = fileStorageService.readPracticeImage(request.file());
         AiGateway.AiCall call = AiGateway.AiCall.json(
                         user, currentUser.getSessionId(), AiFeatureKey.PRACTICE_CHECK, language,
                         handwritingPrompt(safeTarget), AiPracticeCheckService::validHandwritingReply)
-                .withImage(new AiProviderPrompt.AiImageInput(photo.data(), photo.contentType()));
+                .withImage(new AiProviderPrompt.AiImageInput(upload.data(), upload.contentType()));
         AiExecutionResult result = gateway.execute(call);
         if (!result.succeeded()) {
-            return new PracticeCheckResponses.Result(result.status(), result.userMessage(), null);
+            return new Assessment(result.status(), result.userMessage(), null);
         }
         Map<String, Object> json = result.json();
         if ("UNREADABLE".equals(AiJson.text(json, "status"))) {
-            return new PracticeCheckResponses.Result(AiRequestStatus.FAILED, RETAKE_PHOTO, null);
+            return new Assessment(AiRequestStatus.FAILED, RETAKE_PHOTO, null);
         }
         AiPracticeCheck check = newCheck(type, safeTarget, AiJson.percent(json, "score"), AiJson.text(json, "headline"));
         check.setFeedback(TextUtils.safeTruncate(AiJson.text(json, "feedback"), MAX_FEEDBACK_LENGTH));
         check.setTips(TextUtils.safeTruncate(AiJson.text(json, "tip").replaceAll("\\R+", " "), MAX_TIP_LENGTH));
-        return save(currentUser, lessonId, check);
+        return Assessment.scored(check);
     }
 
-    private PracticeCheckResponses.Result save(SecurityUserDetails currentUser, Long lessonId, AiPracticeCheck check) {
+    private PracticeCheckResponses.Result finish(SecurityUserDetails principal, Long lessonId, UUID operationId,
+            List<?> input, Assessment assessment) {
         return transactions.writeReadCommitted(() -> {
-            User current = currentAccount.lock(currentUser);
-            // Purge checks whose Undo window expired so soft-deleted rows do not linger indefinitely.
-            checkRepository.deleteDeletedBefore(current.getId(), LocalDateTime.now().minus(UNDO_WINDOW));
-            check.setStudentUser(current);
-            // Re-resolve the lesson inside the write transaction so a detached entity is never attached across the AI call.
-            if (lessonId != null) {
-                lessonProgressRepository.findOpenedPublishedLesson(current.getId(), lessonId)
-                        .ifPresent(check::setLesson);
-            }
-            return new PracticeCheckResponses.Result(AiRequestStatus.SUCCESS, null, toResponse(checkRepository.save(check)));
+            User current = currentAccount.lock(principal);
+            return receipts.runWithReference(operationId, current.getId(), input, ScoreReceipt.class,
+                    () -> save(current, lessonId, assessment),
+                    result -> new ScoreReceipt(result.check() == null ? null : result.check().id(),
+                            result.status(), result.message()),
+                    prior -> replay(current.getId(), prior));
         });
+    }
+
+    private PracticeCheckResponses.Result replay(Long actorId, ScoreReceipt prior) {
+        var check = prior.checkId() == null ? null : toResponse(requireOwnCheck(actorId, prior.checkId()));
+        return new PracticeCheckResponses.Result(prior.status(), prior.message(), check);
+    }
+
+    private PracticeCheckResponses.Result save(User current, Long lessonId, Assessment assessment) {
+        AiPracticeCheck check = assessment.score();
+        if (check == null) {
+            return new PracticeCheckResponses.Result(assessment.status(), assessment.message(), null);
+        }
+        checkRepository.deleteDeletedBefore(current.getId(), LocalDateTime.now().minus(UNDO_WINDOW));
+        check.setStudentUser(current);
+        // A lesson can be unpublished while the external assessment is in progress.
+        if (lessonId != null) {
+            lessonProgressRepository.findOpenedPublishedLesson(current.getId(), lessonId).ifPresent(check::setLesson);
+        }
+        return new PracticeCheckResponses.Result(AiRequestStatus.SUCCESS, null, toResponse(checkRepository.save(check)));
     }
 
     /** Recent checks: the student's checks that are not deleted, newest first. */
@@ -159,7 +220,7 @@ public class AiPracticeCheckService {
     public void delete(SecurityUserDetails currentUser, Long id) {
         User student = currentAccount.lock(currentUser);
         LocalDateTime now = LocalDateTime.now();
-        findOwnCheck(student.getId(), id).setDeletedAt(now);
+        requireOwnCheck(student.getId(), id).setDeletedAt(now);
         checkRepository.deleteDeletedBefore(student.getId(), now.minus(UNDO_WINDOW));
     }
 
@@ -207,7 +268,9 @@ public class AiPracticeCheckService {
     /** The student's own check that is not deleted (404 for anyone else's), inside a caller's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public AiPracticeCheck requireOwnCheck(Long studentUserId, Long id) {
-        return findOwnCheck(studentUserId, id);
+        return checkRepository.findByIdAndStudentUserId(id, studentUserId)
+                .filter(check -> check.getDeletedAt() == null)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, CHECK_NOT_FOUND));
     }
 
     /** Plain-text prompt and answer snapshots for an AI response report attached to a practice check. */
@@ -234,7 +297,8 @@ public class AiPracticeCheckService {
                 });
             }
         } else if (check.getCheckType() == PracticeCheckType.RECORDING) {
-            lines.add("Tones " + scoreText(check.getTonesScore()) + " · Clarity " + scoreText(check.getClarityScore())
+            // Legacy pre-SOE recordings do not report a tone score in the UI ("Not measured"), so omit tones here too.
+            lines.add("Tones - · Clarity " + scoreText(check.getClarityScore())
                     + " · Pace " + scoreText(check.getPaceScore()));
         }
         if (check.getFeedback() != null) {
@@ -246,19 +310,15 @@ public class AiPracticeCheckService {
         return new ReportSnapshot(prompt, String.join("\n", lines));
     }
 
-    private AiPracticeCheck findOwnCheck(Long studentUserId, Long id) {
-        return checkRepository.findByIdAndStudentUserId(id, studentUserId)
-                .filter(check -> check.getDeletedAt() == null)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, CHECK_NOT_FOUND));
-    }
-
     private static String scoreText(Integer score) {
         return score == null ? "-" : score.toString();
     }
 
-    private Lesson linkableLesson(User user, Long lessonId) {
-        return transactions.readOnly(() -> lessonProgressRepository.findOpenedPublishedLesson(user.getId(), lessonId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Lesson was not found.")));
+    private void requireLinkableLesson(Long studentUserId, Long lessonId) {
+        transactions.readOnly(() -> {
+            lessonProgressRepository.findOpenedPublishedLesson(studentUserId, lessonId)
+                    .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Lesson was not found."));
+        });
     }
 
     private static String handwritingPrompt(String target) {

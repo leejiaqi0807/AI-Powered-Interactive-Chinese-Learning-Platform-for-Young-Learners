@@ -13,7 +13,14 @@ import {
 import { resolveApiError } from './apiError'
 import { localizeNotificationMessage, placeholderNames } from './notificationMessages'
 import { NOTIFICATION_MESSAGES, RETIRED_NOTIFICATION_MESSAGES } from './serverMessageRows/notifications'
-import { localizeServerMessage, MESSAGE_ROWS, messageKey, SERVER_MESSAGE, serverMessageOr } from './serverMessages'
+import {
+  cleanServerMessage,
+  localizeServerMessage,
+  MESSAGE_ROWS,
+  messageKey,
+  SERVER_MESSAGE,
+  serverMessageOr,
+} from './serverMessages'
 
 function apiError(status: number, message: string) {
   return { response: { status, data: { message } } }
@@ -27,6 +34,22 @@ function notificationTranslations(message: string) {
   return { ms: localizeNotificationMessage(message, 'ms'), 'zh-CN': localizeNotificationMessage(message, 'zh-CN') }
 }
 
+describe('cleanServerMessage', () => {
+  it('keeps readable text, collapsing spaces and removing control and bidi characters', () => {
+    expect(cleanServerMessage('  Lesson   not\nfound. ')).toBe('Lesson not found.')
+    expect(cleanServerMessage('Bad\u202Einput\u0007')).toBe('Bad input')
+    expect(cleanServerMessage('x'.repeat(300))).toBe(`${'x'.repeat(277)}...`)
+    expect(cleanServerMessage('字'.repeat(276) + '𠀀后续内容')).toBe(`${'字'.repeat(276)}...`)
+  })
+
+  it('drops non-text, empty text and bare transport errors', () => {
+    expect(cleanServerMessage(42)).toBeNull()
+    expect(cleanServerMessage('   ')).toBeNull()
+    expect(cleanServerMessage('Network Error')).toBeNull()
+    expect(cleanServerMessage('Request failed')).toBeNull()
+  })
+})
+
 describe('localised backend error messages (FRLANG02)', () => {
   it('keeps English and unknown messages unchanged (backend text is the fallback)', () => {
     expect(localizeServerMessage('Invalid email or password.', 'en')).toBe('Invalid email or password.')
@@ -36,10 +59,10 @@ describe('localised backend error messages (FRLANG02)', () => {
   })
 
   it('keeps the daily AI limit distinct from the generic rate-limit message', () => {
-    const daily = 'Daily AI request limit reached. Please try again tomorrow.'
+    const daily = 'Daily AI request limit reached.'
     expect(localizeServerMessage(daily, 'en')).toBe(daily)
-    expect(localizeServerMessage(daily, 'zh-CN')).toBe('今天的 AI 使用次数已达上限，请明天再试。')
-    expect(localizeServerMessage(daily, 'ms')).toBe('Had permintaan AI harian telah dicapai. Sila cuba lagi esok.')
+    expect(localizeServerMessage(daily, 'zh-CN')).toBe('每日 AI 请求次数已达上限。')
+    expect(localizeServerMessage(daily, 'ms')).toBe('Had permintaan AI harian telah dicapai.')
   })
 
   it('translates the error event of the SparkBot chat stream, which no exception carries', () => {
@@ -59,13 +82,13 @@ describe('localised backend error messages (FRLANG02)', () => {
   })
 
   it('shows a message the server sent in the page language, or the fallback when it sent none', () => {
-    const daily = 'Daily AI request limit reached. Please try again tomorrow.'
+    const daily = 'Daily AI request limit reached.'
     expect(serverMessageOr(daily, 'Try again')).toBe(daily)
     expect(serverMessageOr(null, 'Try again')).toBe('Try again')
     expect(serverMessageOr('', 'Try again')).toBe('Try again')
 
     document.documentElement.lang = 'zh-CN'
-    expect(serverMessageOr(daily, '再试一次')).toBe('今天的 AI 使用次数已达上限，请明天再试。')
+    expect(serverMessageOr(daily, '再试一次')).toBe('每日 AI 请求次数已达上限。')
     expect(serverMessageOr(undefined, '再试一次')).toBe('再试一次')
   })
 
@@ -89,6 +112,10 @@ describe('localised backend error messages (FRLANG02)', () => {
     expect(translations('Reset token has already been used.')).toEqual({
       ms: 'Pautan tetapan semula telah digunakan.',
       'zh-CN': '重置链接已被使用。',
+    })
+    expect(translations('Reset token is invalid or has already been used.')).toEqual({
+      ms: 'Pautan tetapan semula tidak sah atau telah digunakan.',
+      'zh-CN': '重置链接无效或已被使用。',
     })
   })
 
@@ -293,15 +320,12 @@ describe.runIf(hasBackendSources)('every backend message a user can see is trans
   })
 
   it('has no row for a message the backend no longer sends', () => {
-    const { extracted, shown } = scanBackend()
+    const { extracted, extractor } = scanBackend()
     const fixed = new Set(extracted.filter((m) => !isTemplate(m)).map((m) => messageKey(messageText(m.parts))))
-    const built = shown
-      .filter(isTemplate)
-      .map((m) => new RegExp(`^${messageKey(messageText(m.parts)).split('{}').map(escapeRegExp).join('.+')}$`))
-    const literals = javaStringLiterals(scanBackend().extractor.files)
+    const literals = javaStringLiterals(extractor.files)
     const stale = MESSAGE_ROWS.map(([en]) => en).filter((en) => {
       const key = messageKey(en)
-      return !fixed.has(key) && !literals.has(key) && !built.some((pattern) => pattern.test(key))
+      return !fixed.has(key) && !literals.has(key)
     })
     expect(stale).toEqual([])
   })
@@ -427,7 +451,3 @@ describe.runIf(hasBackendSources)('every notification title and message is trans
     expect([...RETIRED_NOTIFICATIONS].filter((en) => samples.has(messageKey(rowSample(en))))).toEqual([])
   })
 })
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}

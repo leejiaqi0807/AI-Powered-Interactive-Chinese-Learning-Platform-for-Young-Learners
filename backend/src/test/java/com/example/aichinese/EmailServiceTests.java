@@ -67,6 +67,16 @@ class EmailServiceTests {
     }
 
     @Test
+    void deliveryFailureRedactsMailboxesCopiedFromFormattedText(CapturedOutput output) {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        doThrow(new RuntimeException("Delivery to first\u00adlast@school.example failed"))
+                .when(sender).send(any(SimpleMailMessage.class));
+
+        assertThat(smtpEmailService(sender).sendEmail(STUDENT_EMAIL, WELCOME_SUBJECT, WELCOME_BODY)).isFalse();
+        assertThat(output).contains("Delivery to [REDACTED] failed").doesNotContain("school.example");
+    }
+
+    @Test
     void debugDiagnosticsKeepTheFailingFrameWithoutPrintingPrivateMessages(CapturedOutput output) {
         JavaMailSender sender = mock(JavaMailSender.class);
         var providerFailure = new IllegalStateException("private transport detail for " + STUDENT_EMAIL);

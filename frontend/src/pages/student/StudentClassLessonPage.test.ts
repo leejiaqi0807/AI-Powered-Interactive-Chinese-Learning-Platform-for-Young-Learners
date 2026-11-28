@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLocale } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
@@ -38,6 +39,15 @@ const quiz = {
   inProgress: false,
 } satisfies StudentLesson['quizzes'][number]
 
+const externalVideo = {
+  id: 3,
+  title: 'Old recording',
+  externalUrl: 'https://example.test/old',
+  streamPath: null,
+  durationSeconds: null,
+  watched: false,
+}
+
 function lesson(overrides: Partial<StudentLesson> = {}): StudentLesson {
   return {
     classId: 1,
@@ -45,6 +55,7 @@ function lesson(overrides: Partial<StudentLesson> = {}): StudentLesson {
     title: 'Meeting Classmates',
     available: true,
     video: {
+      id: 3,
       title: 'Meeting a classmate',
       externalUrl: null,
       streamPath: '/api/v1/students/classes/lessons/1/video/3/stream',
@@ -83,8 +94,6 @@ describe('StudentClassLessonPage', () => {
     setActivePinia(createPinia())
     Object.values(api).forEach((fn) => fn.mockReset())
     support.create.mockReset()
-    createObjectURL.mockClear()
-    revokeObjectURL.mockClear()
     api.lesson.mockResolvedValue(lesson())
     api.markVideoWatched.mockResolvedValue(undefined)
     vi.stubGlobal(
@@ -220,13 +229,126 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.text()).toContain('6:15')
 
     await video.trigger('ended')
-    expect(api.markVideoWatched).toHaveBeenCalledWith(1)
+    expect(api.markVideoWatched).toHaveBeenCalledWith(1, 3)
 
     await wrapper.get('[data-testid="video-close"]').trigger('click')
     expect(wrapper.find('video').exists()).toBe(false)
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:current-video')
     expect(wrapper.find('[data-testid="video-play"]').exists()).toBe(true)
+  })
+
+  it.each([
+    ['https://www.youtube.com/results?search_query=mandarin', 'Find videos', false],
+    ['https://example.test/mandarin-video', 'Open video', true],
+  ] as const)(
+    'saves viewing progress only after the learner confirms watching an external resource at %s',
+    async (externalUrl, action, showDuration) => {
+      api.lesson.mockResolvedValue(
+        lesson({
+          status: 'NOT_STARTED',
+          stepsDone: 0,
+          video: {
+            id: 3,
+            title: 'Mandarin greetings',
+            externalUrl,
+            streamPath: null,
+            durationSeconds: 120,
+            watched: false,
+          },
+        }),
+      )
+      const { wrapper } = await mountLesson()
+      const row = wrapper.get('.lesson-video-row')
+      const link = row.get('a')
+      expect(link.text()).toContain(action)
+      expect(link.attributes('href')).toBe(externalUrl)
+      expect(row.text().includes('2:00')).toBe(showDuration)
+      await link.trigger('click', { preventDefault: () => undefined })
+      expect(api.markVideoWatched).not.toHaveBeenCalled()
+      const confirm = row.get('button')
+      expect(confirm.text()).toBe('Mark as watched')
+      await confirm.trigger('click')
+      await flushPromises()
+      expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
+      expect(row.get('button').text()).toBe('Watched')
+      expect(row.get('button').element.disabled).toBe(true)
+      expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('In progress · 0 of 4 steps')
+    },
+  )
+
+  it('reads back a saved watch after the server response is lost', async () => {
+    const before = lesson({ video: externalVideo, status: 'NOT_STARTED', stepsDone: 0 })
+    api.lesson.mockResolvedValueOnce(before).mockResolvedValueOnce({
+      ...before,
+      status: 'IN_PROGRESS',
+      video: { ...externalVideo, watched: true },
+    })
+    api.markVideoWatched.mockRejectedValueOnce(new Error('lost response'))
+    const { wrapper } = await mountLesson()
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    await flushPromises()
+
+    expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
+    expect(api.lesson.mock.calls).toEqual([[1], [1]])
+    expect(wrapper.get('.lesson-video-row button').text()).toBe('Watched')
+    expect(wrapper.get<HTMLButtonElement>('.lesson-video-row button').element.disabled).toBe(true)
+    expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('In progress · 0 of 4 steps')
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+  })
+
+  it('offers only a lesson reload while a changed video cannot be fetched', async () => {
+    api.lesson
+      .mockResolvedValueOnce(lesson({ video: externalVideo }))
+      .mockRejectedValueOnce(new Error('temporarily offline'))
+      .mockResolvedValueOnce(lesson({ video: { ...externalVideo, id: 8, title: 'Replacement video' } }))
+    api.markVideoWatched.mockRejectedValueOnce({ response: { status: 409 } })
+    const { wrapper } = await mountLesson()
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.lesson-video-row').exists()).toBe(false)
+    await wrapper.get('.state-panel button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.lesson-video-row').text()).toContain('Replacement video')
+    expect(wrapper.get<HTMLButtonElement>('.lesson-video-row button').element.disabled).toBe(false)
+    expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
+    expect(api.lesson.mock.calls).toEqual([[1], [1], [1]])
+  })
+
+  it('ignores a late watch confirmation after navigation to another lesson', async () => {
+    const previous = deferred<StudentLesson>()
+    api.lesson
+      .mockResolvedValueOnce(lesson({ video: externalVideo }))
+      .mockReturnValueOnce(previous.promise)
+      .mockResolvedValueOnce(lesson({ title: 'Second lesson', video: { ...externalVideo, id: 8 } }))
+    api.markVideoWatched.mockRejectedValueOnce(new Error('lost response'))
+    const { wrapper, router } = await mountLesson()
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    await flushPromises()
+    await router.push('/student/classes/1/lessons/2')
+    await flushPromises()
+    previous.resolve(lesson({ video: { ...externalVideo, watched: true } }))
+    await flushPromises()
+    expect(api.lesson.mock.calls).toEqual([[1], [1], [2]])
+    expect(wrapper.get('h1').text()).toBe('Second lesson')
+    expect(wrapper.get<HTMLButtonElement>('.lesson-video-row button').element.disabled).toBe(false)
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+  })
+
+  it('refreshes a replaced video without marking the replacement as watched', async () => {
+    const replacement = { ...externalVideo, id: 8, title: 'New recording', externalUrl: 'https://example.test/new' }
+    api.lesson
+      .mockResolvedValueOnce(lesson({ video: externalVideo }))
+      .mockResolvedValueOnce(lesson({ video: replacement }))
+    api.markVideoWatched.mockRejectedValueOnce({ response: { status: 409 } })
+    const { wrapper } = await mountLesson()
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    await flushPromises()
+    expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
+    expect(wrapper.get('.lesson-video-row').text()).toContain('New recording')
+    expect(wrapper.get('.lesson-video-row button').text()).toBe('Mark as watched')
+    expect(wrapper.text()).toContain('The lesson changed. Check the current video before continuing.')
   })
 
   it('says when the video did not load, retries it, and the file itself failing is the same state', async () => {
@@ -258,7 +380,7 @@ describe('StudentClassLessonPage', () => {
     await wrapper.get('video').trigger('ended')
     await flushPromises()
     const error = wrapper.get('.data-notice')
-    expect(error.text()).toContain('Your video progress could not be saved.')
+    expect(error.text()).toContain('Could not confirm your video viewing progress.')
     await error.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('In progress · 0 of 4 steps')
@@ -333,7 +455,7 @@ describe('StudentClassLessonPage', () => {
   })
 
   it('keeps the message and says why when sending the report fails, and needs a message to send', async () => {
-    support.create.mockRejectedValue(new Error('offline'))
+    support.create.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce({})
     const wrapper = await openVideoReport()
 
     const message = wrapper.get<HTMLTextAreaElement>('[data-testid="report-problem-message"]')
@@ -345,10 +467,24 @@ describe('StudentClassLessonPage', () => {
     await message.setValue('Still broken.')
     await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
     await flushPromises()
-    expect(wrapper.get('[data-testid="report-problem-error"]').text()).toBe(
-      'Couldn’t send. Check your connection and try again. Your message is kept.',
-    )
     expect(message.element.value).toBe('Still broken.')
+    try {
+      expect(wrapper.get('[data-testid="report-problem-error"]').text()).toContain(
+        'We couldn’t confirm your report was received.',
+      )
+      setLocale('zh-CN')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('[data-testid="report-problem-error"]').text()).toContain(
+        '暂时无法确认支持团队是否已收到报告。',
+      )
+      await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
+      await flushPromises()
+      expect(support.create).toHaveBeenCalledTimes(2)
+      expect(support.create.mock.calls[1]).toEqual(support.create.mock.calls[0])
+      expect(wrapper.find('[data-testid="report-problem"]').exists()).toBe(false)
+    } finally {
+      setLocale('en')
+    }
   })
 
   it('shows a lesson of an archived class read-only: phrases and best score, nothing to play or retake', async () => {
@@ -357,7 +493,14 @@ describe('StudentClassLessonPage', () => {
         status: 'COMPLETED',
         stepsDone: 4,
         archived: true,
-        video: { title: 'Saying hello', externalUrl: null, streamPath: null, durationSeconds: 280, watched: true },
+        video: {
+          id: 3,
+          title: 'Saying hello',
+          externalUrl: null,
+          streamPath: null,
+          durationSeconds: 280,
+          watched: true,
+        },
         activities: [{ type: 'FLASHCARDS', id: 6, title: 'Greeting Phrases', number: 1, done: true }],
       }),
     )

@@ -31,10 +31,13 @@ import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.entity.enums.PlanSetupState;
 import com.example.aichinese.entity.enums.PlanStepKind;
+import com.example.aichinese.repository.ClassEnrolmentRepository;
+import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.learn.LearnClock;
@@ -44,7 +47,6 @@ import com.example.aichinese.util.LanguageCodes;
 import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -55,9 +57,9 @@ import lombok.RequiredArgsConstructor;
  * the earlier versions, and progress (read from real completions) is never touched. The daily goal is an Account
  * setting: no plan changes it.
  *
- * <p>Until "Start my path" ({@link #confirm}), only the setup shows its draft. The setup can change its goal
- * ({@link #updateGoal}), and "Set up later" ({@link #skip}) removes it. A draft older than a day must be rebuilt
- * before it can be started.
+ * <p>Until "Start my path" ({@link #confirm}), only the setup shows its draft and can change the goal
+ * ({@link #updateGoal}). Deferring setup ({@link #skip}) removes the draft only when discard is requested.
+ * A draft older than a day must be rebuilt before it can be started.
  */
 @Service
 @RequiredArgsConstructor
@@ -65,14 +67,17 @@ public class LearningPlanService {
 
     /** How long a built plan can wait for "Start my path". */
     private static final Duration DRAFT_LIFETIME = Duration.ofDays(1);
-    private static final int MAX_REASON_TEXT = 120;
-    private static final int MAX_GOAL_TEXT = 200;
+    private static final int MAX_REASON_TEXT = PlanRequests.GoalInput.MAX_REASON_TEXT;
+    private static final int MAX_GOAL_TEXT = PlanRequests.GoalInput.MAX_GOAL_TEXT;
 
     private final StudentLearningAccessService accessService;
     private final LearningPlanRepository planRepository;
     private final LearningPlanStepRepository stepRepository;
+    private final CoursePackageRepository coursePackageRepository;
+    private final ClassEnrolmentRepository enrolmentRepository;
     private final PlanCatalogue planCatalogue;
     private final PlanAdvisor planAdvisor;
+    private final OperationReceipts receipts;
     private final PlanViewAssembler assembler;
     private final LevelCheckService levelCheckService;
     private final CurrentAccount currentAccount;
@@ -100,16 +105,27 @@ public class LearningPlanService {
     }
 
     /**
-     * "Set up later" (also when leaving the setup after the plan was built): a built plan that was not started is
-     * removed and Home offers the plan again. A started plan is not affected.
+     * Deferring setup makes Home available. Only a request to discard a draft removes it; leaving the welcome
+     * screen can preserve the draft another tab is using.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void skip(SecurityUserDetails currentUser) {
+    public void skip(SecurityUserDetails currentUser, Long basePlanId, boolean discardDraft) {
         StudentProfile student = lockStudent(currentUser);
+        if (basePlanId != null) {
+            Optional<LearningPlan> draft = lockedDraft(student.getId());
+            if (draft.isEmpty()) {
+                if (lockedActive(student.getId()).isPresent()) throw planChanged();
+                return; // Retrying a discard that already removed this draft.
+            }
+            requireSamePlan(draft.get(), basePlanId);
+        }
         if (student.getPlanSetupState() == PlanSetupState.NOT_STARTED) {
             student.setPlanSetupState(PlanSetupState.SKIPPED);
         }
-        deleteDrafts(student.getId());
+        student.setPlanSkipRevision(Math.incrementExact(student.getPlanSkipRevision()));
+        if (discardDraft) {
+            deleteDrafts(student.getId());
+        }
     }
 
     /**
@@ -128,14 +144,14 @@ public class LearningPlanService {
             if (active(student).isPresent()) {
                 throw planChanged();
             }
-            SetupSnapshot setup = SetupSnapshot.of(student, draft(student).orElse(null));
+            SetupSnapshot setup = setupSnapshotOf(student, draft(student).orElse(null));
             PlanComposer.Placement placement = placement(student.getId(), request.levelCheck());
             PlanComposer.Candidates candidates = PlanComposer.candidates(
                     requestedGoal, placement, planCatalogue.forNewPlan(student));
             return new ComposeInputs(user, null, setup, requestedGoal, placement,
                     placement.checked() ? checkedAt : null, candidates, today);
         });
-        return planView(currentUser, compose(currentUser, inputs, request.language(), false, false));
+        return planView(currentUser, compose(currentUser, inputs, request.language(), false, false, null));
     }
 
     /**
@@ -144,6 +160,10 @@ public class LearningPlanService {
      * goal"), which still waits for "Start my path".
      */
     public PlanViews.Plan updateGoal(SecurityUserDetails currentUser, PlanRequests.UpdateGoalRequest request) {
+        var saved = receipts.completed(request.operationId(), currentUser.getUserId(), List.of("plan.goal", request), Long.class);
+        if (saved.isPresent()) {
+            return planView(currentUser, savedEdit(currentUser, saved.get()));
+        }
         LocalDate today = clock.today();
         PlanComposer.Goal requestedGoal = goal(request.goal(), today);
         ComposeInputs inputs = transactions.readOnly(() -> {
@@ -151,29 +171,33 @@ public class LearningPlanService {
             StudentProfile student = accessService.requireStudent(currentUser);
             Optional<LearningPlan> current = active(student);
             LearningPlan plan = current.or(() -> draft(student)).orElseThrow(LearningPlanService::noPlan);
+            requireSamePlan(plan, request.basePlanId());
             PlanSnapshot expected = current.map(PlanSnapshot::of).orElse(null);
-            SetupSnapshot setup = current.isEmpty() ? SetupSnapshot.of(student, plan) : null;
+            SetupSnapshot setup = current.isEmpty() ? setupSnapshotOf(student, plan) : null;
             PlanComposer.Placement placement = placementOf(plan);
             PlanComposer.Candidates candidates = PlanComposer.candidates(
                     requestedGoal, placement, planCatalogue.forNewPlan(student));
             return new ComposeInputs(user, expected, setup, requestedGoal, placement,
                     plan.getLevelCheckedAt(), candidates, today);
         });
-        return planView(currentUser, compose(currentUser, inputs, request.language(), true, false));
+        return planView(currentUser, compose(currentUser, inputs, request.language(), true, false, request));
     }
 
     /**
      * "Start my path": the setup's plan becomes the learner's plan and the setup is done. Starting again (a second
      * click) returns the plan; without a plan, or with one built more than a day ago, there is nothing to start.
      */
-    public PlanViews.Plan confirm(SecurityUserDetails currentUser) {
+    public PlanViews.Plan confirm(SecurityUserDetails currentUser, Long basePlanId) {
         LearningPlan started = transactions.writeReadCommitted(() -> {
             StudentProfile locked = lockStudent(currentUser);
             Long studentId = locked.getId();
             Optional<LearningPlan> draft = lockedDraft(studentId);
             if (draft.isEmpty()) {
-                return lockedActive(studentId).orElseThrow(LearningPlanService::noPlan);
+                LearningPlan active = lockedActive(studentId).orElseThrow(LearningPlanService::noPlan);
+                requireSamePlan(active, basePlanId);
+                return active;
             }
+            requireSamePlan(draft.get(), basePlanId);
             Instant now = clock.now();
             LocalDate today = clock.dayAt(now);
             LocalDateTime serverNow = clock.serverTimeAt(now);
@@ -195,7 +219,7 @@ public class LearningPlanService {
                 if (plan.getDeadline() != null) {
                     PlanComposer.Schedule rescheduled = PlanComposer.schedule(
                             plan.getContentWeeks(),
-                            PlanCodec.goal(plan).weeksToDeadline(today),
+                            PlanComposer.weeksToDeadline(today, plan.getDeadline()),
                             plan.getMilestoneWeek() != null);
                     plan.setTotalWeeks(rescheduled.totalWeeks());
                     plan.setMilestoneWeek(rescheduled.milestoneWeek());
@@ -213,14 +237,17 @@ public class LearningPlanService {
      * kept with the plan so that Home shows the same class (S3.19/S3.20) on any device. It applies to the plan on
      * screen: the learner's plan, or before one was started, the setup's plan.
      */
-    public PlanViews.Plan pickClass(SecurityUserDetails currentUser, Long classId) {
+    public PlanViews.Plan pickClass(SecurityUserDetails currentUser, Long classId, Long basePlanId) {
         LearningPlan picked = transactions.writeReadCommitted(() -> {
             Long studentId = lockStudent(currentUser).getId();
             LearningPlan plan = lockedActive(studentId)
                     .or(() -> lockedDraft(studentId))
                     .orElseThrow(LearningPlanService::noPlan);
-            if (classId != null && !stepRepository.existsByPlanIdAndStepKindAndRefId(
-                    plan.getId(), PlanStepKind.CLASS, classId)) {
+            requireSamePlan(plan, basePlanId);
+            if (classId != null && (!stepRepository.existsByPlanIdAndStepKindAndRefId(
+                    plan.getId(), PlanStepKind.CLASS, classId)
+                    || enrolmentRepository.existsByStudentIdAndCoursePackageId(studentId, classId)
+                    || !coursePackageRepository.existsInCatalogue(classId))) {
                 throw new ResponseStatusException(BAD_REQUEST, "Pick a class from your plan.");
             }
             plan.setPickedClassId(classId);
@@ -230,9 +257,9 @@ public class LearningPlanService {
     }
 
     /**
-     * A retaken level check. When the level (or head start) changed, the plan is rebuilt for the same goal (without
-     * its target date once that date has passed, see {@link PlanComposer.Goal#startingOn}); otherwise only the check's
-     * details are updated and the path stays the same.
+     * A retaken level check. When the level or Beginner 1 quick-review eligibility changed, the plan is rebuilt for the
+     * same goal (without its target date once that date has passed, see {@link PlanComposer.Goal#startingOn});
+     * otherwise only the check's details are updated and the path stays the same.
      */
     public PlanViews.RetakeResult retake(SecurityUserDetails currentUser, PlanRequests.RetakeRequest request) {
         record RetakeSnapshot(
@@ -251,11 +278,10 @@ public class LearningPlanService {
             // The retake starts at the plan's level.
             LevelCheckService.Placement result = levelCheckService.evaluate(
                     student.getId(), current.getPlacedLevel(), request.answers(), request.runToken());
-            boolean sameQuickReviewEligibility = result.knownSkills().isEmpty()
-                    == PlanCodec.skills(current.getKnownSkills()).isEmpty();
             boolean samePlacement = result.level() == current.getPlacedLevel()
-                    && result.headStart() == current.isHeadStart()
-                    && (result.level() != MandarinLevel.BEGINNER_1 || sameQuickReviewEligibility);
+                    && PlanComposer.hasBeginnerOneQuickReview(result.level(), result.knownSkills())
+                            == PlanComposer.hasBeginnerOneQuickReview(
+                                    current.getPlacedLevel(), PlanCodec.skills(current.getKnownSkills()));
             if (result.answeredCount() == 0 || samePlacement) {
                 return new RetakeSnapshot(expected, result, null);
             }
@@ -273,7 +299,7 @@ public class LearningPlanService {
         }
         boolean rebuild = snapshot.rebuildInputs() != null;
         if (rebuild) {
-            compose(currentUser, snapshot.rebuildInputs(), request.language(), true, true);
+            compose(currentUser, snapshot.rebuildInputs(), request.language(), true, true, null);
         } else {
             transactions.writeReadCommitted(() -> {
                 StudentProfile locked = lockStudent(currentUser);
@@ -291,9 +317,10 @@ public class LearningPlanService {
 
     /** The student's plan, or null without one. */
     @Transactional(readOnly = true)
-    public PlanViews.Plan current(SecurityUserDetails currentUser) {
+    public PlanViews.Plan current(SecurityUserDetails currentUser, boolean includeDraft) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        return active(student).map(plan -> assembler.plan(student, plan)).orElse(null);
+        return active(student).or(() -> includeDraft ? draft(student) : Optional.empty())
+                .map(plan -> assembler.plan(student, plan)).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -334,36 +361,70 @@ public class LearningPlanService {
             ComposeInputs inputs,
             String requestedLanguage,
             boolean keepPick,
-            boolean stripExpiredDeadline) {
+            boolean stripExpiredDeadline,
+            PlanRequests.UpdateGoalRequest edit) {
+        var operationId = edit == null ? null : edit.operationId();
+        var input = edit == null ? List.of() : List.of("plan.goal", edit);
+        boolean callProvider = true;
+        if (operationId != null) {
+            var reservation = transactions.writeReadCommitted(() -> {
+                currentAccount.lock(currentUser);
+                return receipts.prepareExternal(operationId, currentUser.getUserId(), input, Long.class,
+                        Duration.ofMinutes(2), "This plan update is in progress. Please try again shortly.");
+            });
+            if (reservation.completed().isPresent()) {
+                return savedEdit(currentUser, reservation.completed().get());
+            }
+            callProvider = reservation.callProvider();
+        }
         String language = LanguageCodes.forRequest(requestedLanguage, inputs.user().getPreferredLanguage());
-        Optional<PlanComposer.AiDraft> aiDraft = planAdvisor.draft(
+        Optional<PlanComposer.AiDraft> aiDraft = callProvider ? planAdvisor.draft(
                 inputs.user(), currentUser.getSessionId(), language, inputs.goal(), inputs.placement(),
-                inputs.candidates(), inputs.today());
-        PlanComposer.Composed composed = PlanComposer.compose(
-                inputs.goal(), inputs.placement(), inputs.candidates(), aiDraft, inputs.today());
+                inputs.candidates(), inputs.today()) : Optional.empty();
         return transactions.writeReadCommitted(() -> {
             StudentProfile locked = lockStudent(currentUser);
-            LearningPlan current = lockUnchangedPlan(locked, inputs.expected());
-            LearningPlan edited = inputs.expectedSetup() == null
-                    ? null : requireUnchangedSetup(locked, inputs.expectedSetup());
-            Instant saveInstant = clock.now();
-            LocalDate saveToday = clock.dayAt(saveInstant);
-            PlanComposer.Goal effectiveGoal = inputs.goal();
-            PlanComposer.Composed saveComposed = composed;
-            if (!saveToday.equals(inputs.today())) {
-                if (stripExpiredDeadline) {
-                    effectiveGoal = effectiveGoal.startingOn(saveToday);
-                } else {
-                    validateDeadline(effectiveGoal.deadline(), saveToday);
-                }
-                saveComposed = PlanComposer.compose(
-                        effectiveGoal, inputs.placement(), inputs.candidates(), aiDraft, saveToday);
+            if (operationId == null) {
+                return saveComposition(locked, inputs, keepPick, stripExpiredDeadline, aiDraft);
             }
-            LearningPlan rebuilt = current != null ? current : edited;
-            Long pick = keepPick && rebuilt != null ? rebuilt.getPickedClassId() : null;
-            return save(locked, effectiveGoal, inputs.placement(), saveComposed, aiDraft, saveToday,
-                    inputs.checkedAt(), clock.serverTimeAt(saveInstant), inputs.expectedSetup() != null, pick);
+            Long id = receipts.run(operationId, currentUser.getUserId(), input, Long.class,
+                    () -> saveComposition(locked, inputs, keepPick, stripExpiredDeadline, aiDraft).getId());
+            return requireCurrentVersion(locked, id);
         });
+    }
+
+    private LearningPlan savedEdit(SecurityUserDetails currentUser, Long id) {
+        return transactions.readOnly(() -> {
+            currentAccount.require(currentUser);
+            return requireCurrentVersion(accessService.requireStudent(currentUser), id);
+        });
+    }
+
+    private LearningPlan requireCurrentVersion(StudentProfile student, Long id) {
+        return active(student).or(() -> draft(student)).filter(plan -> id.equals(plan.getId()))
+                .orElseThrow(LearningPlanService::planChanged);
+    }
+
+    private LearningPlan saveComposition(StudentProfile locked, ComposeInputs inputs, boolean keepPick,
+            boolean stripExpiredDeadline, Optional<PlanComposer.AiDraft> aiDraft) {
+        LearningPlan current = lockUnchangedPlan(locked, inputs.expected());
+        LearningPlan edited = inputs.expectedSetup() == null
+                ? null : requireUnchangedSetup(locked, inputs.expectedSetup());
+        Instant saveInstant = clock.now();
+        LocalDate saveToday = clock.dayAt(saveInstant);
+        PlanComposer.Goal effectiveGoal = inputs.goal();
+        if (!saveToday.equals(inputs.today())) {
+            if (stripExpiredDeadline) {
+                effectiveGoal = effectiveGoal.startingOn(saveToday);
+            } else {
+                validateDeadline(effectiveGoal.deadline(), saveToday);
+            }
+        }
+        PlanComposer.Composed saveComposed = PlanComposer.compose(
+                effectiveGoal, inputs.placement(), inputs.candidates(), aiDraft, saveToday);
+        LearningPlan rebuilt = current != null ? current : edited;
+        Long pick = keepPick && rebuilt != null ? rebuilt.getPickedClassId() : null;
+        return save(locked, effectiveGoal, inputs.placement(), saveComposed, aiDraft, saveToday,
+                inputs.checkedAt(), clock.serverTimeAt(saveInstant), inputs.expectedSetup() != null, pick);
     }
 
     /**
@@ -404,6 +465,10 @@ public class LearningPlanService {
             boolean draft,
             Long pickedClassId) {
         Long studentId = student.getId();
+        if (!draft) {
+            // Update before the flushing bulk writes clear the persistence context so no second write-locked reload is needed.
+            student.setPlanSetupState(PlanSetupState.COMPLETED);
+        }
         deleteDrafts(studentId);
         int version = planRepository.findLatestVersionForUpdate(studentId).orElse(0) + 1;
         if (!draft) {
@@ -448,13 +513,6 @@ public class LearningPlanService {
         plan.setPickedClassId(pickStays ? pickedClassId : null);
         LearningPlan saved = planRepository.save(plan);
         saveSteps(saved, composed.steps());
-
-        if (!draft) {
-            // The bulk writes cleared the persistence context. Read the locked row again before updating it.
-            StudentProfile locked = Objects.requireNonNull(
-                    entityManager.find(StudentProfile.class, studentId, LockModeType.PESSIMISTIC_WRITE));
-            locked.setPlanSetupState(PlanSetupState.COMPLETED);
-        }
         return saved;
     }
 
@@ -492,11 +550,13 @@ public class LearningPlanService {
         }
     }
 
-    /** A draft is replaced as a whole. Its id and the setup state identify what the learner was editing. */
-    private record SetupSnapshot(PlanSetupState state, Long draftId) {
-        static SetupSnapshot of(StudentProfile student, LearningPlan draft) {
-            return new SetupSnapshot(student.getPlanSetupState(), draft == null ? null : draft.getId());
-        }
+    /** A draft is replaced as a whole. Its id, setup state and committed skip revision identify what the learner was editing. */
+    private record SetupSnapshot(PlanSetupState state, Long draftId, long skipRevision) {
+    }
+
+    private static SetupSnapshot setupSnapshotOf(StudentProfile student, LearningPlan draft) {
+        return new SetupSnapshot(
+                student.getPlanSetupState(), draft == null ? null : draft.getId(), student.getPlanSkipRevision());
     }
 
     private StudentProfile lockStudent(SecurityUserDetails currentUser) {
@@ -508,9 +568,6 @@ public class LearningPlanService {
     /** Returns null only for the first setup, when there was and still is no active plan. */
     private LearningPlan lockUnchangedPlan(StudentProfile student, PlanSnapshot expected) {
         LearningPlan current = lockedActive(student.getId()).orElse(null);
-        if (current != null) {
-            entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
-        }
         if (!Objects.equals(expected, current == null ? null : PlanSnapshot.of(current))) {
             throw planChanged();
         }
@@ -520,10 +577,16 @@ public class LearningPlanService {
     /** Returns the setup's draft, null when there is none (and was none). */
     private LearningPlan requireUnchangedSetup(StudentProfile student, SetupSnapshot expected) {
         LearningPlan draft = lockedDraft(student.getId()).orElse(null);
-        if (!expected.equals(SetupSnapshot.of(student, draft))) {
+        if (!expected.equals(setupSnapshotOf(student, draft))) {
             throw planChanged();
         }
         return draft;
+    }
+
+    private static void requireSamePlan(LearningPlan plan, Long basePlanId) {
+        if (basePlanId != null && !basePlanId.equals(plan.getId())) {
+            throw planChanged();
+        }
     }
 
     private static ResponseStatusException planChanged() {
@@ -563,7 +626,7 @@ public class LearningPlanService {
             if (input.selfLevel() != PlanSelfLevel.NEW_TO_MANDARIN) {
                 throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
             }
-            return new PlanComposer.Placement(input.selfLevel(), MandarinLevel.NEW_TO_MANDARIN, false, List.of(),
+            return new PlanComposer.Placement(input.selfLevel(), MandarinLevel.NEW_TO_MANDARIN, List.of(),
                     List.of(), 0, false);
         }
         return placementOf(input.selfLevel(),
@@ -572,13 +635,13 @@ public class LearningPlanService {
 
     /** Where a finished (graded) level check placed the student. */
     private static PlanComposer.Placement placementOf(PlanSelfLevel selfLevel, LevelCheckService.Placement result) {
-        return new PlanComposer.Placement(selfLevel, result.level(), result.headStart(), result.knownSkills(),
+        return new PlanComposer.Placement(selfLevel, result.level(), result.knownSkills(),
                 result.newSkills(), result.answeredCount(), true);
     }
 
     /** The placement a stored plan was built for. */
     private static PlanComposer.Placement placementOf(LearningPlan plan) {
-        return new PlanComposer.Placement(plan.getSelfLevel(), plan.getPlacedLevel(), plan.isHeadStart(),
+        return new PlanComposer.Placement(plan.getSelfLevel(), plan.getPlacedLevel(),
                 PlanCodec.skills(plan.getKnownSkills()), PlanCodec.skills(plan.getNewSkills()),
                 plan.getLevelCheckAnswered(), plan.getLevelCheckedAt() != null);
     }

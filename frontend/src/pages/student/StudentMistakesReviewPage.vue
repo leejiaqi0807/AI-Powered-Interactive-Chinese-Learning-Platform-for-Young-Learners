@@ -40,9 +40,7 @@
         spacious
       >
         <template #actions>
-          <RouterLink class="btn btn-primary" :to="{ name: 'student-practice' }">{{
-            t('learn.goToPractice')
-          }}</RouterLink>
+          <RouterLink class="btn btn-primary" to="/student/practice">{{ t('learn.goToPractice') }}</RouterLink>
         </template>
       </StatePanel>
 
@@ -138,7 +136,7 @@
     <ConfirmDialog
       :open="leaving"
       :title="t('learn.leaveReviewTitle')"
-      :message="t('learn.leaveReviewMessage')"
+      :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveReviewMessage')"
       :confirm-label="t('learn.leave')"
       :cancel-label="t('learn.keepGoing')"
       @confirm="leave"
@@ -204,6 +202,7 @@ const {
   result,
   busy: checking,
   savingResult,
+  resultUnconfirmed,
   actionError,
   actionErrorStatus,
   answers,
@@ -281,6 +280,7 @@ const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => result.value?
 
 function reloadBatch(): void {
   reset()
+  review.replace(null)
   void review.reload()
 }
 

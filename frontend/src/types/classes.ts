@@ -116,6 +116,7 @@ export interface PhraseCard {
 
 /** A lesson of an archived class keeps the title and length, with neither path: it no longer plays. */
 interface StudentVideo {
+  id: number
   title: string
   externalUrl: string | null
   streamPath: string | null

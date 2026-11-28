@@ -59,13 +59,15 @@
 .ai-transcript-tip {
   color: var(--text-secondary);
   font-family: var(--font-cjk);
-  font-size: var(--font-size-2xs);
-  line-height: var(--line-height-snug);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
 }
 
 /* Talk stage and rail */
 .ai-helper-page:has(> .ai-talk) {
   min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
+  min-height: calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
 }
 
 /* The avatar and the live call use the same card dimensions below the tabs and notices. */
@@ -79,6 +81,7 @@
   /* Leave room for the voice controls and a transcript entry when a service notice wraps. */
   min-height: 32rem;
   max-height: max(34rem, calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 6rem));
+  max-height: max(34rem, calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 6rem));
 }
 
 .ai-talk-stage,
@@ -86,11 +89,6 @@
   gap: var(--space-3);
   min-height: 0;
   padding: clamp(var(--space-4), 1.5vw, var(--space-5));
-}
-
-.ai-talk-rail {
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .ai-talk-floor {
@@ -181,6 +179,8 @@
   grid-area: state;
   align-self: center;
   justify-self: start;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ai-talk-voice {
@@ -228,8 +228,13 @@
   color: var(--text-primary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-strong);
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ai-talk-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ai-talk-seal {
@@ -470,7 +475,7 @@
   border: 1px solid var(--color-primary-600);
   border-radius: var(--radius-round);
   background-color: var(--color-primary-500);
-  background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.14), transparent);
+  background-image: linear-gradient(150deg, var(--color-white-a16), transparent);
   color: var(--text-on-primary);
   box-shadow: 0 0 0 5px var(--color-primary-100);
   transition:
@@ -478,7 +483,7 @@
     background-color var(--duration-fast) var(--ease-standard);
 }
 
-.ai-talk-mic:hover:not(:disabled) {
+.ai-talk-mic:where(:hover:not(:disabled)) {
   background-color: var(--color-primary-600);
   box-shadow: 0 0 0 7px var(--color-primary-100);
 }
@@ -589,7 +594,7 @@
   flex: 1 1 0;
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-3);
-  min-height: 8rem;
+  min-height: 0;
 }
 
 .ai-talk-rail .ai-transcript {
@@ -612,10 +617,6 @@
   border-start-start-radius: var(--radius-lg);
   border-start-end-radius: var(--radius-sm);
   background: var(--surface-sunken);
-}
-
-.ai-talk-history .ai-transcript-tip {
-  overflow-wrap: anywhere;
 }
 
 .ai-talk-end {
@@ -661,7 +662,6 @@
 
 .ai-summary-title {
   color: var(--text-primary);
-  font-family: var(--font-display);
   font-size: var(--type-h1-size);
   line-height: var(--line-height-snug);
   letter-spacing: var(--letter-spacing-display);
@@ -745,7 +745,7 @@
 
 .ai-expressions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -856,16 +856,21 @@
 
 .ai-words small {
   color: var(--text-secondary);
-  font-size: var(--font-size-2xs);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-strong);
-  line-height: var(--line-height-snug);
+  line-height: var(--line-height-normal);
 }
 
 /* Talk responsive & High Contrast overrides colocated with base rules */
-@media (min-width: 64rem) and (max-height: 50rem) {
+@media (min-width: 64rem) and (max-height: 37.5rem) {
   .ai-helper-page > .ai-talk {
     min-height: 28rem;
     max-height: none;
+  }
+
+  .ai-talk-rail {
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .ai-talk-rail,
@@ -882,25 +887,18 @@
     padding-block: var(--space-1);
   }
 
-  .ai-talk-history,
-  .ai-talk-end {
+  .ai-talk-history {
+    flex: 1 0 auto;
     gap: var(--space-1);
   }
 
+  .ai-talk-rail .ai-transcript {
+    overflow-y: visible;
+  }
+
   .ai-talk-end {
+    gap: var(--space-1);
     padding-top: var(--space-2);
-  }
-}
-
-@media (max-width: 48rem) {
-  .ai-naturals li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-  }
-
-  .ai-naturals li > .icon-glyph {
-    justify-self: center;
-    transform: rotate(90deg);
   }
 }
 
@@ -938,13 +936,76 @@
   }
 }
 
+@media (max-width: 48rem) {
+  .ai-naturals li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .ai-naturals li > .icon-glyph {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}
+
+@media (max-width: 36rem) {
+  .ai-talk-floor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'state'
+      'voice'
+      'face';
+    row-gap: var(--space-2);
+    max-block-size: none;
+  }
+
+  .ai-talk-voice {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .ai-summary-farewell {
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .ai-summary-goodbye {
+    flex: 1 1 12rem;
+  }
+}
+
 @media (forced-colors: active) {
-  .ai-natural {
+  .ai-natural,
+  .ai-talk-name,
+  .ai-talk-tip,
+  .ai-talk-history li,
+  .ai-talk-current-scenario,
+  .ai-expressions li,
+  .ai-words li {
     border: 1px solid CanvasText;
   }
 
   .ai-natural.is-better {
     border: var(--border-width-thick) solid Highlight;
+  }
+
+  .ai-talk-wave span {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .ai-talk-hint-action {
+    border-color: ButtonText;
+  }
+
+  .ai-talk-mic.is-listening {
+    border: var(--border-width-thick) solid Highlight;
+  }
+
+  .ai-talk-hint-action:disabled,
+  .ai-talk-mic:disabled {
+    border-color: GrayText;
   }
 
   .ai-talk-voice .filter-chip[aria-pressed='true'],

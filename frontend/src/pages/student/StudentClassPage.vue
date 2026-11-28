@@ -22,7 +22,10 @@
         </template>
       </ClassPageHeader>
 
-      <DataNotice :error="actionError ?? resource.error.value" :on-retry="actionError ? undefined : resource.reload" />
+      <DataNotice
+        :error="(!leaveOpen && membershipError) || resource.error.value"
+        :on-retry="membershipError ? undefined : resource.reload"
+      />
 
       <!-- Not joined yet: what the class holds, free to join, the lessons locked until then. -->
       <template v-if="!page.joined">
@@ -34,6 +37,7 @@
             <p class="type-caption" data-testid="class-preview-facts">{{ previewFacts }}</p>
           </div>
           <button
+            ref="joinButton"
             type="button"
             class="btn btn-primary"
             :disabled="busy"
@@ -136,7 +140,7 @@
         <ConfirmDialog
           :open="leaveOpen"
           :busy="busy"
-          :error="leaveError"
+          :error="membershipError"
           :title="t('studentClasses.classPage.leaveTitle', { title: page.summary.title })"
           :message="t('studentClasses.classPage.leaveMessage')"
           :confirm-label="t('studentClasses.classPage.leave')"
@@ -160,7 +164,7 @@
       <ClassLoadError
         v-else-if="resource.error.value"
         :title="t('classes.classLoadError')"
-        :message="resource.error.value"
+        :message="membershipCheckFailed ? t('studentClasses.membershipUnconfirmed') : resource.error.value"
         :back-to="{ name: 'student-classes' }"
         :back-label="t('studentClasses.classPage.backToClasses')"
         @retry="resource.reload"
@@ -186,13 +190,13 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive } from '@/composables/usePageNavigation'
-import { useRecordById } from '@/composables/useResource'
+import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { LessonProgressRow } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
 import { catalogueQuery, classLessonRoute } from '@/utils/classes'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
@@ -205,11 +209,12 @@ const { t } = useLocalMessages({
 const route = useRoute()
 const router = useRouter()
 const pageActive = usePageActive()
-const actionError = ref<string | null>(null)
-const leaveError = ref<string | null>(null)
+const { failure: membershipFailure, error: membershipError } = useRequestFailure()
+const membershipCheckFailed = ref(false)
 const leaveOpen = ref(false)
 /** A join or a leave on its way: one at a time. */
 const busy = ref(false)
+const joinButton = ref<HTMLButtonElement | null>(null)
 let pageVersion = 0
 onBeforeUnmount(() => pageVersion++)
 
@@ -221,7 +226,7 @@ const page = resource.data
 watch(classId, () => {
   pageVersion++
   busy.value = false
-  actionError.value = null
+  membershipCheckFailed.value = false
   closeLeave()
 })
 
@@ -242,7 +247,11 @@ const joinedFacts = computed(() => {
   const current = page.value
   if (!current) return ''
   const counts = { done: current.completedLessons, total: current.summary.lessonCount }
-  return t(current.archived ? 'studentClasses.archivedLessonsDone' : 'studentClasses.lessonsDone', counts)
+  return t(
+    current.archived ? 'studentClasses.archivedLessonsDone' : 'studentClasses.lessonsDone',
+    counts,
+    current.summary.lessonCount,
+  )
 })
 
 const archivedBanner = computed(() => {
@@ -266,11 +275,15 @@ const nextStepText = computed(() => {
   if (!next) return t('studentClasses.classPage.allDone')
   if (nextNotStarted.value) return t('studentClasses.classPage.nextNotStarted', { lesson: next.lessonTitle })
   if (!next.stepsTotal) return next.lessonTitle
-  return t('studentClasses.classPage.nextInProgress', {
-    lesson: next.lessonTitle,
-    done: next.stepsDone,
-    total: next.stepsTotal,
-  })
+  return t(
+    'studentClasses.classPage.nextInProgress',
+    {
+      lesson: next.lessonTitle,
+      done: next.stepsDone,
+      total: next.stepsTotal,
+    },
+    next.stepsTotal,
+  )
 })
 
 function stateTone(lesson: LessonProgressRow): PillTone {
@@ -280,19 +293,15 @@ function stateTone(lesson: LessonProgressRow): PillTone {
 
 function closeLeave(): void {
   leaveOpen.value = false
-  leaveError.value = null
+  membershipFailure.value = null
 }
 
 async function returnToMyClasses(isCurrent: () => boolean): Promise<void> {
-  try {
-    await router.push({ name: 'student-classes' })
-  } catch (reason) {
-    if (isCurrent()) actionError.value = resolveApiError(reason)
-  }
+  await router.push({ name: 'student-classes' }).catch(() => undefined)
   if (isCurrent() && router.currentRoute.value.name === 'student-class') {
     clearClassNotice()
     await resource.reload()
-    if (isCurrent() && !resource.error.value) actionError.value = null
+    if (isCurrent() && resource.error.value) page.value = null
   }
 }
 
@@ -303,36 +312,49 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
   const session = getAuthSessionVersion()
   const isCurrent = () => version === pageVersion && session === getAuthSessionVersion()
   const { id, title } = page.value.summary
-  const error = action === 'join' ? actionError : leaveError
+  const isJoin = action === 'join'
+  let refocusJoin = false
   busy.value = true
-  error.value = null
+  membershipFailure.value = null
+  membershipCheckFailed.value = false
   try {
     try {
       await studentClassesApi[action](id)
     } catch (reason) {
-      if (isCurrent()) {
-        const key =
-          action === 'join' ? 'studentClasses.classPage.preview.joinError' : 'studentClasses.classPage.leaveError'
-        error.value = resolveApiError(reason, t(key))
+      if (!isCurrent()) return
+      await resource.reload()
+      if (!isCurrent()) return
+      if (resource.error.value || !page.value) {
+        membershipCheckFailed.value = true
+        closeLeave()
+        page.value = null
+        return
       }
-      return
+      if (page.value.joined !== isJoin) {
+        const key = isJoin ? 'studentClasses.classPage.preview.joinError' : 'studentClasses.classPage.leaveError'
+        membershipFailure.value = { reason, fallback: () => t(key) }
+        refocusJoin = isJoin
+        return
+      }
     }
     if (!isCurrent()) return
-    if (action === 'leave') leaveOpen.value = false
-    if (!pageActive.value) return
-    queueClassNotice(
-      action === 'join'
-        ? {
-            message: t('studentClasses.classPage.preview.joined', { title }),
-            targetRoute: 'student-classes',
-            joinedClassId: id,
-            joinedClassTitle: title,
-          }
-        : { message: t('studentClasses.classPage.left', { title }), targetRoute: 'student-classes' },
-    )
-    await returnToMyClasses(isCurrent)
+    if (!isJoin) leaveOpen.value = false
+    if (pageActive.value) {
+      queueClassNotice(
+        isJoin
+          ? {
+              message: t('studentClasses.classPage.preview.joined', { title }),
+              targetRoute: 'student-classes',
+              joinedClassId: id,
+              joinedClassTitle: title,
+            }
+          : { message: t('studentClasses.classPage.left', { title }), targetRoute: 'student-classes' },
+      )
+      await returnToMyClasses(isCurrent)
+    }
   } finally {
     if (version === pageVersion) busy.value = false
+    if (refocusJoin) await restoreFocusIfDropped(() => joinButton.value, isCurrent)
   }
 }
 </script>

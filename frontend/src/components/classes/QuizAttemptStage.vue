@@ -21,10 +21,18 @@
       </div>
 
       <img
-        v-if="question.imageUrl"
+        v-if="question.imageUrl && !pictureFailed"
+        :key="question.id"
+        ref="questionPicture"
         class="class-quiz-image"
         :src="question.imageUrl"
         :alt="t('classPlayer.quiz.imageAlt')"
+        @error="onPictureError"
+      />
+      <DataNotice
+        v-else-if="question.imageUrl && pictureFailed"
+        :error="t('classPlayer.quiz.imageError')"
+        @retry="retryPicture"
       />
 
       <div v-if="isTypedQuestion(question.type)" class="field">
@@ -32,14 +40,13 @@
         <input
           :id="`answer-${question.id}`"
           :key="question.id"
+          v-model="currentTypedAnswer"
           class="input cjk-text"
-          :value="typed[question.id] ?? ''"
           maxlength="1000"
           autocomplete="off"
           :disabled="locked"
-          @compositionstart="composing = true"
-          @compositionend="onCompositionEnd(question.id, $event)"
-          @input="onTypedInput(question.id, $event)"
+          @compositionstart="offer.poke()"
+          @compositionupdate="offer.poke()"
           @blur="saveTyped(question.id)"
           @keydown.enter="onTypedEnter"
         />
@@ -120,6 +127,7 @@
           </button>
           <button
             v-else
+            ref="submitButton"
             type="button"
             class="btn btn-primary btn-lg"
             :disabled="remaining > 0 || busy"
@@ -136,7 +144,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'
@@ -152,6 +160,7 @@ import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { QuizResult, QuizSession } from '@/types/classes'
 import { resolveApiError } from '@/utils/apiError'
 import { isTypedQuestion } from '@/utils/classes'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
 import { questionShortcut } from '@/utils/questionShortcut'
 
@@ -176,10 +185,10 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ classPlayer: classPlayerMessages })
 
 const index = ref(0)
-const composing = ref(false)
 const hints = ref<Record<number, string>>({})
 const navigating = ref(false)
 const submitting = ref(false)
+const submitButton = ref<HTMLButtonElement | null>(null)
 const hintLoadingIds = reactive(new Set<number>())
 const reportedHintIds = reactive(new Set<number>())
 const hintError = ref<string | null>(null)
@@ -193,6 +202,21 @@ const ownsAttempt = (): boolean => active && account === getAuthSessionVersion()
 const question = computed(() => props.session.questions[index.value] ?? null)
 const isLast = computed(() => index.value >= props.session.questions.length - 1)
 const questionHeading = ref<HTMLHeadingElement | null>(null)
+const questionPicture = ref<HTMLImageElement | null>(null)
+const pictureFailed = ref(false)
+watch(question, () => {
+  pictureFailed.value = false
+})
+
+function onPictureError(event: Event): void {
+  if (event.currentTarget === questionPicture.value) pictureFailed.value = true
+}
+
+function retryPicture(): void {
+  // The error panel and its Retry button leave the page when the new image is requested.
+  questionHeading.value?.focus({ preventScroll: true })
+  pictureFailed.value = false
+}
 
 // When Next becomes disabled or swaps to Submit on question transition, focus drops to document.body; move it to the new heading.
 watch(
@@ -229,12 +253,19 @@ const {
     submitError.value = null
   },
   onActionError: (message) => {
-    error.value = message
+    if (!submitting.value) error.value = message
   },
   saveErrorMessage: () => t('classPlayer.quiz.saveError'),
 })
 
 const busy = computed(() => locked.value || savingOption.value)
+
+const currentTypedAnswer = computed({
+  get: () => (question.value ? (typed.value[question.value.id] ?? '') : ''),
+  set: (value: string) => {
+    if (question.value) typeAnswer(question.value.id, value)
+  },
+})
 
 watch(
   answeredCount,
@@ -312,34 +343,20 @@ watch(
   },
 )
 
-function onTypedInput(questionId: number, event: Event): void {
-  if (composing.value) return
-  typeAnswer(questionId, (event.target as HTMLInputElement).value)
-}
-
-function onCompositionEnd(questionId: number, event: CompositionEvent): void {
-  composing.value = false
-  typeAnswer(questionId, (event.target as HTMLInputElement).value)
-}
-
 async function goTo(next: number): Promise<void> {
   if (busy.value || (next > index.value && !canGoOn.value)) return
   const current = question.value
   const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
   navigating.value = true
   try {
-    if (current && isTypedQuestion(current.type) && !(await saveTyped(current.id))) {
-      if (hadFocus) {
-        navigating.value = false
-        void nextTick(() => {
-          if (ownsAttempt()) document.getElementById(`answer-${current.id}`)?.focus()
-        })
+    if (current && isTypedQuestion(current.type) && !(await saveTyped(current.id)).ok) {
+      if (hadFocus && ownsAttempt()) {
+        void restoreFocusIfDropped(() => document.getElementById(`answer-${current.id}`), ownsAttempt)
       }
       return
     }
     if (!ownsAttempt()) return
     stopAudio()
-    composing.value = false
     index.value = Math.min(Math.max(0, next), props.session.questions.length - 1)
     error.value = null
     hintError.value = null
@@ -385,14 +402,22 @@ function playAudio(): void {
 
 async function submit(): Promise<void> {
   if (busy.value || remaining.value > 0 || !ownsAttempt()) return
+  const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
   submitting.value = true
   emit('submitting', true)
+  error.value = null
   submitError.value = null
+  let submitted = false
   try {
-    if (!(await flushTypedAnswers()) || !ownsAttempt()) return
-    error.value = null
+    const flushed = await flushTypedAnswers()
+    if (!ownsAttempt()) return
+    if (!flushed.ok) {
+      submitError.value = flushed.error ?? t('classPlayer.quiz.saveError')
+      return
+    }
     const next = await studentClassesApi.submitQuiz(props.session.attemptId)
     if (!ownsAttempt()) return
+    submitted = true
     stopTimersAndAudio()
     emit('submitted', next)
   } catch (reason) {
@@ -401,6 +426,9 @@ async function submit(): Promise<void> {
     if (ownsAttempt()) {
       submitting.value = false
       emit('submitting', false)
+      if (!submitted && hadFocus) {
+        void restoreFocusIfDropped(() => submitButton.value, ownsAttempt)
+      }
     }
   }
 }
@@ -411,7 +439,9 @@ function optionTabIndex(optionId: number, optionIndex: number): number {
   const current = question.value
   if (!current) return -1
   const selected = chosen.value[current.id]
-  if (selected !== undefined) return selected === optionId ? 0 : -1
+  if (selected !== undefined && current.options.some((opt) => opt.id === selected)) {
+    return selected === optionId ? 0 : -1
+  }
   return optionIndex === 0 ? 0 : -1
 }
 
@@ -435,7 +465,7 @@ function onTypedEnter(event: KeyboardEvent): void {
 
 function onOptionGroupKeydown(event: KeyboardEvent): void {
   const current = question.value
-  if (!current || props.leaveOpen || locked.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+  if (!current || props.leaveOpen || busy.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
     return
   const step =
     event.key === 'ArrowDown' || event.key === 'ArrowRight'
@@ -459,7 +489,7 @@ function onOptionGroupKeydown(event: KeyboardEvent): void {
   const nextIndex = (baseIndex + step + current.options.length) % current.options.length
   const nextOption = current.options[nextIndex]
   buttons[nextIndex]?.focus()
-  if (nextOption && !busy.value) void choose(current.id, nextOption.id)
+  if (nextOption) void choose(current.id, nextOption.id)
 }
 
 function onKeydown(event: KeyboardEvent): void {

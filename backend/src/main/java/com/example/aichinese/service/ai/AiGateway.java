@@ -19,6 +19,7 @@ import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.service.AiLogService;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
 import com.example.aichinese.util.AiInputSanitizer;
+import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -86,6 +87,11 @@ public class AiGateway {
             return new AiCall(user, sessionId, feature, language, userPrompt, complete, history, photo);
         }
 
+        @Override
+        public String toString() {
+            return "AiCall[feature=" + feature + ", expectsJson=" + expectsJson() + "]";
+        }
+
         boolean expectsJson() {
             return complete != null;
         }
@@ -95,7 +101,7 @@ public class AiGateway {
     public AiExecutionResult execute(AiCall call) {
         AiAvailabilityService.Availability availability = availabilityService.getAvailability();
         Usage usage = new Usage(call.user(), call.sessionId(), call.feature(), call.language(), availability.provider(),
-                availability.model(), call.userPrompt());
+                availability.model(), contentLength(call.userPrompt()));
         if (!availability.available()) {
             return unavailable(usage, availability.message());
         }
@@ -168,7 +174,7 @@ public class AiGateway {
     public PronunciationOutcome assessPronunciation(
             User user, String sessionId, String language, String target, PracticeUpload audio) {
         Usage usage = new Usage(user, sessionId, AiFeatureKey.PRACTICE_CHECK, language,
-                TencentPronunciationClient.PROVIDER, null, target);
+                TencentPronunciationClient.PROVIDER, null, contentLength(target));
         if (!availabilityService.getAvailability().speechAnalysisAvailable()) {
             logUsage(usage.entry(AiRequestStatus.UNAVAILABLE, null, null, NO_SPEECH_SUPPORT_ERROR));
             return new PronunciationOutcome(AiRequestStatus.UNAVAILABLE, null, null,
@@ -225,10 +231,7 @@ public class AiGateway {
     }
 
     private void logUsage(AiLogService.UsageEntry entry) {
-        withInterruptSetAside(() -> {
-            aiLogService.logUsage(entry);
-            return null;
-        });
+        withInterruptSetAside(() -> aiLogService.logUsage(entry));
     }
 
     /**
@@ -248,6 +251,11 @@ public class AiGateway {
         }
     }
 
+    private static int contentLength(String text) {
+        String trimmed = TextUtils.trimToNull(text);
+        return trimmed == null ? 0 : trimmed.length();
+    }
+
     /** The parts of an AI-usage log row that stay the same for one request. */
     private record Usage(
             User user,
@@ -256,11 +264,16 @@ public class AiGateway {
             String language,
             String providerName,
             String modelName,
-            String input) {
+            int inputLength) {
+
+        @Override
+        public String toString() {
+            return "Usage[feature=" + feature + ", inputLength=" + inputLength + "]";
+        }
 
         AiLogService.UsageEntry entry(AiRequestStatus status, Integer tokenCount, String output, String errorSummary) {
             return new AiLogService.UsageEntry(user, sessionId, feature, language, status, providerName, modelName,
-                    tokenCount, input, output, errorSummary);
+                    tokenCount, inputLength, contentLength(output), errorSummary);
         }
     }
 }

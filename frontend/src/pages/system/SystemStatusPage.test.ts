@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,11 +14,15 @@ const { auth, route, router, health, join } = vi.hoisted(() => ({
     restoreSession: vi.fn(),
     isAuthenticated: false,
     roles: [] as UserRole[],
+    get currentUser() {
+      return accountUser.value
+    },
     get activeRole() {
       return this.roles[0] ?? null
     },
   },
   router: {
+    resolve: (path: string) => ({ href: path }),
     replace: vi.fn(),
     push: vi.fn(),
     currentRoute: { value: { meta: {} as { roles?: UserRole[] } } },
@@ -39,6 +44,8 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 
 import SystemStatusPage from './SystemStatusPage.vue'
 
+const accountUser = shallowRef<{ id: number } | null>(null)
+
 /** The AppBrand stub shows where the logo leads. */
 const AppBrandStub = { props: ['to'], template: '<a class="brand-stub" :href="to">MandarinSpark</a>' }
 
@@ -50,6 +57,7 @@ function mountPage(kind: 'not-found' | 'unauthorized' | 'maintenance'): VueWrapp
 }
 
 function signInAs(...roles: UserRole[]): void {
+  accountUser.value = { id: 1 }
   auth.isAuthenticated = true
   auth.roles = roles
 }
@@ -58,6 +66,7 @@ const actions = (wrapper: VueWrapper) =>
   wrapper.findAll('.btn').map((action) => [action.text(), action.attributes('href') ?? null])
 
 beforeEach(() => {
+  accountUser.value = null
   setAccessToken(null)
   auth.logout.mockReset()
   auth.restoreSession.mockReset()
@@ -164,19 +173,37 @@ describe('SystemStatusPage 403', () => {
     expect(wrapper.get('[data-testid="system-join"]').text()).toBe('Join class')
   })
 
-  it('does not misreport a post-join navigation failure as a class-join error', async () => {
-    signInAs('STUDENT')
-    route.query = { redirect: '/student/classes/12/lessons/34' }
-    join.mockResolvedValueOnce(undefined)
-    router.replace.mockRejectedValueOnce(new Error('chunk load failed'))
-    const wrapper = mountPage('unauthorized')
+  it.each(['account', 'visit'] as const)(
+    'opens the saved lesson and resets the join action for a new %s',
+    async (change) => {
+      signInAs('STUDENT')
+      const target = '/student/classes/12/lessons/34?from=classes#video'
+      route.query = { redirect: target }
+      join.mockResolvedValueOnce(undefined)
+      router.replace.mockRejectedValueOnce(new Error('chunk load failed'))
+      const wrapper = mountPage('unauthorized')
 
-    await wrapper.get('[data-testid="system-join"]').trigger('click')
-    await flushPromises()
+      await wrapper.get('[data-testid="system-join"]').trigger('click')
+      await flushPromises()
 
-    expect(join).toHaveBeenCalledExactlyOnceWith(12)
-    expect(wrapper.get('[data-testid="system-join-error"]').text()).toBe('Something went wrong')
-  })
+      expect(join).toHaveBeenCalledExactlyOnceWith(12)
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(target)
+      expect(wrapper.get('h1').text()).toBe('You’ve joined the class')
+      expect(wrapper.find('[data-testid="system-join"]').exists()).toBe(false)
+      const open = wrapper.get('a.btn-primary')
+      expect(open.text()).toBe('Open lesson')
+      expect(open.attributes('href')).toBe(target)
+
+      if (change === 'account') {
+        accountUser.value = { id: 2 }
+        await flushPromises()
+      } else {
+        await wrapper.setProps({ kind: 'not-found' })
+        await wrapper.setProps({ kind: 'unauthorized' })
+      }
+      expect(wrapper.get('[data-testid="system-join"]').text()).toBe('Join class')
+    },
+  )
 
   it('reports an inline error instead of throwing when switching accounts cannot navigate', async () => {
     signInAs('STUDENT')
@@ -218,7 +245,10 @@ describe('SystemStatusPage 403', () => {
     // An admin's link opened on a computer where a learner is signed in.
     signInAs('STUDENT')
     route.query = { redirect: '/admin/users' }
-    auth.logout.mockResolvedValue(true)
+    auth.logout.mockImplementation(async () => {
+      accountUser.value = null
+      return true
+    })
     const wrapper = mountPage('unauthorized')
 
     expect(wrapper.get('[data-testid="system-copy"]').text()).toBe(
@@ -292,7 +322,6 @@ describe('SystemStatusPage 403', () => {
     await flushPromises()
     expect(router.push).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
-    if (change !== 'leave') wrapper.unmount()
   })
 
   it('redirects away from a protected route if sign-out completes after leaving /unauthorized', async () => {
@@ -315,14 +344,12 @@ describe('SystemStatusPage maintenance', () => {
   const RETRY = '[data-testid="system-retry"]'
   const STILL_DOWN = '[data-testid="system-still-down"]'
 
-  it('says calmly that MandarinSpark is being updated and that progress is safe, with one Try again button', () => {
+  it('explains the connection failure and offers one retry', () => {
     const wrapper = mountPage('maintenance')
 
-    expect(wrapper.get('h1').text()).toBe('We’re updating MandarinSpark')
+    expect(wrapper.get('h1').text()).toBe('Can’t reach MandarinSpark')
     // No end time is known, so none is promised.
-    expect(wrapper.get('[data-testid="system-copy"]').text()).toBe(
-      'We’ll be back soon. Your progress and streak are safe.',
-    )
+    expect(wrapper.get('[data-testid="system-copy"]').text()).toBe('Check your connection and try again.')
     expect(wrapper.findAll('.btn')).toHaveLength(1)
     expect(wrapper.get(RETRY).text()).toBe('Try again')
     expect(wrapper.get(RETRY).classes()).toContain('btn-primary')
@@ -350,6 +377,32 @@ describe('SystemStatusPage maintenance', () => {
     expect(wrapper.get(STILL_DOWN).text()).toBe('')
     // Only a page without a session asks for one.
     expect(auth.restoreSession).toHaveBeenCalledTimes(role === null ? 1 : 0)
+  })
+
+  it('keeps the requested page while a session check fails and returns there once the account is confirmed', async () => {
+    route.query = { redirect: '/student/practice/listening?set=3' }
+    health.mockResolvedValue({ status: 'UP' })
+    auth.restoreSession
+      .mockRejectedValueOnce(new Error('still limited'))
+      .mockImplementationOnce(async () => signInAs('STUDENT'))
+    const wrapper = mountPage('maintenance')
+    expect(wrapper.get('h1').text()).toBe('We couldn’t check your session')
+    await wrapper.get(RETRY).trigger('click')
+    await flushPromises()
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(wrapper.get(STILL_DOWN).text()).not.toBe('')
+    await wrapper.get(RETRY).trigger('click')
+    await flushPromises()
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(route.query.redirect)
+  })
+
+  it('keeps the return address for sign-in after a retry confirms the session ended', async () => {
+    route.query = { redirect: '/student/progress/plan' }
+    health.mockResolvedValue({ status: 'UP' })
+    const wrapper = mountPage('maintenance')
+    await wrapper.get(RETRY).trigger('click')
+    await flushPromises()
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith({ path: '/auth', query: route.query })
   })
 
   it('restores a session that could not be restored during the outage, then opens that user’s home', async () => {

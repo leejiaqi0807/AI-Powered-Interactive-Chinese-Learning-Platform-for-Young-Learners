@@ -52,7 +52,7 @@
     :title="t('hintChrome.hintReportTitle')"
     :attached="t('hintChrome.hintReportAttached')"
     initial-reason="INCORRECT_CONTENT"
-    :submit-report="submitReport"
+    :payload="hintReportTarget()"
     @close="reporting = false"
     @sent="onReported"
   >
@@ -66,13 +66,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 
-import { aiHelperApi } from '@/api/ai'
 import AiReportForm from '@/components/ai/AiReportForm.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useToast } from '@/composables/useToast'
 import { hintChromeMessages } from '@/plugins/hintChromeMessages'
+import type { AiReportAttachment } from '@/types/ai'
 import type { AiResponseReportReason } from '@/types/api'
 
 import CjkText from './CjkText.vue'
@@ -155,14 +155,12 @@ watch([() => props.text, () => props.offered, () => props.error], async ([nextTe
 })
 
 /** Reports the shown hint as feature `HINT` with what it was for and the page pathname. */
-function submitReport(reasonCategory: AiResponseReportReason, note: string) {
-  return aiHelperApi.report({
+function hintReportTarget(): AiReportAttachment {
+  return {
     featureKey: 'HINT',
-    reasonCategory,
-    description: note || null,
     promptSnapshot: `${props.reportContext} · ${window.location.pathname}`,
     aiResponseSnapshot: props.text ?? '',
-  })
+  }
 }
 
 /** The Report button becomes disabled after submitting, so move focus onto the hint card itself. */
@@ -252,11 +250,6 @@ async function onReported(): Promise<void> {
   border-radius: var(--radius-btn-lg);
   background: var(--color-primary-50);
   box-shadow: inset 0 0 0 1px var(--color-primary-200);
-}
-
-.hint-panel-card:focus-visible {
-  outline: var(--border-width-focus) solid var(--focus-ring-color);
-  outline-offset: var(--focus-ring-offset);
 }
 
 .hint-panel-card p {

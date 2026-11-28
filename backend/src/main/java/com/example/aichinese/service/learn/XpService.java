@@ -5,6 +5,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -26,6 +27,7 @@ import com.example.aichinese.entity.PointsTransaction;
 import com.example.aichinese.entity.StudentBadge;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.LearnLessonKind;
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.BadgeRepository;
 import com.example.aichinese.repository.DailyStreakRepository;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
@@ -34,7 +36,6 @@ import com.example.aichinese.repository.PointsTransactionRepository;
 import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.repository.StudentBadgeRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.RewardBadge;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.StudentLearningAccessService;
 
@@ -82,7 +83,7 @@ public class XpService {
         StudentProfile locked = accessService.lockProfile(student);
         String badgeName = rewardBadge.badgeName();
         if (!studentBadgeRepository.existsByStudentIdAndBadgeName(locked.getId(), badgeName)) {
-            saveStudentBadge(locked, badgeName, clock.serverTimeAt(clock.now()));
+            saveStudentBadge(locked, badgeName, clock.serverTimeAt(clock.now().truncatedTo(ChronoUnit.MICROS)));
         }
     }
 
@@ -127,10 +128,11 @@ public class XpService {
         LocalDate today = clock.today();
         LocalDate weekStart = today.minusDays(WEEK_DAYS - 1L);
         Set<LocalDate> reached = goalDays(student, weekStart, today);
+        int earned = todayXp(student, today);
         return new TodayResponse(
                 student.getDailyGoalXp(),
-                todayXp(student, today),
-                reached.contains(today),
+                earned,
+                earned >= student.getDailyGoalXp(),
                 weekStart.datesUntil(today.plusDays(1)).map(day -> new TodayResponse.Day(day, reached.contains(day))).toList(),
                 mistakeRepository.countByStudentIdAndClearedAtIsNull(student.getId()));
     }
@@ -188,7 +190,7 @@ public class XpService {
         /** Single instant captured at session start so transaction timestamps and platform day never skew across midnight. */
         private final LocalDate sessionDay;
         private final LocalDateTime sessionTimestamp;
-        private final List<String> newBadges = new ArrayList<>();
+        private final List<RewardBadge> newBadges = new ArrayList<>();
         /** Loaded lazily on the first badge check so a session runs at most one earned-badges lookup. */
         private Set<String> earnedBadgeNames;
         private int xpEarned;
@@ -197,7 +199,7 @@ public class XpService {
         private XpSession(StudentProfile student) {
             this.student = student;
             this.startXp = student.getTotalPoints();
-            Instant now = clock.now();
+            Instant now = clock.now().truncatedTo(ChronoUnit.MICROS);
             this.sessionDay = clock.dayAt(now);
             this.sessionTimestamp = clock.serverTimeAt(now);
         }
@@ -233,7 +235,7 @@ public class XpService {
             String badgeName = rewardBadge.badgeName();
             if (earnedBadges().add(badgeName)) {
                 saveStudentBadge(student, badgeName, sessionTimestamp);
-                newBadges.add(rewardBadge.name());
+                newBadges.add(rewardBadge);
             }
         }
 
@@ -282,7 +284,7 @@ public class XpService {
                     badge(RewardBadge.LESSON_FINISHER);
                 }
             }
-            return new XpResult(xpEarned, bonus, todayXp + bonus, goal, reachedBefore || goalJustReached, streak,
+            return new XpResult(xpEarned, bonus, todayXp + bonus, goal, todayXp + bonus >= goal, streak,
                     newBadges, rankUp(totalXp));
         }
 

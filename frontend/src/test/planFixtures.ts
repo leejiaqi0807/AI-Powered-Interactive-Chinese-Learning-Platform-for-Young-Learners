@@ -54,6 +54,7 @@ export function planStep(overrides: Partial<PlanStep> = {}): PlanStep {
 
 export function learningPlan(overrides: Partial<LearningPlan> = {}): LearningPlan {
   return {
+    id: 1,
     aiAssisted: true,
     goal: {
       title: 'Travel to Shanghai',
@@ -139,7 +140,7 @@ export function learningPlan(overrides: Partial<LearningPlan> = {}): LearningPla
       { kind: 'LEARN_DONE', title: 'Polite phrases', doneOn: '2026-05-16' },
       { kind: 'LEARN_NEXT', title: 'Introduce yourself', minutes: 4, lessonId: 103, lessonKind: 'LESSON' },
       { kind: 'PRACTICE', title: 'At the Café', practiceType: 'LISTENING', practiceSetId: 7 },
-      { kind: 'XIAOMEI', done: true },
+      { kind: 'XIAOMEI', done: true, textConversationAvailable: true },
     ],
     kept: { lessons: 4, practiceSets: 4 },
     today: '2026-05-18',
@@ -179,7 +180,9 @@ export function homeView(overrides: Partial<HomeView> = {}): HomeView {
     firstName: 'Amira',
     today: today(),
     firstTime: false,
-    email: { email: 'student@fyp.local', confirmed: true },
+    hasPublishedLessons: true,
+    textConversationAvailable: true,
+    email: { email: 'student@fyp.local', confirmed: true, deliveryAvailable: true },
     setupState: 'COMPLETED',
     next: {
       lessonId: 103,

@@ -7,6 +7,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.dto.admin.AdminInviteResponse;
+import com.example.aichinese.dto.admin.AdminInviteResponse.State;
 import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
 import com.example.aichinese.dto.auth.LinkTokenResponse;
 import com.example.aichinese.entity.AdminInvite;
@@ -27,11 +29,13 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.AuthService;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
 import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.LanguageCodes;
+import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
@@ -57,6 +61,7 @@ public class AdminInviteService {
     private static final String INVITE_EXPIRED = "This invite has expired. Send a new invite.";
 
     private final AdminInviteRepository inviteRepository;
+    private final OperationReceipts receipts;
     private final UserRepository userRepository;
     private final AuthService authService;
     private final PasswordEncoder passwordEncoder;
@@ -68,9 +73,22 @@ public class AdminInviteService {
 
     @Transactional(readOnly = true)
     public List<AdminInviteResponse> pending() {
-        return inviteRepository.findPending(LocalDateTime.now()).stream()
-                .map(AdminInviteService::toResponse)
-                .toList();
+        return inviteRepository.findPending(LocalDateTime.now());
+    }
+
+    @Transactional(readOnly = true)
+    public AdminInviteResponse.Status status(Long id) {
+        AdminInvite invite = inviteRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND));
+        State state;
+        if (invite.getAcceptedAt() != null || userRepository.existsByEmailIgnoreCase(invite.getEmail())) {
+            state = State.REGISTERED;
+        } else if (!invite.getExpiresAt().isAfter(LocalDateTime.now())) {
+            state = State.EXPIRED;
+        } else {
+            state = invite.getCancelledAt() == null ? State.PENDING : State.CANCELLED;
+        }
+        return new AdminInviteResponse.Status(state, invite.getUpdatedAt());
     }
 
     /**
@@ -78,9 +96,17 @@ public class AdminInviteService {
      * SERIALIZABLE full-table shared locks on {@code users} and S-to-X lock-upgrade deadlocks.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminInviteResponse invite(SecurityUserDetails currentUser, String rawEmail) {
+    public AdminInviteResponse invite(SecurityUserDetails currentUser, String rawEmail, UUID operationId) {
         User admin = currentAccount.lock(currentUser);
-        String email = AuthService.normalizeEmail(rawEmail);
+        String email = TextUtils.normalizeEmail(rawEmail);
+        Long id = receipts.run(operationId, admin.getId(), List.of("admin.invite", email), Long.class,
+                () -> sendInvite(admin, email));
+        return inviteRepository.findSummary(id)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND));
+    }
+
+    private Long sendInvite(User admin, String email) {
+        emailProperties.requireLinkDelivery();
 
         LocalDateTime now = LocalDateTime.now();
         // A cancelled invite is sent again as well ("Resend" after an Undo, or a new invite to the same address).
@@ -98,17 +124,15 @@ public class AdminInviteService {
 
         emailDispatcher.enqueueAdminInvite(email, admin, emailProperties.passwordPageLink("invite", rawToken));
         auditLogService.record(admin, "ADMIN_INVITE_SENT", new AuditTarget(TARGET_TYPE, invite.getId(), email), null,
-                "Admin sent an admin invite.");
-        return toResponse(invite);
+                "Admin requested an invitation email.");
+        return invite.getId();
     }
 
     /** Keeps the token so an admin can undo the cancellation before it expires. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancel(SecurityUserDetails currentUser, Long inviteId) {
         User admin = currentAccount.lock(currentUser);
-        AdminInvite invite = inviteRepository.findById(inviteId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND));
-        lockUnaccepted(invite);
+        AdminInvite invite = requireUnacceptedForUpdate(inviteId);
         if (invite.getCancelledAt() != null) {
             throw new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND);
         }
@@ -128,14 +152,12 @@ public class AdminInviteService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminInviteResponse restore(SecurityUserDetails currentUser, Long inviteId) {
         User admin = currentAccount.lock(currentUser);
-        AdminInvite invite = inviteRepository.findById(inviteId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND));
-        lockUnaccepted(invite);
+        AdminInvite invite = requireUnacceptedForUpdate(inviteId);
         if (!invite.getExpiresAt().isAfter(LocalDateTime.now())) {
             throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
         }
         AccountGuards.requireUnregisteredEmail(userRepository, invite.getEmail());
-        AdminInviteResponse response = toResponse(invite);
+        AdminInviteResponse response = new AdminInviteResponse(invite.getId(), invite.getEmail(), invite.getUpdatedAt());
         if (inviteRepository.clearCancelled(invite.getId()) > 0) {
             auditLogService.record(admin, "ADMIN_INVITE_RESTORED",
                     new AuditTarget(TARGET_TYPE, response.id(), response.email()), null,
@@ -144,7 +166,9 @@ public class AdminInviteService {
         return response;
     }
 
-    private void lockUnaccepted(AdminInvite invite) {
+    private AdminInvite requireUnacceptedForUpdate(Long inviteId) {
+        AdminInvite invite = inviteRepository.findById(inviteId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND));
         try {
             entityManager.refresh(invite, LockModeType.PESSIMISTIC_WRITE);
         } catch (EntityNotFoundException deleted) {
@@ -153,6 +177,7 @@ public class AdminInviteService {
         if (invite.getAcceptedAt() != null) {
             throw new ResponseStatusException(CONFLICT, INVITE_ACCEPTED);
         }
+        return invite;
     }
 
     @Transactional(readOnly = true)
@@ -198,9 +223,5 @@ public class AdminInviteService {
             throw new ResponseStatusException(BAD_REQUEST, INVALID_INVITE);
         }
         return invite;
-    }
-
-    private static AdminInviteResponse toResponse(AdminInvite invite) {
-        return new AdminInviteResponse(invite.getId(), invite.getEmail(), invite.getUpdatedAt());
     }
 }

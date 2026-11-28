@@ -263,12 +263,14 @@ function queryDate(name: string): string {
 const {
   searchTerm,
   keyword,
+  apply: applySearch,
   restore: restoreSearch,
   clear: clearSearch,
 } = useDebouncedSearch(firstQueryText(route.query.q))
 const {
   searchTerm: actorTerm,
   keyword: actor,
+  apply: applyActor,
   restore: restoreActor,
   clear: clearActor,
 } = useDebouncedSearch(firstQueryText(route.query.actor))
@@ -293,15 +295,27 @@ function listQuery(): LocationQueryRaw {
 }
 
 const rangeError = computed(() => {
-  if ((from.value && !isAuditDateInBounds(from.value)) || (to.value && !isAuditDateInBounds(to.value))) {
+  if ((from.value && !validFrom.value) || (to.value && !validTo.value)) {
     return t('adminAudit.outOfRange')
   }
   return validFrom.value && validTo.value && validFrom.value > validTo.value ? t('adminAudit.invalidRange') : null
+})
+const hasRangeError = computed(() => rangeError.value !== null)
+
+const matchedActions = computed(() => {
+  const text = keyword.value.trim().toLocaleLowerCase(locale.value)
+  if (!text) return undefined
+  return (
+    Object.keys(auditActionMessages.en.action)
+      .filter((code) => auditActionLabel(t, code).toLocaleLowerCase(locale.value).includes(text))
+      .join(',') || undefined
+  )
 })
 
 function filters() {
   return {
     keyword: keyword.value || undefined,
+    matchedActions: matchedActions.value,
     actionType: action.value || undefined,
     actor: actor.value || undefined,
     from: validFrom.value || undefined,
@@ -332,11 +346,11 @@ function writeAddress(): void {
 }
 
 const followAddress = usePageFilters(
-  [keyword, actor, validFrom, validTo, action, userId, rangeError],
+  [keyword, actor, validFrom, validTo, action, userId, hasRangeError, matchedActions],
   page,
   log,
   () => {
-    if (!rangeError.value) writeAddress()
+    if (!hasRangeError.value) writeAddress()
   },
 )
 
@@ -370,13 +384,11 @@ function clearFilters(): void {
   userId.value = null
 }
 
-const hasFilters = computed(() =>
-  Boolean(keyword.value || actor.value || from.value || to.value || action.value || userId.value !== null),
+const hasOtherFilters = computed(() =>
+  Boolean(actor.value || from.value || to.value || action.value || userId.value !== null),
 )
-
-const searchOnly = computed(
-  () => Boolean(keyword.value) && !actor.value && !from.value && !to.value && !action.value && userId.value === null,
-)
+const hasFilters = computed(() => Boolean(keyword.value) || hasOtherFilters.value)
+const searchOnly = computed(() => Boolean(keyword.value) && !hasOtherFilters.value)
 
 const accountName = useRecordById(userId, async (id) => (await adminUsersApi.get(id)).fullName)
 const userLabel = computed(() => accountName.data.value ?? t('adminAudit.userUnknown', { id: userId.value ?? '' }))
@@ -417,7 +429,11 @@ function selectEntry(id: number | null): void {
 }
 
 const { exporting, exportError, toast, exportCsv } = useCsvExport({
-  load: () => adminOverviewApi.exportAuditLog(filters()),
+  load: () => {
+    applySearch()
+    applyActor()
+    return adminOverviewApi.exportAuditLog(filters())
+  },
   fileName: () => `audit-log-${isoDay(new Date())}.csv`,
   successMessage: () => t('adminAudit.csvDownloaded'),
   failureMessage: () => t('adminAudit.exportFailed'),

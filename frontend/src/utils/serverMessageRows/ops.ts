@@ -11,6 +11,11 @@ export const INVITE_ALREADY_ACCEPTED_MESSAGE = 'This invite was already accepted
 export const OPS_MESSAGES: readonly MessageRow[] = [
   // Accounts, profiles, e-mail change and deletion
   ['User was not found.', 'Pengguna tidak ditemui.', '找不到该用户。'],
+  [
+    'Provide a display name or preferred language.',
+    'Berikan nama paparan atau bahasa pilihan.',
+    '请提供显示名称或首选语言。',
+  ],
   ['Student profile could not be found.', 'Profil pelajar tidak ditemui.', '找不到学生资料。'],
   ['This is already your email address.', 'Ini sudah alamat e-mel anda.', '这已经是你的邮箱地址。'],
   [
@@ -80,6 +85,31 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     '此账号已没有角色，因此无法重新启用。',
   ],
   ['Audit entry was not found.', 'Entri audit tidak ditemui.', '找不到该审计记录。'],
+  [
+    'This submission no longer matches the original request.',
+    'Penyerahan ini tidak lagi sepadan dengan permintaan asal.',
+    '本次提交的内容与原请求不一致。',
+  ],
+  [
+    'This plan update is in progress. Please try again shortly.',
+    'Pelan ini sedang dikemas kini. Cuba lagi sebentar lagi.',
+    '计划正在更新，请稍后重试。',
+  ],
+  [
+    'This activity changed while you were editing it.',
+    'Aktiviti ini telah berubah semasa anda menyuntingnya.',
+    '编辑期间，这项活动已被更新。',
+  ],
+  [
+    'These settings changed. Review the saved values before editing again.',
+    'Tetapan ini telah berubah. Semak nilai yang disimpan sebelum menyunting semula.',
+    '设置已变更。再次编辑前，请先查看已保存的内容。',
+  ],
+  [
+    'This question changed. Reopen it before saving your edits.',
+    'Soalan ini telah berubah. Buka semula soalan sebelum menyimpan suntingan anda.',
+    '这道题已被更新。请重新打开题目，再保存你的修改。',
+  ],
   // Help & support
   ['Support request was not found.', 'Permintaan sokongan tidak ditemui.', '找不到该支持请求。'],
   ['Invalid support status filter.', 'Penapis status sokongan tidak sah.', '支持请求状态筛选无效。'],
@@ -87,6 +117,11 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     'This request is solved. Reopen it first if you need to reply.',
     'Permintaan ini telah selesai. Buka semula dahulu jika anda perlu membalas.',
     '此请求已解决。如需回复，请先重新打开。',
+  ],
+  [
+    'Email delivery is turned off. Your reply is still in the editor.',
+    'Penghantaran e-mel dimatikan. Balasan anda masih dalam editor.',
+    '邮件发送已关闭。回复仍保存在编辑框中。',
   ],
   // The Undo of "Mark as solved".
   [
@@ -103,8 +138,6 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     'Terlalu banyak pemberitahuan untuk ditanda belum dibaca sekali gus.',
     '一次要标为未读的通知太多。',
   ],
-  // The answer to a filter value the backend does not know.
-  ['Unknown status.', 'Status tidak dikenali.', '无法识别的状态。'],
   [
     'Status must be UNREAD, READ or ALL.',
     'Status tidak sah. Pilih belum dibaca, sudah dibaca atau semua.',

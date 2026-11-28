@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.dto.account.AccountSettingsResponse;
 import com.example.aichinese.dto.account.NotificationPreferences;
 import com.example.aichinese.entity.User;
@@ -17,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AccountService {
 
+    private final EmailProperties emailProperties;
     private final CurrentAccount currentAccount;
     private final AccountEmailService accountEmailService;
 
@@ -28,7 +30,7 @@ public class AccountService {
                 user.getDisplayName(),
                 user.getEmail(),
                 accountEmailService.pendingEmail(user.getId()).orElse(null),
-                preferencesOf(user, role));
+                preferencesOf(user, role), emailProperties.enabled());
     }
 
     /** Applies the preferences that belong to the user's role; the others are ignored. */

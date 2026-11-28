@@ -6,6 +6,7 @@
       </label>
       <input
         :id="`${baseId}-title`"
+        ref="titleField"
         v-model="title"
         class="input"
         required
@@ -57,7 +58,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import type { LearnUnitOption } from '@/components/admin/useClassFormOptions'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -94,4 +95,7 @@ const title = field('title')
 const description = field('description')
 const categoryId = field('categoryId')
 const bestAfterUnit = field('bestAfterUnit')
+const titleField = ref<HTMLInputElement | null>(null)
+
+defineExpose({ focusTitle: () => titleField.value?.focus() })
 </script>

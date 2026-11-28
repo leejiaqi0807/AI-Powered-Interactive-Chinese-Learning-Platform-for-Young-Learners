@@ -2,7 +2,10 @@ package com.example.aichinese.controller;
 
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
+import java.util.UUID;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,9 +64,10 @@ public class StudentPracticeController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody PracticeItemAnswer answer) {
         return ApiResponse.success("Answer checked.",
-                practiceService.check(currentUser, LearnParams.practiceType(type), setId, answer));
+                practiceService.check(currentUser, LearnParams.practiceType(type), setId, answer, operationId));
     }
 
     @PostMapping("/{setId}/hint")
@@ -94,8 +98,9 @@ public class StudentPracticeController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody PracticeCompleteRequest request) {
         return ApiResponse.success("Practice set finished.",
-                practiceService.complete(currentUser, LearnParams.practiceType(type), setId, request));
+                practiceService.complete(currentUser, LearnParams.practiceType(type), setId, request, operationId));
     }
 }

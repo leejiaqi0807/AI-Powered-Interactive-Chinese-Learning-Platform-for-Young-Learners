@@ -6,10 +6,11 @@ const mocks = vi.hoisted(() => ({ platformSettings: vi.fn() }))
 vi.mock('@/api/services', () => ({ publicApi: { platformSettings: mocks.platformSettings } }))
 
 import AiNotice from './AiNotice.vue'
+import AiResponsibleAiDrawer from './AiResponsibleAiDrawer.vue'
 
 function mountNotice(liveVideo?: boolean) {
   return mount(AiNotice, {
-    props: { text: 'AI can make mistakes.', liveVideo },
+    props: liveVideo === undefined ? { text: 'AI can make mistakes.' } : { text: 'AI can make mistakes.', liveVideo },
     global: { stubs: { IconGlyph: true, teleport: true } },
   })
 }
@@ -59,5 +60,32 @@ describe('AiNotice', () => {
     )
     expect(drawer.text()).toContain('The AI text and photo service is currently unavailable.')
     expect(drawer.text()).not.toContain('Responses API requests use store=false')
+  })
+
+  it('inherits configured live-video disclosure when liveVideo is omitted, while explicit false suppresses it', async () => {
+    vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', 'tavus-demo-id')
+    mocks.platformSettings.mockResolvedValue({ aiProvider: 'openai' })
+
+    const inherited = mountNotice()
+    await inherited.get('[data-testid="ai-responsible-link"]').trigger('click')
+    await flushPromises()
+    expect(inherited.get('[data-testid="ai-responsible-drawer"]').text()).toContain(
+      'Tavus receives the call audio and any recent messages from the current conversation',
+    )
+
+    const suppressed = mountNotice(false)
+    await suppressed.get('[data-testid="ai-responsible-link"]').trigger('click')
+    await flushPromises()
+    expect(suppressed.get('[data-testid="ai-responsible-drawer"]').text()).not.toContain(
+      'Tavus receives the call audio',
+    )
+
+    const directDrawer = mount(AiResponsibleAiDrawer, {
+      global: { stubs: { IconGlyph: true, teleport: true } },
+    })
+    await flushPromises()
+    expect(directDrawer.get('[data-testid="ai-responsible-drawer"]').text()).toContain(
+      'Tavus receives the call audio and any recent messages from the current conversation',
+    )
   })
 })

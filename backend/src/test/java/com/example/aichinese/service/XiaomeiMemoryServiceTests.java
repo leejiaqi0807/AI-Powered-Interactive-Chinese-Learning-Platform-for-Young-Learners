@@ -58,6 +58,7 @@ class XiaomeiMemoryServiceTests {
     @ParameterizedTest
     @ValueSource(strings = {
             "Her email is amira.h@example.com",
+            "Her email is mei@school",
             "Call her on 012-345 6789",
             "Lives near 50450 Kuala Lumpur",
             "她住在邮区５０４５０附近",
@@ -133,6 +134,16 @@ class XiaomeiMemoryServiceTests {
         // "Something else" without SparkBot's title says nothing worth telling.
         activePlan(null, PlanReason.OTHER);
         assertThat(service.chatContext(learner)).isEmpty();
+    }
+
+    @Test
+    void anUnshareableGoalWithNoDescriptiveReasonLeavesRoomForAllFiveFacts() {
+        activePlan("Ask Amira at school", PlanReason.OTHER);
+        storedNotes(note("Studies before class", null, null), note("Enjoys drawing", null, null),
+                note("Practices tones", null, null), note("Likes tea", null, null), note("Enjoys music", null, null));
+
+        assertThat(service.chatContext(learner)).doesNotContain("Amira", "goal of their learning plan")
+                .contains("Studies before class", "Enjoys drawing", "Practices tones", "Likes tea", "Enjoys music");
     }
 
     private void activePlan(String goalTitle, PlanReason reason) {

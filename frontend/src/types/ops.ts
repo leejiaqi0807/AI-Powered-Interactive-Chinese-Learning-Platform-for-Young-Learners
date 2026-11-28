@@ -27,6 +27,7 @@ export interface AccountSettingsResponse {
   email: string
   pendingEmail: string | null
   notifications: NotificationPreferences
+  emailDeliveryAvailable: boolean
 }
 
 export interface EmailChangeResponse {
@@ -62,6 +63,7 @@ export interface SupportRequestSummary {
 export interface SupportMessage {
   id: number
   fromSupport: boolean
+  deliveryStatus?: 'PENDING' | 'ACCEPTED' | 'UNCONFIRMED' | null
   authorName: string | null
   body: string
   createdAt: string
@@ -203,6 +205,7 @@ export interface AdminAnalyticsResponse {
 
 export interface AuditQuery {
   keyword?: string
+  matchedActions?: string
   actionType?: string
   actor?: string
   /** Inclusive yyyy-MM-dd days. */

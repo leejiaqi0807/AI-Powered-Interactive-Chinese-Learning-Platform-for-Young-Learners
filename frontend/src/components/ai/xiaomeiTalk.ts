@@ -5,6 +5,7 @@ import {
   type XiaomeiSummary,
   type XiaomeiTurn,
 } from '@/types/ai'
+import { redactPersonalData } from '@/utils/personalDataRedactor'
 import { truncateText } from '@/utils/truncateText'
 
 import type { AiReportTarget } from './aiHelper'
@@ -93,9 +94,10 @@ const MAX_TURNS = 24
 const MAX_TURN_TEXT = 300
 
 export function xiaomeiTurns(list: readonly TalkEntry[]): XiaomeiTurn[] {
-  return list
-    .slice(-MAX_TURNS)
-    .map((entry) => ({ speaker: entry.speaker, text: truncateText(entry.chinese, MAX_TURN_TEXT) }))
+  return list.slice(-MAX_TURNS).map((entry) => ({
+    speaker: entry.speaker,
+    text: truncateText(redactPersonalData(entry.chinese), MAX_TURN_TEXT),
+  }))
 }
 
 /** Keep the latest full turns that fit so the context still ends immediately before the reported answer. */
@@ -167,7 +169,7 @@ export function buildSummaryReportTarget(
         AI_REPORT_SNAPSHOT_LIMIT,
       ),
     },
-    titleKey: 'aiHelper.reportAiTitle',
-    attachedKey: 'aiHelper.reportAiAttached',
+    titleKey: 'aiHelper.reportSummaryTitle',
+    attachedKey: 'aiHelper.reportSummaryAttached',
   }
 }

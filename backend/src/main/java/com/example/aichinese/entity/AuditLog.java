@@ -24,6 +24,8 @@ import lombok.Setter;
 })
 public class AuditLog extends BaseEntity {
 
+    public static final int MAX_ACTION_TYPE_LENGTH = 100;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "actor_user_id", updatable = false)
     private User actorUser;
@@ -31,7 +33,7 @@ public class AuditLog extends BaseEntity {
     @Column(name = "actor_email", updatable = false, length = 150)
     private String actorEmail;
 
-    @Column(name = "action_type", nullable = false, updatable = false, length = 100)
+    @Column(name = "action_type", nullable = false, updatable = false, length = MAX_ACTION_TYPE_LENGTH)
     private String actionType;
 
     @Column(name = "target_type", updatable = false, length = 100)

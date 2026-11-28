@@ -1,8 +1,6 @@
 package com.example.aichinese.dto.ai;
 
-import static com.example.aichinese.dto.DtoNormalization.stripMultiline;
-
-import com.example.aichinese.util.AiInputSanitizer;
+import static com.example.aichinese.dto.DtoNormalization.sanitizeMultiline;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -18,6 +16,6 @@ public record AdminAiSettingsUpdateRequest(
         Boolean aiSafetyCheck) {
 
     public AdminAiSettingsUpdateRequest {
-        aiNoticeText = AiInputSanitizer.sanitizeUnbounded(stripMultiline(aiNoticeText));
+        aiNoticeText = sanitizeMultiline(aiNoticeText);
     }
 }

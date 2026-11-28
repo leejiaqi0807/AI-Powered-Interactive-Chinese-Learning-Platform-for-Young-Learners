@@ -39,9 +39,12 @@ function fetchSettings(targetSession: number, allowRetry = true): Promise<void> 
       if (current === targetSession) {
         if (loaded !== null) settings.value = loaded
         else failed.value = true
-      } else if (allowRetry && settings.value === null && getAccessToken() !== null) {
-        // Same-account token rotation bumped the session version while this initial read was in flight.
-        void fetchSettings(current, false)
+      } else if (settings.value === null && getAccessToken() !== null) {
+        if (allowRetry) {
+          // The active session changed during the read. Fetch its rules once.
+          return fetchSettings(current, false)
+        }
+        failed.value = true
       }
     })
   pending = request

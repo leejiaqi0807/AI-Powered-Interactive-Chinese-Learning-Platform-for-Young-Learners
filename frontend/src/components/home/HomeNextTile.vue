@@ -46,12 +46,18 @@
       </figure>
     </template>
     <div v-else class="home-next-body">
-      <span class="plan-icon-tile is-lg" aria-hidden="true"><IconGlyph name="celebrate" :size="28" /></span>
+      <span class="plan-icon-tile is-lg" aria-hidden="true"
+        ><IconGlyph :name="hasPublishedLessons ? 'celebrate' : 'route'" :size="28"
+      /></span>
       <div class="home-next-copy">
-        <h2 id="home-next-title" class="home-next-title">{{ t('studentHome.pathDoneTitle') }}</h2>
-        <p class="home-next-meta">{{ t('studentHome.pathDoneText') }}</p>
+        <h2 id="home-next-title" class="home-next-title">
+          {{ t(hasPublishedLessons ? 'studentHome.pathDoneTitle' : 'learn.emptyPathTitle') }}
+        </h2>
+        <p class="home-next-meta">
+          {{ t(hasPublishedLessons ? 'studentHome.pathDoneText' : 'learn.emptyPathMessage') }}
+        </p>
       </div>
-      <RouterLink class="btn btn-primary" :to="{ name: 'student-practice' }">
+      <RouterLink class="btn btn-primary" to="/student/practice">
         {{ t('studentHome.openPractice') }}
       </RouterLink>
     </div>
@@ -64,6 +70,7 @@ import { RouterLink } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { learnMessages } from '@/plugins/learnMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
 import type { HomeNextLesson } from '@/types/plan'
 
@@ -79,9 +86,10 @@ const props = defineProps<{
   /** The learner has a plan that is still running (its date has not passed). */
   hasPlan: boolean
   firstTime: boolean
+  hasPublishedLessons: boolean
 }>()
 
-const { t } = useLocalMessages({ studentHome: studentHomeMessages })
+const { t } = useLocalMessages({ studentHome: studentHomeMessages, learn: learnMessages })
 
 function stopLabel(stop: HomeNextLesson['stops'][number], isCheckpoint: boolean): string {
   if (isCheckpoint) {
@@ -108,9 +116,11 @@ const tile = computed(() => {
     const phraseLine = next.phrase
       ? t(next.quickReview ? 'studentHome.youKnowThis' : 'studentHome.firstWord', { meaning: next.phrase.meaning })
       : ''
-    const metaLine = next.quickReview
-      ? t('studentHome.reviewUnit', { count: next.stops.length, minutes: next.unitMinutesLeft })
-      : t('studentHome.startUnitCopy', { count: next.stops.length, minutes: next.minutes })
+    const metaLine = t(
+      next.quickReview ? 'studentHome.reviewUnit' : 'studentHome.startUnitCopy',
+      { count: next.stops.length, minutes: next.unitMinutesLeft },
+      next.stops.length,
+    )
     return {
       next,
       unitIntro: true,

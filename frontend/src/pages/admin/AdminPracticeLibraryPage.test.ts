@@ -1,6 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { deferred, pageOf } from '@/test/helpers'
 import { adminPracticeItem } from '@/test/learnFixtures'
@@ -31,6 +32,7 @@ const otherRow: AdminPracticeSetRow = { ...row, id: 5, title: 'Numbers 1 to 10',
 
 function detail(overrides: Partial<AdminPracticeSetDetail> = {}): AdminPracticeSetDetail {
   return {
+    revision: 'listening-revision',
     ...publishedSet,
     createdBy: null,
     stage: 'SCAFFOLDED',
@@ -424,6 +426,13 @@ describe('AdminPracticeLibraryPage', () => {
     expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'restore')
     expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(false)
     expect(wrapper.get('.data-notice').text()).toContain('Your changes could not be saved. Please try again.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('.data-notice').text()).toContain('Perubahan anda tidak dapat disimpan. Sila cuba lagi.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('.data-notice').text()).toContain('无法保存你的修改，请重试。')
+    expect(api.changePracticeSet).toHaveBeenCalledOnce()
   })
 
   it('says on the page when an Undo fails', async () => {
@@ -470,6 +479,27 @@ describe('AdminPracticeLibraryPage', () => {
     expect(toast(wrapper).text()).toContain('Restored: “Ordering food”.')
   })
 
+  it('keeps the local draft on a stale revision until the editor chooses to view the saved version', async () => {
+    api.savePracticeSet.mockRejectedValue({ response: { status: 409 } })
+    const wrapper = await openFirstSet()
+    await wrapper.get('[data-testid="set-edit"]').trigger('click')
+    const title = wrapper.get<HTMLInputElement>('[data-testid="editor-title"]')
+    await title.setValue('My local edit')
+    await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+    await flushPromises()
+    expect(title.element.value).toBe('My local edit')
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeDefined()
+    api.practiceSet.mockResolvedValue(detail({ title: 'Saved in the other editor' }))
+    const viewSaved = wrapper
+      .get('[data-testid="set-editor"]')
+      .findAll('button')
+      .find((button) => button.text() === 'Discard my edits and view saved activity')
+    expect(viewSaved).toBeDefined()
+    await viewSaved!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe('Saved in the other editor')
+  })
+
   it('edits a published set from its drawer, says the activity is saved and goes back to its details', async () => {
     const saved = detail({
       title: 'Ordering food at a stall',
@@ -493,6 +523,7 @@ describe('AdminPracticeLibraryPage', () => {
       'LISTENING',
       4,
       expect.objectContaining({ title: 'Ordering food at a stall', stage: 'SCAFFOLDED', characterStrokes: [] }),
+      { expectedRevision: 'listening-revision' },
     )
     expect(api.savePracticeSet.mock.calls[0]![2]).not.toHaveProperty('xpReward')
     expect(contentCounts.reloadContentCounts).not.toHaveBeenCalled()
@@ -523,7 +554,9 @@ describe('AdminPracticeLibraryPage', () => {
   })
 
   it('creates a flashcard set from the editor as a draft', async () => {
-    api.savePracticeSet.mockResolvedValue(detail({ type: 'FLASHCARDS', title: 'Colours', status: 'DRAFT' }))
+    api.savePracticeSet
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValue(detail({ type: 'FLASHCARDS', title: 'Colours', status: 'DRAFT' }))
     const wrapper = await mountPage()
     vi.mocked(contentCounts.reloadContentCounts).mockClear()
 
@@ -538,9 +571,21 @@ describe('AdminPracticeLibraryPage', () => {
     expect(itemInputs()[3]!.attributes('aria-label')).toBe('Example sentence, card 1')
     await itemInputs()[3]!.setValue('我喜欢红色。')
     await itemInputs()[4]!.setValue('I like red.')
+    const addCard = wrapper
+      .get('[data-testid="set-editor"]')
+      .findAll('button')
+      .find((button) => button.text() === 'Add card')!
+    await addCard.trigger('click')
+    const secondCard = () => wrapper.findAll('[data-testid="editor-item"]')[1]!.findAll('input')
+    await secondCard()[0]!.setValue('蓝色')
+    await secondCard()[2]!.setValue('blue')
+    await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="set-editor"] [role="alert"]').exists()).toBe(true)
     await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
     await flushPromises()
 
+    expect(api.savePracticeSet.mock.calls[1]).toEqual(api.savePracticeSet.mock.calls[0])
     expect(api.savePracticeSet).toHaveBeenCalledWith(
       'FLASHCARDS',
       null,
@@ -554,11 +599,13 @@ describe('AdminPracticeLibraryPage', () => {
             example: '我喜欢红色。',
             exampleMeaning: 'I like red.',
           }),
+          expect.objectContaining({ hanzi: '蓝色', meaning: 'blue' }),
         ],
       }),
+      { operationId: expect.any(String) },
     )
     expect(wrapper.text()).toContain('Activity saved.')
-    expect(contentCounts.reloadContentCounts).toHaveBeenCalledOnce()
+    expect(contentCounts.reloadContentCounts).not.toHaveBeenCalled()
   })
 
   it.each(['success', 'failure'])('keeps a reopened editor independent of an older save %s', async (outcome) => {
@@ -579,7 +626,8 @@ describe('AdminPracticeLibraryPage', () => {
     expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(true)
     expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('Current activity')
     expect(wrapper.find('[data-testid="set-editor"] [role="alert"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-disabled')).toBeUndefined()
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-busy')).toBe('false')
   })
 
   it('does not release a new save when a closed editor finishes saving', async () => {
@@ -587,12 +635,14 @@ describe('AdminPracticeLibraryPage', () => {
     const newSave = deferred<AdminPracticeSetDetail>()
     api.savePracticeSet.mockReturnValueOnce(oldSave.promise).mockReturnValueOnce(newSave.promise)
     const wrapper = await saveThenReopenEditor()
-    expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-disabled')).toBeUndefined()
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-busy')).toBe('false')
     await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
     oldSave.resolve(detail({ title: 'Older activity' }))
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-disabled')).toBe('true')
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-busy')).toBe('true')
     newSave.resolve(detail({ title: 'Current activity' }))
     await flushPromises()
     expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)

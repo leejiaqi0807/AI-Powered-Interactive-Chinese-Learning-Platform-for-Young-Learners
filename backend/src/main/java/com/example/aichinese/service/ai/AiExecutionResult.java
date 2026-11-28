@@ -11,6 +11,11 @@ import com.example.aichinese.entity.enums.AiRequestStatus;
  */
 public record AiExecutionResult(AiRequestStatus status, String responseText, Map<String, Object> json, String userMessage) {
 
+    @Override
+    public String toString() {
+        return "AiExecutionResult[status=" + status + "]";
+    }
+
     public static AiExecutionResult success(String responseText, Map<String, Object> json) {
         return new AiExecutionResult(AiRequestStatus.SUCCESS, responseText, json, null);
     }

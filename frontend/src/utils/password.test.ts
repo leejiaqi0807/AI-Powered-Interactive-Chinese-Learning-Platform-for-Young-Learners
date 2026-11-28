@@ -1,23 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
-import { isBlankPassword, isNewPasswordValid, validatePasswordChange } from './password'
+import { isBlankPassword, isWithinPasswordByteLimit, meetsPasswordMinimum, validatePasswordChange } from './password'
 
-describe('isNewPasswordValid', () => {
+describe('password length and byte limits', () => {
   it('accepts passwords within both the character and UTF-8 byte limits', () => {
-    expect(isNewPasswordValid('secure123')).toBe(true)
-    expect(isNewPasswordValid('a'.repeat(72))).toBe(true)
-    expect(isNewPasswordValid('  pass word  ')).toBe(true)
+    for (const password of ['secure123', 'a'.repeat(72), '  pass word  ']) {
+      expect(meetsPasswordMinimum(password)).toBe(true)
+      expect(isWithinPasswordByteLimit(password)).toBe(true)
+    }
   })
 
   it('rejects passwords outside the backend bcrypt limits', () => {
-    expect(isNewPasswordValid('short7')).toBe(false)
-    expect(isNewPasswordValid('a'.repeat(73))).toBe(false)
-    expect(isNewPasswordValid('密'.repeat(25))).toBe(false)
+    expect(meetsPasswordMinimum('short7')).toBe(false)
+    expect(isWithinPasswordByteLimit('a'.repeat(73))).toBe(false)
+    expect(isWithinPasswordByteLimit('密'.repeat(25))).toBe(false)
   })
 
   it('rejects a password the server counts as blank, however long', () => {
-    expect(isNewPasswordValid(' '.repeat(8))).toBe(false)
-    expect(isNewPasswordValid('\t\n'.repeat(5))).toBe(false)
+    expect(meetsPasswordMinimum(' '.repeat(8))).toBe(false)
+    expect(meetsPasswordMinimum('\t\n'.repeat(5))).toBe(false)
   })
 })
 
@@ -40,15 +41,15 @@ describe('validatePasswordChange (FRAUTH08)', () => {
 
   it('enforces 8..72 characters and the 72-byte bcrypt limit', () => {
     expect(validatePasswordChange({ ...valid, newPassword: 'short', confirmPassword: 'short' }).newPassword).toBe(
-      'account.passwordLength',
+      'account.passwordShort',
     )
     const long = 'a'.repeat(73)
     expect(validatePasswordChange({ ...valid, newPassword: long, confirmPassword: long }).newPassword).toBe(
-      'account.passwordLength',
+      'account.passwordLong',
     )
     const multiByte = '密'.repeat(25)
     expect(validatePasswordChange({ ...valid, newPassword: multiByte, confirmPassword: multiByte }).newPassword).toBe(
-      'account.passwordLength',
+      'account.passwordLong',
     )
     expect(validatePasswordChange({ ...valid, currentPassword: multiByte }).currentPassword).toBe(
       'account.currentPasswordWrong',

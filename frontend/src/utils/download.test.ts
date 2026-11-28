@@ -160,6 +160,7 @@ describe('openFileDownload', () => {
     ).rejects.toThrow('Preview navigation rejected')
 
     expect(tab.close).toHaveBeenCalledOnce()
+    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:test-download-url')
     vi.advanceTimersByTime(60_000)
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:test-download-url')
   })

@@ -4,7 +4,7 @@ import static com.example.aichinese.dto.DtoNormalization.immutableListOrEmpty;
 import static com.example.aichinese.dto.DtoNormalization.immutableListOrNull;
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.util.List;
 
@@ -14,6 +14,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -45,7 +46,7 @@ public final class ClassRequests {
 
         public ClassDetails {
             title = strip(title);
-            description = stripToNull(description);
+            description = trimToNull(description);
         }
     }
 
@@ -65,6 +66,20 @@ public final class ClassRequests {
             String title) {
 
         public LessonTitle {
+            title = strip(title);
+        }
+    }
+
+    /** Non-file multipart fields for uploading a lesson's recorded video, trimmed before validation. */
+    public record VideoUpload(
+            @NotBlank(message = "Title is required.")
+            @Size(max = 200, message = "Title must be 200 characters or fewer.")
+            String title,
+
+            @PositiveOrZero(message = "Duration must not be negative.")
+            Integer durationSeconds) {
+
+        public VideoUpload {
             title = strip(title);
         }
     }
@@ -125,7 +140,7 @@ public final class ClassRequests {
         public TraceCharacter {
             character = strip(character);
             pinyin = strip(pinyin);
-            meaning = stripToNull(meaning);
+            meaning = trimToNull(meaning);
         }
     }
 

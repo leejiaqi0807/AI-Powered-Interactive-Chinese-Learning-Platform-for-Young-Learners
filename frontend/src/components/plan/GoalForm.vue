@@ -20,15 +20,16 @@
       />
       <div v-if="model.reason === 'OTHER'" class="field">
         <label class="field-label" :for="`${baseId}-reason-text`">
-          {{ t('plan.setup.otherLabel') }}<span class="required-mark" aria-hidden="true">*</span>
+          {{ t(show('goals') ? 'plan.setup.otherReasonLabel' : 'plan.setup.ownWordsLabel')
+          }}<span v-if="reasonTextRequired" class="required-mark" aria-hidden="true">*</span>
         </label>
         <input
           :id="`${baseId}-reason-text`"
           v-model="reasonText"
           class="input"
           maxlength="120"
-          required
-          aria-required="true"
+          :required="reasonTextRequired"
+          :aria-required="reasonTextRequired ? 'true' : undefined"
           :placeholder="t('plan.setup.otherPlaceholder')"
           :aria-describedby="`${baseId}-reason-text-hint`"
         />
@@ -59,7 +60,7 @@
       />
       <div class="field">
         <label class="field-label" :for="`${baseId}-own-words`">
-          {{ t('plan.setup.ownWordsLabel') }}
+          {{ t(show('reason') ? 'plan.setup.ownWordsGoalLabel' : 'plan.setup.ownWordsLabel') }}
           <span class="plan-optional">{{ t('plan.setup.optional') }}</span>
         </label>
         <textarea
@@ -106,7 +107,7 @@
           <IconGlyph v-if="model.deadline === null" name="check" :size="14" />{{ t('plan.date.noDate') }}
         </button>
       </div>
-      <p v-if="compact && studyLine" class="plan-form-note" aria-live="polite" data-testid="study-line">
+      <p v-if="!show('pace') && studyLine" class="plan-form-note" aria-live="polite" data-testid="study-line">
         <IconGlyph name="calendarCheck" :size="14" />{{ studyLine }}
       </p>
     </section>
@@ -123,7 +124,7 @@
         test-id="pace-choices"
         @toggle="pickPace"
       />
-      <p v-if="!compact && studyLine" class="plan-form-note" aria-live="polite" data-testid="study-line">
+      <p v-if="studyLine" class="plan-form-note" aria-live="polite" data-testid="study-line">
         <IconGlyph name="calendarCheck" :size="14" />{{ studyLine }}
       </p>
     </section>
@@ -151,7 +152,7 @@
       v-if="calendarOpen"
       :today="options.today"
       :value="model.deadline ?? null"
-      :no-date-choice="calendarNoDate"
+      :no-date-choice="!compact"
       @pick="chooseDate"
       @close="calendarOpen = false"
     />
@@ -189,10 +190,8 @@ const props = withDefaults(
     compact?: boolean
     /** The focus the level check suggests ("listening was new to you"). */
     suggestedFocus?: PlanFocus | null
-    /** Whether the calendar repeats "No date" in its footer (false in compact edit dialog and plan drawer). */
-    calendarNoDate?: boolean
   }>(),
-  { compact: false, suggestedFocus: null, calendarNoDate: true },
+  { compact: false, suggestedFocus: null },
 )
 
 const model = defineModel<GoalDraft>({ required: true })
@@ -242,6 +241,24 @@ function textField(key: 'reasonText' | 'goalText') {
 
 const reasonText = textField('reasonText')
 const goalText = textField('goalText')
+const reasonTextRequired = computed(() => !show('goals') || !model.value.goalText.trim())
+
+/** Keep carried-over goals mounted after a reason switch so deselecting one does not unmount the focused chip. */
+const retainedGoals = ref<PlanGoal[]>([...model.value.goals])
+watch(
+  () => model.value.reason,
+  () => {
+    retainedGoals.value = [...model.value.goals]
+  },
+)
+watch(
+  () => model.value.goals,
+  (goals) => {
+    for (const goal of goals) {
+      if (!retainedGoals.value.includes(goal)) retainedGoals.value.push(goal)
+    }
+  },
+)
 
 const reasonChoices = computed<PlanChoice<PlanReason>[]>(() =>
   (Object.keys(REASON_ICONS) as PlanReason[]).map((key) => ({
@@ -252,11 +269,11 @@ const reasonChoices = computed<PlanChoice<PlanReason>[]>(() =>
   })),
 )
 
-/** The reason's suggested goals, any goal already picked, and "Not sure yet" last. */
+/** The reason's suggested goals, any goal carried over for this edit session, and "Not sure yet" last. */
 const goalChoices = computed<PlanChoice<PlanGoal>[]>(() => {
   const suggested = props.options.reasons.find((reason) => reason.key === model.value.reason)?.goals ?? []
   const shown: PlanGoal[] = [...suggested]
-  for (const goal of model.value.goals) if (!shown.includes(goal) && goal !== 'NOT_SURE') shown.push(goal)
+  for (const goal of retainedGoals.value) if (!shown.includes(goal) && goal !== 'NOT_SURE') shown.push(goal)
   shown.push('NOT_SURE')
   return shown.map((goal) => ({ value: goal, label: t(`plan.goal.${goal}`) }))
 })

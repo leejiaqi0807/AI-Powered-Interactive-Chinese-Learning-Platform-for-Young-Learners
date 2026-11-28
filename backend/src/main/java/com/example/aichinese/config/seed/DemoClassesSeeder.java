@@ -8,7 +8,6 @@ import java.util.Collections;
 import java.util.List;
 
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +42,6 @@ import com.example.aichinese.entity.VideoProgress;
 import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ClassActivityType;
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.entity.enums.LearningStage;
 import com.example.aichinese.entity.enums.RecordedVideoSourceType;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.CoursePackageRepository;
@@ -65,7 +63,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Component
 @Order(2)
-@Profile("demo & !prod & !production")
+@DemoOnly
 @RequiredArgsConstructor
 public class DemoClassesSeeder implements CommandLineRunner {
 
@@ -109,7 +107,7 @@ public class DemoClassesSeeder implements CommandLineRunner {
         Seeded orderingFood = campusLessons.get(3);
 
         publishedClass("Chinese Through Film",
-                "Short scenes filmed for this class: everyday lines, small talk and quick reactions.",
+                "Practise everyday Mandarin in film-inspired situations, from ordering coffee to saying goodbye.",
                 "Personal interest", 5, DemoClassContent.THROUGH_FILM, 40, author);
         CoursePackage everyday = publishedClass("Everyday Conversations",
                 "Meet people, chat at a hawker stall and get around town.",
@@ -311,7 +309,7 @@ public class DemoClassesSeeder implements CommandLineRunner {
             return new Seeded(lesson, null, null, null, null, List.of(), null);
         }
         // The parts share the lesson's status: those of a draft lesson go live when it is published.
-        RecordedLessonVideo video = video(lesson, spec.video(), spec.videoSeconds());
+        RecordedLessonVideo video = video(lesson, spec.video());
         Flashcard flashcards = flashcards(lesson, spec.flashcards(), status, author);
         TracingExercise tracing = tracing(lesson, spec.trace(), status, author);
         MatchingGame matching = matching(lesson, spec.matching(), spec.pairs(), status, author);
@@ -324,14 +322,13 @@ public class DemoClassesSeeder implements CommandLineRunner {
         return new Seeded(lesson, flashcards, tracing, matching, quiz, questions, video);
     }
 
-    private RecordedLessonVideo video(Lesson lesson, String title, int seconds) {
+    private RecordedLessonVideo video(Lesson lesson, String title) {
         RecordedLessonVideo video = new RecordedLessonVideo();
         video.setLesson(lesson);
         video.setTitle(title);
         video.setSourceType(RecordedVideoSourceType.EXTERNAL_URL);
         video.setExternalVideoUrl("https://www.youtube.com/results?search_query="
                 + URLEncoder.encode("learn mandarin " + title, StandardCharsets.UTF_8));
-        video.setDurationSeconds(seconds);
         return persist(video);
     }
 
@@ -339,7 +336,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
         Flashcard card = new Flashcard();
         card.setTitle(title);
         card.setCreatedByUser(author);
-        card.setLearningStage(LearningStage.GUIDED);
         card.setContentStatus(status);
         card.setLesson(lesson);
         card.setLessonPosition(ClassActivityType.FLASHCARDS.lessonPosition());
@@ -350,7 +346,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
         TracingExercise tracing = new TracingExercise();
         tracing.setTitle("Trace " + String.join(" and ", characters.stream().map(Word::chinese).toList()));
         tracing.setCreatedByUser(author);
-        tracing.setLearningStage(LearningStage.GUIDED);
         tracing.setContentStatus(status);
         tracing.setLesson(lesson);
         tracing.setLessonPosition(ClassActivityType.TRACING.lessonPosition());
@@ -364,7 +359,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
         MatchingGame matching = new MatchingGame();
         matching.setTitle(title);
         matching.setCreatedByUser(author);
-        matching.setLearningStage(LearningStage.SCAFFOLDED);
         matching.setContentStatus(status);
         matching.setLesson(lesson);
         matching.setLessonPosition(ClassActivityType.MATCHING.lessonPosition());

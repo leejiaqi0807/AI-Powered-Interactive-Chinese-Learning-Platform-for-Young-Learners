@@ -30,15 +30,15 @@ export const adminClassesApi = {
     return apiGet<PageResponse<AdminContentRow>>(CLASSES, { params: query })
   },
   /** A new class starts as a draft. */
-  create(payload: ClassDetailsPayload) {
-    return apiPost<AdminClassPage>(CLASSES, payload)
+  create(payload: ClassDetailsPayload, operationId?: string) {
+    return apiPost<AdminClassPage>(CLASSES, payload, { params: { operationId } })
   },
   classPage(classId: number) {
     return apiGet<AdminClassPage>(classPath(classId))
   },
   /** Saved at once, also on a published class: learners see the new details right away. */
-  saveDetails(classId: number, payload: ClassDetailsPayload) {
-    return apiPut<AdminClassPage>(classPath(classId), payload)
+  saveDetails(classId: number, payload: ClassDetailsPayload, expectedRevision: string) {
+    return apiPut<AdminClassPage>(classPath(classId), payload, { params: { expectedRevision } })
   },
   /** Only when the class can be published (`canPublish`: 2 units, 4–6 published lessons). */
   publish(classId: number) {
@@ -54,21 +54,21 @@ export const adminClassesApi = {
   remove(classId: number) {
     return apiDelete<null>(classPath(classId))
   },
-  addUnit(classId: number, title: string) {
-    return apiPost<AdminClassPage>(`${classPath(classId)}/units`, { title })
+  addUnit(classId: number, title: string, operationId?: string) {
+    return apiPost<AdminClassPage>(`${classPath(classId)}/units`, { title }, { params: { operationId } })
   },
   renameUnit(unitId: number, title: string) {
     return apiPut<AdminClassPage>(`/admin/units/${unitId}`, { title })
   },
   /** A new lesson starts as a draft; the answer is its editor. */
-  addLesson(unitId: number, title: string) {
-    return apiPost<LessonEditor>(`/admin/units/${unitId}/lessons`, { title })
+  addLesson(unitId: number, title: string, operationId?: string) {
+    return apiPost<LessonEditor>(`/admin/units/${unitId}/lessons`, { title }, { params: { operationId } })
   },
 }
 
 export const lessonEditorApi = {
-  get(lessonId: number) {
-    return apiGet<LessonEditor>(lessonPath(lessonId))
+  get(lessonId: number, classId?: number) {
+    return apiGet<LessonEditor>(lessonPath(lessonId), classId === undefined ? undefined : { params: { classId } })
   },
   /** Saves the working copy: learners keep a published lesson as it was until it is published again. */
   saveContent(lessonId: number, payload: LessonContentPayload) {
@@ -91,22 +91,24 @@ export const lessonEditorApi = {
   removeVideo(lessonId: number) {
     return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/video`)
   },
-  addActivity(lessonId: number, payload: ActivityPayload) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/activities`, payload)
+  addActivity(lessonId: number, payload: ActivityPayload, operationId?: string) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/activities`, payload, { params: { operationId } })
   },
   updateActivity(lessonId: number, type: ClassActivityType, activityId: number, payload: ActivityPayload) {
     return apiPut<LessonEditor>(`${lessonPath(lessonId)}/activities/${activitySlug(type)}/${activityId}`, payload)
   },
-  addQuiz(lessonId: number, payload: QuizPayload) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes`, payload)
+  addQuiz(lessonId: number, payload: QuizPayload, operationId?: string) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes`, payload, { params: { operationId } })
   },
   /** The quiz's "Allow SparkBot hints" switch. */
   updateQuiz(lessonId: number, quizId: number, payload: QuizSettingsPayload) {
     return apiPut<LessonEditor>(`${lessonPath(lessonId)}/quizzes/${quizId}`, payload)
   },
   /** A lesson quiz has at most 5 questions; `position` puts the question at that place (the Undo of a delete). */
-  addQuestion(lessonId: number, quizId: number, payload: QuestionPayload) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes/${quizId}/questions`, payload)
+  addQuestion(lessonId: number, quizId: number, payload: QuestionPayload, operationId?: string) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes/${quizId}/questions`, payload, {
+      params: { operationId },
+    })
   },
   updateQuestion(lessonId: number, questionId: number, payload: QuestionPayload) {
     return apiPut<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`, payload)

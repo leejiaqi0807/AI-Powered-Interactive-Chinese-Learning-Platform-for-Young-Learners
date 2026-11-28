@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 
@@ -32,14 +33,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.example.aichinese.entity.AiChatMessage;
-import com.example.aichinese.entity.Lesson;
-import com.example.aichinese.entity.LessonProgress;
-import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.repository.AiChatMessageRepository;
 import com.example.aichinese.repository.AiPracticeCheckRepository;
-import com.example.aichinese.repository.LessonProgressRepository;
-import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.service.ai.TencentPronunciationClient;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.StubHttpServer;
@@ -76,12 +72,6 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
 
     @MockitoBean
     private TencentPronunciationClient pronunciation;
-
-    @Autowired
-    private LessonRepository lessonRepository;
-
-    @Autowired
-    private LessonProgressRepository lessonProgressRepository;
 
     @DynamicPropertySource
     static void stubProvider(DynamicPropertyRegistry registry) {
@@ -213,11 +203,41 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void xiaomeiReplyWithoutItsTranslationIsRetryable() throws Exception {
+        String studentToken = api.registerStudent(uniqueEmail("xiaomei-missing-translation"));
+        mockMvc.perform(api.jsonPost("/api/v1/ai/conversation/reply", studentToken, Map.of(
+                        "scenario", "CAFE", "turns", List.of(), "message", "I like jasmine tea.")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("FAILED"))
+                .andExpect(jsonPath("$.data.reply").doesNotExist())
+                .andExpect(jsonPath("$.data.message").isNotEmpty());
+    }
+
+    @Test
+    void summaryWithoutAGoodbyeCannotSaveNewMemory() throws Exception {
+        String studentToken = api.registerStudent(uniqueEmail("xiaomei-missing-goodbye"));
+        mockMvc.perform(api.jsonPost("/api/v1/ai/conversation/summary", studentToken, Map.of(
+                        "scenario", "CAFE", "turns", List.of(Map.of("speaker", "STUDENT", "text", "I like pear tea.")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("FAILED"))
+                .andExpect(jsonPath("$.data.goodbye").doesNotExist())
+                .andExpect(jsonPath("$.data.feedback").doesNotExist())
+                .andExpect(jsonPath("$.data.memory").isEmpty());
+        mockMvc.perform(api.authGet("/api/v1/ai/conversation/memory", studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
     void quizAndStoryKeepOnlyWhatThePageCanCheck() throws Exception {
         String studentToken = api.registerStudent(uniqueEmail("provider-quiz"));
 
         mockMvc.perform(api.jsonPost("/api/v1/ai/quiz-generator", studentToken,
                         Map.of("topic", "Self-introduction", "numberOfQuestions", 9)))
+                .andExpect(jsonPath("$.data.status").value("FAILED"))
+                .andExpect(jsonPath("$.data.questions").isEmpty());
+        mockMvc.perform(api.jsonPost("/api/v1/ai/quiz-generator", studentToken,
+                        Map.of("topic", "Self-introduction", "numberOfQuestions", 2)))
                 .andExpect(jsonPath("$.data.status").value("SUCCESS"))
                 .andExpect(jsonPath("$.data.questions.length()").value(2))
                 .andExpect(jsonPath("$.data.questions[0].correctAnswer").value("我是大学生。"));
@@ -226,10 +246,10 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost("/api/v1/ai/story-generator", studentToken,
                         Map.of("topic", "At the canteen", "languagePreference", "ms")))
                 .andExpect(jsonPath("$.data.status").value("SUCCESS"))
-                .andExpect(jsonPath("$.data.lines.length()").value(2))
+                .andExpect(jsonPath("$.data.lines.length()").value(4))
                 .andExpect(jsonPath("$.data.lines[0].translation").value("Tengah hari, saya makan di kantin."))
                 .andExpect(jsonPath("$.data.lines[1].chinese").value("饭很好吃。"))
-                .andExpect(jsonPath("$.data.comprehensionQuestions.length()").value(1));
+                .andExpect(jsonPath("$.data.comprehensionQuestions.length()").value(2));
     }
 
     /**
@@ -285,23 +305,29 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void storyTextAndAnswerOptionsRequireNonblankJsonStrings() throws Exception {
+    void incompleteStoryIsRejectedBeforeAnyPartialResultReachesTheLearner() throws Exception {
         String studentToken = api.registerStudent(uniqueEmail("provider-story-spaces"));
 
         mockMvc.perform(api.jsonPost("/api/v1/ai/story-generator", studentToken,
                         Map.of("topic", "At the night market", "languagePreference", "en")))
-                .andExpect(jsonPath("$.data.status").value("SUCCESS"))
-                .andExpect(jsonPath("$.data.lines.length()").value(1))
-                .andExpect(jsonPath("$.data.lines[0].chinese").value("我们去夜市。"))
-                .andExpect(jsonPath("$.data.comprehensionQuestions[0].options", contains("Night market", "Library")));
+                .andExpect(jsonPath("$.data.status").value("FAILED"))
+                .andExpect(jsonPath("$.data.lines").isEmpty())
+                .andExpect(jsonPath("$.data.comprehensionQuestions").isEmpty());
     }
 
     @Test
     void recordingsAndPhotosAreScoredSavedAsResultsOnlyAndCounted() throws Exception {
         String email = uniqueEmail("provider-check");
         String studentToken = api.registerStudent(email);
-        OpenedClassLesson opened = lessonOpenedBy(studentToken, studentProfile(email));
-        Lesson lesson = opened.lesson();
+        var published = api.publishedClass(
+                api.adminToken(), "Class: Greetings " + uniqueSuffix(), "Greetings");
+        api.join(studentToken, published.classId());
+        String lessonPath = "/api/v1/students/classes/lessons/" + published.lessonId();
+        JsonNode lesson = api.data(mockMvc.perform(api.authGet(lessonPath, studentToken))
+                .andExpect(status().isOk()).andReturn());
+        mockMvc.perform(api.authPost(lessonPath + "/video/watched", studentToken)
+                        .param("videoId", lesson.required("video").required("id").asText()))
+                .andExpect(status().isOk());
         var issue = new PronunciationFeedback.Issue("谢", PronunciationFeedback.IssueKind.TONE_MISMATCH, 4, 2);
         var tone = new PronunciationFeedback.ToneComparison("谢", 4, 2);
         var assessment = new PronunciationFeedback(85, 82, 100, List.of(issue), List.of(tone));
@@ -309,19 +335,19 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .thenReturn(new TencentPronunciationClient.Assessment(78, assessment, null));
 
         mockMvc.perform(api.authGet("/api/v1/ai/practice-checks/lessons", studentToken))
-                .andExpect(jsonPath("$.data[0].id").value(lesson.getId()));
+                .andExpect(jsonPath("$.data[0].id").value(published.lessonId()));
 
         int openAiRequestsBeforeRecording = REQUESTS.size();
         JsonNode recording = api.data(mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", studentToken)
                         .file(new MockMultipartFile("file", "voice.webm", "audio/webm", TestUploadFixtures.minimalWebm()))
                         .param("type", "RECORDING")
                         .param("targetText", "谢谢")
-                        .param("lessonId", String.valueOf(lesson.getId())))
+                        .param("lessonId", String.valueOf(published.lessonId())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SUCCESS"))
                 .andExpect(jsonPath("$.data.check.score").value(78))
                 .andExpect(jsonPath("$.data.check.paceScore").doesNotExist())
-                .andExpect(jsonPath("$.data.check.lessonTitle").value(lesson.getTitle()))
+                .andExpect(jsonPath("$.data.check.lessonTitle").value("Greetings"))
                 .andExpect(jsonPath("$.data.check.pronunciation.accuracy").value(85))
                 .andExpect(jsonPath("$.data.check.pronunciation.fluency").value(82))
                 .andExpect(jsonPath("$.data.check.pronunciation.issues[0].text").value("谢"))
@@ -354,7 +380,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.usedToday").value(2));
 
         // Leaving the class hides its lesson from linkable lessons and rejects linking it on a new check.
-        mockMvc.perform(api.authPost("/api/v1/students/classes/" + opened.classId() + "/leave", studentToken))
+        mockMvc.perform(api.authPost("/api/v1/students/classes/" + published.classId() + "/leave", studentToken))
                 .andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/ai/practice-checks/lessons", studentToken))
                 .andExpect(status().isOk())
@@ -363,8 +389,42 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                         .file(new MockMultipartFile("file", "character.png", "image/png", TestUploadFixtures.minimalPng()))
                         .param("type", "HANDWRITING")
                         .param("targetText", "好")
-                        .param("lessonId", String.valueOf(lesson.getId())))
+                        .param("lessonId", String.valueOf(published.lessonId())))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void retryingAnUnacknowledgedPracticeCheckReturnsTheOriginalScoreAndCountsOnce() throws Exception {
+        String token = api.registerStudent(uniqueEmail("provider-check-retry"));
+        String key = UUID.randomUUID().toString();
+        var photo = new MockMultipartFile("file", "character.png", "image/png", TestUploadFixtures.minimalPng());
+        var request = api.authMultipart("/api/v1/ai/practice-checks", token).file(photo)
+                .param("type", "HANDWRITING").param("targetText", "好").param("operationId", key);
+        long id = api.data(mockMvc.perform(request).andExpect(status().isOk()).andReturn()).path("check").path("id").asLong();
+        assertThat(id).isPositive();
+        mockMvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.data.check.id").value(id));
+        assertThat(REQUESTS).hasSize(1);
+        mockMvc.perform(api.authGet("/api/v1/ai/status", token)).andExpect(jsonPath("$.data.usedToday").value(1));
+        mockMvc.perform(api.authGet("/api/v1/ai/practice-checks", token))
+                .andExpect(jsonPath("$.data.items.length()").value(1));
+        mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", token).file(photo)
+                        .param("type", "HANDWRITING").param("targetText", "谢").param("operationId", key))
+                .andExpect(status().isConflict());
+        byte[] different = TestUploadFixtures.minimalPng();
+        different[different.length - 1] = 2;
+        mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", token)
+                        .file(new MockMultipartFile("file", "character.png", "image/png", different))
+                        .param("type", "HANDWRITING").param("targetText", "好").param("operationId", key))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authDelete("/api/v1/ai/practice-checks/" + id, token)).andExpect(status().isOk());
+        mockMvc.perform(request).andExpect(status().isNotFound());
+        assertThat(REQUESTS).hasSize(1);
+
+        mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", token).file(photo)
+                        .param("type", "HANDWRITING").param("targetText", "好")
+                        .param("operationId", UUID.randomUUID().toString()))
+                .andExpect(jsonPath("$.data.check.score").value(88));
+        assertThat(REQUESTS).hasSize(2);
     }
 
     @Test
@@ -400,22 +460,6 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
 
     private List<AiChatMessage> sessionMessages(long sessionId) {
         return chatMessageRepository.findBySessionIdOrderByCreatedAtDescIdDesc(sessionId, Pageable.unpaged());
-    }
-
-    private record OpenedClassLesson(long classId, Lesson lesson) {
-    }
-
-    /** A published class lesson that {@code student} joined and opened (so a check may name it). */
-    private OpenedClassLesson lessonOpenedBy(String studentToken, StudentProfile student) throws Exception {
-        var published = api.publishedClass(
-                api.adminToken(), "Class: Greetings " + uniqueSuffix(), "Greetings");
-        api.join(studentToken, published.classId());
-        Lesson lesson = lessonRepository.findById(published.lessonId()).orElseThrow();
-        LessonProgress progress = new LessonProgress();
-        progress.setStudent(student);
-        progress.setLesson(lesson);
-        lessonProgressRepository.save(progress);
-        return new OpenedClassLesson(published.classId(), lesson);
     }
 
     private static List<Path> uploadedFiles() throws IOException {
@@ -454,6 +498,14 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
             return """
                     {"status":"READABLE","score":88,"headline":"One small adjustment",\
                     "feedback":"The 女 component is wide.","tip":"Make 女 narrower to leave room for 子."}""";
+        }
+        if (body.contains("I like jasmine tea.")) {
+            return """
+                    {"reply":{"chinese":"我也喜欢。","pinyin":"Wǒ yě xǐhuān."}}""";
+        }
+        if (body.contains("I like pear tea.")) {
+            return """
+                    {"feedback":"Good work.","remember":["Likes pear tea"]}""";
         }
         if (body.contains("has ended the conversation")) {
             // Facts to remember as a model may write them: two to keep, one with a contact detail, one too many.
@@ -495,21 +547,27 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         if (body.contains("beginner Mandarin story") && body.contains("At the night market")) {
             return """
                     {"title":"夜市","lines":[\
-                    {"chinese":"\u00A0\u2007\u202F","english":"(nothing)"},\
+                    {"chinese":"\u00A0\u2007\u202F","translation":"(nothing)"},\
                     {"chinese":12},{"chinese":false},\
-                    {"chinese":"我们去夜市。","pinyin":"Wǒmen qù yèshì.","english":"We go to the night market."},\
-                    {"chinese":" \u00A0 ","english":"(nothing)"}],\
+                    {"chinese":"我们去夜市。","pinyin":"Wǒmen qù yèshì.","translation":"We go to the night market."},\
+                    {"chinese":" \u00A0 ","translation":"(nothing)"}],\
                     "comprehensionQuestions":[{"question":"Where do we go?","answer":"Night market",\
                     "options":[false,"Night market","\u00A0",7,"Library"]}]}""";
         }
         if (body.contains("beginner Mandarin story")) {
             return """
-                    {"title":"在食堂","titleTranslation":"Di kantin","lines":[\
-                    {"chinese":"中午，我去食堂吃饭。","pinyin":"Zhōngwǔ, wǒ qù shítáng chīfàn.","english":"At noon I eat at the canteen.","malay":"Tengah hari, saya makan di kantin."},\
-                    {"chinese":"饭很好吃。","pinyin":"Fàn hěn hǎochī.","english":"The food is tasty.","malay":"Makanannya sedap."}],\
-                    "vocabularyList":[{"chineseWord":"食堂","pinyin":"shítáng","englishMeaning":"canteen","bahasaMelayuMeaning":"kantin"}],\
-                    "comprehensionQuestions":[{"question":"Di mana?","options":["Kantin","Perpustakaan"],"answer":"Kantin"},\
-                    {"question":"Broken","options":["x"],"answer":"y"}]}""";
+                    {"title":"在食堂","titleTranslation":"Di kantin","lines":[
+                    {"chinese":"中午，我去食堂吃饭。","pinyin":"Zhōngwǔ, wǒ qù shítáng chīfàn.","translation":"Tengah hari, saya makan di kantin."},
+                    {"chinese":"饭很好吃。","pinyin":"Fàn hěn hǎochī.","translation":"Nasinya sedap."},
+                    {"chinese":"我喝茶。","pinyin":"Wǒ hē chá.","translation":"Saya minum teh."},
+                    {"chinese":"我吃饱了。","pinyin":"Wǒ chībǎo le.","translation":"Saya sudah kenyang."}],
+                    "vocabularyList":[
+                    {"chineseWord":"食堂","pinyin":"shítáng","englishMeaning":"canteen","bahasaMelayuMeaning":"kantin"},
+                    {"chineseWord":"饭","pinyin":"fàn","englishMeaning":"rice","bahasaMelayuMeaning":"nasi"},
+                    {"chineseWord":"茶","pinyin":"chá","englishMeaning":"tea","bahasaMelayuMeaning":"teh"},
+                    {"chineseWord":"中午","pinyin":"zhōngwǔ","englishMeaning":"noon","bahasaMelayuMeaning":"tengah hari"}],
+                    "comprehensionQuestions":[{"question":"Di mana?","options":["Kantin","Perpustakaan","Rumah"],"answer":"Kantin"},
+                    {"question":"Apa yang diminum?","options":["Air","Susu","Teh"],"answer":"Teh"}]}""";
         }
         return "你好 (nǐ hǎo) means hello.";
     }

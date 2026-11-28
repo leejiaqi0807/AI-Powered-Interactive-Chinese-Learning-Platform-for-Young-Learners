@@ -74,22 +74,22 @@
           <li v-for="goal in plan.goal.goals" :key="goal" class="tag">{{ t(`plan.goal.${goal}`) }}</li>
         </ul>
       </template>
-      <p v-if="plan.aiAssisted" class="plan-result-ai">
+      <p v-if="plan.aiAssisted" class="plan-form-note plan-result-ai">
         <IconGlyph name="magic" :size="14" />{{ aiNote }}
         <PlanReportLink :plan="plan" @sent="emit('reported')" />
       </p>
       <div class="plan-result-week">
-        <h4 class="plan-result-sub">{{ t('plan.result.typicalWeek') }}</h4>
-        <dl class="plan-result-week-rows">
-          <div v-for="row in week" :key="row.key">
-            <dt>
-              <span class="plan-result-week-icon" aria-hidden="true"><IconGlyph :name="row.icon" :size="16" /></span
-              >{{ row.title }}
-            </dt>
-            <dd v-if="row.key === 'dailyGoal'"><PlanDailyGoal @saved="emit('dailyGoal', $event)" /></dd>
-            <dd v-else>{{ row.meta }}</dd>
-          </div>
-        </dl>
+        <h4 id="plan-result-week-title" class="plan-result-sub">{{ t('plan.result.typicalWeek') }}</h4>
+        <ul class="plan-result-week-rows" aria-labelledby="plan-result-week-title">
+          <li v-for="row in week" :key="row.key">
+            <span class="plan-result-week-icon" aria-hidden="true"><IconGlyph :name="row.icon" :size="16" /></span>
+            <div class="plan-result-week-copy">
+              <p class="plan-result-week-title">{{ row.title }}</p>
+              <PlanDailyGoal v-if="row.key === 'dailyGoal'" @saved="emit('dailyGoal', $event)" />
+              <p v-else class="plan-result-week-meta">{{ row.meta }}</p>
+            </div>
+          </li>
+        </ul>
       </div>
     </section>
   </div>
@@ -155,11 +155,7 @@ const milestoneRules = computed(() => {
 })
 
 /** SparkBot's text to confirm: the first milestone it suggests, or its summary of the goal. */
-const aiQuote = computed(() => {
-  const { milestone, goal } = props.plan
-  if (milestone) return milestone.text || null
-  return goal.summary || null
-})
+const aiQuote = computed(() => (props.plan.milestone ? props.plan.milestone.text : props.plan.goal.summary))
 const aiNote = computed(() => {
   if (!aiQuote.value) return t('plan.result.planNote')
   return props.plan.milestone?.text ? t('plan.result.milestoneNote') : t('plan.result.summaryNote')

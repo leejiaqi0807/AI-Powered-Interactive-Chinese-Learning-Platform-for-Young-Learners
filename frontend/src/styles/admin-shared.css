@@ -68,6 +68,10 @@
   cursor: pointer;
 }
 
+.admin-table.admin-table-static tbody tr {
+  cursor: default;
+}
+
 .admin-table tbody tr:is(:hover, :focus-within) :is(td, th):first-child {
   box-shadow: calc(-1 * var(--space-3)) 0 0 var(--color-ink-25);
 }

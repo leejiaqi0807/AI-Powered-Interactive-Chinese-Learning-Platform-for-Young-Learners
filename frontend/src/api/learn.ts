@@ -43,6 +43,9 @@ import type {
   TodaySummary,
 } from '@/types/learn'
 
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
+
+import { getAuthSessionVersion } from './http'
 import { apiGet, apiPost, apiPut } from './request'
 
 const practicePath = (type: PracticeType, id?: number) =>
@@ -67,11 +70,15 @@ export const learnApi = {
   lesson(lessonId: number) {
     return apiGet<LessonPlay>(`/students/learn/lessons/${lessonId}`)
   },
-  checkLesson(lessonId: number, answer: QuestionAnswer) {
-    return apiPost<AnswerCheck>(`/students/learn/lessons/${lessonId}/check`, answer)
+  checkLesson(lessonId: number, answer: QuestionAnswer, operationId?: string) {
+    return apiPost<AnswerCheck>(`/students/learn/lessons/${lessonId}/check`, answer, { params: { operationId } })
   },
-  completeLesson(lessonId: number, answers: readonly QuestionAnswer[]) {
-    return apiPost<LessonResult>(`/students/learn/lessons/${lessonId}/complete`, { answers })
+  completeLesson(lessonId: number, answers: readonly QuestionAnswer[], operationId?: string) {
+    return apiPost<LessonResult>(
+      `/students/learn/lessons/${lessonId}/complete`,
+      { answers },
+      { params: { operationId } },
+    )
   },
   /**
    * The hint for a question of an open lesson (checkpoints have none); a hint is one step. `run` is the played copy's
@@ -89,12 +96,22 @@ export const practiceApi = {
   set(type: PracticeType, id: number) {
     return apiGet<PracticeSet>(practicePath(type, id))
   },
-  check(type: PracticeType, id: number, answer: PracticeItemAnswer) {
-    return apiPost<AnswerCheck>(`${practicePath(type, id)}/check`, answer)
+  check(type: PracticeType, id: number, answer: PracticeItemAnswer, operationId?: string) {
+    return apiPost<AnswerCheck>(`${practicePath(type, id)}/check`, answer, { params: { operationId } })
   },
   /** Flashcards send one rating per card. Tracing sends the number of strokes drawn. */
-  complete(type: PracticeType, id: number, answers: readonly PracticeItemAnswer[], strokeCount?: number) {
-    return apiPost<PracticeResult>(`${practicePath(type, id)}/complete`, { answers, strokeCount })
+  complete(
+    type: PracticeType,
+    id: number,
+    answers: readonly PracticeItemAnswer[],
+    strokeCount?: number,
+    operationId?: string,
+  ) {
+    return apiPost<PracticeResult>(
+      `${practicePath(type, id)}/complete`,
+      { answers, strokeCount },
+      { params: { operationId } },
+    )
   },
   /**
    * The one hint for an item; Matching names the word the student is stuck on (a board has one hint). `run` is the
@@ -131,13 +148,31 @@ export const mistakesApi = {
   check(answer: QuestionAnswer) {
     return apiPost<AnswerCheck>('/students/mistakes/review/check', answer)
   },
-  complete(answers: readonly QuestionAnswer[]) {
-    return apiPost<MistakeReviewResult>('/students/mistakes/review/complete', { answers })
+  complete(answers: readonly QuestionAnswer[], operationId?: string) {
+    return apiPost<MistakeReviewResult>('/students/mistakes/review/complete', { answers }, { params: { operationId } })
   },
   /** A waiting mistake's one hint. `run` is the review's own (`MistakeReview`): its hints count against the level's limit. */
   hint(questionId: number, run: HintRun | null) {
     return apiPost<HintStep>('/students/mistakes/review/hint', { questionId, ...runOf(run) })
   },
+}
+
+/** A missing receipt can follow a committed change. Read once in the same session and keep the original error on a mismatch. */
+async function writeWithReadback<T>(
+  write: () => Promise<T>,
+  read: () => Promise<T>,
+  matches: (saved: T) => boolean,
+): Promise<T> {
+  const session = getAuthSessionVersion()
+  try {
+    return await write()
+  } catch (failure) {
+    if (session === getAuthSessionVersion() && isWriteOutcomeUnknown(failure)) {
+      const saved = await read().catch(() => null)
+      if (saved !== null && session === getAuthSessionVersion() && matches(saved)) return saved
+    }
+    throw failure
+  }
 }
 
 export const xpApi = {
@@ -150,9 +185,13 @@ export const xpApi = {
   dailyGoal() {
     return apiGet<DailyGoal>('/students/daily-goal')
   },
-  /** 10, 20 or 30 XP a day (Home, the Plan page and the Account page change it). */
-  setDailyGoal(dailyGoalXp: number) {
-    return apiPut<DailyGoal>('/students/daily-goal', { dailyGoalXp })
+  /** Home, Plan and Account confirm an uncertain save from the current account's stored goal. */
+  setDailyGoal(dailyGoalXp: number): Promise<DailyGoal> {
+    return writeWithReadback(
+      () => apiPut<DailyGoal>('/students/daily-goal', { dailyGoalXp }),
+      xpApi.dailyGoal,
+      (saved) => saved.dailyGoalXp === dailyGoalXp,
+    )
   },
   /** `month` is `yyyy-MM`; omitted for this month. */
   progress(month?: string | null) {
@@ -169,7 +208,7 @@ export const xpApi = {
 }
 
 export const levelCheckApi = {
-  /** Stateless: send every answer so far (`optionId` null for "I don't know yet") with the server-signed run token. */
+  /** Send all answers so far with the previous step's signed token. A null option means "I don't know yet". */
   next(startLevel: MandarinLevel | null, answers: readonly LevelCheckAnswer[], runToken?: string | null) {
     const body = runToken ? { startLevel, answers, runToken } : { startLevel, answers }
     return apiPost<LevelCheckStep>('/students/level-check/next', body)
@@ -184,6 +223,15 @@ interface PracticeLibraryQuery {
   size: number
 }
 
+// Undoing an archive restores the previous state. Restoring from the library always creates a draft.
+const practiceActionStatuses: Readonly<Record<PracticeSetAction, readonly ContentStatus[]>> = {
+  publish: ['PUBLISHED'],
+  unpublish: ['DRAFT'],
+  archive: ['ARCHIVED'],
+  restore: ['DRAFT'],
+  unarchive: ['PUBLISHED', 'DRAFT'],
+}
+
 export const adminLearningApi = {
   path() {
     return apiGet<AdminLearningPath>('/admin/learning-path')
@@ -191,8 +239,12 @@ export const adminLearningApi = {
   unit(unitId: number) {
     return apiGet<AdminUnitDetail>(`/admin/learning-path/units/${unitId}`)
   },
-  setUnitPublished(unitId: number, published: boolean) {
-    return apiPost<AdminUnitDetail>(`/admin/learning-path/units/${unitId}/${published ? 'publish' : 'unpublish'}`)
+  setUnitPublished(unitId: number, published: boolean): Promise<AdminUnitDetail> {
+    return writeWithReadback(
+      () => apiPost<AdminUnitDetail>(`/admin/learning-path/units/${unitId}/${published ? 'publish' : 'unpublish'}`),
+      () => adminLearningApi.unit(unitId),
+      (saved) => saved.unit.status === (published ? 'PUBLISHED' : 'DRAFT'),
+    )
   },
   questions(page: number, size: number) {
     return apiGet<PageResponse<LevelCheckQuestionRow>>('/admin/learning-path/level-check-questions', {
@@ -202,18 +254,29 @@ export const adminLearningApi = {
   question(id: number) {
     return apiGet<LevelCheckQuestionDetail>(`/admin/learning-path/level-check-questions/${id}`)
   },
-  saveQuestion(id: number | null, payload: LevelCheckQuestionPayload) {
+  saveQuestion(
+    id: number | null,
+    payload: LevelCheckQuestionPayload,
+    options: { operationId?: string; expectedRevision?: string } = {},
+  ) {
     return id === null
-      ? apiPost<LevelCheckQuestionDetail>('/admin/learning-path/level-check-questions', payload)
-      : apiPut<LevelCheckQuestionDetail>(`/admin/learning-path/level-check-questions/${id}`, payload)
+      ? apiPost<LevelCheckQuestionDetail>('/admin/learning-path/level-check-questions', payload, {
+          params: { operationId: options.operationId },
+        })
+      : apiPut<LevelCheckQuestionDetail>(`/admin/learning-path/level-check-questions/${id}`, payload, {
+          params: { expectedRevision: options.expectedRevision },
+        })
   },
-  /** Publishes a question as it is stored, without sending its content. */
-  publishQuestion(id: number) {
-    return apiPost<LevelCheckQuestionDetail>(`/admin/learning-path/level-check-questions/${id}/publish`)
-  },
-  /** The Undo of Publish: the question is a draft again, as it is stored. */
-  unpublishQuestion(id: number) {
-    return apiPost<LevelCheckQuestionDetail>(`/admin/learning-path/level-check-questions/${id}/unpublish`)
+  /** Changes just the publication status of the stored question, including Undo from the library. */
+  setQuestionPublished(id: number, published: boolean): Promise<LevelCheckQuestionDetail> {
+    return writeWithReadback(
+      () =>
+        apiPost<LevelCheckQuestionDetail>(
+          `/admin/learning-path/level-check-questions/${id}/${published ? 'publish' : 'unpublish'}`,
+        ),
+      () => adminLearningApi.question(id),
+      (saved) => saved.status === (published ? 'PUBLISHED' : 'DRAFT'),
+    )
   },
   practiceSets(query: PracticeLibraryQuery) {
     const params = {
@@ -228,12 +291,24 @@ export const adminLearningApi = {
   practiceSet(type: PracticeType, id: number) {
     return apiGet<AdminPracticeSetDetail>(adminSetPath(type, id))
   },
-  savePracticeSet(type: PracticeType, id: number | null, payload: PracticeSetPayload) {
+  savePracticeSet(
+    type: PracticeType,
+    id: number | null,
+    payload: PracticeSetPayload,
+    options: { operationId?: string; expectedRevision?: string } = {},
+  ) {
     return id === null
-      ? apiPost<AdminPracticeSetDetail>(adminSetPath(type), payload)
-      : apiPut<AdminPracticeSetDetail>(adminSetPath(type, id), payload)
+      ? apiPost<AdminPracticeSetDetail>(adminSetPath(type), payload, { params: { operationId: options.operationId } })
+      : apiPut<AdminPracticeSetDetail>(adminSetPath(type, id), payload, {
+          params: { expectedRevision: options.expectedRevision },
+        })
   },
-  changePracticeSet(type: PracticeType, id: number, action: PracticeSetAction) {
-    return apiPost<AdminPracticeSetDetail>(`${adminSetPath(type, id)}/${action}`)
+  changePracticeSet(type: PracticeType, id: number, action: PracticeSetAction): Promise<AdminPracticeSetDetail> {
+    const path = adminSetPath(type, id)
+    return writeWithReadback(
+      () => apiPost<AdminPracticeSetDetail>(`${path}/${action}`),
+      () => adminLearningApi.practiceSet(type, id),
+      (set) => practiceActionStatuses[action].includes(set.status),
+    )
   },
 }

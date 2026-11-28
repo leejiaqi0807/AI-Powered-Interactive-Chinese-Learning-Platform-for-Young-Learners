@@ -4,8 +4,6 @@ import { apiClientMessage } from '@/plugins/apiClientMessages'
 import { documentLanguage } from '@/utils/locale'
 import { cleanServerMessage, localizeServerMessage, messageKey } from '@/utils/serverMessages'
 
-export { cleanServerMessage }
-
 /** Gives REST envelope and streaming errors the same status and message shape as an HTTP failure. */
 export class ApiEnvelopeError extends Error {
   readonly response: { status?: number; data: { message: string } }
@@ -76,6 +74,12 @@ export function isNetworkError(reason: unknown): boolean {
 /** HTTP status of a failed request, or null for network errors and non-HTTP failures. */
 export function apiErrorStatus(reason: unknown): number | null {
   return (reason as ApiErrorPayload | null)?.response?.status ?? null
+}
+
+/** A missing confirmation, request timeout or server error can follow a committed write. */
+export function isWriteOutcomeUnknown(reason: unknown): boolean {
+  const status = apiErrorStatus(reason)
+  return status === null || status === 408 || status >= 500
 }
 
 /**

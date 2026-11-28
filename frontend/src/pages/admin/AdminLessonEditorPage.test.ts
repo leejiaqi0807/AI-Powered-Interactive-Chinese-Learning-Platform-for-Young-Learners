@@ -1,10 +1,12 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import { buttonNamed, chooseFile, deferred, fileWithSize } from '@/test/helpers'
-import { draftLesson, editorActivity } from '@/test/lessonEditorFixtures'
+import { draftLesson, editorActivity, editorQuestion } from '@/test/lessonEditorFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { EditorQuestion, LessonEditor } from '@/types/adminClasses'
+import * as videoMetadata from '@/utils/videoMetadata'
 
 const api = vi.hoisted(() => ({
   get: vi.fn(),
@@ -20,28 +22,25 @@ const api = vi.hoisted(() => ({
   restore: vi.fn(),
 }))
 
-vi.mock('@/api/adminClasses', () => ({ lessonEditorApi: api, adminQuizDraftApi: {} }))
+vi.mock('@/api/adminClasses', () => ({
+  lessonEditorApi: api,
+  adminQuizDraftApi: { availability: async () => ({ available: true }) },
+}))
 
 import AdminLessonEditorPage from './AdminLessonEditorPage.vue'
 
 function question(number: number, aiDraft = false): EditorQuestion {
-  return {
+  return editorQuestion({
     id: 300 + number,
     number,
-    type: 'MULTIPLE_CHOICE',
     text: `What does word ${number} mean?`,
-    points: 2,
-    correctAnswerText: null,
     explanation: `Word ${number} means it.`,
-    hint: null,
-    audioUrl: null,
-    imageUrl: null,
     options: [
       { id: 3000 + number * 10, text: 'Library', correct: true, feedback: null },
       { id: 3001 + number * 10, text: 'Canteen', correct: false, feedback: 'That’s 食堂.' },
     ],
     aiDraft,
-  }
+  })
 }
 
 function quiz(count = 5): LessonEditor['quizzes'][number] {
@@ -72,8 +71,15 @@ function lesson(id = 13, overrides: Partial<LessonEditor> = {}): LessonEditor {
     video: { title: 'Around the campus', durationSeconds: 340 },
     activities: [
       editorActivity('FLASHCARDS', 1, 'University Life Phrases'),
-      editorActivity('TRACING', 2, 'Trace 学 and 生'),
-      editorActivity('MATCHING', 3, 'Campus Places'),
+      editorActivity('TRACING', 2, 'Trace 学 and 生', {
+        characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],
+      }),
+      editorActivity('MATCHING', 3, 'Campus Places', {
+        pairs: [
+          { chinese: '图书馆', pinyin: 'túshūguǎn', meaning: 'library' },
+          { chinese: '教室', pinyin: 'jiàoshì', meaning: 'classroom' },
+        ],
+      }),
     ],
     quizzes,
     checklist: {
@@ -103,7 +109,6 @@ function newLesson(): LessonEditor {
 function mountEditor(path = '/admin/content/classes/5/lessons/13', { attach = false } = {}) {
   return mountAtRoute(AdminLessonEditorPage, path, {
     attachTo: attach ? document.body : undefined,
-    stubs: { AdminQuizDraftPanel: true },
   })
 }
 
@@ -204,35 +209,76 @@ describe('AdminLessonEditorPage', () => {
     expect(publishButton(wrapper).element.disabled).toBe(false)
   })
 
-  it('keeps the edits on the page when the draft didn’t save, and saves again from the banner (A3.32, A3.35)', async () => {
+  it('keeps the edits on the page when a draft save cannot be confirmed, and saves again from the banner (A3.32, A3.35)', async () => {
     api.saveContent.mockRejectedValueOnce({ request: {}, message: 'Network Error' })
     api.saveContent.mockResolvedValueOnce(lesson(13, { title: 'University Life 2', hasUnpublishedChanges: true }))
-    const { wrapper } = await mountEditor()
+    const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13', { attach: true })
 
     await wrapper.get('#lesson-title').setValue('University Life 2')
+    saveDraftButton(wrapper).element.focus()
     await saveDraftButton(wrapper).trigger('click')
+    // Emulate browser dropping focus to document.body while Save draft is disabled mid-flight.
+    saveDraftButton(wrapper).element.blur()
     await flushPromises()
 
     const banner = wrapper.get('.data-notice')
-    expect(banner.text()).toContain('Your draft didn’t save.')
+    expect(banner.text()).toContain('We couldn’t confirm whether your draft was saved.')
     expect(banner.text()).toContain('Check your connection, then try again. Your edits are still on this page.')
     expect(wrapper.get<HTMLInputElement>('#lesson-title').element.value).toBe('University Life 2')
+    expect(document.activeElement).toBe(saveDraftButton(wrapper).element)
 
-    await wrapper.get('[data-testid="retry-save"]').trigger('click')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(banner.text()).toContain('Kami belum dapat mengesahkan sama ada draf anda telah disimpan.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(banner.text()).toContain('暂时无法确认草稿是否已保存。')
+    expect(banner.text()).toContain('请检查网络连接后重试。你的修改仍保留在此页面上。')
+    expect(api.saveContent).toHaveBeenCalledOnce()
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+
+    const retry = wrapper.get<HTMLButtonElement>('[data-testid="retry-save"]')
+    retry.element.focus()
+    await retry.trigger('click')
+    retry.element.blur()
     await flushPromises()
     expect(api.saveContent).toHaveBeenCalledTimes(2)
     expect(wrapper.find('.data-notice').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Draft saved.')
+    expect(document.activeElement).toBe(publishButton(wrapper).element)
   })
 
-  it('keeps edits typed after the draft was sent and warns before leaving them', async () => {
+  it('reads back a saved draft after its response is lost and preserves newer edits', async () => {
+    const saved = deferred<LessonEditor>()
+    const { wrapper } = await mountEditor()
+    api.saveContent.mockRejectedValueOnce(new Error('response lost'))
+    api.get.mockReturnValueOnce(saved.promise)
+
+    const title = wrapper.get<HTMLInputElement>('#lesson-title')
+    await title.setValue('Title sent')
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+    await title.setValue('Further edits')
+    saved.resolve(lesson(13, { title: 'Title sent', hasUnpublishedChanges: true }))
+    await flushPromises()
+
+    expect(api.saveContent).toHaveBeenCalledOnce()
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Draft saved.')
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(title.element.value).toBe('Further edits')
+    expect(saveDraftButton(wrapper).element.disabled).toBe(false)
+  })
+
+  it.each(['Newer title', 'original'])('warns before leaving edits made after the save was sent (%s)', async (edit) => {
     const saved = deferred<LessonEditor>()
     api.saveContent.mockReturnValueOnce(saved.promise)
     const { wrapper, router } = await mountEditor()
     const title = wrapper.get<HTMLInputElement>('#lesson-title')
+    const newerTitle = edit === 'original' ? title.element.value : edit
     await title.setValue('Submitted title')
     await saveDraftButton(wrapper).trigger('click')
-    await title.setValue('Newer title')
+    await title.setValue(newerTitle)
 
     await router.push('/admin/content/classes/5')
     expect(wrapper.get('[data-testid="confirm-dialog"] h2').text()).toBe('Leave without saving?')
@@ -242,7 +288,7 @@ describe('AdminLessonEditorPage', () => {
     await flushPromises()
 
     expect(wrapper.get('h1').text()).toBe('Submitted title')
-    expect(title.element.value).toBe('Newer title')
+    expect(title.element.value).toBe(newerTitle)
     expect(saveDraftButton(wrapper).element.disabled).toBe(false)
   })
 
@@ -282,7 +328,7 @@ describe('AdminLessonEditorPage', () => {
     expect(api.publish).toHaveBeenCalledWith(13)
     expect(wrapper.find('[data-testid="publish-dialog"]').exists()).toBe(false)
     expect(statusLine(wrapper).text()).toContain('Published')
-    expect(statusLine(wrapper).text()).toContain('Published just now. Learners see this version now.')
+    expect(statusLine(wrapper).text()).toContain('Published. Learners see this version now.')
     // The status line says it: the unit line is the unit alone (A3.34).
     expect(wrapper.get('.page-header p').text()).toBe('Unit 1: First Conversations')
     expect(document.activeElement).toBe(statusLine(wrapper).element)
@@ -290,7 +336,18 @@ describe('AdminLessonEditorPage', () => {
     const openClass = statusLine(wrapper).get('[data-testid="open-class"]')
     expect(openClass.text()).toBe('Open class')
     expect(openClass.attributes('href')).toBe('/admin/content/classes/5')
-    wrapper.unmount()
+  })
+
+  it('keeps a newly published lesson in a draft class visibly pending class publication', async () => {
+    api.get.mockResolvedValue(lesson(13, { status: 'DRAFT', classStatus: 'DRAFT' }))
+    api.publish.mockResolvedValue(lesson(13, { status: 'PUBLISHED', classStatus: 'DRAFT' }))
+    const { wrapper } = await mountEditor()
+    await publishButton(wrapper).trigger('click')
+    await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
+    await flushPromises()
+    expect(statusLine(wrapper).text()).toContain('Learners can open published lessons once you publish the class.')
+    expect(wrapper.text()).not.toContain('Learners see this version now.')
+    expect(statusLine(wrapper).get('a').attributes('href')).toBe('/admin/content/classes/5')
   })
 
   it('offers Open class only once the lesson was just published', async () => {
@@ -304,6 +361,44 @@ describe('AdminLessonEditorPage', () => {
     const { wrapper, router } = await mountEditor('/admin/content/classes/6/lessons/13/preview')
     expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/lessons/13/preview')
     expect(wrapper.get('.breadcrumb a[href$="/classes/5"]').text()).toBe('Mandarin for Campus Life')
+  })
+
+  it('preserves the current video until the author accepts a recording with no visible picture', async () => {
+    const { wrapper } = await mountEditor()
+    const probe = vi
+      .spyOn(videoMetadata, 'probeVideoMetadata')
+      .mockResolvedValue({ hasPicture: false, durationSeconds: 1 })
+    const voice = new File(['audio'], 'notes.webm', { type: 'video/webm' })
+    const picker = wrapper.get('#lesson-video-file')
+    await chooseFile(picker, voice)
+    await flushPromises()
+
+    expect(wrapper.get('#lesson-video-picture').text()).toContain('notes.webm')
+    expect(wrapper.get('.lesson-video-file strong').text()).toBe('Around the campus')
+    expect(api.saveVideo).not.toHaveBeenCalled()
+    api.saveVideo.mockResolvedValue(lesson(13, { video: { title: 'notes', durationSeconds: 1 } }))
+    await buttonNamed(wrapper, 'Upload this file anyway').trigger('click')
+    await flushPromises()
+
+    expect(probe).toHaveBeenCalledOnce()
+    expect(api.saveVideo).toHaveBeenCalledExactlyOnceWith(
+      13,
+      { title: 'notes', durationSeconds: 1, file: voice },
+      expect.any(AbortSignal),
+    )
+    expect(wrapper.find('#lesson-video-picture').exists()).toBe(false)
+  })
+
+  it('drops an unconfirmed recording when the author opens a different lesson', async () => {
+    const { wrapper, router } = await mountEditor()
+    vi.spyOn(videoMetadata, 'probeVideoMetadata').mockResolvedValue({ hasPicture: false, durationSeconds: 1 })
+    await chooseFile(wrapper.get('#lesson-video-file'), new File(['audio'], 'notes.webm', { type: 'video/webm' }))
+    await flushPromises()
+    expect(wrapper.get('#lesson-video-picture').text()).toContain('notes.webm')
+    await router.push('/admin/content/classes/5/lessons/14')
+    await flushPromises()
+    expect(wrapper.find('#lesson-video-picture').exists()).toBe(false)
+    expect(api.saveVideo).not.toHaveBeenCalled()
   })
 
   it('refuses a video larger than the limit of its lesson and clears the error when the lesson changes', async () => {
@@ -347,24 +442,17 @@ describe('AdminLessonEditorPage', () => {
       vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
       api.saveVideo.mockResolvedValue(lesson())
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      try {
-        await chooseFile(picker, file)
-        expect(api.saveVideo).not.toHaveBeenCalled()
-        await vi.runOnlyPendingTimersAsync()
-        await flushPromises()
+      await chooseFile(picker, file)
+      expect(api.saveVideo).not.toHaveBeenCalled()
+      await vi.runOnlyPendingTimersAsync()
+      await flushPromises()
 
-        expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:lesson-video')
-        expect(api.saveVideo).toHaveBeenCalledTimes(1)
-        const [id, payload] = api.saveVideo.mock.calls[0] as [
-          number,
-          { title: string; file: File; durationSeconds: number | null },
-        ]
-        expect(id).toBe(13)
-        expect(payload).toEqual({ title, file, durationSeconds: null })
-      } finally {
-        vi.useRealTimers()
-        vi.unstubAllGlobals()
-      }
+      expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:lesson-video')
+      expect(api.saveVideo).toHaveBeenCalledExactlyOnceWith(
+        13,
+        { title, file, durationSeconds: null },
+        expect.any(AbortSignal),
+      )
     },
   )
 
@@ -387,7 +475,7 @@ describe('AdminLessonEditorPage', () => {
     await flushPromises()
 
     expect(order).toEqual(['save', 'publish'])
-    expect(statusLine(wrapper).text()).toContain('Published just now.')
+    expect(statusLine(wrapper).text()).toContain('Published.')
   })
 
   it('keeps locally edited content while a video write is pending and then saves it on the new lesson', async () => {
@@ -428,7 +516,7 @@ describe('AdminLessonEditorPage', () => {
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/lessons/13')
     expect(wrapper.findAll('.route-tab[aria-disabled="true"]')).toHaveLength(0)
-    expect(wrapper.get('[role="alert"]').text()).toBeTruthy()
+    expect(wrapper.get('#lesson-video-error[role="alert"]').text()).toBe('The video could not be removed.')
   })
 
   it('keeps the publish dialog open with the reason when publishing is refused', async () => {
@@ -514,7 +602,7 @@ describe('AdminLessonEditorPage', () => {
     const full = lesson(13, { hasUnpublishedChanges: true })
     api.get.mockResolvedValue(full)
     api.deleteQuestion.mockResolvedValue(lesson(13, { hasUnpublishedChanges: true, quizzes: [quiz(4)] }))
-    api.addQuestion.mockResolvedValue(full)
+    api.addQuestion.mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce(full)
     const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/quiz')
 
     await wrapper.get('button[aria-label="Delete question 5"]').trigger('click')
@@ -527,23 +615,65 @@ describe('AdminLessonEditorPage', () => {
 
     await toast.get('.toast-action').trigger('click')
     await flushPromises()
-    expect(api.addQuestion).toHaveBeenCalledWith(13, 3, {
-      questionType: 'MULTIPLE_CHOICE',
-      questionText: 'What does word 5 mean?',
-      points: 2,
-      correctAnswerText: null,
-      explanation: 'Word 5 means it.',
-      hint: null,
-      audioUrl: null,
-      imageUrl: null,
-      options: [
-        { optionText: 'Library', correctOption: true, feedback: null },
-        { optionText: 'Canteen', correctOption: false, feedback: 'That’s 食堂.' },
-      ],
-      aiDraft: false,
-      position: 5,
-    })
+    await wrapper.get('[data-testid="retry-save"]').trigger('click')
+    await flushPromises()
+    expect(api.addQuestion.mock.calls[0]).toEqual(api.addQuestion.mock.calls[1])
+    expect(api.addQuestion).toHaveBeenCalledWith(
+      13,
+      3,
+      {
+        questionType: 'MULTIPLE_CHOICE',
+        questionText: 'What does word 5 mean?',
+        points: 2,
+        correctAnswerText: null,
+        explanation: 'Word 5 means it.',
+        hint: null,
+        audioUrl: null,
+        imageUrl: null,
+        options: [
+          { optionText: 'Library', correctOption: true, feedback: null },
+          { optionText: 'Canteen', correctOption: false, feedback: 'That’s 食堂.' },
+        ],
+        aiDraft: false,
+        position: 5,
+      },
+      expect.any(String),
+    )
     expect(wrapper.findAll('[data-testid="quiz-question"]')).toHaveLength(5)
+  })
+
+  it('lets the admin keep or explicitly leave unconfirmed AI questions when switching tabs', async () => {
+    api.get.mockResolvedValue(lesson(13, { status: 'DRAFT', quizzes: [quiz(4)] }))
+    api.addQuestion.mockRejectedValueOnce(new Error('lost reply'))
+    const path = '/admin/content/classes/5/lessons/13'
+    const { wrapper, router } = await mountEditor(path + '/quiz')
+    wrapper.findComponent({ name: 'AdminQuizDraftPanel' }).vm.$emit('quiz-draft', {
+      title: 'Food',
+      status: 'SUCCESS',
+      questions: [
+        {
+          questionText: 'What does 茶 mean?',
+          questionType: 'MULTIPLE_CHOICE',
+          options: ['tea', 'milk'],
+          correctAnswer: 'tea',
+        },
+      ],
+    })
+    await flushPromises()
+    await router.push(path + '/activities')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe(path + '/quiz')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.text()).toContain('Questions awaiting confirmation: 1.')
+    await router.push(path + '/activities')
+    await flushPromises()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe(path + '/activities')
+    await router.push(path + '/quiz')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Questions awaiting confirmation')
   })
 
   it('puts a deleted AI draft back as one, so publishing still waits for it', async () => {
@@ -559,7 +689,12 @@ describe('AdminLessonEditorPage', () => {
     await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
     await flushPromises()
 
-    expect(api.addQuestion).toHaveBeenCalledWith(13, 3, expect.objectContaining({ aiDraft: true, position: 5 }))
+    expect(api.addQuestion).toHaveBeenCalledWith(
+      13,
+      3,
+      expect.objectContaining({ aiDraft: true, position: 5 }),
+      expect.any(String),
+    )
     expect(publishHint(wrapper).text()).toBe('Check the AI draft (question 5) before you publish: Keep it or Edit it.')
   })
 
@@ -593,32 +728,56 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.get('[data-testid="publish-dialog"]').text()).toContain('AI drafts checked')
   })
 
-  it('shows only the lesson still open when a save answers after another lesson was opened', async () => {
+  it.each([true, false])('keeps lesson edits until the save settles before leaving (saved: %s)', async (success) => {
     const saved = deferred<LessonEditor>()
     api.saveContent.mockReturnValueOnce(saved.promise)
     const { wrapper, router } = await mountEditor()
+    const source = router.currentRoute.value.fullPath
+    const target = '/admin/content/classes/5/lessons/14'
     await wrapper.get('#lesson-title').setValue('University Life 2')
     await saveDraftButton(wrapper).trigger('click')
 
-    // The save is out, so leaving does not ask.
-    await router.push('/admin/content/classes/5/lessons/14')
+    const navigation = router.push(target)
     await flushPromises()
-    expect(wrapper.get('h1').text()).toBe('Lesson 14')
-    saved.resolve(lesson(13, { title: 'University Life 2', hasUnpublishedChanges: true }))
+    if (success) saved.resolve(lesson(13, { title: 'University Life 2', hasUnpublishedChanges: true }))
+    else saved.reject(new Error('save failed'))
+    await navigation
     await flushPromises()
 
-    expect(wrapper.get('h1').text()).toBe('Lesson 14')
-    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    expect(api.saveContent).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.fullPath).toBe(success ? target : source)
+    if (success) {
+      expect(wrapper.get('h1').text()).toBe('Lesson 14')
+      expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    } else {
+      expect(wrapper.get<HTMLInputElement>('#lesson-title').element.value).toBe('University Life 2')
+      expect(saveDraftButton(wrapper).element.disabled).toBe(false)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    }
   })
 
-  it('has nothing to preview without a video and key phrases, and points to Content (A3.21)', async () => {
+  it('points an empty lesson to Content even when quiz settings already exist (A3.21)', async () => {
+    api.get.mockResolvedValue(draftLesson({ quizzes: [quiz(0)] }))
     const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/21/preview')
 
     expect(wrapper.text()).toContain('Nothing to preview yet')
-    expect(wrapper.text()).toContain('Add a video and key phrases to preview this lesson.')
+    expect(wrapper.text()).toContain('Add lesson content, an activity or a quiz question to start the preview.')
     const goToContent = wrapper.get('.state-panel a')
     expect(goToContent.text()).toBe('Go to Content')
     expect(goToContent.attributes('href')).toBe('/admin/content/classes/5/lessons/21')
+  })
+
+  it.each<[string, Partial<LessonEditor>, string]>([
+    ['activity', { activities: [editorActivity('FLASHCARDS', 1, 'Campus greetings')] }, 'Campus greetings'],
+    ['quiz', { quizzes: [quiz(1)] }, '1 question'],
+  ])('previews a saved %s before a video or key phrases have been added', async (_, parts, expected) => {
+    api.get.mockResolvedValue(draftLesson({ ...parts }))
+    const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/21/preview')
+
+    expect(wrapper.get('.lesson-preview-sheet').text()).toContain(expected)
+    expect(wrapper.find('.state-panel').exists()).toBe(false)
+    expect(wrapper.findAll('.lesson-preview-section h3').map((heading) => heading.text())).not.toContain('Content')
+    expect(publishButton(wrapper).element.disabled).toBe(true)
   })
 
   it('previews the lesson as learners will see it, with the edits typed so far and nothing that starts (A3.31)', async () => {
@@ -655,6 +814,41 @@ describe('AdminLessonEditorPage', () => {
       '食堂shítáng · canteen',
     ])
     expect(wrapper.text()).not.toContain('Cards from the lesson’s key phrases')
+  })
+
+  it('opens a shared lesson read-only in each owning class', async () => {
+    api.get.mockImplementation(async (id: number, classId: number) =>
+      lesson(id, {
+        classId,
+        classTitle: `Owner ${classId}`,
+        editable: false,
+        units: [{ id: 70, title: 'Shared', shared: true }],
+      }),
+    )
+    const { wrapper, router } = await mountEditor()
+    expect(api.get).toHaveBeenCalledWith(13, 5)
+    expect(wrapper.get('[data-testid="read-only-reason"]').text()).toContain('shared with another class')
+    expect(wrapper.find('[data-testid="archive-lesson"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('#lesson-title').element.disabled).toBe(true)
+    await router.push('/admin/content/classes/6/lessons/13')
+    await flushPromises()
+    expect(api.get).toHaveBeenCalledWith(13, 6)
+    expect(wrapper.get('.breadcrumb').text()).toContain('Owner 6')
+    expect(wrapper.get('.lesson-footer a').attributes('href')).toBe('/admin/content/classes/6')
+  })
+
+  it('disables shared units as destinations for an editable lesson', async () => {
+    api.get.mockResolvedValue(
+      lesson(13, {
+        units: [
+          { id: 70, title: 'Own unit' },
+          { id: 71, title: 'Shared', shared: true },
+        ],
+      }),
+    )
+    const { wrapper } = await mountEditor()
+    expect(wrapper.get<HTMLOptionElement>('#lesson-unit option[value="70"]').element.disabled).toBe(false)
+    expect(wrapper.get<HTMLOptionElement>('#lesson-unit option[value="71"]').element.disabled).toBe(true)
   })
 
   it('shows a lesson of an archived class read-only, with the way back to its class', async () => {
@@ -720,19 +914,22 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
 
-  it('blocks publishing when a dirty key phrase is missing Chinese or meaning', async () => {
-    api.get.mockResolvedValue(
-      lesson(13, {
-        status: 'DRAFT',
-        keyPhrases: [{ chinese: '你好', pinyin: 'nǐ hǎo', meaning: 'hello' }],
-      }),
-    )
-    const { wrapper } = await mountEditor()
+  it.each(['Phrase 1: Chinese', 'Phrase 1: Meaning'])(
+    'blocks publishing when a dirty key phrase is missing %s',
+    async (fieldLabel) => {
+      api.get.mockResolvedValue(
+        lesson(13, {
+          status: 'DRAFT',
+          keyPhrases: [{ chinese: '你好', pinyin: 'nǐ hǎo', meaning: 'hello' }],
+        }),
+      )
+      const { wrapper } = await mountEditor()
 
-    await wrapper.get('input[aria-label="Phrase 1: Meaning"]').setValue('')
-    expect(publishHint(wrapper).text()).toContain('key phrases')
-    expect(publishButton(wrapper).element.disabled).toBe(true)
-  })
+      await wrapper.get(`input[aria-label="${fieldLabel}"]`).setValue('')
+      expect(publishHint(wrapper).text()).toContain('key phrases')
+      expect(publishButton(wrapper).element.disabled).toBe(true)
+    },
+  )
 
   it('archives an editable lesson after confirming and restores an archived lesson', async () => {
     api.archive.mockResolvedValueOnce(lesson(13, { status: 'ARCHIVED', editable: false }))
@@ -788,6 +985,7 @@ describe('AdminLessonEditorPage', () => {
 
     await saveDraftButton(wrapper).trigger('click')
     await flushPromises()
+    expect(api.saveContent).toHaveBeenCalledExactlyOnceWith(13, expect.objectContaining({ unitId: 71 }))
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Lesson moved to the new unit.')
   })
 })

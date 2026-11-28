@@ -26,6 +26,38 @@ class PersonalDataRedactorTests {
     }
 
     @Test
+    void redactsInternationalMailboxSpellingsInLearningText() {
+        assertThat(PersonalDataRedactor.redact("我的邮箱是amélie@café.example。")).isEqualTo("我的邮箱是[EMAIL]。");
+        assertThat(PersonalDataRedactor.redact("Mail amélie@café.example now")).isEqualTo("Mail [EMAIL] now");
+        assertThat(PersonalDataRedactor.redact("Write to lin@学校.中国。")).isEqualTo("Write to [EMAIL]。");
+        assertThat(PersonalDataRedactor.redact("联系δοκιμή@σχολείο.example。")).isEqualTo("联系[EMAIL]。");
+        assertThat(PersonalDataRedactor.redact("电邮：小明@学校.中国。")).isEqualTo("电邮：[EMAIL]。");
+        assertThat(PersonalDataRedactor.redact("联系amélie@café.example即可")).isEqualTo("联系[EMAIL]即可");
+        assertThat(PersonalDataRedactor.redact("Use lin@xn--caf-dma.xn--fiqs8s.")).isEqualTo("Use [EMAIL].");
+    }
+
+    @Test
+    void redactsQuotedAndSingleLabelAddressesWithoutRemovingSurroundingText() {
+        assertThat(PersonalDataRedactor.redact("Mail mei@school. Then \"mei..li@school\"@localhost."))
+                .isEqualTo("Mail [EMAIL]. Then [EMAIL].");
+        assertThat(PersonalDataRedactor.redact("联系mei@school即可")).isEqualTo("联系[EMAIL]即可");
+        assertThat(PersonalDataRedactor.redact("Ask \"mei..li\"@school.example about @history."))
+                .isEqualTo("Ask [EMAIL] about @history.");
+    }
+
+    @Test
+    void redactsFullMailboxLocalPartsAndAddressLiterals() {
+        String punctuation = "!#$%&'*+/=?^_`{|}~-";
+        for (char symbol : punctuation.toCharArray()) {
+            String input = "Write to mei" + symbol + "lin@school.example today.";
+            assertThat(PersonalDataRedactor.redact(input)).as("local-part character %s", symbol)
+                    .isEqualTo("Write to [EMAIL] today.");
+        }
+        assertThat(PersonalDataRedactor.redact("To o'neil@[192.0.2.5] or lin@[IPv6:2001:db8::5]."))
+                .isEqualTo("To [EMAIL] or [EMAIL].");
+    }
+
+    @Test
     void redactsMalaysianNricLikeNumbers() {
         assertThat(PersonalDataRedactor.redact("My IC is 990101-14-5678."))
                 .isEqualTo("My IC is [ID_NUMBER].");

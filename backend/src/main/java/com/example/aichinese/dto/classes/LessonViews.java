@@ -23,6 +23,7 @@ public final class LessonViews {
      */
     @Schema(name = "StudentLessonVideo")
     public record Video(
+            Long id,
             String title,
             String externalUrl,
             String streamPath,
@@ -98,11 +99,10 @@ public final class LessonViews {
             List<String> meanings) {
     }
 
-    /** Outcome of finishing or checking an activity, with the lesson's status afterwards. */
+    /** Outcome of finishing or checking an activity, including whether this action completed the lesson. */
     public record ActivityOutcome(
             boolean done,
             List<PairResult> pairs,
-            String lessonStatus,
             boolean lessonCompletedNow) {
     }
 

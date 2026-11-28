@@ -58,6 +58,19 @@ describe('PlanWeeks', () => {
     ])
   })
 
+  it('keeps a class in its scheduled weeks when the unit before it is no longer available', () => {
+    const base = learningPlan()
+    const unavailable = { ...base.steps[2]!, status: 'UNAVAILABLE' as const, unitNumber: null }
+    const scheduledClass = { ...base.steps[3]!, weekFrom: 2, weekTo: 8 }
+    const plan = learningPlan({ steps: [...base.steps.slice(0, 2), unavailable, scheduledClass] })
+
+    expect(weekSchedule(plan).rows).toEqual([
+      ['Wk 1', 'Review Unit 1 · Say hello + Mandarin for Campus Life'],
+      ['Wk 2–8', 'your first class'],
+      ['Wk 9–10', 'Review and practise for your goal'],
+    ])
+  })
+
   it('has no review row when the Learn steps fill every week', () => {
     const plan = learningPlan({ weeks: { current: 2, total: 8, content: 8 } })
 

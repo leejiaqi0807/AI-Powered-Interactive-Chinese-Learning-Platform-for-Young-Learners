@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import com.example.aichinese.entity.enums.RewardBadge;
+
 /**
  * The student's Progress page: XP level, the streak with a month calendar of goal days and the eight badges in catalogue
  * order.
@@ -31,7 +33,7 @@ public record ProgressOverviewResponse(
             String nextMonth) {
     }
 
-    /** {@code key} is the {@code RewardBadge} name. */
-    public record BadgeView(String key, boolean earned, LocalDateTime earnedAt) {
+    /** {@code key} is the {@link RewardBadge} enum value. */
+    public record BadgeView(RewardBadge key, boolean earned, LocalDateTime earnedAt) {
     }
 }

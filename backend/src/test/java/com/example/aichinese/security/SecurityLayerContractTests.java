@@ -24,7 +24,6 @@ class SecurityLayerContractTests {
     private static final long PERSISTED_USER_ID = 42L;
     private static final String ADMIN_EMAIL = "admin@example.com";
     private static final String SAME_EMAIL = "same@example.com";
-    private static final String PASSWORD_HASH = "$2a$10$abcdefghijklmnopqrstuv";
     private static final String IDEOGRAPHIC_SPACE = "\u3000";
     private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
     private static final String STUDENT_AUTHORITY = "ROLE_STUDENT";
@@ -38,6 +37,7 @@ class SecurityLayerContractTests {
 
         SecurityUserDetails details = new SecurityUserDetails(user);
 
+        assertThat(details.getPassword()).isNull();
         assertThat(details.hasRole(RoleName.ADMIN)).isTrue();
         assertThat(details.hasRole(RoleName.STUDENT)).isTrue();
         assertThat(details.getAuthorities())
@@ -80,7 +80,7 @@ class SecurityLayerContractTests {
         User user = new User();
         user.setId(id);
         user.setEmail(email);
-        user.setPasswordHash(PASSWORD_HASH);
+        user.setPasswordHash("hashed-password");
         user.setActive(true);
         return user;
     }

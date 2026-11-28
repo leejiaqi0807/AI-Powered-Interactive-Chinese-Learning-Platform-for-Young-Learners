@@ -54,7 +54,7 @@ class ReviewQueueDigestServiceTests {
             userRepository,
             new ScheduledJobRunner(settingRepository, new TransactionTemplate(mock(PlatformTransactionManager.class))),
             emailDispatcher,
-            new EmailProperties(false, null, "https://app.example.com/reset-password"),
+            new EmailProperties(true, null, "https://app.example.com/reset-password"),
             new LearnClock(new PlatformProperties("Asia/Singapore")));
 
     @Test

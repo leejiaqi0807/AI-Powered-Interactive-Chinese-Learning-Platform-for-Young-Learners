@@ -39,8 +39,16 @@ describe('learning plan API wrappers', () => {
       { method: 'POST', url: '/students/plan/confirm', params: undefined, data: undefined },
       { method: 'PUT', url: '/students/plan/class-pick', params: undefined, data: { classId: 7 } },
       { method: 'PUT', url: '/students/plan/class-pick', params: undefined, data: { classId: null } },
-      { method: 'POST', url: '/students/plan/skip', params: undefined, data: undefined },
+      { method: 'POST', url: '/students/plan/skip', params: { discardDraft: false }, data: undefined },
     ])
+  })
+
+  it('identifies the displayed plan when confirming, discarding, or changing a class pick', async () => {
+    const calls = installAxiosCapture()
+    await planApi.confirm(17)
+    await planApi.skip(17)
+    await planApi.pickClass(null, 17)
+    expect(calls.map((call) => call.params)).toEqual([{ basePlanId: 17 }, { basePlanId: 17 }, { basePlanId: 17 }])
   })
 
   it('sends plan build, goal update and level-check retake requests with the 60-second AI build timeout', async () => {
@@ -57,8 +65,9 @@ describe('learning plan API wrappers', () => {
     })
     await planApi.updateGoal(GOAL, 'ms')
     await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN')
+    await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN', 'signed-retake-token')
 
-    expect(calls).toHaveLength(3)
+    expect(calls).toHaveLength(4)
     expect(calls).toMatchObject([
       {
         method: 'POST',
@@ -86,6 +95,13 @@ describe('learning plan API wrappers', () => {
         data: { answers: [{ questionId: 2, optionId: 20 }], language: 'zh-CN' },
         timeout: 60_000,
       },
+      {
+        method: 'POST',
+        url: '/students/plan/level-check',
+        data: { answers: [{ questionId: 2, optionId: 20 }], language: 'zh-CN', runToken: 'signed-retake-token' },
+        timeout: 60_000,
+      },
     ])
+    expect(calls[2]?.data).not.toHaveProperty('runToken')
   })
 })

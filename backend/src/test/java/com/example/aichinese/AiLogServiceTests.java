@@ -49,7 +49,7 @@ class AiLogServiceTests {
             aiUsageLogRepository, mock(AuditLogService.class), currentAccount, clock);
 
     @Test
-    void usageLogStoresContentLengthMetadataInsteadOfPromptOrResponseText() {
+    void usageLogWritesLengthsInTheExistingMetadataFormat() {
         when(aiUsageLogRepository.save(any(AiUsageLog.class))).thenAnswer(returnsFirstArg());
         User student = user(10L, RoleName.STUDENT);
         when(currentAccount.lock(student.getId(), student.getSessionVersion(), null)).thenReturn(student);
@@ -57,9 +57,7 @@ class AiLogServiceTests {
         AiUsageLog saved = aiLogService.logUsage(new AiLogService.UsageEntry(
                 student, null, AiFeatureKey.XIAOMEI_CONVERSATION, "en", AiRequestStatus.SUCCESS,
                 "openai", "gpt-5.6-luna", 7,
-                "Adult prompt with private learning details",
-                "Provider answer that should not be retained in usage logs",
-                null));
+                42, 57, null));
 
         assertThat(saved.getInputSummary()).isEqualTo("content_length=42");
         assertThat(saved.getOutputSummary()).isEqualTo("content_length=57");

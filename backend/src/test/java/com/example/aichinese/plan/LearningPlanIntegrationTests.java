@@ -16,10 +16,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.example.aichinese.entity.LearnLesson;
@@ -77,13 +78,58 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     private LevelCheckQuestionRepository levelCheckQuestionRepository;
 
     @Test
+    void deferringSetupWithoutADisplayedDraftKeepsAnotherTabsDraft() throws Exception {
+        String token = api.registerStudent(uniqueEmail("defer-setup"));
+        JsonNode draft = api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
+                        "goal", goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()), "levelCheck", SKIPPED_CHECK)))
+                .andExpect(status().isOk()).andReturn());
+        long id = draft.path("id").asLong();
+        mockMvc.perform(api.authPost(PLAN + "/skip", token).param("discardDraft", "false"))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet(HOME, token)).andExpect(jsonPath("$.data.setupState").value("SKIPPED"));
+        mockMvc.perform(api.authGet(PLAN + "?includeDraft=true", token)).andExpect(jsonPath("$.data.id").value(id));
+        mockMvc.perform(api.authPost(PLAN + "/confirm", token).param("basePlanId", Long.toString(id)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(id));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"confirm", "skip", "class-pick"})
+    void setupActionsStayWithTheDraftShownToTheLearner(String action) throws Exception {
+        String token = api.registerStudent(uniqueEmail("stale-plan-action"));
+        JsonNode first = api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
+                        "goal", goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()), "levelCheck", SKIPPED_CHECK)))
+                .andExpect(status().isOk()).andReturn());
+        long firstId = first.path("id").asLong();
+        JsonNode replacement = api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of(
+                        "goal", goal("WORK", List.of("GREET_CUSTOMERS"), "UNDER_30_MIN", List.of()), "basePlanId", firstId)))
+                .andExpect(status().isOk()).andReturn());
+        long currentId = replacement.path("id").asLong();
+        assertThat(currentId).isPositive().isNotEqualTo(firstId);
+        var request = action.equals("class-pick")
+                ? api.jsonPut(PLAN + "/class-pick", token, singletonMap("classId", null))
+                : api.authPost(PLAN + "/" + action, token);
+        mockMvc.perform(request.param("basePlanId", Long.toString(firstId)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(PLAN + "?includeDraft=true", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(currentId));
+        mockMvc.perform(api.authGet(PLAN, token)).andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
     void aNewStudentStartsWithTheSetupAndMaySetItUpLater() throws Exception {
-        String token = api.registerStudent(uniqueEmail("plan-new"));
+        String email = uniqueEmail("plan-new");
+        String token = api.registerStudent(email);
+        mockMvc.perform(api.authPost("/api/v1/users/me/email-confirmation", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deliveryAvailable").value(false));
+        assertThat(jdbc.queryForObject("select count(*) from email_confirmation_tokens where user_id = ?",
+                Long.class, user(email).getId())).isZero();
         mockMvc.perform(api.authGet(HOME, token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.setupState").value("NOT_STARTED"))
                 .andExpect(jsonPath("$.data.firstTime").value(true))
                 .andExpect(jsonPath("$.data.email.confirmed").value(false))
+                .andExpect(jsonPath("$.data.email.deliveryAvailable").value(false))
                 .andExpect(jsonPath("$.data.next.unitNumber").value(1))
                 .andExpect(jsonPath("$.data.next.character").isString())
                 .andExpect(jsonPath("$.data.plan").doesNotExist());
@@ -329,10 +375,18 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.plan").doesNotExist());
 
         // "Edit goal" before starting: the draft is rebuilt, still waiting.
-        JsonNode edited = api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of(
-                        "goal", goal("WORK", List.of("GREET_CUSTOMERS"), "MINUTES_30_TO_60", List.of()))))
+        var edit = Map.of("goal", goal("WORK", List.of("GREET_CUSTOMERS"), "MINUTES_30_TO_60", List.of()),
+                "basePlanId", draft.path("id").asLong(), "operationId", java.util.UUID.randomUUID());
+        JsonNode edited = api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, edit))
                 .andExpect(status().isOk())
                 .andReturn());
+        long editedId = edited.path("id").asLong();
+        assertThat(editedId).isPositive().isNotEqualTo(draft.path("id").asLong());
+        mockMvc.perform(api.jsonPut(PLAN + "/goal", token, edit))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(editedId));
+        mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of("goal", edit.get("goal"),
+                        "basePlanId", draft.path("id").asLong(), "operationId", java.util.UUID.randomUUID())))
+                .andExpect(status().isConflict());
         assertThat(edited.path("goal").path("reason").asText()).isEqualTo("WORK");
         assertThat(edited.path("pace").path("key").asText()).isEqualTo("MINUTES_30_TO_60");
         Long studentId = studentProfile(email).getId();
@@ -344,7 +398,8 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 });
         mockMvc.perform(api.authGet(PLAN, token)).andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
 
-        JsonNode started = api.data(mockMvc.perform(api.authPost(PLAN + "/confirm", token))
+        JsonNode started = api.data(mockMvc.perform(api.authPost(PLAN + "/confirm", token)
+                        .param("basePlanId", Long.toString(editedId)))
                 .andExpect(status().isOk())
                 .andReturn());
         assertThat(started.path("goal").path("reason").asText()).isEqualTo("WORK");
@@ -352,9 +407,11 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.setupState").value("COMPLETED"))
                 .andExpect(jsonPath("$.data.plan.reason").value("WORK"));
-        mockMvc.perform(api.authPost(PLAN + "/confirm", token))
+        mockMvc.perform(api.authPost(PLAN + "/confirm", token).param("basePlanId", Long.toString(editedId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.goal.reason").value("WORK"));
+        mockMvc.perform(api.authPost(PLAN + "/confirm", token).param("basePlanId", draft.path("id").asText()))
+                .andExpect(status().isConflict());
         assertThat(activePlan(email).isConfirmed()).isTrue();
         mockMvc.perform(api.authGet("/api/v1/students/daily-goal", token))
                 .andExpect(jsonPath("$.data.dailyGoalXp").value(20));
@@ -365,12 +422,14 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     void settingUpLaterAfterBuildingDiscardsThePlan() throws Exception {
         String email = uniqueEmail("plan-discard");
         String token = api.registerStudent(email);
-        mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
+        JsonNode built = api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
                         "goal", goal("TRAVEL", List.of("ORDER_FOOD"), "UNDER_30_MIN", List.of()),
                         "levelCheck", SKIPPED_CHECK)))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk()).andReturn());
 
-        mockMvc.perform(api.authPost(PLAN + "/skip", token)).andExpect(status().isOk());
+        String draftId = built.path("id").asText();
+        mockMvc.perform(api.authPost(PLAN + "/skip", token).param("basePlanId", draftId)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(PLAN + "/skip", token).param("basePlanId", draftId)).andExpect(status().isOk());
 
         Long studentId = studentProfile(email).getId();
         assertThat(plansOf(studentId))
@@ -526,6 +585,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 });
         assertThat(steps).isNotEmpty();
         assertThat(stepRepository.findByPlanIdOrderByPositionAsc(built.getId()))
+                .hasSameSizeAs(steps)
                 .allSatisfy(step -> assertThat(step.getReason()).isNull());
     }
 
@@ -547,8 +607,8 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     void classesComeFromTheCatalogueAndOnlyTheStudentReadsThePlan() throws Exception {
         String adminToken = api.adminToken();
         String classTitle = "Food and Conversation Club " + uniqueSuffix();
-        Long joinedClass = api.publishedClass(adminToken, classTitle).classId();
-        try {
+        try (TemporaryClass joined = temporaryPublishedClass(adminToken, classTitle)) {
+            Long joinedClass = joined.id();
             String token = api.registerStudent(uniqueEmail("plan-classes"));
             api.join(token, joinedClass);
             String membership = "/api/v1/students/classes/catalogue/membership";
@@ -581,9 +641,6 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
 
             mockMvc.perform(api.authGet(PLAN, adminToken))
                     .andExpect(status().isForbidden());
-        } finally {
-            mockMvc.perform(api.authPost("/api/v1/admin/classes/" + joinedClass + "/archive", adminToken))
-                    .andExpect(status().isOk());
         }
     }
 
@@ -593,10 +650,12 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String suffix = uniqueSuffix();
         String marketTitle = "Pick-first Market Mandarin " + suffix;
         String stationTitle = "Pick-first Culture Film Office Career " + suffix;
-        Long market = api.publishedClass(adminToken, marketTitle).classId();
-        Long station = api.publishedClass(adminToken, stationTitle).classId();
-        Long elsewhere = api.publishedClass(adminToken, "Pick-first Elsewhere " + suffix).classId();
-        try {
+        try (TemporaryClass marketClass = temporaryPublishedClass(adminToken, marketTitle);
+                TemporaryClass stationClass = temporaryPublishedClass(adminToken, stationTitle);
+                TemporaryClass elsewhereClass = temporaryPublishedClass(adminToken, "Pick-first Elsewhere " + suffix)) {
+            Long market = marketClass.id();
+            Long station = stationClass.id();
+            Long elsewhere = elsewhereClass.id();
             String email = uniqueEmail("plan-pick");
             String token = api.registerStudent(email);
             api.startTravelPlan(token);
@@ -645,6 +704,11 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             assertThat(stepRepository.findByPlanIdOrderByPositionAsc(kept.getId()))
                     .anyMatch(step -> step.getStepKind() == PlanStepKind.CLASS && station.equals(step.getRefId()));
             assertThat(kept.getPickedClassId()).isEqualTo(station);
+            // The older tab cannot clear the chosen class on the replacement plan.
+            mockMvc.perform(api.jsonPut(PLAN + "/class-pick", token, singletonMap("classId", null))
+                            .param("basePlanId", saved.getId().toString()))
+                    .andExpect(status().isConflict());
+            assertThat(activePlan(email).getPickedClassId()).isEqualTo(station);
 
             mockMvc.perform(api.jsonPut(PLAN + "/goal", token,
                             Map.of("goal", goal("TRAVEL", List.of("ORDER_FOOD"), "MINUTES_30_TO_60", List.of()))))
@@ -654,11 +718,6 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             assertThat(stepRepository.findByPlanIdOrderByPositionAsc(dropped.getId()))
                     .noneMatch(step -> step.getStepKind() == PlanStepKind.CLASS && station.equals(step.getRefId()));
             assertThat(dropped.getPickedClassId()).isNull();
-        } finally {
-            for (Long classId : List.of(market, station, elsewhere)) {
-                mockMvc.perform(api.authPost("/api/v1/admin/classes/" + classId + "/archive", adminToken))
-                        .andExpect(status().isOk());
-            }
         }
     }
 
@@ -1024,8 +1083,22 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         completionRepository.saveAll(lessons.stream().map(lesson -> completion(student, lesson, when)).toList());
     }
 
+    private record TemporaryClass(Long id, AutoCloseable archive) implements AutoCloseable {
+        @Override
+        public void close() throws Exception {
+            archive.close();
+        }
+    }
+
+    private TemporaryClass temporaryPublishedClass(String adminToken, String title) throws Exception {
+        Long id = api.publishedClass(adminToken, title).classId();
+        return new TemporaryClass(id, () -> mockMvc
+                .perform(api.authPost("/api/v1/admin/classes/" + id + "/archive", adminToken))
+                .andExpect(status().isOk()));
+    }
+
     private AutoCloseable hidePublishedQuestions() {
-        List<LevelCheckQuestion> published = levelCheckQuestionRepository.findPublishedOrAnswered(Set.of());
+        List<LevelCheckQuestion> published = levelCheckQuestionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED);
         published.forEach(question -> question.setPublishStatus(PublishStatus.DRAFT));
         levelCheckQuestionRepository.saveAll(published);
         return () -> {

@@ -53,6 +53,7 @@ export const http = axios.create({
 })
 
 let accessToken: string | null = null
+let sessionSubject: string | null = null
 let refreshPromise: Promise<string | null> | null = null
 // Explicit sign-in, sign-out and password-token replacement end ownership of older requests.
 // A routine refresh rotates the token within the same session and does not advance this version.
@@ -67,6 +68,7 @@ export function setAccessToken(token: string | null): void {
   refreshPromise = null
   otherTabRefreshAt = Number.NEGATIVE_INFINITY
   accessToken = token
+  sessionSubject = jwtSubject(token)
 }
 
 export function getAuthSessionVersion(): number {
@@ -216,7 +218,6 @@ export async function refreshAccessToken(
   ) {
     return sessionOwner() === null ? null : accessToken
   }
-  const expectedSubject = jwtSubject(accessToken)
   const pending = withRefreshLock(() => refreshOnce(version))
     .then((token) => {
       if (version !== authSessionVersion) return null
@@ -227,10 +228,11 @@ export async function refreshAccessToken(
       // Guard against silent cross-account credential swap when another tab overwrote the shared refresh cookie
       // and localStorage notifications were unavailable, delayed, or cleared.
       const nextSubject = jwtSubject(token)
-      if (expectedSubject !== null && nextSubject !== null && expectedSubject !== nextSubject) {
+      if (sessionSubject !== null && nextSubject !== null && sessionSubject !== nextSubject) {
         accessToken = null
         return null
       }
+      if (nextSubject !== null) sessionSubject ??= nextSubject
       accessToken = token
       return accessToken
     })

@@ -17,7 +17,7 @@ import com.example.aichinese.repository.UserRepository;
  */
 public final class AccountGuards {
 
-    public static final String ACCOUNT_UNAVAILABLE_MESSAGE =
+    private static final String ACCOUNT_UNAVAILABLE_MESSAGE =
             "This account is currently unavailable. Please contact the platform administrator.";
 
     /** The domain of the address a deleted account is given; ".invalid" is reserved (RFC 2606) and receives no mail. */

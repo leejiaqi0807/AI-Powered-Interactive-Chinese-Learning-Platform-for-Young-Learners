@@ -1,7 +1,7 @@
 package com.example.aichinese.dto.account;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
-import static com.example.aichinese.dto.DtoNormalization.strip;
+import static com.example.aichinese.util.TextUtils.normalizeEmail;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -13,7 +13,7 @@ public record DeleteAccountRequest(
         String confirmEmail) {
 
     public DeleteAccountRequest {
-        confirmEmail = strip(confirmEmail);
+        confirmEmail = normalizeEmail(confirmEmail);
     }
 
     @Override

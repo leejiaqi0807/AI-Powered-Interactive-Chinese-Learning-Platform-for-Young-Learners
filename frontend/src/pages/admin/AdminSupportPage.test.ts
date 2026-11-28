@@ -1,6 +1,7 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import { progressVersion } from '@/composables/useProgressRefresh'
 import { deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
@@ -83,6 +84,8 @@ function solved(request: SupportRequestSummary): SupportRequestDetail {
   return detailOf({ ...request, status: 'SOLVED', solvedAt: now, closedBy: 'SUPPORT' })
 }
 
+const replyInput = (wrapper: VueWrapper) => wrapper.get<HTMLTextAreaElement>('[data-testid="admin-support-reply"]')
+
 describe('AdminSupportPage', () => {
   beforeEach(() => {
     Object.values(supportApi).forEach((mock) => mock.mockReset())
@@ -116,9 +119,7 @@ describe('AdminSupportPage', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('#1042')
-    expect((wrapper.get('[data-testid="admin-support-reply"]').element as HTMLTextAreaElement).value).toBe(
-      'Visitor draft',
-    )
+    expect(replyInput(wrapper).element.value).toBe('Visitor draft')
     expect(wrapper.find('.data-notice[role="alert"]').exists()).toBe(false)
   })
 
@@ -134,6 +135,38 @@ describe('AdminSupportPage', () => {
     await flushPromises()
 
     expect(progressVersion.value).toBe(before + 1)
+  })
+
+  it('retains the operation after a lost response and lets the admin compose a new reply from an unconfirmed attempt', async () => {
+    const body = 'Please try again.'
+    const responded = detailOf(summary())
+    responded.messages.push({
+      id: 2,
+      fromSupport: true,
+      authorName: 'Support',
+      body,
+      createdAt: now,
+      attachment: null,
+      deliveryStatus: 'UNCONFIRMED',
+    })
+    supportApi.reply.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValue(responded)
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue(body)
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await flushPromises()
+    expect(replyInput(wrapper).element.value).toBe(body)
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await flushPromises()
+    const first = supportApi.reply.mock.calls[0]![2]
+    expect(first).toEqual(expect.any(String))
+    expect(supportApi.reply.mock.calls[1]![2]).toBe(first)
+    expect(wrapper.text()).toContain('Email delivery could not be confirmed.')
+    const reuse = wrapper.findAll('button').find((button) => button.text() === 'Use this reply again')
+    await reuse!.trigger('click')
+    expect(replyInput(wrapper).element.value).toBe(body)
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await flushPromises()
+    expect(supportApi.reply.mock.calls[2]![2]).not.toBe(first)
   })
 
   it('locks the pending reply against edits and repeated form submission', async () => {
@@ -158,24 +191,24 @@ describe('AdminSupportPage', () => {
       { ...message, id: 2, attachment: { fileName: 'second.png', fileSize: 2048 } },
     ]
     supportApi.get.mockResolvedValue(detail)
-    const popup = vi.spyOn(window, 'open').mockReturnValue(null)
-    try {
-      const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
-      const buttons = wrapper.findAll('button.admin-support-attachment')
-      await buttons[0]!.trigger('click')
-      await buttons[1]!.trigger('click')
-      expect(buttons.map((button) => button.attributes('aria-busy'))).toEqual(['true', 'true'])
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    const buttons = wrapper.findAll('button.admin-support-attachment')
+    await buttons[0]!.trigger('click')
+    await buttons[1]!.trigger('click')
+    expect(buttons.map((button) => button.attributes('aria-busy'))).toEqual(['true', 'true'])
 
-      first.reject(new Error('First download failed'))
-      await flushPromises()
-      expect(buttons.map((button) => button.attributes('aria-busy'))).toEqual(['false', 'true'])
+    first.reject(new Error('First download failed'))
+    await flushPromises()
+    expect(buttons.map((button) => button.attributes('aria-busy'))).toEqual(['false', 'true'])
 
-      second.reject(new Error('Second download failed'))
-      await flushPromises()
-      expect(buttons.map((button) => button.attributes('aria-busy'))).toEqual(['false', 'false'])
-    } finally {
-      popup.mockRestore()
-    }
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('无法打开该文件。')
+    expect(supportApi.attachment).toHaveBeenCalledTimes(2)
+    second.reject(new Error('Second download failed'))
+    await flushPromises()
+    expect(buttons.map((button) => button.attributes('aria-busy'))).toEqual(['false', 'false'])
   })
 
   it('does not release the new request while its reply is still pending', async () => {
@@ -192,10 +225,8 @@ describe('AdminSupportPage', () => {
     oldReply.resolve(detailOf(summary({ status: 'ANSWERED' })))
     await flushPromises()
     expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
-    expect((wrapper.get('[data-testid="admin-support-reply"]').element as HTMLTextAreaElement).value).toBe(
-      'Visitor reply',
-    )
-    expect(supportApi.reply).toHaveBeenLastCalledWith(42, 'Visitor reply')
+    expect(replyInput(wrapper).element.value).toBe('Visitor reply')
+    expect(supportApi.reply).toHaveBeenLastCalledWith(42, 'Visitor reply', expect.any(String))
   })
 
   it('shows the queue by status with the counts on the tabs and opens the oldest request', async () => {
@@ -339,9 +370,9 @@ describe('AdminSupportPage', () => {
     await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
     await flushPromises()
 
-    expect(supportApi.reply).toHaveBeenCalledWith(41, 'The time is now fixed.')
-    expect(wrapper.text()).toContain('Reply sent to Daniel Tan (#1041).')
-    expect((wrapper.get('[data-testid="admin-support-reply"]').element as HTMLTextAreaElement).value).toBe('')
+    expect(supportApi.reply).toHaveBeenCalledWith(41, 'The time is now fixed.', expect.any(String))
+    expect(wrapper.text()).toContain('Reply recorded for request #1041.')
+    expect(replyInput(wrapper).element.value).toBe('')
     expect(supportApi.queue).toHaveBeenCalledTimes(2)
     // After the reply the composer stays, for another reply or to mark the request solved.
     expect(wrapper.get('[data-testid="admin-support-reply"]').attributes('placeholder')).toBe('Add another reply…')
@@ -356,9 +387,63 @@ describe('AdminSupportPage', () => {
     await router.replace({ query: { request: '42' } })
     await flushPromises()
 
-    expect((wrapper.get('[data-testid="admin-support-reply"]').element as HTMLTextAreaElement).value).toBe('')
+    expect(replyInput(wrapper).element.value).toBe('')
     expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
     expect(supportApi.reply).not.toHaveBeenCalled()
+  })
+
+  it('reads back a solve and reopen after losing their responses without repeating the writes', async () => {
+    let request = visitor
+    supportApi.queue.mockImplementation(async (status: SupportStatus) =>
+      queueOf(status, request.status === status ? [request] : []),
+    )
+    supportApi.get.mockImplementation(async () => detailOf(request))
+    supportApi.solve.mockImplementation(async () => {
+      request = solved(visitor).request
+      throw { request: {} }
+    })
+    supportApi.reopen.mockImplementation(async () => {
+      request = visitor
+      throw { request: {} }
+    })
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
+    await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-support-solve"]').exists()).toBe(false)
+    const undo = wrapper.get('[data-testid="toast"] .toast-action')
+    expect(undo.text()).toBe('Undo')
+    await undo.trigger('click')
+    await flushPromises()
+    expect(supportApi.solve).toHaveBeenCalledTimes(1)
+    expect(supportApi.reopen).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).not.toContain('Check your connection')
+    expect(wrapper.find('[data-testid="admin-support-solve"]').exists()).toBe(true)
+    expect(replyInput(wrapper).element.value).toBe('')
+  })
+
+  it('shows a requester closure discovered after a lost response without offering to undo it', async () => {
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    supportApi.solve.mockRejectedValue({ request: {} })
+    supportApi.get.mockResolvedValue(detailOf(summary({ status: 'SOLVED', solvedAt: now, closedBy: 'REQUESTER' })))
+    await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
+    await flushPromises()
+    expect(supportApi.solve).toHaveBeenCalledOnce()
+    expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('Marked as solved by the requester')
+    expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
+  })
+
+  it.each([403, null])('keeps an unsent draft when a solve has no effect (status %s)', async (status) => {
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue('Keep this draft')
+    supportApi.get.mockClear()
+    supportApi.solve.mockRejectedValue(status ? { response: { status } } : { request: {} })
+    await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
+    await flushPromises()
+    expect(supportApi.solve).toHaveBeenCalledOnce()
+    expect(supportApi.get).toHaveBeenCalledTimes(status ? 0 : 1)
+    expect(replyInput(wrapper).element.value).toBe('Keep this draft')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
   it('speaks of a visitor by email and marks the request solved with Undo (A1.08)', async () => {
@@ -390,7 +475,7 @@ describe('AdminSupportPage', () => {
     await flushPromises()
     expect(supportApi.reopen).toHaveBeenCalledWith(42)
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
-    expect((wrapper.get('[data-testid="admin-support-reply"]').element as HTMLTextAreaElement).value).toBe('')
+    expect(replyInput(wrapper).element.value).toBe('')
     expect(supportApi.queue).toHaveBeenCalledTimes(3)
   })
 
@@ -449,9 +534,7 @@ describe('AdminSupportPage', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('This request is already solved.')
-    expect((wrapper.get('[data-testid="admin-support-reply"]').element as HTMLTextAreaElement).value).toBe(
-      'Following up',
-    )
+    expect(replyInput(wrapper).element.value).toBe('Following up')
     expect(supportApi.queue).toHaveBeenCalledTimes(2)
     expect(supportApi.get).toHaveBeenCalledTimes(2)
     expect(progressVersion.value).toBe(beforeProgress + 1)
@@ -464,7 +547,7 @@ describe('AdminSupportPage', () => {
     supportApi.reopen.mockResolvedValueOnce(
       detailOf({ ...solvedReq, status: 'ANSWERED', solvedAt: null, closedBy: null }),
     )
-    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?status=SOLVED&request=55')
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?status=SOLVED&request=55')
 
     await wrapper.get('[data-testid="admin-support-reopen"]').trigger('click')
     await flushPromises()
@@ -481,5 +564,7 @@ describe('AdminSupportPage', () => {
     await flushPromises()
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('Support request not found.')
     expect(supportApi.get).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.query.request).toBeUndefined()
+    expect(wrapper.find('[data-testid="admin-support-detail"]').exists()).toBe(false)
   })
 })

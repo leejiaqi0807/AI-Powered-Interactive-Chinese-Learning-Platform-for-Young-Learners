@@ -12,12 +12,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +28,7 @@ import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryR
 import com.example.aichinese.service.admin.ReviewQueueDigestService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.ConcurrentTransactions;
+import com.example.aichinese.support.WithEmailDelivery;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
@@ -42,6 +38,7 @@ import com.fasterxml.jackson.databind.JsonNode;
  * ReviewQueueDigestServiceTests, as the shared test database always has something waiting.)
  */
 @RecordApplicationEvents
+@WithEmailDelivery
 class ReviewQueueDigestIntegrationTests extends ApiIntegrationTest {
 
     private static final ZoneId PLATFORM_ZONE = ZoneId.of("Asia/Singapore");
@@ -68,7 +65,7 @@ class ReviewQueueDigestIntegrationTests extends ApiIntegrationTest {
     @BeforeEach
     @AfterEach
     void forgetTheLastRun() {
-        settingRepository.findBySettingKey(ReviewQueueDigestService.LAST_RUN_DAY_KEY).ifPresent(settingRepository::delete);
+        jdbc.update("delete from system_settings where setting_key = ?", ReviewQueueDigestService.LAST_RUN_DAY_KEY);
     }
 
     @Test
@@ -93,8 +90,8 @@ class ReviewQueueDigestIntegrationTests extends ApiIntegrationTest {
 
         // Later the same day, or after a restart (the day is kept in the database): no second e-mail.
         assertThat(digest.sendIfDue(at(DAY, 13, 0))).isZero();
-        assertThat(settingRepository.findBySettingKey(ReviewQueueDigestService.LAST_RUN_DAY_KEY).orElseThrow()
-                .getSettingValue()).isEqualTo("2031-03-10");
+        assertThat(settingRepository.findValueByKey(ReviewQueueDigestService.LAST_RUN_DAY_KEY))
+                .contains("2031-03-10");
         assertThat(summariesTo(ADMIN_EMAIL)).hasSize(1);
 
         // The next platform day it comes again.
@@ -121,28 +118,22 @@ class ReviewQueueDigestIntegrationTests extends ApiIntegrationTest {
     @Test
     void twoRunsAtOnceSendTheDayOnce() throws Exception {
         sendSupportRequest("digest-race-learner");
+        String key = ReviewQueueDigestService.LAST_RUN_DAY_KEY;
+        // Seed yesterday's watermark so both competing runs contend directly on the steady-state advanceValue row lock.
+        LocalDate yesterday = DAY.minusDays(1);
+        assertThat(jobs.runOnce(key, yesterday, at(yesterday, 8, 0), () -> 1)).isEqualTo(1);
+        assertThat(settingRepository.findValueByKey(key)).contains(yesterday.toString());
+
         Clock clock = at(DAY, 8, 30);
+        AtomicInteger first = new AtomicInteger();
+        int second = ConcurrentTransactions.withRowLock(jdbc, "system_settings",
+                pause -> ConcurrentTransactions.withAfterMethod(settingRepository, "advanceValue", pause,
+                        () -> first.set(digest.sendIfDue(clock))),
+                () -> digest.sendIfDue(clock));
 
-        CyclicBarrier together = new CyclicBarrier(2);
-        Callable<Integer> digestRun = () -> {
-            together.await(10, TimeUnit.SECONDS);
-            return digest.sendIfDue(clock);
-        };
-        int first;
-        int second;
-        ExecutorService runs = Executors.newFixedThreadPool(2);
-        try {
-            Future<Integer> one = runs.submit(digestRun);
-            Future<Integer> other = runs.submit(digestRun);
-            first = one.get(20, TimeUnit.SECONDS);
-            second = other.get(20, TimeUnit.SECONDS);
-        } finally {
-            runs.shutdownNow();
-            runs.awaitTermination(5, TimeUnit.SECONDS);
-        }
-
-        assertThat(List.of(first, second)).containsOnlyOnce(0);
-        assertThat(first + second).isPositive();
+        assertThat(first.get()).isPositive();
+        assertThat(second).isZero();
+        assertThat(settingRepository.findValueByKey(key)).contains(DAY.toString());
         assertThat(summariesTo(ADMIN_EMAIL)).hasSize(1);
     }
 

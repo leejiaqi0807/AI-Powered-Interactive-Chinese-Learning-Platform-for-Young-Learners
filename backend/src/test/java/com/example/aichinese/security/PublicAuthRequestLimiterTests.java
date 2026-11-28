@@ -31,6 +31,7 @@ class PublicAuthRequestLimiterTests {
     private static final int SINGLE_REQUEST_THRESHOLD = 1;
     private static final int SMALL_CAPACITY = 3;
     private static final int DEFAULT_CAPACITY = 10;
+    private static final int ISOLATED_BUCKETS_CAPACITY = 32;
     private static final int HIGH_THRESHOLD = 100;
     private static final int SPRAY_ATTEMPTS = 20;
 
@@ -122,7 +123,7 @@ class PublicAuthRequestLimiterTests {
 
     @Test
     void remainingAuthLinkAndSupportLimitersUseIsolatedBuckets() {
-        PublicAuthRequestLimiter limiter = limiter(REGISTER_THRESHOLD, FORGOT_PASSWORD_THRESHOLD, DEFAULT_CAPACITY);
+        PublicAuthRequestLimiter limiter = limiter(REGISTER_THRESHOLD, FORGOT_PASSWORD_THRESHOLD, ISOLATED_BUCKETS_CAPACITY);
 
         // Reset-password, email-confirmation, and admin-invite link checks each cap at forgot-password threshold independently.
         repeat(FORGOT_PASSWORD_THRESHOLD, () -> limiter.checkResetPasswordAllowed(IP));

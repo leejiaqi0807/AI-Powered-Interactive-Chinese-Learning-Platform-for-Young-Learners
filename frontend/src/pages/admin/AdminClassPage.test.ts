@@ -1,6 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminClassPage as ClassPage, AdminUnit } from '@/types/adminClasses'
@@ -55,6 +56,7 @@ function classPage(id: number, overrides: Partial<ClassPage> = {}): ClassPage {
     lessonCount: 5,
     units: PUBLISHED_UNITS,
     canPublish: false,
+    detailsRevision: 'class-revision',
     ...overrides,
   }
 }
@@ -173,27 +175,47 @@ describe('AdminClassPage', () => {
     await flushPromises()
     expect(api.saveDetails).not.toHaveBeenCalled()
     expect(api.publish).not.toHaveBeenCalled()
-    expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBeTruthy()
+    expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe('Add a class title.')
 
     // saveDetails rejection aborts publish and keeps the dialog open with the error.
+    const expectedPayload = {
+      title: 'Updated Hawker Mandarin',
+      description: null,
+      categoryId: 1,
+      bestAfterUnit: null,
+    }
     await wrapper.get('[data-testid="publish-class-dialog"] .btn-secondary').trigger('click')
     await wrapper.get('[data-testid="class-title"]').setValue('Updated Hawker Mandarin')
     api.saveDetails.mockRejectedValueOnce(new Error('save failed'))
     await wrapper.get('[data-testid="publish-class"]').trigger('click')
+    const publishDialog = wrapper.get('[data-testid="publish-class-dialog"]')
+    expect(publishDialog.get('h2').text()).toBe('Publish “Updated Hawker Mandarin”?')
+    expect(publishDialog.text()).toContain('Your unsaved class details will be saved first.')
     await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
     await flushPromises()
-    expect(api.saveDetails).toHaveBeenCalledTimes(1)
+    expect(api.saveDetails).toHaveBeenCalledExactlyOnceWith(5, expectedPayload, 'class-revision')
     expect(api.publish).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="publish-class-dialog"] [role="alert"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe(
+      'The changes could not be saved.',
+    )
 
     // Valid dirty details save first and publish with the updated title in the toast.
+    const order: string[] = []
     const saved = { ...readyDraft, title: 'Updated Hawker Mandarin' }
-    api.saveDetails.mockResolvedValueOnce(saved)
-    api.publish.mockResolvedValueOnce({ ...saved, status: 'PUBLISHED' })
+    api.saveDetails.mockImplementationOnce(async () => {
+      order.push('save')
+      return saved
+    })
+    api.publish.mockImplementationOnce(async () => {
+      order.push('publish')
+      return { ...saved, status: 'PUBLISHED' }
+    })
     await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
     await flushPromises()
     expect(api.saveDetails).toHaveBeenCalledTimes(2)
+    expect(api.saveDetails).toHaveBeenNthCalledWith(2, 5, expectedPayload, 'class-revision')
     expect(api.publish).toHaveBeenCalledWith(5)
+    expect(order).toEqual(['save', 'publish'])
     expect(wrapper.get('[data-testid="toast"]').text()).toContain('Updated Hawker Mandarin')
   })
 
@@ -239,6 +261,19 @@ describe('AdminClassPage', () => {
 
     await wrapper.get('[data-testid="delete-class"]').trigger('click')
     expect(confirmDialog(wrapper).text()).toContain(message)
+  })
+
+  it('keeps shared units readable and counts only exclusive content in the delete confirmation', async () => {
+    const shared = { ...PUBLISHED_UNITS[0]!, shared: true }
+    api.classPage.mockResolvedValue(draft({ units: [shared, PUBLISHED_UNITS[1]!] }))
+    const { wrapper } = await mountPage()
+    const first = wrapper.get('[data-testid="class-unit"]')
+    expect(first.text()).toContain('Read-only because this unit is shared with another class.')
+    expect(first.find('button').exists()).toBe(false)
+    expect(first.get('a').attributes('aria-label')).toBe('Open Meeting Classmates')
+    await wrapper.get('[data-testid="delete-class"]').trigger('click')
+    expect(confirmDialog(wrapper).text()).toContain('The draft class, its unit and 2 lessons are removed.')
+    expect(confirmDialog(wrapper).text()).toContain('Shared units and their lessons stay in their other classes.')
   })
 
   it('archives a published class after saying what happens to its learners (A3.12), then shows it read-only (A3.13)', async () => {
@@ -302,7 +337,6 @@ describe('AdminClassPage', () => {
   it('saves the details at once, also on a published class (X1.01)', async () => {
     api.saveDetails.mockImplementation(async (id: number) => classPage(id, { description: 'Words for campus life.' }))
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
-    await flushPromises()
 
     expect(wrapper.get('h2.card-title').text()).toBe('What learners see in the class catalogue')
     const save = () => wrapper.get<HTMLButtonElement>('[data-testid="save-details"]')
@@ -312,14 +346,40 @@ describe('AdminClassPage', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.saveDetails).toHaveBeenCalledExactlyOnceWith(5, {
-      title: 'Mandarin for Campus Life',
-      description: 'Words for campus life.',
-      categoryId: 2,
-      bestAfterUnit: 3,
-    })
+    expect(api.saveDetails).toHaveBeenCalledExactlyOnceWith(
+      5,
+      {
+        title: 'Mandarin for Campus Life',
+        description: 'Words for campus life.',
+        categoryId: 2,
+        bestAfterUnit: 3,
+      },
+      'class-revision',
+    )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Changes saved.')
     expect(save().element.disabled).toBe(true)
+  })
+
+  it('does not overwrite newer edits reverted to the pre-save value while saveDetails is in flight', async () => {
+    const save = deferred<ReturnType<typeof classPage>>()
+    api.saveDetails.mockReturnValueOnce(save.promise)
+    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+
+    const title = wrapper.get<HTMLInputElement>('[data-testid="class-title"]')
+    const originalTitle = title.element.value
+    const fields = wrapper.findComponent({ name: 'ClassDetailsFields' })
+    const initialModel = fields.props('modelValue') as Record<string, unknown>
+    await title.setValue('Updated Class Title')
+    await wrapper.get('form').trigger('submit')
+    // Simulate a concurrent form update reverting to the pre-save value before the in-flight save settles.
+    fields.vm.$emit('update:modelValue', { ...initialModel, title: originalTitle })
+    await wrapper.vm.$nextTick()
+
+    save.resolve(classPage(5, { title: 'Updated Class Title' }))
+    await flushPromises()
+
+    expect(title.element.value).toBe(originalTitle)
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="save-details"]').element.disabled).toBe(false)
   })
 
   it('asks for a title when it is emptied, and saves nothing until it has one', async () => {
@@ -394,8 +454,28 @@ describe('AdminClassPage', () => {
     await dialog.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.addLesson).toHaveBeenCalledWith(71, 'Finding Places')
+    expect(api.addLesson).toHaveBeenCalledWith(71, 'Finding Places', expect.any(String))
     expect(router.currentRoute.value.fullPath).toBe('/admin/content/classes/5/lessons/21?created=1')
+  })
+
+  it('keeps unsaved details and translates a failed save when the language changes', async () => {
+    api.classPage.mockResolvedValue(classPage(5))
+    api.saveDetails.mockRejectedValue(new Error('offline'))
+    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    const description = wrapper.get<HTMLTextAreaElement>('form textarea')
+    await description.setValue('My draft text')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const notice = wrapper.get('.data-notice')
+    expect(notice.text()).toContain('The changes could not be saved.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(notice.text()).toContain('Perubahan tidak dapat disimpan.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(notice.text()).toContain('无法保存修改。')
+    expect(description.element.value).toBe('My draft text')
+    expect(api.saveDetails).toHaveBeenCalledOnce()
   })
 
   it('shows the created lesson when unsaved class details keep the editor from opening', async () => {
@@ -422,22 +502,31 @@ describe('AdminClassPage', () => {
     expect(wrapper.get<HTMLTextAreaElement>('form textarea').element.value).toBe('Order at hawker stalls.')
   })
 
-  it('shows only the class still open when a save answers after another class was opened', async () => {
+  it.each([true, false])('keeps class edits until the save settles before leaving (saved: %s)', async (success) => {
     const saved = deferred<ClassPage>()
     api.saveDetails.mockReturnValueOnce(saved.promise)
-    const { wrapper, router } = await mountPage('/admin/content/classes/5/details')
+    const source = '/admin/content/classes/5/details'
+    const target = '/admin/content/classes/6/details'
+    const { wrapper, router } = await mountPage(source)
     await wrapper.get('form textarea').setValue('Words for campus life.')
     await wrapper.get('form').trigger('submit')
 
-    // The save is out, so leaving does not ask.
-    await router.push('/admin/content/classes/6/details')
+    const navigation = router.push(target)
     await flushPromises()
-    expect(wrapper.get('h1').text()).toBe('Class 6')
-    saved.resolve(classPage(5, { description: 'Words for campus life.' }))
+    if (success) saved.resolve(classPage(5, { description: 'Words for campus life.' }))
+    else saved.reject(new Error('save failed'))
+    await navigation
     await flushPromises()
 
-    expect(wrapper.get('h1').text()).toBe('Class 6')
-    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    expect(api.saveDetails).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.fullPath).toBe(success ? target : source)
+    if (success) {
+      expect(wrapper.get('h1').text()).toBe('Class 6')
+      expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    } else {
+      expect(wrapper.get<HTMLTextAreaElement>('form textarea').element.value).toBe('Words for campus life.')
+      expect(wrapper.text()).toContain('The changes could not be saved.')
+    }
   })
 
   it('offers a retry and the way back to Classes when the class cannot be loaded', async () => {

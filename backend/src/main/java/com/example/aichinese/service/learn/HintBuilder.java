@@ -143,8 +143,7 @@ final class HintBuilder {
         String text = answer.text() == null ? "" : answer.text().strip();
         if (text.codePointCount(0, text.length()) >= 2) {
             String first = Character.toString(text.codePointAt(0));
-            return new Step("FIRST_LETTER", List.of(first), List.of(), null, text.codePointCount(0, text.length()),
-                    List.of());
+            return new Step("FIRST_LETTER", List.of(first), List.of(), null, null, List.of());
         }
         if (listening) {
             return new Step("LISTEN_SLOW", List.of(), List.of(), null, null, List.of());
@@ -157,31 +156,47 @@ final class HintBuilder {
         String extraMaskPinyin = item.type() == LearnQuestionType.HANZI ? item.pinyin() : null;
         String masked = maskedExplanation(
                 item.explanation(), answer, item.hanzi(), item.pinyin(), item.meaning(), extraMaskPinyin);
-        String soundSource = answer.pinyin();
-        if ((soundSource == null || soundSource.isBlank()) && (listening || item.type() == LearnQuestionType.HANZI)) {
-            // Unit 1 Learn listening options carry pinyin directly in option text (or on the item) with no separate
-            // pinyin field; Practice listening sets (type == null) often have English options that are not pinyin.
-            soundSource = item.pinyin() != null && !item.pinyin().isBlank()
-                    ? item.pinyin()
-                    : (listening && item.type() == LearnQuestionType.LISTEN_CHOOSE
-                            && answer.text() != null && !HAN.matcher(answer.text()).find() ? answer.text() : null);
-        }
-        List<String> syllables = Pinyin.syllables(soundSource);
-        // Listening prefers the first sound to the explanation.
-        if (masked != null && (!listening || syllables.isEmpty())) {
+        if (masked != null && !listening) {
             return new Step("CLUE", List.of(), List.of(), masked, null, List.of());
         }
+        List<String> syllables = Pinyin.syllables(soundSource(item, answer, listening));
+        // Listening prefers the first sound to the explanation.
         if (!syllables.isEmpty()) {
             return new Step("FIRST_SOUND", List.of(), List.of(), firstSound(syllables.get(0)), syllables.size(),
                     List.of());
         }
+        if (masked != null) {
+            return new Step("CLUE", List.of(), List.of(), masked, null, List.of());
+        }
         String text = answer.text() == null ? "" : answer.text().strip();
-        if (text.isEmpty() || HAN.matcher(text).find()) {
+        if (text.codePointCount(0, text.length()) < 2 || HAN.matcher(text).find()) {
             return null;
         }
         String firstLetter = Character.toString(text.codePointAt(0)).toUpperCase(Locale.ROOT);
-        return new Step("FIRST_LETTER", List.of(firstLetter), List.of(), null,
-                text.split("(?U)\\s+").length, List.of());
+        return new Step("FIRST_LETTER", List.of(firstLetter), List.of(), null, null, List.of());
+    }
+
+    private static String soundSource(GradableItem item, ChoiceOption answer, boolean listening) {
+        if (answer.pinyin() != null && !answer.pinyin().isBlank()) {
+            return answer.pinyin();
+        }
+        if (listening || item.type() == LearnQuestionType.HANZI) {
+            // Unit 1 Learn listening options carry pinyin directly in option text (or on the item) with no separate
+            // pinyin field; Practice listening sets (type == null) often have English options that are not pinyin.
+            if (item.pinyin() != null && !item.pinyin().isBlank()) {
+                return item.pinyin();
+            }
+            return item.type() == LearnQuestionType.LISTEN_CHOOSE
+                    && answer.text() != null && !HAN.matcher(answer.text()).find()
+                    ? answer.text() : null;
+        }
+        if (item.type() == LearnQuestionType.PINYIN
+                && answer.text() != null
+                && Pinyin.typed(answer.text()).length() >= 2) {
+            // Derive a tone-free first sound for PINYIN answers so hints never leak tone diacritics or 1-letter answers.
+            return answer.text();
+        }
+        return null;
     }
 
     /**
@@ -207,7 +222,8 @@ final class HintBuilder {
         String masked = answerInExplanation.replaceAll(BLANK);
         if (answer.pinyin() != null && !answer.pinyin().isBlank()) {
             masked = anyCase(answer.pinyin()).matcher(masked).replaceAll(BLANK);
-        } else if (extraMaskPinyin != null && !extraMaskPinyin.isBlank()) {
+        }
+        if (extraMaskPinyin != null && !extraMaskPinyin.isBlank()) {
             masked = anyCase(extraMaskPinyin).matcher(masked).replaceAll(BLANK);
         }
         // Exclude prompt fields already shown to the learner so vacuous templates ("茶 (chá) means “___”.") fall back

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -40,15 +41,17 @@ import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.MistakeSource;
 import com.example.aichinese.entity.enums.PublishStatus;
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearnLessonRepository;
 import com.example.aichinese.repository.LearnQuestionRepository;
 import com.example.aichinese.repository.LearnUnitPhraseRepository;
 import com.example.aichinese.repository.LearnUnitRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.RewardBadge;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.learn.LearnPathModel.StopNode;
 import com.example.aichinese.service.learn.LearnPathModel.UnitNode;
 
@@ -71,6 +74,8 @@ public class LearnPathService {
     private final XpService xpService;
     private final HintPolicyService hintPolicyService;
     private final StudentLearningAccessService accessService;
+    private final OperationReceipts receipts;
+    private final CurrentAccount currentAccount;
 
     // Path
 
@@ -136,15 +141,24 @@ public class LearnPathService {
 
     /** Instant feedback on one answer; a wrong (or skipped) answer is kept as a mistake. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AnswerCheckResponse check(SecurityUserDetails currentUser, Long lessonId, QuestionAnswer answer) {
+    public AnswerCheckResponse check(
+            SecurityUserDetails currentUser, Long lessonId, QuestionAnswer answer, UUID operationId) {
+        if (operationId != null) {
+            currentAccount.lock(currentUser);
+        }
         StudentProfile student = accessService.requireStudent(currentUser);
         StopNode stop = openStop(model(student), lessonId);
         LearnQuestion question = lessonQuestion(lessonId, answer.questionId());
+        return receipts.run(operationId, currentUser.getUserId(), List.of("learn.check", lessonId, answer),
+                AnswerCheckResponse.class, () -> check(student, stop, question, answer.answer()));
+    }
+
+    private AnswerCheckResponse check(StudentProfile student, StopNode stop, LearnQuestion question, String given) {
         GradableItem item = gradable(question);
-        AnswerCheckResponse result = item.check(answer.answer());
+        AnswerCheckResponse result = item.check(given);
         if (!result.correct()) {
             mistakeService.record(student, MistakeSource.LEARN, mistakeRef(question), stop.lesson().getTitle(), item,
-                    answer.answer(), false);
+                    given, false);
         }
         return result;
     }
@@ -179,15 +193,24 @@ public class LearnPathService {
      * a checkpoint only from its pass mark. The first finish earns the stop's XP and opens the next stop.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LessonCompleteResponse complete(SecurityUserDetails currentUser, Long lessonId, LessonCompleteRequest request) {
+    public LessonCompleteResponse complete(
+            SecurityUserDetails currentUser, Long lessonId, LessonCompleteRequest request, UUID operationId) {
+        if (operationId != null) {
+            currentAccount.lock(currentUser);
+        }
         StudentProfile student = accessService.requireStudent(currentUser);
         // Acquire the student's XP lock before reading the path so concurrent completions serialize cleanly.
         XpService.XpSession session = xpService.begin(student);
         PathInputs inputs = pathInputs(session.student());
         LearnPathModel before = inputs.model();
-        StopNode stop = openStop(before, lessonId);
-        LearnLesson lesson = stop.lesson();
-        List<LearnQuestion> questions = playableQuestions(lessonId);
+        LearnLesson lesson = openStop(before, lessonId).lesson();
+        return receipts.run(operationId, currentUser.getUserId(), List.of("learn.complete", lessonId, request),
+                LessonCompleteResponse.class, () -> complete(session, inputs, before, lesson, request));
+    }
+
+    private LessonCompleteResponse complete(
+            XpService.XpSession session, PathInputs inputs, LearnPathModel before, LearnLesson lesson, LessonCompleteRequest request) {
+        List<LearnQuestion> questions = playableQuestions(lesson.getId());
         Map<Long, String> answers =
                 LearnAnswers.firstAnswers(request.answers(), QuestionAnswer::questionId, QuestionAnswer::answer);
         // The player sends an entry for every question it showed (null for "Skip"): a lesson is finished by going
@@ -196,7 +219,7 @@ public class LearnPathService {
             throw new ResponseStatusException(BAD_REQUEST, "Answer or skip every question before you finish the lesson.");
         }
         int correct = (int) questions.stream()
-                .filter(question -> LearnAnswers.matches(question.getAnswer(), answers.get(question.getId())))
+                .filter(question -> LearnAnswers.isCorrect(question.getQuestionKind(), question.getAnswer(), answers.get(question.getId())))
                 .count();
         int accuracy = RewardRules.accuracyPercent(correct, questions.size());
         boolean checkpoint = lesson.getLessonKind() == LearnLessonKind.CHECKPOINT;
@@ -209,7 +232,7 @@ public class LearnPathService {
             recordCompletion(session.student(), lesson, accuracy, session.sessionTimestamp());
             session.award(XpService.SOURCE_LEARN_LESSON, lesson.getId(), lesson.getXpReward(), lesson.getTitle());
             session.finishedLessonOrSet();
-            LearnPathModel after = inputs.withCompleted(lesson.getId());
+            LearnPathModel after = inputs.withCompleted(lesson.getId(), before);
             // The unit's last lesson makes it done; the level checkpoint after it is not part of the unit.
             if (after.unit(lesson.getUnit().getId()).map(unit -> unit.state() == UnitState.DONE).orElse(false)) {
                 session.badge(RewardBadge.UNIT_CHAMPION);
@@ -333,9 +356,9 @@ public class LearnPathService {
             return LearnPathModel.build(units, lessons, completedIds);
         }
 
-        LearnPathModel withCompleted(Long lessonId) {
+        LearnPathModel withCompleted(Long lessonId, LearnPathModel before) {
             if (completedIds.contains(lessonId)) {
-                return model();
+                return before;
             }
             Set<Long> nextCompleted = new HashSet<>(completedIds);
             nextCompleted.add(lessonId);

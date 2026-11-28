@@ -27,6 +27,16 @@ describe('router role guard (FRAUTH11)', () => {
     expect(auth.bootstrap).toHaveBeenCalledOnce()
   })
 
+  it('keeps public pages available and preserves a protected destination when a session cannot be checked', async () => {
+    const auth = authState({ bootstrap: vi.fn().mockRejectedValue(new Error('session check unavailable')) })
+    await expect(resolveNavigation(route('help', '/help'), auth)).resolves.toBe(true)
+    const page = route('student-practice', '/student/practice/listening?set=3', { roles: ['STUDENT'] })
+    await expect(resolveNavigation(page, auth)).resolves.toEqual({
+      name: 'maintenance',
+      query: { redirect: page.fullPath },
+    })
+  })
+
   it('opens the maintenance page to everyone, signed in or not, without bootstrapping auth', async () => {
     const maintenance = route('maintenance', '/maintenance')
 

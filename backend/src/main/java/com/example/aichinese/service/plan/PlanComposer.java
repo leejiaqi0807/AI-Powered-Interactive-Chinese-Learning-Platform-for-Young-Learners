@@ -102,19 +102,31 @@ public final class PlanComposer {
          * (Mon 18 May to Sat 18 Jul is 61 days, 9 weeks); at least one; null without a date.
          */
         public Integer weeksToDeadline(LocalDate today) {
-            return deadline == null ? null : (int) Math.max(1, Math.ceilDiv(ChronoUnit.DAYS.between(today, deadline), 7));
+            return PlanComposer.weeksToDeadline(today, deadline);
         }
+    }
+
+    /**
+     * The calendar weeks from {@code today} to {@code deadline}: the days divided by 7, a started week counting in full
+     * (Mon 18 May to Sat 18 Jul is 61 days, 9 weeks); at least one; null without a date.
+     */
+    public static Integer weeksToDeadline(LocalDate today, LocalDate deadline) {
+        return deadline == null ? null : (int) Math.max(1, Math.ceilDiv(ChronoUnit.DAYS.between(today, deadline), 7));
     }
 
     /** Where the level check placed the student; {@code checked} is false when a brand-new student skipped it. */
     public record Placement(
             PlanSelfLevel selfLevel,
             MandarinLevel level,
-            boolean headStart,
             List<LevelCheckSkill> knownSkills,
             List<LevelCheckSkill> newSkills,
             int answered,
             boolean checked) {
+
+        /** The student already knows some Mandarin (Beginner 1 or 2), derived from {@code level}. */
+        public boolean headStart() {
+            return level != null && level != MandarinLevel.NEW_TO_MANDARIN;
+        }
     }
 
     /** What SparkBot wrote and chose; every reference has already been checked against the candidates. */
@@ -269,27 +281,19 @@ public final class PlanComposer {
         // Each class follows the Learn unit it backs up; a class without a unit of the plan (or without any unit) goes
         // with the first unit.
         Map<PlanCatalogue.ClassOption, Long> anchors = classAnchors(goal, candidates, draft, learnSteps);
-        Long firstLearnId = learnSteps.isEmpty() ? null : learnSteps.getFirst().refId();
-        Map<Long, List<PlanCatalogue.ClassOption>> classesByUnit = new LinkedHashMap<>();
-        for (Step learn : learnSteps) {
-            classesByUnit.put(learn.refId(), new ArrayList<>());
-        }
-        List<PlanCatalogue.ClassOption> unplaced = new ArrayList<>();
-        anchors.forEach((option, anchorId) -> {
-            List<PlanCatalogue.ClassOption> bucket = anchorId == null ? null : classesByUnit.get(anchorId);
-            if (bucket != null) {
-                bucket.add(option);
-            } else if (firstLearnId != null) {
-                classesByUnit.get(firstLearnId).add(option);
-            } else {
-                unplaced.add(option);
-            }
-        });
         List<Step> steps = new ArrayList<>(learnSteps.size() + anchors.size());
         if (learnSteps.isEmpty()) {
-            unplaced.sort(JOINED_FIRST);
-            unplaced.forEach(option -> steps.add(classStep(goal, option, reasons, 1, contentWeeks)));
+            anchors.keySet().stream()
+                    .sorted(JOINED_FIRST)
+                    .forEach(option -> steps.add(classStep(goal, option, reasons, 1, contentWeeks)));
         } else {
+            Map<Long, List<PlanCatalogue.ClassOption>> classesByUnit = new LinkedHashMap<>();
+            for (Step learn : learnSteps) {
+                classesByUnit.put(learn.refId(), new ArrayList<>());
+            }
+            List<PlanCatalogue.ClassOption> firstBucket = classesByUnit.get(learnSteps.getFirst().refId());
+            anchors.forEach((option, anchorId) ->
+                    classesByUnit.getOrDefault(anchorId, firstBucket).add(option));
             for (Step learn : learnSteps) {
                 steps.add(learn);
                 List<PlanCatalogue.ClassOption> here = classesByUnit.get(learn.refId());
@@ -422,13 +426,17 @@ public final class PlanComposer {
                 .orElse(ceiling);
     }
 
-    /** Units below the placed level, and Unit 1 when a Beginner 1 head start already knows some of it. */
+    /** Whether a Beginner 1 learner qualifies for Unit 1 quick-review based on already-known check skills. */
+    static boolean hasBeginnerOneQuickReview(MandarinLevel level, List<LevelCheckSkill> knownSkills) {
+        return level == MandarinLevel.BEGINNER_1 && !knownSkills.isEmpty();
+    }
+
+    /** Units below the placed level, and Unit 1 when a Beginner 1 learner already knows some skills. */
     private static boolean quickReview(Placement placement, PlanCatalogue.Unit unit) {
         if (unit.level() < pathLevel(placement.level())) {
             return true;
         }
-        return placement.headStart() && placement.level() == MandarinLevel.BEGINNER_1 && unit.number() == 1
-                && !placement.knownSkills().isEmpty();
+        return unit.number() == 1 && hasBeginnerOneQuickReview(placement.level(), placement.knownSkills());
     }
 
     // Matching

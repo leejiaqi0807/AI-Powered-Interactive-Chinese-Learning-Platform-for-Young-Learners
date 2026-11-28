@@ -44,7 +44,6 @@
 
     <LevelCheckRunner
       v-else-if="phase.kind === 'checking'"
-      :key="runKey"
       :start-level="planSummary.level"
       :paused="leaving"
       @progress="onProgress"
@@ -62,8 +61,8 @@
       v-else-if="phase.kind === 'error'"
       heading-tag="h2"
       tone="error"
-      :title="t('plan.retake.saveError')"
-      :message="phase.message"
+      :title="t(phase.unconfirmed ? 'plan.retake.saveUnconfirmed' : 'plan.retake.saveError')"
+      :message="saveError"
       spacious
     >
       <template #actions>
@@ -79,6 +78,9 @@
         <button v-else class="btn btn-primary" type="button" @click="save(phase.answers, phase.runToken)">
           {{ t('common.retry') }}
         </button>
+        <RouterLink v-if="phase.unconfirmed" class="btn btn-secondary" :to="planRoute" data-testid="retake-check-plan">
+          {{ t('plan.cards.viewPlan') }}
+        </RouterLink>
       </template>
     </StatePanel>
     <section v-else-if="outcome" class="plan-center" data-testid="level-check-done">
@@ -138,7 +140,7 @@ import { planSetupMessages } from '@/plugins/planSetupMessages'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import type { LevelCheckAnswer } from '@/types/learn'
 import type { RetakeResult } from '@/types/plan'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
 
@@ -155,26 +157,25 @@ const overview = useResource(planApi.overview)
 type RetakePhase =
   | { kind: 'checking' }
   | { kind: 'saving' }
-  | { kind: 'error'; answers: LevelCheckAnswer[]; runToken: string | null; message: string; status: number | null }
+  | { kind: 'error'; answers: LevelCheckAnswer[]; runToken: string | null; reason: unknown; unconfirmed: boolean }
   | { kind: 'done'; result: RetakeResult }
 
 const planSummary = computed(() => overview.data.value?.plan ?? null)
-const answered = ref(0)
-const max = ref(8)
-const runKey = ref(0)
+const checkQuestion = ref<{ answered: number; max: number } | null>(null)
 const phase = shallowRef<RetakePhase>({ kind: 'checking' })
 const stageRef = ref<HTMLElement | null>(null)
 const doneHeading = ref<HTMLElement | null>(null)
 /** Expired runToken (400) or concurrent plan change (409) cannot succeed by resending the same answers. */
-const mustRestartCheck = computed(
-  () => phase.value.kind === 'error' && (phase.value.status === 400 || phase.value.status === 409),
-)
+const saveStatus = computed(() => (phase.value.kind === 'error' ? apiErrorStatus(phase.value.reason) : null))
+const mustRestartCheck = computed(() => saveStatus.value === 400 || saveStatus.value === 409)
+const saveError = computed(() => (phase.value.kind === 'error' ? resolveApiError(phase.value.reason) : ''))
 const leaving = ref(false)
 const isUnmounted = useIsUnmounted()
 
 const progress = computed(() => {
   if (overview.loading.value || overview.error.value || !planSummary.value) return null
-  return phase.value.kind !== 'checking' ? 100 : ratioPercent(answered.value + 0.5, max.value)
+  if (phase.value.kind !== 'checking') return 100
+  return checkQuestion.value ? ratioPercent(checkQuestion.value.answered + 0.5, checkQuestion.value.max) : null
 })
 
 /**
@@ -212,7 +213,7 @@ const planRoute = computed<RouteLocationRaw>(() =>
 
 const statusAnnouncement = computed(() => {
   if (outcome.value) return [outcome.value.title, outcome.value.lead].filter(Boolean).join(' ')
-  return phase.value.kind === 'error' ? phase.value.message : ''
+  return saveError.value
 })
 
 watch(
@@ -234,16 +235,17 @@ watch(
 )
 
 function onProgress(count: number, total: number): void {
-  answered.value = count
-  max.value = total
+  checkQuestion.value = { answered: count, max: total }
 }
 
 function restartCheck(): void {
-  const shouldReloadPlan = phase.value.kind === 'error' && phase.value.status === 409
+  const shouldReloadPlan = saveStatus.value === 409
   phase.value = { kind: 'checking' }
-  answered.value = 0
-  runKey.value += 1
-  if (shouldReloadPlan) void overview.reload()
+  checkQuestion.value = null
+  if (shouldReloadPlan) {
+    overview.replace(null)
+    void overview.reload()
+  }
 }
 
 async function save(sent: LevelCheckAnswer[], token: string | null = null): Promise<void> {
@@ -251,6 +253,7 @@ async function save(sent: LevelCheckAnswer[], token: string | null = null): Prom
   const version = getAuthSessionVersion()
   const stillCurrent = () => !isUnmounted() && version === getAuthSessionVersion()
   leaving.value = false
+  const previouslyUnconfirmed = phase.value.kind === 'error' && phase.value.unconfirmed
   phase.value = { kind: 'saving' }
   try {
     const saved = await planApi.retake(sent, locale.value, token)
@@ -263,8 +266,8 @@ async function save(sent: LevelCheckAnswer[], token: string | null = null): Prom
         kind: 'error',
         answers: sent,
         runToken: token,
-        message: resolveApiError(reason, t('plan.retake.saveError')),
-        status: apiErrorStatus(reason),
+        reason,
+        unconfirmed: previouslyUnconfirmed || isWriteOutcomeUnknown(reason),
       }
     }
   }
@@ -273,7 +276,13 @@ async function save(sent: LevelCheckAnswer[], token: string | null = null): Prom
 /** Once the server has saved the result, closing takes the learner back to the plan. */
 function close(): void {
   if (phase.value.kind === 'saving') return
-  if (phase.value.kind === 'done' || !planSummary.value) void router.push(planRoute.value)
+  if (
+    phase.value.kind === 'done' ||
+    (phase.value.kind === 'error' && phase.value.unconfirmed) ||
+    mustRestartCheck.value ||
+    !planSummary.value
+  )
+    void router.push(planRoute.value)
   else leaving.value = true
 }
 

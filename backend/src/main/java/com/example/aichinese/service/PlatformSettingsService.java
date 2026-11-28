@@ -1,5 +1,7 @@
 package com.example.aichinese.service;
 
+import static org.springframework.http.HttpStatus.CONFLICT;
+
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -8,6 +10,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.ai.AdminAiSettingsResponse;
 import com.example.aichinese.dto.ai.AdminAiSettingsUpdateRequest;
@@ -68,24 +71,43 @@ public class PlatformSettingsService {
 
     @Transactional(readOnly = true)
     public AdminAiSettingsResponse getAiSettings() {
-        Map<String, String> stored = systemSettingRepository.findBySettingKeyIn(AI_SETTING_KEYS).stream()
-                .collect(Collectors.toMap(SystemSetting::getSettingKey, SystemSetting::getSettingValue));
-        AuditLog lastChange = auditLogRepository
-                .findFirstByActionTypeOrderByCreatedAtDescIdDesc(SETTINGS_UPDATED_ACTION)
-                .orElse(null);
-        return aiSettingsResponse(
-                AI_DISCLAIMER_TEXT.valueOrDefault(stored.get(AI_DISCLAIMER_TEXT.key())),
-                SENSITIVE_WORD_FILTER.booleanOrDefault(stored.get(SENSITIVE_WORD_FILTER.key())),
-                AI_SAFETY_CHECK.booleanOrDefault(stored.get(AI_SAFETY_CHECK.key())),
-                lastChange);
+        return aiSettingsResponse(EditableSettings.read(byKey(systemSettingRepository.findBySettingKeyIn(AI_SETTING_KEYS))),
+                lastSettingsChange());
     }
 
-    private AdminAiSettingsResponse aiSettingsResponse(
-            String notice, boolean wordFilter, boolean safetyCheck, AuditLog lastChange) {
+    private static Map<String, SystemSetting> byKey(List<SystemSetting> rows) {
+        return rows.stream().collect(Collectors.toMap(SystemSetting::getSettingKey, Function.identity()));
+    }
+
+    private record EditableSettings(String notice, boolean wordFilter, boolean safetyCheck) {
+        private static EditableSettings read(Map<String, SystemSetting> rows) {
+            return new EditableSettings(AI_DISCLAIMER_TEXT.valueIn(rows),
+                    enabled(SENSITIVE_WORD_FILTER.valueIn(rows)),
+                    enabled(AI_SAFETY_CHECK.valueIn(rows)));
+        }
+
+        private String revision() {
+            return SecureTokens.sha256Hex(wordFilter + ":" + safetyCheck + ":" + notice);
+        }
+    }
+
+    /** A write that would change saved values must identify the snapshot the editor saw. */
+    public static void requireCurrentRevision(String expected, String current) {
+        if (!current.equals(expected)) {
+            throw new ResponseStatusException(CONFLICT, "These settings changed. Review the saved values before editing again.");
+        }
+    }
+
+    private AuditLog lastSettingsChange() {
+        return auditLogRepository.findFirstByActionTypeOrderByCreatedAtDescIdDesc(SETTINGS_UPDATED_ACTION).orElse(null);
+    }
+
+    private AdminAiSettingsResponse aiSettingsResponse(EditableSettings settings, AuditLog lastChange) {
         return new AdminAiSettingsResponse(
-                notice,
-                wordFilter,
-                safetyCheck,
+                settings.notice(),
+                settings.wordFilter(),
+                settings.safetyCheck(),
+                settings.revision(),
                 aiUsageLimiter.requestsPerMinute(),
                 aiUsageLimiter.requestsPerDay(),
                 lastChange == null ? null : lastChange.getCreatedAt(),
@@ -119,25 +141,31 @@ public class PlatformSettingsService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminAiSettingsResponse updateAiSettings(SecurityUserDetails currentUser, AdminAiSettingsUpdateRequest request) {
+    public AdminAiSettingsResponse updateAiSettings(SecurityUserDetails currentUser, AdminAiSettingsUpdateRequest request,
+            String expectedRevision) {
         User admin = currentAccount.lock(currentUser);
-        Map<String, SystemSetting> existing = systemSettingRepository
-                .findLockedBySettingKeyInOrderBySettingKeyAsc(AI_SETTING_KEYS).stream()
-                .collect(Collectors.toMap(SystemSetting::getSettingKey, Function.identity()));
-        String notice = AI_DISCLAIMER_TEXT.valueOrDefault(request.aiNoticeText());
-        upsertSetting(existing, AI_DISCLAIMER_TEXT, notice);
-        upsertSetting(existing, SENSITIVE_WORD_FILTER, Boolean.toString(request.sensitiveWordFilter()));
-        upsertSetting(existing, AI_SAFETY_CHECK, Boolean.toString(request.aiSafetyCheck()));
-
+        Map<String, SystemSetting> existing = byKey(systemSettingRepository.findLockedBySettingKeyInOrderBySettingKeyAsc(AI_SETTING_KEYS));
+        EditableSettings current = EditableSettings.read(existing);
+        EditableSettings wanted = new EditableSettings(AI_DISCLAIMER_TEXT.valueOrDefault(request.aiNoticeText()),
+                request.sensitiveWordFilter(), request.aiSafetyCheck());
+        if (current.equals(wanted)) {
+            return aiSettingsResponse(current, lastSettingsChange());
+        }
+        requireCurrentRevision(expectedRevision, current.revision());
+        upsertSetting(existing, AI_DISCLAIMER_TEXT, wanted.notice());
+        upsertSetting(existing, SENSITIVE_WORD_FILTER, Boolean.toString(wanted.wordFilter()));
+        upsertSetting(existing, AI_SAFETY_CHECK, Boolean.toString(wanted.safetyCheck()));
         AuditLog lastChange = auditLogService.record(admin, SETTINGS_UPDATED_ACTION, TARGET_SYSTEM_SETTING, null,
                 "Admin updated the AI notice, sensitive-word filter and AI safety check settings.");
-        return aiSettingsResponse(notice, request.sensitiveWordFilter(), request.aiSafetyCheck(), lastChange);
+        return aiSettingsResponse(wanted, lastChange);
     }
 
     private void upsertSetting(Map<String, SystemSetting> existing, SettingDefinition definition, String value) {
         SystemSetting setting = existing.get(definition.key());
         if (setting == null) {
             setting = definition.newSetting();
+        } else if (value.equals(setting.getSettingValue())) {
+            return;
         }
         setting.setSettingValue(value);
         systemSettingRepository.save(setting);
@@ -150,19 +178,23 @@ public class PlatformSettingsService {
 
     /** On unless explicitly "false". */
     private boolean booleanSetting(SettingDefinition definition) {
-        String stored = systemSettingRepository.findValueByKey(definition.key()).orElse(null);
-        return definition.booleanOrDefault(stored);
+        return enabled(stringSetting(definition));
+    }
+
+    private static boolean enabled(String value) {
+        return !"false".equalsIgnoreCase(value);
     }
 
     public record SettingDefinition(String key, String defaultValue) {
 
+        private String valueIn(Map<String, SystemSetting> rows) {
+            SystemSetting row = rows.get(key);
+            return valueOrDefault(row == null ? null : row.getSettingValue());
+        }
+
         private String valueOrDefault(String stored) {
             String value = TextUtils.trimToNull(stored);
             return value == null ? defaultValue : value;
-        }
-
-        private boolean booleanOrDefault(String stored) {
-            return !"false".equalsIgnoreCase(valueOrDefault(stored));
         }
 
         public SystemSetting newSetting() {

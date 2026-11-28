@@ -2,7 +2,7 @@ package com.example.aichinese.dto.learn;
 
 import static com.example.aichinese.dto.DtoNormalization.immutableListOrEmpty;
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.util.List;
 
@@ -21,15 +21,18 @@ import com.example.aichinese.entity.enums.MandarinLevel;
 public record LevelCheckNextRequest(
         MandarinLevel startLevel,
 
-        @Size(max = 8, message = "The level check has at most 8 questions.")
+        @Size(max = LevelCheckNextRequest.MAX_ANSWERS, message = "The level check has at most 8 questions.")
         List<@NotNull(message = "Question is required.") @Valid Answer> answers,
 
-        @Size(max = 512, message = "Start the level check again.")
+        @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = "Start the level check again.")
         String runToken) {
+
+    public static final int MAX_ANSWERS = 8;
+    public static final int MAX_RUN_TOKEN_LENGTH = 512;
 
     public LevelCheckNextRequest {
         answers = immutableListOrEmpty(answers);
-        runToken = stripToNull(runToken);
+        runToken = trimToNull(runToken);
     }
 
     @Override

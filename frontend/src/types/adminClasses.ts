@@ -42,6 +42,7 @@ interface AdminLessonRow {
 export interface AdminUnit {
   id: number
   title: string
+  shared?: boolean
   lessons: AdminLessonRow[]
 }
 
@@ -58,6 +59,7 @@ export interface AdminClassPage {
   units: AdminUnit[]
   /** The class has what publishing needs: 2 units with 4–6 published lessons. */
   canPublish: boolean
+  detailsRevision: string
 }
 
 /** New class and the Details tab; saved at once, also on a published class. */
@@ -142,7 +144,7 @@ export interface LessonEditor {
   unitId: number
   unitTitle: string
   /** The class's units in order, for the lesson's Unit field. */
-  units: { id: number; title: string }[]
+  units: Pick<AdminUnit, 'id' | 'title' | 'shared'>[]
   status: ContentStatus
   /** A published lesson whose saved changes learners don't see yet: Publish applies them. */
   hasUnpublishedChanges: boolean

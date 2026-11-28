@@ -32,6 +32,12 @@
   background: var(--surface-sunken);
 }
 
+.ai-panel-body {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
 .ai-panel-head {
   display: flex;
   flex-wrap: wrap;
@@ -114,6 +120,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  min-width: 0;
   min-height: var(--control-height-sm);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
@@ -124,6 +131,7 @@
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-normal);
   text-align: center;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
@@ -341,17 +349,23 @@
 
 .ai-key-word {
   display: grid;
-  grid-template-columns: minmax(56px, auto) minmax(80px, auto) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(3.5rem, 26%) minmax(4.5rem, 28%) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   width: 100%;
   padding: var(--space-3) 0;
   border: 0;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text-primary);
   font-size: var(--font-size-xs);
   line-height: var(--line-height-normal);
   text-align: left;
+}
+
+.ai-key-word > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ai-key-word strong {
@@ -366,6 +380,10 @@ button.ai-key-word:hover:not(:disabled) {
 .ai-key-word-pinyin,
 .ai-key-word > .icon-glyph {
   color: var(--text-secondary);
+}
+
+button.ai-key-word:hover:not(:disabled) > .icon-glyph {
+  color: inherit;
 }
 
 .ai-story-check {
@@ -391,6 +409,21 @@ button.ai-key-word:hover:not(:disabled) {
   }
 }
 
+@media (max-width: 36rem) {
+  .ai-key-word {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .ai-key-word > span:not(.ai-key-word-pinyin, .sr-only) {
+    grid-column: 1 / -1;
+  }
+
+  .ai-key-word > .icon-glyph {
+    grid-area: 1 / 3;
+  }
+}
+
 @media (forced-colors: active) {
   .ai-option {
     border: 1px solid ButtonText;
@@ -411,8 +444,19 @@ button.ai-key-word:hover:not(:disabled) {
     border: var(--border-width-thick) dashed Highlight;
   }
 
+  .ai-option.is-ruled-out {
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  .ai-panel,
   .ai-hint-offer,
   .ai-hint-card {
     border: 1px solid CanvasText;
+  }
+
+  .ai-story-lines li.is-reading .ai-story-line {
+    color: Highlight;
+    text-decoration: underline;
   }
 }

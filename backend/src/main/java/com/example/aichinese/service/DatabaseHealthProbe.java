@@ -61,37 +61,31 @@ public class DatabaseHealthProbe {
 
         @Override
         public void run() {
+            synchronized (cancelLock) {
+                if (cancelled) {
+                    probeRunning.set(false);
+                    return;
+                }
+                worker = Thread.currentThread();
+            }
             ProbeOutcome result = null;
             Throwable failure = null;
-            boolean ran = false;
             try {
-                synchronized (cancelLock) {
-                    if (cancelled) {
-                        return;
-                    }
-                    worker = Thread.currentThread();
-                }
-                ran = true;
-                try {
-                    result = probeDatabase();
-                } catch (Throwable thrown) {
-                    failure = thrown;
-                } finally {
-                    synchronized (cancelLock) {
-                        worker = null;
-                    }
-                    // Clear any late interrupt before releasing probeRunning so the next probe starts clean.
-                    Thread.interrupted();
-                }
+                result = probeDatabase();
+            } catch (Throwable thrown) {
+                failure = thrown;
             } finally {
-                probeRunning.set(false);
-                if (ran) {
-                    if (failure != null) {
-                        outcome.completeExceptionally(failure);
-                    } else {
-                        outcome.complete(result);
-                    }
+                synchronized (cancelLock) {
+                    worker = null;
                 }
+                // Clear any late interrupt before releasing probeRunning so the next probe starts clean.
+                Thread.interrupted();
+                probeRunning.set(false);
+            }
+            if (failure != null) {
+                outcome.completeExceptionally(failure);
+            } else {
+                outcome.complete(result);
             }
         }
 
@@ -143,19 +137,19 @@ public class DatabaseHealthProbe {
             if (snapshot != null && snapshot.isFresh(now)) {
                 return snapshot.up();
             }
-            boolean up = probeBounded();
+            Boolean up = probeBounded();
+            if (up == null) {
+                return false;
+            }
             cachedProbe = new CachedProbe(up, nanoClock.getAsLong() + CACHE_TTL_NANOS);
             return up;
         }
     }
 
-    private boolean probeBounded() {
+    /** Returns {@code null} when the caller thread was interrupted so an interrupted request never poisons the cache. */
+    private Boolean probeBounded() {
         if (!probeRunning.compareAndSet(false, true)) {
-            if (!hadFailure) {
-                log.warn("Health check database probe is still stalled waiting for a database connection.");
-            }
-            hadFailure = true;
-            return false;
+            return recordFailure("Health check database probe is still stalled waiting for a database connection.");
         }
         ProbeTask task = new ProbeTask();
         boolean submitted = false;
@@ -163,11 +157,7 @@ public class DatabaseHealthProbe {
             probeExecutor.execute(task);
             submitted = true;
         } catch (RuntimeException rejected) {
-            if (!hadFailure) {
-                log.warn("Health check database probe failed: {}", ExceptionLogUtils.safeSummary(rejected));
-            }
-            hadFailure = true;
-            return false;
+            return recordFailure("Health check database probe failed: " + ExceptionLogUtils.safeSummary(rejected));
         } finally {
             if (!submitted) {
                 probeRunning.set(false);
@@ -175,30 +165,29 @@ public class DatabaseHealthProbe {
         }
         try {
             ProbeOutcome outcome = task.outcome.get(probeWaitTimeoutMillis, TimeUnit.MILLISECONDS);
-            if (!outcome.up() && !hadFailure && outcome.failureWarning() != null) {
-                log.warn(outcome.failureWarning());
+            if (!outcome.up()) {
+                return recordFailure(outcome.failureWarning());
             }
-            hadFailure = !outcome.up();
-            return outcome.up();
+            hadFailure = false;
+            return true;
         } catch (TimeoutException timedOut) {
             task.cancel();
-            if (!hadFailure) {
-                log.warn("Health check database probe timed out after {} ms.", probeWaitTimeoutMillis);
-            }
-            hadFailure = true;
-            return false;
+            return recordFailure("Health check database probe timed out after " + probeWaitTimeoutMillis + " ms.");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             task.cancel();
-            hadFailure = true;
-            return false;
+            return null;
         } catch (Exception unavailable) {
-            if (!hadFailure) {
-                log.warn("Health check database probe failed: {}", ExceptionLogUtils.safeSummary(unavailable));
-            }
-            hadFailure = true;
-            return false;
+            return recordFailure("Health check database probe failed: " + ExceptionLogUtils.safeSummary(unavailable));
         }
+    }
+
+    private boolean recordFailure(String warning) {
+        if (!hadFailure && warning != null) {
+            log.warn(warning);
+        }
+        hadFailure = true;
+        return false;
     }
 
     private ProbeOutcome probeDatabase() {

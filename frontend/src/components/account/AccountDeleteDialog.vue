@@ -2,17 +2,20 @@
   <AppOverlay
     role="alertdialog"
     :title="t('account.deleteAccount')"
-    :subtitle="t('account.deleteDialogSubtitle')"
+    :subtitle="unconfirmedVersion === null ? t('account.deleteDialogSubtitle') : undefined"
     :described-by-id="warningId"
-    :busy="deleting"
+    :busy="busy"
     test-id="account-delete-dialog"
     @close="emit('close')"
   >
-    <p :id="warningId" class="callout is-danger">
+    <p v-if="unconfirmedVersion !== null" :id="warningId" class="callout" role="alert">
+      {{ t('account.deleteUnconfirmed') }}
+    </p>
+    <p v-else :id="warningId" class="callout is-danger">
       <IconGlyph name="alert" :size="18" />
       <span>{{ t('account.deleteCopy') }}</span>
     </p>
-    <form id="account-delete-form" novalidate @submit.prevent="deleteAccount">
+    <form v-if="unconfirmedVersion === null" id="account-delete-form" novalidate @submit.prevent="deleteAccount">
       <div class="field">
         <label for="account-delete-confirm">
           {{ t('account.typeToConfirm', { email: currentEmail })
@@ -22,7 +25,7 @@
           id="account-delete-confirm"
           v-model="confirmText"
           data-autofocus
-          :readonly="deleting"
+          :readonly="busy"
           class="input"
           type="email"
           autocomplete="off"
@@ -36,19 +39,32 @@
       <span>{{ error }}</span>
     </div>
     <template #footer>
-      <button class="btn btn-secondary" type="button" :disabled="deleting" @click="emit('close')">
-        {{ t('common.cancel') }}
+      <button class="btn btn-secondary" type="button" :disabled="busy" @click="emit('close')">
+        {{ t(unconfirmedVersion === null ? 'common.cancel' : 'common.close') }}
       </button>
       <button
+        v-if="unconfirmedVersion !== null"
+        ref="signOutButton"
+        class="btn btn-primary"
+        type="button"
+        :disabled="busy"
+        :aria-busy="busy"
+        data-testid="account-delete-signin"
+        @click="goToSignIn"
+      >
+        {{ t('account.signOut') }}
+      </button>
+      <button
+        v-else
         class="btn btn-danger"
         type="submit"
         form="account-delete-form"
-        :disabled="!confirmed || deleting"
-        :aria-busy="deleting"
+        :disabled="!confirmed || busy"
+        :aria-busy="busy"
         data-testid="account-delete-confirm"
       >
         <IconGlyph name="trash" :size="16" />
-        {{ deleting ? t('account.deleting') : t('account.deleteForever') }}
+        {{ busy ? t('account.deleting') : t('account.deleteForever') }}
       </button>
     </template>
   </AppOverlay>
@@ -64,9 +80,11 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { finishSessionEndNavigation, openSessionDestination } from '@/composables/usePageNavigation'
 import { accountMessages } from '@/plugins/accountMessages'
 import { useAuthStore } from '@/stores/auth'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 
 const props = defineProps<{
   currentEmail: string
@@ -81,7 +99,9 @@ const warningId = `${useId()}-warning`
 
 const confirmText = ref('')
 const error = ref<string | null>(null)
-const deleting = ref(false)
+const busy = ref(false)
+const unconfirmedVersion = ref<number | null>(null)
+const signOutButton = ref<HTMLButtonElement | null>(null)
 const confirmed = computed(() => confirmText.value.trim().toLowerCase() === props.currentEmail.toLowerCase())
 
 watch(confirmText, () => {
@@ -89,8 +109,8 @@ watch(confirmText, () => {
 })
 
 async function deleteAccount(): Promise<void> {
-  if (!confirmed.value || deleting.value) return
-  deleting.value = true
+  if (!confirmed.value || busy.value || unconfirmedVersion.value !== null) return
+  busy.value = true
   error.value = null
   const version = getAuthSessionVersion()
   try {
@@ -98,13 +118,38 @@ async function deleteAccount(): Promise<void> {
     if (version !== getAuthSessionVersion()) return
     emit('close')
     auth.clearSessionInAllTabs()
-    await router.replace({ name: 'landing', query: { notice: 'account-deleted' } })
+    await openSessionDestination(router, { name: 'landing', query: { notice: 'account-deleted' } }, true)
   } catch (reason) {
     if (!isUnmounted() && version === getAuthSessionVersion()) {
-      error.value = resolveApiError(reason, t('account.deleteError'))
+      if (isWriteOutcomeUnknown(reason)) unconfirmedVersion.value = version
+      else error.value = resolveApiError(reason, t('account.deleteError'))
     }
   } finally {
-    if (!isUnmounted()) deleting.value = false
+    if (!isUnmounted()) {
+      busy.value = false
+      if (unconfirmedVersion.value !== null)
+        void restoreFocusIfDropped(
+          () => signOutButton.value,
+          () => !isUnmounted(),
+        )
+    }
+  }
+}
+
+async function goToSignIn(): Promise<void> {
+  if (busy.value || unconfirmedVersion.value === null) return
+  if (unconfirmedVersion.value !== getAuthSessionVersion()) {
+    emit('close')
+    return
+  }
+  busy.value = true
+  error.value = null
+  try {
+    if (await auth.logout()) await finishSessionEndNavigation(router, { name: 'auth' }, !isUnmounted())
+  } catch (reason) {
+    if (!isUnmounted()) error.value = resolveApiError(reason)
+  } finally {
+    if (!isUnmounted()) busy.value = false
   }
 }
 </script>

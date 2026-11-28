@@ -51,7 +51,7 @@
           <div class="ai-message is-bot" :aria-busy="exchange.status === 'pending'">
             <p class="ai-message-who">
               SparkBot
-              <AiResultLabel v-if="exchange.status === 'answered'" />
+              <AiResultLabel v-if="exchange.status === 'answered' || exchange.status === 'stopped'" />
             </p>
             <p v-if="exchange.status === 'pending' && !exchange.answer" class="ai-answer is-thinking">
               <IconGlyph name="clock" :size="16" />
@@ -80,8 +80,8 @@
       <div ref="composer" class="ai-ask-composer">
         <p v-if="error" class="callout is-compact is-danger" role="alert">{{ error }}</p>
         <div class="ai-topics">
-          <span class="ai-topics-label">{{ t('aiHelper.quickStart') }}</span>
-          <div class="btn-group is-sm">
+          <span :id="`${baseId}-quick-start`" class="ai-topics-label">{{ t('aiHelper.quickStart') }}</span>
+          <div class="btn-group is-sm" role="group" :aria-labelledby="`${baseId}-quick-start`">
             <button
               v-for="starter in STARTERS"
               :key="starter.labelKey"
@@ -156,11 +156,13 @@ import { aiHelperApi } from '@/api/ai'
 import { getAuthSessionVersion } from '@/api/http'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiAskMessages } from '@/plugins/aiAskMessages'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { appLocale } from '@/plugins/i18n'
 import { resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { serverMessageOr } from '@/utils/serverMessages'
 import { truncateText } from '@/utils/truncateText'
 
@@ -205,6 +207,7 @@ const STARTERS = [
 ] as const
 const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiAskMessages] })
 const baseId = useId()
+const isUnmounted = useIsUnmounted()
 
 const question = ref(truncateText(props.initialQuestion ?? '', MAX_QUESTION))
 const input = ref<HTMLTextAreaElement | null>(null)
@@ -302,11 +305,18 @@ async function ask(text: string): Promise<void> {
   const controller = new AbortController()
   stream = controller
   const sameSession = () => sessionVersion === getAuthSessionVersion()
-  const isCurrentRequest = () => !controller.signal.aborted && sameSession()
+  const isCurrentRequest = () => !controller.signal.aborted && sameSession() && !isUnmounted()
+  function restoreUnansweredQuestion(): void {
+    exchanges.value = exchanges.value.filter((item) => item.id !== current.id)
+    if (!question.value) question.value = message
+  }
+
+  let requestStarted = false
   try {
     await nextTick()
     if (!isCurrentRequest()) return
     scrollToEnd()
+    requestStarted = true
     const reply = await aiHelperApi.chatStream(
       { message, languagePreference: appLocale.value, sessionId: sessionId.value ?? undefined },
       {
@@ -327,33 +337,31 @@ async function ask(text: string): Promise<void> {
     if (reply.sessionId) sessionId.value = reply.sessionId
   } catch (reason) {
     if (!isCurrentRequest()) return
-    current.status = 'problem'
-    exchanges.value = exchanges.value.filter((item) => item.id !== current.id)
-    question.value = message
+    restoreUnansweredQuestion()
     error.value = resolveApiError(reason, t('aiHelper.askError'))
   } finally {
     if (stream === controller) stream = null
-    if (isCurrentRequest()) {
-      emit('used')
-    } else if (sameSession() && current.answer.trim()) {
-      current.status = 'stopped'
-    } else {
-      current.status = 'stopped'
-      exchanges.value = exchanges.value.filter((item) => item.id !== current.id)
-      if (sameSession() && !question.value) question.value = message
-    }
-    if (sameSession()) {
-      void nextTick(() => {
-        scrollToEnd()
-        if (
-          hadPromptFocus &&
-          activeOnScreen &&
-          !props.blocked &&
-          (!document.activeElement || document.activeElement === document.body)
-        ) {
-          input.value?.focus({ preventScroll: true })
+    if (!isUnmounted()) {
+      if (!sameSession()) {
+        exchanges.value = exchanges.value.filter((item) => item.id !== current.id)
+      } else {
+        if (requestStarted) emit('used')
+        if (controller.signal.aborted) {
+          if (current.answer.trim()) {
+            current.status = 'stopped'
+          } else {
+            restoreUnansweredQuestion()
+          }
         }
-      })
+        scheduleScrollToEnd()
+        if (hadPromptFocus) {
+          void restoreFocusIfDropped(
+            () => input.value,
+            () => !isUnmounted() && sameSession() && activeOnScreen && !props.blocked,
+            { preventScroll: true },
+          )
+        }
+      }
     }
   }
 }
@@ -362,6 +370,11 @@ function newChat(): void {
   exchanges.value = []
   sessionId.value = null
   error.value = null
+  if (!props.blocked) {
+    void nextTick(() => {
+      if (!isUnmounted() && !props.blocked) input.value?.focus({ preventScroll: true })
+    })
+  }
 }
 
 function onReported(): void {

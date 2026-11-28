@@ -4,6 +4,16 @@ import type { MessageRow } from './types'
 export const AI_MESSAGES: readonly MessageRow[] = [
   // Pronunciation and handwriting check failures (TencentPronunciationClient, AiPracticeCheckService)
   [
+    'This practice check is in progress. Please try again shortly.',
+    'Semakan latihan ini masih berjalan. Cuba lagi sebentar nanti.',
+    '这次练习仍在评分，请稍后重试。',
+  ],
+  [
+    'The previous check was interrupted. Check the recording or photo again for a new score.',
+    'Semakan sebelum ini terhenti. Hantar semula rakaman atau foto untuk mendapatkan skor baharu.',
+    '上次评分已中断。请重新提交录音或照片以获取新的评分。',
+  ],
+  [
     "SparkBot couldn't hear any speech in this recording. Record it again a little closer to the microphone.",
     'SparkBot tidak dapat mendengar sebarang pertuturan dalam rakaman ini. Rakam sekali lagi lebih dekat dengan mikrofon.',
     'SparkBot 没有在这段录音里听到说话声。请靠近麦克风再录一次。',

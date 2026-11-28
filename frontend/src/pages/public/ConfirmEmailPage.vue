@@ -17,13 +17,34 @@
     <template v-else-if="state === 'done'">
       <h1 id="confirm-email-title">{{ t(signup ? 'recovery.signupConfirmedTitle' : 'recovery.confirmedTitle') }}</h1>
       <p role="status" data-testid="confirm-email-done">
-        {{ t(signup ? 'recovery.signupConfirmedCopy' : 'recovery.confirmedCopy', { email: newEmail }) }}
+        {{
+          t(
+            signup
+              ? 'recovery.signupConfirmedCopy'
+              : otherAccountSignedIn
+                ? 'recovery.confirmedOtherAccountCopy'
+                : 'recovery.confirmedCopy',
+            { email: newEmail },
+          )
+        }}
       </p>
-      <RouterLink
-        v-if="homePath && (signup || (auth.isAuthenticated && !unconfirmedSession))"
-        class="btn btn-primary btn-lg"
-        :to="homePath"
-      >
+      <div v-if="homePath && otherAccountSignedIn" class="btn-group">
+        <RouterLink class="btn btn-primary btn-lg" :to="homePath">
+          {{ homeCtaLabel }}
+          <IconGlyph name="chevronRight" :size="18" />
+        </RouterLink>
+        <button
+          type="button"
+          class="btn btn-secondary btn-lg"
+          :disabled="signingOut"
+          :aria-busy="signingOut"
+          data-testid="confirm-email-switch-account"
+          @click="signOutTo(EMAIL_CHANGED_AUTH_ROUTE)"
+        >
+          {{ t('common.signIn') }}
+        </button>
+      </div>
+      <RouterLink v-else-if="homePath && signup" class="btn btn-primary btn-lg" :to="homePath">
         {{ homeCtaLabel }}
         <IconGlyph name="chevronRight" :size="18" />
       </RouterLink>
@@ -31,28 +52,51 @@
         v-else-if="!signup && auth.isAuthenticated && unconfirmedSession"
         type="button"
         class="btn btn-primary btn-lg"
+        :disabled="signingOut"
+        :aria-busy="signingOut"
         data-testid="confirm-email-sign-in"
-        @click="signInAfterChange"
+        @click="signOutTo(EMAIL_CHANGED_AUTH_ROUTE)"
       >
         {{ t('common.signIn') }}
         <IconGlyph name="chevronRight" :size="18" />
       </button>
-      <RouterLink
-        v-else
-        class="btn btn-primary btn-lg"
-        :to="signup ? '/auth' : { name: 'auth', query: { email: 'changed' } }"
-      >
+      <RouterLink v-else class="btn btn-primary btn-lg" :to="signup ? '/auth' : EMAIL_CHANGED_AUTH_ROUTE">
         {{ t('common.signIn') }}
         <IconGlyph v-if="!signup" name="chevronRight" :size="18" />
       </RouterLink>
     </template>
 
-    <template v-else-if="state === 'retryable'">
-      <h1 id="confirm-email-title">{{ t('recovery.checkFailedTitle') }}</h1>
+    <template v-else>
+      <h1 id="confirm-email-title">{{ failureTitle }}</h1>
       <p role="alert" data-testid="confirm-email-error">{{ errorMessage }}</p>
+      <p v-if="state === 'failed' && !outcomeUnknown">{{ failedHint }}</p>
+      <template v-if="state === 'failed' || outcomeUnknown">
+        <RouterLink v-if="signup && studentHomePath" class="btn btn-primary btn-lg" :to="studentHomePath">{{
+          homeCtaLabel
+        }}</RouterLink>
+        <RouterLink
+          v-else-if="!signup && accountPath && !outcomeUnknown"
+          class="btn btn-primary btn-lg"
+          :to="accountPath"
+          >{{ t('recovery.openAccount') }}</RouterLink
+        >
+        <button
+          v-else-if="auth.isAuthenticated"
+          type="button"
+          class="btn btn-primary btn-lg"
+          :disabled="signingOut"
+          :aria-busy="signingOut"
+          data-testid="confirm-email-switch-account"
+          @click="signOutTo('/auth')"
+        >
+          {{ t(outcomeUnknown ? 'recovery.signOutToSignIn' : 'common.signIn') }}
+        </button>
+        <RouterLink v-else class="btn btn-primary btn-lg" to="/auth">{{ t('common.signIn') }}</RouterLink>
+      </template>
       <button
+        v-if="state === 'retryable'"
         ref="retryButton"
-        class="btn btn-primary btn-lg"
+        :class="outcomeUnknown ? 'btn btn-secondary' : 'btn btn-primary btn-lg'"
         type="button"
         data-testid="confirm-email-retry"
         @click="confirmLink"
@@ -60,36 +104,12 @@
         {{ t('common.retry') }}
       </button>
     </template>
-
-    <template v-else>
-      <h1 id="confirm-email-title">{{ t('recovery.confirmFailedTitle') }}</h1>
-      <p role="alert" data-testid="confirm-email-error">{{ errorMessage }}</p>
-      <p>{{ failedHint }}</p>
-      <RouterLink v-if="signup && studentHomePath" class="btn btn-primary btn-lg" :to="studentHomePath">{{
-        homeCtaLabel
-      }}</RouterLink>
-      <RouterLink v-else-if="!signup && accountPath" class="btn btn-primary btn-lg" :to="accountPath">{{
-        t('recovery.openAccount')
-      }}</RouterLink>
-      <button
-        v-else-if="auth.isAuthenticated"
-        type="button"
-        class="btn btn-primary btn-lg"
-        :disabled="signingOut"
-        :aria-busy="signingOut"
-        data-testid="confirm-email-switch-account"
-        @click="switchAccount"
-      >
-        {{ t('common.signIn') }}
-      </button>
-      <RouterLink v-else class="btn btn-primary btn-lg" to="/auth">{{ t('common.signIn') }}</RouterLink>
-    </template>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { authApi } from '@/api/services'
@@ -99,7 +119,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
 import { useAuthStore } from '@/stores/auth'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { defaultRouteForRole, workspacePathForRole } from '@/utils/role'
 import { firstQueryText, withoutQueryKeys } from '@/utils/routeQuery'
@@ -108,6 +128,8 @@ import { firstQueryText, withoutQueryKeys } from '@/utils/routeQuery'
  * Opens an e-mailed confirmation link: a changed address (Account; the server signs the account out everywhere) or,
  * with `kind=signup`, a new account's address (nothing else changes and learning goes on).
  */
+const EMAIL_CHANGED_AUTH_ROUTE: RouteLocationRaw = { name: 'auth', query: { email: 'changed' } }
+
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -125,6 +147,7 @@ const state = ref<'checking' | 'done' | 'failed' | 'retryable'>('checking')
 const newEmail = ref('')
 const unconfirmedSession = ref(false)
 const signingOut = ref(false)
+const outcomeUnknown = ref(false)
 const failure = shallowRef<unknown>()
 const cardRef = ref<HTMLElement | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
@@ -132,14 +155,20 @@ const retryButton = ref<HTMLButtonElement | null>(null)
 watch([() => auth.isAuthenticated, () => auth.activeRole], () => {
   unconfirmedSession.value = false
 })
-const errorMessage = computed(() =>
-  token
-    ? resolveApiError(failure.value, t('recovery.confirmFailedFallback'))
-    : t(signup ? 'recovery.missingSignupConfirmLink' : 'recovery.missingConfirmLink'),
-)
+const failureTitle = computed(() => {
+  if (outcomeUnknown.value) return t(signup ? 'recovery.signupConfirmTitle' : 'recovery.confirmTitle')
+  if (state.value === 'retryable') return t('recovery.checkFailedTitle')
+  return t(signup ? 'recovery.signupConfirmTitle' : 'recovery.confirmFailedTitle')
+})
+const errorMessage = computed(() => {
+  if (!token) return t(signup ? 'recovery.missingSignupConfirmLink' : 'recovery.missingConfirmLink')
+  if (outcomeUnknown.value) return t(signup ? 'recovery.signupConfirmationUncertain' : 'recovery.emailChangeUncertain')
+  return resolveApiError(failure.value, t('recovery.confirmFailedFallback'))
+})
 
 const accountPath = computed(() => (auth.activeRole ? workspacePathForRole(auth.activeRole, 'account') : null))
 const homePath = computed(() => (auth.activeRole ? defaultRouteForRole(auth.activeRole) : null))
+const otherAccountSignedIn = computed(() => !signup && auth.isAuthenticated && !unconfirmedSession.value)
 const studentHomePath = computed(() => (auth.activeRole === 'STUDENT' ? defaultRouteForRole('STUDENT') : null))
 const homeCtaLabel = computed(() => (auth.activeRole === 'ADMIN' ? t('nav.dashboard') : t('recovery.continueLearning')))
 const failedHint = computed(() => {
@@ -174,7 +203,7 @@ async function confirmLink(): Promise<void> {
         if (live === false) {
           auth.clearSessionInAllTabs()
           if (isUnmounted()) {
-            await finishSessionEndNavigation(router, { name: 'auth', query: { email: 'changed' } }, false)
+            await finishSessionEndNavigation(router, EMAIL_CHANGED_AUTH_ROUTE, false)
             return
           }
         } else if (live === undefined) {
@@ -188,6 +217,8 @@ async function confirmLink(): Promise<void> {
   } catch (reason) {
     if (isUnmounted()) return
     failure.value = reason
+    // Once a response is missing, a later refusal may mean that our first request consumed the link.
+    if (isWriteOutcomeUnknown(reason)) outcomeUnknown.value = true
     state.value = apiErrorStatus(reason) === 400 ? 'failed' : 'retryable'
   } finally {
     confirming = false
@@ -200,19 +231,31 @@ async function confirmLink(): Promise<void> {
   }
 }
 
-function signInAfterChange(): void {
-  auth.clearSessionInAllTabs()
-  void router.push({ name: 'auth', query: { email: 'changed' } })
-}
-
-async function switchAccount(): Promise<void> {
+async function signOutTo(target: RouteLocationRaw): Promise<void> {
   if (signingOut.value) return
+  const trigger =
+    document.activeElement instanceof HTMLElement && cardRef.value?.contains(document.activeElement)
+      ? document.activeElement
+      : null
   signingOut.value = true
   try {
     const signedOut = await auth.logout()
-    if (signedOut) await finishSessionEndNavigation(router, '/auth', !isUnmounted()).catch(() => undefined)
+    if (signedOut) {
+      await finishSessionEndNavigation(router, target, !isUnmounted()).catch(() => undefined)
+    }
   } finally {
-    if (!isUnmounted()) signingOut.value = false
+    if (!isUnmounted()) {
+      signingOut.value = false
+      if (trigger) {
+        await restoreFocusIfDropped(
+          () =>
+            trigger.isConnected && !(trigger instanceof HTMLButtonElement && trigger.disabled)
+              ? trigger
+              : cardRef.value?.querySelector<HTMLElement>('button, a'),
+          () => !isUnmounted(),
+        )
+      }
+    }
   }
 }
 

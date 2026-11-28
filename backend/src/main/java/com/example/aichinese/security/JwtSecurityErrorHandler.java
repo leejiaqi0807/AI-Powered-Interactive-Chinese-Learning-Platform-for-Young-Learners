@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 import com.example.aichinese.config.ApiErrorResponseWriter;
 import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.util.RequestIdHolder;
+import com.example.aichinese.util.SensitiveDataRedactor;
+import com.example.aichinese.util.TextUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 public class JwtSecurityErrorHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
 
     private static final Logger log = LoggerFactory.getLogger(JwtSecurityErrorHandler.class);
+    private static final int MAX_LOGGED_PATH_LENGTH = 200;
 
     private final ObjectMapper objectMapper;
 
@@ -37,7 +40,7 @@ public class JwtSecurityErrorHandler implements AuthenticationEntryPoint, Access
         log.debug("Unauthenticated request rejected with HTTP 401 [requestId={}, method={}, path={}, cause={}]",
                 RequestIdHolder.currentOrDash(),
                 request.getMethod(),
-                request.getRequestURI(),
+                safePath(request),
                 authException.getClass().getSimpleName());
 
         // A request that sent a Bearer token had a session that ended; one without a token never signed in.
@@ -55,9 +58,17 @@ public class JwtSecurityErrorHandler implements AuthenticationEntryPoint, Access
         log.warn("Authenticated request rejected with HTTP 403 [requestId={}, method={}, path={}, cause={}]",
                 RequestIdHolder.currentOrDash(),
                 request.getMethod(),
-                request.getRequestURI(),
+                safePath(request),
                 accessDeniedException.getClass().getSimpleName());
 
         ApiErrorResponseWriter.write(objectMapper, response, HttpStatus.FORBIDDEN, FriendlyErrorMessageResolver.permissionDeniedMessage());
+    }
+
+    private static String safePath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri == null || uri.isBlank()) {
+            return "-";
+        }
+        return TextUtils.truncateWithEllipsis(SensitiveDataRedactor.redactText(uri), MAX_LOGGED_PATH_LENGTH);
     }
 }

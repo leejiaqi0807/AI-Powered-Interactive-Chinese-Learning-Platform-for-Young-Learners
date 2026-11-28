@@ -1,7 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-
-import { visibleElementRects } from '@/test/helpers'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const aiHelperApi = vi.hoisted(() => ({ report: vi.fn() }))
 
@@ -11,13 +9,8 @@ import HintPanel from './HintPanel.vue'
 
 describe('HintPanel', () => {
   beforeEach(() => {
-    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(visibleElementRects())
     aiHelperApi.report.mockReset()
     aiHelperApi.report.mockResolvedValue(undefined)
-  })
-
-  afterEach(() => {
-    document.body.innerHTML = ''
   })
 
   it('reports a hint as feature HINT with hint-worded reasons and the page pathname', async () => {
@@ -64,15 +57,17 @@ describe('HintPanel', () => {
       .dispatchEvent(new Event('submit', { cancelable: true }))
     await flushPromises()
 
-    expect(aiHelperApi.report).toHaveBeenCalledExactlyOnceWith({
-      featureKey: 'HINT',
-      reasonCategory: 'UNCLEAR_EXPLANATION',
-      description: 'The word starts with “b”.',
-      promptSnapshot: 'LISTENING #12 / 0 · /student/practice/listening',
-      aiResponseSnapshot: 'The answer starts with the sound “m…”.',
-    })
+    expect(aiHelperApi.report).toHaveBeenCalledExactlyOnceWith(
+      {
+        featureKey: 'HINT',
+        reasonCategory: 'UNCLEAR_EXPLANATION',
+        description: 'The word starts with “b”.',
+        promptSnapshot: 'LISTENING #12 / 0 · /student/practice/listening',
+        aiResponseSnapshot: 'The answer starts with the sound “m…”.',
+      },
+      expect.any(String),
+    )
     expect(wrapper.emitted('reported')).toHaveLength(1)
-    wrapper.unmount()
   })
 
   it('keeps a persistent polite status region and closes the report dialog when hidden', async () => {
@@ -106,6 +101,5 @@ describe('HintPanel', () => {
     await wrapper.setProps({ visible: true })
     await flushPromises()
     expect(document.body.querySelector('[data-testid="hint-report-dialog"]')).toBeNull()
-    wrapper.unmount()
   })
 })

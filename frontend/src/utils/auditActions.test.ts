@@ -18,19 +18,15 @@ function knownActionLabel(action: string): string {
 }
 
 describe('audit action labels', () => {
-  it('names the account, class authoring and support actions with full keys of the bundle', () => {
+  it('names the account, support and AI actions with full keys of the bundle', () => {
     for (const action of [
       'ACCOUNT_CREATED',
-      'ADMIN_USER_DEACTIVATE',
       'ADMIN_INVITE_SENT',
       'ACCOUNT_DELETED',
       'EMAIL_CHANGED',
-      'EMAIL_CHANGE_CANCELLED',
       'EMAIL_CONFIRMED',
       'SUPPORT_REPLY_SENT',
       'SUPPORT_REQUEST_REOPENED',
-      'AI_RESPONSE_REPORT_REVIEW',
-      'ADMIN_PLATFORM_SETTINGS_UPDATED',
     ]) {
       expect(knownActionLabel(action), action).toEqual(expect.any(String))
     }

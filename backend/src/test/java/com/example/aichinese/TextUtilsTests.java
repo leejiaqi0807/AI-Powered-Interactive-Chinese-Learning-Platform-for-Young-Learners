@@ -17,6 +17,15 @@ import com.example.aichinese.util.TextUtils;
  */
 class TextUtilsTests {
 
+    @Test
+    void mailboxComparisonPreservesDistinctLowercaseSpellings() {
+        assertThat(TextUtils.sameEmail(" Mei@CAFÉ.Example ", "mei@café.example")).isTrue();
+        assertThat(TextUtils.sameEmail("mei@café.example", "mei@cafe.example")).isFalse();
+        assertThat(TextUtils.sameEmail("i@example.test", "ı@example.test")).isFalse();
+        assertThat(TextUtils.sameEmail(null, null)).isFalse();
+        assertThat(TextUtils.sameEmail(" ", "")).isFalse();
+    }
+
     private static final String FALLBACK = "fallback";
     private static final String IDEOGRAPHIC_SPACE = "\u3000";
     private static final String EMOJI = "😀";
@@ -112,5 +121,14 @@ class TextUtilsTests {
         assertThat(TextUtils.normalizeAnswerText("  Ｎǐ\u00A0Hǎo\uFEFF  ")).isEqualTo("nǐhǎo");
         assertThat(TextUtils.normalizeAnswerText("nǐ hǎo"))
                 .isNotEqualTo(TextUtils.normalizeAnswerText("ní hǎo"));
+    }
+
+    @Test
+    void splitSpacesHandlesUnicodeAndJavaWhitespaceWithoutEmptyTokens() {
+        assertThat(TextUtils.splitSpaces(null)).isEmpty();
+        assertThat(TextUtils.splitSpaces(" \u00A0\uFEFF\u3000 ")).isEmpty();
+        assertThat(TextUtils.splitSpaces("\u0085")).isEmpty();
+        assertThat(TextUtils.splitSpaces("\u0085我\u001C叫\u00A0\uFEFF小美\u3000"))
+                .containsExactly("我", "叫", "小美");
     }
 }

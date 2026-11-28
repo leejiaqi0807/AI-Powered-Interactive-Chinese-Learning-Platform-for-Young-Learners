@@ -143,7 +143,10 @@ database). Four learners share `DEMO_STUDENT_PASSWORD` — `student@fyp.local` (
 `chen.hao@fyp.local`, `zhang.yi@fyp.local` and `nur.aisyah@fyp.local`. The deactivated learner
 `zhang.yuxi@fyp.local` cannot sign in. Use `DEFAULT_ADMIN_EMAIL` and `DEFAULT_ADMIN_PASSWORD` for the admin.
 The catalogue has eight published classes, one archived class (*Mandarin Foundations*, finished by Amira before it was
-archived), and two admin drafts. Demo lesson video links open a YouTube search for the lesson topic. Without
+archived), and two admin drafts. Demo lesson video links open a YouTube search for the lesson topic. Learners can mark an external video as watched
+after viewing it. Uploaded recordings record progress when playback ends. The learner page identifies the video it
+showed so replacing it during playback leaves the new recording unwatched. Progress requests must include the displayed
+`videoId` from the lesson response. Stale or unidentified confirmations return HTTP 409 and require reloading the lesson. Without
 `DEFAULT_ADMIN_EMAIL` and `DEFAULT_ADMIN_PASSWORD` there is no admin, so demo support requests, admin notifications
 and the audit log are skipped (learner notifications are still seeded).
 
@@ -156,12 +159,13 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DB_HOST`, `DB_PORT`, `DB_NAME` | `localhost`, `3307`, `ai_chinese_learning` | MySQL server and database |
+| `DB_CONNECTION_TIME_ZONE` | `%2B08:00` | URL-encoded fixed offset for MySQL `DATETIME(6)` storage and session timezone (`forceConnectionTimeZoneToSession=true`), decoupled from `APP_DEFAULT_TIME_ZONE`; changing it on an existing database requires migrating stored timestamps |
 | `DB_USERNAME`, `DB_PASSWORD` | empty (`local`: `aichinese_app` / placeholder) | database credentials |
 | `DB_SSL_MODE`, `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | `DISABLED` (`prod`: `REQUIRED`), `true` (`prod`: `false`) | MySQL transport encryption and key retrieval (`prod` refuses anything weaker than `REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY`) |
 | `FLYWAY_BASELINE_ON_MIGRATE` | `false` (hardcoded `false` in `prod`) | baseline an existing non-empty schema on first Flyway run outside production |
 | `DB_MAX_POOL_SIZE`, `DB_MIN_IDLE` | `30`, `2` | connection pool |
 | `DEMO_DB_NAME` | `ai_chinese_learning_demo` | database of the `demo` profile |
-| `JWT_SECRET` | none (`local`/`demo` have development values) | HMAC key for access tokens, the run ID and start time used by per-set hint limits, and stateless adaptive level-check runs. Changing it signs everyone out, makes open lessons/sets ask to be reopened before the next hint, and requires restarting any in-progress level check |
+| `JWT_SECRET` | none (`local`/`demo` have development values) | HMAC key for access tokens, the run ID and start time used by per-set hint limits, and signed adaptive level-check answers. Changing it signs everyone out, makes open lessons/sets ask to be reopened before the next hint, and requires restarting any in-progress level check |
 | `JWT_EXPIRATION`, `JWT_REFRESH_EXPIRATION` | `900000` (15 min), `604800000` (7 days) | token lifetimes in ms |
 | `JWT_REFRESH_COOKIE_NAME`, `JWT_REFRESH_COOKIE_SECURE`, `JWT_REFRESH_COOKIE_SAME_SITE` | `mandarin_spark_refresh`, `false`, `Strict` | refresh-token cookie |
 | `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:5174,http://127.0.0.1:5174` outside production | comma-separated exact origins allowed to call the API with credentials |
@@ -225,8 +229,7 @@ Concurrent test runs against one MySQL server must use different `TEST_DB_NAME` 
 The startup, scheduled job, hint, support and quiz concurrency tests observe row locks. Enable MySQL Performance
 Schema and give the test user read access to `performance_schema.data_locks`.
 
-`MySqlMigrationSmokeTests` builds the schema from the consolidated Flyway baseline (`V1__consolidated_schema.sql`),
-validates every JPA entity against it, checks its integrity constraints and hot-path indexes, and exercises live MySQL
+`MySqlMigrationSmokeTests` builds the schema from V1 and the following Flyway migrations, upgrades a V1 database containing a support conversation, a learner profile with existing points, an account and an invitation with mixed-case email addresses, validates the JPA mappings, checks its integrity constraints and hot-path indexes, and exercises live MySQL
 enforcement (case-sensitive enum checks, generated unique keys, foreign keys, 64-bit quiz score bounds, JSON columns,
 and composite covering index orders) in an isolated scratch database. It is skipped unless enabled. It needs an
 existing, empty database and creates and drops `<TEST_DB_NAME>_upgrade_check` (`migration_upgrade_check` when
@@ -261,6 +264,10 @@ npm run test:e2e
 
 ## Notes
 
+Class details use a revision of the editable fields. Read `detailsRevision` from the class page and send it as `expectedRevision` when saving details. A stale changed write returns HTTP 409. Repeating the already-saved values succeeds. When creating a unit, lesson, activity, quiz or question, reuse the same optional `operationId` after a lost acknowledgement. A replay returns the current class or lesson editor. The quiz editor retains unconfirmed AI questions for retry or discard.
+
+The admin AI settings and hint rules each have their own revision. An API client editing either resource reads `revision` from its GET response and sends it as the `expectedRevision` query parameter on PUT. A competing change returns HTTP 409 so the editor can load the saved values. Retrying values that already match succeeds without another audit entry.
+
 - E-mail texts: the fixed words are in `backend/src/main/resources/i18n/emails*.properties` (English, Malay,
   Chinese). Notifications appear only in the app. Delivery starts after the business transaction commits. A delivery
   failure is logged and the submitted support request, AI report or published content stays saved. The notifications
@@ -284,6 +291,9 @@ npm run test:e2e
   subsequent requests on every backend instance can use it.
 - A learning plan built in the setup is saved as a draft and becomes the learner's plan on "Start my path"; "Set up
   later" discards it.
+- V2 stores operation receipts for retries of practice answers and completion, creating classes, units, lessons, activities, quizzes and questions, goal edits, support submissions, learner reports of AI answers, and requests to send or resend admin invitations. The web client supplies the same UUID while retrying an unconfirmed action. A new submission gets a new UUID.
+- When email is disabled, requesting a password reset, email address change or administrator invitation leaves existing links valid. Both known and unknown addresses receive the same password-reset response. The daily admin summary keeps the day available until mail resumes, and the Account page shows the pause while retaining the saved preference.
+- V3 records email transport outcomes on support replies. SMTP acceptance starts the seven-day closing period. An unconfirmed attempt stays visible for staff follow-up. Older replies have no recorded transport outcome.
 - Database changes go into a new Flyway migration in `backend/src/main/resources/db/migration`
   (`V<next number>__<description>.sql`); never edit an applied migration. The test and demo profiles build their tables
   from the entities instead, so run `MySqlMigrationSmokeTests` after changing an entity.

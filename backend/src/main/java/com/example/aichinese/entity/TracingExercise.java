@@ -4,7 +4,11 @@ import com.example.aichinese.entity.base.LessonActivity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -16,6 +20,15 @@ import lombok.Setter;
         @Index(name = "idx_tracing_exercises_status_updated", columnList = "content_status,updated_at")
 })
 public class TracingExercise extends LessonActivity {
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "revision_source_id", foreignKey = @ForeignKey(name = "fk_tracing_exercises_revision_source"))
+    private TracingExercise revisionSource;
+
+    @Override
+    public Long getRevisionSourceId() {
+        return revisionSource == null ? null : revisionSource.entityId();
+    }
 
     @Column(name = "target_character", length = 100)
     private String targetCharacter;

@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +31,7 @@ import com.example.aichinese.repository.EmailConfirmationTokenRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
 import com.example.aichinese.repository.NotificationRepository;
+import com.example.aichinese.repository.OperationReceiptRepository;
 import com.example.aichinese.repository.PasswordResetTokenRepository;
 import com.example.aichinese.repository.SupportMessageRepository;
 import com.example.aichinese.repository.SupportRequestRepository;
@@ -39,12 +41,12 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
-import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.service.support.SupportService;
+import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -90,6 +92,7 @@ public class AccountDeletionService {
     private final XiaomeiMemoryNoteRepository xiaomeiMemoryNoteRepository;
     private final RetainedSchoolNames retainedSchoolNames;
     private final CurrentAccount currentAccount;
+    private final OperationReceiptRepository operationReceiptRepository;
     /** Lazily initialized per-process random unrecoverable hash so deletion never burns BCrypt CPU under row locks. */
     private volatile String deletedAccountPasswordHash;
 
@@ -99,8 +102,9 @@ public class AccountDeletionService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(SecurityUserDetails currentUser, String confirmEmail) {
+        String replacementPasswordHash = deletedAccountPasswordHash();
         User user = currentAccount.lock(currentUser);
-        if (!user.getEmail().equals(AuthService.normalizeEmail(confirmEmail))) {
+        if (!user.getEmail().equals(TextUtils.normalizeEmail(confirmEmail))) {
             throw new ResponseStatusException(BAD_REQUEST, "The email address you typed doesn't match your account.");
         }
         if (user.requirePrimaryRole() == RoleName.ADMIN) {
@@ -119,10 +123,11 @@ public class AccountDeletionService {
         deleteNotificationsInOrder(userId, requestIds, reportIds);
         if (!reportIds.isEmpty()) {
             aiResponseReportRepository.deleteByStudentUserIdAndFeatureKey(userId, AiFeatureKey.LEARNING_PLAN);
-            aiResponseReportRepository.clearPersonalTextByStudentUserId(userId);
+            aiResponseReportRepository.clearPersonalTextByStudentUserId(userId, reportIdentifierPattern(user));
         }
         emailChangeTokenRepository.deleteByUserId(userId);
         emailConfirmationTokenRepository.deleteByUserId(userId);
+        operationReceiptRepository.eraseForAccount(userId);
         learningPlanRepository.clearOwnWords(userId);
         learningPlanStepRepository.clearStepReasons(userId);
         // What Xiaomei remembered about the learner, their SparkBot chat transcripts and practice checks go too.
@@ -139,13 +144,32 @@ public class AccountDeletionService {
         User account = userRepository.findById(userId).orElseThrow();
         account.setEmail(AccountGuards.deletedAccountEmail(userId));
         account.setDisplayName(DELETED_NAME);
-        account.setPasswordHash(deletedAccountPasswordHash());
+        account.setPasswordHash(replacementPasswordHash);
         account.setActive(false);
         account.setDeletedAt(now);
         refreshTokenService.removeSessions(account);
         auditLogService.record(account, "ACCOUNT_DELETED",
                 new AuditTarget(AuditLogService.TARGET_USER, userId, DELETED_NAME), null,
                 "The owner deleted the learner account; its personal data was removed.");
+    }
+
+    /** Match an address or display name literally. A short Latin name such as Li must leave "listen" intact. */
+    private static String reportIdentifierPattern(User user) {
+        String email = user.getEmail();
+        String address = Pattern.quote(email);
+        String name = TextUtils.trimToNull(user.getDisplayName());
+        if (name == null) {
+            return address;
+        }
+        String before = isLatinLetterOrDigit(name.codePointAt(0)) ? "(?<![\\p{Latin}\\p{N}])" : "";
+        String after = isLatinLetterOrDigit(name.codePointBefore(name.length())) ? "(?![\\p{Latin}\\p{N}])" : "";
+        String displayName = before + Pattern.quote(name) + after;
+        // A display name may contain the email, or be the part before its @. Match the longer identifier first.
+        return name.length() > email.length() ? displayName + "|" + address : address + "|" + displayName;
+    }
+
+    private static boolean isLatinLetterOrDigit(int codePoint) {
+        return Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.LATIN || Character.isDigit(codePoint);
     }
 
     /**

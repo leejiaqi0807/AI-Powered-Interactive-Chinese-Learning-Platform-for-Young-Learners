@@ -2,7 +2,7 @@
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.classes') }}</h1>
     <!-- New class sits at the right end of the tab row, like New activity and Invite admin (A3.01). -->
-    <AdminContentTabs :skip-classes="!filtered">
+    <AdminContentTabs :skip="filtered ? undefined : 'classes'">
       <button class="btn btn-primary" type="button" data-testid="admin-classes-new" @click="openNewClass">
         <IconGlyph name="plus" :size="16" />{{ t('adminClasses.newClass.title') }}
       </button>
@@ -163,9 +163,10 @@
       test-id="new-class-dialog"
       @close="newClassOpen = false"
     >
-      <form :id="newClassFormId" novalidate @submit.prevent="createClass">
+      <form :id="newClassFormId" class="form-grid" novalidate @submit.prevent="createClass">
         <DataNotice :error="topicsError" @retry="reloadTopics" />
         <ClassDetailsFields
+          ref="newClassFields"
           v-model="newClass"
           :themes="themes"
           :learn-units="learnUnits"
@@ -210,10 +211,12 @@ import { computed, onMounted, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { adminClassesApi } from '@/api/adminClasses'
-import { reloadContentCounts, syncContentCount } from '@/components/admin/adminContentCounts'
+import { retryableSubmission } from '@/utils/retryableSubmission'
+import { getAuthSessionVersion } from '@/api/http'
+import { reloadContentCounts } from '@/components/admin/adminContentCounts'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { useAdminContentList } from '@/components/admin/useAdminContentList'
 import { useClassFormOptions } from '@/components/admin/useClassFormOptions'
 import ClassDetailsFields from '@/components/classes/ClassDetailsFields.vue'
 import AppOverlay from '@/components/common/AppOverlay.vue'
@@ -223,18 +226,16 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
-import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useFieldCheck } from '@/composables/useFieldCheck'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { usePageFilters, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminContentRow, AdminContentType } from '@/types/adminClasses'
-import { CONTENT_STATUSES, type ContentStatus } from '@/types/api'
+import { CONTENT_STATUSES } from '@/types/api'
 import { resolveApiError } from '@/utils/apiError'
 import { classDetailsForm, classDetailsPayload } from '@/utils/classes'
 import { formatShortDate } from '@/utils/format'
-import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -248,75 +249,32 @@ const { toast, showToast } = useToast()
 const isUnmounted = useIsUnmounted()
 
 // The list, kept in the address (q, type, status and page) so that Back from a class or a reload keeps it.
-
 const {
+  resource,
+  items,
+  displayedPage,
+  totalPages,
+  goToPage,
   searchTerm,
   keyword,
-  restore: restoreSearch,
-  clear: clearSearch,
-} = useDebouncedSearch(firstQueryText(route.query.q))
-const type = ref<AdminContentType | ''>(queryOption(route.query.type, TYPES) ?? '')
-const status = ref<ContentStatus | ''>(queryOption(route.query.status, CONTENT_STATUSES) ?? '')
-const page = ref(pageFromQuery(route.query.page))
-
-const resource = useResource(() =>
-  adminClassesApi.list({
-    keyword: keyword.value || undefined,
-    type: type.value || undefined,
-    status: status.value || undefined,
-    page: page.value,
-    size: PAGE_SIZE,
-  }),
-)
-
-/** Puts the list in the address; an empty filter and the first page are left out. */
-function writeAddress(): void {
-  void router.replace({
-    query: {
-      q: keyword.value || undefined,
-      type: type.value || undefined,
-      status: status.value || undefined,
-      page: pageQuery(page.value),
-    },
-  })
-}
-
-// A page left without rows (a class deleted elsewhere, or an address past the end) steps back to the last one with rows.
-const { items, displayedPage, totalPages, goToPage } = useServerPage(resource, page, {
-  stepBackFromEmpty: true,
-  onPageChange: writeAddress,
+  type,
+  status,
+  filtered,
+  searchOnly,
+  clearFilters,
+} = useAdminContentList<AdminContentType, AdminContentRow>({
+  routeName: 'admin-classes',
+  types: TYPES,
+  tabKey: 'classes',
+  load: (query) =>
+    adminClassesApi.list({
+      keyword: query.keyword || undefined,
+      type: query.type || undefined,
+      status: query.status || undefined,
+      page: query.page,
+      size: PAGE_SIZE,
+    }),
 })
-
-// Form changes start a search; navigating to a saved search also restores its page.
-const followAddress = usePageFilters([keyword, type, status], page, resource, writeAddress)
-
-// The address can also change under the page (the sidebar's Content link opens it with no query): the list follows.
-watch([() => route.query.q, () => route.query.type, () => route.query.status, () => route.query.page], () => {
-  if (route.name !== 'admin-classes') return
-  followAddress(pageFromQuery(route.query.page), () => {
-    restoreSearch(firstQueryText(route.query.q))
-    type.value = queryOption(route.query.type, TYPES) ?? ''
-    status.value = queryOption(route.query.status, CONTENT_STATUSES) ?? ''
-  })
-})
-
-const filtered = computed(() => Boolean(keyword.value || type.value || status.value))
-/** Only the search box narrows the list: the empty state then offers "Clear search", not "Clear filters". */
-const searchOnly = computed(() => Boolean(keyword.value) && !type.value && !status.value)
-
-watch(
-  resource.data,
-  (loaded) => {
-    if (loaded && !filtered.value) syncContentCount('classes', loaded.totalItems)
-  },
-  { immediate: true },
-)
-
-function clearFilters(): void {
-  clearSearch()
-  type.value = ''
-  status.value = ''
-}
 
 function openRow(row: AdminContentRow): void {
   if (window.getSelection()?.toString()) return
@@ -340,7 +298,9 @@ onMounted(() => {
 
 // New class: a draft with its details, then its page.
 
+const submission = retryableSubmission()
 const newClassFormId = useId()
+const newClassFields = ref<InstanceType<typeof ClassDetailsFields> | null>(null)
 const newClassOpen = ref(false)
 const creating = ref(false)
 const createError = ref<string | null>(null)
@@ -359,6 +319,7 @@ watch(newClass, () => {
 })
 
 function openNewClass(): void {
+  submission.reset()
   newClass.value = classDetailsForm()
   resetTitleError()
   createError.value = null
@@ -368,21 +329,29 @@ function openNewClass(): void {
 }
 
 async function createClass(): Promise<void> {
-  if (creating.value || !validateTitle()) return
+  if (creating.value) return
+  if (!validateTitle()) {
+    newClassFields.value?.focusTitle()
+    return
+  }
   const payload = classDetailsPayload(newClass.value)
+  const authSession = getAuthSessionVersion()
   creating.value = true
   createError.value = null
   pageError.value = null
   let created
   try {
-    created = await adminClassesApi.create(payload)
+    created = await submission.send(payload, (id) => adminClassesApi.create(payload, id))
   } catch (reason) {
     if (!isUnmounted()) createError.value = resolveApiError(reason, t('adminClasses.newClass.error'))
     return
   } finally {
     if (!isUnmounted()) creating.value = false
   }
-  if (isUnmounted()) return
+  if (isUnmounted()) {
+    if (authSession === getAuthSessionVersion()) void reloadContentCounts({ only: 'classes' })
+    return
+  }
   newClassOpen.value = false
   try {
     const failure = await router.push({ name: 'admin-class', params: { classId: created.id } })
@@ -391,7 +360,9 @@ async function createClass(): Promise<void> {
     if (!isUnmounted()) pageError.value = resolveApiError(reason)
   }
   if (!isUnmounted()) {
-    void reloadContentCounts()
+    if (filtered.value && authSession === getAuthSessionVersion()) {
+      void reloadContentCounts({ only: 'classes' })
+    }
     await resource.reload()
   }
 }

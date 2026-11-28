@@ -119,14 +119,15 @@ export function useMandarinSpeech() {
     }
     created.onerror = (event) => {
       if (recognition.value !== created || event.error === 'aborted') return
-      recognitionError.value = RECOGNITION_ERRORS.get(event.error) ?? 'failed'
+      const mapped = RECOGNITION_ERRORS.get(event.error) ?? 'failed'
       recognition.value = null
-      heard.value = ''
+      if (mapped !== 'noSpeech') heard.value = ''
       try {
         created.abort()
       } catch {
         // Browser recognition instances may throw InvalidStateError if already stopped.
       }
+      recognitionError.value = mapped
     }
     created.onend = () => {
       if (recognition.value === created) recognition.value = null

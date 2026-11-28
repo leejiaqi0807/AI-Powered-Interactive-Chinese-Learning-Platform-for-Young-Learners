@@ -75,7 +75,9 @@ public final class MySqlSchema implements AutoCloseable {
 
     private static SingleConnectionDataSource connect(String schema) {
         String url = "jdbc:mysql://" + config("DB_HOST", "localhost") + ":" + config("DB_PORT", "3307") + "/" + schema
-                + "?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=Asia/Singapore&useUnicode=true&characterEncoding=utf8";
+                + "?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone="
+                + config("DB_CONNECTION_TIME_ZONE", "%2B08:00")
+                + "&forceConnectionTimeZoneToSession=true&useUnicode=true&characterEncoding=utf8";
         var source = new SingleConnectionDataSource(url, config("DB_USERNAME", "root"), config("DB_PASSWORD", ""), true);
         source.setAutoCommit(true);
         return source;

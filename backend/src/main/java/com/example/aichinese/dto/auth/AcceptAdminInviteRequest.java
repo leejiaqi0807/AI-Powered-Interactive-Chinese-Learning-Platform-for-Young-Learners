@@ -2,7 +2,7 @@ package com.example.aichinese.dto.auth;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.util.LanguageCodes;
@@ -36,13 +36,13 @@ public record AcceptAdminInviteRequest(
     public AcceptAdminInviteRequest {
         token = strip(token);
         fullName = strip(fullName);
-        preferredLanguage = stripToNull(preferredLanguage);
+        preferredLanguage = trimToNull(preferredLanguage);
     }
 
     @Override
     public String toString() {
         return "AcceptAdminInviteRequest[token=" + redactValue(token) + ", fullName=" + redactValue(fullName)
                 + ", password=" + redactValue(password) + ", confirmPassword=" + redactValue(confirmPassword)
-                + ", preferredLanguage=" + preferredLanguage + "]";
+                + ", preferredLanguage=" + LanguageCodes.normalize(preferredLanguage) + "]";
     }
 }

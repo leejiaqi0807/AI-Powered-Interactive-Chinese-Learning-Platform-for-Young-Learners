@@ -2,17 +2,11 @@
  * Full message keys (of the `plan` bundles: planSummaryMessages / planSetupMessages) for the learning plan's enum
  * values, and the icons that go with them.
  */
+import type { IconName } from '@/components/common/IconGlyph.vue'
 import type { LevelCheckSkill, MandarinLevel } from '@/types/learn'
 import type { PlanFocus, PlanPace, PlanReason, PlanSelfLevel } from '@/types/plan'
 
-/** A setup choice as a card: its label, hint and icon. */
-interface ChoiceLabel {
-  readonly label: string
-  readonly hint: string
-  readonly icon: string
-}
-
-export const REASON_ICONS: Readonly<Record<PlanReason, string>> = {
+export const REASON_ICONS: Readonly<Record<PlanReason, IconName>> = {
   TRAVEL: 'map',
   WORK: 'briefcase',
   STUDY: 'classes',
@@ -26,7 +20,7 @@ export const REASON_ICONS: Readonly<Record<PlanReason, string>> = {
  * and its icon.
  */
 export const PACES: Readonly<
-  Record<PlanPace, { readonly label: string; readonly inline?: string; readonly icon: string }>
+  Record<PlanPace, { readonly label: string; readonly inline?: string; readonly icon: IconName }>
 > = {
   UNDER_30_MIN: { label: 'plan.pace.UNDER_30_MIN', inline: 'plan.pace.UNDER_30_MIN_inline', icon: 'hint' },
   MINUTES_30_TO_60: { label: 'plan.pace.MINUTES_30_TO_60', icon: 'clock' },
@@ -35,7 +29,7 @@ export const PACES: Readonly<
 }
 
 /** The four focuses the setup offers, in the prototype's order. None picked means a balanced plan. */
-export const FOCUS_ICONS: Readonly<Record<PlanFocus, string>> = {
+export const FOCUS_ICONS: Readonly<Record<PlanFocus, IconName>> = {
   LISTENING: 'listening',
   SPEAKING: 'mic',
   READING: 'learn',
@@ -56,7 +50,16 @@ export const LEVEL_CODE_KEYS: Readonly<Record<MandarinLevel, string>> = {
 export type SelfLevelChoice = 'NEW' | 'BEGINNER_1' | 'BEGINNER_2' | 'ELEMENTARY' | 'INTERMEDIATE' | 'NOT_SURE'
 
 export const SELF_LEVELS: Readonly<
-  Record<SelfLevelChoice, { readonly self: PlanSelfLevel; readonly tag: string | null } & ChoiceLabel>
+  Record<
+    SelfLevelChoice,
+    {
+      readonly self: PlanSelfLevel
+      readonly tag: string | null
+      readonly label: string
+      readonly hint: string
+      readonly icon: IconName
+    }
+  >
 > = {
   NEW: {
     self: 'NEW_TO_MANDARIN',

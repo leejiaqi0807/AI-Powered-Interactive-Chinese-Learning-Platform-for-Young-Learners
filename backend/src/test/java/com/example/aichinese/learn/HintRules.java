@@ -47,10 +47,12 @@ final class HintRules implements AutoCloseable {
 
     @Override
     public void close() throws Exception {
-        update(before);
+        update(Map.of("levels", before.required("levels")));
     }
 
     private void update(Object body) throws Exception {
-        mockMvc.perform(api.jsonPut(PATH, admin, body)).andExpect(status().isOk());
+        String revision = api.data(mockMvc.perform(api.authGet(PATH, admin)).andExpect(status().isOk()).andReturn())
+                .required("revision").asText();
+        mockMvc.perform(api.jsonPut(PATH, admin, body).param("expectedRevision", revision)).andExpect(status().isOk());
     }
 }

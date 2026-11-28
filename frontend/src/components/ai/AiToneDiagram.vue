@@ -1,7 +1,7 @@
 <template>
   <figure class="ai-tone-diagram" :aria-labelledby="titleId">
     <div class="ai-tone-diagram-header">
-      <h3 :id="titleId" class="field-label">{{ t('aiHelper.toneDiagramTitle') }}</h3>
+      <component :is="headingTag" :id="titleId" class="field-label">{{ t('aiHelper.toneDiagramTitle') }}</component>
       <ul class="ai-tone-legend" role="list">
         <li><span class="is-target" aria-hidden="true"></span>{{ t('aiHelper.toneDiagramTarget') }}</li>
         <li><span aria-hidden="true"></span>{{ t('aiHelper.toneDiagramDetected') }}</li>
@@ -44,7 +44,9 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import type { MandarinTone, ToneComparison } from '@/types/ai'
 
-defineProps<{ comparisons: readonly ToneComparison[] }>()
+withDefaults(defineProps<{ comparisons: readonly ToneComparison[]; headingTag?: 'h3' | 'h4' }>(), {
+  headingTag: 'h3',
+})
 
 const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })
 const titleId = useId()

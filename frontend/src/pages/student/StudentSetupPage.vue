@@ -27,7 +27,7 @@
         class="btn btn-secondary btn-sm"
         type="button"
         :disabled="actionBusy || options.refreshing.value"
-        :aria-busy="rebuildingFromError || undefined"
+        :aria-busy="pendingAction === 'rebuild' || undefined"
         data-testid="setup-build-again"
         @click="buildAgain"
       >
@@ -191,7 +191,10 @@
             </template>
           </template>
         </StatePanel>
-        <PlanBuilding v-else :skipped-check="!check" />
+        <div v-else class="plan-center" role="status">
+          <span class="spinner" aria-hidden="true" />
+          <h2 id="plan-building-title" class="focus-headline" tabindex="-1">{{ t('plan.setup.buildingTitle') }}</h2>
+        </div>
       </template>
 
       <!-- Result -->
@@ -218,13 +221,17 @@
       </section>
 
       <AppOverlay :open="editing" :title="t('plan.setup.editTitle')" test-id="edit-goal-dialog" @close="cancelEdit">
-        <GoalForm
-          v-model="editDraft"
-          :options="setupOptions"
-          :sections="['goals', 'deadline']"
-          compact
-          :calendar-no-date="false"
-        />
+        <template v-if="editDraft">
+          <p
+            v-if="deadlinePassed(draft.deadline, setupOptions.today) && !deadlineReady(editDraft)"
+            class="callout is-compact"
+            role="status"
+            data-testid="edit-deadline-passed"
+          >
+            <IconGlyph name="calendar" :size="16" /><span>{{ t('plan.page.deadlinePassed') }}</span>
+          </p>
+          <GoalForm v-model="editDraft" :options="setupOptions" :sections="['goals', 'deadline']" compact />
+        </template>
         <template #footer>
           <button class="btn btn-secondary" type="button" @click="cancelEdit">
             {{ t('common.cancel') }}
@@ -232,7 +239,7 @@
           <button
             class="btn btn-primary"
             type="button"
-            :disabled="options.refreshing.value || !deadlineReady(editDraft) || sameGoal(editDraft, draft)"
+            :disabled="!canSaveEdit"
             data-testid="save-rebuild"
             @click="rebuild"
           >
@@ -278,9 +285,9 @@
       :open="leaving"
       :title="plan ? t('plan.setup.readyTitle') : t('plan.setup.laterTitle')"
       :message="plan ? t('plan.setup.readyMessage') : t('plan.setup.laterMessage')"
-      :confirm-label="plan ? t('plan.setup.leaveWithoutSaving') : t('plan.setup.setUpLater')"
+      :confirm-label="plan ? t('plan.setup.discardDraft') : t('plan.setup.setUpLater')"
       :cancel-label="t('plan.setup.keepGoing')"
-      :busy="finishing === 'skip'"
+      :busy="pendingAction === 'skip'"
       @confirm="finishSetup('skip')"
       @cancel="leaving = false"
     />
@@ -315,12 +322,11 @@ import {
   type GoalDraft,
 } from '@/components/plan/goalDraft'
 import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
-import PlanBuilding from '@/components/plan/PlanBuilding.vue'
 import PlanChoiceGrid, { type PlanChoice } from '@/components/plan/PlanChoiceGrid.vue'
 import { FOCUS_FOR_SKILL, LEVEL_KEYS, SELF_LEVELS, type SelfLevelChoice } from '@/components/plan/planLabels'
 import PlanResult from '@/components/plan/PlanResult.vue'
 import PlanSetupPath from '@/components/plan/PlanSetupPath.vue'
-import { usePlanBuilder, type BuiltPlan } from '@/components/plan/usePlanBuilder'
+import { planGoalSubmission, usePlanBuilder, type BuiltPlan } from '@/components/plan/usePlanBuilder'
 import { usePlanOptions } from '@/components/plan/usePlanOptions'
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
@@ -334,7 +340,8 @@ import { planSetupMessages } from '@/plugins/planSetupMessages'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import type { LevelCheckAnswer, LevelCheckStep } from '@/types/learn'
 import type { LearningPlan, PlanOptions, PlanSelfLevel } from '@/types/plan'
-import { apiErrorStatus, hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /**
@@ -410,7 +417,7 @@ const existing = useResource(planApi.overview)
 const step = ref<Step>('welcome')
 const finished = computed(() => step.value === 'saved' || step.value === 'skipped')
 const draft = ref<GoalDraft>(emptyDraft())
-const editDraft = ref<GoalDraft>(emptyDraft())
+const editDraft = ref<GoalDraft | null>(null)
 const levelChoice = ref<SelfLevelChoice | null>(null)
 /** The question of the level check on screen, as its `progress` event tells it; null until the first one is in. */
 const checkQuestion = ref<{ answered: number; max: number } | null>(null)
@@ -422,15 +429,20 @@ const check = ref<{
 } | null>(null)
 const plan = ref<LearningPlan | null>(null)
 const leaving = ref(false)
-const finishing = ref<'confirm' | 'skip' | null>(null)
-const starting = computed(() => finishing.value === 'confirm')
-const rebuildingFromError = ref(false)
-const actionBusy = computed(() => finishing.value !== null || rebuildingFromError.value)
+const pendingAction = ref<'confirm' | 'skip' | 'rebuild' | null>(null)
+const starting = computed(() => pendingAction.value === 'confirm')
+const actionBusy = computed(() => pendingAction.value !== null)
 const setupError = ref<{ message: string; action?: 'rebuild' | 'pickDate' | null; testId?: string } | null>(null)
 const setupErrorRef = ref<HTMLElement | null>(null)
 const setupRef = ref<HTMLElement | null>(null)
 const editing = ref(false)
-const hasPendingEdit = ref(false)
+const canSaveEdit = computed(
+  () =>
+    editDraft.value !== null &&
+    !options.refreshing.value &&
+    deadlineReady(editDraft.value) &&
+    !sameGoal(editDraft.value, draft.value),
+)
 const isUnmounted = useIsUnmounted()
 
 watch(
@@ -457,14 +469,14 @@ const { picked, togglePick, pickError, whenSaved } = usePlanPick(plan, () => t('
 
 function applyBuiltPlan({ plan: built, draft: committedDraft }: BuiltPlan): void {
   if (committedDraft) draft.value = committedDraft
-  hasPendingEdit.value = false
+  editDraft.value = null
   plan.value = built
   step.value = 'result'
 }
 
 const builder = usePlanBuilder({
-  isBuilding: () => step.value === 'building' && finishing.value === null,
-  canStart: () => finishing.value === null && !finished.value,
+  isBuilding: () => step.value === 'building' && pendingAction.value === null,
+  canStart: () => pendingAction.value === null && !finished.value,
   beforeRequest: whenSaved,
   onStart: () => {
     step.value = 'building'
@@ -473,8 +485,29 @@ const builder = usePlanBuilder({
   fallbackError: () => t('plan.setup.buildError'),
 })
 const { buildError, buildErrorStatus, buildErrorReason, retry: retryBuild } = builder
+const LEVEL_CHECK_RESTART_MESSAGES = [
+  SERVER_MESSAGE.RESTART_LEVEL_CHECK,
+  SERVER_MESSAGE.FINISH_LEVEL_CHECK_FIRST,
+  SERVER_MESSAGE.QUESTION_NOT_IN_LEVEL_CHECK,
+] as const
+
 const needsCheckRestart = computed(
-  () => buildErrorStatus.value === 400 && hasServerMessage(buildErrorReason.value, SERVER_MESSAGE.RESTART_LEVEL_CHECK),
+  () =>
+    buildErrorStatus.value === 400 &&
+    LEVEL_CHECK_RESTART_MESSAGES.some((message) => hasServerMessage(buildErrorReason.value, message)),
+)
+
+watch(
+  buildError,
+  (error) => {
+    if (error && step.value === 'building') {
+      void restoreFocusIfDropped(
+        () => setupRef.value?.querySelector<HTMLElement>('.state-panel button'),
+        () => !isUnmounted() && step.value === 'building',
+      )
+    }
+  },
+  { flush: 'post' },
 )
 
 /** A plan built before this visit: the overview is read once, when the setup opens. */
@@ -522,6 +555,7 @@ const topLabel = computed(() =>
  * the bar, half a question ahead while one is being answered, and only its result completes it.
  */
 const topProgress = computed(() => {
+  if (!setupOptions.value) return null
   const question = step.value === 'check' ? checkQuestion.value : null
   if (!question) return STEP_PROGRESS[step.value] ?? 100
   const share = question.max > 0 ? Math.min((question.answered + 0.5) / question.max, 1) : 0
@@ -607,10 +641,17 @@ function requestClose(): void {
   else leaving.value = true
 }
 
+/** Checks the intended result after a missing receipt; an older skip alone cannot confirm this draft was discarded. */
+async function setupActionApplied(action: 'confirm' | 'skip', draftId: number | undefined): Promise<boolean> {
+  if (action === 'confirm') return draftId !== undefined && (await planApi.plan())?.id === draftId
+  const [home, remaining] = await Promise.all([planApi.home(), draftId === undefined ? null : planApi.plan(true)])
+  return home.setupState === 'SKIPPED' && remaining === null
+}
+
 /** Save outstanding picks before confirming or discarding the draft, then open Home for the same session. */
 async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
-  if (finishing.value || finished.value) return
-  finishing.value = action
+  if (pendingAction.value !== null || finished.value) return
+  pendingAction.value = action
   const version = getAuthSessionVersion()
   const stillHere = () => !isUnmounted() && version === getAuthSessionVersion()
   const hadPickError = pickError.value !== null
@@ -619,12 +660,16 @@ async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
   try {
     // Discard after a draft already being built has reached the server, even if that build failed.
     if (action === 'skip') {
-      builtDuringSkip = await builder.abortAndAwait()
+      builtDuringSkip = await builder.waitForPending()
     }
     await whenSaved()
     if (!stillHere()) return
     if (action === 'confirm' && !hadPickError && pickError.value !== null) return
-    await planApi[action]()
+    const draftId = builtDuringSkip?.plan.id ?? plan.value?.id
+    await planApi[action](draftId).catch(async (reason: unknown) => {
+      if (!stillHere() || !isWriteOutcomeUnknown(reason)) throw reason
+      if (!(await setupActionApplied(action, draftId).catch(() => false))) throw reason
+    })
     if (action === 'confirm' && version === getAuthSessionVersion()) invalidateHintSettings()
     if (stillHere()) {
       leaving.value = false
@@ -640,10 +685,16 @@ async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
         if (builtDuringSkip) applyBuiltPlan(builtDuringSkip)
         else backFromBuildError()
       }
-      setupError.value = { message: resolveApiError(reason, t('plan.setup.skipError')) }
+      setupError.value = {
+        message: isWriteOutcomeUnknown(reason)
+          ? t('plan.setup.skipUnconfirmed')
+          : resolveApiError(reason, t('plan.setup.skipError')),
+      }
     } else {
       setupError.value = {
-        message: resolveApiError(reason, t('plan.setup.startError')),
+        message: isWriteOutcomeUnknown(reason)
+          ? t('plan.setup.startUnconfirmed')
+          : resolveApiError(reason, t('plan.setup.startError')),
         action: startErrorAction(reason),
         testId: 'plan-start-error',
       }
@@ -651,7 +702,7 @@ async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
     await nextTick()
     if (stillHere()) setupErrorRef.value?.focus()
   } finally {
-    if (stillHere()) finishing.value = null
+    if (stillHere()) pendingAction.value = null
   }
 }
 
@@ -669,16 +720,16 @@ async function openHome(): Promise<void> {
   }
 }
 
+function clearExpiredDeadline(goal: GoalDraft, today?: string): GoalDraft {
+  return deadlinePassed(goal.deadline, today) ? { ...goal, deadline: undefined } : goal
+}
+
 /** Refreshes `setupOptions.today` on day rollover so passed target dates are cleared and disabled. */
 async function refreshOptions(): Promise<PlanOptions | null> {
   const fresh = await options.refresh()
   if (!fresh) return null
-  if ((editing.value || hasPendingEdit.value) && deadlinePassed(editDraft.value.deadline, fresh.today)) {
-    editDraft.value = { ...editDraft.value, deadline: undefined }
-  }
-  if (!plan.value && deadlinePassed(draft.value.deadline, fresh.today)) {
-    draft.value = { ...draft.value, deadline: undefined }
-  }
+  if (editDraft.value) editDraft.value = clearExpiredDeadline(editDraft.value, fresh.today)
+  if (!plan.value) draft.value = clearExpiredDeadline(draft.value, fresh.today)
   return fresh
 }
 
@@ -702,51 +753,53 @@ function editGoalFromBuildError(): void {
 
 /** The way on from a refused "Start my path": build again, or (the goal date has passed) pick a new date first. */
 function startErrorAction(reason: unknown): 'rebuild' | 'pickDate' | null {
-  if (apiErrorStatus(reason) !== 409) return null
+  if (apiErrorStatus(reason) !== 409 || hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)) return null
   return hasServerMessage(reason, SERVER_MESSAGE.GOAL_DATE_PASSED) ? 'pickDate' : 'rebuild'
 }
 
 async function buildAgain(): Promise<void> {
-  if (rebuildingFromError.value || finishing.value || finished.value || step.value !== 'path') return
-  rebuildingFromError.value = true
+  if (pendingAction.value !== null || finished.value || step.value !== 'path') return
+  pendingAction.value = 'rebuild'
   const session = getAuthSessionVersion()
-  setupError.value = null
+  let fresh: PlanOptions | null
   try {
-    const fresh = await refreshOptions()
-    if (
-      isUnmounted() ||
-      session !== getAuthSessionVersion() ||
-      leaving.value ||
-      finishing.value ||
-      finished.value ||
-      step.value !== 'path'
-    ) {
-      return
-    }
-    const today = fresh?.today ?? setupOptions.value?.today
-    if (deadlinePassed(draft.value.deadline, today)) {
-      openGoalEditor(undefined, false)
-      return
-    }
-    if (check.value) {
-      runGoalRebuild(draft.value)
-    } else {
-      build()
-    }
+    fresh = await refreshOptions()
   } finally {
-    if (!isUnmounted()) rebuildingFromError.value = false
+    if (!isUnmounted() && pendingAction.value === 'rebuild') pendingAction.value = null
+  }
+  if (
+    isUnmounted() ||
+    session !== getAuthSessionVersion() ||
+    leaving.value ||
+    pendingAction.value !== null ||
+    finished.value ||
+    step.value !== 'path'
+  ) {
+    return
+  }
+  const today = fresh?.today ?? setupOptions.value?.today
+  if (deadlinePassed(draft.value.deadline, today)) {
+    setupError.value = null
+    openGoalEditor(draft.value, { clearDeadline: true, refresh: false })
+    return
+  }
+  if (check.value) {
+    runGoalRebuild(draft.value)
+  } else {
+    build()
   }
 }
 
-function openGoalEditor(deadline: GoalDraft['deadline'], refresh = true): void {
-  hasPendingEdit.value = false
-  editDraft.value = { ...draft.value, deadline }
+function openGoalEditor(source: GoalDraft, { clearDeadline = false, refresh = true } = {}): void {
+  editDraft.value = clearDeadline
+    ? { ...source, deadline: undefined }
+    : clearExpiredDeadline({ ...source }, setupOptions.value?.today)
   editing.value = true
   if (refresh) void refreshOptions()
 }
 
 function cancelEdit(): void {
-  hasPendingEdit.value = false
+  editDraft.value = null
   editing.value = false
 }
 
@@ -754,10 +807,12 @@ function cancelEdit(): void {
 function pickNewDate(): void {
   if (actionBusy.value || finished.value) return
   setupError.value = null
-  openGoalEditor(undefined)
+  openGoalEditor(draft.value, { clearDeadline: true })
 }
 
 function startCheck(): void {
+  plan.value = null
+  editDraft.value = null
   check.value = null
   checkQuestion.value = null
   step.value = 'check'
@@ -794,7 +849,7 @@ function currentLevelCheck() {
 }
 
 function build(): void {
-  hasPendingEdit.value = false
+  editDraft.value = null
   const goal = goalInput(draft.value)
   const levelCheck = currentLevelCheck()
   void builder.run(async () => ({ plan: await planApi.build({ goal, levelCheck, language: locale.value }) }))
@@ -802,24 +857,21 @@ function build(): void {
 
 function openEdit(): void {
   if (actionBusy.value || finished.value) return
-  if (hasPendingEdit.value) {
-    if (deadlinePassed(editDraft.value.deadline, setupOptions.value?.today)) {
-      editDraft.value = { ...editDraft.value, deadline: undefined }
-    }
-    editing.value = true
-    void refreshOptions()
-    return
-  }
-  openGoalEditor(deadlinePassed(draft.value.deadline, setupOptions.value?.today) ? undefined : draft.value.deadline)
+  openGoalEditor(editDraft.value ?? draft.value)
 }
 
+const goalSubmission = planGoalSubmission()
+
 function runGoalRebuild(targetDraft: GoalDraft, commitDraft?: GoalDraft): void {
+  if (!commitDraft) editDraft.value = null
   const goal = goalInput(targetDraft)
   const levelCheck = currentLevelCheck()
   const language = locale.value
   void builder.run(async () => {
     try {
-      return { plan: await planApi.updateGoal(goal, language), draft: commitDraft }
+      const base = plan.value?.id
+      const updated = await goalSubmission.send(targetDraft, language, base)
+      return { plan: updated, draft: commitDraft }
     } catch (reason) {
       if (apiErrorStatus(reason) === 409 && hasServerMessage(reason, SERVER_MESSAGE.BUILD_PLAN_FIRST)) {
         return { plan: await planApi.build({ goal, levelCheck, language }), draft: commitDraft }
@@ -831,9 +883,8 @@ function runGoalRebuild(targetDraft: GoalDraft, commitDraft?: GoalDraft): void {
 
 /** "Save and rebuild": the level check result stays; the plan is rebuilt for the new goal. */
 function rebuild(): void {
-  if (options.refreshing.value || !deadlineReady(editDraft.value) || sameGoal(editDraft.value, draft.value)) return
+  if (!canSaveEdit.value || !editDraft.value) return
   const nextDraft = { ...editDraft.value }
-  hasPendingEdit.value = true
   editing.value = false
   runGoalRebuild(nextDraft, nextDraft)
 }

@@ -33,7 +33,7 @@ public class HealthController {
                 aiAvailabilityService.getAvailability().available() ? "AVAILABLE" : "UNAVAILABLE");
         ApiResponse<HealthResponse> body = dbUp
                 ? ApiResponse.success("Service is running", health)
-                : ApiResponse.failure("Service is degraded", health);
+                : ApiResponse.failureWithData("Service is degraded", health);
         return ResponseEntity.status(dbUp ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE)
                 .cacheControl(CacheControl.noStore())
                 .body(body);

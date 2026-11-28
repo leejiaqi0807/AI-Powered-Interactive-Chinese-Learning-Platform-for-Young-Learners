@@ -28,9 +28,7 @@
       <span>{{ goalLine }}</span>
     </p>
     <p v-if="result.nextLesson && result.passed" class="learn-done-next">
-      <span class="learn-done-label">{{
-        result.nextLesson.unlockedNow ? t('learn.unlocked') : t('learn.upNext')
-      }}</span>
+      <span class="learn-overline">{{ result.nextLesson.unlockedNow ? t('learn.unlocked') : t('learn.upNext') }}</span>
       <span class="learn-done-next-title">{{
         result.nextLesson.unlockedNow ? t('learn.nextUp', { title: result.nextLesson.title }) : result.nextLesson.title
       }}</span>

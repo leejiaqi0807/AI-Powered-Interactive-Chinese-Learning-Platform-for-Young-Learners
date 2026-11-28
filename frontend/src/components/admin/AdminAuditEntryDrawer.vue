@@ -2,6 +2,7 @@
   <AppOverlay
     :open="open"
     variant="drawer"
+    :loading="!entry && !error"
     :title="
       entry ? auditActionLabel(t, entry.actionType) : t(error ? 'adminAudit.entryError' : 'adminAudit.entryLoading')
     "

@@ -2,11 +2,10 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
-import { buttonNamed, deferred } from '@/test/helpers'
-import { flashcardSet, hintSettings, practiceItem, practiceResult } from '@/test/learnFixtures'
+import { setLocale } from '@/plugins/i18n'
+import { buttonNamed, deferred, mountPlayer } from '@/test/helpers'
+import { flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { PracticeResult, PracticeSet } from '@/types/learn'
-
-import { mountPlayer } from './practicePlayerTestHelpers'
 
 const tracingSet: PracticeSet = {
   ...flashcardSet(),
@@ -26,6 +25,7 @@ import TracingPlayer from './TracingPlayer.vue'
 
 describe('TracingPlayer', () => {
   beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     Object.values(api).forEach((fn) => fn.mockReset())
     Object.values(hintApi).forEach((fn) => fn.mockReset())
     setAccessToken(null)
@@ -34,7 +34,6 @@ describe('TracingPlayer', () => {
   })
 
   it('asks for every stroke, with Undo and Clear, and sends the strokes with the finished set', async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     const saved = deferred<PracticeResult>()
     api.complete.mockReturnValue(saved.promise)
     const wrapper = await mountPlayer(TracingPlayer, tracingSet)
@@ -76,12 +75,11 @@ describe('TracingPlayer', () => {
     saved.resolve(practiceResult({ type: 'TRACING' }))
     await flushPromises()
 
-    expect(api.complete).toHaveBeenCalledWith('TRACING', 13, [], 2)
+    expect(api.complete).toHaveBeenCalledWith('TRACING', 13, [], 2, expect.any(String))
     expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ recap: 'xué · to learn' })
   })
 
   it('counts a word’s strokes per character when the set gives each character’s strokes', async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     const word: PracticeSet = {
       ...tracingSet,
       items: [practiceItem('0', { hanzi: '中　文', pinyin: 'Zhōngwén', meaning: 'Chinese' })],
@@ -132,16 +130,10 @@ describe('TracingPlayer', () => {
   })
 
   it('hides the model on INDEPENDENT sets until a hint is opened, and recovers from complete failure', async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
-    api.hint.mockResolvedValue({
-      kind: 'STROKE_ORDER',
-      words: ['学'],
-      pinyin: ['xué'],
-      text: null,
-      count: 2,
-      ruledOut: [],
-    })
+    api.hint.mockResolvedValue(
+      hintStep({ kind: 'STROKE_ORDER', words: ['学'], pinyin: ['xué'], count: 2, ruledOut: [] }),
+    )
 
     const independentSet: PracticeSet = { ...tracingSet, stage: 'INDEPENDENT' }
     const wrapper = await mountPlayer(TracingPlayer, independentSet)
@@ -160,14 +152,24 @@ describe('TracingPlayer', () => {
     pad.vm.$emit('update:strokes', [stroke, stroke])
     await wrapper.vm.$nextTick()
 
-    api.complete.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(practiceResult({ type: 'TRACING' }))
+    api.complete.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce(practiceResult({ type: 'TRACING' }))
     await wrapper.get('[data-testid="tracing-done"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBeTruthy()
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'We couldn’t confirm your practice was saved. Try the same action again.',
+    )
+    try {
+      setLocale('zh-CN')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('[role="alert"]').text()).toBe('暂时无法确认练习是否已保存。请重试刚才的操作。')
+    } finally {
+      setLocale('en')
+    }
     expect(wrapper.emitted('finished')).toBeUndefined()
 
     await wrapper.get('[data-testid="tracing-done"]').trigger('click')
     await flushPromises()
+    expect(api.complete.mock.calls[1]).toEqual(api.complete.mock.calls[0])
     expect(wrapper.emitted('finished')).toHaveLength(1)
   })
 })

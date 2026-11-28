@@ -36,8 +36,8 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
     @Query(value = """
             select q from LevelCheckQuestion q
             order by q.mandarinLevel asc,
-                     case when q.difficulty = com.example.aichinese.entity.enums.ActivityDifficulty.EASY then 0
-                          when q.difficulty = com.example.aichinese.entity.enums.ActivityDifficulty.MEDIUM then 1
+                     case when q.difficulty = com.example.aichinese.entity.enums.LevelCheckDifficulty.EASY then 0
+                          when q.difficulty = com.example.aichinese.entity.enums.LevelCheckDifficulty.MEDIUM then 1
                           else 2 end,
                      q.id asc
             """,

@@ -141,33 +141,11 @@ class LearnPathContentTests {
     /** A distractor is never something taught after the stop (or in a skipped optional bonus chest). */
     @Test
     void distractorsComeOnlyFromWhatWasTaught() {
-        Set<String> mandatoryHanzi = new HashSet<>();
-        Set<String> mandatoryMeanings = new HashSet<>();
-        Set<String> mandatoryPinyins = new HashSet<>();
-        Map<String, Set<String>> mandatorySoundDrillPinyins = new HashMap<>();
+        TaughtVocabulary mandatory = new TaughtVocabulary();
         for (UnitSpec unit : PATH) {
             for (LessonSpec lesson : unit.lessons()) {
-                Set<String> allowedHanzi = new HashSet<>(mandatoryHanzi);
-                Set<String> allowedMeanings = new HashSet<>(mandatoryMeanings);
-                Set<String> allowedPinyins = new HashSet<>(mandatoryPinyins);
-                Map<String, Set<String>> allowedSoundDrillPinyins = new HashMap<>(mandatorySoundDrillPinyins);
-                lesson.words().forEach(word -> {
-                    allowedHanzi.add(word.hanzi());
-                    allowedMeanings.add(word.meaning());
-                    allowedPinyins.add(word.pinyin());
-                    if (word.isSoundDrill()) {
-                        Set<String> curated = new HashSet<>(word.wrongPinyin());
-                        curated.add(word.pinyin());
-                        allowedSoundDrillPinyins.put(word.hanzi(), curated);
-                    }
-                });
-                lesson.sentences().forEach(sentence -> allowedMeanings.add(sentence.meaning()));
-                if (lesson.kind() != LearnLessonKind.BONUS) {
-                    mandatoryHanzi.addAll(allowedHanzi);
-                    mandatoryMeanings.addAll(allowedMeanings);
-                    mandatoryPinyins.addAll(allowedPinyins);
-                    mandatorySoundDrillPinyins.putAll(allowedSoundDrillPinyins);
-                }
+                TaughtVocabulary allowed = lesson.kind() == LearnLessonKind.BONUS ? mandatory.copy() : mandatory;
+                allowed.record(lesson);
 
                 for (LearnQuestionGenerator.Question question : LearnQuestionGenerator.questionsFor(unit, lesson, PATH)) {
                     String context = unit.number() + ":" + lesson.title() + " (" + question.type() + ")";
@@ -177,22 +155,69 @@ class LearnPathContentTests {
                             List<String> extraTiles = LearnAnswers.readTiles(question.choices()).stream()
                                     .filter(tile -> !answerTiles.contains(tile))
                                     .toList();
-                            assertThat(extraTiles).as(context).allMatch(allowedHanzi::contains);
+                            assertThat(extraTiles).as(context).allMatch(allowed.hanzi::contains);
                         }
                         continue;
                     }
                     List<ChoiceOption> options = LearnAnswers.readOptions(question.choices());
                     assertThat(options.stream().filter(option -> option.pinyin() != null).map(ChoiceOption::text))
-                            .as(context).allMatch(allowedHanzi::contains);
+                            .as(context).allMatch(allowed.hanzi::contains);
                     if (question.type() == LearnQuestionType.MEANING) {
-                        assertThat(options).as(context).extracting(ChoiceOption::text).allMatch(allowedMeanings::contains);
+                        assertThat(options).as(context).extracting(ChoiceOption::text).allMatch(allowed.meanings::contains);
                     } else if (question.type() == LearnQuestionType.PINYIN) {
-                        Set<String> curated = allowedSoundDrillPinyins.get(question.hanzi());
-                        Set<String> validPinyins = curated != null ? curated : allowedPinyins;
+                        Set<String> validPinyins = allowed.pinyinsFor(question.hanzi());
                         assertThat(options).as(context).extracting(ChoiceOption::text).allMatch(validPinyins::contains);
                     }
                 }
             }
+        }
+    }
+
+    private static final class TaughtVocabulary {
+        final Set<String> hanzi;
+        final Set<String> meanings;
+        final Set<String> pinyins;
+        final Map<String, Set<String>> soundDrillPinyins;
+
+        TaughtVocabulary() {
+            this(new HashSet<>(), new HashSet<>(), new HashSet<>(), new HashMap<>());
+        }
+
+        private TaughtVocabulary(
+                Set<String> hanzi,
+                Set<String> meanings,
+                Set<String> pinyins,
+                Map<String, Set<String>> soundDrillPinyins) {
+            this.hanzi = hanzi;
+            this.meanings = meanings;
+            this.pinyins = pinyins;
+            this.soundDrillPinyins = soundDrillPinyins;
+        }
+
+        TaughtVocabulary copy() {
+            return new TaughtVocabulary(
+                    new HashSet<>(hanzi),
+                    new HashSet<>(meanings),
+                    new HashSet<>(pinyins),
+                    new HashMap<>(soundDrillPinyins));
+        }
+
+        void record(LessonSpec lesson) {
+            lesson.words().forEach(word -> {
+                hanzi.add(word.hanzi());
+                meanings.add(word.meaning());
+                pinyins.add(word.pinyin());
+                if (word.isSoundDrill()) {
+                    Set<String> curated = new HashSet<>(word.wrongPinyin());
+                    curated.add(word.pinyin());
+                    soundDrillPinyins.put(word.hanzi(), curated);
+                }
+            });
+            lesson.sentences().forEach(sentence -> meanings.add(sentence.meaning()));
+        }
+
+        Set<String> pinyinsFor(String character) {
+            return soundDrillPinyins.getOrDefault(character, pinyins);
         }
     }
 

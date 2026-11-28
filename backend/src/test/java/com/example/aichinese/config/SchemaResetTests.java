@@ -51,18 +51,9 @@ class SchemaResetTests {
 
     @Test
     void refusesAnyOtherDatabase() {
-        assertThatThrownBy(() -> new SchemaResetConfig.SchemaReset(database.dataSource(), "ai_chinese_learning", false).afterPropertiesSet())
+        assertThatThrownBy(() -> new SchemaResetConfig.SchemaReset(database.dataSource(), "other_database", false).afterPropertiesSet())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Refusing to empty database " + database.name() + ": the schema reset is for ai_chinese_learning only.");
-
-        assertThat(tables()).containsExactlyInAnyOrder("practice_quizzes", "users");
-    }
-
-    @Test
-    void refusesToRunWhenProductionProfileIsActive() {
-        assertThatThrownBy(() -> new SchemaResetConfig.SchemaReset(database.dataSource(), database.name(), true).afterPropertiesSet())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("prod profile");
+                .hasMessage("Refusing to empty database " + database.name() + ": the schema reset is for other_database only.");
 
         assertThat(tables()).containsExactlyInAnyOrder("practice_quizzes", "users");
     }

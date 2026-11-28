@@ -70,7 +70,7 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(onUsed).not.toHaveBeenCalled()
   })
 
-  it('serializes queued forget and restore calls, rolls back a failed forget, and routes restore errors by screen state', async () => {
+  it('serializes changes, rolls back a rejected Forget and routes restore errors by screen state', async () => {
     const firstForget = deferred<XiaomeiMemoryNote[]>()
     const secondForget = deferred<XiaomeiMemoryNote[]>()
     api.xiaomeiSummary.mockResolvedValueOnce(makeSummary())
@@ -93,7 +93,8 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(onToast).toHaveBeenCalledTimes(1)
     expect(api.forgetXiaomeiNote).toHaveBeenCalledTimes(2)
 
-    secondForget.reject(new Error('offline'))
+    const rejected = { response: { status: 400 } }
+    secondForget.reject(rejected)
     await f2
 
     expect(state.memory.value).toEqual([NOTE_2])
@@ -101,7 +102,7 @@ describe('useXiaomeiSummaryMemory', () => {
 
     // Undo routes failure inline while the ended summary is on screen, and to a toast once off screen.
     const undo = onToast.mock.calls[0]![1] as { label: string; run: () => void }
-    api.restoreXiaomeiNote.mockRejectedValueOnce(new Error('offline'))
+    api.restoreXiaomeiNote.mockRejectedValueOnce(rejected)
     undo.run()
     await flushPromises()
     expect(api.restoreXiaomeiNote).toHaveBeenCalledWith(NOTE_1.id)
@@ -109,10 +110,10 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(onToast).toHaveBeenCalledTimes(1)
 
     endedOnScreen = false
-    api.restoreXiaomeiNote.mockRejectedValueOnce(new Error('offline'))
+    api.restoreXiaomeiNote.mockRejectedValueOnce(rejected)
     undo.run()
     await flushPromises()
-    expect(onToast).toHaveBeenLastCalledWith('aiHelper.memoryRestoreError')
+    expect(onToast).toHaveBeenLastCalledWith({ text: 'aiHelper.memoryRestoreError', tone: 'error' })
 
     api.restoreXiaomeiNote.mockResolvedValueOnce([NOTE_1, NOTE_2])
     undo.run()
@@ -193,19 +194,24 @@ describe('useXiaomeiSummaryMemory', () => {
 
     // And if a Forget already in flight returns an older list after a retried summary brought in NOTE_1, keep NOTE_1.
     const forgotten = deferred<XiaomeiMemoryNote[]>()
+    const backgroundRefresh = deferred<XiaomeiMemoryNote[]>()
     api.xiaomeiSummary
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(makeSummary({ memory: [NOTE_2, NOTE_1] }))
-    api.xiaomeiMemory.mockResolvedValueOnce([NOTE_2]).mockResolvedValueOnce([NOTE_1])
+    api.xiaomeiMemory.mockResolvedValueOnce([NOTE_2]).mockReturnValueOnce(backgroundRefresh.promise)
     api.forgetXiaomeiNote.mockReturnValueOnce(forgotten.promise)
     state.reset()
     await state.loadSummary()
+    await flushPromises()
     const forgetPromise = state.forgetNote(NOTE_2)
     await state.loadSummary()
     forgotten.resolve([])
     await forgetPromise
-    await flushPromises()
 
+    // Prove the stale-write optimistic merge itself preserved NOTE_1 before the background refresh resolves.
+    expect(state.memory.value).toEqual([NOTE_1])
+    backgroundRefresh.resolve([NOTE_1])
+    await flushPromises()
     expect(state.memory.value).toEqual([NOTE_1])
   })
 

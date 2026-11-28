@@ -69,12 +69,15 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
             @Param("studentUserId") Long studentUserId,
             @Param("featureKey") AiFeatureKey featureKey);
 
-    /** Account deletion: remaining reports keep the AI answer for admin review while dropping learner-written text. */
+    /** Keep the answer and review decision while removing learner inputs and direct mentions of the deleted account. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            update AiResponseReport report
-            set report.description = null, report.promptSnapshot = null
-            where report.studentUser.id = :studentUserId
-            """)
-    int clearPersonalTextByStudentUserId(@Param("studentUserId") Long studentUserId);
+    @Query(value = """
+            update ai_response_reports
+            set description = null, prompt_snapshot = null,
+                ai_response_snapshot = regexp_replace(ai_response_snapshot, :identifiers, '…', 1, 0, 'i'),
+                reviewer_note = regexp_replace(reviewer_note, :identifiers, '…', 1, 0, 'i')
+            where student_user_id = :studentUserId
+            """, nativeQuery = true)
+    int clearPersonalTextByStudentUserId(@Param("studentUserId") Long studentUserId,
+            @Param("identifiers") String identifiers);
 }

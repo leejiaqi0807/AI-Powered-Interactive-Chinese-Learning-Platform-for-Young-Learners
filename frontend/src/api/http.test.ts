@@ -27,12 +27,38 @@ const ROTATED_TOKEN = 'rotated-token'
 const SECRET_TOKEN = 'secret-token'
 const STALE_TOKEN = 'stale-token'
 
+const originalNavigatorLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
+
 restoreAxiosAdapterAfterEach()
 
 afterEach(() => {
   setAccessToken(null)
-  Reflect.deleteProperty(navigator, 'locks')
+  if (originalNavigatorLocks) {
+    Object.defineProperty(navigator, 'locks', originalNavigatorLocks)
+  } else {
+    Reflect.deleteProperty(navigator, 'locks')
+  }
 })
+
+function mockNavigatorLocks(request: (name: string, task: () => Promise<unknown>) => Promise<unknown>): void {
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: { request },
+  })
+}
+
+function installGatedRefreshAdapter() {
+  const firstGate = deferred<void>()
+  const secondGate = deferred<void>()
+  let calls = 0
+  http.defaults.adapter = (async (config) => {
+    if (config.url !== REFRESH_URL) throw new Error(`Unexpected request ${config.url}`)
+    const callNumber = ++calls
+    await (callNumber === 1 ? firstGate : secondGate).promise
+    return tokenResponse(config, callNumber === 1 ? FRESH_TOKEN : ROTATED_TOKEN)
+  }) satisfies AxiosAdapter
+  return { firstGate, secondGate, calls: () => calls }
+}
 
 const bearer = (token: string) => `Bearer ${token}`
 
@@ -362,14 +388,9 @@ describe('refreshAccessToken across tabs (shared refresh cookie)', () => {
 
   it('takes the refresh lock so tabs refresh one after another', async () => {
     const lockNames: string[] = []
-    Object.defineProperty(navigator, 'locks', {
-      configurable: true,
-      value: {
-        request: (name: string, task: () => Promise<unknown>) => {
-          lockNames.push(name)
-          return task()
-        },
-      },
+    mockNavigatorLocks((name, task) => {
+      lockNames.push(name)
+      return task()
     })
     const refresh = answerRefresh(200)
 
@@ -541,14 +562,9 @@ describe('requests that outlive their access-token session', () => {
 
   it('does not send a refresh queued behind another tab after sign-out', async () => {
     const gate = deferred<void>()
-    Object.defineProperty(navigator, 'locks', {
-      configurable: true,
-      value: {
-        request: async (_name: string, task: () => Promise<unknown>) => {
-          await gate.promise
-          return task()
-        },
-      },
+    mockNavigatorLocks(async (_name, task) => {
+      await gate.promise
+      return task()
     })
     const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => tokenResponse(config, ROTATED_TOKEN))
     http.defaults.adapter = adapter
@@ -562,29 +578,22 @@ describe('requests that outlive their access-token session', () => {
   })
 
   it('keeps the new refresh shared after an older refresh settles', async () => {
-    const oldGate = deferred<void>()
-    const newGate = deferred<void>()
-    let calls = 0
-    http.defaults.adapter = (async (config) => {
-      const first = ++calls === 1
-      await (first ? oldGate : newGate).promise
-      return tokenResponse(config, first ? STALE_TOKEN : ROTATED_TOKEN)
-    }) satisfies AxiosAdapter
+    const gated = installGatedRefreshAdapter()
     setAccessToken(STALE_TOKEN)
     const oldRefresh = refreshAccessToken()
     await flushPromises()
     setAccessToken(FRESH_TOKEN)
     const newRefresh = refreshAccessToken()
     await flushPromises()
-    oldGate.resolve()
+    gated.firstGate.resolve()
     await oldRefresh
     const sharedNewRefresh = refreshAccessToken()
     await flushPromises()
-    newGate.resolve()
+    gated.secondGate.resolve()
     const tokens = await Promise.all([oldRefresh, newRefresh, sharedNewRefresh])
 
     expect(tokens).toEqual([null, ROTATED_TOKEN, ROTATED_TOKEN])
-    expect(calls).toBe(2)
+    expect(gated.calls()).toBe(2)
     expect(getAccessToken()).toBe(ROTATED_TOKEN)
   })
 
@@ -645,21 +654,16 @@ describe('requests that outlive their access-token session', () => {
 
   it('falls back to a direct refresh when navigator.locks.request rejects with SecurityError', async () => {
     const request = vi.fn(() => Promise.reject(new DOMException('Storage access denied', 'SecurityError')))
-    const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
-    Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+    mockNavigatorLocks(request)
     http.defaults.adapter = (async (config) => {
       if (config.url === REFRESH_URL) return tokenResponse(config, FRESH_TOKEN)
       throw new Error(`Unexpected request ${config.url}`)
     }) satisfies AxiosAdapter
-    try {
-      setAccessToken(STALE_TOKEN)
-      await expect(refreshAccessToken()).resolves.toBe(FRESH_TOKEN)
-      expect(request).toHaveBeenCalledOnce()
-      expect(getAccessToken()).toBe(FRESH_TOKEN)
-    } finally {
-      if (originalLocks) Object.defineProperty(navigator, 'locks', originalLocks)
-      else Reflect.deleteProperty(navigator, 'locks')
-    }
+
+    setAccessToken(STALE_TOKEN)
+    await expect(refreshAccessToken()).resolves.toBe(FRESH_TOKEN)
+    expect(request).toHaveBeenCalledOnce()
+    expect(getAccessToken()).toBe(FRESH_TOKEN)
   })
 
   it('rejects a refreshed JWT whose subject belongs to a different account than the active tab token', async () => {
@@ -683,8 +687,10 @@ describe('requests that outlive their access-token session', () => {
   it('does not attach credentials to public unauthenticated endpoints or cancel them on session change', async () => {
     const release = deferred<void>()
     let sentAuth: string | null = 'unset'
+    let sentWithCredentials: boolean | undefined
     http.defaults.adapter = (async (config) => {
       sentAuth = authorization(config)
+      sentWithCredentials = config.withCredentials
       await release.promise
       return ok(config, { success: true, data: { confirmed: true } })
     }) satisfies AxiosAdapter
@@ -696,48 +702,35 @@ describe('requests that outlive their access-token session', () => {
 
     await expect(pending).resolves.toMatchObject({ status: 200 })
     expect(sentAuth).toBeNull()
+    expect(sentWithCredentials).toBe(false)
   })
 
-  it('aborts a fresh refresh if the session changes while awaiting an in-flight refresh, and coalesces concurrent fresh waiters', async () => {
-    const firstGate = deferred<void>()
-    const secondGate = deferred<void>()
-    let calls = 0
-    http.defaults.adapter = (async (config) => {
-      if (config.url !== REFRESH_URL) throw new Error(`Unexpected request ${config.url}`)
-      const callNumber = ++calls
-      await (callNumber === 1 ? firstGate : secondGate).promise
-      return tokenResponse(config, callNumber === 1 ? FRESH_TOKEN : ROTATED_TOKEN)
-    }) satisfies AxiosAdapter
+  it('aborts a fresh refresh if the session changes while awaiting an in-flight refresh', async () => {
+    const gated = installGatedRefreshAdapter()
 
     setAccessToken(STALE_TOKEN)
     const initial = refreshAccessToken()
     const staleFresh = refreshAccessToken(undefined, { fresh: true })
     setAccessToken(null)
-    firstGate.resolve()
+    gated.firstGate.resolve()
     await expect(initial).resolves.toBeNull()
     await expect(staleFresh).resolves.toBeNull()
-    expect(calls).toBe(1)
+    expect(gated.calls()).toBe(1)
+  })
 
-    calls = 0
-    const nextFirstGate = deferred<void>()
-    const nextSecondGate = deferred<void>()
-    http.defaults.adapter = (async (config) => {
-      if (config.url !== REFRESH_URL) throw new Error(`Unexpected request ${config.url}`)
-      const callNumber = ++calls
-      await (callNumber === 1 ? nextFirstGate : nextSecondGate).promise
-      return tokenResponse(config, callNumber === 1 ? FRESH_TOKEN : ROTATED_TOKEN)
-    }) satisfies AxiosAdapter
+  it('coalesces concurrent fresh waiters after an in-flight refresh completes', async () => {
+    const gated = installGatedRefreshAdapter()
 
     setAccessToken(STALE_TOKEN)
     const inflight = refreshAccessToken()
     const freshA = refreshAccessToken(undefined, { fresh: true })
     const freshB = refreshAccessToken(undefined, { fresh: true })
-    nextFirstGate.resolve()
+    gated.firstGate.resolve()
     await expect(inflight).resolves.toBe(FRESH_TOKEN)
     await flushPromises()
-    expect(calls).toBe(2)
-    nextSecondGate.resolve()
+    expect(gated.calls()).toBe(2)
+    gated.secondGate.resolve()
     await expect(Promise.all([freshA, freshB])).resolves.toEqual([ROTATED_TOKEN, ROTATED_TOKEN])
-    expect(calls).toBe(2)
+    expect(gated.calls()).toBe(2)
   })
 })

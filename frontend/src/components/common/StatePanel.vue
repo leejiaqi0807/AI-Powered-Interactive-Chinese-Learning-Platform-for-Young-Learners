@@ -12,7 +12,7 @@
     </div>
     <div class="state-copy">
       <component :is="headingTag" class="state-title">{{ title }}</component>
-      <p v-if="message" class="muted">{{ message }}</p>
+      <p v-if="message">{{ message }}</p>
     </div>
     <div v-if="tone === 'loading' && skeleton" class="state-skeleton" aria-hidden="true">
       <span class="skeleton skeleton-line" />

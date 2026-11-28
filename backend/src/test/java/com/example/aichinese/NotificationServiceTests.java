@@ -6,17 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -55,25 +58,35 @@ class NotificationServiceTests {
 
     private static final long USER_ID = 1L;
     private static final int BATCH = 1000;
+    private static final int DELIVERY_BATCH = 200;
 
-    private final NotificationRepository notificationRepository = mock(NotificationRepository.class);
-    private final UserRepository userRepository = mock(UserRepository.class);
+    @Mock
+    private NotificationRepository notificationRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private PlatformTransactionManager transactionManager;
+    @Mock
+    private TransactionStatus transactionStatus;
+
     private final SecurityUserDetails learner = new SecurityUserDetails(user(USER_ID, RoleName.STUDENT, true));
-
-    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
-    private final TransactionStatus transactionStatus = mock(TransactionStatus.class);
-    private final NotificationService service = new NotificationService(notificationRepository, transactionManager, userRepository);
+    private NotificationService service;
 
     @Captor
     private ArgumentCaptor<Iterable<Notification>> savedBatch;
 
     @BeforeEach
-    void prepareTransaction() {
+    void createService() {
+        service = new NotificationService(notificationRepository, transactionManager, userRepository);
+    }
+
+    private void stubTransaction() {
         when(transactionManager.getTransaction(any(TransactionDefinition.class))).thenReturn(transactionStatus);
     }
 
     @Test
     void safeCreateNotificationDoesNotPropagateNotificationFailures(CapturedOutput output) {
+        stubTransaction();
         when(notificationRepository.save(any(Notification.class)))
                 .thenThrow(new RuntimeException("notification store failed token=secret-token"));
         User recipient = user(77L, RoleName.ADMIN, true);
@@ -100,6 +113,7 @@ class NotificationServiceTests {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void onlyActiveAdminsAreNotifiedWhileTheTargetIsVisible(boolean targetVisible) {
+        stubTransaction();
         User active = user(2L, RoleName.ADMIN, true);
         User deactivated = user(4L, RoleName.ADMIN, false);
         when(userRepository.findActiveIdsByRoleName(RoleName.ADMIN))
@@ -122,6 +136,7 @@ class NotificationServiceTests {
 
     @Test
     void failedAdminLookupRollsBackOnlyTheNotification(CapturedOutput output) {
+        stubTransaction();
         when(userRepository.findActiveIdsByRoleName(RoleName.ADMIN))
                 .thenThrow(new IllegalStateException("Recipient lookup unavailable"));
 
@@ -138,6 +153,7 @@ class NotificationServiceTests {
 
     @Test
     void notifyActiveAdminsForUserTargetLocksUsersInAscendingIdOrder() {
+        stubTransaction();
         User targetStudent = user(3L, RoleName.STUDENT, true);
         User adminHigh = user(10L, RoleName.ADMIN, true);
         User adminLow = user(1L, RoleName.ADMIN, true);
@@ -157,6 +173,7 @@ class NotificationServiceTests {
 
     @Test
     void notifyActiveAdminsForUserTargetSkipsWhenTargetUserWasDeleted() {
+        stubTransaction();
         User deletedStudent = user(3L, RoleName.STUDENT, false);
         deletedStudent.setDeletedAt(LocalDateTime.now().minusMinutes(1));
         User admin = user(1L, RoleName.ADMIN, true);
@@ -173,7 +190,7 @@ class NotificationServiceTests {
     }
 
     @Test
-    void safeCreatePersonalizedNotificationsBatchesActiveRecipientsWithDistinctMessages() {
+    void persistReminderBatchSavesOnlyActiveRecipientsWithTheirOwnMessages() {
         User first = user(11L, RoleName.STUDENT, true);
         User second = user(12L, RoleName.STUDENT, true);
         User inactive = user(13L, RoleName.STUDENT, false);
@@ -187,7 +204,7 @@ class NotificationServiceTests {
                 13L, NotificationService.draft(NotificationType.DAILY_GOAL_REMINDER, "Daily goal reminder",
                         "Inactive learner should be skipped.", null, null, "/student/learn"));
 
-        service.safeCreatePersonalizedNotifications(drafts, NotificationType.DAILY_GOAL_REMINDER);
+        assertThat(service.persistReminderBatch(drafts)).isEqualTo(2);
 
         verify(notificationRepository).saveAll(savedBatch.capture());
         assertThat(savedBatch.getValue())
@@ -195,6 +212,110 @@ class NotificationServiceTests {
                 .containsExactlyInAnyOrder(
                         tuple(11L, "You are 10 XP away from today's goal."),
                         tuple(12L, "You are 5 XP away from today's goal."));
+    }
+
+    @Test
+    void safeCreateNotificationsDeliversMultipleKeysetSlicesAndAdvancesCursor() {
+        stubTransaction();
+        List<Long> firstSliceIds = LongStream.rangeClosed(1, DELIVERY_BATCH).boxed().toList();
+        List<Long> secondSliceIds = List.of(201L, 202L);
+        List<User> firstSliceUsers = firstSliceIds.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
+        User activeSecond = user(201L, RoleName.STUDENT, true);
+        User inactiveSecond = user(202L, RoleName.STUDENT, false);
+        when(userRepository.findWithReadLockByIdInOrderByIdAsc(firstSliceIds)).thenReturn(firstSliceUsers);
+        when(userRepository.findWithReadLockByIdInOrderByIdAsc(secondSliceIds))
+                .thenReturn(List.of(activeSecond, inactiveSecond));
+
+        List<Long> seenCursors = new ArrayList<>();
+        service.safeCreateNotifications((afterId, pageable) -> {
+            seenCursors.add(afterId);
+            assertThat(pageable.getPageSize()).isEqualTo(DELIVERY_BATCH);
+            if (afterId == 0L) {
+                return firstSliceIds;
+            }
+            if (afterId == DELIVERY_BATCH) {
+                return secondSliceIds;
+            }
+            throw new AssertionError("Unexpected cursor " + afterId);
+        }, () -> NotificationService.draft(NotificationType.LESSON_UPDATED, "Lesson updated", "Fresh content.",
+                null, null, "/student/classes"), "LESSON:42");
+
+        assertThat(seenCursors).containsExactly(0L, (long) DELIVERY_BATCH);
+        verify(notificationRepository, times(2)).saveAll(savedBatch.capture());
+        assertThat(savedBatch.getAllValues().get(0)).hasSize(DELIVERY_BATCH);
+        assertThat(savedBatch.getAllValues().get(1)).extracting(Notification::getUser).containsExactly(activeSecond);
+    }
+
+    @Test
+    void safeCreateNotificationsRollsBackAndLogsRedactedSummaryOnLookupFailure(CapturedOutput output) {
+        stubTransaction();
+
+        assertThatCode(() -> service.safeCreateNotifications((afterId, pageable) -> {
+            throw new RuntimeException("recipient query failed token=secret-broadcast-token");
+        }, () -> NotificationService.draft(NotificationType.LESSON_UPDATED, "Lesson updated", "Fresh content.",
+                null, null, null), "LESSON:99"))
+                .doesNotThrowAnyException();
+
+        verify(transactionManager).rollback(transactionStatus);
+        verifyNoInteractions(notificationRepository);
+        assertThat(output)
+                .contains("Notification recipient lookup failed for LESSON:99: RuntimeException")
+                .contains("token=[REDACTED]")
+                .doesNotContain("secret-broadcast-token");
+    }
+
+    @Test
+    void safeCreateNotificationsStopsWhenCursorDoesNotAdvance() {
+        stubTransaction();
+        List<Long> fullSlice = LongStream.rangeClosed(1, DELIVERY_BATCH).boxed().toList();
+        List<User> sliceUsers = fullSlice.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
+        when(userRepository.findWithReadLockByIdInOrderByIdAsc(fullSlice)).thenReturn(sliceUsers);
+        AtomicInteger lookups = new AtomicInteger();
+
+        service.safeCreateNotifications((afterId, pageable) -> {
+            if (lookups.incrementAndGet() > 3) {
+                throw new AssertionError("Non-advancing cursor looped past termination guard.");
+            }
+            return fullSlice;
+        }, () -> NotificationService.draft(NotificationType.LESSON_UPDATED, "Lesson updated", "Fresh content.",
+                null, null, null), "LESSON:stalled");
+
+        assertThat(lookups.get()).isEqualTo(2);
+        verify(notificationRepository, times(1)).saveAll(any());
+    }
+
+    @Test
+    void safeCreateNotificationsIsolatesFailingChunkSoLaterChunksStillDeliver(CapturedOutput output) {
+        stubTransaction();
+        List<Long> firstChunk = LongStream.rangeClosed(1, DELIVERY_BATCH).boxed().toList();
+        List<Long> secondChunk = LongStream.rangeClosed(DELIVERY_BATCH + 1, DELIVERY_BATCH * 2L).boxed().toList();
+        List<Long> oversizedSlice = new ArrayList<>(secondChunk.reversed());
+        oversizedSlice.addAll(firstChunk.reversed());
+        oversizedSlice.add(3L);
+        oversizedSlice.add(0L);
+        oversizedSlice.add(null);
+        List<User> firstUsers = firstChunk.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
+        List<User> secondUsers = secondChunk.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
+        when(userRepository.findWithReadLockByIdInOrderByIdAsc(firstChunk)).thenReturn(firstUsers);
+        when(userRepository.findWithReadLockByIdInOrderByIdAsc(secondChunk)).thenReturn(secondUsers);
+        when(notificationRepository.saveAll(any()))
+                .thenThrow(new RuntimeException("chunk failed token=secret-chunk"))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AtomicInteger slices = new AtomicInteger();
+        assertThatCode(() -> service.safeCreateNotifications((afterId, pageable) ->
+                slices.getAndIncrement() == 0 ? oversizedSlice : List.of(),
+                () -> NotificationService.draft(NotificationType.NEW_PRACTICE_SET, "New set", "Ready.",
+                        null, null, null), "SET:12"))
+                .doesNotThrowAnyException();
+
+        verify(notificationRepository, times(2)).saveAll(savedBatch.capture());
+        assertThat(savedBatch.getAllValues().get(1)).hasSize(DELIVERY_BATCH);
+        verify(transactionManager).rollback(transactionStatus);
+        assertThat(output)
+                .contains("Batch notification creation failed for SET:12 (200 recipients): RuntimeException")
+                .contains("token=[REDACTED]")
+                .doesNotContain("secret-chunk");
     }
 
     /** Every unread notification is marked read, batch after batch, and their ids come back for the Undo. */

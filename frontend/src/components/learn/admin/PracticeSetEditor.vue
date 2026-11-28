@@ -107,33 +107,43 @@
           <template v-if="usesWords">
             <div class="admin-learning-word-row" :class="{ 'is-sentence': type === 'DRAG_DROP' }">
               <label class="field">
-                <span class="field-label">{{
-                  t(type === 'DRAG_DROP' ? 'adminLearning.sentenceTilesFor' : 'adminLearning.chineseFor', {
-                    number: index + 1,
-                  })
-                }}</span>
+                <span class="field-label"
+                  >{{
+                    t(type === 'DRAG_DROP' ? 'adminLearning.sentenceTilesFor' : 'adminLearning.chineseFor', {
+                      number: index + 1,
+                    })
+                  }}<span class="required-mark" aria-hidden="true">*</span></span
+                >
                 <input
                   v-model="item.hanzi"
                   class="input cjk-text"
                   lang="zh-CN"
+                  required
                   maxlength="100"
                   :placeholder="type === 'DRAG_DROP' ? t('adminLearning.sentenceTiles') : undefined"
                 />
               </label>
               <label class="field">
-                <span class="field-label">{{ t('adminLearning.pinyin') }}</span>
+                <span class="field-label"
+                  >{{ t('adminLearning.pinyin')
+                  }}<span v-if="type === 'TYPING'" class="required-mark" aria-hidden="true">*</span></span
+                >
                 <input
                   v-model="item.pinyin"
                   class="input"
+                  :required="type === 'TYPING'"
                   maxlength="200"
                   :aria-label="t('adminLearning.pinyinFor', { number: index + 1 })"
                 />
               </label>
               <label class="field">
-                <span class="field-label">{{ t('adminLearning.meaning') }}</span>
+                <span class="field-label"
+                  >{{ t('adminLearning.meaning') }}<span class="required-mark" aria-hidden="true">*</span></span
+                >
                 <input
                   v-model="item.meaning"
                   class="input"
+                  required
                   maxlength="200"
                   :aria-label="t('adminLearning.meaningFor', { number: index + 1 })"
                 />
@@ -172,12 +182,20 @@
               </label>
             </div>
             <label v-if="type === 'DRAG_DROP' || type === 'TYPING'" class="field">
-              <span class="field-label">{{
-                t(type === 'DRAG_DROP' ? 'adminLearning.extraTilesFor' : 'adminLearning.lookAlikeFor', {
-                  number: index + 1,
-                })
-              }}</span>
-              <input v-model="item.distractors" class="input cjk-text" lang="zh-CN" maxlength="255" />
+              <span class="field-label"
+                >{{
+                  t(type === 'DRAG_DROP' ? 'adminLearning.extraTilesFor' : 'adminLearning.lookAlikeFor', {
+                    number: index + 1,
+                  })
+                }}<span v-if="type === 'TYPING'" class="required-mark" aria-hidden="true">*</span></span
+              >
+              <input
+                v-model="item.distractors"
+                class="input cjk-text"
+                lang="zh-CN"
+                :required="type === 'TYPING'"
+                maxlength="255"
+              />
             </label>
           </template>
 
@@ -213,7 +231,13 @@
       </p>
     </form>
     <template #footer>
-      <p v-if="formError" class="field-error" role="alert">{{ formError }}</p>
+      <template v-if="conflict">
+        <p class="field-error" role="alert">{{ t('adminLearning.editConflict') }}</p>
+        <button class="btn btn-secondary" type="button" @click="emit('inspect')">
+          {{ t('adminLearning.inspectSaved') }}
+        </button>
+      </template>
+      <p v-else-if="formError" class="field-error" role="alert">{{ formError }}</p>
       <button class="btn btn-secondary" type="button" @click="emit('close')">
         {{ t('common.cancel') }}
       </button>
@@ -221,7 +245,8 @@
         class="btn btn-primary"
         type="submit"
         :form="formId"
-        :disabled="saving || tracing.blocked"
+        :disabled="tracing.blocked || conflict"
+        :aria-disabled="saving || undefined"
         :aria-busy="saving"
         data-testid="editor-save"
       >
@@ -244,7 +269,7 @@ import { PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
 import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMessages'
 import type { AdminPracticeSetDetail, PracticeItemData, PracticeType } from '@/types/learn'
-import { resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
 import { formatNumber } from '@/utils/format'
 import { localizeServerMessage } from '@/utils/serverMessages'
@@ -256,12 +281,13 @@ const props = defineProps<{
   existing: AdminPracticeSetDetail | null
   saveSet: typeof adminLearningApi.savePracticeSet
 }>()
-const emit = defineEmits<{ close: []; saved: [set: AdminPracticeSetDetail] }>()
+const emit = defineEmits<{ close: []; inspect: []; saved: [set: AdminPracticeSetDetail] }>()
 
 const { t, locale } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
 const serverRule = (message: string) => localizeServerMessage(message, locale.value)
 const formId = `set-${useId()}`
 const isUnmounted = useIsUnmounted()
+const conflict = ref(false)
 
 const type = ref<PracticeType>(props.existing?.type ?? 'FLASHCARDS')
 const form = reactive<{
@@ -366,7 +392,7 @@ function changeType(): void {
 }
 
 async function save(): Promise<void> {
-  if (saving.value) return
+  if (saving.value || conflict.value) return
   formError.value = null
   if (!validateTitle()) {
     titleField.value?.focus()
@@ -394,7 +420,10 @@ async function save(): Promise<void> {
     })
     if (!isUnmounted()) emit('saved', saved)
   } catch (reason) {
-    if (!isUnmounted()) formError.value = resolveApiError(reason, t('adminLearning.saveFailed'))
+    if (!isUnmounted()) {
+      conflict.value = Boolean(props.existing && apiErrorStatus(reason) === 409)
+      formError.value = resolveApiError(reason, t('adminLearning.saveFailed'))
+    }
   } finally {
     if (!isUnmounted()) saving.value = false
   }

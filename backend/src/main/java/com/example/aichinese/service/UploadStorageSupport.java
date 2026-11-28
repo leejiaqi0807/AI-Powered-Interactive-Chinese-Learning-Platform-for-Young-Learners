@@ -15,6 +15,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -163,7 +164,7 @@ final class UploadStorageSupport {
             Files.createDirectories(baseDirectory);
 
             Path targetPath = resolveManagedPath(
-                    realDirectory(baseDirectory, INTERNAL_SERVER_ERROR, storageFailureMessage),
+                    baseDirectory.toRealPath(),
                     storedFileName,
                     BAD_REQUEST,
                     INVALID_UPLOAD_TARGET_MESSAGE);
@@ -177,6 +178,8 @@ final class UploadStorageSupport {
             }
             return targetPath;
         } catch (IOException exception) {
+            log.warn("Failed to store uploaded file: {}", exception.getClass().getSimpleName());
+            ExceptionLogUtils.debugOrigin(log, exception);
             throw new ResponseStatusException(INTERNAL_SERVER_ERROR, storageFailureMessage, exception);
         }
     }
@@ -242,8 +245,18 @@ final class UploadStorageSupport {
             UploadedFile uploadedFile,
             String notFoundMessage) {
         Path filePath = managedFilePath(configuredDirectory, uploadedFile, notFoundMessage);
-        if (!Files.isRegularFile(filePath, LinkOption.NOFOLLOW_LINKS)) {
-            throw new ResponseStatusException(NOT_FOUND, notFoundMessage);
+        try {
+            BasicFileAttributes stored = Files.readAttributes(filePath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!stored.isRegularFile()) {
+                throw new ResponseStatusException(NOT_FOUND, notFoundMessage);
+            }
+            if (stored.size() == 0 || stored.size() != uploadedFile.getFileSize()) {
+                throw new ResponseStatusException(INTERNAL_SERVER_ERROR, "Stored upload is empty or differs from its recorded size.");
+            }
+        } catch (NoSuchFileException missing) {
+            throw new ResponseStatusException(NOT_FOUND, notFoundMessage, missing);
+        } catch (IOException failure) {
+            throw new ResponseStatusException(INTERNAL_SERVER_ERROR, "Stored upload could not be accessed.", failure);
         }
 
         return new StoredFileDownload(
@@ -261,7 +274,7 @@ final class UploadStorageSupport {
             throw new ResponseStatusException(NOT_FOUND, notFoundMessage);
         }
 
-        Path baseDirectory = realDirectory(resolveBaseDirectory(configuredDirectory), NOT_FOUND, notFoundMessage);
+        Path baseDirectory = realDirectory(resolveBaseDirectory(configuredDirectory), notFoundMessage);
         return resolveManagedPath(baseDirectory, uploadedFile.getStoredFileName(), NOT_FOUND, notFoundMessage);
     }
 
@@ -288,17 +301,17 @@ final class UploadStorageSupport {
         return Optional.empty();
     }
 
-    private static Path realDirectory(Path directory, HttpStatus missingStatus, String missingMessage) {
+    private static Path realDirectory(Path directory, String notFoundMessage) {
         try {
             return directory.toRealPath();
         } catch (NoSuchFileException exception) {
-            throw new ResponseStatusException(missingStatus, missingMessage, exception);
+            throw new ResponseStatusException(NOT_FOUND, notFoundMessage, exception);
         } catch (IOException exception) {
             log.warn("Could not access upload directory: {}", exception.getClass().getSimpleName());
             ExceptionLogUtils.debugOrigin(log, exception);
             throw new ResponseStatusException(
                     INTERNAL_SERVER_ERROR,
-                    missingStatus == INTERNAL_SERVER_ERROR ? missingMessage : "Stored upload could not be accessed.",
+                    "Stored upload could not be accessed.",
                     exception);
         }
     }
@@ -375,6 +388,18 @@ final class UploadStorageSupport {
         return startsWith(prefix, 0x1A, 0x45, 0xDF, 0xA3) && new String(prefix, StandardCharsets.US_ASCII).contains("webm");
     }
 
+    /** Validates an MPEG audio frame sync header (11-bit sync, non-reserved version/layer, valid bitrate/sample rate). */
+    private static boolean isMp3FrameSync(byte[] prefix) {
+        if (prefix.length < 3 || (prefix[0] & 0xFF) != 0xFF || (prefix[1] & 0xE0) != 0xE0) {
+            return false;
+        }
+        int mpegVersion = (prefix[1] >> 3) & 0x03;
+        int layer = (prefix[1] >> 1) & 0x03;
+        int bitrateIndex = (prefix[2] >> 4) & 0x0F;
+        int sampleRateIndex = (prefix[2] >> 2) & 0x03;
+        return mpegVersion != 0x01 && layer != 0x00 && bitrateIndex != 0x0F && sampleRateIndex != 0x03;
+    }
+
     private static String readFourCc(byte[] bytes, int offset) {
         return new String(bytes, offset, 4, StandardCharsets.US_ASCII).toLowerCase(Locale.ROOT);
     }
@@ -407,8 +432,7 @@ final class UploadStorageSupport {
         WAV(Set.of(".wav"), Set.of("audio/wav", "audio/x-wav"),
                 prefix -> hasAsciiAt(prefix, 0, "RIFF") && hasAsciiAt(prefix, 8, "WAVE")),
         MP3(Set.of(".mp3", ".mpeg"), Set.of("audio/mpeg", "audio/mp3"),
-                prefix -> hasAsciiAt(prefix, 0, "ID3")
-                        || (prefix.length >= 2 && (prefix[0] & 0xFF) == 0xFF && (prefix[1] & 0xE0) == 0xE0));
+                prefix -> hasAsciiAt(prefix, 0, "ID3") || isMp3FrameSync(prefix));
 
         private final Set<String> extensions;
         private final Set<String> contentTypes;

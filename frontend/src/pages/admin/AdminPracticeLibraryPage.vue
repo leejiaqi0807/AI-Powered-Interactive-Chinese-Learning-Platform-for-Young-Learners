@@ -1,7 +1,7 @@
 <template>
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.practiceLibrary') }}</h1>
-    <AdminContentTabs :skip-practice="!hasFilters">
+    <AdminContentTabs :skip="hasFilters ? undefined : 'practice'">
       <button class="btn btn-primary" type="button" data-testid="new-activity" @click="openEditor(null)">
         <IconGlyph name="plus" :size="16" />
         <span>{{ t('adminLearning.newActivity') }}</span>
@@ -196,6 +196,7 @@
       :existing="editing"
       :save-set="saveSet"
       @close="closeEditor"
+      @inspect="inspectSavedVersion"
       @saved="onSaved"
     />
     <AppToast :message="toast" :action="toastAction" />
@@ -203,13 +204,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { reactive, ref } from 'vue'
 
+import { getAuthSessionVersion } from '@/api/http'
 import { adminLearningApi } from '@/api/learn'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
-import { reloadContentCounts, syncContentCount } from '@/components/admin/adminContentCounts'
+import { reloadContentCounts } from '@/components/admin/adminContentCounts'
+import { useAdminContentList } from '@/components/admin/useAdminContentList'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -219,20 +221,19 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import PracticeSetDetails from '@/components/learn/admin/PracticeSetDetails.vue'
 import PracticeSetEditor from '@/components/learn/admin/PracticeSetEditor.vue'
 import CjkText from '@/components/learning/CjkText.vue'
-import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { usePageFilters, useResource, useServerPage } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
 import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMessages'
-import { CONTENT_STATUSES, type ContentStatus } from '@/types/api'
+import { CONTENT_STATUSES } from '@/types/api'
 import type { AdminPracticeSetDetail, AdminPracticeSetRow, PracticeSetAction, PracticeType } from '@/types/learn'
-import { resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { setStatusKey } from '@/utils/learnLabels'
-import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
 import '@/styles/admin-shared.css'
 import '@/styles/learn-admin.css'
 
@@ -251,83 +252,37 @@ const UNDO_ACTIONS: Readonly<Partial<Record<PracticeSetAction, PracticeSetAction
 }
 
 const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
-const route = useRoute()
-const router = useRouter()
-const actionError = ref<string | null>(null)
+const { failure: actionFailure, error: actionError } = useRequestFailure()
 const tableWrapRef = ref<HTMLElement | null>(null)
 const { toast, toastAction, showToast, hideToast } = useToast()
 
 // The list, kept in the address (q, type, status and page).
-
 const {
-  searchTerm,
-  keyword,
-  restore: restoreSearch,
-  clear: clearSearch,
-} = useDebouncedSearch(firstQueryText(route.query.q))
-const typeFilter = ref<PracticeType | ''>(queryOption(route.query.type, PRACTICE_TYPES) ?? '')
-const statusFilter = ref<ContentStatus | ''>(queryOption(route.query.status, CONTENT_STATUSES) ?? '')
-const page = ref(pageFromQuery(route.query.page))
-
-const library = useResource(() =>
-  adminLearningApi.practiceSets({
-    q: keyword.value,
-    type: typeFilter.value || null,
-    status: statusFilter.value || null,
-    page: page.value,
-    size: PAGE_SIZE,
-  }),
-)
-
-function writeAddress(): void {
-  void router.replace({
-    query: {
-      q: keyword.value || undefined,
-      type: typeFilter.value || undefined,
-      status: statusFilter.value || undefined,
-      page: pageQuery(page.value),
-    },
-  })
-}
-
-const {
+  resource: library,
   items: rows,
   displayedPage,
   totalPages,
   goToPage,
-} = useServerPage(library, page, {
-  stepBackFromEmpty: true,
-  onPageChange: writeAddress,
+  searchTerm,
+  keyword,
+  type: typeFilter,
+  status: statusFilter,
+  filtered: hasFilters,
+  searchOnly,
+  clearFilters,
+} = useAdminContentList<PracticeType, AdminPracticeSetRow>({
+  routeName: 'admin-practice-library',
+  types: PRACTICE_TYPES,
+  tabKey: 'practice',
+  load: (query) =>
+    adminLearningApi.practiceSets({
+      q: query.keyword,
+      type: query.type || null,
+      status: query.status || null,
+      page: query.page,
+      size: PAGE_SIZE,
+    }),
 })
-
-const followAddress = usePageFilters([keyword, typeFilter, statusFilter], page, library, writeAddress)
-
-watch([() => route.query.q, () => route.query.type, () => route.query.status, () => route.query.page], () => {
-  if (route.name !== 'admin-practice-library') return
-  followAddress(pageFromQuery(route.query.page), () => {
-    restoreSearch(firstQueryText(route.query.q))
-    typeFilter.value = queryOption(route.query.type, PRACTICE_TYPES) ?? ''
-    statusFilter.value = queryOption(route.query.status, CONTENT_STATUSES) ?? ''
-  })
-})
-
-function clearFilters(): void {
-  clearSearch()
-  typeFilter.value = ''
-  statusFilter.value = ''
-}
-
-const hasFilters = computed(() => Boolean(keyword.value || typeFilter.value || statusFilter.value))
-/** Only the search box narrows the list: the empty state then offers "Clear search", not "Clear filters" (A4.15). */
-const searchOnly = computed(() => Boolean(keyword.value) && !typeFilter.value && !statusFilter.value)
-
-watch(
-  library.data,
-  (loaded) => {
-    if (loaded && !hasFilters.value) syncContentCount('practice', loaded.totalItems)
-  },
-  { immediate: true },
-)
 
 function onRowClick(row: AdminPracticeSetRow): void {
   if (window.getSelection()?.toString()) return
@@ -339,7 +294,7 @@ function onRowClick(row: AdminPracticeSetRow): void {
 const openRow = ref<SetKey | null>(null)
 const details = useResource(() => adminLearningApi.practiceSet(openRow.value!.type, openRow.value!.id), false)
 /** A failed action on the set in the open drawer, shown there: the drawer's scrim covers the page notice. */
-const detailsActionError = ref<string | null>(null)
+const { failure: detailsActionFailure, error: detailsActionError } = useRequestFailure()
 /** Counts the drawer's openings: a change that ends after the drawer was opened again leaves that drawer open. */
 let detailsVersion = 0
 
@@ -348,11 +303,16 @@ function inDrawer(set: SetKey): boolean {
   return openRow.value?.type === set.type && openRow.value.id === set.id
 }
 
+function showActionFailure(set: SetKey | null, reason: unknown): void {
+  const target = set && inDrawer(set) ? detailsActionFailure : actionFailure
+  target.value = { reason, fallback: () => t('adminLearning.saveFailed') }
+}
+
 /** Closes the details drawer and invalidates any in-flight detail fetch. */
 function closeDetails(): void {
   openRow.value = null
   details.replace(null)
-  detailsActionError.value = null
+  detailsActionFailure.value = null
 }
 
 /** Opens the drawer on a set; details already at hand (a save's answer, with its History) are not loaded again. */
@@ -361,22 +321,31 @@ function openDetails(set: SetKey, loaded: AdminPracticeSetDetail | null = null):
   detailsVersion += 1
   openRow.value = { type: set.type, id: set.id }
   details.replace(loaded)
-  detailsActionError.value = null
+  detailsActionFailure.value = null
   if (!loaded) void details.reload()
 }
 
 // The editor
 
 const isUnmounted = useIsUnmounted()
+const creation = retryableSubmission()
 const editing = ref<AdminPracticeSetDetail | null>()
 /** Counts editor sessions so a background save from a closed editor reports its outcome on the page. */
 let editorSession = 0
 
 function openEditor(set: AdminPracticeSetDetail | null): void {
+  creation.reset()
   if (toastAction.value) hideToast()
   editorSession += 1
   editing.value = set
   closeDetails()
+}
+
+function inspectSavedVersion(): void {
+  const set = editing.value
+  if (!set) return
+  closeEditor()
+  openDetails(set)
 }
 
 function closeEditor(): void {
@@ -387,24 +356,30 @@ function closeEditor(): void {
 /** A committed save refreshes the library even if its editor was closed while the request was pending. */
 const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payload) => {
   const session = editorSession
+  const authSession = getAuthSessionVersion()
   const key = id === null ? null : setKeyString({ type, id })
   if (key !== null) busyKeys.add(key)
   try {
-    const set = await adminLearningApi.savePracticeSet(type, id, payload)
-    if (id === null) void reloadContentCounts()
+    const set =
+      id === null
+        ? await creation.send([type, payload], (operationId) =>
+            adminLearningApi.savePracticeSet(type, null, payload, { operationId }),
+          )
+        : await adminLearningApi.savePracticeSet(type, id, payload, { expectedRevision: editing.value?.revision })
+    if (id === null && authSession === getAuthSessionVersion() && (isUnmounted() || hasFilters.value)) {
+      void reloadContentCounts({ only: 'practice' })
+    }
     if (isUnmounted()) return set
     void library.reload()
     if (inDrawer(set)) details.replace(set)
     if (session !== editorSession && editing.value === undefined) {
-      actionError.value = null
+      actionFailure.value = null
       showToast(t('adminLearning.activitySaved'))
     }
     return set
   } catch (reason) {
     if (!isUnmounted() && session !== editorSession) {
-      const message = resolveApiError(reason, t('adminLearning.saveFailed'))
-      if (id !== null && inDrawer({ type, id })) detailsActionError.value = message
-      else actionError.value = message
+      showActionFailure(id === null ? null : { type, id }, reason)
     }
     throw reason
   } finally {
@@ -416,7 +391,7 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
 function onSaved(set: AdminPracticeSetDetail): void {
   const wasEditing = Boolean(editing.value)
   closeEditor()
-  actionError.value = null
+  actionFailure.value = null
   showToast(t('adminLearning.activitySaved'))
   if (wasEditing) openDetails(set, set)
 }
@@ -467,37 +442,47 @@ async function runAction(
   const version = detailsVersion
   const undo = undoable ? UNDO_ACTIONS[action] : undefined
   busyKeys.add(key)
-  actionError.value = null
-  if (fromDrawer) detailsActionError.value = null
+  actionFailure.value = null
+  if (fromDrawer) detailsActionFailure.value = null
+  let completed: AdminPracticeSetDetail | null = null
   try {
     const updated = await adminLearningApi.changePracticeSet(target.type, target.id, action)
-    showToast(
-      outcome(action, updated),
-      undo
-        ? { label: t('common.undo'), run: () => void runAction(undo, updated, { undoable: false, fromDrawer: false }) }
-        : undefined,
-    )
+    if (isUnmounted()) return
     if (inDrawer(target)) {
       if (fromDrawer && version === detailsVersion) closeDetails()
       else {
         details.replace(updated)
-        detailsActionError.value = null
+        detailsActionFailure.value = null
       }
     }
     await library.reload()
-    if (hadRowFocus && (!document.activeElement || document.activeElement === document.body)) {
-      await nextTick()
-      const rowBtn = tableWrapRef.value?.querySelector<HTMLButtonElement>(
-        `tr[data-set-key="${key}"] .col-actions button`,
-      )
-      ;(rowBtn ?? tableWrapRef.value)?.focus()
-    }
+    if (isUnmounted()) return
+    completed = updated
   } catch (reason) {
-    const message = resolveApiError(reason, t('adminLearning.saveFailed'))
-    if (inDrawer(target)) detailsActionError.value = message
-    else actionError.value = message
+    if (!isUnmounted()) {
+      showActionFailure(target, reason)
+    }
   } finally {
     busyKeys.delete(key)
+  }
+  if (isUnmounted()) return
+  if (completed) {
+    const done = completed
+    showToast(
+      outcome(action, done),
+      undo
+        ? { label: t('common.undo'), run: () => void runAction(undo, done, { undoable: false, fromDrawer: false }) }
+        : undefined,
+    )
+  }
+  if (hadRowFocus) {
+    await restoreFocusIfDropped(
+      () =>
+        tableWrapRef.value?.querySelector<HTMLButtonElement>(
+          `tr[data-set-key="${key}"] .col-actions button:not(:disabled)`,
+        ) ?? tableWrapRef.value,
+      () => !isUnmounted(),
+    )
   }
 }
 </script>

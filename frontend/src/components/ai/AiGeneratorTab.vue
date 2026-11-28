@@ -73,7 +73,7 @@
             : t('aiHelper.storyMakingHint', { topic: topic.trim() })
         }}
       </p>
-      <div v-if="generation" v-show="!making">
+      <div v-if="generation" v-show="!making" class="ai-panel-body">
         <AiChoiceQuestions v-if="isQuiz" :questions="questions" :paused="making" hints />
         <AiStoryResult
           v-else-if="story"

@@ -109,12 +109,8 @@ export function formatFileSize(bytes: number | null | undefined, locale?: string
   const units = ['B', 'KB', 'MB', 'GB']
   let value = Math.max(0, toFiniteNumber(bytes))
   let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  // Values just under 1024 (e.g. 1023.999 KB) would round up to "1,024 KB": promote them cleanly to the next unit.
-  if (unit < units.length - 1 && Math.round(value) >= 1024) {
+  // Promote values >= 1024 and those just below (e.g. 1023.999 KB) that would otherwise round up to "1,024 KB".
+  while (unit < units.length - 1 && Math.round(value) >= 1024) {
     value /= 1024
     unit += 1
   }

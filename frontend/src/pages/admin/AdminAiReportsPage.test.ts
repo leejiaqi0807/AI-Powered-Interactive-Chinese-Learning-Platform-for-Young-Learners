@@ -151,6 +151,44 @@ describe('AdminAiReportsPage', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved. Amira sees your note.')
   })
 
+  it.each([{ request: {}, code: 'ERR_NETWORK' }, { response: { status: 504 } }])(
+    'confirms a decision after a lost response or gateway timeout by reading the saved status and note',
+    async (failure) => {
+      const reviewerNote = 'We checked this example.'
+      api.reviewReport.mockRejectedValueOnce(failure)
+      api.report.mockResolvedValueOnce({ ...OPEN_REPORT, status: 'RESOLVED', reviewerNote })
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue(reviewerNote)
+      await decisionButtons(wrapper)[1]!.trigger('click')
+      await flushPromises()
+
+      expect(api.reviewReport).toHaveBeenCalledTimes(1)
+      expect(api.report).toHaveBeenCalledWith(OPEN_REPORT.id)
+      expect(wrapper.find('.data-notice[role="alert"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain(reviewerNote)
+      expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved. Amira sees your note.')
+    },
+  )
+
+  it('keeps a different saved note from confirming the submitted decision', async () => {
+    api.reviewReport.mockRejectedValueOnce({ request: {}, code: 'ERR_NETWORK' })
+    const saved = { ...OPEN_REPORT, status: 'RESOLVED', reviewerNote: 'A different explanation.' }
+    api.report.mockResolvedValueOnce(saved)
+    api.reports.mockResolvedValueOnce(pageOf([OPEN_REPORT])).mockResolvedValueOnce(pageOf([saved]))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('My explanation.')
+    await decisionButtons(wrapper)[1]!.trigger('click')
+    await flushPromises()
+
+    expect(api.reviewReport).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('We couldn’t confirm your decision.')
+    expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain(saved.reviewerNote)
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('暂时无法确认处理结果。')
+    expect(api.reviewReport).toHaveBeenCalledTimes(1)
+  })
+
   it('still refreshes the badges when the admin leaves before the decision is saved', async () => {
     const review = deferred<AdminAiResponseReportResponse>()
     api.reviewReport.mockReturnValue(review.promise)
@@ -278,7 +316,7 @@ describe('AdminAiReportsPage', () => {
       expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Unsent note for Ben.')
       expect(wrapper.find('.data-notice[role="alert"]').exists()).toBe(false)
       expect(wrapper.text()).not.toContain('The earlier decision failed')
-      expect(wrapper.text()).not.toContain('The decision could not be saved.')
+      expect(wrapper.text()).not.toContain('We couldn’t confirm your decision.')
       expect(wrapper.get('[data-testid="admin-ai-report-8"]').attributes('aria-current')).toBe('true')
       expect(api.reviewReport).toHaveBeenCalledWith(7, 'RESOLVED', 'Note for Amira.')
     },
@@ -298,6 +336,6 @@ describe('AdminAiReportsPage', () => {
     decision.reject(new Error('Already closed'))
     await flushPromises()
 
-    expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('The decision could not be saved.')
+    expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('We couldn’t confirm your decision.')
   })
 })

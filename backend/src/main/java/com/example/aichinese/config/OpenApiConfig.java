@@ -24,16 +24,20 @@ public class OpenApiConfig {
     private static final String REFRESH_COOKIE = "refreshCookie";
     private static final String LOGIN_ENDPOINT = "POST /api/v1/auth/login";
 
-    /** Ensures OpenAPI specs and Swagger UI stay disabled whenever the production profile is active. */
+    /**
+     * Ensures OpenAPI specs and Swagger UI stay disabled whenever the production profile is active.
+     * Matches Spring Boot's {@code @ConditionalOnProperty} string semantics: anything other than exact
+     * {@code "false"} (case-insensitive) leaves SpringDoc enabled.
+     */
     public OpenApiConfig(Environment environment) {
         if (!ProductionProfiles.isActive(environment)) {
             return;
         }
-        if (!Boolean.FALSE.equals(environment.getProperty("springdoc.api-docs.enabled", Boolean.class))) {
+        if (!"false".equalsIgnoreCase(environment.getProperty("springdoc.api-docs.enabled"))) {
             throw new IllegalStateException(
                     "springdoc.api-docs.enabled must be false when the prod profile is active.");
         }
-        if (!Boolean.FALSE.equals(environment.getProperty("springdoc.swagger-ui.enabled", Boolean.class))) {
+        if (!"false".equalsIgnoreCase(environment.getProperty("springdoc.swagger-ui.enabled"))) {
             throw new IllegalStateException(
                     "springdoc.swagger-ui.enabled must be false when the prod profile is active.");
         }

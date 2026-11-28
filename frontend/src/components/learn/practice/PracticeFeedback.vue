@@ -1,5 +1,6 @@
 <template>
   <div
+    :id="id"
     class="practice-feedback"
     :class="correct ? 'is-correct' : 'is-wrong'"
     role="status"
@@ -12,19 +13,18 @@
         <strong class="practice-feedback-title">{{ title }}</strong>
         <slot />
       </p>
-      <p v-if="note" class="practice-feedback-note">{{ note }}</p>
+      <p v-if="note" class="practice-feedback-note"><CjkText :text="note" /></p>
     </div>
-    <span v-if="xp > 0" class="tag is-strong">{{ t('practice.xpTag', { xp }) }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import { useLocalMessages } from '@/composables/useLocalMessages'
-import { practiceMessages } from '@/plugins/practiceMessages'
+import CjkText from '@/components/learning/CjkText.vue'
 
-/** The verdict inside a stage: a bar with what happened (the default slot adds the answer) and any XP it pays. */
-withDefaults(defineProps<{ correct: boolean; title: string; note?: string; xp?: number }>(), { note: '', xp: 0 })
-
-const { t } = useLocalMessages({ practice: practiceMessages })
+/** Shows the answer check. The completion receipt supplies the reward on the result screen. */
+withDefaults(defineProps<{ id?: string; correct: boolean; title: string; note?: string }>(), {
+  id: undefined,
+  note: '',
+})
 </script>

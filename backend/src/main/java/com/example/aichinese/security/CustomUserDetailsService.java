@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.repository.UserRepository;
+import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -19,10 +20,11 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        if (username == null || username.isBlank()) {
+        String email = TextUtils.normalizeEmail(username);
+        if (email == null || email.isEmpty()) {
             throw new UsernameNotFoundException("User not found");
         }
-        return userRepository.findByEmailWithRoles(username.strip())
+        return userRepository.findByEmailWithRoles(email)
                 .map(SecurityUserDetails::new)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }

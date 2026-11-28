@@ -2,9 +2,9 @@ import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 
-import TracingPad from './TracingPad.vue'
+import type { StrokePoint } from '@/utils/tracing'
 
-type Stroke = Array<{ x: number; y: number }>
+import TracingPad from './TracingPad.vue'
 
 const BoundTracingHost = defineComponent({
   props: {
@@ -13,7 +13,7 @@ const BoundTracingHost = defineComponent({
     label: { type: String, required: true },
   },
   setup(props) {
-    const strokes = ref<Stroke[]>([])
+    const strokes = ref<StrokePoint[][]>([])
     return () =>
       h(TracingPad, {
         characters: props.characters,
@@ -21,7 +21,7 @@ const BoundTracingHost = defineComponent({
         label: props.label,
         cellSize: 280,
         strokes: strokes.value,
-        'onUpdate:strokes': (next: Stroke[]) => {
+        'onUpdate:strokes': (next: StrokePoint[][]) => {
           strokes.value = next
         },
       })
@@ -33,14 +33,19 @@ async function pointer(canvas: HTMLCanvasElement, type: string, options: Pointer
   await nextTick()
 }
 
-function mountPad() {
+function stubPointerCapture(canvas: HTMLCanvasElement, captured = true) {
+  canvas.setPointerCapture = vi.fn()
+  canvas.hasPointerCapture = vi.fn(() => captured)
+  canvas.releasePointerCapture = vi.fn()
+}
+
+function mountPad(options: { attachTo?: HTMLElement; captured?: boolean } = {}) {
   const wrapper = mount(TracingPad, {
+    attachTo: options.attachTo,
     props: { characters: '好', showModel: true, label: 'Trace 好', cellSize: 280, strokes: [] },
   })
   const pad = wrapper.get('canvas')
-  pad.element.setPointerCapture = vi.fn()
-  pad.element.hasPointerCapture = vi.fn(() => true)
-  pad.element.releasePointerCapture = vi.fn()
+  stubPointerCapture(pad.element, options.captured ?? true)
   return { wrapper, pad }
 }
 
@@ -184,9 +189,7 @@ describe('TracingPad input lifecycle', () => {
       props: { characters: '好', showModel: true, label: 'Trace 好' },
     })
     const pad = wrapper.get('canvas')
-    pad.element.setPointerCapture = vi.fn()
-    pad.element.hasPointerCapture = vi.fn(() => true)
-    pad.element.releasePointerCapture = vi.fn()
+    stubPointerCapture(pad.element)
 
     // Commit stroke 1 and immediately start stroke 2 BEFORE nextTick flushes the strokes watcher.
     pad.element.dispatchEvent(
@@ -234,9 +237,7 @@ describe('TracingPad input lifecycle', () => {
     })
     const pad = wrapper.get('canvas')
     // Force the window pointer fallback path to verify pointermove is not processed twice.
-    pad.element.setPointerCapture = vi.fn()
-    pad.element.hasPointerCapture = vi.fn(() => false)
-    pad.element.releasePointerCapture = vi.fn()
+    stubPointerCapture(pad.element, false)
 
     pad.element.dispatchEvent(
       new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 25, clientY: 35 }),
@@ -261,14 +262,7 @@ describe('TracingPad input lifecycle', () => {
   })
 
   it('cancels an active fallback pointer stroke on window blur so subsequent strokes still draw', async () => {
-    const wrapper = mount(TracingPad, {
-      attachTo: document.body,
-      props: { characters: '好', showModel: true, label: 'Trace 好', cellSize: 280, strokes: [] },
-    })
-    const pad = wrapper.get('canvas')
-    pad.element.setPointerCapture = vi.fn()
-    pad.element.hasPointerCapture = vi.fn(() => false)
-    pad.element.releasePointerCapture = vi.fn()
+    const { wrapper, pad } = mountPad({ attachTo: document.body, captured: false })
 
     await pointer(pad.element, 'pointerdown', { pointerId: 1, clientX: 10, clientY: 20 })
     await pointer(pad.element, 'pointermove', { pointerId: 1, clientX: 30, clientY: 40 })

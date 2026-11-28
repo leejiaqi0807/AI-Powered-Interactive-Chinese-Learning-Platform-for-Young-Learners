@@ -50,6 +50,7 @@ interface XiaomeiContext {
 }
 
 interface PracticeCheckUpload {
+  operationId?: string
   type: PracticeCheckType
   file: File
   targetText: string
@@ -61,6 +62,7 @@ function practiceCheckForm(upload: PracticeCheckUpload): FormData {
   const form = new FormData()
   form.append('type', upload.type)
   form.append('file', upload.file)
+  if (upload.operationId) form.append('operationId', upload.operationId)
   form.append('targetText', upload.targetText.trim())
   form.append('languagePreference', upload.languagePreference)
   if (upload.lessonId) form.append('lessonId', String(upload.lessonId))
@@ -116,13 +118,17 @@ export const aiHelperApi = {
   reports(page = 0) {
     return apiGet<PageResponse<StudentAiResponseReportResponse>>('/ai/reports', { params: { page, size: 20 } })
   },
-  report(payload: AiReportPayload) {
+  report(payload: AiReportPayload, operationId: string) {
     const { promptSnapshot, aiResponseSnapshot } = payload
-    return apiPost<StudentAiResponseReportResponse>('/ai/reports', {
-      ...payload,
-      promptSnapshot: promptSnapshot && truncateText(promptSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
-      aiResponseSnapshot: aiResponseSnapshot && truncateText(aiResponseSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
-    })
+    return apiPost<StudentAiResponseReportResponse>(
+      '/ai/reports',
+      {
+        ...payload,
+        promptSnapshot: promptSnapshot && truncateText(promptSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
+        aiResponseSnapshot: aiResponseSnapshot && truncateText(aiResponseSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
+      },
+      { params: { operationId } },
+    )
   },
 }
 
@@ -160,14 +166,18 @@ export const adminAiApi = {
   settings() {
     return apiGet<AdminAiSettings>('/admin/ai/settings')
   },
-  updateSettings(payload: AdminAiSettingsUpdate) {
-    return apiPut<AdminAiSettings>('/admin/ai/settings', payload)
+  updateSettings(payload: AdminAiSettingsUpdate, expectedRevision: string) {
+    return apiPut<AdminAiSettings>('/admin/ai/settings', payload, { params: { expectedRevision } })
   },
   /** Hint delay and per-set budget rules per HSK tier (AdminAiController). */
   hintPolicy() {
-    return apiGet<{ levels: HintPolicyLevel[] }>('/admin/ai/hints').then((data) => data.levels)
+    return apiGet<{ levels: HintPolicyLevel[]; revision: string }>('/admin/ai/hints')
   },
-  saveHintPolicy(levels: readonly HintPolicyLevel[]) {
-    return apiPut<{ levels: HintPolicyLevel[] }>('/admin/ai/hints', { levels }).then((data) => data.levels)
+  saveHintPolicy(levels: readonly HintPolicyLevel[], expectedRevision: string) {
+    return apiPut<{ levels: HintPolicyLevel[]; revision: string }>(
+      '/admin/ai/hints',
+      { levels },
+      { params: { expectedRevision } },
+    )
   },
 }

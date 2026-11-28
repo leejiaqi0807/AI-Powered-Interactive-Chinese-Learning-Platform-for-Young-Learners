@@ -1,5 +1,5 @@
 <template>
-  <article class="public-page public-doc">
+  <article class="page-stack public-doc">
     <PageHeaderBlock :title="title" :description="updatedLine">
       <template #before>
         <AppBreadcrumb :items="[{ label: t('nav.home'), to: '/' }, { label: title }]" />
@@ -43,8 +43,12 @@
               <strong>{{ section.note.label }}</strong> {{ section.note.text }}
             </span>
           </p>
-          <p v-for="(paragraph, pIndex) in section.paragraphs ?? []" :key="`${section.id}-p-${pIndex}`">
-            {{ paragraph }}
+          <p
+            v-for="(paragraph, pIndex) in section.paragraphs ?? []"
+            :key="typeof paragraph === 'string' ? `${section.id}-p-${pIndex}` : paragraph.slot"
+          >
+            <template v-if="typeof paragraph === 'string'">{{ paragraph }}</template>
+            <slot v-else :name="paragraph.slot" />
           </p>
           <ul v-if="section.bullets?.length" class="legal-bullets">
             <li
@@ -78,7 +82,7 @@ export interface LegalSection {
   readonly title: string
   /** A boxed statement under the heading, such as what is shown with every AI answer. */
   readonly note?: { readonly label: string; readonly text: string }
-  readonly paragraphs?: readonly string[]
+  readonly paragraphs?: readonly (string | { readonly slot: string })[]
   /** A plain sentence, or `{ slot }`: the page fills the slot of that name (a sentence with a link in it). */
   readonly bullets?: readonly (string | { readonly slot: string })[]
 }

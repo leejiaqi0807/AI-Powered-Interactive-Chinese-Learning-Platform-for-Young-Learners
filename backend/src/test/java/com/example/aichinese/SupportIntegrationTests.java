@@ -4,25 +4,36 @@ import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static com.example.aichinese.support.MailAssertions.supportReplies;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 import com.example.aichinese.entity.SupportRequest;
@@ -30,7 +41,8 @@ import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.SupportClosedBy;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.repository.SupportRequestRepository;
-import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryRequested;
+import com.example.aichinese.service.support.SupportService;
+import com.example.aichinese.support.WithEmailDelivery;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.TestUploadFixtures;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -40,7 +52,7 @@ import com.fasterxml.jackson.databind.JsonNode;
  * replies e-mailed to the requester, the Open / Answered / Solved flow with the 7-day auto-close, solving with or
  * without a reply and its Undo (reopen), and who may do what.
  */
-@RecordApplicationEvents
+@WithEmailDelivery
 class SupportIntegrationTests extends ApiIntegrationTest {
 
     private static final String OWN = "/api/v1/users/me/support";
@@ -50,7 +62,39 @@ class SupportIntegrationTests extends ApiIntegrationTest {
     private SupportRequestRepository supportRequestRepository;
 
     @Autowired
-    private ApplicationEvents events;
+    private JavaMailSender mailSender;
+
+    @Autowired
+    private SupportService supportService;
+
+    @Test
+    void anIncompleteStoredScreenshotIsNotDownloadedAsAValidAttachment() throws Exception {
+        String token = api.registerStudent(uniqueEmail("short-screenshot"));
+        byte[] screenshot = TestUploadFixtures.minimalPng();
+        JsonNode created = api.data(mockMvc.perform(newRequest(token, "Screenshot download")
+                        .file(new MockMultipartFile("screenshot", "screen.png", "image/png", screenshot)))
+                .andExpect(status().isOk()).andReturn());
+        Long requestId = supportRequestId(created.path("number").asInt());
+        String admin = api.adminToken();
+        JsonNode detail = api.data(mockMvc.perform(api.authGet(ADMIN + "/" + requestId, admin))
+                .andExpect(status().isOk()).andReturn());
+        long messageId = detail.required("messages").required(0).required("id").asLong();
+        String url = ADMIN + "/attachments/" + messageId;
+        Path stored = supportService.attachment(messageId).resource().getFile().toPath();
+        try {
+            Files.write(stored, Arrays.copyOf(screenshot, screenshot.length - 1));
+            mockMvc.perform(api.authGet(url, admin))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION))
+                    .andExpect(jsonPath("$.success").value(false));
+            mockMvc.perform(api.authGet(url, admin).header(HttpHeaders.RANGE, "bytes=0-1"))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(header().doesNotExist(HttpHeaders.CONTENT_RANGE));
+        } finally {
+            Files.write(stored, screenshot);
+        }
+        mockMvc.perform(api.authGet(url, admin)).andExpect(status().isOk()).andExpect(content().bytes(screenshot));
+    }
 
     @Test
     void aLearnerSendsARequestWithAScreenshotAndAdminsAreTold() throws Exception {
@@ -93,8 +137,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 notification.getNotificationType() == NotificationType.SUPPORT_REQUEST
                         && "New support request".equals(notification.getTitle())
                         && id.equals(notification.getTargetId()));
-        // Learners send requests; the conversation goes on by e-mail, so there is no list of their own.
-        mockMvc.perform(api.authGet(OWN, token)).andExpect(status().is4xxClientError());
+        mockMvc.perform(api.authGet(OWN, token)).andExpect(status().isMethodNotAllowed());
     }
 
     @Test
@@ -135,15 +178,15 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.request.closesAt").exists())
                 .andExpect(jsonPath("$.data.messages[1].fromSupport").value(true));
 
-        List<EmailDeliveryRequested> replies = events.stream(EmailDeliveryRequested.class)
-                .filter(sent -> sent.email().equals(email) && sent.subject().startsWith("Re: #"))
-                .toList();
+        var replies = supportReplies(mailSender, email);
         assertThat(replies).singleElement().satisfies(reply -> {
-            assertThat(reply.subject()).isEqualTo("Re: #" + number + " Lesson video won't play");
-            assertThat(reply.body()).startsWith("Try another browser.");
+            assertThat(reply.getSubject()).isEqualTo("Re: #" + number + " Lesson video won't play");
+            assertThat(reply.getText()).startsWith("Try another browser.");
         });
         assertThat(notificationsOf(email)).isEmpty();
         mockMvc.perform(api.authGet("/api/v1/users/me/nav-counts", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mistakes").isNumber())
                 .andExpect(jsonPath("$.data.supportReplies").doesNotExist());
     }
 
@@ -266,7 +309,6 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(ADMIN + "/" + id, ownerToken)).andExpect(status().isForbidden());
         mockMvc.perform(api.authPost(ADMIN + "/" + id + "/solve", ownerToken)).andExpect(status().isForbidden());
         mockMvc.perform(api.authPost(ADMIN + "/" + id + "/reopen", ownerToken)).andExpect(status().isForbidden());
-        // The learner's own replies and "solved" are gone: the conversation goes on by e-mail.
         mockMvc.perform(api.authPost(OWN + "/" + id + "/solve", ownerToken)).andExpect(status().isNotFound());
         // Admins answer requests; they don't send them.
         mockMvc.perform(newRequest(adminToken, "From an admin")).andExpect(status().isForbidden());
@@ -293,6 +335,101 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                         Map.of("email", uniqueEmail("support-retired"), "topic", "VERIFICATION", "message", "Legacy."))
                         .with(fromRemoteAddress(nextClientIp())))
                 .andExpect(status().isBadRequest());
+
+        // A named 0-byte screenshot upload is rejected instead of silently ignored.
+        MockMultipartHttpServletRequestBuilder emptyShot = newRequest(token, "Empty screenshot test");
+        emptyShot.file(new MockMultipartFile(
+                "screenshot", "empty.png", "image/png", new byte[0]));
+        mockMvc.perform(emptyShot).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void repeatedVisitorAndScreenshotSubmissionsReturnTheOriginalTicket() throws Exception {
+        String email = uniqueEmail("visitor-retry");
+        UUID key = UUID.randomUUID();
+        var visitor = Map.of("email", email, "topic", "OTHER", "message", "Can you help?", "operationId", key);
+        int number = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null, visitor)
+                        .with(fromRemoteAddress(nextClientIp()))).andExpect(status().isOk()).andReturn()).path("number").asInt();
+        mockMvc.perform(api.jsonPost("/api/v1/public/support", null, visitor).with(fromRemoteAddress(nextClientIp())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.number").value(number));
+        mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
+                        Map.of("email", email, "topic", "OTHER", "message", "Another subject", "operationId", key))
+                        .with(fromRemoteAddress(nextClientIp()))).andExpect(status().isConflict());
+
+        String token = api.registerStudent(uniqueEmail("screenshot-retry"));
+        String uploadKey = UUID.randomUUID().toString();
+        var screenshot = new MockMultipartFile("screenshot", "example.png", "image/png", TestUploadFixtures.minimalPng());
+        var upload = newRequest(token, "Test upload").file(screenshot).param("operationId", uploadKey);
+        int uploadNumber = api.data(mockMvc.perform(upload).andExpect(status().isOk()).andReturn()).path("number").asInt();
+        mockMvc.perform(newRequest(token, "Test upload").file(screenshot).param("operationId", uploadKey))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.number").value(uploadNumber));
+        var renamed = new MockMultipartFile("screenshot", "different.png", "image/png", TestUploadFixtures.minimalPng());
+        mockMvc.perform(newRequest(token, "Test upload").file(renamed).param("operationId", uploadKey))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(ADMIN + "/" + supportRequestId(uploadNumber), api.adminToken()))
+                .andExpect(jsonPath("$.data.messages.length()").value(1))
+                .andExpect(jsonPath("$.data.messages[0].attachment.fileName").value("example.png"));
+    }
+
+    @Test
+    void failedDeliveryKeepsTheTicketOpenAndRetryDoesNotSendAgain() throws Exception {
+        String email = uniqueEmail("reply-retry");
+        String token = api.registerStudent(email);
+        long requestId = supportRequestId(createRequest(token, "Need help"));
+        String admin = api.adminToken();
+        String route = ADMIN + "/" + requestId + "/replies?operationId=" + UUID.randomUUID();
+        var reply = Map.of("body", "Please check your inbox.");
+        doThrow(new MailSendException("Simulated unavailable mail relay")).when(mailSender).send(any(SimpleMailMessage.class));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(api.jsonPost(route, admin, reply))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                    .andExpect(jsonPath("$.data.request.closesAt").doesNotExist())
+                    .andExpect(jsonPath("$.data.messages.length()").value(2))
+                    .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("UNCONFIRMED"));
+        }
+        mockMvc.perform(api.jsonPost(route, admin, Map.of("body", "Another answer"))).andExpect(status().isConflict());
+        assertThat(supportReplies(mailSender, email)).hasSize(1);
+        assertThat(jdbc.queryForObject("select count(*) from audit_logs where action_type = 'SUPPORT_REPLY_SENT' and target_id = ?",
+                Long.class, requestId)).isZero();
+    }
+
+    @Test
+    void duplicateReplyDuringSmtpSeesTheCommittedAttemptAndLaterAcceptancePreservesAManualClose() throws Exception {
+        String email = uniqueEmail("reply-pending");
+        String token = api.registerStudent(email);
+        long requestId = supportRequestId(createRequest(token, "Pending email"));
+        String admin = api.adminToken();
+        String path = ADMIN + "/" + requestId;
+        String route = path + "/replies?operationId=" + UUID.randomUUID();
+        var reply = Map.of("body", "Test reply");
+        CountDownLatch sending = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            SimpleMailMessage mail = invocation.getArgument(0);
+            if (mail.getSubject().startsWith("Re: #")) {
+                sending.countDown();
+                if (!release.await(15, TimeUnit.SECONDS)) throw new MailSendException("Timed out waiting for test");
+            }
+            return null;
+        }).when(mailSender).send(any(SimpleMailMessage.class));
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var first = worker.submit(() -> mockMvc.perform(api.jsonPost(route, admin, reply)));
+            try {
+                assertThat(sending.await(10, TimeUnit.SECONDS)).isTrue();
+                mockMvc.perform(api.jsonPost(route, admin, reply))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                        .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("PENDING"));
+                mockMvc.perform(api.authPost(path + "/solve", admin)).andExpect(status().isOk());
+            } finally {
+                release.countDown();
+            }
+            first.get(10, TimeUnit.SECONDS).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.request.status").value("SOLVED"))
+                    .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("ACCEPTED"));
+        }
+        assertThat(supportReplies(mailSender, email)).hasSize(1);
     }
 
     private MockMultipartHttpServletRequestBuilder newRequest(String token, String subject) {

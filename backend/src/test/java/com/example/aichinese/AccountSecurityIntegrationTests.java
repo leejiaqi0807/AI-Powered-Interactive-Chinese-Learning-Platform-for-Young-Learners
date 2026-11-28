@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.WithEmailDelivery;
 
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -38,6 +39,7 @@ import jakarta.servlet.http.Cookie;
  * Account security (FRAUTH07/08, Proposal Table 6.2): profile update, change password with session revocation,
  * BCrypt hashing, no-store responses, expired JWT rejection and the reset-password rate limit.
  */
+@WithEmailDelivery
 class AccountSecurityIntegrationTests extends ApiIntegrationTest {
 
     private static final String NEW_PASSWORD = "NewPassword456!";
@@ -50,6 +52,24 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
 
     @Value("${app.security.jwt.secret}")
     private String jwtSecret;
+
+    @Test
+    void repeatedProfileSaveReportsCurrentValuesAndAuditsOnlyAnActualChange() throws Exception {
+        String email = uniqueEmail("profile-retry");
+        String token = api.registerStudent(email);
+        String requestId = UUID.randomUUID().toString();
+        Map<String, String> change = Map.of("preferredLanguage", "ms");
+        mockMvc.perform(api.jsonPut(PROFILE_PATH, token, change).header("X-Request-Id", requestId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.preferredLanguage").value("ms"));
+        assertThat(auditForRequest(requestId, "PROFILE_UPDATED")).isPresent();
+
+        String repeatId = UUID.randomUUID().toString();
+        mockMvc.perform(api.jsonPut(PROFILE_PATH, token, change).header("X-Request-Id", repeatId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.preferredLanguage").value("ms"));
+        assertThat(auditForRequest(repeatId, "PROFILE_UPDATED")).isEmpty();
+    }
 
     @Test
     void profileUpdateAndPasswordChangeRevokeOtherSessionsAndKeepBcryptHashes() throws Exception {
@@ -159,18 +179,22 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
     @Test
     void emailChangeLockoutIsAuditedLikePasswordChange() throws Exception {
         String token = api.registerStudent(uniqueEmail("email-change-lockout"));
+        String clientIp = nextClientIp();
         String requestId = UUID.randomUUID().toString();
         Map<String, String> wrongPassword = Map.of(
                 "newEmail", uniqueEmail("email-change-lockout-new"), "currentPassword", "WrongPassword1!");
 
         for (int attempt = 1; attempt <= 5; attempt++) {
             mockMvc.perform(api.jsonPost("/api/v1/users/me/email-change", token, wrongPassword)
+                            .with(fromRemoteAddress(clientIp))
                             .header("X-Request-Id", requestId + "-" + attempt))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Current password is incorrect."));
         }
-        mockMvc.perform(api.jsonPost("/api/v1/users/me/email-change", token, wrongPassword))
-                .andExpect(status().isTooManyRequests());
+        mockMvc.perform(api.jsonPost("/api/v1/users/me/email-change", token, wrongPassword)
+                        .with(fromRemoteAddress(clientIp)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
 
         assertThat(auditForRequest(requestId + "-5", "LOGIN_LOCKOUT")).isPresent();
     }
@@ -182,15 +206,11 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn()).path("fullName").asText();
         try {
-            mockMvc.perform(api.jsonPut(PROFILE_PATH, adminToken, Map.of(
-                            "displayName", "Platform Admin",
-                            "preferredLanguage", "en")))
+            mockMvc.perform(api.jsonPut(PROFILE_PATH, adminToken, Map.of("displayName", "Platform Admin")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.fullName").value("Platform Admin"));
         } finally {
-            mockMvc.perform(api.jsonPut(PROFILE_PATH, adminToken, Map.of(
-                            "displayName", originalName,
-                            "preferredLanguage", "en")))
+            mockMvc.perform(api.jsonPut(PROFILE_PATH, adminToken, Map.of("displayName", originalName)))
                     .andExpect(status().isOk());
         }
     }
@@ -198,13 +218,13 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
     @Test
     void expiredBearerTokenIsRejectedWithUnauthorized() throws Exception {
         String email = uniqueEmail("w4-expired");
-        api.registerStudent(email);
+        api.registerStudentAccount(email);
         User user = user(email);
         SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
         Date past = new Date(System.currentTimeMillis() - 120_000L);
         String expired = Jwts.builder()
                 .subject(email)
-                .claims(Map.of("userId", user.getId(), "sessionVersion", user.getSessionVersion()))
+                .claim("sessionVersion", user.getSessionVersion())
                 .id(UUID.randomUUID().toString())
                 .issuedAt(new Date(past.getTime() - 60_000L))
                 .expiration(past)

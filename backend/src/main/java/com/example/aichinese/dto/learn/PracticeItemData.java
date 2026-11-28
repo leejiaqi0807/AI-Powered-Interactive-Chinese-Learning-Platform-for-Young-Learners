@@ -1,7 +1,7 @@
 package com.example.aichinese.dto.learn;
 
 import static com.example.aichinese.dto.DtoNormalization.immutableListOrEmpty;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.util.List;
 
@@ -58,15 +58,33 @@ public record PracticeItemData(
         String distractors) {
 
     public PracticeItemData {
-        hanzi = stripToNull(hanzi);
-        pinyin = stripToNull(pinyin);
-        meaning = stripToNull(meaning);
-        prompt = stripToNull(prompt);
-        audioText = stripToNull(audioText);
-        example = stripToNull(example);
-        exampleMeaning = stripToNull(exampleMeaning);
-        explanation = stripToNull(explanation);
-        distractors = stripToNull(distractors);
+        hanzi = trimToNull(hanzi);
+        pinyin = trimToNull(pinyin);
+        meaning = trimToNull(meaning);
+        prompt = trimToNull(prompt);
+        audioText = trimToNull(audioText);
+        example = trimToNull(example);
+        exampleMeaning = trimToNull(exampleMeaning);
+        explanation = trimToNull(explanation);
+        distractors = trimToNull(distractors);
         options = immutableListOrEmpty(options);
+    }
+
+    public static PracticeItemData word(String hanzi, String pinyin, String meaning) {
+        return new PracticeItemData(hanzi, pinyin, meaning, null, null, null, null, List.of(), null, null, null);
+    }
+
+    public static PracticeItemData withDistractors(String hanzi, String pinyin, String meaning, String distractors) {
+        return new PracticeItemData(hanzi, pinyin, meaning, null, null, null, null, List.of(), null, null, distractors);
+    }
+
+    public static PracticeItemData flashcard(
+            String hanzi, String pinyin, String meaning, String example, String exampleMeaning) {
+        return new PracticeItemData(hanzi, pinyin, meaning, null, null, example, exampleMeaning, List.of(), null, null, null);
+    }
+
+    public static PracticeItemData listening(
+            String prompt, String audioText, List<ChoiceOption> options, Integer correctIndex, String explanation) {
+        return new PracticeItemData(null, null, null, prompt, audioText, null, null, options, correctIndex, explanation, null);
     }
 }

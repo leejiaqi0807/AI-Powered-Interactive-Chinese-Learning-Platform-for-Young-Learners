@@ -2,6 +2,8 @@ package com.example.aichinese;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -9,9 +11,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockFilterChain;
@@ -21,6 +27,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import com.example.aichinese.config.DatasourceProductionGuard;
 import com.example.aichinese.config.OpenApiConfig;
 import com.example.aichinese.config.RefreshCookieOriginFilter;
+import com.example.aichinese.config.SchemaResetConfig;
 import com.example.aichinese.config.seed.DemoProfileGuard;
 import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
 import com.example.aichinese.dto.auth.RegisterStudentRequest;
@@ -31,6 +38,7 @@ import com.example.aichinese.util.FileNames;
 import com.example.aichinese.util.NetworkAddresses;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -108,11 +116,20 @@ class CoreUtilitiesAndGuardsTests {
                 "jdbc:mysql://db.example:3306/app?sslMode=DISABLED",
                 "jdbc:mysql://db.example:3306/app?sslMode=PREFERRED",
                 "jdbc:mysql://db.example:3306/app?sslMode=REQUIRED&sslMode=",
+                "jdbc:mysql://db.example:3306/app?sslMode=REQUIRED&sslMode",
+                "jdbc:mysql://db.example:3306/app?sslMode=REQUIRED& sslMode =DISABLED",
+                "jdbc:mysql://(host=db.example,port=3306,sslMode=DISABLED)/app?sslMode=REQUIRED",
+                "jdbc:mysql://ADDRESS=(HOST=db.example)(sslMode=DISABLED)/app?sslMode=REQUIRED",
                 "jdbc:mysql://db.example:3306/app?sslmode=REQUIRED",
                 "jdbc:mysql://db.example:3306/app?sslMode=DISABLED&sslmode=REQUIRED",
                 "jdbc:mysql://db.example:3306/app?sslMode=DISABLED#&sslMode=REQUIRED",
                 "jdbc:mysql://db.example:3306/app")) {
             assertGuardRejected(prodEnv(badUrl), "DB_SSL_MODE");
+        }
+        for (String badPkrUrl : List.of(
+                ENCRYPTED_PROD_URL + "& allowPublicKeyRetrieval =true",
+                ENCRYPTED_PROD_URL + "&allowPublicKeyRetrieval")) {
+            assertGuardRejected(prodEnv(badPkrUrl), "allowPublicKeyRetrieval");
         }
     }
 
@@ -181,7 +198,8 @@ class CoreUtilitiesAndGuardsTests {
             "spring.jpa.properties.hibernate.hbm2ddl.auto, create, hibernate.hbm2ddl.auto",
             "spring.jpa.properties.jakarta.persistence.schema-generation.database.action, drop-and-create, schema-generation.database.action",
             "spring.flyway.url, jdbc:mysql://db.example:3306/app?sslMode=DISABLED, spring.flyway.url",
-            "spring.datasource.url, jdbc:mysql://db.example:3306/app?ssl%4dode=DISABLED, sslMode",
+            "spring.datasource.url, jdbc:mysql://db.example:3306/app?sslMode=REQUIRED&ssl%4dode=DISABLED, sslMode",
+            "spring.datasource.url, jdbc:mysql://db.example:3306/app?sslMode=REQUIRED&allow%50ublicKeyRetrieval=true, allowPublicKeyRetrieval",
             "spring.datasource.hikari.data-source-properties.url, jdbc:mysql://db.example:3306/app?sslMode=DISABLED, data-source-properties.url"
     })
     void datasourceProductionGuardRejectsUnsafeProdRuntimeFlagsAndOverrides(
@@ -213,16 +231,23 @@ class CoreUtilitiesAndGuardsTests {
         prodSafe.setProperty("springdoc.swagger-ui.enabled", "false");
         new OpenApiConfig(prodSafe);
 
-        assertThatThrownBy(() -> new OpenApiConfig(prodSafe.withProperty("springdoc.api-docs.enabled", "true")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("springdoc.api-docs.enabled");
-        MockEnvironment prodSwagger = new MockEnvironment();
-        prodSwagger.setActiveProfiles("prod");
-        prodSwagger.setProperty("springdoc.api-docs.enabled", "false");
-        prodSwagger.setProperty("springdoc.swagger-ui.enabled", "true");
-        assertThatThrownBy(() -> new OpenApiConfig(prodSwagger))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("springdoc.swagger-ui.enabled");
+        for (String nonExactFalse : List.of("true", "0", "no", "off", " false ")) {
+            MockEnvironment badApiDocs = new MockEnvironment();
+            badApiDocs.setActiveProfiles("prod");
+            badApiDocs.setProperty("springdoc.api-docs.enabled", nonExactFalse);
+            badApiDocs.setProperty("springdoc.swagger-ui.enabled", "false");
+            assertThatThrownBy(() -> new OpenApiConfig(badApiDocs))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("springdoc.api-docs.enabled");
+
+            MockEnvironment badSwagger = new MockEnvironment();
+            badSwagger.setActiveProfiles("prod");
+            badSwagger.setProperty("springdoc.api-docs.enabled", "false");
+            badSwagger.setProperty("springdoc.swagger-ui.enabled", nonExactFalse);
+            assertThatThrownBy(() -> new OpenApiConfig(badSwagger))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("springdoc.swagger-ui.enabled");
+        }
     }
 
     @Test
@@ -246,31 +271,45 @@ class CoreUtilitiesAndGuardsTests {
                     new UpdateProfileRequest("   ", null), "displayName"))
                     .extracting(ConstraintViolation::getMessage)
                     .containsExactly("Display name is required.");
+            assertThat(validator.validateProperty(
+                    new UpdateProfileRequest("\u00A0\uFEFF", null), "displayName"))
+                    .extracting(ConstraintViolation::getMessage)
+                    .containsExactly("Display name is required.");
         }
     }
 
-    @Test
-    void demoProfileGuardRejectsProdFlywayAndMainDatabase() {
-        MockEnvironment prodEnv = new MockEnvironment().withProperty("spring.flyway.enabled", "false")
-                .withProperty("app.schema-reset.database", "ai_chinese_learning_demo");
-        prodEnv.setActiveProfiles("demo", "prod");
-        assertThatThrownBy(() -> new DemoProfileGuard(null, prodEnv).afterPropertiesSet())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("prod");
-
-        MockEnvironment flywayEnv = new MockEnvironment().withProperty("spring.flyway.enabled", "true")
-                .withProperty("app.schema-reset.database", "ai_chinese_learning_demo");
-        flywayEnv.setActiveProfiles("demo");
-        assertThatThrownBy(() -> new DemoProfileGuard(null, flywayEnv).afterPropertiesSet())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("spring.flyway.enabled");
-
-        MockEnvironment mainDbEnv = new MockEnvironment().withProperty("spring.flyway.enabled", "false")
-                .withProperty("app.schema-reset.database", "ai_chinese_learning");
-        mainDbEnv.setActiveProfiles("demo");
-        assertThatThrownBy(() -> new DemoProfileGuard(null, mainDbEnv).afterPropertiesSet())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("ai_chinese_learning");
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            demo      | false | ai_chinese_learning      | Refusing to run demo seeders against 'ai_chinese_learning': app.schema-reset.database must name an isolated demo/test database.
+            demo      | true  | ai_chinese_learning_demo | spring.flyway.enabled
+            demo      | false |                          | app.schema-reset.database
+            demo,prod | true  | ai_chinese_learning_demo | The demo profile must not be active when the prod profile is active.
+            """)
+    void demoProfileGuardFailsFastBeforeSchemaResetEntityManagerFactoryAndFlyway(
+            String profiles, String flywayEnabled, String resetDatabase, String expectedMessageFragment) {
+        DataSource dataSource = mock(DataSource.class);
+        String databaseProperty = resetDatabase == null ? "" : resetDatabase;
+        new ApplicationContextRunner()
+                .withUserConfiguration(DemoProfileGuard.class, SchemaResetConfig.class)
+                .withBean(DataSource.class, () -> dataSource)
+                .withBean("entityManagerFactory", EntityManagerFactory.class, () -> {
+                    throw new AssertionError("EntityManagerFactory initialized before DemoProfileGuard");
+                })
+                .withBean("flywayInitializer", FlywayMigrationInitializer.class, () -> {
+                    throw new AssertionError("FlywayMigrationInitializer initialized before DemoProfileGuard");
+                })
+                .withPropertyValues(
+                        "spring.profiles.active=" + profiles,
+                        "spring.flyway.enabled=" + flywayEnabled,
+                        "app.schema-reset.database=" + databaseProperty)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasRootCauseInstanceOf(IllegalStateException.class)
+                            .rootCause()
+                            .hasMessageContaining(expectedMessageFragment);
+                    verifyNoInteractions(dataSource);
+                });
     }
 
     @Test

@@ -56,7 +56,7 @@
         data-testid="quiz-discarded"
       >
         <template #actions>
-          <RouterLink class="btn btn-primary" :to="discardedTarget">{{ t('classPlayer.openLesson') }}</RouterLink>
+          <RouterLink class="btn btn-primary" :to="discardedTarget">{{ t('common.openLesson') }}</RouterLink>
         </template>
       </StatePanel>
       <ClassLoadError
@@ -74,8 +74,8 @@
       :busy="leaving"
       :title="t('classPlayer.quiz.leaveTitle')"
       :message="leaveMessage"
-      :confirm-label="t('classes.leave')"
-      :cancel-label="t('classes.keepGoing')"
+      :confirm-label="t('classPlayer.quiz.leave')"
+      :cancel-label="t('classPlayer.quiz.keepGoing')"
       @confirm="leave"
       @cancel="leaveOpen = false"
     />
@@ -153,7 +153,7 @@ const ownsView = (version: number): boolean => version === viewVersion && accoun
 
 const lessonRoute = computed(() => {
   const quiz = result.value?.quiz ?? session.value?.quiz
-  return quiz ? classLessonRoute(quiz.classId, quiz.lessonId) : { name: 'student-classes' }
+  return quiz ? classLessonRoute(quiz.classId, quiz.lessonId) : (discardedTarget.value ?? { name: 'student-classes' })
 })
 
 const topProgress = computed(() => {
@@ -333,10 +333,10 @@ usePageRedirect(() => {
       hash: route.hash,
     }
   }
-  if (session.value && (session.value.quiz.id !== quizId.value || route.query.attempt !== undefined)) {
+  if (activeSession.value && (activeSession.value.quiz.id !== quizId.value || route.query.attempt !== undefined)) {
     return {
       name: 'student-quiz',
-      params: { quizId: session.value.quiz.id },
+      params: { quizId: activeSession.value.quiz.id },
       query: { ...route.query, attempt: undefined },
       hash: route.hash,
     }

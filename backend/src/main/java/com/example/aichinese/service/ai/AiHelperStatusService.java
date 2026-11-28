@@ -17,11 +17,17 @@ public class AiHelperStatusService {
     private final PlatformSettingsService settings;
     private final UploadProperties uploads;
 
+    /** Whether a text conversation can start under the same provider and daily quota as the Talk page. */
+    public boolean canStartConversation(Long userId) {
+        return availabilityService.getAvailability().available() && usage.dailyUsage(userId).used() < usage.requestsPerDay();
+    }
+
     public AiHelperStatusResponse forStudent(Long userId) {
         var features = availabilityService.getAvailability();
+        var daily = usage.dailyUsage(userId);
         return new AiHelperStatusResponse(
                 features.available(), features.speechAnalysisAvailable(), features.imageAnalysisAvailable(),
                 uploads.getAiAudioMaxFileSize().toBytes(), uploads.getAiImageMaxFileSize().toBytes(),
-                usage.usedToday(userId), usage.requestsPerDay(), settings.aiDisclaimerText());
+                daily.used(), usage.requestsPerDay(), daily.resetsAt(), settings.aiDisclaimerText());
     }
 }

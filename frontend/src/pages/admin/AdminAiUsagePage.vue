@@ -118,7 +118,7 @@
                           :aria-label="t('adminAi.errorDetail')"
                           :title="t('adminAi.errorDetail')"
                           :aria-expanded="expandedErrorId === row.id"
-                          :aria-controls="`${baseId}-err-${row.id}`"
+                          :aria-controls="expandedErrorId === row.id ? `${baseId}-err-${row.id}` : undefined"
                           :data-testid="`admin-ai-error-toggle-${row.id}`"
                           @click="toggleError(row.id)"
                         >
@@ -170,13 +170,13 @@
           <h2 :id="`${baseId}-features`" class="card-title">{{ t('adminAi.byFeature') }}</h2>
         </header>
         <ul class="admin-shares">
-          <li v-for="row in summary.byFeature" :key="row.featureKey">
+          <li v-for="row in featureShares" :key="row.featureKey">
             <span class="admin-share-head">
-              <span>{{ aiFeatureLabel(row.featureKey, t) }}</span>
-              <span>{{ formatNumber(row.requests) }} · {{ percentOf(row.requests) }}</span>
+              <span>{{ row.label }}</span>
+              <span>{{ row.count }} · {{ row.percentText }}</span>
             </span>
             <span class="progress-bar is-sm" aria-hidden="true">
-              <span :style="{ width: `${ratioPercent(row.requests, summary.totalRequests)}%` }" />
+              <span :style="{ width: `${row.percent}%` }" />
             </span>
           </li>
         </ul>
@@ -234,16 +234,18 @@ const baseId = useId()
 
 const summaryResource = useResource(adminAiApi.usageSummary)
 const summary = summaryResource.data
-const featureType = ref<AdminAiUsageFilters['featureType']>(queryOption(route.query.feature, AI_USAGE_FEATURES) ?? '')
-const status = ref<AdminAiUsageFilters['status']>(queryOption(route.query.status, AI_RESULT_STATUSES) ?? '')
-const userRole = ref<AdminAiUsageFilters['userRole']>(queryOption(route.query.role, USER_ROLES) ?? '')
+const featureType = ref<(typeof AI_USAGE_FEATURES)[number] | ''>(
+  queryOption(route.query.feature, AI_USAGE_FEATURES) ?? '',
+)
+const status = ref<AiResultStatus | ''>(queryOption(route.query.status, AI_RESULT_STATUSES) ?? '')
+const userRole = ref<UserRole | ''>(queryOption(route.query.role, USER_ROLES) ?? '')
 const page = ref(pageFromQuery(route.query.page))
 const expandedErrorId = ref<number | null>(null)
 
 const currentFilters = computed<Required<AdminAiUsageFilters>>(() => ({
-  featureType: featureType.value ?? '',
-  status: status.value ?? '',
-  userRole: userRole.value ?? '',
+  featureType: featureType.value,
+  status: status.value,
+  userRole: userRole.value,
 }))
 const hasFilters = computed(() => Boolean(featureType.value || status.value || userRole.value))
 
@@ -298,6 +300,21 @@ const { exporting, exportError, toast, exportCsv } = useCsvExport({
   fileName: 'ai-usage-log.csv',
   successMessage: () => t('adminAi.csvDownloaded'),
   failureMessage: () => t('adminAi.csvError'),
+})
+
+const featureShares = computed(() => {
+  const totals = summary.value
+  if (!totals) return []
+  return totals.byFeature.map((row) => {
+    const percent = ratioPercent(row.requests, totals.totalRequests, { digits: 1 })
+    return {
+      featureKey: row.featureKey,
+      label: aiFeatureLabel(row.featureKey, t),
+      count: formatNumber(row.requests),
+      percent,
+      percentText: formatPercent(percent, { digits: 1 }),
+    }
+  })
 })
 
 /** Share of all requests, e.g. "33.3%". */

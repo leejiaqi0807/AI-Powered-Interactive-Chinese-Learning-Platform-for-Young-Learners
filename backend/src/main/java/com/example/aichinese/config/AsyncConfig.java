@@ -25,7 +25,8 @@ public class AsyncConfig implements AsyncConfigurer {
 
     public static final String APPLICATION_TASK_EXECUTOR = "applicationTaskExecutor";
 
-    @Bean(name = APPLICATION_TASK_EXECUTOR)
+    /** Also registered under {@code taskExecutor} so unqualified {@code @Async} never falls back to unbounded threads. */
+    @Bean(name = { APPLICATION_TASK_EXECUTOR, "taskExecutor" })
     ThreadPoolTaskExecutor applicationTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setThreadNamePrefix("aichinese-async-");

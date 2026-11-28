@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,12 +16,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.config.ProductionProfiles;
+import com.example.aichinese.dto.auth.LoginRequest;
 import com.example.aichinese.dto.auth.MaxUtf8Bytes;
+
+import jakarta.validation.Validator;
 
 import com.example.aichinese.entity.Badge;
 import com.example.aichinese.entity.LearningCategory;
 import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.BadgeRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
@@ -32,10 +35,10 @@ import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.PlatformSettingsService.SettingDefinition;
-import com.example.aichinese.service.RewardBadge;
 import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.util.LanguageCodes;
+import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -59,9 +62,6 @@ public class DataSeeder implements CommandLineRunner {
             "Personal interest");
 
     private static final int MIN_ADMIN_PASSWORD_LENGTH = 8;
-    private static final int MAX_ADMIN_EMAIL_LENGTH = 150;
-    private static final Pattern ADMIN_EMAIL_PATTERN =
-            Pattern.compile("^[^\\s@\\p{Cntrl}]+@[^\\s@\\p{Cntrl}.]+(?:\\.[^\\s@\\p{Cntrl}.]+)+$");
     private static final Set<String> DISALLOWED_PROD_PASSWORDS = Set.of(
             "choose-a-strong-1",
             "demostudent123!",
@@ -78,6 +78,7 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository userRepository;
     private final AuthService authService;
     private final Environment environment;
+    private final Validator validator;
 
     @Value("${app.bootstrap-admin.email:}")
     private String defaultAdminEmail;
@@ -153,9 +154,8 @@ public class DataSeeder implements CommandLineRunner {
             throw new IllegalStateException(
                     "Both DEFAULT_ADMIN_EMAIL and DEFAULT_ADMIN_PASSWORD must be configured together.");
         }
-        String normalizedEmail = AuthService.normalizeEmail(defaultAdminEmail);
-        if (normalizedEmail.length() > MAX_ADMIN_EMAIL_LENGTH
-                || !ADMIN_EMAIL_PATTERN.matcher(normalizedEmail).matches()
+        String normalizedEmail = TextUtils.normalizeEmail(defaultAdminEmail);
+        if (!isValidLoginEmail(normalizedEmail)
                 || normalizedEmail.endsWith(AccountGuards.DELETED_ACCOUNT_DOMAIN)) {
             throw new IllegalStateException(
                     "DEFAULT_ADMIN_EMAIL must be a valid non-reserved email address of at most 150 characters.");
@@ -166,7 +166,7 @@ public class DataSeeder implements CommandLineRunner {
         }
         String strippedPassword = defaultAdminPassword.strip();
         if (ProductionProfiles.isActive(environment)
-                && (ProductionProfiles.isPlaceholder(defaultAdminPassword)
+                && (ProductionProfiles.isPlaceholder(strippedPassword)
                         || DISALLOWED_PROD_PASSWORDS.contains(strippedPassword.toLowerCase(Locale.ROOT))
                         || strippedPassword.length() < MIN_ADMIN_PASSWORD_LENGTH)) {
             throw new IllegalStateException(
@@ -181,5 +181,10 @@ public class DataSeeder implements CommandLineRunner {
                 "Platform Administrator", normalizedEmail, defaultAdminPassword, LanguageCodes.ENGLISH, RoleName.ADMIN);
         admin.setEmailVerifiedAt(LocalDateTime.now());
         log.info("Default admin account created.");
+    }
+
+    /** Validates against {@link LoginRequest#email()} so a seeded admin address is always accepted at sign-in. */
+    private boolean isValidLoginEmail(String normalizedEmail) {
+        return validator.validateValue(LoginRequest.class, "email", normalizedEmail).isEmpty();
     }
 }

@@ -116,7 +116,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         assertThat(bothRoles.at("/numbers/users/admins").asLong()).isEqualTo(users.path("admins").asLong() + 1);
         assertThat(bothRoles.path("newRegistrations")).isEqualTo(after.path("newRegistrations"));
 
-        // V3 retained former teacher accounts for their history after removing their only role.
+        // Pre-consolidation upgraded databases retained former teacher accounts without roles for their history.
         jdbc.update("delete from user_roles where user_id = ?", id);
         jdbc.update("update users set active = false where id = ?", id);
         JsonNode retired = analyticsData(adminToken);

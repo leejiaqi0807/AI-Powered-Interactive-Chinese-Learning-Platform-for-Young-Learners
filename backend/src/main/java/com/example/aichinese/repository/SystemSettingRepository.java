@@ -31,8 +31,6 @@ public interface SystemSettingRepository extends JpaRepository<SystemSetting, Lo
         lockOrCreateEmpty("startup_seed_lock", LocalDateTime.now());
     }
 
-    Optional<SystemSetting> findBySettingKey(String settingKey);
-
     List<SystemSetting> findBySettingKeyIn(Collection<String> settingKeys);
 
     /** Locks settings rows in ascending key order so concurrent admin saves never interleave or deadlock. */

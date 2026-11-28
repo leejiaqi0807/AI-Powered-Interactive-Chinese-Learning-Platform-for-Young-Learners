@@ -5,14 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.example.aichinese.dto.ai.AiChatRequest;
 import com.example.aichinese.dto.ai.AiQuizGeneratorRequest;
 import com.example.aichinese.dto.ai.AiStoryGeneratorRequest;
+import com.example.aichinese.dto.ai.CreatePracticeCheckRequest;
 import com.example.aichinese.dto.ai.QuizDraftRequest;
 import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
@@ -50,7 +53,7 @@ class AiServiceTransactionBoundaryTests {
                 XiaomeiService.class.getMethod("reply", SecurityUserDetails.class, XiaomeiReplyRequest.class),
                 XiaomeiService.class.getMethod("summary", SecurityUserDetails.class, XiaomeiConversationRequest.class),
                 AiPracticeCheckService.class.getMethod("check", SecurityUserDetails.class,
-                        AiPracticeCheckService.CheckRequest.class),
+                        CreatePracticeCheckRequest.class, MultipartFile.class, UUID.class),
                 LearningPlanService.class.getMethod("build", SecurityUserDetails.class, PlanRequests.BuildRequest.class),
                 LearningPlanService.class.getMethod("updateGoal", SecurityUserDetails.class,
                         PlanRequests.UpdateGoalRequest.class),

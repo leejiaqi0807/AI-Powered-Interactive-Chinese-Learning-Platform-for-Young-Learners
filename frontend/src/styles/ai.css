@@ -19,17 +19,11 @@
   min-width: 0;
 }
 
-/* revealResult scrolls a new result into view: it stops below the pinned top bar. */
-.ai-talk-summary,
-.ai-panel,
-.ai-check-result {
-  scroll-margin-top: calc(var(--topbar-sticky-offset) + var(--space-4));
-}
-
 /* A ghost button lined up with the text on its left. */
 .ai-expression-listen,
 .ai-story-read,
-.ai-check-report {
+.ai-check-report,
+.ai-message-actions .btn-ghost {
   justify-self: start;
   margin-left: calc(-1 * var(--space-2));
 }
@@ -49,16 +43,6 @@
 .ai-topics-label {
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
-}
-
-.ai-reported {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--control-height-sm);
-  color: var(--color-success-text);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-strong);
 }
 
 .ai-line-pinyin {
@@ -111,5 +95,12 @@
   .ai-voice,
   .ai-summary-columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .ai-dots span {
+    background: CanvasText;
+    forced-color-adjust: none;
   }
 }

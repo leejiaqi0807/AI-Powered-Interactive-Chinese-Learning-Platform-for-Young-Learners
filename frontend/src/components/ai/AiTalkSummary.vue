@@ -1,5 +1,5 @@
 <template>
-  <section class="ai-talk-summary" :aria-labelledby="`${baseId}-title`" data-testid="ai-talk-summary">
+  <section ref="rootEl" class="ai-talk-summary" :aria-labelledby="`${baseId}-title`" data-testid="ai-talk-summary">
     <header class="ai-summary-head">
       <div class="ai-summary-heading">
         <p class="page-eyebrow">{{ t('aiHelper.summaryEyebrow', { scenario: scenarioLabel, minutes }) }}</p>
@@ -90,11 +90,14 @@
         <!-- What she keeps for the next chats: shown once known, and kept on screen after the last note is forgotten. -->
         <section
           v-if="memory && (memory.length || forgotOne)"
+          ref="memorySectionRef"
           class="ai-summary-section"
           :aria-labelledby="`${baseId}-memory`"
           data-testid="ai-summary-memory"
         >
-          <h3 :id="`${baseId}-memory`" class="card-title">{{ t('aiHelper.memoryTitle') }}</h3>
+          <h3 :id="`${baseId}-memory`" ref="memoryTitleRef" class="card-title" tabindex="-1">
+            {{ t('aiHelper.memoryTitle') }}
+          </h3>
           <ul v-if="memory.length" class="row-list">
             <li v-for="note in memory" :key="note.id" data-testid="ai-memory-note">
               <span class="row-list-copy">{{ noteText(note) }}</span>
@@ -150,7 +153,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { goalTitle } from '@/components/plan/planFormat'
@@ -164,6 +167,7 @@ import type { XiaomeiMemoryNote, XiaomeiSummary } from '@/types/ai'
 import AiNotice from './AiNotice.vue'
 import AiResultLabel from './AiResultLabel.vue'
 import XiaomeiAvatar from './XiaomeiAvatar.vue'
+import { revealResult } from './aiHelper'
 import { summaryNaturalTips, type TalkEntry } from './xiaomeiTalk'
 
 /**
@@ -195,8 +199,17 @@ const baseId = useId()
 const { canSpeak: canListen, speak } = useMandarinReadAloud()
 /** "Say it more naturally": the learner's last two lines that have a more natural version. */
 const tips = computed(() => summaryNaturalTips(props.entries))
+const rootEl = ref<HTMLElement | null>(null)
 /** Once a note was forgotten here, the section stays, saying there is nothing left, rather than vanishing. */
 const forgotOne = ref(false)
+const memorySectionRef = ref<HTMLElement | null>(null)
+const memoryTitleRef = ref<HTMLElement | null>(null)
+
+function reveal(): void {
+  revealResult(rootEl.value)
+}
+
+defineExpose({ reveal })
 
 /** A note as the learner reads it: the plan's goal named as on the plan pages, "(your plan)" after it. */
 function noteText(note: XiaomeiMemoryNote): string {
@@ -205,7 +218,16 @@ function noteText(note: XiaomeiMemoryNote): string {
 }
 
 function forget(note: XiaomeiMemoryNote): void {
+  const index = props.memory?.findIndex((item) => item.id === note.id) ?? 0
   forgotOne.value = true
   emit('forget', note)
+  void nextTick(() => {
+    const remaining = memorySectionRef.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
+    if (remaining.length) {
+      remaining[Math.min(Math.max(0, index), remaining.length - 1)]?.focus({ preventScroll: true })
+    } else {
+      memoryTitleRef.value?.focus({ preventScroll: true })
+    }
+  })
 }
 </script>

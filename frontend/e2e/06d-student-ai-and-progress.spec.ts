@@ -1,7 +1,7 @@
-import { AMIRA, MY_CLASS, numberIn, rankName, sidebarStatus, signInAmira, toast } from './studentSupport'
-import { API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, sidebar, test } from './support'
+import { AMIRA, MY_CLASS, numberIn, rankName, sidebarStatus, signInAmira } from './studentSupport'
+import { API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, sidebar, test, toast } from './support'
 
-// Pure API test: uses only the request fixture outside the serial browser suite so no browser page is started.
+// Pure API test: uses only the request fixture so no browser page is started.
 test('the AI endpoints say the AI is unavailable instead of making up an answer', async ({ request }) => {
   const headers = await apiAuthHeaders(request, AMIRA)
   const call = async (path: string, data: object) => {
@@ -43,7 +43,49 @@ test('the AI endpoints say the AI is unavailable instead of making up an answer'
 })
 
 test.describe('Notifications, AI Helper, and Progress', () => {
-  test.describe.configure({ mode: 'serial' })
+  test('a stale tab reconciles the notification counts and cannot undo another tab’s read', async ({
+    page,
+    request,
+  }) => {
+    await signInAmira(page, '/student/notifications')
+    const second = await page.context().newPage()
+    let changedId: number | undefined
+    try {
+      await second.goto('/student/notifications')
+      const unreadFilter = second.getByTestId('notifications-filter-unread')
+      await unreadFilter.click()
+      const firstButton = page.getByTestId('notification-mark-read').first()
+      const label = await firstButton.getAttribute('aria-label')
+      expect(label).toBeTruthy()
+      const staleButton = second.getByRole('button', { name: label!, exact: true }).first()
+      await expect(staleButton).toBeVisible()
+      const all = await numberIn(second.getByTestId('notifications-filter-all').textContent(), /(\d+)/)
+      const read = await numberIn(second.getByTestId('notifications-filter-read').textContent(), /(\d+)/)
+
+      const firstWrite = page.waitForResponse((res) => /\/notifications\/\d+\/read$/.test(res.url()))
+      await firstButton.click()
+      const firstResult = (await (await firstWrite).json()).data
+      changedId = firstResult.id
+      expect(firstResult.changed).toBe(true)
+      await expect(page.getByTestId('toast').getByRole('button', { name: 'Undo' })).toBeVisible()
+
+      const secondWrite = second.waitForResponse((res) => res.url().endsWith(`/notifications/${changedId}/read`))
+      await staleButton.click()
+      expect((await (await secondWrite).json()).data).toMatchObject({ id: changedId, changed: false })
+      await expect(second.getByTestId('notifications-filter-read')).toHaveText(`Read · ${read + 1}`)
+      await expect(second.getByTestId('notifications-filter-all')).toHaveText(`All · ${all}`)
+      await expect(unreadFilter).toHaveText(`Unread · ${all - read - 1}`)
+      await expect(unreadFilter).toBeFocused()
+      await expect(second.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+    } finally {
+      await second.close()
+      if (changedId !== undefined) {
+        await bestEffortApi(request, AMIRA, (headers) =>
+          request.patch(`${API_BASE_URL}/notifications/unread`, { headers, data: { ids: [changedId] } }),
+        )
+      }
+    }
+  })
 
   test('Mark all as read happens at once, and Undo makes them unread again', async ({ page, request }) => {
     await signInAmira(page)
@@ -96,6 +138,54 @@ test.describe('Notifications, AI Helper, and Progress', () => {
         )
       }
     }
+  })
+
+  test('the Quick quiz hint and score agree when punctuation changes the answer', async ({ page }) => {
+    // A fixed provider answer makes the punctuation contrast deterministic in the offline demo.
+    await page.route('**/api/v1/ai/status', async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      body.data.available = true
+      await route.fulfill({ response, json: body })
+    })
+    await page.route('**/api/v1/students/hint-settings', async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      body.data.mode = 'ON_REQUEST'
+      await route.fulfill({ response, json: body })
+    })
+    await page.route('**/api/v1/ai/quiz-generator', async (route) => {
+      expect(route.request().postDataJSON()).toMatchObject({ topic: 'Punctuation', numberOfQuestions: 1 })
+      await route.fulfill({
+        json: {
+          success: true,
+          message: 'OK',
+          data: {
+            status: 'SUCCESS',
+            title: 'Punctuation',
+            questions: [
+              {
+                questionText: 'Which sentence is a question?',
+                questionType: 'MULTIPLE_CHOICE',
+                options: ['真的。', '真的？', '谢谢。'],
+                correctAnswer: '真的？',
+              },
+            ],
+          },
+        },
+      })
+    })
+    await signInAmira(page, '/student/ai/quiz')
+    const quiz = page.getByRole('region', { name: 'Quick quiz' })
+    await quiz.getByLabel('Topic', { exact: true }).fill('Punctuation')
+    await quiz.getByRole('combobox').selectOption('1')
+    await quiz.getByRole('button', { name: 'Make quiz' }).click()
+    await quiz.getByTestId('ai-quiz-hint-show').click()
+    await expect(quiz.getByRole('radio', { name: /真的。/u })).toBeDisabled()
+    await expect(quiz.getByRole('radio', { name: '谢谢。' })).toBeEnabled()
+    await quiz.getByText('真的？', { exact: true }).click()
+    await quiz.getByRole('button', { name: 'Check answers' }).click()
+    await expect(quiz.getByText('1 of 1 correct. Nice work!')).toBeVisible()
   })
 
   test('every AI Helper tab says the AI helpers are unavailable and offers nothing to send', async ({ page }) => {
@@ -315,12 +405,13 @@ test.describe('Notifications, AI Helper, and Progress', () => {
 
     await signInAmira(page, '/student/progress')
     const card = page.getByRole('region', { name: 'Skills' })
+    await expect(card).toContainText('Percentage points gained in the last 7 days')
     for (const { skill, percent, weeklyChange } of skills) {
       const { label } = SKILLS[skill]!
       const row = card.getByRole('listitem').filter({ hasText: label })
       await expect(row).toContainText(`${percent}%`)
       if (percent === 0) await expect(row).toContainText('Not started')
-      else if (weeklyChange > 0) await expect(row).toContainText(`+${weeklyChange} this week`)
+      else if (weeklyChange > 0) await expect(row.locator('.progress-skill-change')).toHaveText(`+${weeklyChange}`)
       await expect(row.getByRole('progressbar', { name: label })).toHaveAttribute('aria-valuenow', String(percent))
     }
     const { label, tab } = SKILLS[weakest]!

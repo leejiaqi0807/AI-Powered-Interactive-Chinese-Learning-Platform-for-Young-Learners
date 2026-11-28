@@ -194,19 +194,47 @@ describe('StudentLevelCheckPage', () => {
     }
   })
 
-  it('retries a failed retake save with the preserved answers without restarting the check', async () => {
+  it('retries a failed retake save with the preserved answers and signed runToken without restarting the check', async () => {
+    api.next.mockReset()
+    api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(
+      checkDone({
+        runToken: 'signed-token',
+        feedback: {
+          correct: false,
+          skipped: true,
+          correctAnswer: 'Hello',
+          explanation: null,
+        },
+      }),
+    )
     api.retake.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ level: 'BEGINNER_2', changed: true })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
 
-    expect(wrapper.text()).toContain('Your result could not be saved')
+    expect(api.retake).toHaveBeenNthCalledWith(1, [{ questionId: 1, optionId: null }], 'en', 'signed-token')
+    expect(wrapper.text()).toContain('We couldn’t confirm whether your result was saved')
     await wrapper.get('.state-panel button').trigger('click')
     await flushPromises()
 
     expect(api.retake).toHaveBeenCalledTimes(2)
-    expect(api.retake).toHaveBeenLastCalledWith([{ questionId: 1, optionId: null }], 'en', null)
+    expect(api.retake).toHaveBeenNthCalledWith(2, [{ questionId: 1, optionId: null }], 'en', 'signed-token')
     expect(invalidateHintSettings).toHaveBeenCalledOnce()
     expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 2 (Survival)')
+  })
+
+  it('allows the learner to check the plan after a lost response and a later refused retry', async () => {
+    api.retake.mockRejectedValueOnce(new Error('Response lost')).mockRejectedValueOnce({ response: { status: 429 } })
+    const { wrapper, router } = await mountPage()
+    await answerOnce(wrapper)
+    expect(wrapper.get('[data-testid="retake-check-plan"]').attributes('href')).toBe('/student/progress/plan')
+    await wrapper.get('.state-panel button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('We couldn’t confirm whether your result was saved')
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(router.currentRoute.value.name).toBe('student-plan')
+    expect(api.retake).toHaveBeenCalledTimes(2)
   })
 
   it('shows the no-plan empty state and closes directly without confirming when plan is null', async () => {
@@ -235,18 +263,24 @@ describe('StudentLevelCheckPage', () => {
     expect(invalidateHintSettings).not.toHaveBeenCalled()
   })
 
-  it('offers Start level check again instead of resending expired answers on 400/409 retake failure', async () => {
-    api.retake.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Start the level check again.' } },
-    })
-    const { wrapper } = await mountPage()
-    await answerOnce(wrapper)
+  it.each([400, 409] as const)(
+    'offers Start level check again instead of resending expired answers on %i retake failure',
+    async (status) => {
+      api.retake.mockRejectedValueOnce({
+        response: { status, data: { message: 'Start the level check again.' } },
+      })
+      const { wrapper } = await mountPage()
+      await answerOnce(wrapper)
 
-    expect(wrapper.get('[data-testid="retake-restart"]').text()).toBe('Start level check again')
-    api.next.mockResolvedValueOnce(checkStep())
-    await wrapper.get('[data-testid="retake-restart"]').trigger('click')
-    await flushPromises()
+      expect(wrapper.get('[data-testid="retake-restart"]').text()).toBe('Start level check again')
+      api.next.mockResolvedValueOnce(checkStep())
+      await wrapper.get('[data-testid="retake-restart"]').trigger('click')
+      await flushPromises()
 
-    expect(wrapper.find('[data-testid="question-stage"]').exists()).toBe(true)
-  })
+      expect(api.retake).toHaveBeenCalledTimes(1)
+      expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [])
+      expect(api.overview).toHaveBeenCalledTimes(status === 409 ? 2 : 1)
+      expect(wrapper.find('[data-testid="question-stage"]').exists()).toBe(true)
+    },
+  )
 })

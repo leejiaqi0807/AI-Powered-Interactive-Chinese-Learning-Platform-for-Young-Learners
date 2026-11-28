@@ -1,7 +1,8 @@
 <template>
+  <DataNotice :error="error" :error-title="t('progress.answersUnavailable')" @retry="reload" />
   <dl v-if="data" class="progress-answers">
     <div v-if="hasAnswers" class="progress-answers-row" data-testid="answers-this-week">
-      <dt>{{ t('progress.answersThisWeek') }}</dt>
+      <dt>{{ t('progress.recentAnswers') }}</dt>
       <dd>
         <span class="tag">{{ t('progress.sureAndRight', { count: data.sureAndRight }) }}</span>
         <span class="tag is-outline">{{ t('progress.luckyGuesses', { count: data.luckyGuesses }) }}</span>
@@ -19,7 +20,7 @@
       </dd>
     </div>
     <div class="progress-answers-row">
-      <dt>{{ t('progress.hintsThisWeek') }}</dt>
+      <dt>{{ t('progress.recentHints') }}</dt>
       <dd>
         <template v-if="data.hintsUsed > 0">
           <span class="tag">{{ t('progress.hintsUsed', { count: data.hintsUsed }) }}</span>
@@ -39,6 +40,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { xpApi } from '@/api/learn'
+import DataNotice from '@/components/common/DataNotice.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { progressMessages } from '@/plugins/progressMessages'
@@ -49,7 +51,7 @@ import { progressMessages } from '@/plugins/progressMessages'
  */
 const { t } = useLocalMessages({ progress: progressMessages })
 
-const { data } = useResource(xpApi.progressAnswers)
+const { data, error, reload } = useResource(xpApi.progressAnswers)
 
 const hasWrongAnswers = computed(() => {
   const week = data.value

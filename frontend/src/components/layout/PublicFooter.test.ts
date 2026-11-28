@@ -1,21 +1,14 @@
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { i18n } from '@/plugins/i18n'
+import { testRouter } from '@/test/routes'
 
 import PublicFooter from './PublicFooter.vue'
 
-const Empty = { template: '<div />' }
-
 async function mountFooter(): Promise<VueWrapper> {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [{ path: '/:pathMatch(.*)*', component: Empty }],
-  })
-  await router.push('/')
-  await router.isReady()
+  const router = await testRouter('/')
   return mount(PublicFooter, { global: { plugins: [router] } })
 }
 

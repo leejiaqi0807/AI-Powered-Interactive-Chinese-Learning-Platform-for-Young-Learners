@@ -59,12 +59,16 @@ describe('LessonActivitiesPanel', () => {
     await drawer.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.addActivity).toHaveBeenCalledWith(21, {
-      type: 'FLASHCARDS',
-      title: 'Hawker Food Words',
-      // The card the drawer starts with was left blank.
-      cards: [],
-    })
+    expect(api.addActivity).toHaveBeenCalledWith(
+      21,
+      {
+        type: 'FLASHCARDS',
+        title: 'Hawker Food Words',
+        // The card the drawer starts with was left blank.
+        cards: [],
+      },
+      expect.any(String),
+    )
     expect(wrapper.emitted('updated')?.[0]).toEqual([added])
     expect(wrapper.emitted('notice')?.[0]).toEqual(['Activity saved.'])
     expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(false)

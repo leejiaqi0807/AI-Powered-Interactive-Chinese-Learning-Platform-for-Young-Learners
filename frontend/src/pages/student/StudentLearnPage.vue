@@ -17,10 +17,10 @@
         </div>
       </div>
       <div class="learn-rail is-loading" aria-hidden="true">
-        <span class="skeleton learn-skeleton-line is-short" />
+        <span class="skeleton skeleton-line is-short" />
         <span class="skeleton learn-skeleton-title" />
-        <span class="skeleton learn-skeleton-line" />
-        <span class="skeleton learn-skeleton-line is-short" />
+        <span class="skeleton skeleton-line" />
+        <span class="skeleton skeleton-line is-short" />
         <span class="skeleton learn-skeleton-bar" />
       </div>
     </div>
@@ -122,7 +122,14 @@
                   <h3 :id="`learn-checkpoint-${level.level}`" class="learn-checkpoint-title">
                     {{ t('learn.checkpointTitle', { hsk: level.hskLevel + 1 }) }}
                   </h3>
-                  <p class="learn-checkpoint-meta">{{ checkpointMeta(level) }}</p>
+                  <p class="learn-checkpoint-meta">
+                    {{
+                      t('learn.checkpointMeta', {
+                        questions: level.checkpoint.questionCount,
+                        xp: level.checkpoint.xpReward,
+                      })
+                    }}
+                  </p>
                 </div>
                 <p v-if="level.checkpoint.state === 'LOCKED' && level.units.length" class="learn-banner-note">
                   {{ t('learn.finishUnitToUnlock', { number: level.units.at(-1)!.number }) }}
@@ -220,7 +227,7 @@ if (finished) {
   showToast(parts.join(' '))
 }
 
-// What is pinned: the next lesson's unit, else the furthest unit reached.
+// Follow the highlighted stop, including an optional chest left after the required lessons.
 
 const pinned = computed(() => {
   const data = path.data.value
@@ -228,28 +235,14 @@ const pinned = computed(() => {
   let fallback: { unit: PathUnit; level: PathLevel } | null = null
   for (const level of data.levels) {
     for (const unit of level.units) {
-      if (unit.id === data.nextLesson?.unitId) return { unit, level }
+      if (data.nextLesson ? unit.id === data.nextLesson.unitId : unit.lessons.some((stop) => stop.current)) {
+        return { unit, level }
+      }
       if (!fallback || unit.state !== 'LOCKED') fallback = { unit, level }
     }
   }
   return fallback
 })
-
-function checkpointMeta(level: PathLevel): string {
-  const checkpoint = level.checkpoint
-  const first = level.units[0]
-  const last = level.units.at(-1)
-  if (!checkpoint || !first || !last) return ''
-  const units =
-    first.number === last.number
-      ? t('learn.unitNumber', { number: first.number })
-      : t('learn.unitsRange', { from: first.number, to: last.number })
-  return t('learn.checkpointMeta', {
-    questions: checkpoint.questionCount,
-    units,
-    xp: checkpoint.xpReward,
-  })
-}
 
 // Bring the current level (or the open checkpoint) into view when it is further down the map.
 

@@ -1,7 +1,9 @@
 import type { RouteRecordRaw } from 'vue-router'
 
-import { PRACTICE_ACTIVITIES } from '@/config/practiceActivities'
+import { PRACTICE_ACTIVITIES, PRACTICE_TYPES } from '@/config/practiceActivities'
 import type { UserRole } from '@/types/api'
+import { CLASS_ACTIVITY_TYPES } from '@/types/classes'
+import { activitySlug } from '@/utils/classes'
 
 const DashboardLayout = () => import('@/layouts/DashboardLayout.vue')
 
@@ -13,6 +15,7 @@ const SystemStatusPage = () => import('@/pages/system/SystemStatusPage.vue')
 const practiceSlugPattern = Object.values(PRACTICE_ACTIVITIES)
   .map((activity) => activity.slug)
   .join('|')
+const classActivitySlugPattern = CLASS_ACTIVITY_TYPES.map(activitySlug).join('|')
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -94,7 +97,16 @@ export const routes: readonly RouteRecordRaw[] = [
         meta: { focus: true },
       },
       {
-        path: `practice/:type(${practiceSlugPattern}|mistakes)?`,
+        path: 'practice',
+        redirect: (to) => ({
+          name: 'student-practice',
+          params: { type: PRACTICE_ACTIVITIES[PRACTICE_TYPES[0]!].slug },
+          query: to.query,
+          hash: to.hash,
+        }),
+      },
+      {
+        path: `practice/:type(${practiceSlugPattern}|mistakes)`,
         name: 'student-practice',
         component: () => import('@/pages/student/StudentPracticePage.vue'),
       },
@@ -121,7 +133,7 @@ export const routes: readonly RouteRecordRaw[] = [
         component: () => import('@/pages/student/StudentClassLessonPage.vue'),
       },
       {
-        path: 'classes/:classId(\\d+)/lessons/:lessonId(\\d+)/activities/:activityType(flashcards|tracing|matching)/:activityId(\\d+)',
+        path: `classes/:classId(\\d+)/lessons/:lessonId(\\d+)/activities/:activityType(${classActivitySlugPattern})/:activityId(\\d+)`,
         name: 'student-class-activity',
         component: () => import('@/pages/student/StudentClassActivityPage.vue'),
         meta: { focus: true },

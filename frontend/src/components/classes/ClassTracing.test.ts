@@ -37,7 +37,9 @@ describe('ClassTracing', () => {
     const finish = wrapper.get('[data-testid="activity-finish"]')
     expect(pad.attributes('tabindex')).toBe('0')
     expect(pad.attributes('role')).toBe('application')
-    expect(wrapper.get(`#${pad.attributes('aria-describedby')}`).text()).toContain('Space starts or ends a stroke')
+    expect(wrapper.get(`#${pad.attributes('aria-describedby')}`).text()).toContain(
+      'Space or Enter starts or ends a stroke',
+    )
     // Off without a stroke, but focusable: going on to the next character keeps the focus on this button.
     expect(finish.attributes('aria-disabled')).toBe('true')
     expect(finish.attributes('disabled')).toBeUndefined()

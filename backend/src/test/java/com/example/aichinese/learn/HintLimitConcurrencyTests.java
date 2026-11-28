@@ -1,7 +1,7 @@
 package com.example.aichinese.learn;
 
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
-import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
@@ -21,7 +21,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.dto.learn.HintDto;
@@ -37,6 +36,7 @@ import com.example.aichinese.service.learn.LearnPathService;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.service.learn.PracticeService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.ConcurrentTransactions;
 
 /**
  * A student's hint requests are serialised on their profile row: two requests at once for different items of one run
@@ -66,10 +66,9 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
     void oneHintASet() throws Exception {
         rules = HintRules.saved(mockMvc, api);
         rules.setHsk1(1);
-        String email = uniqueEmail("hint-race");
-        api.registerStudentAccount(email);
-        student = studentProfile(email);
-        principal = principalFor(email);
+        Learner learner = registerLearner("hint-race");
+        student = learner.profile();
+        principal = learner.principal();
     }
 
     @Test
@@ -106,7 +105,7 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
                 questions.get(1).getId(), next.runStartedAt(), next.runSignature()))).isNotNull();
     }
 
-    /** Produce the wire format shipped before V9 for the test learner's actual ID and lesson. */
+    /** Produce the legacy dotless wire format shipped prior to schema consolidation for the test learner and lesson. */
     private String preUpgradeSignature(String scope, LocalDateTime start) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(security.secret().getBytes(StandardCharsets.UTF_8), mac.getAlgorithm()));
@@ -136,7 +135,7 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
      * it would count none and be given too.
      */
     private void race(Supplier<HintDto.Step> earlier, Supplier<HintDto.Step> later) {
-        var transaction = new TransactionTemplate(transactionManager);
+        var transaction = ConcurrentTransactions.readCommitted(transactionManager);
         assertHttpError(
                 () -> withRowLock(jdbc, "student_profiles", transaction, () -> assertThat(earlier.get()).isNotNull(), later::get),
                 400, "There are no hints left in this set.");

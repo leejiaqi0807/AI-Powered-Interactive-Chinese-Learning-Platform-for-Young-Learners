@@ -238,6 +238,17 @@ describe('backend message source scanning', () => {
     ).toEqual(['From fixed getter.', 'From shared constant.'])
   })
 
+  it('flags the specific unresolved pass-through hint even when other list entries are readable', () => {
+    const extractor = new BackendMessageExtractor([
+      {
+        path: 'Resolver.java',
+        source: 'class Resolver { static final List<String> HINTS = List.of("Known", Settings.hint()); }',
+      },
+    ])
+
+    expect(() => extractor.stringList('Resolver', 'HINTS')).toThrow('Cannot resolve Resolver.HINTS item 2')
+  })
+
   it('resolves record-component forwarding using the receiver declared type without leaking unrelated records', () => {
     const extractor = new BackendMessageExtractor([
       {
@@ -515,5 +526,103 @@ describe('backend message source scanning', () => {
     expect(extractor.extract().map(({ status, parts }) => `${status} ${messageText(parts)}`)).toEqual([
       '400 Missing field in payload.',
     ])
+  })
+
+  it('handles single-return null overrides, "->" switch literals, concatenated List.of entries, and parameterized status with record components', () => {
+    const extractor = new BackendMessageExtractor([
+      {
+        path: 'UploadPolicy.java',
+        source: `public record UploadPolicy(long maxBytes, String tooLargeMessage) {}`,
+      },
+      {
+        path: 'EdgeCases.java',
+        source: `class EdgeCases {
+          static final String PART = "second ";
+          private static final List<String> HINTS = List.of("first " + "hint", PART + "hint");
+          static final UploadPolicy IMAGE = new UploadPolicy(1024, "Image exceeds limit.");
+
+          abstract class Check {
+            abstract String problemWith(String value);
+            void run(String value) {
+              String issue = problemWith(value);
+              if (issue != null) throw new ResponseStatusException(BAD_REQUEST, issue);
+            }
+          }
+          final class NoOpCheck extends Check {
+            String problemWith(String value) { return null; }
+          }
+          final class TernaryCheck extends Check {
+            String problemWith(String value) { return value.isEmpty() ? "Value is required." : null; }
+          }
+
+          void handle(String token, UploadPolicy policy) {
+            throw new ResponseStatusException(BAD_REQUEST, arrowReason(token));
+            failPolicy(PAYLOAD_TOO_LARGE, policy);
+          }
+
+          private void failPolicy(HttpStatus status, UploadPolicy policy) {
+            throw new ResponseStatusException(status, policy.tooLargeMessage());
+          }
+
+          private static String arrowReason(String token) {
+            return switch (token) {
+              case "->" -> "Arrow token is not allowed.";
+              default -> "Other token is not allowed.";
+            };
+          }
+        }`,
+      },
+    ])
+
+    expect(extractor.stringList('EdgeCases', 'HINTS')).toEqual(['first hint', 'second hint'])
+    expect(
+      extractor
+        .extract()
+        .map(({ status, parts }) => `${status} ${messageText(parts)}`)
+        .sort(),
+    ).toEqual([
+      '400 Arrow token is not allowed.',
+      '400 Other token is not allowed.',
+      '400 Value is required.',
+      '413 Image exceeds limit.',
+    ])
+  })
+
+  it('distinguishes mark operators from string/char literals, literal receivers, and qualified field or enum labels', () => {
+    const extractor = new BackendMessageExtractor([
+      {
+        path: 'UploadPolicy.java',
+        source: `public record UploadPolicy(long maxBytes, String tooLargeMessage) {}`,
+      },
+      {
+        path: 'TokenKinds.java',
+        source: `class TokenKinds {
+          static final UploadPolicy IMAGE = new UploadPolicy(1024, "Should not leak to literal receiver.");
+
+          void check(int mode) {
+            String equalsSign = "=";
+            String joined = equalsSign + "=";
+            throw new ResponseStatusException(BAD_REQUEST, joined);
+            throw new ResponseStatusException(BAD_REQUEST, "Char " + '(' + " is invalid.");
+            throw new ResponseStatusException(BAD_REQUEST, "x".tooLargeMessage());
+            OtherEntity note = new OtherEntity();
+            Notification.note = 1;
+            switch (mode) {
+              case Notification.note:
+                note.setTitle("Not a notification.");
+                break;
+            }
+          }
+        }`,
+      },
+    ])
+
+    expect(
+      extractor
+        .extract()
+        .map(({ parts }) => messageText(parts))
+        .sort(),
+    ).toEqual(['==', 'Char {} is invalid.', '{}'])
+    expect(extractor.notificationTexts()).toEqual([])
   })
 })

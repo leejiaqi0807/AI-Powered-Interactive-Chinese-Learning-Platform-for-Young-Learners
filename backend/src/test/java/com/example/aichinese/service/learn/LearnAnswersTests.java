@@ -40,6 +40,17 @@ class LearnAnswersTests {
         assertThat(item.shown("2 楼 在 教室")).isEqualTo("2楼在教室");
     }
 
+    @ParameterizedTest
+    @CsvSource({"我 昨天 很 忙, 昨天 我 很 忙", "今天 下午 我 去 学校, 我 今天 下午 去 学校",
+            "我 昨天 去 了 学校, 昨天 我 去 了 学校", "下课 以后 我 回家, 我 下课 以后 回家",
+            "上课 以前 我 喝 咖啡, 我 上课 以前 喝 咖啡", "我 刚才 吃 了 饭, 刚才 我 吃 了 饭"})
+    void translationAcceptsTheTimePhraseBeforeOrAfterTheSubjectWhileListeningRequiresTheSpokenOrder(
+            String reference, String alternative) {
+        assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, reference, alternative)).isTrue();
+        assertThat(LearnAnswers.isCorrect(LearnQuestionType.LISTEN_BUILD, reference, alternative)).isFalse();
+        assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, reference, "我 很 昨天 忙")).isFalse();
+    }
+
     /** A question about 大 (dà) whose answers are Chinese too: the verdict reads 小 with its own pinyin. */
     @Test
     void theVerdictGivesTheRightAnswersOwnPinyin() {
@@ -65,6 +76,8 @@ class LearnAnswersTests {
         assertThat(LearnAnswers.matches("我叫小美。", "我\ufeff叫小美")).isTrue();
         assertThat(LearnAnswers.matches("\ufeff", "\ufeff")).isFalse();
         assertThat(LearnAnswers.tiles("我\ufeff叫\u00a0小美")).containsExactly("我", "叫", "小美");
+        assertThat(LearnAnswers.tiles("我\u001c叫\u001f小美")).containsExactly("我", "叫", "小美");
+        assertThat(LearnAnswers.tiles(" \u00a0\ufeff ")).isEmpty();
         assertThat(LearnAnswers.matches("ＡＢＣ", "abc")).isTrue();
         assertThat(LearnAnswers.matches("mā", "ma")).isFalse();
         assertThat(LearnAnswers.matches("", "")).isFalse();

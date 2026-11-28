@@ -160,6 +160,41 @@ describe('StudentClassesPage', () => {
     expect(router.currentRoute.value.name).toBe('student-classes-find')
   })
 
+  it('returns to Find classes when the leave response was lost and the refreshed membership is gone', async () => {
+    api.myClasses.mockResolvedValueOnce(overview([entry()])).mockResolvedValueOnce(overview([]))
+    api.leave.mockRejectedValue(new Error('Lost response'))
+    queueClassNotice({ message: 'Class joined.', targetRoute: 'student-classes', joinedClassId: 7 })
+    const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="toast"] button').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-classes-find')
+    expect(api.leave).toHaveBeenCalledTimes(1)
+  })
+
+  it('rechecks membership without repeating the leave when the Undo and its readback both fail', async () => {
+    api.myClasses
+      .mockResolvedValueOnce(overview([entry()]))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('still offline'))
+      .mockResolvedValueOnce(overview([]))
+    api.leave.mockRejectedValueOnce(new Error('lost response'))
+    queueClassNotice({ message: 'Class joined.', targetRoute: 'student-classes', joinedClassId: 7 })
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="toast"] button').trigger('click')
+    await flushPromises()
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const notice = wrapper.get('.data-notice')
+      expect(notice.text()).toContain('We couldn’t confirm your class membership.')
+      await notice.get('button').trigger('click')
+      await flushPromises()
+    }
+    expect(wrapper.text()).toContain('No classes yet')
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(api.leave).toHaveBeenCalledExactlyOnceWith(7)
+    expect(api.myClasses).toHaveBeenCalledTimes(4)
+  })
+
   it('says so and keeps the class when Undo fails', async () => {
     api.myClasses.mockResolvedValue(overview([entry()]))
     api.leave.mockRejectedValue(new Error('offline'))
@@ -217,7 +252,30 @@ describe('StudentClassesPage', () => {
 
     expect(router.currentRoute.value.name).toBe('student-classes')
     expect(wrapper.text()).toContain('No classes yet')
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('you are still in Mandarin for Campus Life')
+  })
+
+  it('keeps the reload error and Retry button when both Undo navigation and reload fail', async () => {
+    api.myClasses
+      .mockResolvedValueOnce(overview([entry()]))
+      .mockRejectedValueOnce(new Error('Reload offline'))
+      .mockResolvedValueOnce(overview([], 8))
+    api.leave.mockResolvedValue(undefined)
+    queueClassNotice({ message: 'Class joined.', targetRoute: 'student-classes', joinedClassId: 7 })
+    const { wrapper, router } = await mountPage()
+    vi.spyOn(router, 'push').mockRejectedValueOnce(new Error('Chunk load failed'))
+
+    await wrapper.get('[data-testid="toast"] button').trigger('click')
+    await flushPromises()
+
+    const notice = wrapper.get('.data-notice')
+    expect(notice.text()).toContain('We could not complete that request. Please try again.')
+    expect(notice.get('button').text()).toBe('Try again')
+    await notice.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(wrapper.text()).toContain('No classes yet')
   })
 
   it('shows the confirmation of a left class without Undo', async () => {

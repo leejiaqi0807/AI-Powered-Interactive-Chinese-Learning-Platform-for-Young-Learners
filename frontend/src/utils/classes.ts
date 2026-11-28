@@ -94,9 +94,7 @@ export function isWebLink(value: string): boolean {
   if (/[\u0000-\u001f\u007f]/.test(value)) return false
   try {
     const url = new URL(value)
-    return (
-      (url.protocol === 'https:' || url.protocol === 'http:') && Boolean(url.hostname) && !url.username && !url.password
-    )
+    return Boolean(url.hostname) && url.port !== '0' && !url.username && !url.password
   } catch {
     return false
   }

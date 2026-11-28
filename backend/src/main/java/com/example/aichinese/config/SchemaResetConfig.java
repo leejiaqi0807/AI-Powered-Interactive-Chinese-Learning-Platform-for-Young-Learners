@@ -28,6 +28,7 @@ import org.springframework.core.env.Environment;
 @ConditionalOnExpression("'${app.schema-reset.database:}' != '' and !${spring.flyway.enabled:true}")
 public class SchemaResetConfig {
 
+    public static final String DEFAULT_PERSISTENT_DB = "ai_chinese_learning";
     private static final String BEAN_NAME = "schemaReset";
 
     /** Hibernate's schema is built after the reset. */
@@ -66,6 +67,9 @@ public class SchemaResetConfig {
             }
             if (database.isEmpty()) {
                 throw new IllegalStateException("app.schema-reset.database must not be blank.");
+            }
+            if (DEFAULT_PERSISTENT_DB.equalsIgnoreCase(database)) {
+                throw new IllegalStateException("Refusing to empty the persistent database '" + database + "'.");
             }
             // One connection: FOREIGN_KEY_CHECKS is a session setting.
             try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {

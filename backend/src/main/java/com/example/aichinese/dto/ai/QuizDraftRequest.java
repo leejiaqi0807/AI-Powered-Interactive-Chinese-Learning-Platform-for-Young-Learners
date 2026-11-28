@@ -2,7 +2,9 @@ package com.example.aichinese.dto.ai;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
+
+import com.example.aichinese.util.LanguageCodes;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -32,8 +34,8 @@ public record QuizDraftRequest(
 
     public QuizDraftRequest {
         topic = strip(topic);
-        level = stripToNull(level);
-        languagePreference = stripToNull(languagePreference);
+        level = trimToNull(level);
+        languagePreference = trimToNull(languagePreference);
     }
 
     @Override
@@ -42,6 +44,6 @@ public record QuizDraftRequest(
                 + ", topic=" + redactLength(topic)
                 + ", level=" + redactLength(level)
                 + ", numberOfQuestions=" + numberOfQuestions
-                + ", languagePreference=" + languagePreference + "]";
+                + ", languagePreference=" + LanguageCodes.normalize(languagePreference) + "]";
     }
 }

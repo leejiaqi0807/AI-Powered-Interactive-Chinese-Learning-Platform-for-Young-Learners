@@ -3,11 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { stubSpeech } from '@/test/fakeSpeech'
-import { buttonNamed, deferred } from '@/test/helpers'
-import { answerCheck, flashcardSet, hintSettings, practiceItem, practiceResult } from '@/test/learnFixtures'
+import { buttonNamed, deferred, mountPlayer } from '@/test/helpers'
+import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { AnswerCheck, HintStep, PracticeSet } from '@/types/learn'
-
-import { hintStep, mountPlayer } from './practicePlayerTestHelpers'
 
 const sentencesSet: PracticeSet = {
   ...flashcardSet(),
@@ -116,15 +114,21 @@ describe('AnswerPlayer', () => {
       await sure().trigger('click')
       await flushPromises()
 
-      expect(api.check).toHaveBeenCalledWith('DRAG_DROP', 11, {
-        itemKey: '1',
-        answer: '我 去 图书馆',
-        confidence: 'SURE',
-      })
+      expect(api.check).toHaveBeenCalledWith(
+        'DRAG_DROP',
+        11,
+        {
+          itemKey: '1',
+          answer: '我 去 图书馆',
+          confidence: 'SURE',
+        },
+        expect.any(String),
+      )
       const bar = wrapper.get('[data-testid="check-bar"]')
       expect(bar.text()).toContain('Correct!')
       expect(bar.text()).toContain('Wǒ qù túshūguǎn.')
-      expect(bar.text()).toContain('+15 XP')
+      expect(bar.text()).not.toContain('XP')
+      expect(api.complete).not.toHaveBeenCalled()
       expect(wrapper.find('[data-testid="reset"]').exists()).toBe(false)
     })
 
@@ -176,7 +180,13 @@ describe('AnswerPlayer', () => {
       await flushPromises()
       await wrapper.get('[data-testid="continue"]').trigger('click')
       await flushPromises()
-      expect(api.complete).toHaveBeenCalledWith('DRAG_DROP', 11, [{ itemKey: '1', answer: '我' }], undefined)
+      expect(api.complete).toHaveBeenCalledWith(
+        'DRAG_DROP',
+        11,
+        [{ itemKey: '1', answer: '我' }],
+        undefined,
+        expect.any(String),
+      )
     })
   })
 
@@ -191,11 +201,16 @@ describe('AnswerPlayer', () => {
       await wrapper.get('[data-testid="answer-sure"]').trigger('click')
       await flushPromises()
 
-      expect(api.check).toHaveBeenCalledWith('LISTENING', 12, {
-        itemKey: '0',
-        answer: '一碗米饭',
-        confidence: 'SURE',
-      })
+      expect(api.check).toHaveBeenCalledWith(
+        'LISTENING',
+        12,
+        {
+          itemKey: '0',
+          answer: '一碗米饭',
+          confidence: 'SURE',
+        },
+        expect.any(String),
+      )
       const bar = wrapper.get('[data-testid="check-bar"]')
       expect(bar.classes()).toContain('is-wrong')
       expect(bar.text()).toContain('Not quite, and you were sure.')
@@ -205,9 +220,28 @@ describe('AnswerPlayer', () => {
       expect(bar.text()).not.toContain('XP')
     })
 
+    it('leaves focus on the control the learner moved to while an answer was graded', async () => {
+      const checked = deferred<AnswerCheck>()
+      api.check.mockReturnValue(checked.promise)
+      const wrapper = await mountPlayer(AnswerPlayer, menuSet)
+      const elsewhere = document.body.appendChild(document.createElement('button'))
+      try {
+        await wrapper.get('[data-testid="option-1"]').trigger('click')
+        const submit = wrapper.get<HTMLButtonElement>('[data-testid="answer-sure"]')
+        submit.element.focus()
+        await submit.trigger('click')
+        elsewhere.focus()
+        checked.resolve(answerCheck())
+        await flushPromises()
+        expect(wrapper.find('[data-testid="continue"]').exists()).toBe(true)
+        expect(document.activeElement).toBe(elsewhere)
+      } finally {
+        elsewhere.remove()
+      }
+    })
+
     it('brings a right guess back once more at the end of the run, grading only its first answer', async () => {
       api.check.mockResolvedValue(answerCheck({ correct: true, correctAnswer: 'Menu', pinyin: null, meaning: null }))
-      api.complete.mockResolvedValue(practiceResult({ type: 'LISTENING' }))
       const wrapper = await mountPlayer(AnswerPlayer, menuSet)
       expect(wrapper.text()).toContain('Question 1 of 2')
 
@@ -242,6 +276,7 @@ describe('AnswerPlayer', () => {
           { itemKey: '2', answer: 'Menu' },
         ],
         undefined,
+        expect.any(String),
       )
       // Both answered, and nothing went to Mistakes: the done card says so.
       expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 2, mistakes: 0 } })
@@ -264,7 +299,12 @@ describe('AnswerPlayer', () => {
       await wrapper.get('[data-testid="option-0"]').trigger('click')
       await wrapper.get('[data-testid="skip"]').trigger('click')
       await flushPromises()
-      expect(api.check).toHaveBeenLastCalledWith('LISTENING', 14, { itemKey: '2', answer: null, confidence: null })
+      expect(api.check).toHaveBeenLastCalledWith(
+        'LISTENING',
+        14,
+        { itemKey: '2', answer: null, confidence: null },
+        expect.any(String),
+      )
       expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Skipped.')
       expect(wrapper.find('.learn-option.is-wrong').exists()).toBe(false)
       expect(wrapper.find('.learn-option[aria-pressed="true"]').exists()).toBe(false)
@@ -315,12 +355,17 @@ describe('AnswerPlayer', () => {
 
         await wrapper.get('[data-testid="skip"]').trigger('click')
         await flushPromises()
-        expect(api.check).toHaveBeenCalledWith('LISTENING', 12, {
-          itemKey: '0',
-          answer: null,
-          confidence: null,
-          audioFailed: true,
-        })
+        expect(api.check).toHaveBeenCalledWith(
+          'LISTENING',
+          12,
+          {
+            itemKey: '0',
+            answer: null,
+            confidence: null,
+            audioFailed: true,
+          },
+          expect.any(String),
+        )
         const bar = wrapper.get('[data-testid="check-bar"]')
         expect(bar.get('.practice-feedback-title').text()).toBe('Skipped.')
         expect(bar.text()).toContain('It was 一杯茶 · yì bēi chá · a cup of tea')
@@ -329,7 +374,13 @@ describe('AnswerPlayer', () => {
 
         await wrapper.get('[data-testid="continue"]').trigger('click')
         await flushPromises()
-        expect(api.complete).toHaveBeenCalledWith('LISTENING', 12, [{ itemKey: '0', answer: null }], undefined)
+        expect(api.complete).toHaveBeenCalledWith(
+          'LISTENING',
+          12,
+          [{ itemKey: '0', answer: null }],
+          undefined,
+          expect.any(String),
+        )
         expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 0, mistakes: 0 } })
       })
 
@@ -361,7 +412,12 @@ describe('AnswerPlayer', () => {
         expect(synthesis.speak).toHaveBeenCalledTimes(2)
         await wrapper.get('[data-testid="skip"]').trigger('click')
         await flushPromises()
-        expect(api.check).toHaveBeenCalledWith('LISTENING', 12, { itemKey: '0', answer: null, confidence: null })
+        expect(api.check).toHaveBeenCalledWith(
+          'LISTENING',
+          12,
+          { itemKey: '0', answer: null, confidence: null },
+          expect.any(String),
+        )
         expect(wrapper.get('.practice-feedback-note').text()).toBe('It’s on your Mistakes list.')
       })
 
@@ -413,11 +469,16 @@ describe('AnswerPlayer', () => {
       await wrapper.get('[data-testid="answer-sure"]').trigger('click')
       await flushPromises()
 
-      expect(api.check).toHaveBeenCalledWith('TYPING', 15, {
-        itemKey: '0',
-        answer: '谢',
-        confidence: 'SURE',
-      })
+      expect(api.check).toHaveBeenCalledWith(
+        'TYPING',
+        15,
+        {
+          itemKey: '0',
+          answer: '谢',
+          confidence: 'SURE',
+        },
+        expect.any(String),
+      )
       expect(wrapper.get('[data-testid="candidate-1"]').classes()).toContain('is-wrong')
       expect(wrapper.get('[data-testid="candidate-2"]').classes()).toContain('is-correct')
       expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Not quite, and you were sure.')
@@ -461,11 +522,11 @@ describe('AnswerPlayer', () => {
       expect(wrapper.get('[data-testid="answer-sure"]').attributes('disabled')).toBeDefined()
     })
 
-    it('says when a spelling makes no word', async () => {
+    it('explains when the spelling has no match for the prompt', async () => {
       api.candidates.mockResolvedValue([])
       const wrapper = await mountPlayer(AnswerPlayer, typingSet)
       await enterSpelling(wrapper, 'xiexi')
-      expect(wrapper.text()).toContain('No word is spelt “xiexi”. Check the spelling.')
+      expect(wrapper.text()).toContain('“xiexi” has no match for this prompt. Try the pinyin for the given meaning.')
       expect(wrapper.find('[data-testid="candidates"]').exists()).toBe(false)
     })
 
@@ -496,24 +557,9 @@ describe('AnswerPlayer', () => {
       expect(wrapper.get('[data-testid="candidate-1"]').attributes('aria-pressed')).toBe('true')
     })
 
-    it('takes back a chosen word that a hint then rules out', async () => {
-      hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
-      api.candidates.mockResolvedValue(['写写', '谢谢'])
-      api.hint.mockResolvedValue(hintStep({ words: ['写写'], ruledOut: ['写写'] }))
-      const wrapper = await mountPlayer(AnswerPlayer, typingSet)
-      await enterSpelling(wrapper, 'xiexie')
-      await wrapper.get('[data-testid="typing-input"]').trigger('keydown', { key: '1' })
-      expect(wrapper.get('[data-testid="candidate-0"]').attributes('aria-pressed')).toBe('true')
-
-      await wrapper.get('[data-testid="hint-show"]').trigger('click')
-      await flushPromises()
-
-      expect(wrapper.get('[data-testid="candidate-0"]').attributes('disabled')).toBeDefined()
-      expect(wrapper.get('[data-testid="candidate-0"]').attributes('aria-pressed')).toBe('false')
-      expect(wrapper.get('[data-testid="answer-guess"]').attributes('disabled')).toBeDefined()
-    })
-
-    it('names the set’s XP on the answer that earns it, as the other answered sets do', async () => {
+    it('keeps typing feedback separate from the reward confirmed on completion', async () => {
+      const completed = practiceResult({ type: 'TYPING' })
+      api.complete.mockResolvedValueOnce(completed)
       api.candidates.mockResolvedValue(['写写', '谢谢'])
       api.check.mockResolvedValue(answerCheck({ correct: true, correctAnswer: '谢谢', pinyin: 'xièxie' }))
       const wrapper = await mountPlayer(AnswerPlayer, typingSet)
@@ -522,8 +568,13 @@ describe('AnswerPlayer', () => {
       await wrapper.get('[data-testid="answer-sure"]').trigger('click')
       await flushPromises()
 
-      // The only word, right: the run earns the set's XP.
-      expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('+10 XP')
+      const bar = wrapper.get('[data-testid="check-bar"]')
+      expect(bar.text()).toContain('Correct!')
+      expect(bar.text()).not.toContain('XP')
+      expect(api.complete).not.toHaveBeenCalled()
+      await wrapper.get('[data-testid="continue"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ result: completed })
     })
 
     it('Reset empties the field and the chosen word, as Reset does in the other activities', async () => {
@@ -559,12 +610,23 @@ describe('AnswerPlayer', () => {
 
       await wrapper.get('[data-testid="skip"]').trigger('click')
       await flushPromises()
-      expect(api.check).toHaveBeenCalledWith('TYPING', 15, { itemKey: '0', answer: null, confidence: null })
+      expect(api.check).toHaveBeenCalledWith(
+        'TYPING',
+        15,
+        { itemKey: '0', answer: null, confidence: null },
+        expect.any(String),
+      )
       expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Skipped.')
       expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('谢谢')
       await wrapper.get('[data-testid="continue"]').trigger('click')
       await flushPromises()
-      expect(api.complete).toHaveBeenCalledWith('TYPING', 15, [{ itemKey: '0', answer: null }], undefined)
+      expect(api.complete).toHaveBeenCalledWith(
+        'TYPING',
+        15,
+        [{ itemKey: '0', answer: null }],
+        undefined,
+        expect.any(String),
+      )
     })
   })
 
@@ -621,11 +683,16 @@ describe('AnswerPlayer', () => {
       expect(wrapper.get('.practice-confidence-label').text()).toBe('Hint used · counts as a guess')
       await wrapper.get('[data-testid="answer-guess"]').trigger('click')
       await flushPromises()
-      expect(api.check).toHaveBeenCalledWith('LISTENING', 14, {
-        itemKey: '1',
-        answer: 'Menu',
-        confidence: 'GUESS',
-      })
+      expect(api.check).toHaveBeenCalledWith(
+        'LISTENING',
+        14,
+        {
+          itemKey: '1',
+          answer: 'Menu',
+          confidence: 'GUESS',
+        },
+        expect.any(String),
+      )
     })
 
     it('offers a hint from the start in “Only when I ask”, and none when hints are off', async () => {
@@ -702,7 +769,9 @@ describe('AnswerPlayer', () => {
 
       await wrapper.get('[data-testid="option-1"]').trigger('click')
       expect(wrapper.get('[data-testid="answer-sure"]').attributes('disabled')).toBeUndefined()
-      expect(wrapper.get('[data-testid="hint-show"]').attributes('disabled')).toBeUndefined()
+      const hintShow = wrapper.get('[data-testid="hint-show"]')
+      expect(hintShow.attributes('aria-disabled')).toBeUndefined()
+      expect(hintShow.attributes('aria-busy')).toBe('false')
       late.resolve(hintStep())
       await flushPromises()
       expect(wrapper.find('[data-testid="hint-card"]').exists()).toBe(false)

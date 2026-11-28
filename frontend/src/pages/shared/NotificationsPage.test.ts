@@ -9,7 +9,7 @@ import { useResource } from '@/composables/useResource'
 import { i18n } from '@/plugins/i18n'
 import { deferred, pageOf } from '@/test/helpers'
 import { testRouter } from '@/test/routes'
-import type { NotificationResponse, NotificationStatus, PageResponse } from '@/types/api'
+import type { NotificationPageResponse, NotificationResponse, NotificationStatus } from '@/types/api'
 
 const notificationsApi = vi.hoisted(() => ({
   page: vi.fn(),
@@ -31,7 +31,7 @@ function notification(id: number, overrides: Partial<NotificationResponse> = {})
     id,
     title: `Daily goal reached ${id}`,
     message: 'You earned 30 XP today.',
-    type: 'DAILY_GOAL',
+    type: 'DAILY_GOAL_REMINDER',
     status: 'UNREAD',
     targetPath: '/student/progress',
     createdAt: '2026-05-18T15:30:00',
@@ -44,6 +44,11 @@ let stored: NotificationResponse[] = []
 
 function setStatus(ids: readonly number[], status: NotificationStatus): void {
   stored = stored.map((row) => (ids.includes(row.id) ? { ...row, status } : row))
+}
+
+function feedPage(items: NotificationResponse[], page = 0, total = items.length, size = 20): NotificationPageResponse {
+  const unread = stored.filter((row) => row.status === 'UNREAD').length
+  return { ...pageOf(items, page, total, size), counts: { read: stored.length - unread, unread } }
 }
 
 async function mountPage(attachTo?: HTMLElement) {
@@ -79,15 +84,16 @@ describe('NotificationsPage', () => {
       async ({ status, page, size }: { status?: NotificationStatus; page: number; size: number }) => {
         const filtered = stored.filter((row) => !status || row.status === status)
         const start = page * size
-        return pageOf(filtered.slice(start, start + size), page, filtered.length, size)
+        return feedPage(filtered.slice(start, start + size), page, filtered.length, size)
       },
     )
     notificationsApi.unreadCount.mockImplementation(async () => ({
       unreadCount: stored.filter((row) => row.status === 'UNREAD').length,
     }))
     notificationsApi.markAsRead.mockImplementation(async (id: number) => {
+      const changed = stored.some((row) => row.id === id && row.status === 'UNREAD')
       setStatus([id], 'READ')
-      return {}
+      return { changed }
     })
     notificationsApi.markAllRead.mockImplementation(async () => {
       const ids = stored.filter((row) => row.status === 'UNREAD').map((row) => row.id)
@@ -118,7 +124,7 @@ describe('NotificationsPage', () => {
     expect(read.find('[data-testid="notification-mark-read"]').exists()).toBe(false)
     expect(read.find('[data-testid="notification-open"]').exists()).toBe(false)
     // No category tag: the title says what it is about.
-    expect(unread.text()).not.toContain('DAILY_GOAL')
+    expect(unread.text()).not.toContain('DAILY_GOAL_REMINDER')
     expect(wrapper.get('h1').text()).toBe('Notifications')
   })
 
@@ -129,33 +135,43 @@ describe('NotificationsPage', () => {
       notification(2, { type: 'RANK_REACHED', status: 'READ', createdAt: '2026-05-17T09:00:00' }),
       notification(3, { type: 'SOMETHING_NEW', status: 'READ', createdAt: '2026-05-02T09:00:00' }),
     ]
-    try {
-      const wrapper = await mountPage()
+    const wrapper = await mountPage()
 
-      expect(wrapper.findAll('.notifications-day-title').map((title) => title.text())).toEqual([
-        'Today',
-        'Yesterday',
-        'Earlier',
-      ])
-      const dayOf = (key: string) =>
-        wrapper
-          .get(`[data-testid="notifications-day-${key}"]`)
-          .findAll('.row-list-title')
-          .map((title) => title.text())
-      expect(dayOf('today')).toEqual(['Daily goal reached 1'])
-      expect(dayOf('yesterday')).toEqual(['Daily goal reached 2'])
-      expect(dayOf('earlier')).toEqual(['Daily goal reached 3'])
-      // The mark: its kind's tint, shown while the row is unread; a kind the page does not know gets a bell.
-      const [today, yesterday, earlier] = rows(wrapper)
-      expect(today!.classes()).toContain('is-unread')
-      expect(today!.get('.notifications-type').classes()).toContain('tint-amber')
-      expect(yesterday!.classes()).not.toContain('is-unread')
-      expect(yesterday!.get('.notifications-type').classes()).toContain('tint-violet')
-      expect(earlier!.get('.notifications-type').classes()).toContain('tint-neutral')
-      expect(today!.get('.notifications-type').attributes('aria-hidden')).toBe('true')
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(wrapper.findAll('.notifications-day-title').map((title) => title.text())).toEqual([
+      'Today',
+      'Yesterday',
+      'Earlier',
+    ])
+    const dayOf = (key: string) =>
+      wrapper
+        .get(`[data-testid="notifications-day-${key}"]`)
+        .findAll('.row-list-title')
+        .map((title) => title.text())
+    expect(dayOf('today')).toEqual(['Daily goal reached 1'])
+    expect(dayOf('yesterday')).toEqual(['Daily goal reached 2'])
+    expect(dayOf('earlier')).toEqual(['Daily goal reached 3'])
+    // The mark: its kind's tint, shown while the row is unread; a kind the page does not know gets a bell.
+    const [today, yesterday, earlier] = rows(wrapper)
+    expect(today!.classes()).toContain('is-unread')
+    expect(today!.get('.notifications-type').classes()).toContain('tint-amber')
+    expect(yesterday!.classes()).not.toContain('is-unread')
+    expect(yesterday!.get('.notifications-type').classes()).toContain('tint-violet')
+    expect(earlier!.get('.notifications-type').classes()).toContain('tint-neutral')
+    expect(today!.get('.notifications-type').attributes('aria-hidden')).toBe('true')
+  })
+
+  it('moves notifications to the next date group at local midnight while the page stays open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(2026, 4, 18, 23, 59, 50) })
+    stored = [notification(1), notification(2, { createdAt: '2026-05-17T12:00:00' })]
+    const wrapper = await mountPage()
+    const titles = () => wrapper.findAll('.notifications-day-title').map((heading) => heading.text())
+    expect(titles()).toEqual(['Today', 'Yesterday'])
+
+    await vi.advanceTimersByTimeAsync(11_000)
+    await nextTick()
+
+    expect(titles()).toEqual(['Yesterday', 'Earlier'])
+    expect(notificationsApi.page).toHaveBeenCalledTimes(1)
   })
 
   it('shows the stored English titles and messages in the interface language and follows a language switch', async () => {
@@ -211,14 +227,14 @@ describe('NotificationsPage', () => {
 
   it('clears the previous filter’s rows while the new filter loads', async () => {
     const wrapper = await mountPage()
-    const loadingRead = deferred<PageResponse<NotificationResponse>>()
+    const loadingRead = deferred<NotificationPageResponse>()
     notificationsApi.page.mockReturnValueOnce(loadingRead.promise)
 
     await wrapper.get('[data-testid="notifications-filter-read"]').trigger('click')
     expect(rows(wrapper)).toHaveLength(0)
     expect(chip(wrapper, 'all')).toBe('All · 2')
 
-    loadingRead.resolve(pageOf(stored.filter((row) => row.status === 'READ')))
+    loadingRead.resolve(feedPage(stored.filter((row) => row.status === 'READ')))
     await flushPromises()
     expect(rows(wrapper).map((row) => row.get('.row-list-title').text())).toEqual(['Daily goal reached 2'])
   })
@@ -247,6 +263,19 @@ describe('NotificationsPage', () => {
     expect(chip(wrapper, 'unread')).toBe('Unread · 2')
     expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(3)
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it('updates a stale row without offering to undo another tab’s read', async () => {
+    const wrapper = await mountPage()
+    setStatus([1], 'READ')
+
+    await wrapper.get('[data-testid="notification-mark-read"]').trigger('click')
+    await flushPromises()
+
+    expect(unreadPills(wrapper)).toHaveLength(0)
+    expect(chip(wrapper, 'unread')).toBe('Unread · 0')
+    expect(chip(wrapper, 'read')).toBe('Read · 2')
+    expect(wrapper.find('.toast-action').exists()).toBe(false)
   })
 
   it('keeps a row read on the Unread filter in place until the filter changes', async () => {
@@ -278,22 +307,18 @@ describe('NotificationsPage', () => {
   it('keeps keyboard focus in place after the last action on a notification disappears', async () => {
     stored = [notification(1, { targetPath: null }), notification(2)]
     const wrapper = await mountPage(document.body)
-    try {
-      const row = rows(wrapper)[0]!
-      const mark = row.get<HTMLButtonElement>('[data-testid="notification-mark-read"]')
-      mark.element.focus()
-      await mark.trigger('click')
-      await flushPromises()
-      expect(document.activeElement).toBe(row.element)
+    const row = rows(wrapper)[0]!
+    const mark = row.get<HTMLButtonElement>('[data-testid="notification-mark-read"]')
+    mark.element.focus()
+    await mark.trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(row.element)
 
-      const markAll = wrapper.get<HTMLButtonElement>('[data-testid="notifications-mark-all"]')
-      markAll.element.focus()
-      await markAll.trigger('click')
-      await flushPromises()
-      expect(document.activeElement).toBe(wrapper.get('[data-testid="notifications-filter-all"]').element)
-    } finally {
-      wrapper.unmount()
-    }
+    const markAll = wrapper.get<HTMLButtonElement>('[data-testid="notifications-mark-all"]')
+    markAll.element.focus()
+    await markAll.trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="notifications-filter-all"]').element)
   })
 
   it('brings rows back to Unread when marking all as read there is undone', async () => {
@@ -326,13 +351,13 @@ describe('NotificationsPage', () => {
     expect(wrapper.get<HTMLButtonElement>('[data-testid="notifications-mark-all"]').element.disabled).toBe(true)
     expect(rows(wrapper)[0].get<HTMLButtonElement>('[data-testid="notification-open"]').element.disabled).toBe(true)
 
-    second.resolve({})
+    second.resolve({ changed: true })
     await flushPromises()
     // The second row is read and loses its button; the first still waits for its answer.
     expect(markButtons()).toHaveLength(1)
     expect(markButtons()[0].element.disabled).toBe(true)
 
-    first.resolve({})
+    first.resolve({ changed: true })
     await flushPromises()
     expect(markButtons()).toHaveLength(0)
   })
@@ -346,8 +371,27 @@ describe('NotificationsPage', () => {
     await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
     await flushPromises()
 
-    expect(wrapper.get('.data-notice').text()).toContain('The notifications could not be marked unread again.')
+    expect(wrapper.get('.data-notice').text()).toContain(
+      'Could not confirm that all selected notifications are unread.',
+    )
     expect(unreadPills(wrapper)).toHaveLength(0)
+  })
+
+  it('shows the confirmed unread state when Undo commits but its response is lost', async () => {
+    notificationsApi.markUnread.mockImplementationOnce(async (ids: number[]) => {
+      setStatus(ids, 'UNREAD')
+      throw new Error('Response lost')
+    })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="notification-mark-read"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
+    await flushPromises()
+
+    expect(unreadPills(wrapper)).toHaveLength(1)
+    expect(chip(wrapper, 'unread')).toBe('Unread · 1')
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(notificationsApi.markUnread).toHaveBeenCalledExactlyOnceWith([1])
   })
 
   it('opens the target page and reads the notification on the way, without a toast', async () => {
@@ -371,7 +415,7 @@ describe('NotificationsPage', () => {
       await wrapper.get('[data-testid="notification-open"]').trigger('click')
       wrapper.unmount()
 
-      if (result === 'success') read.resolve({})
+      if (result === 'success') read.resolve({ changed: true })
       else read.reject(new Error('offline'))
       await flushPromises()
       expect(router.push).not.toHaveBeenCalled()
@@ -379,7 +423,7 @@ describe('NotificationsPage', () => {
   )
 
   it('keeps a sidebar destination when opening an unread notification finishes during navigation', async () => {
-    const read = deferred<void>()
+    const read = deferred<{ changed: boolean }>()
     notificationsApi.markAsRead.mockReturnValueOnce(read.promise)
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="notification-open"]').trigger('click')
@@ -387,7 +431,7 @@ describe('NotificationsPage', () => {
     router.beforeResolve((to) => (to.name === 'student-home' ? homeReady.promise : true))
     const openingHome = router.push('/student/home')
     await flushPromises()
-    read.resolve()
+    read.resolve({ changed: true })
     await flushPromises()
     homeReady.resolve()
     await openingHome
@@ -405,7 +449,7 @@ describe('NotificationsPage', () => {
     await flushPromises()
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/student/practice')
 
-    firstRead.resolve({})
+    firstRead.resolve({ changed: true })
     await flushPromises()
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/student/practice')
   })
@@ -498,17 +542,38 @@ describe('NotificationsPage', () => {
     },
   )
 
-  it('does not tell the bell when marking all as read fails', async () => {
+  it('refreshes the bell and list when marking all as read fails', async () => {
     notificationsApi.markAllRead.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
 
     await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
     await flushPromises()
 
-    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(1)
-    expect(wrapper.get('.data-notice').text()).toContain('The notifications were not marked as read.')
+    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.data-notice').text()).toContain(
+      'Could not confirm that all notifications were marked as read.',
+    )
     expect(unreadPills(wrapper)).toHaveLength(1)
   })
+
+  it.each(['notification-mark-read', 'notifications-mark-all'])(
+    'shows confirmed server state after %s loses its response',
+    async (action) => {
+      const request = action === 'notification-mark-read' ? notificationsApi.markAsRead : notificationsApi.markAllRead
+      request.mockImplementationOnce(async () => {
+        setStatus([1], 'READ')
+        throw new Error('offline')
+      })
+      const wrapper = await mountPage()
+      await wrapper.get(`[data-testid="${action}"]`).trigger('click')
+      await flushPromises()
+
+      expect(unreadPills(wrapper)).toHaveLength(0)
+      expect(wrapper.find('.data-notice').exists()).toBe(false)
+      expect(wrapper.find('.toast-action').exists()).toBe(false)
+      expect(chip(wrapper, 'unread')).toBe('Unread · 0')
+    },
+  )
 
   it('shows Mark all as read only while something is unread, and not on the Read filter', async () => {
     const wrapper = await mountPage()
@@ -584,8 +649,8 @@ describe('NotificationsPage', () => {
     expect(rows(wrapper)).toHaveLength(1)
 
     stored = stored.slice(0, 20)
-    const stepBackLoad = deferred<PageResponse<NotificationResponse>>()
-    notificationsApi.page.mockResolvedValueOnce(pageOf([], 1, 20, 20)).mockReturnValueOnce(stepBackLoad.promise)
+    const stepBackLoad = deferred<NotificationPageResponse>()
+    notificationsApi.page.mockResolvedValueOnce(feedPage([], 1, 20, 20)).mockReturnValueOnce(stepBackLoad.promise)
 
     // Reloading page 1 gets empty items and triggers step-back to page 0: loading state shows, not empty copy.
     await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
@@ -595,7 +660,7 @@ describe('NotificationsPage', () => {
     expect(wrapper.get('.state-panel').text()).toContain('Loading notifications')
     expect(wrapper.find('[data-testid="notifications-filter-empty"]').exists()).toBe(false)
 
-    stepBackLoad.resolve(pageOf(stored.slice(0, 20), 0, 20, 20))
+    stepBackLoad.resolve(feedPage(stored.slice(0, 20), 0, 20, 20))
     await flushPromises()
     expect(rows(wrapper)).toHaveLength(20)
   })
@@ -619,7 +684,7 @@ describe('NotificationsPage', () => {
     await button.trigger('click')
     await flushPromises()
 
-    expect(wrapper.get('.data-notice').text()).toContain('The notification was not marked as read.')
+    expect(wrapper.get('.data-notice').text()).toContain('Could not confirm that this notification was marked as read.')
     expect(button.element.disabled).toBe(false)
     expect(unreadPills(wrapper)).toHaveLength(1)
   })
@@ -651,6 +716,19 @@ describe('NotificationsPage', () => {
     expect(wrapper.get('[data-testid="notifications-filter-empty"]').text()).toContain('You’re all caught up')
   })
 
+  it('keeps the account total when a read in another tab moves a notification between filters', async () => {
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="notifications-filter-read"]').trigger('click')
+    await flushPromises()
+    setStatus([1], 'READ')
+    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
+    await flushPromises()
+
+    expect(chip(wrapper, 'unread')).toBe('Unread · 0')
+    expect(chip(wrapper, 'read')).toBe('Read · 2')
+    expect(chip(wrapper, 'all')).toBe('All · 2')
+  })
+
   it('keeps filter counts consistent when new unread notifications arrive while viewing another filter', async () => {
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="notifications-filter-read"]').trigger('click')
@@ -658,16 +736,20 @@ describe('NotificationsPage', () => {
     expect(chip(wrapper, 'all')).toBe('All · 2')
     expect(chip(wrapper, 'read')).toBe('Read · 1')
 
-    // Three new unread notifications arrive while viewing Read.
+    // Three new unread notifications arrive while viewing Read (server now has 5 total: 4 unread, 1 read).
     stored = [...stored, notification(3), notification(4), notification(5)]
     await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
     await flushPromises()
-    // Simulate shared unread count updating from header refresh while viewing Unread.
+    expect(chip(wrapper, 'unread')).toBe('Unread · 4')
+    expect(chip(wrapper, 'all')).toBe('All · 5')
+    expect(chip(wrapper, 'read')).toBe('Read · 1')
+
+    // Marking one notification read leaves 5 total: 3 unread and 2 read.
     await wrapper.get('[data-testid="notification-mark-read"]').trigger('click')
     await flushPromises()
     expect(chip(wrapper, 'unread')).toBe('Unread · 3')
-    expect(chip(wrapper, 'all')).toBe('All · 3')
-    expect(chip(wrapper, 'read')).toBe('Read · 0')
+    expect(chip(wrapper, 'all')).toBe('All · 5')
+    expect(chip(wrapper, 'read')).toBe('Read · 2')
   })
 
   it('re-translates action error notices on locale switch and catches failed open navigation', async () => {
@@ -681,6 +763,5 @@ describe('NotificationsPage', () => {
     i18n.global.locale.value = 'ms'
     await nextTick()
     expect(wrapper.get('.data-notice').text()).not.toContain('Something went wrong')
-    i18n.global.locale.value = 'en'
   })
 })

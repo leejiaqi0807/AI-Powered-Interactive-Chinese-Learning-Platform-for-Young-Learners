@@ -44,6 +44,8 @@ public class AiLogService {
     /** Most rows one CSV export contains (newest first). */
     public static final int MAX_EXPORT_ROWS = 10_000;
 
+    private static final int PROVIDER_NAME_LIMIT = 100;
+    private static final int MODEL_NAME_LIMIT = 120;
     private static final int ERROR_SUMMARY_LIMIT = 255;
 
     private final AiUsageLogRepository aiUsageLogRepository;
@@ -51,7 +53,7 @@ public class AiLogService {
     private final CurrentAccount currentAccount;
     private final LearnClock clock;
 
-    /** One AI-usage log row; {@code input} and {@code output} are only measured, never stored. */
+    /** Usage metadata for one request. A zero length represents absent or blank content. */
     public record UsageEntry(
             User user,
             String sessionId,
@@ -61,9 +63,14 @@ public class AiLogService {
             String providerName,
             String modelName,
             Integer tokenCount,
-            String input,
-            String output,
+            int inputLength,
+            int outputLength,
             String errorSummary) {
+
+        @Override
+        public String toString() {
+            return "UsageEntry[feature=" + feature + ", status=" + status + ", tokenCount=" + tokenCount + "]";
+        }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -75,11 +82,11 @@ public class AiLogService {
         usageLog.setFeatureKey(entry.feature());
         usageLog.setLanguagePreference(entry.language());
         usageLog.setStatus(entry.status());
-        usageLog.setProviderName(entry.providerName());
-        usageLog.setModelName(entry.modelName());
+        usageLog.setProviderName(TextUtils.safeTruncate(TextUtils.trimToNull(entry.providerName()), PROVIDER_NAME_LIMIT));
+        usageLog.setModelName(TextUtils.safeTruncate(TextUtils.trimToNull(entry.modelName()), MODEL_NAME_LIMIT));
         usageLog.setTokenCount(entry.tokenCount());
-        usageLog.setInputSummary(contentMetadata(entry.input()));
-        usageLog.setOutputSummary(contentMetadata(entry.output()));
+        usageLog.setInputSummary(contentMetadata(entry.inputLength()));
+        usageLog.setOutputSummary(contentMetadata(entry.outputLength()));
         usageLog.setErrorSummary(TextUtils.safeTruncate(TextUtils.trimToNull(entry.errorSummary()), ERROR_SUMMARY_LIMIT));
         return aiUsageLogRepository.save(usageLog);
     }
@@ -122,7 +129,7 @@ public class AiLogService {
         Page<AdminAiUsageLogResponse> result = PaginationUtils.readPage(PaginationUtils.newestFirst(page, size),
                 request -> aiUsageLogRepository.findAdminPage(
                         filter.feature(), filter.status(), filter.roleName(), request));
-        return new PageResponse<>(result.getContent(), result.getNumber(), result.getSize(), result.getTotalElements());
+        return PageResponse.from(result);
     }
 
     /**
@@ -172,8 +179,7 @@ public class AiLogService {
     }
 
     /** Only the length of student content and AI output is stored, never the text. */
-    private static String contentMetadata(String value) {
-        String trimmed = TextUtils.trimToNull(value);
-        return trimmed == null ? null : "content_length=" + trimmed.length();
+    private static String contentMetadata(int length) {
+        return length == 0 ? null : "content_length=" + length;
     }
 }

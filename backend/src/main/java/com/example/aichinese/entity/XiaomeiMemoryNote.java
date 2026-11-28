@@ -40,7 +40,8 @@ public class XiaomeiMemoryNote extends BaseEntity {
             foreignKey = @ForeignKey(name = "fk_xiaomei_memory_notes_student_user"))
     private User studentUser;
 
-    @Column(name = "note_text", updatable = false, length = MAX_TEXT_LENGTH)
+    /** An older plan title can be cleared while keeping the identity and forgotten state of the note. */
+    @Column(name = "note_text", length = MAX_TEXT_LENGTH)
     private String text;
 
     @Enumerated(EnumType.STRING)

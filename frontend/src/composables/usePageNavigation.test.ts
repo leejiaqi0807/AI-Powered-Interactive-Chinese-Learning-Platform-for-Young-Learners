@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { withSetup } from '@/test/helpers'
 
-import { pauseDuringNavigation, usePageActive, usePageRedirect } from './usePageNavigation'
+import { finishSessionEndNavigation, pauseDuringNavigation, usePageActive, usePageRedirect } from './usePageNavigation'
 
 const Dummy = { template: '<div />' }
 
@@ -30,14 +30,14 @@ async function mountOnPageA(
   const router = await createTestRouter(extraRoutes)
   beforeMount?.(router)
 
-  const { result: pageActive, wrapper } = withSetup(() => usePageActive(), [router])
-  return { router, wrapper, pageActive }
+  const { result: pageActive } = withSetup(() => usePageActive(), [router])
+  return { router, pageActive }
 }
 
 describe('usePageActive', () => {
   it('pauses while leaving and clears pending after navigation finishes or aborts', async () => {
     let releaseGuard!: (allow: boolean) => void
-    const { router, wrapper, pageActive } = await mountOnPageA()
+    const { router, pageActive } = await mountOnPageA()
     expect(pageActive.value).toBe(true)
 
     router.beforeEach((to) => {
@@ -64,11 +64,12 @@ describe('usePageActive', () => {
     releaseGuard(true)
     await committed
     expect(pageActive.value).toBe(false)
-    wrapper.unmount()
+    const { result: pageBActive } = withSetup(() => usePageActive(), [router])
+    expect(pageBActive.value).toBe(true)
   })
 
   it('recovers when a guard redirects back to the current route (NAVIGATION_DUPLICATED)', async () => {
-    const { router, wrapper, pageActive } = await mountOnPageA([
+    const { router, pageActive } = await mountOnPageA([
       { path: '/bounce', name: 'bounce', beforeEnter: () => '/a', component: Dummy },
     ])
     expect(pageActive.value).toBe(true)
@@ -76,11 +77,10 @@ describe('usePageActive', () => {
     await router.push('/bounce')
     expect(router.currentRoute.value.name).toBe('page-a')
     expect(pageActive.value).toBe(true)
-    wrapper.unmount()
   })
 
   it('recovers when a redirected navigation errors before usePageActive beforeEach runs for the target', async () => {
-    const { router, wrapper, pageActive } = await mountOnPageA(
+    const { router, pageActive } = await mountOnPageA(
       [
         { path: '/redir-fail', name: 'redir-fail', beforeEnter: () => '/fail-target', component: Dummy },
         { path: '/fail-target', name: 'fail-target', component: Dummy },
@@ -96,13 +96,12 @@ describe('usePageActive', () => {
 
     await expect(router.push('/redir-fail')).rejects.toThrow('boom')
     expect(pageActive.value).toBe(true)
-    wrapper.unmount()
   })
 
   it('ignores an aborted earlier navigation once a newer navigation supersedes it', async () => {
     let releaseFirst!: (allow: boolean) => void
     let releaseSecond!: (allow: boolean) => void
-    const { router, wrapper, pageActive } = await mountOnPageA([{ path: '/c', name: 'page-c', component: Dummy }])
+    const { router, pageActive } = await mountOnPageA([{ path: '/c', name: 'page-c', component: Dummy }])
 
     router.beforeEach((to) => {
       if (to.name === 'page-b') {
@@ -132,14 +131,13 @@ describe('usePageActive', () => {
     releaseSecond(false)
     await second
     expect(pageActive.value).toBe(true)
-    wrapper.unmount()
   })
 
   it('pauseDuringNavigation pauses immediately when mounted inactive and resumes when active again', async () => {
     const source = ref(0)
     const active = ref(false)
     const fired = vi.fn()
-    const { wrapper } = withSetup(() => {
+    withSetup(() => {
       const watcher = watch(source, fired)
       pauseDuringNavigation(watcher, active)
     })
@@ -152,7 +150,6 @@ describe('usePageActive', () => {
     source.value = 2
     await nextTick()
     expect(fired).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
   })
 
   it('usePageRedirect defers redirect while navigating away and fires only if the page stays active', async () => {
@@ -160,7 +157,7 @@ describe('usePageActive', () => {
     const router = await createTestRouter([{ path: '/target', name: 'target', component: Dummy }])
 
     const target = ref<RouteLocationRaw | null>(null)
-    const { wrapper } = withSetup(() => usePageRedirect(() => target.value), [router])
+    withSetup(() => usePageRedirect(() => target.value), [router])
 
     router.beforeEach((to) => {
       if (to.name === 'page-b') {
@@ -183,6 +180,46 @@ describe('usePageActive', () => {
     await leaving
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('target')
-    wrapper.unmount()
+  })
+})
+
+describe('finishSessionEndNavigation', () => {
+  it.each([false, true])(
+    'opens the resolved address after its route asset failed, using replace=%s',
+    async (replace) => {
+      const target = { name: 'page-b', query: { reset: 'done' }, hash: '#welcome' }
+      const failure = new TypeError('Route asset failed')
+      const router = await createTestRouter()
+      router.currentRoute.value.meta.roles = ['STUDENT']
+      const navigate = vi.spyOn(router, replace ? 'replace' : 'push').mockRejectedValue(failure)
+      const address = { href: 'http://localhost/a', origin: 'http://localhost', assign: vi.fn(), replace: vi.fn() }
+      vi.stubGlobal('location', address)
+      window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: failure }))
+
+      await finishSessionEndNavigation(router, target, !replace)
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(target)
+      expect(replace ? address.replace : address.assign).toHaveBeenCalledExactlyOnceWith(
+        'http://localhost/b?reset=done#welcome',
+      )
+    },
+  )
+
+  it('does not leave a newer page or treat an ordinary router error as a missing route asset', async () => {
+    const router = await createTestRouter()
+    const failure = new Error('Guard failed')
+    const address = { href: 'http://localhost/a', origin: 'http://localhost', assign: vi.fn(), replace: vi.fn() }
+    vi.stubGlobal('location', address)
+    vi.spyOn(router, 'push')
+      .mockRejectedValueOnce(failure)
+      .mockImplementationOnce(async () => {
+        address.href = 'http://localhost/newer'
+        throw failure
+      })
+    await expect(finishSessionEndNavigation(router, '/b', true)).rejects.toBe(failure)
+    window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: failure }))
+    await finishSessionEndNavigation(router, '/b', true)
+    expect(address.assign).not.toHaveBeenCalled()
+    expect(address.replace).not.toHaveBeenCalled()
   })
 })

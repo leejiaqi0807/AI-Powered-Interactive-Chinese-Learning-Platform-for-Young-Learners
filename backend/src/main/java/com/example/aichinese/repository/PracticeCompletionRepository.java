@@ -19,8 +19,8 @@ public interface PracticeCompletionRepository extends JpaRepository<PracticeComp
             @Param("type") PracticeType type, @Param("activityId") Long activityId);
 
     /**
-     * The different sets (type and id) the student successfully finished at least once: all items right, or any
-     * non-empty flashcard review. Zero-correct / all-skipped runs do not count toward milestones or badges.
+     * Counts distinct sets toward milestones and badges. Each nonempty flashcard review qualifies, even if every
+     * card was rated "Still learning". Other practice types require a nonempty run with every item correct.
      */
     @Query("""
             select count(distinct c.practiceType, c.activityId) from PracticeCompletion c

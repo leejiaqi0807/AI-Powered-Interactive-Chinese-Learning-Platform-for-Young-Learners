@@ -20,6 +20,7 @@
             <p v-if="subtitle" :id="subtitleId" class="overlay-subtitle">{{ subtitle }}</p>
           </div>
           <button
+            ref="closeButton"
             type="button"
             class="btn btn-ghost btn-icon btn-sm"
             :aria-label="t('common.close')"
@@ -74,6 +75,8 @@ interface Props {
   size?: 'md' | 'lg'
   /** True while an action runs: the overlay cannot be closed meanwhile. */
   busy?: boolean
+  /** True while async body content is loading (does not block close; reclaims dropped focus and runs autofocus once ready). */
+  loading?: boolean
   role?: 'dialog' | 'alertdialog'
   /** Id of an additional element that describes the overlay; combined with the subtitle when both are set. */
   describedById?: string
@@ -86,6 +89,7 @@ const props = withDefaults(defineProps<Props>(), {
   variant: 'dialog',
   size: 'md',
   busy: false,
+  loading: false,
   role: 'dialog',
   describedById: undefined,
   testId: undefined,
@@ -95,6 +99,7 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 
 const panel = ref<HTMLElement | null>(null)
+const closeButton = ref<HTMLButtonElement | null>(null)
 const body = ref<HTMLElement | null>(null)
 const bodyScrolls = ref(false)
 const baseId = useId()
@@ -145,10 +150,30 @@ function keepPanelKeys(event: KeyboardEvent): void {
 watch(
   () => props.busy,
   (isBusy) => {
-    if (!isBusy || !shown.value || !panel.value) return
+    if (!isBusy || !shown.value || !panel.value || panel.value.closest('[inert]')) return
     const active = document.activeElement
     if (!active || !panel.value.contains(active) || (active instanceof HTMLElement && active.matches(':disabled'))) {
       panel.value.focus({ preventScroll: true })
+    }
+  },
+  { flush: 'post' },
+)
+
+// Retrying a failed body load unmounts the Retry button; reclaim focus inside the panel, then move to [data-autofocus] once loaded.
+watch(
+  () => props.loading,
+  (isLoading, wasLoading) => {
+    if (!shown.value || !panel.value || panel.value.closest('[inert]')) return
+    const active = document.activeElement
+    if (isLoading) {
+      if (!active || active === document.body || !active.isConnected) {
+        panel.value.focus({ preventScroll: true })
+      }
+      return
+    }
+    if (wasLoading && (!active || active === document.body || active === panel.value || active === closeButton.value)) {
+      const autofocus = panel.value.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)')
+      autofocus?.focus({ preventScroll: true })
     }
   },
   { flush: 'post' },

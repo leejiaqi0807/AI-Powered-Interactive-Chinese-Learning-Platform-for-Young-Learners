@@ -2,6 +2,7 @@ package com.example.aichinese.repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -51,5 +52,5 @@ public interface PackageItemRepository extends JpaRepository<PackageItem, Long> 
                   where shared.module.id = item.module.id and shared.coursePackage.id <> :classId
               )
             """)
-    List<Long> findExclusiveItemIdsByClassId(@Param("classId") Long classId);
+    Set<Long> findExclusiveItemIdsByClassId(@Param("classId") Long classId);
 }

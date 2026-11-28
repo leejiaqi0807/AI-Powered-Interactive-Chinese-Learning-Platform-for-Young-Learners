@@ -217,7 +217,9 @@
   }
 
   .notifications-list .row-list-actions {
+    flex: 0 1 auto;
     flex-wrap: wrap;
+    min-width: 0;
     margin-inline-start: calc(36px + var(--space-4));
   }
 }

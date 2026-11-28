@@ -1,9 +1,9 @@
 package com.example.aichinese.controller;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,7 +31,6 @@ import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
 /** The admin Users section: learners and admins (deactivate, reactivate) and admin invites (send, cancel, undo). */
-@Validated
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
@@ -87,11 +86,17 @@ public class AdminUsersController {
         return ApiResponse.success("Pending admin invites retrieved successfully.", adminInviteService.pending());
     }
 
+    @GetMapping("/admin-invites/{id}")
+    public ApiResponse<AdminInviteResponse.Status> inviteStatus(@PathVariable Long id) {
+        return ApiResponse.success("Invite status retrieved successfully.", adminInviteService.status(id));
+    }
+
     @PostMapping("/admin-invites")
     public ApiResponse<AdminInviteResponse> invite(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @Valid @RequestBody AdminInviteRequest request) {
-        return ApiResponse.success("Invite sent.", adminInviteService.invite(currentUser, request.email()));
+            @Valid @RequestBody AdminInviteRequest request,
+            @RequestParam(required = false) UUID operationId) {
+        return ApiResponse.success("Invitation requested.", adminInviteService.invite(currentUser, request.email(), operationId));
     }
 
     /** "Cancel invite": the invite's link stops working until the cancel is undone. */

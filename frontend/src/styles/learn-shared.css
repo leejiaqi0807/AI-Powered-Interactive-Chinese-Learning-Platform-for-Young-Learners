@@ -38,10 +38,6 @@
   line-height: var(--line-height-normal);
 }
 
-.practice-goal-line {
-  min-height: var(--space-5);
-}
-
 .practice-goal {
   display: flex;
   flex-wrap: wrap;
@@ -62,7 +58,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--text-secondary);
+  color: var(--color-success-text);
   font-size: var(--type-caption-size);
   font-weight: var(--font-weight-medium);
 }
@@ -73,8 +69,7 @@
   background: var(--border-default);
 }
 
-.learn-goal.is-reached .learn-goal-hint,
-.practice-goal.is-reached .practice-goal-note {
+.learn-goal.is-reached .learn-goal-hint {
   color: var(--color-success-text);
 }
 
@@ -260,16 +255,12 @@
   font-weight: var(--font-weight-medium);
 }
 
-.learn-option-mark {
-  flex: 0 0 auto;
-}
-
 .learn-option-mark.is-incorrect {
   color: var(--color-danger-text);
 }
 
-/* On the filled correct option the tick and the pinyin inherit the row's white (or HighlightText) color. */
-.option-row.is-correct :is(.learn-option-mark, .learn-option-pinyin) {
+/* On the filled correct option the pinyin inherits the row's white (or HighlightText) color. */
+.option-row.is-correct .learn-option-pinyin {
   color: inherit;
 }
 
@@ -465,8 +456,8 @@
   border-left: 1px solid var(--border-default);
 }
 
-.learn-done-stats dt,
-.learn-done-label {
+.learn-overline,
+.learn-done-stats dt {
   color: var(--text-secondary);
   font-size: var(--type-overline-size);
   font-weight: var(--font-weight-heading);
@@ -536,10 +527,10 @@
   }
 }
 
-@media (max-width: 48rem) and (min-height: 37.5625rem) {
+@media (height > 37.5rem) {
   html:has(.learn-checkbar:is(.is-correct, .is-wrong)),
   html:has(.learn-checkbar .hint-panel-card) {
-    --focus-footer-height: 224px;
+    --focus-footer-clearance: 224px;
   }
 
   .learn-checkbar {
@@ -558,8 +549,17 @@
     border: var(--border-width-thick) dashed Highlight;
   }
 
+  .learn-build-answer.is-correct {
+    border-bottom-color: Highlight;
+  }
+
+  .learn-build-answer.is-wrong {
+    border-bottom-style: dashed;
+    border-bottom-color: Highlight;
+  }
+
   .learn-tile.is-used {
-    border: 1px dashed GrayText;
+    border: var(--border-width-thick) dashed GrayText;
     background: Canvas;
     color: transparent;
     forced-color-adjust: none;

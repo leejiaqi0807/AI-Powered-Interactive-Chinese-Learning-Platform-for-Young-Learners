@@ -13,8 +13,8 @@
         <p class="practice-counter" aria-live="polite" data-testid="stroke-count">
           {{
             byCharacter
-              ? t('practice.characterStrokes', byCharacter)
-              : t('practice.strokesOf', { count: strokes.length, total: required })
+              ? t('practice.characterStrokes', byCharacter, byCharacter.total)
+              : t('practice.strokesOf', { drawn: strokes.length, total: required }, required)
           }}
         </p>
       </div>
@@ -28,7 +28,7 @@
             :characters="characters"
             :show-model="showModel"
             :cell-size="PAD_CELL"
-            :disabled="run.busy.value || completed"
+            :disabled="locked"
             :label="t('practice.tracePadLabel', { characters })"
           />
         </div>
@@ -36,7 +36,7 @@
           <button
             class="btn btn-secondary btn-sm"
             type="button"
-            :disabled="run.busy.value || completed"
+            :disabled="locked"
             :aria-disabled="!strokes.length"
             @click="undo"
           >
@@ -45,7 +45,7 @@
           <button
             class="btn btn-secondary btn-sm"
             type="button"
-            :disabled="run.busy.value || completed"
+            :disabled="locked"
             :aria-disabled="!strokes.length"
             @click="clear"
           >
@@ -63,7 +63,7 @@
         <button
           class="btn btn-primary"
           type="button"
-          :disabled="!ready || run.busy.value || completed"
+          :disabled="!ready || locked"
           :aria-busy="run.busy.value"
           data-testid="tracing-done"
           @click="finish"
@@ -112,6 +112,7 @@ const characters = computed(() => glyphs.value.join(''))
 const required = computed(() => props.set.strokeCount!)
 const strokes = ref<StrokePoint[][]>([])
 const completed = ref(false)
+const locked = computed(() => run.busy.value || completed.value)
 
 // Keep multi-character sets (3–10 glyphs) at a usable writing size by scrolling horizontally instead of shrinking cells.
 const padFrameStyle = computed(() =>
@@ -143,13 +144,13 @@ const byCharacter = computed(() => {
   }
   const open = counts.findIndex((needed, at) => drawn[at] < needed)
   const at = open < 0 ? counts.length - 1 : open
-  return { character: at + 1, characters: counts.length, count: Math.min(drawn[at], counts[at]), total: counts[at] }
+  return { character: at + 1, characters: counts.length, drawn: Math.min(drawn[at], counts[at]), total: counts[at] }
 })
 
 const ready = computed(() => {
   const progress = byCharacter.value
   return progress
-    ? progress.character === progress.characters && progress.count === progress.total
+    ? progress.character === progress.characters && progress.drawn === progress.total
     : strokes.value.length >= required.value
 })
 
@@ -168,18 +169,18 @@ watch(
 
 // With no stroke to take back, Undo and Clear stay focusable (aria-disabled) and do nothing.
 function undo(): void {
-  if (strokes.value.length) strokes.value = strokes.value.slice(0, -1)
+  if (!locked.value && strokes.value.length) strokes.value = strokes.value.slice(0, -1)
 }
 
 function clear(): void {
-  if (strokes.value.length) strokes.value = []
+  if (!locked.value && strokes.value.length) strokes.value = []
 }
 
 /** The faint glyph on the pad: an independent set shows it only once a hint was opened. */
 const showModel = computed(() => props.set.stage !== 'INDEPENDENT' || hint.used.value)
 
 async function finish(): Promise<void> {
-  if (!ready.value || completed.value) return
+  if (!ready.value || locked.value) return
   const result = await run.complete([], strokes.value.length)
   if (!result) return
   completed.value = true

@@ -29,7 +29,9 @@ test.describe('Practice', () => {
 
   test('a flashcard set is reviewed card by card, and a card still being learned waits in Mistakes', async ({
     page,
+    allowConsoleError,
   }) => {
+    allowConsoleError(/^Failed to load resource: net::ERR_(CONNECTION_RESET|FAILED)/)
     await signInAmira(page)
     const xpBefore = await numberIn(sidebarStatus(page).innerText(), /(\d+) XP/)
     await sidebar(page)
@@ -93,15 +95,29 @@ test.describe('Practice', () => {
       await expect(counter).toHaveText(`Card ${card} of 6`)
       await rateCard(page, 'Got it')
     }
-    // Rating the last card finishes the set.
+    // The server saves the last rating, but the response is lost. Retrying the same rating must give the same result.
     await expect(counter).toHaveText('Card 6 of 6')
+    const completePath = '**/api/v1/students/practice/flashcards/sets/*/complete?*'
+    const submissions: (string | null)[] = []
+    await page.route(completePath, async (route) => {
+      submissions.push(new URL(route.request().url()).searchParams.get('operationId'))
+      if (submissions.length > 1) return route.continue()
+      const receipt = await route.fetch()
+      expect(receipt.status()).toBe(200)
+      await route.abort('connectionreset')
+    })
     await rateCard(page, 'Got it')
+    await expect(page.getByRole('alert')).toContainText('We couldn’t confirm your practice was saved.')
+    await page.getByRole('button', { name: 'Got it', exact: true }).click()
 
     // The first review pays the set's XP whatever the ratings, and 5 more when it reaches today's goal.
     const earned = reward + (today < goal && today + reward >= goal ? GOAL_BONUS_XP : 0)
     await passRankUp(page, xpBefore, earned)
     const result = page.getByRole('region', { name: 'Set reviewed' })
     await expect(result).toContainText('5 got it · 1 added to Mistakes')
+    expect(submissions).toHaveLength(2)
+    expect(submissions[0]).toBeTruthy()
+    expect(submissions[1]).toBe(submissions[0])
     await expect(result.getByText(`+${earned} XP`, { exact: true })).toBeVisible()
     await expect(page.getByText('6 of 6 cards', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Practise again' })).toBeVisible()
@@ -115,10 +131,13 @@ test.describe('Practice', () => {
     const mistakesTab = activities(page).getByRole('link', { name: /^Mistakes/ })
     await expect(mistakesTab).toHaveText(new RegExp(`^Mistakes\\s*${mistakesBefore + 1}$`))
     await mistakesTab.click()
-    const newest = page
-      .getByRole('region', { name: `${mistakesBefore + 1} mistakes to fix` })
-      .getByRole('listitem')
-      .first()
+    const total = mistakesBefore + 1
+    const mistakes = page.getByRole('region', { name: `${total} mistakes to fix` })
+    // This card supplies the extra mistake that exercises the six-row preview.
+    expect(total).toBeGreaterThan(6)
+    await expect(mistakes.getByRole('listitem')).toHaveCount(6)
+    await expect(mistakes).toContainText(`+${total - 6} more`)
+    const newest = mistakes.getByRole('listitem').first()
     await expect(newest).toContainText('What does 机场 mean?')
     await expect(newest).toContainText('Flashcards · marked “Still learning” · 机场 = airport')
     await expect(newest).toContainText('Practice')
@@ -185,6 +204,52 @@ test.describe('Practice', () => {
     await expect(page.getByRole('button', { name: 'Practise again' })).toBeVisible()
   })
 
+  test('two open copies of a matching set show only the XP each completion earns', async ({ page, context }) => {
+    await signInAmira(page, '/student/practice/matching')
+    const sets = page.getByRole('navigation', { name: 'Practice sets' })
+    await sets.getByRole('searchbox').fill('Days of the Week')
+    await sets.getByRole('link', { name: /^Days of the Week/ }).click()
+    await expect(page).toHaveURL(/\/student\/practice\/matching\?set=\d+$/)
+    const second = await context.newPage()
+    await second.goto(page.url())
+
+    for (const tab of [page, second]) {
+      const words = tab.getByRole('list', { name: 'Words' })
+      const meanings = tab.getByRole('list', { name: 'Meanings' })
+      for (const [word, meaning] of [
+        ['星期一', 'Monday'],
+        ['星期三', 'Wednesday'],
+        ['星期五', 'Friday'],
+        ['星期天', 'Sunday'],
+      ] as const) {
+        await words.getByRole('button', { name: new RegExp(word) }).click()
+        await meanings.getByRole('button', { name: meaning, exact: true }).click()
+      }
+      await tab.getByTestId('matching-check').click()
+      const verdict = tab.getByTestId('check-bar')
+      await expect(verdict).toContainText('4 of 4 pairs right')
+      await expect(verdict).not.toContainText('XP')
+    }
+
+    for (const tab of [page, second]) {
+      const receipt = tab.waitForResponse(
+        (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/complete'),
+      )
+      await tab.getByTestId('continue').click()
+      const response = await receipt
+      expect(response.ok()).toBe(true)
+      const { xpEarned, bonusXp } = (await response.json()).data.xp
+      const result = tab.getByTestId('set-done')
+      if (tab === page) {
+        expect(xpEarned).toBeGreaterThan(0)
+        await expect(result.getByText(`+${xpEarned + bonusXp} XP`, { exact: true })).toBeVisible()
+      } else {
+        expect(xpEarned + bonusXp).toBe(0)
+        await expect(result).toContainText('You earned this set’s XP before.')
+      }
+    }
+  })
+
   test('Mistakes lists her waiting mistakes, and the review shows the right answer', async ({ page }) => {
     await signInAmira(page, '/student/practice/flashcards')
     const tab = activities(page).getByRole('link', { name: /^Mistakes/ })
@@ -198,12 +263,10 @@ test.describe('Practice', () => {
     const filters = mistakes.getByRole('group', { name: 'Show mistakes from' })
     await expect(filters.getByRole('button')).toHaveText([`All · ${total}`, 'Learn · 2', `Practice · ${total - 2}`])
     await expect(filters.getByRole('button', { name: `All · ${total}` })).toHaveAttribute('aria-pressed', 'true')
-    // Six rows at most, the newest first; the review takes them all (6 seeded + 机场 from the flashcard test).
-    expect(total).toBeGreaterThan(6)
-    await expect(mistakes.getByRole('listitem')).toHaveCount(6)
-    await expect(mistakes).toContainText(`+${total - 6} more`)
     // What the review takes: up to 20 mistakes, about half a minute each.
-    await expect(mistakes).toContainText(`· about ${Math.ceil(Math.min(total, 20) / 2)} min · +10 XP`)
+    await expect(mistakes).toContainText(
+      `· about ${Math.ceil(Math.min(total, 20) / 2)} min · First mistake cleared each day: +10 XP`,
+    )
 
     await filters.getByRole('button', { name: 'Learn · 2' }).click()
     await expect(filters.getByRole('button', { name: 'Learn · 2' })).toHaveAttribute('aria-pressed', 'true')

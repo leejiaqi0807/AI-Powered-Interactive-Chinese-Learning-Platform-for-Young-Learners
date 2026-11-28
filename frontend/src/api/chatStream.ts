@@ -12,7 +12,8 @@ import {
 import type { AiChatResponse } from '@/types/ai'
 import { AI_RESULT_STATUSES, type AppLanguage } from '@/types/api'
 import { apiClientMessage } from '@/plugins/apiClientMessages'
-import { ApiEnvelopeError, cleanServerMessage, httpStatusMessage } from '@/utils/apiError'
+import { ApiEnvelopeError, httpStatusMessage } from '@/utils/apiError'
+import { cleanServerMessage } from '@/utils/serverMessages'
 
 import { JSON_CONTENT_TYPE_PATTERN } from './request'
 
@@ -90,11 +91,8 @@ async function readSseStream(
     requireCurrentSession(sessionVersion)
   }
 
-  if (signal.aborted || sessionVersion !== getAuthSessionVersion()) {
-    cancelBody(response)
-    assertActive()
-  }
   if (!response.body) {
+    assertActive()
     throw new ApiEnvelopeError(apiClientMessage('streamMissingBody'))
   }
 

@@ -1,8 +1,9 @@
 package com.example.aichinese.dto.learn;
 
+import static com.example.aichinese.dto.DtoNormalization.diagnosticItemKey;
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
 import static com.example.aichinese.dto.DtoNormalization.strip;
-import static com.example.aichinese.dto.DtoNormalization.stripToNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -56,12 +57,12 @@ public final class HintDto {
 
         public Request {
             itemKey = strip(itemKey);
-            runSignature = stripToNull(runSignature);
+            runSignature = trimToNull(runSignature);
         }
 
         @Override
         public String toString() {
-            return "Request[itemKey=" + itemKey
+            return "Request[itemKey=" + diagnosticItemKey(itemKey)
                     + ", runStartedAt=" + runStartedAt
                     + ", runSignature=" + redactValue(runSignature) + "]";
         }
@@ -81,7 +82,7 @@ public final class HintDto {
             String runSignature) {
 
         public QuestionRequest {
-            runSignature = stripToNull(runSignature);
+            runSignature = trimToNull(runSignature);
         }
 
         @Override

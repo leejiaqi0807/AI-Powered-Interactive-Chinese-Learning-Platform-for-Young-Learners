@@ -154,7 +154,7 @@ describe('useMandarinSpeech', () => {
 
     expect(speech.listen()).toBe(true)
     expect(FakeRecognition.last).not.toBe(recognition)
-    FakeRecognition.last!.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: '你好' } }] })
+    FakeRecognition.last!.hear('你好')
     speech.cancelListening()
     expect(speech.heard.value).toBe('')
     expect(speech.listening.value).toBe(false)
@@ -204,7 +204,7 @@ describe('useMandarinSpeech', () => {
     speech.listen()
     const old = FakeRecognition.last!
     speech.cancelListening()
-    old.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: '旧的' } }] })
+    old.hear('旧的')
     expect(speech.heard.value).toBe('')
 
     speech.listen()
@@ -225,7 +225,7 @@ describe('useMandarinSpeech', () => {
     speech.listen()
     const recognition = FakeRecognition.last!
     wrapper.unmount()
-    recognition.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: '迟到' } }] })
+    recognition.hear('迟到')
     expect(recognition.aborted).toBe(true)
     expect(speech.heard.value).toBe('')
     expect(speech.listening.value).toBe(false)

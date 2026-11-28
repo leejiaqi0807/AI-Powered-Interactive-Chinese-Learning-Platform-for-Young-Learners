@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { deferred } from '@/test/helpers'
@@ -22,8 +22,14 @@ describe('HintSettingsCard', () => {
   beforeEach(() => {
     // A new sign-in: the shared hint settings are loaded again.
     setAccessToken(null)
+    hintApi.settings.mockReset()
+    hintApi.setMode.mockReset()
     hintApi.settings.mockResolvedValue(hintSettings())
     hintApi.setMode.mockImplementation(async (mode: HintSettings['mode']) => hintSettings({ mode }))
+  })
+
+  afterEach(() => {
+    setAccessToken(null)
   })
 
   it('says what Automatic means at the learner’s level, and that changes save at once', async () => {
@@ -33,7 +39,7 @@ describe('HintSettingsCard', () => {
     expect(card.get('h2').text()).toBe('AI hints')
     expect(card.text()).toContain('SparkBot offers a hint when you’ve been stuck on a question for a while.')
     expect(wrapper.get('[data-testid="hint-rule"]').text()).toBe(
-      'At your level (HSK 1): offered after about 15 seconds. Hints come later and say less as your level goes up. There are no hints in level checks. Changes save right away.',
+      'At your level (HSK 1): offered after about 15 seconds. There are no hints in level checks. Changes save right away.',
     )
     expect(wrapper.get('[data-testid="hint-mode-automatic"]').attributes('aria-pressed')).toBe('true')
   })
@@ -107,9 +113,33 @@ describe('HintSettingsCard', () => {
     await wrapper.get('[data-testid="hint-mode-off"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.get('[role="alert"]').text()).toBe('Your hint setting could not be saved. Please try again.')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Could not confirm your hint setting. Please try again.')
     expect(wrapper.get('[data-testid="hint-mode-automatic"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.emitted('saved')).toBeUndefined()
+  })
+
+  it('shows a rejected change without offering to undo the preference saved elsewhere', async () => {
+    const wrapper = await mountCard()
+    hintApi.setMode.mockRejectedValueOnce({ response: { status: 403 } })
+    hintApi.settings.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    await wrapper.get('[data-testid="hint-mode-off"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="hint-mode-off"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[role="alert"]').text()).toContain('permission')
+    expect(wrapper.emitted('saved')).toBeUndefined()
+    expect(hintApi.setMode).toHaveBeenCalledOnce()
+  })
+
+  it('reads the saved mode after a lost response and can switch back', async () => {
+    const wrapper = await mountCard()
+    hintApi.setMode.mockRejectedValueOnce(new Error('offline'))
+    hintApi.settings.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    await wrapper.get('[data-testid="hint-mode-off"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="hint-mode-off"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.get('[data-testid="hint-mode-automatic"]').trigger('click')
+    await flushPromises()
+    expect(hintApi.setMode).toHaveBeenLastCalledWith('AUTOMATIC')
   })
 
   it('ignores a saved mode that returns after another learner signs in', async () => {

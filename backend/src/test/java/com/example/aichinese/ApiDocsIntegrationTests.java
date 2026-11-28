@@ -59,6 +59,52 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         JsonNode input = component(document, activity.required("requestBody").required("content")
                 .required("application/json").required("schema"));
         assertEquals(20, input.requiredAt("/properties/cards/maxItems").intValue());
+
+        JsonNode weekTask = document.requiredAt("/components/schemas/WeekTask");
+        assertEquals(4, weekTask.required("oneOf").size());
+        assertEquals("kind", weekTask.requiredAt("/discriminator/propertyName").textValue());
+        assertEquals(4, weekTask.requiredAt("/discriminator/mapping").size());
+
+        JsonNode auditParams = paths.required("/api/v1/admin/audit-logs").requiredAt("/get/parameters");
+        assertTrue(hasQueryParam(auditParams, "keyword"));
+        assertTrue(hasQueryParam(auditParams, "actionType"));
+        JsonNode usageParams = paths.required("/api/v1/admin/ai/usage-logs").requiredAt("/get/parameters");
+        assertTrue(hasQueryParam(usageParams, "featureType"));
+        assertTrue(hasQueryParam(usageParams, "status"));
+
+        JsonNode videoBody = multipartProperties(document, paths.required("/api/v1/admin/lessons/{lessonId}/video").required("post"));
+        assertTrue(videoBody.has("title"));
+        assertTrue(videoBody.has("file"));
+        assertEquals("binary", videoBody.requiredAt("/file/format").textValue());
+
+        JsonNode checkBody = multipartProperties(document, paths.required("/api/v1/ai/practice-checks").required("post"));
+        assertTrue(checkBody.has("type"));
+        assertTrue(checkBody.has("targetText"));
+        assertTrue(checkBody.has("file"));
+        assertEquals("binary", checkBody.requiredAt("/file/format").textValue());
+
+        JsonNode supportBody = multipartProperties(document, paths.required("/api/v1/users/me/support").required("post"));
+        assertTrue(supportBody.has("topic"));
+        assertTrue(supportBody.has("subject"));
+        assertTrue(supportBody.has("message"));
+        assertTrue(supportBody.has("screenshot"));
+        assertEquals("binary", supportBody.requiredAt("/screenshot/format").textValue());
+    }
+
+    private static JsonNode multipartProperties(JsonNode document, JsonNode operation) {
+        JsonNode schema = operation.required("requestBody").required("content")
+                .required(MediaType.MULTIPART_FORM_DATA_VALUE).required("schema");
+        JsonNode resolved = schema.has("$ref") ? component(document, schema) : schema;
+        return resolved.required("properties");
+    }
+
+    private static boolean hasQueryParam(JsonNode parameters, String name) {
+        for (JsonNode param : parameters) {
+            if ("query".equals(param.path("in").textValue()) && name.equals(param.path("name").textValue())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Test

@@ -124,9 +124,7 @@ public class StudentClassActivityService {
         if (!hasMaterial) {
             throw new ResponseStatusException(BAD_REQUEST, "This activity has no learning material yet.");
         }
-        boolean wasCompleted = progress.lessonState(open.student(), open.lesson()).completed();
-        ClassProgressService.LessonState after = record(open);
-        return new LessonViews.ActivityOutcome(true, List.of(), after.status(), !wasCompleted && after.completed());
+        return recordOutcome(open, List.of());
     }
 
     /** Checks the student's pairs; the activity completes when every pair is right. */
@@ -137,6 +135,9 @@ public class StudentClassActivityService {
             ClassRequests.MatchingAnswer request) {
         OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), ClassActivityType.MATCHING.name(), activityId);
         List<MatchingGameItem> items = content.matchingItems(activityId);
+        if (items.isEmpty()) {
+            throw new ResponseStatusException(BAD_REQUEST, "This activity has no learning material yet.");
+        }
         Map<Long, String> chosen = new HashMap<>();
         for (ClassRequests.ChosenPair pair : request.pairs()) {
             if (chosen.containsKey(pair.wordId())) {
@@ -145,7 +146,7 @@ public class StudentClassActivityService {
             chosen.put(pair.wordId(), pair.meaning());
         }
         List<LessonViews.PairResult> results = new ArrayList<>();
-        boolean allRight = !items.isEmpty();
+        boolean allRight = true;
         for (MatchingGameItem item : items) {
             String meaning = chosen.remove(item.getId());
             boolean correct = meaning != null
@@ -156,10 +157,10 @@ public class StudentClassActivityService {
         if (!chosen.isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, "Pair the words of this activity only.");
         }
-        ClassProgressService.LessonState before = progress.lessonState(open.student(), open.lesson());
-        ClassProgressService.LessonState state = allRight ? record(open) : before;
-        return new LessonViews.ActivityOutcome(allRight, results, state.status(),
-                allRight && !before.completed() && state.completed());
+        if (!allRight) {
+            return new LessonViews.ActivityOutcome(false, results, false);
+        }
+        return recordOutcome(open, results);
     }
 
     /**
@@ -188,13 +189,14 @@ public class StudentClassActivityService {
     }
 
     /** Saves the completion and the progress it earns while the caller holds the learner's lock. */
-    private ClassProgressService.LessonState record(OpenActivity open) {
+    private LessonViews.ActivityOutcome recordOutcome(OpenActivity open, List<LessonViews.PairResult> results) {
         ClassActivityType type = ClassContentSupport.typeOf(open.activity());
         LocalDateTime now = LocalDateTime.now();
         ClassActivityCompletion completion = completionRepository
                 .findByStudentIdAndActivityTypeAndActivityId(open.student().getId(), type, open.activity().getId())
                 .orElse(null);
-        if (completion == null) {
+        boolean firstCompletion = completion == null;
+        if (firstCompletion) {
             completion = new ClassActivityCompletion();
             completion.setStudent(open.student());
             completion.setLesson(open.lesson());
@@ -205,7 +207,8 @@ public class StudentClassActivityService {
         }
         completion.setCompletedAt(now);
         completionRepository.save(completion);
-        return progress.recordProgress(open.student(), open.lesson());
+        ClassProgressService.LessonState after = progress.recordProgress(open.student(), open.lesson());
+        return new LessonViews.ActivityOutcome(true, results, firstCompletion && after.completed());
     }
 
     private static LessonViews.ActivityRef ref(LessonActivity activity) {

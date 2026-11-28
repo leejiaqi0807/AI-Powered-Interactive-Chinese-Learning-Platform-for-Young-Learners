@@ -39,8 +39,6 @@ public class ContentSafetyService {
     private static final String REQUIRED_SEPARATOR = SEPARATOR_CLASS + "+";
     /** Non-space obfuscation separators (punctuation, symbols, underscores, line breaks, tabs) within a Latin word. */
     private static final String LATIN_OBFUSCATOR_CLASS = "[\\p{P}\\p{S}_\\r\\n\\t\\x{85}\\u2028\\u2029]";
-    /** Chinese clause punctuation (after NFKC folds ，；： to ,;:) that separates benign words like "红色，情况". */
-    private static final String CHINESE_CLAUSE_PUNCT = "[,;:]";
     /** Non-clause separators that always flag obfuscated Chinese terms even between surrounding Han characters. */
     private static final String CHINESE_NON_CLAUSE_SEP = "[\\p{Z}\\s\\x{85}\\p{P}\\p{S}_&&[^,;:]]";
     /**
@@ -53,7 +51,7 @@ public class ContentSafetyService {
     private static final List<Pattern> SENSITIVE_PATTERNS = Stream.of(
                     "fuck", "shit", "bitch", "asshole", "porn", "porno", "nude", "naked", "rape", "rapist", "suicide",
                     "self harm", "kill yourself", "cocaine", "heroin", "meth", "lucah", "bogel", "dadah", "bunuh diri")
-            .map(term -> sensitivePattern(term, true))
+            .map(ContentSafetyService::latinSensitivePattern)
             .toList();
     private static final List<Pattern> CHINESE_SENSITIVE_PATTERNS = Stream.of(
                     "色情",
@@ -68,17 +66,14 @@ public class ContentSafetyService {
                     "杀了你",
                     "殺了你",
                     "去死")
-            .map(term -> sensitivePattern(term, false))
+            .map(ContentSafetyService::chineseSensitivePattern)
             .toList();
 
     private final PlatformSettingsService platformSettingsService;
 
     /** The sanitised, screened text; 400 with {@code requiredMessage} when nothing is left of it. */
     public String requireSafeText(String value, int maxLength, String requiredMessage) {
-        String sanitized = AiInputSanitizer.sanitize(value, maxLength);
-        if (sanitized == null) {
-            throw new ResponseStatusException(BAD_REQUEST, requiredMessage);
-        }
+        String sanitized = AiInputSanitizer.requireText(value, maxLength, requiredMessage);
         requireSafeContent(sanitized);
         return sanitized;
     }
@@ -117,11 +112,8 @@ public class ContentSafetyService {
         return INVISIBLE_CHARACTERS.matcher(nfkc).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
-    private static Pattern sensitivePattern(String term, boolean latinWordBoundaries) {
+    private static Pattern latinSensitivePattern(String term) {
         String normalizedTerm = normalize(term);
-        if (!latinWordBoundaries) {
-            return chineseSensitivePattern(normalizedTerm);
-        }
         String[] words = normalizedTerm.split("\\s+");
         StringBuilder pattern = new StringBuilder("(?iu)(?<![\\p{IsLatin}\\p{N}])");
         for (int wordIndex = 0; wordIndex < words.length; wordIndex++) {
@@ -165,8 +157,8 @@ public class ContentSafetyService {
      * punctuation (， ； ：) when NOT flanked on both sides by Han characters (preventing benign clause-boundary false
      * positives like "红色，情况" or "角色，情绪" while still blocking standalone "色，情").
      */
-    private static Pattern chineseSensitivePattern(String normalizedTerm) {
-        int[] codePoints = normalizedTerm.codePoints().toArray();
+    private static Pattern chineseSensitivePattern(String term) {
+        int[] codePoints = normalize(term).codePoints().toArray();
         StringBuilder nonClause = new StringBuilder();
         StringBuilder withClause = new StringBuilder();
         for (int i = 0; i < codePoints.length; i++) {
@@ -175,7 +167,7 @@ public class ContentSafetyService {
             withClause.append(ch);
             if (i + 1 < codePoints.length) {
                 nonClause.append(CHINESE_NON_CLAUSE_SEP).append('*');
-                withClause.append("(?:").append(CHINESE_NON_CLAUSE_SEP).append("|").append(CHINESE_CLAUSE_PUNCT).append(")*");
+                withClause.append(SEPARATOR_CLASS).append('*');
             }
         }
         // Clause-punctuation match is allowed unless flanked on both sides by Han characters (two benign multi-char words).

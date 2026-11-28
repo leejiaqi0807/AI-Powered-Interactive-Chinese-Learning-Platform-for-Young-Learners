@@ -139,4 +139,27 @@ describe('AdminDashboardPage', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Needs attention')
   })
+
+  it('falls back to requesterEmail for unnamed non-visitor support items instead of labeling them Visitor', async () => {
+    const base = dashboard()
+    overview.dashboard.mockResolvedValue({
+      ...base,
+      support: {
+        count: 1,
+        items: [
+          {
+            ...base.support.items[0]!,
+            requesterRole: 'STUDENT',
+            requesterName: null,
+            requesterEmail: 'student.noname@example.com',
+          },
+        ],
+      },
+    })
+    const { wrapper } = await mountAtRoute(AdminDashboardPage, '/admin/dashboard')
+
+    const support = wrapper.get('[data-testid="admin-home-queue-support"]')
+    expect(support.text()).toContain('student.noname@example.com')
+    expect(support.text()).not.toContain('Visitor')
+  })
 })

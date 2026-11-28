@@ -118,7 +118,7 @@ class XiaomeiServiceTests {
                 new XiaomeiResponses.MemoryNote(1L, "Travel to Shanghai", PlanReason.TRAVEL),
                 new XiaomeiResponses.MemoryNote(2L, "Studies Chinese at school", null));
         when(memory.remember(any(), any())).thenReturn(notes);
-        answer(Map.of("feedback", "Nice work!", "remember",
+        answer(Map.of("goodbye", REPLY_LINE, "feedback", "Nice work!", "remember",
                 List.of("Studies Chinese at school", 7, true, "\u00a0", "Likes bubble tea")));
 
         XiaomeiResponses.Summary summary = service.summary(principal, conversation());

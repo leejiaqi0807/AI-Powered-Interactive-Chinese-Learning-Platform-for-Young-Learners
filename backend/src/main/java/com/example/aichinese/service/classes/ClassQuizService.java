@@ -25,6 +25,7 @@ import com.example.aichinese.entity.QuizAttemptAnswer;
 import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.StudentProfile;
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.QuizAttemptAnswerRepository;
 import com.example.aichinese.repository.QuizAttemptRepository;
 import com.example.aichinese.repository.QuizOptionRepository;
@@ -33,12 +34,12 @@ import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.QuizScoring;
-import com.example.aichinese.service.RewardBadge;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.service.learn.XpService;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
@@ -51,6 +52,7 @@ import lombok.RequiredArgsConstructor;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class ClassQuizService {
 
+    private static final String QUIZ_NOT_FOUND = "Quiz was not found.";
     private static final String ATTEMPT_NOT_FOUND = "Quiz attempt was not found.";
     private static final String ALREADY_SUBMITTED = "This quiz attempt has already been submitted.";
 
@@ -74,10 +76,11 @@ public class ClassQuizService {
         StudentProfile student = studentAccess.requireLockedStudent(currentUser);
         Quiz quiz = quizRepository.findById(quizId)
                 .filter(ClassContentSupport::isLive)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Quiz was not found."));
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND));
         ClassAccessService.StudentLesson found = access.requireOpenLesson(student, quiz.getLesson().getId());
-        // Share-lock the quiz row (student_profiles -> quizzes) so concurrent lesson publishing waits before replacing questions.
-        entityManager.lock(quiz, LockModeType.PESSIMISTIC_READ);
+        // Share-lock and refresh the quiz row (student_profiles -> quizzes) so concurrent lesson publishing waits
+        // before replacing questions or pruning open answers, and re-verify the quiz row's live state.
+        lockLiveQuiz(quiz);
         List<QuizQuestion> questions = content.questions(quizId);
         if (questions.isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, "This quiz has no questions yet.");
@@ -99,7 +102,7 @@ public class ClassQuizService {
             Long attemptId,
             QuizSubmissionAnswerRequest request) {
         QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId);
-        entityManager.lock(attempt.getQuiz(), LockModeType.PESSIMISTIC_READ);
+        lockLiveQuiz(attempt.getQuiz());
         QuizQuestion question = requireQuestion(attempt, request.questionId());
         List<QuizOption> options = request.optionId() == null ? List.of()
                 : optionRepository.findInDisplayOrder(List.of(question.getId()));
@@ -113,7 +116,7 @@ public class ClassQuizService {
 
     public void clearAnswer(SecurityUserDetails currentUser, Long attemptId, Long questionId) {
         QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId);
-        entityManager.lock(attempt.getQuiz(), LockModeType.PESSIMISTIC_READ);
+        lockLiveQuiz(attempt.getQuiz());
         QuizQuestion question = requireQuestion(attempt, questionId);
         answerRepository.findByQuizAttemptAndQuestion(attempt, question).ifPresent(answerRepository::delete);
     }
@@ -146,8 +149,8 @@ public class ClassQuizService {
         Quiz quiz = attempt.getQuiz();
         Lesson lesson = quiz.getLesson();
         ClassAccessService.StudentLesson found = access.requireOpenLesson(attempt.getStudent(), lesson.getId());
-        // Share-lock the quiz row so a concurrent lesson publish waits before replacing questions or pruning open answers.
-        entityManager.lock(quiz, LockModeType.PESSIMISTIC_READ);
+        // Share-lock and refresh the quiz row so a concurrent lesson publish waits before replacing questions or pruning open answers.
+        lockLiveQuiz(quiz);
         AttemptContent contents = attemptContent(attempt);
         return result(attempt, found, finish(attempt, contents), contents);
     }
@@ -192,6 +195,9 @@ public class ClassQuizService {
         if (attempt.isSubmitted()) {
             throw new ResponseStatusException(CONFLICT, ALREADY_SUBMITTED);
         }
+        if (!ClassContentSupport.isLive(attempt.getQuiz())) {
+            throw new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND);
+        }
         access.requireOpenLesson(attempt.getStudent(), attempt.getQuiz().getLesson().getId());
         return attempt;
     }
@@ -200,6 +206,17 @@ public class ClassQuizService {
     private QuizAttempt requireOwnAttempt(StudentProfile student, Long attemptId) {
         return attemptRepository.findByIdAndStudentId(attemptId, student.getId())
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ATTEMPT_NOT_FOUND));
+    }
+
+    private void lockLiveQuiz(Quiz quiz) {
+        try {
+            entityManager.refresh(quiz, LockModeType.PESSIMISTIC_READ);
+        } catch (EntityNotFoundException deleted) {
+            throw new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND, deleted);
+        }
+        if (!ClassContentSupport.isLive(quiz)) {
+            throw new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND);
+        }
     }
 
     private record AttemptContent(

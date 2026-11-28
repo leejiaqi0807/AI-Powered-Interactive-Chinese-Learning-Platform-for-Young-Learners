@@ -2,6 +2,9 @@ package com.example.aichinese.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -16,6 +19,8 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import org.aopalliance.intercept.MethodInterceptor;
+import org.aopalliance.intercept.MethodInvocation;
+import org.springframework.aop.Advisor;
 import org.springframework.aop.framework.Advised;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -118,15 +123,25 @@ public final class ConcurrentTransactions {
 
     /**
      * Runs {@code hook} once after {@code methodName} returns on the calling thread while {@code action} executes
-     * against a Spring AOP proxy, removing the advice in {@code finally}.
+     * against a Spring AOP proxy, clearing this thread's hook in {@code finally}.
      */
     public static void withAfterMethod(Object advisedBean, String methodName, Runnable hook, Runnable action) {
         withAfterMethod(advisedBean, methodName, args -> true, true, hook, action);
     }
 
+    public static void withAfterMethod(
+            Object advisedBean,
+            String methodName,
+            Consumer<Object[]> onArgs,
+            Runnable action) {
+        withAfterMethod(advisedBean, methodName, args -> true, false, onArgs, action);
+    }
+
     /**
      * Runs {@code hook} immediately after matching calls to {@code methodName} return on the calling thread while
-     * {@code action} executes against a Spring AOP proxy, removing the advice in {@code finally}.
+     * {@code action} executes against a Spring AOP proxy. Uses a single permanent {@link ThreadLocal}-dispatched
+     * interceptor per proxy so concurrent worker threads never observe unsynchronized {@code AdvisedSupport} advisor
+     * or {@code methodCache} mutations.
      */
     public static void withAfterMethod(
             Object advisedBean,
@@ -135,27 +150,88 @@ public final class ConcurrentTransactions {
             boolean once,
             Runnable hook,
             Runnable action) {
-        Thread installingThread = Thread.currentThread();
-        AtomicBoolean fired = new AtomicBoolean();
-        MethodInterceptor interceptor = invocation -> {
-            Object result = invocation.proceed();
-            if (Thread.currentThread() == installingThread
-                    && invocation.getMethod().getName().equals(methodName)
-                    && argsMatch.test(invocation.getArguments())
-                    && (!once || fired.compareAndSet(false, true))) {
-                hook.run();
-            }
-            return result;
-        };
-        Advised advised = (Advised) advisedBean;
-        synchronized (advised) {
-            advised.addAdvice(0, interceptor);
-        }
+        withAfterMethod(advisedBean, methodName, argsMatch, once, args -> hook.run(), action);
+    }
+
+    private static void withAfterMethod(
+            Object advisedBean,
+            String methodName,
+            Predicate<Object[]> argsMatch,
+            boolean once,
+            Consumer<Object[]> hook,
+            Runnable action) {
+        ThreadLocalAfterMethodInterceptor interceptor = getOrInstallInterceptor((Advised) advisedBean);
+        AfterHook registration = new AfterHook(methodName, argsMatch, once, hook, new AtomicBoolean());
+        interceptor.push(registration);
         try {
             action.run();
         } finally {
-            synchronized (advised) {
-                advised.removeAdvice(interceptor);
+            interceptor.pop(registration);
+        }
+    }
+
+    private static ThreadLocalAfterMethodInterceptor getOrInstallInterceptor(Advised advised) {
+        synchronized (advised) {
+            for (Advisor advisor : advised.getAdvisors()) {
+                if (advisor.getAdvice() instanceof ThreadLocalAfterMethodInterceptor existing) {
+                    return existing;
+                }
+            }
+            ThreadLocalAfterMethodInterceptor installed = new ThreadLocalAfterMethodInterceptor();
+            advised.addAdvice(0, installed);
+            return installed;
+        }
+    }
+
+    private record AfterHook(
+            String methodName,
+            Predicate<Object[]> argsMatch,
+            boolean once,
+            Consumer<Object[]> hook,
+            AtomicBoolean fired) {
+        boolean matches(String invokedName, Object[] args) {
+            return methodName.equals(invokedName)
+                    && argsMatch.test(args)
+                    && (!once || fired.compareAndSet(false, true));
+        }
+    }
+
+    private static final class ThreadLocalAfterMethodInterceptor implements MethodInterceptor {
+        private final ThreadLocal<Deque<AfterHook>> hooks = new ThreadLocal<>();
+
+        @Override
+        public Object invoke(MethodInvocation invocation) throws Throwable {
+            Object result = invocation.proceed();
+            Deque<AfterHook> stack = hooks.get();
+            if (stack != null && !stack.isEmpty()) {
+                String name = invocation.getMethod().getName();
+                Object[] args = invocation.getArguments();
+                for (AfterHook hook : List.copyOf(stack)) {
+                    if (hook.matches(name, args)) {
+                        hook.hook().accept(args);
+                    }
+                }
+            }
+            return result;
+        }
+
+        void push(AfterHook hook) {
+            Deque<AfterHook> stack = hooks.get();
+            if (stack == null) {
+                stack = new ArrayDeque<>();
+                hooks.set(stack);
+            }
+            stack.push(hook);
+        }
+
+        void pop(AfterHook hook) {
+            Deque<AfterHook> stack = hooks.get();
+            if (stack == null) {
+                return;
+            }
+            stack.remove(hook);
+            if (stack.isEmpty()) {
+                hooks.remove();
             }
         }
     }

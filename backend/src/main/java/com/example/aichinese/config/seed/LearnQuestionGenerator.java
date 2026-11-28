@@ -55,29 +55,24 @@ final class LearnQuestionGenerator {
         return switch (lesson.kind()) {
             case CHECKPOINT -> checkpoint(path, unit.level());
             case LESSON -> lesson.isPronunciation()
-                    ? pronunciation(lesson, Pool.taughtUpTo(unit, lesson), Pool.earlierUnits(path, unit))
+                    ? pronunciation(lesson)
                     : lesson(lesson, Pool.taughtUpTo(unit, lesson), Pool.earlierUnits(path, unit));
             case BONUS -> lesson.isPronunciation()
-                    ? soundBonus(lesson, Pool.taughtUpTo(unit, lesson), Pool.earlierUnits(path, unit))
+                    ? soundBonus(lesson)
                     : bonus(lesson, Pool.taughtUpTo(unit, lesson), Pool.earlierUnits(path, unit));
-            case REVIEW -> review(unit, lesson, Pool.taughtUpTo(unit, lesson), Pool.earlierUnits(path, unit));
+            case REVIEW -> review(unit, lesson, path);
         };
     }
 
     /** The correct pinyin and what you hear, nothing else: "Select the correct pinyin", then "Click what you hear". */
-    private static List<Question> pronunciation(LessonSpec lesson, Pool unit, Pool earlier) {
-        Generator g = new Generator(unit, earlier, 0);
+    private static List<Question> pronunciation(LessonSpec lesson) {
+        Generator g = new Generator(Pool.EMPTY, Pool.EMPTY, 0);
         List<Word> words = lesson.words();
         List<Question> questions = new ArrayList<>();
         questions.add(g.pinyin(words.get(0)));
         questions.add(g.drill(Objects.requireNonNull(
                 lesson.drill(), () -> "Pronunciation lesson requires a sound drill: " + lesson.title())));
-        for (int index = 1; questions.size() < SOUND_QUESTIONS; index++) {
-            int position = index % words.size();
-            int pass = index / words.size();
-            Word word = words.get(position);
-            questions.add((position + pass) % 2 == 1 ? g.listenSound(word) : g.pinyin(word));
-        }
+        appendSoundQuestions(g, words, questions, 1, SOUND_QUESTIONS);
         return questions;
     }
 
@@ -106,16 +101,21 @@ final class LearnQuestionGenerator {
                 g.translateBuild(sentences.get(sentences.size() > 2 ? 2 : 0)));
     }
 
-    private static List<Question> soundBonus(LessonSpec lesson, Pool unit, Pool earlier) {
-        Generator g = new Generator(unit, earlier, 3);
+    private static List<Question> soundBonus(LessonSpec lesson) {
+        Generator g = new Generator(Pool.EMPTY, Pool.EMPTY, 3);
         List<Question> questions = new ArrayList<>();
-        for (int index = 0; index < SOUND_BONUS_QUESTIONS; index++) {
-            int position = index % lesson.words().size();
-            int pass = index / lesson.words().size();
-            Word word = lesson.words().get(position);
+        appendSoundQuestions(g, lesson.words(), questions, 0, SOUND_BONUS_QUESTIONS);
+        return questions;
+    }
+
+    private static void appendSoundQuestions(
+            Generator g, List<Word> words, List<Question> questions, int startIndex, int targetSize) {
+        for (int index = startIndex; questions.size() < targetSize; index++) {
+            int position = index % words.size();
+            int pass = index / words.size();
+            Word word = words.get(position);
             questions.add((position + pass) % 2 == 0 ? g.pinyin(word) : g.listenSound(word));
         }
-        return questions;
     }
 
     private static List<Question> bonus(LessonSpec lesson, Pool unit, Pool earlier) {
@@ -139,19 +139,19 @@ final class LearnQuestionGenerator {
      * Eight questions spread over the whole unit (bonus words aside), starting with what the review itself adds: the
      * earlier sounds and sentences it brings back.
      */
-    private static List<Question> review(UnitSpec unit, LessonSpec review, Pool unitPool, Pool earlier) {
+    private static List<Question> review(UnitSpec unit, LessonSpec review, List<UnitSpec> path) {
         List<Word> words = new ArrayList<>();
         List<Sentence> unitSentences = new ArrayList<>();
         unit.lessons().stream().filter(lesson -> lesson.kind() == LearnLessonKind.LESSON).forEach(lesson -> {
             words.addAll(lesson.words());
             unitSentences.addAll(lesson.sentences());
         });
-        Generator g = new Generator(unitPool, earlier, unit.number());
         List<Question> questions = new ArrayList<>();
         boolean isSoundReview = !words.isEmpty()
                 && words.stream().allMatch(Word::isSoundDrill)
                 && review.words().stream().allMatch(Word::isSoundDrill);
         if (isSoundReview) {
+            Generator g = new Generator(Pool.EMPTY, Pool.EMPTY, unit.number());
             List<Word> picks = new ArrayList<>(review.words());
             picks.addAll(spread(words, REVIEW_QUESTIONS - picks.size()));
             for (int index = 0; index < Math.min(REVIEW_QUESTIONS, picks.size()); index++) {
@@ -159,6 +159,7 @@ final class LearnQuestionGenerator {
             }
             return questions;
         }
+        Generator g = new Generator(Pool.taughtUpTo(unit, review), Pool.earlierUnits(path, unit), unit.number());
         review.words().stream().limit(REVIEW_QUESTIONS).forEach(word -> questions.add(g.pinyin(word)));
         int remaining = REVIEW_QUESTIONS - questions.size();
         List<Sentence> reviewSentences = new ArrayList<>(review.sentences());
@@ -243,6 +244,8 @@ final class LearnQuestionGenerator {
 
     /** The words and sentences distractors are drawn from: what was taught, never optional bonus chests or future stops. */
     private record Pool(List<Word> words, List<Sentence> sentences) {
+
+        static final Pool EMPTY = new Pool(List.of(), List.of());
 
         static Pool of(List<UnitSpec> units) {
             List<Word> words = new ArrayList<>();
@@ -409,16 +412,15 @@ final class LearnQuestionGenerator {
 
         /** The answer with two distractors, the answer moving through the three places. */
         private List<String> choices(String answer, List<String> candidates) {
+            String answerKey = LearnAnswers.normalize(answer);
             Map<String, String> unique = new LinkedHashMap<>();
             for (String candidate : candidates) {
                 if (unique.size() == DISTRACTORS) {
                     break;
                 }
-                if (!LearnAnswers.matches(candidate, answer)) {
-                    String key = LearnAnswers.normalize(candidate);
-                    if (!key.isEmpty()) {
-                        unique.putIfAbsent(key, candidate);
-                    }
+                String key = LearnAnswers.normalize(candidate);
+                if (!key.isEmpty() && !key.equals(answerKey)) {
+                    unique.putIfAbsent(key, candidate);
                 }
             }
             if (unique.size() < DISTRACTORS) {

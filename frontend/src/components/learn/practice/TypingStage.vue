@@ -37,7 +37,7 @@
         type="button"
         lang="zh-CN"
         :aria-pressed="model === word"
-        :disabled="locked || ruledOut.includes(word)"
+        :disabled="locked"
         :data-testid="`candidate-${index}`"
         @click="choose(word)"
       >
@@ -79,7 +79,6 @@ const props = defineProps<{
   meaning: string | null
   locked: boolean
   check: AnswerCheck | null
-  ruledOut: readonly string[]
 }>()
 const emit = defineEmits<{ poke: [] }>()
 
@@ -95,6 +94,7 @@ let request = 0
 
 function clearLookup(): void {
   clearTimeout(lookup)
+  lookup = undefined
   // Invalidate an in-flight lookup as soon as the input or item changes.
   request += 1
   candidates.value = []
@@ -104,6 +104,7 @@ function clearLookup(): void {
 
 onBeforeUnmount(() => {
   clearTimeout(lookup)
+  lookup = undefined
   request += 1
 })
 
@@ -132,19 +133,14 @@ watch(
   },
 )
 
-watch(
-  () => props.ruledOut,
-  (ruledOut) => {
-    if (!props.locked && model.value !== null && ruledOut.includes(model.value)) model.value = null
-  },
-)
-
 function retryCandidates(): void {
   focusInput()
   void loadCandidates()
 }
 
 async function loadCandidates(): Promise<void> {
+  clearTimeout(lookup)
+  lookup = undefined
   const mine = ++request
   const pinyin = typed.value.trim()
   if (!pinyin || props.locked) return
@@ -165,7 +161,7 @@ async function loadCandidates(): Promise<void> {
 }
 
 function choose(word: string): void {
-  if (props.locked || props.ruledOut.includes(word)) return
+  if (props.locked) return
   model.value = word
   emit('poke')
 }
@@ -191,7 +187,6 @@ function candidateClass(word: string): Record<string, boolean> {
   return {
     'is-correct': verdict !== null && word === verdict.correctAnswer,
     'is-wrong': verdict !== null && !verdict.correct && word === model.value,
-    'is-ruled-out': verdict === null && props.ruledOut.includes(word),
   }
 }
 

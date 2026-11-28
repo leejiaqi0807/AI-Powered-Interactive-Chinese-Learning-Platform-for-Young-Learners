@@ -185,6 +185,105 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { reset: 'done' } })
   })
 
+  it.each(['reset', 'invite'])('can sign in after an unconfirmed %s without using the link again', async (kind) => {
+    validResetLink()
+    const write = kind === 'reset' ? authApi.resetPassword : authApi.acceptAdminInvite
+    if (kind === 'invite') {
+      route.query = { invite: 'invite-token' }
+      authApi.checkAdminInvite.mockResolvedValue({ email: 'mei@example.com' })
+    }
+    auth.currentUser = { email: 'another@example.com' }
+    auth.logout.mockResolvedValue(true)
+    write.mockRejectedValue({ request: {} })
+    const wrapper = await mountPage()
+    if (kind === 'invite') await wrapper.get('#invite-full-name').setValue('Mei Tan')
+    await choosePassword(wrapper)
+    await submitForm(wrapper)
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('mei@example.com')
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(auth.logout).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="link-unconfirmed-signin"]').trigger('click')
+    await flushPromises()
+    expect(auth.logout).toHaveBeenCalledOnce()
+    expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
+    expect(router.push).toHaveBeenCalledWith({ name: 'auth' })
+    expect(write).toHaveBeenCalledOnce()
+  })
+
+  it('can retry opening sign in when navigation failed after signing out of another account', async () => {
+    validResetLink()
+    authApi.resetPassword.mockRejectedValueOnce({ request: {} })
+    auth.currentUser = { email: 'another@example.com' }
+    auth.logout.mockImplementationOnce(async () => {
+      setAccessToken(null)
+      auth.currentUser = null
+      return true
+    })
+    setAccessToken('other-session')
+    onTestFinished(() => setAccessToken(null))
+    const wrapper = await mountPage()
+    await choosePassword(wrapper)
+    await submitForm(wrapper)
+    router.push.mockRejectedValueOnce(new Error('Page download failed'))
+
+    const signIn = wrapper.get('[data-testid="link-unconfirmed-signin"]')
+    await signIn.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.field-error').text()).toBe('Something went wrong')
+    await signIn.trigger('click')
+    await flushPromises()
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(authApi.resetPassword).toHaveBeenCalledOnce()
+    expect(auth.logout).toHaveBeenCalledOnce()
+  })
+
+  it('rechecks an unconfirmed link without writing and allows a retry only after it is valid again', async () => {
+    validResetLink()
+    authApi.resetPassword.mockRejectedValueOnce({ response: { status: 503 } }).mockResolvedValueOnce(undefined)
+    const wrapper = await mountPage()
+    await choosePassword(wrapper)
+    await submitForm(wrapper)
+    await wrapper.get('[data-testid="link-recheck"]').trigger('click')
+    await flushPromises()
+    expect(authApi.checkResetLink).toHaveBeenCalledTimes(2)
+    expect(authApi.resetPassword).toHaveBeenCalledOnce()
+    expect(wrapper.get<HTMLInputElement>('#reset-password').element.value).toBe(PASSWORD)
+    await submitForm(wrapper)
+    expect(authApi.resetPassword).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { reset: 'done' } })
+  })
+
+  it.each(['reset', 'invite'])(
+    'keeps the sign-in option after an unconfirmed %s and a failed status check',
+    async (kind) => {
+      const invite = kind === 'invite'
+      route.query = invite ? { invite: 'invite-token' } : { token: 'reset-token' }
+      const check = invite ? authApi.checkAdminInvite : authApi.checkResetLink
+      const write = invite ? authApi.acceptAdminInvite : authApi.resetPassword
+      check.mockResolvedValueOnce({ email: 'mei@example.com' }).mockRejectedValueOnce({ response: { status: 503 } })
+      write.mockRejectedValueOnce({ request: {} })
+      auth.currentUser = { email: 'another@example.com' }
+      auth.logout.mockResolvedValue(true)
+      const wrapper = await mountPage()
+      if (invite) await wrapper.get('#invite-full-name').setValue('Mei Tan')
+      await choosePassword(wrapper)
+      await submitForm(wrapper)
+      await wrapper.get('[data-testid="link-recheck"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('mei@example.com')
+      expect(wrapper.find('form').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="link-recheck"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="link-unconfirmed-signin"]').trigger('click')
+      await flushPromises()
+      expect(auth.logout).toHaveBeenCalledOnce()
+      expect(router.push).toHaveBeenCalledWith({ name: 'auth' })
+      expect(write).toHaveBeenCalledOnce()
+      expect(check).toHaveBeenCalledTimes(2)
+    },
+  )
+
   it('keeps the session and shows the error alert when the reset fails', async () => {
     auth.currentUser = { email: 'admin@example.com' }
     validResetLink()

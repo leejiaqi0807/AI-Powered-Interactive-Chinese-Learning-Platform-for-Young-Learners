@@ -1,14 +1,16 @@
 /* Ask SparkBot chat thread, composer, and My reports rail. Shared shell rules live in ai.css. */
 
-/* Ask SparkBot fills the space below the page navigation. */
+/* Ask SparkBot fills the space below the page navigation without collapsing the thread under notices. */
 .ai-helper-page:has(> .ai-ask) {
-  height: max(26rem, calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom)));
-  height: max(26rem, calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom)));
+  min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
+  min-height: calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
 }
 
 .ai-helper-page > .ai-ask {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: 1 0 0;
+  min-height: 28rem;
+  max-height: max(30rem, calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 5rem));
+  max-height: max(30rem, calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 5rem));
 }
 
 .ai-ask {
@@ -102,15 +104,6 @@
 .ai-answer.is-problem {
   background: var(--color-danger-soft);
   color: var(--color-danger-text);
-}
-
-.ai-message-actions .btn {
-  padding-inline: 0;
-}
-
-.ai-message-actions .btn:not(:disabled):hover {
-  background: transparent;
-  color: var(--text-link-hover);
 }
 
 .ai-ask-composer {
@@ -218,30 +211,19 @@
   font-weight: var(--font-weight-strong);
 }
 
-@media (max-width: 75rem) {
+@media (max-width: 75rem), (max-height: 37.5rem) {
   .ai-ask {
     grid-template-rows: auto;
   }
 
   .ai-helper-page:has(> .ai-ask) {
-    height: auto;
+    min-height: 0;
   }
 
   .ai-helper-page > .ai-ask {
-    flex: 0 0 auto;
-  }
-
-  .ai-ask-chat {
-    height: max(
-      24rem,
-      calc(100vh - var(--topbar-height) - var(--page-top) - var(--tab-height) - var(--section-gap) - var(--page-bottom))
-    );
-    height: max(
-      24rem,
-      calc(
-        100dvh - var(--topbar-height) - var(--page-top) - var(--tab-height) - var(--section-gap) - var(--page-bottom)
-      )
-    );
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
   }
 
   .ai-reports {
@@ -254,25 +236,40 @@
   }
 }
 
-@media (max-height: 34rem) {
-  .ai-ask {
-    grid-template-rows: auto;
+@media (max-width: 75rem) {
+  .ai-ask-chat {
+    height: max(
+      24rem,
+      calc(100vh - var(--topbar-height) - var(--page-top) - var(--tab-height) - var(--section-gap) - var(--page-bottom))
+    );
+    height: max(
+      24rem,
+      calc(
+        100dvh - var(--topbar-height) - var(--page-top) - var(--tab-height) - var(--section-gap) - var(--page-bottom)
+      )
+    );
   }
+}
 
-  .ai-helper-page:has(> .ai-ask),
+@media (max-height: 37.5rem) {
   .ai-ask-chat {
     height: auto;
   }
 
-  .ai-helper-page > .ai-ask,
-  .ai-thread,
-  .ai-reports,
-  .ai-report-list {
+  .ai-thread {
     flex: 0 1 auto;
+    overflow-y: visible;
+  }
+}
+
+@media (forced-colors: active) {
+  .ai-bubble,
+  .ai-answer,
+  .ai-report-note {
+    border: 1px solid CanvasText;
   }
 
-  .ai-thread,
-  .ai-report-list {
-    overflow-y: visible;
+  .ai-answer.is-problem {
+    border: var(--border-width-thick) dashed Highlight;
   }
 }

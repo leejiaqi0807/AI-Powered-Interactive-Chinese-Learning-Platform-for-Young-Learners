@@ -1,14 +1,15 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { hintApi as learnHintApi } from '@/api/learn'
 import { setAccessToken } from '@/api/http'
 import { mountAtRoute } from '@/test/routes'
 import { checkChoice, deferred } from '@/test/helpers'
-import { answerCheck, hintSettings, lessonPlay, xpResult } from '@/test/learnFixtures'
+import { answerCheck, hintSettings, hintStep, lessonPlay, xpResult } from '@/test/learnFixtures'
 import type { MistakeReview, MistakeReviewResult } from '@/types/learn'
 
 const api = vi.hoisted(() => ({ review: vi.fn(), check: vi.fn(), complete: vi.fn(), hint: vi.fn() }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
+const hintApi = vi.hoisted(() => ({ settings: vi.fn<typeof learnHintApi.settings>() }))
 
 vi.mock('@/api/learn', () => ({ mistakesApi: api, hintApi }))
 
@@ -40,7 +41,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     api.review.mockResolvedValue(review())
     // A new sign-in, so the shared hint settings are read again: hints are off unless a test turns them on.
     setAccessToken(null)
-    hintApi.settings.mockResolvedValue(null)
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF' }))
   })
 
   it('keeps the submitted choice pending and allows a new answer after a failed check', async () => {
@@ -89,7 +90,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     finish.click()
     await flushPromises()
     expect(api.complete).toHaveBeenCalledTimes(1)
-    expect(api.complete).toHaveBeenCalledWith([{ questionId: 7, answer: 'name' }])
+    expect(api.complete).toHaveBeenCalledWith([{ questionId: 7, answer: 'name' }], expect.any(String))
     const close = wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]')
     expect(close.element.disabled).toBe(true)
     await close.trigger('click')
@@ -104,6 +105,31 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(done.get('.practice-review-streak').text()).toBe('2-day streak · 10 / 20 XP today')
     expect(wrapper.get('[data-testid="review-done"]').attributes('href')).toBe('/student/practice/mistakes')
     expect(wrapper.get('.focus-topbar [role="progressbar"]').attributes('aria-valuenow')).toBe('100')
+  })
+
+  it('keeps the original review operation and explains an unconfirmed result on exit', async () => {
+    api.check.mockResolvedValue(answerCheck())
+    api.complete
+      .mockRejectedValueOnce(new Error('Response lost'))
+      .mockRejectedValueOnce({ response: { status: 429 } })
+      .mockResolvedValueOnce({ cleared: 1, left: 0, xp: xpResult({ xpEarned: 10 }) })
+    const wrapper = await mountPage()
+    await checkChoice(wrapper, 0)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await wrapper.get('[data-testid="continue"]').trigger('click')
+      await flushPromises()
+    }
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain(
+      'We couldn’t confirm whether your result was saved.',
+    )
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    await flushPromises()
+    const key = api.complete.mock.calls[0]![1]
+    expect(key).toEqual(expect.any(String))
+    expect(api.complete.mock.calls.map((call) => call[1])).toEqual([key, key, key])
+    expect(wrapper.get('[data-testid="review-complete"] h2').text()).toBe('All fixed!')
   })
 
   it('names a flashcard marked “Still learning” as where the mistake came from', async () => {
@@ -177,6 +203,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(fresh.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(freshRouter.currentRoute.value.name).toBe('student-practice')
     expect(freshRouter.currentRoute.value.params.type).toBe('mistakes')
+    fresh.unmount()
 
     const { wrapper, router } = await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review')
     await checkChoice(wrapper, 0)
@@ -238,14 +265,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     ['choice keeps the plain wording', null, 'The answer starts with the sound “y…”.'],
   ])('words the hint of a mistake from a Practice %s, in the footer', async (_case, audioText, sentence) => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
-    api.hint.mockResolvedValue({
-      kind: 'FIRST_SOUND',
-      words: [],
-      pinyin: [],
-      text: 'y',
-      count: 3,
-      ruledOut: [],
-    })
+    api.hint.mockResolvedValue(hintStep({ kind: 'FIRST_SOUND', text: 'y', count: 3 }))
     // As the server sends a Practice mistake: no question type; a listening one has its audio and no characters.
     api.review.mockResolvedValue({
       questions: [

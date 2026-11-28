@@ -49,6 +49,6 @@ public class RefreshToken extends BaseEntity {
     private String replacedByTokenHash;
 
     /** "Keep me signed in": a persistent cookie; otherwise the cookie ends with the browser session. */
-    @Column(name = "persistent", nullable = false)
+    @Column(name = "persistent", nullable = false, updatable = false)
     private boolean persistent = true;
 }

@@ -12,6 +12,16 @@ function ownFirst<T extends HTMLElement>(row: HTMLElement, selector: string): T 
   return Array.from(row.querySelectorAll<T>(selector)).find((el) => el.closest('[data-row-item]') === row) ?? null
 }
 
+const ROW_TEXT_INPUT_SELECTOR =
+  'input:not(:disabled):not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled)'
+
+function firstRowInput(row: HTMLElement): HTMLElement | null {
+  return (
+    ownFirst<HTMLElement>(row, ROW_TEXT_INPUT_SELECTOR) ??
+    ownFirst<HTMLInputElement>(row, 'input:not(:disabled):not([type="hidden"])')
+  )
+}
+
 /**
  * Restores keyboard focus after removing a row from an editable list: moves to the surviving remove button at the same
  * index (or the last remaining one) if enabled, else the first input in the surviving row, else the Add button.
@@ -26,20 +36,13 @@ export function focusAfterRowRemove(
   void nextTick(() => {
     const root = container()
     const rows = root ? ownRows(root) : []
-    const removeButtons = rows
-      .map((row) => ownFirst<HTMLButtonElement>(row, 'button[data-row-remove]:not(:disabled)'))
-      .filter((button): button is HTMLButtonElement => button !== null)
-    if (removeButtons.length) {
-      removeButtons[Math.min(removedIndex, removeButtons.length - 1)]?.focus()
-      return
-    }
     const survivingRow = rows.length ? rows[Math.min(removedIndex, rows.length - 1)] : null
-    const survivingInput = survivingRow ? ownFirst<HTMLInputElement>(survivingRow, 'input:not(:disabled)') : null
-    if (survivingInput) {
-      survivingInput.focus()
-      return
-    }
-    addButton()?.focus()
+    const target =
+      (survivingRow &&
+        (ownFirst<HTMLButtonElement>(survivingRow, 'button[data-row-remove]:not(:disabled)') ??
+          firstRowInput(survivingRow))) ??
+      addButton()
+    target?.focus()
   })
 }
 
@@ -59,6 +62,6 @@ export function focusAfterRowAdd(
     const root = container()
     const rows = root ? ownRows(root) : []
     const lastRow = rows.length ? rows[rows.length - 1] : null
-    if (lastRow) ownFirst<HTMLInputElement>(lastRow, 'input:not(:disabled)')?.focus()
+    if (lastRow) firstRowInput(lastRow)?.focus()
   })
 }

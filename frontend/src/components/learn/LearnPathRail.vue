@@ -89,14 +89,19 @@ const goal = computed<Goal>(() => {
       if (!current) continue
       const remaining = current.lessonCount - current.completedCount
       if (!(remaining > 0)) break
-      const nextInLevel = level.units[index + 1]
-      if (nextInLevel) {
-        return { kind: 'lessons', title: t('learn.unlockUnit', { number: nextInLevel.number }), remaining }
+      const nextLockedInLevel = level.units.slice(index + 1).find((unit) => unit.state === 'LOCKED')
+      if (nextLockedInLevel) {
+        return { kind: 'lessons', title: t('learn.unlockUnit', { number: nextLockedInLevel.number }), remaining }
       }
-      if (level.checkpoint) return { kind: 'lessons', title: t('learn.reachCheckpoint'), remaining }
-      // No checkpoint closes this level: its last unit opens the next level, or ends the path.
-      const nextLevelUnit = levels.slice(levelIndex + 1).find((later) => later.units.length)?.units[0]
-      const title = nextLevelUnit ? t('learn.unlockUnit', { number: nextLevelUnit.number }) : t('learn.finishPath')
+      if (level.checkpoint && level.checkpoint.state !== 'DONE') {
+        return { kind: 'lessons', title: t('learn.reachCheckpoint'), remaining }
+      }
+      // Fall through to the next locked unit on a later level, or finishing the path when later stops are already open.
+      const nextLockedUnit = levels
+        .slice(levelIndex + 1)
+        .flatMap((later) => later.units)
+        .find((unit) => unit.state === 'LOCKED')
+      const title = nextLockedUnit ? t('learn.unlockUnit', { number: nextLockedUnit.number }) : t('learn.finishPath')
       return { kind: 'lessons', title, remaining }
     }
   }
@@ -108,14 +113,13 @@ const goal = computed<Goal>(() => {
   return { kind: 'done' }
 })
 
-/** How many lessons of the next one's size still reach today's goal. */
+/** Only promise a lesson can finish the goal when its actual first-completion reward covers the gap. */
 const goalHint = computed(() => {
   const today = props.today
   if (!today) return ''
   const remaining = Math.max(0, today.dailyGoalXp - today.todayXp)
-  const rawXp = props.path.nextLesson?.xpReward ?? 10
-  const lessonXp = rawXp > 0 ? rawXp : 10
-  const lessons = Math.max(1, Math.ceil(remaining / lessonXp))
-  return t(today.todayXp === 0 ? 'learn.goalHintFirst' : 'learn.goalHintMore', { count: lessons }, lessons)
+  const next = props.path.nextLesson
+  if (next && remaining > 0 && next.xpReward >= remaining) return t('learn.goalHintNext')
+  return t('learn.goalHintRemaining', { xp: remaining })
 })
 </script>

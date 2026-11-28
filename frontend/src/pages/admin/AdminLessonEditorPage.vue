@@ -13,7 +13,7 @@
             ]"
           />
         </template>
-        <template v-if="editor.classStatus !== 'ARCHIVED'" #actions>
+        <template v-if="editor.classStatus !== 'ARCHIVED' && !sharedUnit" #actions>
           <button
             v-if="editor.status === 'ARCHIVED'"
             ref="restoreLessonButton"
@@ -63,7 +63,7 @@
         </RouterLink>
       </section>
 
-      <DataNotice :error="failure?.message" :error-title="failure?.title">
+      <DataNotice :error="failure?.message()" :error-title="failure?.titleKey ? t(failure.titleKey) : undefined">
         <!-- A failed save can be repeated from here; a load error has its own retry in the page's error state. -->
         <template v-if="failure?.retry" #actions>
           <button
@@ -92,7 +92,7 @@
         @blur-title="validateTitle"
         @updated="applyEditor"
         @notice="showToast"
-        @saving="onPanelSaving"
+        @saving="panelSaving = $event"
       />
       <LessonActivitiesPanel
         v-else-if="tab === 'activities'"
@@ -100,7 +100,7 @@
         :inert="saving"
         @updated="applyEditor"
         @notice="showToast"
-        @saving="onPanelSaving"
+        @saving="panelSaving = $event"
       />
       <LessonQuizPanel
         v-else-if="tab === 'quiz'"
@@ -110,7 +110,8 @@
         @notice="showToast"
         @error="onPanelError"
         @deleted="offerQuestionUndo"
-        @saving="onPanelSaving"
+        @draft-pending="pendingQuizDraft = $event"
+        @saving="panelSaving = $event"
       />
       <LessonPreviewPanel v-else :editor="livePreview!" :content-route="contentRoute" />
 
@@ -140,11 +141,12 @@
               :disabled="writePending || !dirty || !content.title.trim()"
               :aria-busy="pendingAction === 'save'"
               data-testid="save-draft"
-              @click="saveContent"
+              @click="saveContent()"
             >
               {{ t('lessonEditor.footer.saveDraft') }}
             </button>
             <button
+              ref="publishButton"
               type="button"
               class="btn btn-primary"
               :disabled="writePending || Boolean(publishBlocker)"
@@ -191,7 +193,7 @@
 
     <AppOverlay
       :open="dialog === 'publish'"
-      :title="t('lessonEditor.publish.title', { title: livePreview?.title ?? '' })"
+      :title="t('adminClasses.publish.title', { title: livePreview?.title ?? '' })"
       :busy="saving"
       test-id="publish-dialog"
       @close="dialog = null"
@@ -236,10 +238,13 @@
 
     <ConfirmDialog
       :open="dialog === 'archive'"
-      :title="t('lessonEditor.archive.title', { title: editor?.title ?? '' })"
+      :title="t('adminClasses.archive.title', { title: editor?.title ?? '' })"
       :message="
         dirty
-          ? `${t('lessonEditor.archive.message')} ${t('lessonEditor.archive.unsavedNote')}`
+          ? t('lessonEditor.archive.messageWithUnsaved', {
+              message: t('lessonEditor.archive.message'),
+              unsaved: t('lessonEditor.archive.unsavedNote'),
+            })
           : t('lessonEditor.archive.message')
       "
       :confirm-label="t('lessonEditor.archive.confirm')"
@@ -253,10 +258,10 @@
 
     <ConfirmDialog
       :open="leaveTarget !== null"
-      :title="t('lessonEditor.leave.title')"
+      :title="t('adminClasses.details.leaveTitle')"
       :message="t('lessonEditor.leave.message')"
-      :confirm-label="t('lessonEditor.leave.confirm')"
-      :cancel-label="t('lessonEditor.leave.keep')"
+      :confirm-label="t('adminClasses.details.leaveConfirm')"
+      :cancel-label="t('adminClasses.details.leaveKeep')"
       @cancel="leaveTarget = null"
       @confirm="leaveWithoutSaving"
     />
@@ -293,21 +298,22 @@ import { useToast } from '@/composables/useToast'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
-import type { EditorQuestion, LessonEditor } from '@/types/adminClasses'
+import type { EditorQuestion, LessonContentPayload, LessonEditor } from '@/types/adminClasses'
 import { CLASS_ACTIVITY_TYPES } from '@/types/classes'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatList } from '@/utils/format'
 import {
   QUIZ_SIZE,
-  isLessonPinyinReady,
   lessonDraftFields,
+  lessonPublishBlocker,
   lessonQuiz,
   questionPayload,
   savedLessonContent,
-  uncheckedAiDraftQuestionNumbers,
-  type LessonContentForm,
+  type LessonMissingPart,
 } from '@/utils/lessonEditor'
 import { parseRecordId } from '@/utils/recordId'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import '@/styles/class-authoring.css'
 
 const { t, locale } = useLocalMessages({
@@ -327,7 +333,12 @@ const classId = computed(() => parseRecordId(route.params.classId))
 const lessonId = computed(() => parseRecordId(route.params.lessonId))
 const tab = computed(() => normalizedTab(route.params.tab))
 
-const resource = useRecordById(lessonId, lessonEditorApi.get)
+const lessonContext = computed(() =>
+  lessonId.value === null ? null : { lessonId: lessonId.value, classId: classId.value },
+)
+const resource = useRecordById(lessonContext, (context) =>
+  lessonEditorApi.get(context.lessonId, context.classId ?? undefined),
+)
 const editor = resource.data
 let pageVersion = 0
 
@@ -378,13 +389,17 @@ const tabs = computed<RouteTab[]>(() => {
 const justPublished = ref(false)
 const statusRef = ref<HTMLElement | null>(null)
 
+const sharedUnit = computed(() => editor.value?.units.find((unit) => unit.id === editor.value?.unitId)?.shared)
 const statusText = computed(() => {
   const current = editor.value
   if (!current) return ''
-  if (current.classStatus === 'ARCHIVED') return t('lessonEditor.status.classArchived')
+  if (current.classStatus === 'ARCHIVED') {
+    return t(sharedUnit.value ? 'lessonEditor.footer.readOnlyClassArchived' : 'lessonEditor.status.classArchived')
+  }
   if (current.status === 'ARCHIVED') return t('lessonEditor.status.archived')
+  if (current.classStatus === 'DRAFT') return t('lessonEditor.status.draftClass')
   if (current.status === 'DRAFT') return t('lessonEditor.status.draft')
-  return justPublished.value ? t('lessonEditor.status.justPublished') : ''
+  return justPublished.value ? t('lessonEditor.status.publishedConfirmation') : ''
 })
 
 const unitNames = computed(
@@ -401,19 +416,21 @@ const headerDescription = computed(() => {
   const current = editor.value
   if (!current) return ''
   const unit = unitNames.value.get(current.unitId) ?? current.unitTitle
-  const publishedAndEditable = current.status === 'PUBLISHED' && current.editable && !justPublished.value
+  const publishedAndEditable =
+    current.classStatus === 'PUBLISHED' && current.status === 'PUBLISHED' && current.editable && !justPublished.value
   return publishedAndEditable ? t('lessonEditor.status.publishedMeta', { unit }) : unit
 })
 
-const readOnlyReason = computed(() =>
-  editor.value?.classStatus === 'ARCHIVED'
+const readOnlyReason = computed(() => {
+  if (sharedUnit.value) return t('adminClasses.units.sharedReadOnly')
+  return editor.value?.classStatus === 'ARCHIVED'
     ? t('lessonEditor.footer.readOnlyClassArchived')
-    : t('lessonEditor.footer.readOnlyArchived'),
-)
+    : t('lessonEditor.footer.readOnlyArchived')
+})
 
 // Content form (saved with Save draft)
 
-const content = ref<LessonContentForm>({ title: '', unitId: null, keyPhrases: [] })
+const content = ref<LessonContentPayload>({ title: '', unitId: null, keyPhrases: [] })
 const draft = computed(() => lessonDraftFields(content.value))
 const draftJson = computed(() => JSON.stringify(draft.value))
 const savedDraft = computed(() => (editor.value ? JSON.stringify(lessonDraftFields(editor.value)) : null))
@@ -474,84 +491,88 @@ usePageRedirect(() => {
   }
 })
 
-const pendingAction = ref<'save' | 'publish' | 'discard' | 'archive' | 'restoreLesson' | 'restore' | null>(null)
-const savingSnapshot = ref<string | null>(null)
+const pendingAction = ref<'save' | 'publish' | 'discard' | 'archive' | 'restoreLesson' | 'restoreQuestion' | null>(null)
 const saving = computed(() => pendingAction.value !== null)
 const saveDraftButton = ref<HTMLButtonElement | null>(null)
+const publishButton = ref<HTMLButtonElement | null>(null)
 const archiveLessonButton = ref<HTMLButtonElement | null>(null)
 const restoreLessonButton = ref<HTMLButtonElement | null>(null)
-const failure = shallowRef<{ title: string; message: string; retry: (() => void) | null } | null>(null)
+const failure = shallowRef<{ titleKey?: string; message: () => string; retry?: () => void } | null>(null)
 /** A write of the open tab's panel is out (video upload/remove, hint switch, question, AI draft, activity). */
 const panelSaving = ref(false)
+const pendingQuizDraft = ref(false)
 
-function onPanelSaving(busy: boolean): void {
-  panelSaving.value = busy
+function onPanelError(reason: unknown, errorKey: string): void {
+  failure.value = { message: () => resolveApiError(reason, t(errorKey)) }
 }
 
-function onPanelError(message: string): void {
-  failure.value = { message, title: '', retry: null }
+function isCurrentLessonRoute(target: { name?: unknown; params: Record<string, unknown> }): boolean {
+  return (
+    target.name === 'admin-lesson' &&
+    lessonId.value !== null &&
+    parseRecordId(target.params.classId) === classId.value &&
+    parseRecordId(target.params.lessonId) === lessonId.value
+  )
 }
 
 // Block switching to another tab of this lesson while a panel write or video upload is in flight, rather than queueing
 // an invisible deferred jump that would discard inline errors on failure or yank the admin off the tab when a long
 // upload finishes.
 const removeTabGuard = router.beforeEach((to) => {
-  if (
-    !panelSaving.value ||
-    to.name !== 'admin-lesson' ||
-    lessonId.value === null ||
-    parseRecordId(to.params.lessonId) !== lessonId.value ||
-    normalizedTab(to.params.tab) === tab.value
-  ) {
-    return
+  if (panelSaving.value && isCurrentLessonRoute(to) && normalizedTab(to.params.tab) !== tab.value) {
+    return false
   }
-  return false
 })
-const hasPendingLeaveRisk = computed(() => dirty.value || panelSaving.value || pendingAction.value === 'publish')
-const savingCurrent = computed(
-  () => pendingAction.value === 'save' && savingSnapshot.value === formSnapshot.value && !panelSaving.value,
+const hasPendingLeaveRisk = computed(
+  () => dirty.value || pendingQuizDraft.value || panelSaving.value || pendingAction.value === 'publish',
 )
-const { leaveTarget, leaveWithoutSaving } = useEditorLeaveGuard(
-  (target) =>
-    target.name === 'admin-lesson' &&
-    lessonId.value !== null &&
-    parseRecordId(target.params.lessonId) === lessonId.value,
+const { leaveTarget, leaveWithoutSaving, trackSave } = useEditorLeaveGuard(
+  (target) => isCurrentLessonRoute(target) && (!pendingQuizDraft.value || normalizedTab(target.params.tab) === 'quiz'),
   hasPendingLeaveRisk,
-  savingCurrent,
 )
 
 async function runPageAction(
   action: NonNullable<typeof pendingAction.value>,
   work: (isCurrent: () => boolean) => Promise<void>,
   onError: (reason: unknown) => void,
-): Promise<void> {
+): Promise<boolean> {
   const version = pageVersion
   const isCurrent = () => version === pageVersion
   pendingAction.value = action
   failure.value = null
   try {
     await work(isCurrent)
+    return isCurrent()
   } catch (reason) {
     if (isCurrent()) onError(reason)
+    return false
   } finally {
     if (isCurrent()) pendingAction.value = null
   }
 }
 
-async function persistContent(id: number, isCurrent: () => boolean): Promise<boolean> {
-  const submittedSnapshot = formSnapshot.value
-  savingSnapshot.value = submittedSnapshot
+async function persistContent(
+  id: number,
+  isCurrent: () => boolean,
+  submittedSnapshot = formSnapshot.value,
+): Promise<boolean> {
+  const submittedDraft = draft.value
+  const payload = { ...submittedDraft, unitId: content.value.unitId }
+  let next: LessonEditor
   try {
-    const next = await lessonEditorApi.saveContent(id, {
-      ...draft.value,
-      unitId: content.value.unitId,
-    })
+    next = await lessonEditorApi.saveContent(id, payload)
+  } catch (reason) {
     if (!isCurrent()) return false
-    applyEditor(next, formSnapshot.value !== submittedSnapshot)
-    return true
-  } finally {
-    if (isCurrent() && savingSnapshot.value === submittedSnapshot) savingSnapshot.value = null
+    if (!isWriteOutcomeUnknown(reason)) throw reason
+    const saved = await lessonEditorApi.get(id, classId.value ?? undefined).catch(() => null)
+    if (!isCurrent()) return false
+    if (!saved || !saved.editable || saved.lessonId !== id || saved.unitId !== payload.unitId) throw reason
+    if (JSON.stringify(lessonDraftFields(saved)) !== JSON.stringify(submittedDraft)) throw reason
+    next = saved
   }
+  if (!isCurrent()) return false
+  applyEditor(next, formSnapshot.value !== submittedSnapshot)
+  return true
 }
 
 function saveFailureMessage(reason: unknown): string {
@@ -560,15 +581,18 @@ function saveFailureMessage(reason: unknown): string {
     : resolveApiError(reason, t('lessonEditor.saveFailed'))
 }
 
-async function saveContent(): Promise<void> {
+async function saveContent(restoreFocus = false): Promise<void> {
   const id = lessonId.value
   if (id === null || writePending.value || !editor.value?.editable || !validateTitle()) return
+  const version = pageVersion
+  const shouldRestoreFocus = restoreFocus || document.activeElement === saveDraftButton.value
   const movedPublishedUnit = editor.value.status === 'PUBLISHED' && content.value.unitId !== editor.value.unitId
   const hadDraftContentChange = publishableContentDirty.value
-  await runPageAction(
+  const submittedSnapshot = formSnapshot.value
+  const save = runPageAction(
     'save',
     async (isCurrent) => {
-      if (await persistContent(id, isCurrent)) {
+      if (await persistContent(id, isCurrent, submittedSnapshot)) {
         const key = movedPublishedUnit
           ? hadDraftContentChange
             ? 'lessonEditor.savedWithUnitMove'
@@ -579,15 +603,26 @@ async function saveContent(): Promise<void> {
     },
     (reason) => {
       failure.value = {
-        title: t('lessonEditor.saveFailedTitle'),
-        message: saveFailureMessage(reason),
+        titleKey: isWriteOutcomeUnknown(reason) ? 'lessonEditor.saveUnconfirmedTitle' : 'lessonEditor.saveFailedTitle',
+        message: () => saveFailureMessage(reason),
         retry: () => {
-          saveDraftButton.value?.focus()
-          void saveContent()
+          void saveContent(true)
         },
       }
     },
   )
+  await trackSave(save, () => formSnapshot.value === submittedSnapshot && !panelSaving.value && !pendingQuizDraft.value)
+  if (shouldRestoreFocus && version === pageVersion) {
+    await restoreFocusIfDropped(
+      () =>
+        saveDraftButton.value && !saveDraftButton.value.disabled
+          ? saveDraftButton.value
+          : ((publishButton.value && !publishButton.value.disabled ? publishButton.value : null) ??
+            archiveLessonButton.value ??
+            statusRef.value),
+      () => version === pageVersion,
+    )
+  }
 }
 
 // Publish, archive, restore & discard
@@ -595,10 +630,6 @@ async function saveContent(): Promise<void> {
 const dialog = ref<'publish' | 'discard' | 'archive' | null>(null)
 const dialogError = ref<string | null>(null)
 
-const pinyinReady = computed(() =>
-  editor.value ? isLessonPinyinReady(editor.value, draft.value.keyPhrases, dirty.value) : false,
-)
-const uncheckedAiDraftNumbers = computed(() => uncheckedAiDraftQuestionNumbers(quiz.value))
 const writePending = computed(() => saving.value || panelSaving.value)
 watch(
   writePending,
@@ -608,47 +639,50 @@ watch(
   { flush: 'sync' },
 )
 
+const MISSING_PART_KEYS: Record<LessonMissingPart, string> = {
+  video: 'lessonEditor.footer.needVideo',
+  phrases: 'lessonEditor.footer.needPhrases',
+  activities: 'lessonEditor.footer.needActivities',
+  matchingChoices: 'lessonEditor.footer.needMatchingChoices',
+  quiz: 'lessonEditor.footer.needQuiz',
+}
+
 const publishBlocker = computed<string | null>(() => {
   const current = editor.value
   if (!current) return null
-  if (!content.value.title.trim()) return t('lessonEditor.details.titleMissing')
-  const checklist = current.checklist
-  const keyPhrasesReady = dirty.value
-    ? draft.value.keyPhrases.length > 0 &&
-      draft.value.keyPhrases.every((phrase) => Boolean(phrase.chinese && phrase.meaning))
-    : checklist.keyPhrasesAdded
-  const missing = [
-    checklist.videoAdded ? null : t('lessonEditor.footer.needVideo'),
-    keyPhrasesReady ? null : t('lessonEditor.footer.needPhrases'),
-    checklist.activitiesComplete ? null : t('lessonEditor.footer.needActivities'),
-  ].filter((item) => item !== null)
-  if (missing.length) {
-    if (!checklist.quizzesReady) missing.push(t('lessonEditor.footer.needQuiz'))
-    return t('lessonEditor.footer.needs', { items: formatList(missing, locale.value) })
-  }
-  if (!checklist.quizzesReady) {
-    const count = lessonQuizCount.value
-    if (count > 0 && count < QUIZ_SIZE) {
-      return t('lessonEditor.footer.questionsShort', { count: QUIZ_SIZE - count, total: QUIZ_SIZE }, QUIZ_SIZE - count)
+  const blocker = lessonPublishBlocker(current, draft.value, publishableContentDirty.value)
+  if (!blocker) return null
+  switch (blocker.kind) {
+    case 'titleMissing':
+      return t('lessonEditor.details.titleMissing')
+    case 'missingParts':
+      return t('lessonEditor.footer.needs', {
+        items: formatList(
+          blocker.parts.map((part) => t(MISSING_PART_KEYS[part])),
+          locale.value,
+        ),
+      })
+    case 'questionsShort':
+      return t('lessonEditor.footer.questionsShort', { count: blocker.missing, total: QUIZ_SIZE }, blocker.missing)
+    case 'questionsOver':
+      return t('lessonEditor.footer.questionsOver', { count: blocker.extra, total: QUIZ_SIZE }, blocker.extra)
+    case 'questionMedia':
+      return t('lessonEditor.footer.questionMedia', { numbers: formatList(blocker.numbers.map(String), locale.value) })
+    case 'aiDrafts':
+      return t(
+        'lessonEditor.footer.checkAiDrafts',
+        { numbers: formatList(blocker.numbers.map(String), locale.value) },
+        blocker.numbers.length,
+      )
+    case 'needsPinyin':
+      return t('lessonEditor.footer.needsPinyin')
+    case 'nothingNew':
+      return t('lessonEditor.footer.nothingNew')
+    default: {
+      const exhaustive: never = blocker
+      return exhaustive
     }
-    if (count > QUIZ_SIZE) {
-      return t('lessonEditor.footer.questionsOver', { count: count - QUIZ_SIZE, total: QUIZ_SIZE }, count - QUIZ_SIZE)
-    }
-    return t('lessonEditor.footer.needs', { items: t('lessonEditor.footer.needQuiz') })
   }
-  const drafts = uncheckedAiDraftNumbers.value
-  if (drafts.length) {
-    return t(
-      'lessonEditor.footer.checkAiDrafts',
-      { numbers: formatList(drafts.map(String), locale.value) },
-      drafts.length,
-    )
-  }
-  if (!pinyinReady.value) return t('lessonEditor.footer.needsPinyin')
-  if (current.status === 'PUBLISHED' && !current.hasUnpublishedChanges && !publishableContentDirty.value) {
-    return t('lessonEditor.footer.nothingNew')
-  }
-  return null
 })
 
 const publishChecklist = computed(() => [
@@ -667,13 +701,28 @@ watch(dialog, () => {
   dialogError.value = null
 })
 
-async function publish(): Promise<void> {
+async function runDialogAction(
+  action: 'publish' | 'discard' | 'archive',
+  work: (id: number, isCurrent: () => boolean) => Promise<void>,
+  errorKey: string,
+): Promise<boolean> {
   const id = lessonId.value
-  if (id === null || writePending.value || !editor.value?.editable) return
+  if (id === null || writePending.value) return false
   dialogError.value = null
-  await runPageAction(
+  return runPageAction(
+    action,
+    (isCurrent) => work(id, isCurrent),
+    (reason) => {
+      dialogError.value = resolveApiError(reason, t(errorKey))
+    },
+  )
+}
+
+async function publish(): Promise<void> {
+  if (!editor.value?.editable) return
+  await runDialogAction(
     'publish',
-    async (isCurrent) => {
+    async (id, isCurrent) => {
       if (dirty.value && !(await persistContent(id, isCurrent))) return
       if (editor.value?.status === 'PUBLISHED' && !editor.value.hasUnpublishedChanges) {
         dialog.value = null
@@ -686,77 +735,70 @@ async function publish(): Promise<void> {
       justPublished.value = true
       dialog.value = null
       await nextTick()
-      statusRef.value?.focus()
+      if (isCurrent()) statusRef.value?.focus()
     },
-    (reason) => {
-      dialogError.value = resolveApiError(reason, t('lessonEditor.publish.error'))
-    },
+    'lessonEditor.publish.error',
   )
 }
 
 async function discardChanges(): Promise<void> {
-  const id = lessonId.value
-  if (id === null || writePending.value) return
-  dialogError.value = null
-  await runPageAction(
+  await runDialogAction(
     'discard',
-    async (isCurrent) => {
+    async (id, isCurrent) => {
       const next = await lessonEditorApi.discardChanges(id)
       if (!isCurrent()) return
       applyEditor(next, false)
       dialog.value = null
       showToast(t('lessonEditor.discard.done'))
     },
-    (reason) => {
-      dialogError.value = resolveApiError(reason, t('lessonEditor.discard.error'))
-    },
+    'lessonEditor.discard.error',
   )
 }
 
 async function archiveLesson(): Promise<void> {
-  const id = lessonId.value
-  if (id === null || writePending.value || !editor.value || editor.value.status === 'ARCHIVED') return
-  dialogError.value = null
-  await runPageAction(
+  if (!editor.value?.editable) return
+  const version = pageVersion
+  const archived = await runDialogAction(
     'archive',
-    async (isCurrent) => {
+    async (id, isCurrent) => {
       const next = await lessonEditorApi.archive(id)
       if (!isCurrent()) return
       applyEditor(next, false)
       dialog.value = null
       showToast(t('lessonEditor.archive.done'))
-      await nextTick()
-      ;(restoreLessonButton.value ?? statusRef.value)?.focus()
     },
-    (reason) => {
-      dialogError.value = resolveApiError(reason, t('lessonEditor.archive.error'))
-    },
+    'lessonEditor.archive.error',
   )
+  if (archived && version === pageVersion) {
+    await nextTick()
+    if (version === pageVersion) (restoreLessonButton.value ?? statusRef.value)?.focus()
+  }
 }
 
 async function restoreLesson(): Promise<void> {
   const id = lessonId.value
-  if (id === null || writePending.value || editor.value?.status !== 'ARCHIVED') return
+  if (
+    id === null ||
+    writePending.value ||
+    editor.value?.status !== 'ARCHIVED' ||
+    editor.value.classStatus === 'ARCHIVED' ||
+    sharedUnit.value
+  )
+    return
+  const version = pageVersion
   const hadFocus = document.activeElement === restoreLessonButton.value
-  await runPageAction(
+  const restored = await runPageAction(
     'restoreLesson',
     async (isCurrent) => {
       const next = await lessonEditorApi.restore(id)
       if (!isCurrent()) return
       applyEditor(next, false)
       const asDraft = next.status === 'DRAFT'
-      showToast(
-        t(asDraft ? 'lessonEditor.archive.restoredDraft' : 'lessonEditor.archive.restored', { title: next.title }),
-      )
-      await nextTick()
-      if (hadFocus || !document.activeElement || document.activeElement === document.body) {
-        ;(archiveLessonButton.value ?? statusRef.value)?.focus()
-      }
+      showToast(t(asDraft ? 'adminClasses.page.restoredDraft' : 'adminClasses.page.restored', { title: next.title }))
     },
     (reason) => {
       failure.value = {
-        title: '',
-        message: resolveApiError(reason, t('lessonEditor.archive.restoreError')),
+        message: () => resolveApiError(reason, t('lessonEditor.archive.restoreError')),
         retry: () => {
           restoreLessonButton.value?.focus()
           void restoreLesson()
@@ -764,6 +806,12 @@ async function restoreLesson(): Promise<void> {
       }
     },
   )
+  if (version === pageVersion && (hadFocus || !document.activeElement || document.activeElement === document.body)) {
+    await restoreFocusIfDropped(
+      () => (restored ? (archiveLessonButton.value ?? statusRef.value) : restoreLessonButton.value),
+      () => version === pageVersion,
+    )
+  }
 }
 
 // Undo of a deleted question (A3.36)
@@ -771,41 +819,44 @@ async function restoreLesson(): Promise<void> {
 function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
   const id = lessonId.value
   if (id === null) return
+  const version = pageVersion
+  const targetQuiz = quiz.value?.id ?? quizId
+  const payload = { ...questionPayload(question), position: question.number }
+  const submission = retryableSubmission()
+  const restore = () => {
+    if (version !== pageVersion || writePending.value) return
+    void runPageAction(
+      'restoreQuestion',
+      async (isCurrent) => {
+        const next = await submission.send([id, targetQuiz, payload], (key) =>
+          lessonEditorApi.addQuestion(id, targetQuiz, payload, key),
+        )
+        if (isCurrent()) applyEditor(next)
+      },
+      (reason) => {
+        failure.value = {
+          message: () => resolveApiError(reason, t('lessonEditor.question.error')),
+          retry: restore,
+        }
+      },
+    )
+  }
   showToast(t('lessonEditor.question.deleted', { number: question.number }), {
     label: t('common.undo'),
-    run: () => void restoreQuestion(id, quizId, question),
+    run: restore,
   })
 }
 
-async function restoreQuestion(id: number, quizId: number, question: EditorQuestion): Promise<void> {
-  if (id !== lessonId.value || writePending.value) return
-  await runPageAction(
-    'restore',
-    async (isCurrent) => {
-      const currentQuizId = quiz.value?.id ?? quizId
-      const next = await lessonEditorApi.addQuestion(id, currentQuizId, {
-        ...questionPayload(question),
-        position: question.number,
-      })
-      if (!isCurrent()) return
-      applyEditor(next)
-    },
-    (reason) => {
-      failure.value = { title: '', message: resolveApiError(reason, t('lessonEditor.question.error')), retry: null }
-    },
-  )
-}
-
 watch(
-  lessonId,
+  lessonContext,
   () => {
     pageVersion++
     pendingAction.value = null
-    savingSnapshot.value = null
     dialog.value = null
     hideToast()
     failure.value = null
     justPublished.value = false
+    pendingQuizDraft.value = false
     panelSaving.value = false
   },
   { flush: 'sync' },
@@ -814,6 +865,5 @@ watch(
 onBeforeUnmount(() => {
   pageVersion++
   removeTabGuard()
-  panelSaving.value = false
 })
 </script>

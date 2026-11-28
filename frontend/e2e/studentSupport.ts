@@ -38,11 +38,6 @@ export function rankName(xp: number): string {
   return `Rank ${rank} · ${RANK_TITLES[Math.min(rank, RANK_TITLES.length) - 1]}`
 }
 
-/** The toast of a page, found by its message. */
-export function toast(page: Page, message: string): Locator {
-  return page.getByRole('status').filter({ hasText: message })
-}
-
 /**
  * A result that takes Amira past a rank (every 100 XP) opens "You reached Rank N · …" over it; Keep going closes it.
  * Nothing opens when the XP stays in the same rank.

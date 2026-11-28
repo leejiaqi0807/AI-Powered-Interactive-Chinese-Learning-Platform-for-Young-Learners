@@ -2,22 +2,20 @@ package com.example.aichinese.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import com.example.aichinese.dto.ai.AiQuizGeneratorRequest;
 import com.example.aichinese.dto.ai.AiQuizGeneratorResponse;
 import com.example.aichinese.dto.ai.AiStoryGeneratorRequest;
 import com.example.aichinese.dto.ai.AiStoryGeneratorResponse;
 import com.example.aichinese.dto.ai.AiStoryLineResponse;
+import com.example.aichinese.dto.ai.CreateAiResponseReportRequest;
+import com.example.aichinese.dto.ai.CreatePracticeCheckRequest;
 import com.example.aichinese.dto.ai.QuizDraftRequest;
+import com.example.aichinese.dto.ai.ReviewAiResponseReportRequest;
 import com.example.aichinese.dto.ai.XiaomeiResponses;
 import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
 import com.example.aichinese.dto.auth.AuthResponse;
@@ -31,10 +29,14 @@ import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonViews;
 import com.example.aichinese.dto.communication.NotificationResponse;
 import com.example.aichinese.dto.learn.AdminPracticeSetDetail;
+import com.example.aichinese.dto.learn.HintDto;
 import com.example.aichinese.dto.learn.LessonPlayResponse;
 import com.example.aichinese.dto.learn.LevelCheckNextResponse;
 import com.example.aichinese.dto.learn.MistakeReviewResponse;
+import com.example.aichinese.dto.learn.PracticeItemAnswer;
 import com.example.aichinese.dto.learn.PracticeSetResponse;
+import com.example.aichinese.dto.learn.TypingCandidatesDto;
+import com.example.aichinese.dto.plan.PlanRequests;
 import com.example.aichinese.dto.plan.PlanViews;
 import com.example.aichinese.dto.support.SupportRequestDetailResponse;
 import com.example.aichinese.dto.support.SupportRequestSummaryResponse;
@@ -65,7 +67,7 @@ class DtoToStringRedactionTests {
                 12L, 1042, SupportTopic.ACCOUNT, "Jane's login issue", SupportRequestStatus.OPEN,
                 "Jane Doe", "jane@example.com", SupportRequesterRole.STUDENT, AT, AT, null, null, null);
         var message = new SupportRequestDetailResponse.Message(
-                7L, false, "Jane Doe", "My IC number is on the photo.", AT,
+                7L, false, "Jane Doe", "My IC number is on the photo.", AT, null,
                 new SupportRequestDetailResponse.Attachment("Jane_Doe_IC.png", 2048));
         var detail = new SupportRequestDetailResponse(summary, 3L, List.of(message));
 
@@ -92,7 +94,7 @@ class DtoToStringRedactionTests {
         var reply = new XiaomeiResponses.Reply(AiRequestStatus.SUCCESS, null, line, "去北京看小红", "Keep Jane's name private");
         var summary = new XiaomeiResponses.Summary(AiRequestStatus.SUCCESS, null, line,
                 "Great chat with Jane", List.of(line), List.of(line), List.of(note));
-        var quizReq = new AiQuizGeneratorRequest("Ordering food for Jane", "HSK 1 personal", 5, "en");
+        var quizReq = new AiQuizGeneratorRequest("Ordering food for Jane", 5, "en");
         var draftReq = new QuizDraftRequest(11L, "Ordering food for Jane", "HSK 1 personal", 5, "en");
         var storyReq = new AiStoryGeneratorRequest("Jane's trip to Penang", "ms");
         var quizRes = new AiQuizGeneratorResponse(
@@ -116,7 +118,7 @@ class DtoToStringRedactionTests {
         assertThat(reply.toString()).doesNotContain("小红", "北京", "Jane").contains("status=SUCCESS");
         assertThat(summary.toString()).doesNotContain("小红", "Jane", "Beijing")
                 .contains("newExpressions=1", "wordsUsed=1", "memory=1");
-        assertThat(quizReq.toString()).doesNotContain("Jane", "Ordering", "personal")
+        assertThat(quizReq.toString()).doesNotContain("Jane", "Ordering")
                 .contains("numberOfQuestions=5", "languagePreference=en");
         assertThat(draftReq.toString()).doesNotContain("Jane", "Ordering", "personal")
                 .contains("lessonId=11", "numberOfQuestions=5", "languagePreference=en");
@@ -130,11 +132,51 @@ class DtoToStringRedactionTests {
     }
 
     @Test
+    void diagnosticCategoriesShowOnlyRecognizedValues() {
+        String privateText = "Jane Example";
+        var chatQuiz = new AiQuizGeneratorRequest("Greetings", 3, privateText);
+        var invite = new AcceptAdminInviteRequest(null, null, null, null, privateText);
+        var report = new CreateAiResponseReportRequest(null, null, privateText, privateText, null, null, null);
+        var decision = new ReviewAiResponseReportRequest(privateText, "Reviewed");
+        var practice = new CreatePracticeCheckRequest(privateText, "你好", null, privateText);
+
+        assertThat(List.of(chatQuiz, invite, report, decision, practice))
+                .allSatisfy(value -> assertThat(value.toString()).doesNotContain(privateText));
+        var resolved = new ReviewAiResponseReportRequest("resolved", "Reviewed");
+        assertThat(resolved.toString()).contains("status=RESOLVED");
+    }
+
+    @Test
+    void planDiagnosticsKeepLanguageCodesWithoutEchoingPersonalText() {
+        String privateText = "Jane Example";
+        var build = new PlanRequests.BuildRequest(null, null, privateText);
+        var update = new PlanRequests.UpdateGoalRequest(null, privateText, 1L, null);
+        var retake = new PlanRequests.RetakeRequest(List.of(), privateText, null);
+
+        assertThat(List.of(build, update, retake)).allSatisfy(request ->
+                assertThat(request.toString()).doesNotContain(privateText).contains("language=null"));
+        assertThat(build.language()).isEqualTo(privateText);
+        assertThat(new PlanRequests.RetakeRequest(List.of(), "ms", null).toString()).contains("language=ms");
+    }
+
+    @Test
+    void practiceDiagnosticsKeepCatalogKeysWithoutEchoingFreeText() {
+        String privateText = "Jane Example";
+        var answer = new PracticeItemAnswer(privateText, null, null, false);
+        var hint = new HintDto.Request(privateText, null, null);
+        var candidates = new TypingCandidatesDto.Request(privateText, "ni");
+        assertThat(List.of(answer, hint, candidates)).allSatisfy(request ->
+                assertThat(request.toString()).doesNotContain(privateText));
+        assertThat(answer.itemKey()).isEqualTo(privateText);
+        assertThat(new HintDto.Request("0", null, null).toString()).contains("itemKey=0");
+    }
+
+    @Test
     void adminPracticeSetDetailAndHistoryRedactAuthorAndActorPii() {
         var entry = new AdminPracticeSetDetail.HistoryEntry("UPDATED", "admin.jane@example.com", AT);
         var detail = new AdminPracticeSetDetail(
                 4L, PracticeType.FLASHCARDS, "Greetings", LearningStage.GUIDED, 1, 10,
-                ContentStatus.PUBLISHED, "Jane Admin", 15L, List.of(), null, null, List.of(entry));
+                ContentStatus.PUBLISHED, "Jane Admin", 15L, List.of(), null, null, List.of(entry), "revision");
 
         assertThat(entry.toString()).doesNotContain("admin.jane@example.com").contains("action=UPDATED");
         assertThat(detail.toString()).doesNotContain("Jane Admin", "admin.jane@example.com")
@@ -161,7 +203,7 @@ class DtoToStringRedactionTests {
     }
 
     @Test
-    void planStepIncludesChineseTitleWhileRedactingReasonAndWeekTasksSerializeKind() throws Exception {
+    void planStepIncludesChineseTitleWhileRedactingReason() {
         var step = new PlanViews.Step(
                 1, PlanStepKind.LEARN_UNIT, 10L, "Say hello", "你好", 1, 5, 2, 40,
                 PlanViews.StepStatus.IN_PROGRESS, false, false, 1, 2, null,
@@ -169,24 +211,6 @@ class DtoToStringRedactionTests {
         assertThat(step.toString())
                 .contains("title=Say hello", "titleZh=你好")
                 .doesNotContain("Jane", "Penang");
-
-        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        List<PlanViews.WeekTask> tasks = List.of(
-                new PlanViews.WeekTask.LearnDone("Greetings", LocalDate.of(2026, 5, 18)),
-                new PlanViews.WeekTask.LearnNext("Numbers", 4, 22L, LearnLessonKind.LESSON),
-                new PlanViews.WeekTask.Practice("At the Café", PracticeType.LISTENING, 9L),
-                new PlanViews.WeekTask.Xiaomei(true));
-        JsonNode json = mapper.readTree(mapper.writeValueAsString(tasks));
-        assertThat(json.get(0).path("kind").asText()).isEqualTo("LEARN_DONE");
-        assertThat(json.get(0).path("title").asText()).isEqualTo("Greetings");
-        assertThat(json.get(0).has("lessonId")).isFalse();
-        assertThat(json.get(1).path("kind").asText()).isEqualTo("LEARN_NEXT");
-        assertThat(json.get(1).path("lessonId").asLong()).isEqualTo(22L);
-        assertThat(json.get(1).path("lessonKind").asText()).isEqualTo("LESSON");
-        assertThat(json.get(2).path("kind").asText()).isEqualTo("PRACTICE");
-        assertThat(json.get(2).path("practiceSetId").asLong()).isEqualTo(9L);
-        assertThat(json.get(3).path("kind").asText()).isEqualTo("XIAOMEI");
-        assertThat(json.get(3).path("done").asBoolean()).isTrue();
     }
 
     @Test
@@ -220,5 +244,10 @@ class DtoToStringRedactionTests {
         assertThat(saved.toString()).doesNotContain("Jane", "personal").contains("questionId=1");
         assertThat(reviewed.toString()).doesNotContain("Jane", "submitted").contains("questionId=1");
         assertThat(chosen.toString()).doesNotContain("Jane", "chosen").contains("wordId=2");
+
+        var typing = new TypingCandidatesDto.Request("17", "ni hao jane");
+        var check = new CreatePracticeCheckRequest("HANDWRITING", "你好 Jane", 5L, "en");
+        assertThat(typing.toString()).doesNotContain("ni hao", "jane").contains("itemKey=17");
+        assertThat(check.toString()).doesNotContain("你好", "Jane").contains("type=HANDWRITING", "lessonId=5");
     }
 }

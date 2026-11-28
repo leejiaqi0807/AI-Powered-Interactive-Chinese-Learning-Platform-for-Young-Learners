@@ -1,7 +1,9 @@
 package com.example.aichinese.dto.auth;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
-import static com.example.aichinese.dto.DtoNormalization.strip;
+import static com.example.aichinese.util.TextUtils.normalizeEmail;
+
+import com.example.aichinese.dto.DtoNormalization;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -9,7 +11,7 @@ import jakarta.validation.constraints.Size;
 
 public record LoginRequest(
         @NotBlank(message = "Email is required")
-        @Email(message = "Email format is invalid")
+        @Email(regexp = DtoNormalization.SAFE_EMAIL_CHARS_PATTERN, message = "Email format is invalid")
         @Size(max = 150, message = "Email must be at most 150 characters")
         String email,
         @NotBlank(message = "Password is required")
@@ -19,7 +21,7 @@ public record LoginRequest(
         Boolean keepSignedIn) {
 
     public LoginRequest {
-        email = strip(email);
+        email = normalizeEmail(email);
         keepSignedIn = keepSignedIn == null || keepSignedIn;
     }
 

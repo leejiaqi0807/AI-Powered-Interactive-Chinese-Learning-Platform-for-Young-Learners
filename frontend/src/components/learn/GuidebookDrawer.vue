@@ -3,6 +3,7 @@
     variant="drawer"
     :title="t('learn.guidebookTitle', { number: unit.number })"
     :subtitle="t('learn.guidebookSubtitle', { title: unit.title, titleZh: unit.titleZh })"
+    :loading="guide.loading.value"
     test-id="guidebook"
     @close="emit('close')"
   >
@@ -26,7 +27,9 @@
           <li v-for="(phrase, index) in guide.data.value.phrases" :key="`${index}-${phrase.hanzi}`">
             <span class="row-list-copy">
               <strong class="learn-guide-phrase" lang="zh-CN">{{ phrase.hanzi }}</strong>
-              <span class="row-list-meta">{{ phrase.pinyin }} · {{ phrase.meaning }}</span>
+              <span class="row-list-meta"
+                ><span lang="zh-Latn">{{ phrase.pinyin }}</span> · {{ phrase.meaning }}</span
+              >
             </span>
             <ListenButtons :text="phrase.hanzi" />
           </li>
@@ -42,8 +45,7 @@
         v-if="!guide.data.value.phrases.length && !guide.data.value.tips.length"
         tone="empty"
         icon="learn"
-        :title="t('learn.guidebookTitle', { number: unit.number })"
-        :message="t('learn.guidebookSubtitle', { title: unit.title, titleZh: unit.titleZh })"
+        :title="t('learn.guidebookEmpty')"
       />
     </template>
     <template #footer>

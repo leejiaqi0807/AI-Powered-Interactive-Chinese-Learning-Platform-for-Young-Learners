@@ -181,7 +181,9 @@
 					  application-test.yml / application-demo-test.yml.
 					-->
 					<systemPropertyVariables>
+						<app.ai.enable-real-provider>false</app.ai.enable-real-provider>
 						<app.cors.allowed-origins></app.cors.allowed-origins>
+						<app.email.enabled>false</app.email.enabled>
 						<app.scheduling.enabled>false</app.scheduling.enabled>
 						<app.security.forwarded.trusted-proxies></app.security.forwarded.trusted-proxies>
 					</systemPropertyVariables>

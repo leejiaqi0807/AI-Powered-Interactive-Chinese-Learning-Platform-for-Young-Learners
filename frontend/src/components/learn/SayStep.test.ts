@@ -2,6 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 
+import { stubSpeech } from '@/test/fakeSpeech'
+
 /** A recorder whose state the test sets; start() and stop() are spies. */
 const recorder = vi.hoisted(() => ({ current: null as null | ReturnType<typeof fakeRecorder> }))
 
@@ -32,8 +34,9 @@ function setPermission(state: PermissionState | null): void {
   })
 }
 
-function mountStep() {
+function mountStep(attachTo?: HTMLElement) {
   return mount(SayStep, {
+    ...(attachTo ? { attachTo } : {}),
     props: { hanzi: '爸爸', pinyin: 'bàba', meaning: 'dad' },
     global: { stubs: { teleport: true } },
   })
@@ -147,11 +150,32 @@ describe('SayStep (say a phrase from the lesson)', () => {
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe('Audio didn’t load')
     await wrapper.get('[data-testid="say-play"]').trigger('click')
+    await flushPromises()
     expect(play).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     await wrapper.get('audio').trigger('play')
     expect(wrapper.get('[data-testid="say-play"]').text()).toBe('Stop')
     expect(wrapper.get('[data-testid="say-play"]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('keeps model speech out of an active microphone recording and restores it afterwards', async () => {
+    const speech = stubSpeech([{ lang: 'zh-CN' }])
+    const wrapper = mountStep()
+    await wrapper.get('.learn-listen-play').trigger('click')
+    expect(speech.speak).toHaveBeenCalledOnce()
+
+    for (const phase of ['requesting', 'recording'] as const) {
+      recorder.current!.status.value = phase
+      await flushPromises()
+      const model = wrapper.find('.learn-listen-play')
+      if (model.exists()) await model.trigger('click')
+      expect(speech.speak).toHaveBeenCalledOnce()
+    }
+
+    recorder.current!.status.value = 'recorded'
+    await flushPromises()
+    await wrapper.get('.learn-listen-play').trigger('click')
+    expect(speech.speak).toHaveBeenCalledTimes(2)
   })
 
   it('without a recorder, says the phrase can be said out loud', () => {
@@ -165,11 +189,7 @@ describe('SayStep (say a phrase from the lesson)', () => {
   })
 
   it('hands focus across the Record and Stop swap and surfaces native audio element errors', async () => {
-    const wrapper = mount(SayStep, {
-      attachTo: document.body,
-      props: { hanzi: '爸爸', pinyin: 'bàba', meaning: 'dad' },
-      global: { stubs: { teleport: true } },
-    })
+    const wrapper = mountStep(document.body)
 
     wrapper.get<HTMLButtonElement>('[data-testid="say-record"]').element.focus()
     recorder.current!.status.value = 'recording'
@@ -183,6 +203,5 @@ describe('SayStep (say a phrase from the lesson)', () => {
 
     await wrapper.get('audio').trigger('error')
     expect(wrapper.get('[role="alert"]').text()).toBe('Audio didn’t load')
-    wrapper.unmount()
   })
 })

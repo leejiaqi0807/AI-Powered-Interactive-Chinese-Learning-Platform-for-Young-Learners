@@ -7,6 +7,7 @@
       <IconGlyph name="alert" :size="18" />
       <p class="home-notice-copy" role="status">{{ t('studentHome.offline') }}</p>
       <button
+        ref="retryButton"
         class="btn btn-secondary btn-sm"
         type="button"
         :disabled="retrying"
@@ -41,9 +42,17 @@
     <template v-else-if="home">
       <div v-if="!home.email.confirmed" class="callout home-notice is-info" data-testid="home-email">
         <IconGlyph name="mail" :size="18" />
-        <p class="home-notice-copy">{{ t('studentHome.confirmEmail', { email: home.email.email }) }}</p>
+        <p class="home-notice-copy">
+          {{
+            t(home.email.deliveryAvailable ? 'studentHome.confirmEmail' : 'studentHome.emailUnavailable', {
+              email: home.email.email,
+            })
+          }}
+        </p>
         <p v-if="sendError" class="field-error" role="alert">{{ sendError }}</p>
         <button
+          v-if="home.email.deliveryAvailable"
+          ref="sendAgainButton"
           class="btn btn-secondary btn-sm"
           type="button"
           :disabled="sending"
@@ -80,7 +89,12 @@
       </div>
 
       <div class="home-desk">
-        <HomeNextTile :next="home.next" :has-plan="planRunning" :first-time="home.firstTime" />
+        <HomeNextTile
+          :has-published-lessons="home.hasPublishedLessons"
+          :next="home.next"
+          :has-plan="planRunning"
+          :first-time="home.firstTime"
+        />
 
         <div class="home-rail">
           <!-- No plan yet, on any day: the offer to build one. -->
@@ -107,6 +121,7 @@
               <span class="type-caption">{{ t('common.dailyGoal') }}</span>
             </div>
             <FilterChips
+              ref="dailyGoalChips"
               :model-value="home.today.dailyGoalXp"
               :label="t('common.dailyGoal')"
               :options="dailyGoalOptions"
@@ -154,7 +169,7 @@ import { accountOpsApi } from '@/api/ops'
 import { planApi } from '@/api/plan'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
-import FilterChips from '@/components/common/FilterChips.vue'
+import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -164,15 +179,17 @@ import { goalTitle, planExpired, practiceSetTitle } from '@/components/plan/plan
 import { REASON_ICONS } from '@/components/plan/planLabels'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { usePageRedirect } from '@/composables/usePageNavigation'
+import { canTalkWithXiaomei } from '@/composables/usePublicPlatformSettings'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { mistakesReview, practiceSetRoute } from '@/config/practiceActivities'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
-import { hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatWeekdayDate, ratioPercent, shiftDay } from '@/utils/format'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { DAILY_GOALS } from '@/utils/xpLevel'
@@ -194,7 +211,7 @@ const { toast, showToast } = useToast()
 // Offline is said on the page; when the connection returns, Home reads today again before confirming recovery.
 const { online } = useOnlineStatus(async () => {
   await resource.reload()
-  if (!isUnmounted() && !resource.error.value) showToast(t('studentHome.backOnline'))
+  if (!isUnmounted() && online.value && !resource.error.value) showToast(t('studentHome.backOnline'))
 })
 
 const home = resource.data
@@ -202,9 +219,16 @@ const plan = computed(() => home.value?.plan ?? null)
 const redirectingToSetup = computed(() => home.value?.setupState === 'NOT_STARTED')
 const retrying = ref(false)
 const sending = ref(false)
-const sendError = ref<string | null>(null)
+const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
+  isWriteOutcomeUnknown(reason)
+    ? t('common.emailLinkUnconfirmed')
+    : resolveApiError(reason, t('studentHome.sendError')),
+)
 const savingGoal = ref(false)
-const goalError = ref<string | null>(null)
+const { failure: goalFailure, error: goalError } = useRequestFailure()
+const retryButton = ref<HTMLButtonElement | null>(null)
+const sendAgainButton = ref<HTMLButtonElement | null>(null)
+const dailyGoalChips = ref<FilterChipsHandle | null>(null)
 
 async function retryLoad(): Promise<void> {
   if (retrying.value) return
@@ -214,6 +238,10 @@ async function retryLoad(): Promise<void> {
   } finally {
     if (!isUnmounted()) retrying.value = false
   }
+  await restoreFocusIfDropped(
+    () => retryButton.value,
+    () => !isUnmounted(),
+  )
 }
 
 usePageRedirect(() => (redirectingToSetup.value ? { name: 'student-setup' } : null))
@@ -265,7 +293,7 @@ const goalAction = computed<{ label: string; to: RouteLocationRaw }>(() => {
 })
 
 const dailyGoalOptions = computed(() =>
-  DAILY_GOALS.map((xp) => ({ value: xp, label: t('plan.result.dailyGoalOption', { xp }) })),
+  DAILY_GOALS.map((xp) => ({ value: xp, label: t('common.dailyGoalOption', { xp }) })),
 )
 
 /** Behind, or past the goal date: what happened and what to do, once (the strip keeps the week). */
@@ -293,7 +321,7 @@ function xiaomeiItem(first: boolean): TimelineItem {
     key: 'xiaomei',
     when: t('studentHome.anytime'),
     title: first ? t('studentHome.sayHi') : t('plan.page.xiaomei'),
-    meta: t('studentHome.talkMeta'),
+    meta: t('plan.page.xiaomeiMeta'),
     action: { label: t('studentHome.startTalking'), to: { name: 'student-ai', params: { tab: 'talk' } } },
   }
 }
@@ -318,7 +346,7 @@ const todayItems = computed<TimelineItem[]>(() => {
         action: { label: t('studentHome.practise'), to: practiceSetRoute(practice.type, practice.setId) },
       })
     }
-    items.push(xiaomeiItem(true))
+    if (canTalkWithXiaomei(value.textConversationAvailable)) items.push(xiaomeiItem(true))
     const optional = summary.optionalClass
     if (optional) {
       items.push({
@@ -331,32 +359,39 @@ const todayItems = computed<TimelineItem[]>(() => {
         action: { label: t('studentHome.findClasses'), to: { name: 'student-classes-find' } },
       })
     }
+    if (!items.length) items.push(practiceItem())
     return items
   }
   const mistakes = value.today.mistakesWaiting
   if (mistakes > 0) {
+    const review = mistakesReview(mistakes)
     items.push({
       key: 'mistakes',
       when: t('studentHome.then'),
-      title: t('studentHome.fixMistakes', { count: mistakes }, mistakes),
+      title: t('studentHome.fixMistakes', { count: review.count }, review.count),
       // S3.01: where the review is, what it takes and pays, as the Practice tab's Mistakes footer says it.
-      meta: t('studentHome.fixMeta', mistakesReview(mistakes)),
+      meta: t('studentHome.fixMeta', { minutes: review.minutes, reward: t('common.mistakeReward', { xp: review.xp }) }),
       action: { label: t('studentHome.startReview'), to: { name: 'student-practice-review' } },
     })
   }
-  items.push(xiaomeiItem(false))
+  if (canTalkWithXiaomei(value.textConversationAvailable)) items.push(xiaomeiItem(false))
+  if (!items.length) items.push(practiceItem())
   return items
 })
 
 /** Then · a practice set, Later · a class, Anytime · Xiaomei. */
-const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
-  {
+function practiceItem(): TimelineItem {
+  return {
     key: 'practice',
     when: t('studentHome.then'),
     title: t('studentHome.tryPractice'),
     meta: t('studentHome.tryPracticeMeta'),
-    action: { label: t('studentHome.openPractice'), to: { name: 'student-practice' } },
-  },
+    action: { label: t('studentHome.openPractice'), to: '/student/practice' },
+  }
+}
+
+const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
+  practiceItem(),
   {
     key: 'class',
     when: t('studentHome.later'),
@@ -364,7 +399,7 @@ const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
     meta: t('studentHome.joinClassMeta'),
     action: { label: t('studentHome.findClass'), to: { name: 'student-classes-find' } },
   },
-  xiaomeiItem(true),
+  ...(home.value && canTalkWithXiaomei(home.value.textConversationAvailable) ? [xiaomeiItem(true)] : []),
 ])
 
 async function sendAgain(): Promise<void> {
@@ -372,28 +407,35 @@ async function sendAgain(): Promise<void> {
   const session = getAuthSessionVersion()
   const stillActive = () => !isUnmounted() && session === getAuthSessionVersion()
   sending.value = true
-  sendError.value = null
+  sendFailure.value = null
   try {
     const sent = await accountOpsApi.resendEmailConfirmation()
-    if (stillActive()) showToast(t('studentHome.linkSent', { email: sent.email }))
+    if (stillActive() && home.value) {
+      resource.replace({ ...home.value, email: sent })
+      if (sent.deliveryAvailable) showToast(t('studentHome.linkSent', { email: sent.email }))
+    }
   } catch (reason) {
     if (!stillActive()) return
     if (home.value && hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED)) {
       resource.replace({ ...home.value, email: { ...home.value.email, confirmed: true } })
     } else {
-      sendError.value = resolveApiError(reason, t('studentHome.sendError'))
+      sendFailure.value = { reason }
     }
   } finally {
     if (!isUnmounted()) sending.value = false
   }
+  await restoreFocusIfDropped(
+    () => (sendAgainButton.value?.isConnected ? sendAgainButton.value : document.getElementById('main-content')),
+    () => !isUnmounted(),
+  )
 }
 
 async function setDailyGoal(xp: number): Promise<void> {
-  if (savingGoal.value || home.value?.today.dailyGoalXp === xp) return
+  if (savingGoal.value || !home.value) return
   const session = getAuthSessionVersion()
   const stillActive = () => !isUnmounted() && session === getAuthSessionVersion()
   savingGoal.value = true
-  goalError.value = null
+  goalFailure.value = null
   try {
     const { dailyGoalXp } = await xpApi.setDailyGoal(xp)
     if (session === getAuthSessionVersion()) notifyProgressChanged()
@@ -405,9 +447,10 @@ async function setDailyGoal(xp: number): Promise<void> {
     await resource.reload()
     if (stillActive()) showToast(t('plan.result.dailyGoalSaved', { xp: dailyGoalXp }))
   } catch (reason) {
-    if (stillActive()) goalError.value = resolveApiError(reason, t('plan.result.dailyGoalError'))
+    if (stillActive()) goalFailure.value = { reason, fallback: () => t('plan.result.dailyGoalError') }
   } finally {
     if (!isUnmounted()) savingGoal.value = false
   }
+  await restoreFocusIfDropped(() => () => dailyGoalChips.value?.focusSelected(), stillActive)
 }
 </script>

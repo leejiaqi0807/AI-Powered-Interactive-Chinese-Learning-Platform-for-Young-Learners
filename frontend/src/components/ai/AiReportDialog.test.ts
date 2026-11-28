@@ -1,22 +1,19 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { AiReportPayload } from '@/types/ai'
+import type { AiReportAttachment } from '@/types/ai'
 
 const api = vi.hoisted(() => ({ report: vi.fn() }))
 vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
 
 import AiReportDialog from './AiReportDialog.vue'
 
-const answer: Omit<AiReportPayload, 'reasonCategory' | 'description'> = {
+const answer: AiReportAttachment = {
   featureKey: 'CHAT_TUTOR',
   chatMessageId: 12,
 }
 
-function mountDialog(props: {
-  payload: Omit<AiReportPayload, 'reasonCategory' | 'description'>
-  defaultReason?: 'OTHER' | 'SCORE_SEEMS_WRONG'
-}) {
+function mountDialog(props: { payload: AiReportAttachment; defaultReason?: 'OTHER' | 'SCORE_SEEMS_WRONG' }) {
   return mount(AiReportDialog, {
     props: { ...props, title: 'Report this answer', attached: 'Your question and answer are attached.' },
     global: { stubs: { teleport: true } },
@@ -43,7 +40,10 @@ describe('AiReportDialog', () => {
 
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(api.report).toHaveBeenCalledWith({ featureKey: 'CHAT_TUTOR', chatMessageId: 12, reasonCategory: 'OTHER' })
+    expect(api.report).toHaveBeenCalledWith(
+      { featureKey: 'CHAT_TUTOR', chatMessageId: 12, reasonCategory: 'OTHER' },
+      expect.any(String),
+    )
     expect(wrapper.emitted('sent')).toHaveLength(1)
   })
 
@@ -54,6 +54,22 @@ describe('AiReportDialog', () => {
       'SCORE_SEEMS_WRONG',
       'INCORRECT_CONTENT',
       'UNCLEAR_EXPLANATION',
+      'INAPPROPRIATE_CONTENT',
+      'OTHER',
+    ])
+    expect(chosenReason(wrapper)).toBe('SCORE_SEEMS_WRONG')
+  })
+
+  it('uses the practice-check reason list leading with SCORE_SEEMS_WRONG without duplicating it', () => {
+    const practicePayload: AiReportAttachment = {
+      featureKey: 'PRACTICE_CHECK',
+      practiceCheckId: 9,
+    }
+    const wrapper = mountDialog({ payload: practicePayload, defaultReason: 'SCORE_SEEMS_WRONG' })
+
+    expect(wrapper.findAll('option').map((option) => option.attributes('value'))).toEqual([
+      'SCORE_SEEMS_WRONG',
+      'INCORRECT_CONTENT',
       'INAPPROPRIATE_CONTENT',
       'OTHER',
     ])

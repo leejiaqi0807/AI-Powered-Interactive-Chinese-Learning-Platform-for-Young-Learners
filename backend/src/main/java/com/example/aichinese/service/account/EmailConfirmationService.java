@@ -21,12 +21,13 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
+import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
 /**
  * Confirming a new student's e-mail address: a link is e-mailed at sign-up and can be sent again from Home (once a
- * minute, five times a day). Opening it marks the address confirmed; learning is never blocked while it waits.
+ * minute, five times in any rolling one-day period). Opening it marks the address confirmed; learning is never blocked while it waits.
  * Accounts that existed before, and changed addresses confirmed through Account, count as confirmed.
  */
 @Service
@@ -47,7 +48,9 @@ public class EmailConfirmationService {
     /** Sign-up: the first link (the account is new, so there is nothing to limit or retire yet). */
     @Transactional
     public void sendFirstLink(User user) {
-        issue(user, LocalDateTime.now());
+        if (emailProperties.enabled()) {
+            issue(user, LocalDateTime.now());
+        }
     }
 
     /** "Send the link again" on Home. READ_COMMITTED sees concurrent updates under the account lock without gap locks. */
@@ -57,16 +60,19 @@ public class EmailConfirmationService {
         if (user.getEmailVerifiedAt() != null) {
             throw new ResponseStatusException(BAD_REQUEST, "Your email address is already confirmed.");
         }
+        if (!emailProperties.enabled()) {
+            return status(user);
+        }
         LocalDateTime now = LocalDateTime.now();
         List<EmailConfirmationToken> recent = tokenRepository
                 .findByUserIdAndCreatedAtAfterOrderByCreatedAtDescIdDesc(user.getId(), now.minusDays(1));
+        if (recent.size() >= MAX_LINKS_PER_DAY) {
+            throw new ResponseStatusException(TOO_MANY_REQUESTS,
+                    "You have reached the confirmation link limit for the past day. Please try again later.");
+        }
         if (!recent.isEmpty() && recent.getFirst().getCreatedAt().isAfter(now.minus(RESEND_INTERVAL))) {
             throw new ResponseStatusException(TOO_MANY_REQUESTS,
                     "We just sent a link. Please wait a minute before asking for another one.");
-        }
-        if (recent.size() >= MAX_LINKS_PER_DAY) {
-            throw new ResponseStatusException(TOO_MANY_REQUESTS,
-                    "You asked for several links today. Please try again tomorrow.");
         }
         // Only the newest link works.
         tokenRepository.retireOpenTokensForUser(user.getId(), now);
@@ -80,9 +86,8 @@ public class EmailConfirmationService {
         EmailVerificationTokenClaimer.Claimed<EmailConfirmationToken> claimed = tokenClaimer.claim(
                 tokenRepository,
                 rawToken,
-                (user, token) -> user.getEmail().equalsIgnoreCase(token.getEmail()),
-                () -> new ResponseStatusException(
-                        BAD_REQUEST, "This confirmation link has expired. Send a new one from Home."));
+                (user, token) -> TextUtils.sameEmail(user.getEmail(), token.getEmail()),
+                "This confirmation link has expired. Send a new one from Home.");
         User user = claimed.user();
         if (user.getEmailVerifiedAt() == null) {
             user.setEmailVerifiedAt(claimed.claimedAt());
@@ -93,7 +98,7 @@ public class EmailConfirmationService {
     }
 
     public EmailConfirmationView status(User user) {
-        return new EmailConfirmationView(user.getEmail(), user.getEmailVerifiedAt() != null);
+        return new EmailConfirmationView(user.getEmail(), user.getEmailVerifiedAt() != null, emailProperties.enabled());
     }
 
     private void issue(User user, LocalDateTime now) {

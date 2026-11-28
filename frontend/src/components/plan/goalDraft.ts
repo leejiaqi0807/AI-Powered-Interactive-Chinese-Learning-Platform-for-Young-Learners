@@ -83,19 +83,20 @@ export function goalInput(draft: GoalDraft): GoalInput {
   return { ...fields, reason, deadline }
 }
 
+export function goalSignature(draft: GoalDraft): string {
+  return JSON.stringify({
+    ...goalFields(draft),
+    goals: [...draft.goals].sort(),
+    focus: [...draft.focus].sort(),
+  })
+}
+
 /**
  * The two drafts ask for the same goal (the order of the picks aside). "Update my goal" opens on the plan's own goal and
  * offers "Rebuild my plan" only once something differs. "No date" counts as a change from a date that has passed.
  */
 export function sameGoal(a: GoalDraft, b: GoalDraft): boolean {
-  const key = (draft: GoalDraft) => {
-    return JSON.stringify({
-      ...goalFields(draft),
-      goals: [...draft.goals].sort(),
-      focus: [...draft.focus].sort(),
-    })
-  }
-  return key(a) === key(b)
+  return goalSignature(a) === goalSignature(b)
 }
 
 /** "Not sure yet" stands alone: picking it clears the others, and picking another goal clears it. */

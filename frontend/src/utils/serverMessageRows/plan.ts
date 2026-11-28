@@ -1,5 +1,11 @@
 import type { MessageRow } from './types'
 
+/** Canonical backend refusal when building a plan with an incomplete level check. */
+export const FINISH_LEVEL_CHECK_FIRST_MESSAGE = 'Finish the level check first.'
+
+export const PLAN_CHANGED_MESSAGE =
+  'Your learning plan changed while this request was running. Reload it and try again.'
+
 /** Canonical backend refusal when updating or confirming without an existing learning plan. */
 export const BUILD_PLAN_FIRST_MESSAGE = 'Build your learning plan first.'
 
@@ -12,7 +18,7 @@ export const EMAIL_ALREADY_CONFIRMED_MESSAGE = 'Your email address is already co
 /** Backend messages of the learning plan module, translated like the rows in utils/serverMessages.ts. */
 export const PLAN_MESSAGES: readonly MessageRow[] = [
   // Building and changing the plan (LearningPlanService, LevelCheckService)
-  ['Finish the level check first.', 'Selesaikan semakan tahap dahulu.', '请先完成水平测试。'],
+  [FINISH_LEVEL_CHECK_FIRST_MESSAGE, 'Selesaikan semakan tahap dahulu.', '请先完成水平测试。'],
   [
     'Tell us your reason in your own words.',
     'Beritahu sebab anda dengan kata-kata anda sendiri.',
@@ -36,7 +42,7 @@ export const PLAN_MESSAGES: readonly MessageRow[] = [
     '这个计划的目标日期已过。请重新生成。',
   ],
   [
-    'Your learning plan changed while this request was running. Reload it and try again.',
+    PLAN_CHANGED_MESSAGE,
     'Pelan pembelajaran anda berubah semasa permintaan ini diproses. Muat semula pelan dan cuba lagi.',
     '处理此请求期间，你的学习计划已更新。请重新加载计划后再试。',
   ],
@@ -55,8 +61,8 @@ export const PLAN_MESSAGES: readonly MessageRow[] = [
     '我们刚刚发送了链接。请等一分钟后再申请新的链接。',
   ],
   [
-    'You asked for several links today. Please try again tomorrow.',
-    'Anda telah meminta beberapa pautan hari ini. Sila cuba lagi esok.',
-    '你今天已经申请了多次链接。请明天再试。',
+    'You have reached the confirmation link limit for the past day. Please try again later.',
+    'Anda telah mencapai had pautan pengesahan dalam tempoh sehari yang lalu. Sila cuba lagi kemudian.',
+    '过去一天内申请的确认链接已达上限，请稍后再试。',
   ],
 ]

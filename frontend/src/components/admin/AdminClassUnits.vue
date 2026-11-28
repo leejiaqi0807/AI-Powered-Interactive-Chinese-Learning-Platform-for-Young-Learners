@@ -46,10 +46,11 @@
           <span class="authoring-tile" aria-hidden="true">{{ unitIndex + 1 }}</span>
           <div class="row-list-copy">
             <h3 class="row-list-title">{{ unit.title }}</h3>
+            <span v-if="unit.shared" class="row-list-meta">{{ t('adminClasses.units.sharedReadOnly') }}</span>
             <span v-if="!unit.lessons.length" class="row-list-meta">{{ t('adminClasses.units.noLessons') }}</span>
           </div>
           <button
-            v-if="editable"
+            v-if="editable && !unit.shared"
             type="button"
             class="btn btn-ghost btn-sm"
             :aria-label="t('adminClasses.units.renameLabel', { title: unit.title })"
@@ -78,19 +79,25 @@
                   class="btn btn-secondary btn-sm"
                   :to="{ name: 'admin-lesson', params: { classId, lessonId: lesson.id } }"
                   :aria-label="
-                    t(lesson.status === 'ARCHIVED' ? 'adminClasses.list.openLabel' : 'adminClasses.units.editLabel', {
-                      title: lesson.title,
-                    })
+                    t(
+                      unit.shared || lesson.status === 'ARCHIVED'
+                        ? 'adminClasses.list.openLabel'
+                        : 'adminClasses.units.editLabel',
+                      {
+                        title: lesson.title,
+                      },
+                    )
                   "
                 >
-                  <IconGlyph :name="lesson.status === 'ARCHIVED' ? 'chevronRight' : 'edit'" :size="16" />{{
-                    t(lesson.status === 'ARCHIVED' ? 'common.open' : 'common.edit')
-                  }}
+                  <IconGlyph
+                    :name="unit.shared || lesson.status === 'ARCHIVED' ? 'chevronRight' : 'edit'"
+                    :size="16"
+                  />{{ t(unit.shared || lesson.status === 'ARCHIVED' ? 'common.open' : 'common.edit') }}
                 </RouterLink>
               </div>
             </li>
           </ul>
-          <div v-if="editable" class="class-unit-add">
+          <div v-if="editable && !unit.shared" class="class-unit-add">
             <button
               type="button"
               class="btn btn-secondary btn-sm"
@@ -160,6 +167,7 @@ import { computed, ref, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { adminClassesApi } from '@/api/adminClasses'
+import { getAuthSessionVersion } from '@/api/http'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -170,6 +178,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 import { resolveApiError } from '@/utils/apiError'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 
 import { contentStatusTone } from './adminDisplay'
 
@@ -216,6 +225,7 @@ const DIALOG_KEYS = {
   },
 }
 
+const creation = retryableSubmission()
 const busy = ref(false)
 const textDialog = ref<TextDialog | null>(null)
 const textValue = ref('')
@@ -236,6 +246,7 @@ watch(textValue, () => {
 })
 
 function openDialog(dialog: TextDialog): void {
+  creation.reset()
   textDialog.value = dialog
   textValue.value = dialog.kind === 'rename' ? dialog.unit.title : ''
   resetTextError()
@@ -250,12 +261,15 @@ async function confirmText(): Promise<void> {
     return
   }
   const title = textValue.value.trim()
+  const sessionVersion = getAuthSessionVersion()
   busy.value = true
   dialogError.value = null
   try {
     if (dialog.kind === 'lesson') {
-      const editor = await adminClassesApi.addLesson(dialog.unit.id, title)
-      if (isUnmounted()) return
+      const editor = await creation.send(['lesson', dialog.unit.id, title], (id) =>
+        adminClassesApi.addLesson(dialog.unit.id, title, id),
+      )
+      if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
       textDialog.value = null
       emit('lessonCreated', editor.lessonId)
       return
@@ -263,13 +277,13 @@ async function confirmText(): Promise<void> {
     const page =
       dialog.kind === 'rename'
         ? await adminClassesApi.renameUnit(dialog.unit.id, title)
-        : await adminClassesApi.addUnit(props.classId, title)
-    if (isUnmounted()) return
+        : await creation.send(['unit', props.classId, title], (id) => adminClassesApi.addUnit(props.classId, title, id))
+    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
     emit('updated', page)
     emit('notice', dialog.kind === 'rename' ? t('adminClasses.units.unitRenamed') : t('adminClasses.units.unitAdded'))
     textDialog.value = null
   } catch (reason) {
-    if (isUnmounted()) return
+    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
     dialogError.value = resolveApiError(reason, t(DIALOG_KEYS[dialog.kind].error))
   } finally {
     if (!isUnmounted()) busy.value = false

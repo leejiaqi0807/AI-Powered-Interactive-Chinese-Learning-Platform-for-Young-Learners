@@ -14,12 +14,16 @@ public final class SensitiveDataRedactor {
 
     public static final String REDACTED = "[REDACTED]";
 
+    /** Invisible formatting can occur in the middle of a copied address or credential name. */
+    private static final Pattern FORMAT_CHARACTERS = Pattern.compile("\\p{Cf}+");
+    private static final Pattern OTHER_CONTROL_CHARACTERS = Pattern.compile("[\\p{Cc}&&[^\r\n\t]]");
     /**
-     * Control characters other than line breaks and tabs, and the bidirectional embedding, override and isolate
-     * controls (U+202A-U+202E, U+2066-U+2069).
+     * Possessive body for JSON-escaped double-quoted strings ({@code \"...\"}); consumes double-escaped backslashes
+     * ({@code \\\\}) and inner escaped quotes ({@code \\\"}) without catastrophic backtracking on unclosed strings.
      */
-    private static final Pattern UNSAFE_LOG_CHARACTERS =
-            Pattern.compile("[\\p{Cntrl}&&[^\r\n\t]]|[\\u202A-\\u202E\\u2066-\\u2069]");
+    private static final String ESCAPED_QUOTED_BODY =
+            "(?:\\\\\\\\\\\\\\\\|\\\\\\\\\\\\\"|\\\\(?!\")|[^\\\\])*+(?:\\\\\"|\\\\?\\z)";
+    private static final String ESCAPED_QUOTED_VALUE = "\\\\\"" + ESCAPED_QUOTED_BODY;
     private static final String SENSITIVE_KEYS =
             "(?:(?:access|refresh|id|reset|csrf|session|invite|confirm(?:ation)?)[-_ ]?)?(?:token|jwt)"
                     + "|(?:session[-_ ]?id|jsessionid|sid)"
@@ -32,12 +36,14 @@ public final class SensitiveDataRedactor {
     private static final String JSON_SENSITIVE_KEYS =
             SENSITIVE_KEYS + "|" + SENSITIVE_LINK_KEYS + "|authorization|(?:set[-_ ]?)?cookie";
     private static final Pattern AUTHORIZATION_HEADER_PATTERN = Pattern.compile(
-            "(?i)(\\bauthorization\\s*(?:[:=])\\s*)(?:" + quotedValue(2)
+            "(?i)(\\bauthorization\\s*(?:[:=])\\s*)(?:" + ESCAPED_QUOTED_VALUE
+                    + "|" + quotedValue(2)
                     + "|\\[[^\\r\\n\\]]*\\]"
                     + "|(?:digest|aws4-hmac-sha256|tc3-hmac-sha256)\\s+[^\\r\\n]+"
                     + "|(?:(?:bearer|basic|token|apikey|api[-_]?key|negotiate)\\s+)?\\S+)");
     private static final Pattern COOKIE_HEADER_PATTERN = Pattern.compile(
-            "(?i)(\\b(?:set[-_ ]?)?cookie\\s*(?:[:=])\\s*)(?:" + quotedValue(2) + "[^\\r\\n]*|[^\\r\\n]+)");
+            "(?i)(\\b(?:set[-_ ]?)?cookie\\s*(?:[:=])\\s*)(?:" + ESCAPED_QUOTED_VALUE + "[^\\r\\n]*"
+                    + "|" + quotedValue(2) + "[^\\r\\n]*|[^\\r\\n]+)");
     /** "Bearer &lt;token&gt;"; the words "bearer token(s)" in a sentence are not a credential. */
     private static final Pattern BEARER_TOKEN_PATTERN = Pattern.compile("(?i)\\bbearer\\s+(?!tokens?\\b)[^\\s,;\\]]+");
     /**
@@ -49,17 +55,16 @@ public final class SensitiveDataRedactor {
     private static final Pattern JSON_SENSITIVE_NUMERIC_PATTERN = Pattern.compile(
             "(?i)([\"'](?:" + JSON_SENSITIVE_KEYS + ")[\"']\\s*:\\s*)-?\\d+(?:\\.\\d+)?");
     /**
-     * JSON-inside-JSON escaped properties (e.g. {@code {\"password\":\"abc\\\"def\"}}): consumes double-escaped
-     * backslashes ({@code \\\\}) and inner escaped quotes ({@code \\\"}) possessively so inner quotes never leak
-     * trailing secret characters and unclosed strings finish in O(N) time.
+     * JSON-inside-JSON escaped properties (e.g. {@code {\"password\":\"abc\\\"def\"}}).
      */
     private static final Pattern ESCAPED_JSON_SENSITIVE_VALUE_PATTERN = Pattern.compile(
-            "(?i)(\\\\\"(?:" + JSON_SENSITIVE_KEYS + ")\\\\\"\\s*:\\s*\\\\\")"
-                    + "(?:\\\\\\\\\\\\\\\\|\\\\\\\\\\\\\"|\\\\(?!\")|[^\\\\])*+(?:\\\\\"|\\\\?\\z)");
+            "(?i)(\\\\\"(?:" + JSON_SENSITIVE_KEYS + ")\\\\\"\\s*:\\s*\\\\\")" + ESCAPED_QUOTED_BODY);
     private static final Pattern RESET_LINK_ASSIGNMENT_PATTERN = Pattern.compile(
-            "(?i)\\b(" + SENSITIVE_LINK_KEYS + ")\\b\\s*(?:[:=])\\s*(?:" + quotedValue(2) + "|\\S+)");
+            "(?i)\\b(" + SENSITIVE_LINK_KEYS + ")\\b\\s*(?:[:=])\\s*(?:" + ESCAPED_QUOTED_VALUE
+                    + "|" + quotedValue(2) + "|\\S+)");
     private static final Pattern SENSITIVE_ASSIGNMENT_PATTERN = Pattern.compile(
-            "(?i)\\b(" + SENSITIVE_KEYS + ")\\b\\s*(?:[:=])\\s*(?:" + quotedValue(2) + "|[^\\s\"',;&}]+)");
+            "(?i)\\b(" + SENSITIVE_KEYS + ")\\b\\s*(?:[:=])\\s*(?:" + ESCAPED_QUOTED_VALUE
+                    + "|" + quotedValue(2) + "|[^\\s\"',;&}]+)");
 
     private SensitiveDataRedactor() {
     }
@@ -78,7 +83,8 @@ public final class SensitiveDataRedactor {
             return value;
         }
 
-        String redacted = UNSAFE_LOG_CHARACTERS.matcher(value).replaceAll(" ");
+        String redacted = FORMAT_CHARACTERS.matcher(value).replaceAll("");
+        redacted = OTHER_CONTROL_CHARACTERS.matcher(redacted).replaceAll(" ");
         redacted = JSON_SENSITIVE_VALUE_PATTERN.matcher(redacted)
                 .replaceAll(match -> Matcher.quoteReplacement(match.group(1) + REDACTED + match.group(2)));
         redacted = JSON_SENSITIVE_NUMERIC_PATTERN.matcher(redacted)

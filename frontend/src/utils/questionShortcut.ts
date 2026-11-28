@@ -8,16 +8,23 @@ export function questionShortcut(event: KeyboardEvent): number | 'enter' | null 
     event.ctrlKey ||
     event.metaKey ||
     event.shiftKey
-  )
+  ) {
     return null
+  }
+  const shortcut: number | 'enter' | null =
+    event.key === 'Enter' ? 'enter' : /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : null
+  if (shortcut === null) return null
   const target = event.target instanceof Element ? event.target : null
+  const doc = target?.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
+  if (doc?.querySelector('[aria-modal="true"], dialog[open]')) return null
   if (
     target?.closest(
       'input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog, [role="dialog"], [role="alertdialog"], [role="listbox"], [role="combobox"], [role="menu"]',
     )
-  )
+  ) {
     return null
-  if (event.key === 'Enter') {
+  }
+  if (shortcut === 'enter') {
     const control = target?.closest(
       'button, a, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="switch"]',
     )
@@ -25,5 +32,5 @@ export function questionShortcut(event: KeyboardEvent): number | 'enter' | null 
       ? null
       : 'enter'
   }
-  return /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : null
+  return shortcut
 }

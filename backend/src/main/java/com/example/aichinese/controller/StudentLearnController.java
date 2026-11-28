@@ -1,11 +1,14 @@
 package com.example.aichinese.controller;
 
+import java.util.UUID;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
@@ -55,8 +58,9 @@ public class StudentLearnController {
     public ApiResponse<AnswerCheckResponse> check(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody QuestionAnswer answer) {
-        return ApiResponse.success("Answer checked.", learnPathService.check(currentUser, lessonId, answer));
+        return ApiResponse.success("Answer checked.", learnPathService.check(currentUser, lessonId, answer, operationId));
     }
 
     @PostMapping("/lessons/{lessonId}/hint")
@@ -71,7 +75,8 @@ public class StudentLearnController {
     public ApiResponse<LessonCompleteResponse> complete(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody LessonCompleteRequest request) {
-        return ApiResponse.success("Lesson completed.", learnPathService.complete(currentUser, lessonId, request));
+        return ApiResponse.success("Lesson completed.", learnPathService.complete(currentUser, lessonId, request, operationId));
     }
 }

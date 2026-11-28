@@ -189,8 +189,6 @@ class EmailConfigurationTests {
 
     @Test
     void failsFastOnAnInvalidPasswordResetBaseUrlWhenEmailIsDisabled() {
-        // The links are built with e-mail off too; started anyway, "forgot password" would fail for registered
-        // addresses only and so tell a caller which addresses have an account.
         contextRunner.withPropertyValues(APP_EMAIL_DISABLED, PASSWORD_RESET_BASE_URL_WITHOUT_SCHEME)
                 .run(context -> assertStartupFailure(context, ABSOLUTE_PASSWORD_RESET_URL_REQUIRED_MESSAGE));
     }
@@ -303,6 +301,8 @@ class EmailConfigurationTests {
         return new String[] {
                 APP_EMAIL_ENABLED,
                 "app.email.from=",
+                LOCAL_PASSWORD_RESET_BASE_URL,
+                "spring.mail.protocol=smtp",
                 SMTP_HOST,
                 SMTP_PORT_587,
                 SMTP_USERNAME,

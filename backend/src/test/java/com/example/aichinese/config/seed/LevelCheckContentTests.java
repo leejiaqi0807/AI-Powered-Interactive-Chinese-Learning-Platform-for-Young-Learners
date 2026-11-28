@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.dto.learn.LevelCheckQuestionData.Option;
 import com.example.aichinese.dto.learn.LevelCheckQuestionData.Request;
-import com.example.aichinese.entity.enums.ActivityDifficulty;
+import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
@@ -59,7 +59,7 @@ class LevelCheckContentTests {
         assertThat(published).hasSize(51);
 
         for (LevelCheckLevel level : LevelCheckLevel.values()) {
-            for (ActivityDifficulty difficulty : ActivityDifficulty.values()) {
+            for (LevelCheckDifficulty difficulty : LevelCheckDifficulty.values()) {
                 for (LevelCheckSkill skill : LevelCheckSkill.values()) {
                     if (skill == LevelCheckSkill.IDIOMS) {
                         continue;

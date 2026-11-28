@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
-import { API_BASE_URL, bestEffortApi, expect, sidebar, signIn, test } from './support'
+import { API_BASE_URL, bestEffortApi, expect, sidebar, signIn, test, toast } from './support'
 
 // Admins are the MandarinSpark team: they answer support, review AI reports and make the classes learners join.
 // The demo profile seeds two class drafts and the eight published catalogue classes.
@@ -11,6 +11,54 @@ async function signInAdmin(page: Page, redirect?: string): Promise<void> {
   await signIn(page, E2E_ACCOUNTS.admin, redirect)
   if (!redirect) await expect(page).toHaveURL(/\/admin\/dashboard$/)
 }
+
+test('a stale question editor keeps its draft and preserves the answer saved in another tab', async ({
+  page,
+  context,
+  allowConsoleError,
+}) => {
+  allowConsoleError(/^Failed to load resource: the server responded with a status of 409\b/)
+  const path = '/admin/content/learning-path'
+  await signInAdmin(page, path)
+  const firstRow = page.getByTestId('question-row').first()
+  await expect(firstRow).toBeVisible()
+  const id = await firstRow.getAttribute('data-question-id')
+  const openEditor = async (tab: Page) => {
+    await tab.locator(`tr[data-question-id="${id}"]`).getByRole('button', { name: /^Open/ }).click()
+    await expect(tab.getByTestId('question-prompt')).toBeVisible()
+  }
+  const other = await context.newPage()
+  await other.goto(path)
+  await openEditor(page)
+  await openEditor(other)
+  const answer = page.getByTestId('answer-0')
+  const original = await answer.inputValue()
+  const revised = original + ' (revised)'
+  const originalPrompt = await other.getByTestId('question-prompt').inputValue()
+  try {
+    await answer.fill(revised)
+    await page.getByTestId('question-save').click()
+    await expect(page.getByTestId('question-drawer')).toBeHidden()
+    const draft = originalPrompt + ' (draft)'
+    await other.getByTestId('question-prompt').fill(draft)
+    await other.getByTestId('question-save').click()
+    await expect(other.getByRole('alert')).toContainText('This question changed. Reopen it before saving your edits.')
+    await expect(other.getByTestId('question-prompt')).toHaveValue(draft)
+    await openEditor(page)
+    await expect(answer).toHaveValue(revised)
+    await expect(page.getByTestId('question-prompt')).toHaveValue(originalPrompt)
+  } finally {
+    await other.close()
+    // Restore only the seeded answer this test changed, after reading its latest revision.
+    await page.goto(path)
+    await openEditor(page)
+    if ((await answer.inputValue()) === revised) {
+      await answer.fill(original)
+      await page.getByTestId('question-save').click()
+      await expect(page.getByTestId('question-drawer')).toBeHidden()
+    }
+  }
+})
 
 test('the compact navigation supports keyboard travel and docks when the window widens', async ({ page }) => {
   await signInAdmin(page)
@@ -146,16 +194,11 @@ test('an admin creates, edits and deletes a draft class with an audit trail', as
     })
 
     await test.step('add a unit and open a new lesson in its editor', async () => {
-      await page.goto('/admin/content')
-      await page.getByRole('searchbox').fill(classTitle)
-      await expect(page).toHaveURL(/[?&]q=E2E/)
-      await page.getByRole('link', { name: `Open ${classTitle}` }).click()
-
       await page.getByTestId('add-first-unit').click()
       const unitDialog = page.getByRole('dialog', { name: 'Add a unit' })
       await unitDialog.getByLabel(/^Unit title/).fill('Unit 1: At the stall')
       await unitDialog.getByTestId('unit-dialog-confirm').click()
-      await expect(page.getByTestId('toast')).toContainText('Unit added.')
+      await expect(toast(page, 'Unit added.')).toBeVisible()
       await expect(page.getByTestId('class-unit')).toHaveCount(1)
 
       await page.getByRole('button', { name: 'Add lesson to Unit 1: At the stall' }).click()
@@ -181,7 +224,7 @@ test('an admin creates, edits and deletes a draft class with an audit trail', as
       await confirm.getByRole('button', { name: 'Delete class' }).click()
       await expect(page).toHaveURL(/\/admin\/content(\?.*)?$/)
       createdClassId = null
-      await expect(page.getByTestId('toast')).toContainText(`“${classTitle}” deleted.`)
+      await expect(toast(page, `“${classTitle}” deleted.`)).toBeVisible()
       await page.getByRole('searchbox').fill(classTitle)
       await expect(page).toHaveURL(/[?&]q=E2E/)
       await expect(page.getByRole('heading', { name: `No classes or lessons match “${classTitle}”` })).toBeVisible()
@@ -221,18 +264,17 @@ test('Support opens a request, marks it solved with Undo, and switches queue tab
   const requestId = Number(/[?&]request=(\d+)/.exec(page.url())![1])
   await expect(detail).toContainText('Amira Hassan')
   await expect(detail).toContainText('The video “Meeting a classmate”')
-  await expect(detail.getByRole('link', { name: 'View the account of Amira Hassan' })).toHaveAttribute(
+  await expect(detail.getByRole('link', { name: 'View user: Amira Hassan' })).toHaveAttribute(
     'href',
     /\/admin\/users\?user=\d+/,
   )
   await expect(detail.getByTestId('admin-support-send')).toBeDisabled()
 
-  await page.clock.install()
   let needsReopen = false
   try {
     await detail.getByTestId('admin-support-solve').click()
     needsReopen = true
-    const solvedToast = page.getByRole('status').filter({ hasText: '#1042 marked as solved.' })
+    const solvedToast = toast(page, '#1042 marked as solved.')
     await expect(solvedToast).toBeVisible()
     const undo = solvedToast.getByRole('button', { name: 'Undo' })
     await undo.hover()

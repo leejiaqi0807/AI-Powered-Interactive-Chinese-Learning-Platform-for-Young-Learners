@@ -8,9 +8,8 @@ import { expect, expectFocusMode, expectLeaveStep, registerStudent, sidebar, tes
 /** The e-mail banner of a new account on Home. */
 async function expectConfirmEmailBanner(page: Page, email: string): Promise<void> {
   const banner = page.getByTestId('home-email')
-  await expect(banner).toContainText('Confirm your email')
-  await expect(banner).toContainText(`we sent a link to ${email}.`)
-  await expect(banner.getByRole('button', { name: 'Send the link again' })).toBeEnabled()
+  await expect(banner).toContainText(`Email confirmation is currently unavailable for ${email}. You can keep learning.`)
+  await expect(banner.getByRole('button', { name: 'Send the link again' })).toHaveCount(0)
 }
 
 /** Asserts the setup progress bar is visible with the expected percentage (the level check carries it on from 80%). */
@@ -49,12 +48,83 @@ async function answerWhyAndGoal(page: Page, reason: RegExp, goals: readonly stri
 /** Starts the path from the plan's road map: "Start my path" makes the plan she built hers (POST /students/plan/confirm). */
 async function startMyPath(page: Page): Promise<void> {
   const confirmed = page.waitForResponse(
-    (response) => response.url().endsWith('/api/v1/students/plan/confirm') && response.request().method() === 'POST',
+    (response) =>
+      new URL(response.url()).pathname === '/api/v1/students/plan/confirm' && response.request().method() === 'POST',
   )
   await page.getByRole('button', { name: 'Start my path' }).click()
   expect((await confirmed).status()).toBe(200)
   await expect(page).toHaveURL(/\/student\/home$/)
   await expect(sidebar(page)).toBeVisible()
+}
+
+async function buildSetupDraft(tab: Page, reason: 'TRAVEL' | 'STUDY'): Promise<void> {
+  const next = tab.getByTestId('setup-primary')
+  await next.click()
+  await tab.locator(`[data-value="${reason}"]`).click()
+  await next.click()
+  await next.click()
+  await tab.getByTestId('date-none').click()
+  await next.click()
+  await tab.locator('[data-value="NEW"]').click()
+  await next.click()
+  await next.click()
+  await expect(tab.getByTestId('plan-result')).toBeVisible()
+  await next.click()
+  await expect(tab.getByTestId('plan-path')).toBeVisible()
+}
+
+test('replacing a setup draft in another tab preserves the new draft until its owner confirms it', async ({
+  page,
+  context,
+  allowConsoleError,
+}) => {
+  allowConsoleError(/^Failed to load resource: the server responded with a status of 409\b/)
+  await registerStudent(page, 'Plan Revision Learner', 'plan-revision')
+  await expect(page).toHaveURL(/\/student\/setup$/)
+
+  const welcome = await context.newPage()
+  await welcome.goto('/student/setup')
+  await expect(welcome.getByTestId('setup-secondary')).toBeVisible()
+
+  await buildSetupDraft(page, 'TRAVEL')
+  const replacement = await context.newPage()
+  await replacement.goto('/student/setup')
+  await buildSetupDraft(replacement, 'STUDY')
+
+  await page.getByTestId('setup-primary').click()
+  await expect(page.getByTestId('plan-start-error')).toContainText('Your learning plan changed')
+  await expect(page.getByTestId('setup-build-again')).toHaveCount(0)
+  await page.getByTestId('focus-close').click()
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await expect(page.getByRole('alert')).toContainText('Your learning plan changed')
+  await welcome.getByTestId('setup-secondary').click()
+  await welcome.getByTestId('confirm-dialog-confirm').click()
+  await expect(welcome).toHaveURL(/\/student\/home$/)
+  await startMyPath(replacement)
+})
+
+for (const action of ['confirm', 'skip'] as const) {
+  test(`a lost ${action} response still opens Home after setup is saved`, async ({ page, allowConsoleError }) => {
+    allowConsoleError(/^Failed to load resource: net::ERR_(CONNECTION_RESET|FAILED)/)
+    await registerStudent(page, 'Setup Recovery Learner', `setup-recovery-${action}`)
+    await buildSetupDraft(page, 'TRAVEL')
+    let submissions = 0
+    await page.route(`**/api/v1/students/plan/${action}?*`, async (route) => {
+      const saved = await route.fetch()
+      expect(saved.status()).toBe(200)
+      submissions++
+      await route.abort('connectionreset')
+    })
+    if (action === 'confirm') {
+      await page.getByRole('button', { name: 'Start my path' }).click()
+    } else {
+      await page.getByTestId('focus-close').click()
+      await page.getByRole('button', { name: 'Discard draft', exact: true }).click()
+    }
+    await expect(page).toHaveURL(/\/student\/home$/)
+    await expect(sidebar(page)).toBeVisible()
+    expect(submissions).toBe(1)
+  })
 }
 
 test('a new learner signs up, builds her plan towards a goal date and starts her path', async ({ page }) => {
@@ -154,13 +224,16 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   const goal = page.getByRole('region', { name: 'Your goal' })
   await expect(goal).toContainText('Travel')
   await expect(goal).toContainText(`by ${goalDate}`)
-  await expect(goal.getByRole('listitem')).toHaveText(['Order food', 'Ask for directions'])
+  await expect(goal.locator('.plan-result-picks').getByRole('listitem')).toHaveText([
+    'Order food',
+    'Ask for directions',
+  ])
   await expect(goal).toContainText('30–60 min a day')
   await page.getByRole('button', { name: 'Yes, show my path' }).click()
 
   await expect(page.getByRole('heading', { name: 'Your path · Travel', level: 2 })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'built from your answers' })).toHaveText(
-    'SparkBot isn’t available, so this plan is built from your answers.',
+    'Your plan was built from your answers using the course rules.',
   )
   const steps = page.getByRole('list', { name: 'The steps of your plan' })
   await expect(steps).toContainText('Learn · Unit 1 · Pinyin and tones · 拼音')
@@ -181,9 +254,8 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   // A new learner's daily goal is 20 XP.
   const today = page.getByRole('region', { name: 'Today’s plan' })
   await expect(today).toContainText('0 / 20 XP')
-  await expect(
-    today.getByRole('listitem').filter({ hasText: 'Say hi to Xiaomei' }).getByRole('link', { name: 'Start talking' }),
-  ).toBeVisible()
+  await expect(today.getByRole('link', { name: 'Start talking' })).toHaveCount(0)
+  await expect(today.getByRole('link').first()).toBeVisible()
   await expect(page.getByRole('region', { name: 'Build your learning plan' })).toHaveCount(0)
   await expectConfirmEmailBanner(page, email)
 })
