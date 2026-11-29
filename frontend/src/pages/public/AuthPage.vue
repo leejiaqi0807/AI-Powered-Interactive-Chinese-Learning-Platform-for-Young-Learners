@@ -1,6 +1,10 @@
 <template>
-  <AuthShell>
-    <h1 class="sr-only">{{ activeTab === 'register' ? t('shell.createAccount') : t('auth.signInTitle') }}</h1>
+  <AuthShell class="auth-entry">
+    <template #heading>
+      <h1 class="auth-entry-title">
+        {{ activeTab === 'register' ? t('shell.createAccount') : t('auth.signInTitle') }}
+      </h1>
+    </template>
 
     <div class="segmented auth-tabs" role="tablist" :aria-label="t('auth.views')" @keydown="onTabKeydown">
       <button

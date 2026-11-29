@@ -1,5 +1,8 @@
 <template>
-  <div class="public-shell" :class="{ 'public-shell--auth': isAuthPage }">
+  <div
+    class="public-shell"
+    :class="{ 'public-shell--auth': isAuthPage, 'public-shell--landing': route.name === 'landing' }"
+  >
     <a v-if="!isAuthPage" href="#main-content" class="skip-to-main">{{ t('chrome.skipToMain') }}</a>
     <PublicTopNav v-if="!isAuthPage" />
     <main id="main-content" class="page-stack public-shell-content" tabindex="-1">

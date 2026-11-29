@@ -1,5 +1,5 @@
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 
 import { i18n } from '@/plugins/i18n'
@@ -35,15 +35,13 @@ describe('PublicFooter', () => {
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
-  it('says the year, and goodbye in Chinese', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2031-03-04T05:06:07Z') })
+  it('pairs the Chinese farewell with its translation', async () => {
     const wrapper = await mountFooter()
 
-    expect(wrapper.get('.public-footer-note').text()).toContain('© 2031 MandarinSpark')
-    const bye = wrapper.get('.public-footer-bye')
-    expect(bye.get('[lang="zh-CN"]').text()).toBe('再见')
-    expect(bye.get('[lang="zh-Latn-pinyin"]').text()).toBe('zàijiàn')
-    expect(bye.text()).toContain('see you again')
+    const note = wrapper.get('.public-footer-bye')
+    expect(note.get('[lang="zh-CN"]').text()).toBe('再见')
+    expect(note.text()).toContain('see you again')
+    expect(wrapper.text()).not.toContain('©')
   })
 
   it('follows the interface language, naming each page as its own title does', async () => {

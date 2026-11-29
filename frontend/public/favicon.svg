@@ -1,1 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none"><rect x="2" y="2" width="44" height="44" rx="7" fill="#6f4cff"/><rect x="5.5" y="5.5" width="37" height="37" rx="4.5" stroke="#fff" stroke-opacity=".85" stroke-width="1.5"/><g stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 18.5l2.5 6"/><path d="M33.5 17.5l-3 6.5"/><path d="M24 10c0 13-2.5 22-11 29"/><path d="M24.5 25c2.5 6 6.5 11 11 14"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <linearGradient id="left" x1="9" y1="29" x2="45" y2="81" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8062ef"/>
+      <stop offset="1" stop-color="#5434bf"/>
+    </linearGradient>
+    <linearGradient id="turn" x1="80" y1="21" x2="51" y2="80" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b09bff"/>
+      <stop offset="1" stop-color="#8061ea"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="51" y1="5" x2="57" y2="34" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffb350"/>
+      <stop offset="1" stop-color="#ed782e"/>
+    </linearGradient>
+  </defs>
+  <path fill="#47299e" d="M4 43.5c0-1.4 1.1-2.5 2.5-2.5 15.8-.1 29 5 39 14.3V88C33 80.4 19.8 77.7 7.3 78.8A3.1 3.1 0 0 1 4 75.7V43.5Z"/>
+  <path fill="url(#left)" d="M9 27.8c13.7.2 26.8 5.5 35.1 14.8 1 1.1 1.4 2.3 1.4 3.8V81C35.1 72.3 23 68.3 10.3 67.8A2.4 2.4 0 0 1 8 65.4V28.9c0-.7.4-1.1 1-1.1Z"/>
+  <path fill="#6546ce" d="M50.7 54.9C60.4 44.5 74.3 39.4 89.8 39c1.2 0 2.2.9 2.2 2.2v34.1a3 3 0 0 1-3.2 3c-12.7-.8-26.5 2.6-38.1 9.7V54.9Z"/>
+  <path fill="url(#turn)" d="M50.7 48c6.1-9.4 17.2-19.4 30.7-23.6 1-.3 1.6.2 1.6 1.2.1 14.4-3.5 28.6-9 39.7-.5 1-1.2 1.6-2.2 1.9-8.3 3-15.4 7.9-21.1 13.8V48Z"/>
+  <path fill="url(#spark)" d="M52.9 3.7c.3-1.1 1.5-1.1 1.8 0 2.2 8.2 4.7 11 12.6 13.4 1 .3 1 1.5 0 1.8-7.9 2.3-10.4 5.2-12.6 13.6-.3 1.1-1.5 1.1-1.8 0-2.2-8.4-4.8-11.3-12.6-13.6-1-.3-1-1.5 0-1.8 7.8-2.4 10.4-5.2 12.6-13.4Z"/>
+</svg>

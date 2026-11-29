@@ -784,7 +784,7 @@ a.sidebar-status:hover {
   line-height: 1;
 }
 
-/* Seal: the purple stamp beside the wordmark and on a finished lesson or a sent message. */
+/* Stamp for a finished lesson or a sent message. */
 .seal {
   --seal-size: 40px;
   display: inline-grid;
@@ -804,7 +804,7 @@ a.sidebar-status:hover {
   line-height: 1;
 }
 
-/* Brand: a purple seal (火, the spark) beside the two-colour wordmark. */
+/* Book and spark beside the two-colour wordmark. */
 .brand {
   display: flex;
   align-items: center;
@@ -815,8 +815,9 @@ a.sidebar-status:hover {
   color: var(--text-primary);
 }
 
-.brand-seal {
-  --seal-size: 32px;
+.brand-mark {
+  display: block;
+  flex: none;
 }
 
 .brand-copy {
@@ -827,7 +828,7 @@ a.sidebar-status:hover {
   margin: 0;
 }
 
-/* The wordmark: "Mandarin" in ink, "Spark" in the brand's violet. The spark's orange lives in the streak flame. */
+/* The wordmark pairs ink with the brand violet. */
 .brand-title {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-heading);
@@ -1049,12 +1050,6 @@ a.sidebar-status:hover {
   background: var(--color-primary-700);
 }
 
-/* A disabled primary is grey, so it never reads as the next step. */
-.btn-primary:is(:disabled, [aria-disabled='true']) {
-  color: var(--text-on-primary);
-  background: var(--color-ink-400);
-}
-
 .btn-primary[aria-busy='true']:is(:disabled, [aria-disabled='true']) {
   background: var(--color-primary-600);
 }
@@ -1073,6 +1068,7 @@ a.sidebar-status:hover {
   background: var(--color-accent-600);
 }
 
+.btn-primary:is(:disabled, [aria-disabled='true']),
 .btn-accent:is(:disabled, [aria-disabled='true']) {
   color: var(--text-on-primary);
   background: var(--color-ink-400);

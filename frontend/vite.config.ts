@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => {
       port: 5174,
       strictPort: true,
       proxy: {
-        '/api/v1': {
+        '^/(?:api(?:/|$)|swagger-ui(?:/|\\.html$)|v3/api-docs(?:[/.]|$))': {
           // The end-to-end tests point the proxy at their own backend (playwright.config.ts).
           target: env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8080',
           changeOrigin: true,

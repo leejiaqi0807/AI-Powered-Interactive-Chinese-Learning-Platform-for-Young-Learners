@@ -1,7 +1,18 @@
 <template>
-  <AuthShell>
+  <AuthShell class="auth-entry auth-recovery">
+    <template #heading>
+      <RouterLink class="btn btn-link auth-text-link" to="/auth">
+        <IconGlyph name="chevronLeft" :size="16" />
+        {{ t('recovery.backToSignIn') }}
+      </RouterLink>
+    </template>
+
     <form class="auth-form" novalidate @submit.prevent="submit">
-      <h1 class="auth-title">{{ t('recovery.forgotTitle') }}</h1>
+      <header class="recovery-intro">
+        <span class="recovery-lock" aria-hidden="true"><IconGlyph name="lock" :size="24" /></span>
+        <h1 class="auth-entry-title">{{ t('recovery.forgotTitle') }}</h1>
+        <p v-if="!sent">{{ t('recovery.forgotIntro') }}</p>
+      </header>
 
       <div class="field">
         <label class="field-label" for="forgot-email">
@@ -30,8 +41,14 @@
       </p>
 
       <!-- What the product says after sending: the link is in the inbox of this address, if it has an account. -->
-      <div v-else-if="sent" id="forgot-sent" class="callout" role="status" data-testid="forgot-sent">
-        <IconGlyph name="mail" :size="18" />
+      <div
+        v-else-if="sent"
+        id="forgot-sent"
+        class="callout recovery-confirmation"
+        role="status"
+        data-testid="forgot-sent"
+      >
+        <IconGlyph name="inbox" :size="20" />
         <span>
           <strong>{{ t('recovery.sentTitle') }}</strong>
           <span>{{ t('recovery.sentCopy') }}</span>
@@ -53,14 +70,9 @@
         data-testid="forgot-submit"
         @mousedown.prevent
       >
+        <IconGlyph v-if="!submitting" :name="sent ? 'refresh' : 'mail'" :size="18" />
         <span>{{ submitLabel }}</span>
-        <IconGlyph v-if="!sent" name="chevronRight" :size="18" />
       </button>
-
-      <p class="auth-switch">
-        <span>{{ t('recovery.rememberPassword') }}</span>
-        <RouterLink class="btn btn-link auth-text-link" to="/auth">{{ t('recovery.backToSignIn') }}</RouterLink>
-      </p>
     </form>
     <AppToast :message="toast" />
   </AuthShell>

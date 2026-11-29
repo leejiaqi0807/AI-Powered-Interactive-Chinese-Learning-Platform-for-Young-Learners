@@ -7,7 +7,7 @@ import { isTypedQuestion } from '@/utils/classes'
 
 const TYPING_SAVE_DELAY_MS = 700
 
-export type TypedSaveResult = { ok: true } | { ok: false; error: string | null }
+type TypedSaveResult = { ok: true } | { ok: false; error: string | null }
 
 interface UseQuizAttemptOptions {
   session: QuizSession

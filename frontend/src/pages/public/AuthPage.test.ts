@@ -102,12 +102,12 @@ beforeEach(() => {
 })
 
 describe('AuthPage sign in (FRAUTH03)', () => {
-  it('has one h1 for screen readers and shows 你好 beside the form, with pinyin and meaning', () => {
+  it('shows one visible heading and two greeting tiles with pinyin and meaning', () => {
     const wrapper = mountPage()
 
     expect(wrapper.findAll('h1')).toHaveLength(1)
     expect(wrapper.get('h1').text()).toBe('Welcome back')
-    expect(wrapper.get('h1').classes()).toContain('sr-only')
+    expect(wrapper.get('h1').classes()).not.toContain('sr-only')
     expect(wrapper.findAll('.auth-word-tile').map((tile) => tile.text())).toEqual(['你', '好'])
     expect(wrapper.get('.auth-word-gloss').text()).toBe('nǐ hǎo · hello')
   })
