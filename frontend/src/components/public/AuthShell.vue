@@ -17,6 +17,7 @@
 
       <section class="auth-panel">
         <div class="auth-panel-top">
+          <slot name="heading" />
           <LanguageSwitcher />
         </div>
         <slot />

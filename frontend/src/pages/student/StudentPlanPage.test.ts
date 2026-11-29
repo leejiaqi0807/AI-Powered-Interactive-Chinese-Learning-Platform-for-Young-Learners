@@ -64,6 +64,9 @@ describe('StudentPlanPage', () => {
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('h1').text()).toBe('My learning plan')
+    const header = wrapper.get('.page-header')
+    expect(header.text().match(/My learning plan/g)).toHaveLength(1)
+    expect(header.get('a[href="/student/progress"]').text()).toBe('Progress')
     expect(wrapper.text()).toContain('Travel to Shanghai · by Sat 18 Jul 2026 · week 2 of 10')
     const stats = wrapper.get('[data-testid="plan-stats"]').text()
     expect(stats).toContain('HSK 1 → HSK 2')

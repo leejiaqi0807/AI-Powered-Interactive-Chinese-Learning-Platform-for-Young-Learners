@@ -4,12 +4,12 @@
 
     <section class="landing-hero" aria-labelledby="landing-title">
       <div class="landing-hero-copy">
-        <span class="landing-audience">
-          <IconGlyph name="students" :size="14" />
-          {{ t('landing.audience') }}
-        </span>
         <div class="landing-hero-heading">
-          <h1 id="landing-title" class="landing-title">{{ t('landing.heroTitle') }}</h1>
+          <I18nT id="landing-title" keypath="landing.heroTitle" tag="h1" class="landing-title" :i18n="headlineScope">
+            <template #subject
+              ><em>{{ t('landing.heroSubject') }}</em></template
+            >
+          </I18nT>
           <p class="landing-lead">{{ t('landing.heroLead') }}</p>
         </div>
         <div class="btn-group">
@@ -20,42 +20,15 @@
           <RouterLink class="btn btn-secondary btn-lg" to="/classes">{{ t('common.exploreClasses') }}</RouterLink>
         </div>
         <ul class="landing-facts">
-          <li v-for="fact in FACTS" :key="fact">
-            <IconGlyph name="correct" :size="14" />
-            {{ t(fact) }}
+          <li v-for="fact in FACTS" :key="fact.label">
+            <IconGlyph :name="fact.icon" :size="15" />
+            {{ t(fact.label) }}
           </li>
         </ul>
       </div>
 
-      <!-- A first lesson in miniature: the first word a learner meets, and the four tones it is spoken with. -->
       <div class="landing-preview">
-        <div class="landing-word" :class="{ 'is-speaking': speaking }">
-          <div class="landing-word-head">
-            <p class="page-eyebrow">{{ t('landing.previewWord') }}</p>
-            <!-- A lesson reads its word aloud, so the preview does too, where the device has a Mandarin voice. The
-                 row keeps the button's height, so nothing moves when a browser lists its voices late. -->
-            <button
-              v-if="canHear"
-              class="btn btn-secondary btn-sm landing-listen"
-              type="button"
-              :aria-label="t('landing.listenGreeting')"
-              data-testid="landing-listen"
-              @click="sayGreeting"
-            >
-              <IconGlyph name="audio" :size="16" />
-              {{ t('landing.listen') }}
-            </button>
-          </div>
-          <figure class="landing-word-figure">
-            <span class="landing-word-tiles" lang="zh-CN">
-              <span class="hanzi-tile landing-word-tile">你</span>
-              <span class="hanzi-tile landing-word-tile">好</span>
-            </span>
-            <figcaption class="landing-word-gloss">
-              <span lang="zh-Latn-pinyin">nǐ hǎo</span> · <span>{{ t('common.helloMeaning') }}</span>
-            </figcaption>
-          </figure>
-        </div>
+        <LandingPostcard />
 
         <div class="landing-tones" role="img" :aria-label="t('landing.toneContours')">
           <p class="page-eyebrow">{{ t('landing.previewTones') }}</p>
@@ -88,15 +61,24 @@
     </section>
 
     <!-- What follows "Start learning": the three steps of the setup, in the setup's own numbers. -->
-    <section class="landing-section" aria-labelledby="landing-plan-title">
+    <section class="landing-section landing-plan" aria-labelledby="landing-plan-title">
       <div class="landing-section-head">
-        <h2 id="landing-plan-title" class="landing-section-title">{{ t('landing.planTitle') }}</h2>
+        <I18nT
+          id="landing-plan-title"
+          keypath="landing.planTitle"
+          tag="h2"
+          class="landing-section-title"
+          :i18n="headlineScope"
+        >
+          <template #detail
+            ><span>{{ t('landing.planTitleDetail') }}</span></template
+          >
+        </I18nT>
         <p class="landing-section-lead">{{ t('landing.planLead') }}</p>
       </div>
       <ol class="landing-steps">
         <li v-for="(step, index) in PLAN_STEPS" :key="step.title" class="landing-step">
-          <!-- 一 二 三: one, two and three strokes, the first characters a learner can read. -->
-          <span class="hanzi-tile landing-step-tile" lang="zh-CN" aria-hidden="true">{{ step.numeral }}</span>
+          <span class="landing-step-icon" aria-hidden="true"><IconGlyph :name="step.icon" :size="22" /></span>
           <p class="page-eyebrow">{{ t('landing.planStep', { number: index + 1 }) }}</p>
           <h3 class="card-title">{{ t(step.title) }}</h3>
           <p class="landing-step-copy">{{ t(step.copy) }}</p>
@@ -107,24 +89,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
+import { I18nT, type Composer } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import AppToast from '@/components/common/AppToast.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import LandingPostcard from '@/components/public/LandingPostcard.vue'
 import LandingSpecimen from '@/components/public/LandingSpecimen.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
 import { useToast } from '@/composables/useToast'
 import { landingMessages } from '@/plugins/landingMessages'
 import { useAuthStore } from '@/stores/auth'
 import { withoutQueryKeys } from '@/utils/routeQuery'
 import { defaultRouteForRole } from '@/utils/role'
 
-const FACTS = ['landing.factFree', 'landing.factPlan'] as const
-
-/** The word of the hero's preview, as it is read aloud. */
-const GREETING = '你好'
+const FACTS = [
+  { label: 'landing.factFree', icon: 'correct' },
+  { label: 'landing.factPlan', icon: 'clock' },
+] as const
 
 /** The four tones on one syllable, each with the line its pitch draws. */
 const TONES = [
@@ -144,9 +127,9 @@ const PARTS = [
 
 /** The setup a new learner goes through (StudentSetupPage): the goal, the level check, then the plan. */
 const PLAN_STEPS = [
-  { numeral: '一', title: 'landing.planGoalTitle', copy: 'landing.planGoalCopy' },
-  { numeral: '二', title: 'landing.planLevelTitle', copy: 'landing.planLevelCopy' },
-  { numeral: '三', title: 'landing.planPathTitle', copy: 'landing.planPathCopy' },
+  { icon: 'target', title: 'landing.planGoalTitle', copy: 'landing.planGoalCopy' },
+  { icon: 'checklist', title: 'landing.planLevelTitle', copy: 'landing.planLevelCopy' },
+  { icon: 'route', title: 'landing.planPathTitle', copy: 'landing.planPathCopy' },
 ] as const
 
 /** After an account is deleted, the Account page brings the user here with this notice. */
@@ -155,23 +138,15 @@ const ACCOUNT_DELETED_NOTICE = 'account-deleted'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const { t } = useLocalMessages({ landing: landingMessages })
+const messages = useLocalMessages({ landing: landingMessages })
+const { t } = messages
+const headlineScope = messages as unknown as Composer
 const { toast, showToast } = useToast()
 
 const startRoute = computed<RouteLocationRaw>(() =>
   auth.isAuthenticated ? defaultRouteForRole(auth.activeRole) : { path: '/auth', query: { tab: 'register' } },
 )
 const startLabel = computed(() => (auth.isAuthenticated ? t('shell.openMyHome') : t('landing.startLearning')))
-
-/** The device has a Mandarin voice: Listen is offered only where the word will really be heard. */
-const { hasInstalledVoice: canHear, speak } = useMandarinReadAloud()
-const speaking = ref(false)
-
-function sayGreeting(): void {
-  speak(GREETING, false, (value) => {
-    speaking.value = value
-  })
-}
 
 // Shown once the toast's live region is on the page, so it is announced; the notice then leaves the address, so a
 // reload does not say it again.

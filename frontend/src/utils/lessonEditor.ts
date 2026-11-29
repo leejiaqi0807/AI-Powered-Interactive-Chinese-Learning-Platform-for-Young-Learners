@@ -113,7 +113,7 @@ function uncheckedAiDraftQuestionNumbers(quiz: EditorQuiz | null): number[] {
 
 export type LessonMissingPart = 'video' | 'phrases' | 'activities' | 'matchingChoices' | 'quiz'
 
-export type LessonPublishBlocker =
+type LessonPublishBlocker =
   | { kind: 'titleMissing' }
   | { kind: 'missingParts'; parts: LessonMissingPart[] }
   | { kind: 'questionsShort'; missing: number }

@@ -1,0 +1,133 @@
+name: mandarinspark-dev
+
+services:
+  init:
+    image: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+    network_mode: none
+    entrypoint: ["/bin/sh", "/init-secrets.sh"]
+    volumes:
+      - ./docker/init-secrets.sh:/init-secrets.sh:ro
+      - db-credentials:/db-secrets
+      - app-credentials:/app-secrets
+
+  db:
+    image: mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      MYSQL_DATABASE: ai_chinese_learning_final
+      MYSQL_USER: aichinese_app
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_PASSWORD_FILE: /run/db-secrets/password
+      MYSQL_ROOT_PASSWORD_FILE: /run/db-secrets/root-password
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - db-credentials:/run/db-secrets:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/db-secrets/password) mysql --protocol=TCP -h 127.0.0.1 -u $$MYSQL_USER $$MYSQL_DATABASE -Nse 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 90s
+    networks: [data]
+
+  backend:
+    build:
+      context: ./backend
+      target: development
+    init: true
+    command:
+      - /bin/bash
+      - /dev-tools/watch-source.sh
+      - |
+        sh mvnw -B -ntp -Dmaven.test.skip=true -Dmandarinspark.build.directory=/tmp/mandarinspark-build clean package
+        exec java -jar /tmp/mandarinspark-build/mandarinspark.jar
+      - src/main
+      - pom.xml
+      - mvnw
+      - .mvn
+      - config
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ai_chinese_learning_final
+      DB_USERNAME: aichinese_app
+      SPRING_CONFIG_IMPORT: configtree:/run/app-secrets/
+      APP_CORS_ALLOWED_ORIGINS: http://127.0.0.1:${WEB_PORT:-5175},http://localhost:${WEB_PORT:-5175}
+      FRONTEND_BASE_URL: http://127.0.0.1:${WEB_PORT:-5175}
+      JWT_REFRESH_COOKIE_NAME: mandarin_spark_docker_refresh
+      UPLOAD_DIR: /data/uploads
+      RECORDED_VIDEO_UPLOAD_DIR: /data/uploads/recorded-videos
+    volumes:
+      - ./backend:/src:ro
+      - ./docker:/dev-tools:ro
+      - maven-cache:/home/spark/.m2
+      - app-credentials:/run/app-secrets:ro
+      - uploads:/data/uploads
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "4", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks: [app, data]
+
+  web:
+    build:
+      context: ./frontend
+      target: development
+    init: true
+    command:
+      - /bin/bash
+      - /dev-tools/watch-source.sh
+      - |
+        if ! sha256sum --check --status node_modules/.dev-manifests; then
+          npm ci --no-fund --no-audit
+          sha256sum package.json package-lock.json >node_modules/.dev-manifests
+        fi
+        exec npm run dev -- --host 0.0.0.0 --port 8080
+      - package.json
+      - package-lock.json
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "500"
+      VITE_API_PROXY_TARGET: http://backend:8080
+      VITE_TAVUS_DEPLOYMENT_ID:
+    volumes:
+      - ./frontend:/src
+      - ./docker:/dev-tools:ro
+      - frontend-modules:/src/node_modules
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5175}:8080"
+    healthcheck:
+      test: ["CMD", "node", "-e", "Promise.all(['/', '/api/v1/health'].map(async path => { if (!(await fetch('http://127.0.0.1:8080' + path)).ok) process.exitCode = 1 }))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [app]
+
+networks:
+  app:
+  data:
+    internal: true
+
+volumes:
+  frontend-modules:
+  maven-cache:
+  mysql-data:
+  uploads:
+  db-credentials:
+  app-credentials:

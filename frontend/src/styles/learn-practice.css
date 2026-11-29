@@ -319,14 +319,6 @@
 }
 
 /* How sure are you? The label, then two buttons that look the same, so neither is the expected one. */
-.practice-confidence {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-}
-
 .practice-confidence-label {
   color: var(--text-secondary);
   font-size: var(--type-label-size);
@@ -385,12 +377,6 @@
     box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-/* :where keeps hover below the chosen state, so a picked word shows its ring while the pointer is still on it. */
-.practice-candidate:where(:hover:not(:disabled)) {
-  background: var(--surface-subtle);
-  box-shadow: inset 0 0 0 1px var(--border-interactive);
-}
-
 .practice-candidate[aria-pressed='true'] {
   background: var(--color-primary-50);
   box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-primary-500);
@@ -401,12 +387,6 @@
   background: var(--color-success-text);
   box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-success-text);
   color: var(--color-white);
-}
-
-.practice-candidate.is-wrong {
-  background: var(--color-danger-soft);
-  box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-danger);
-  color: var(--color-danger-text);
 }
 
 .practice-candidate.is-correct .practice-candidate-key {
@@ -774,7 +754,8 @@
     box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-/* :where keeps hover below .is-selected so a selected tile keeps its ring while hovered. */
+/* Keep hover below the selected and marked states of both kinds of answer. */
+.practice-candidate:where(:hover:not(:disabled)),
 .practice-match-tile:where(:hover:not(:disabled)) {
   background: var(--surface-subtle);
   box-shadow: inset 0 0 0 1px var(--border-interactive);
@@ -807,6 +788,7 @@
   color: var(--color-success-text);
 }
 
+.practice-candidate.is-wrong,
 .practice-match-tile.is-wrong {
   background: var(--color-danger-soft);
   box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-danger);

@@ -48,14 +48,16 @@ describe('LandingPage (FRPUB01)', () => {
     expect(wrapper.findAll('section').map((section) => section.get('h1, h2').text())).toEqual([
       'Spark your progress in Mandarin.',
       'How MandarinSpark works',
-      'Your plan, built in 3 minutes',
+      'Your study plan in 3 minutes',
     ])
   })
 
-  it('speaks to beginners aged 18+ and promises only what the product does', () => {
+  it('opens with the headline and describes what learners can do', () => {
     const wrapper = mountPage()
 
-    expect(wrapper.get('.landing-audience').text()).toBe('For beginners aged 18+')
+    expect(wrapper.get('.landing-hero-copy').element.firstElementChild?.querySelector('h1')).toBe(
+      wrapper.get('h1').element,
+    )
     // Under the promise, what the product is, in one sentence.
     expect(wrapper.get('.landing-hero .landing-lead').text()).toBe(
       'Short lessons, daily practice and an AI speaking partner, with a personal plan built around your goal.',
@@ -102,27 +104,47 @@ describe('LandingPage (FRPUB01)', () => {
 
     const steps = wrapper.findAll('ol.landing-steps > li')
     expect(steps.map((step) => step.get('.page-eyebrow').text())).toEqual(['Step 1', 'Step 2', 'Step 3'])
-    expect(steps.map((step) => step.get('h3').text())).toEqual([
-      'Share your goal',
-      'Check your level',
-      'Follow your path',
-    ])
+    expect(steps.map((step) => step.get('h3').text())).toEqual(['Set your goal', 'Find your level', 'Start your plan'])
     // The setup asks "4 quick questions", then "up to 8 short questions" (planSetupMessages).
     expect(steps[0]!.get('.landing-step-copy').text()).toContain('4 quick questions')
-    expect(steps[1]!.get('.landing-step-copy').text()).toContain('Up to 8 short questions')
-    // 一 二 三 are for the eye; the list and "Step 1" carry the order.
-    const tiles = steps.map((step) => step.get('.landing-step-tile'))
-    expect(tiles.map((tile) => tile.text())).toEqual(['一', '二', '三'])
-    expect(tiles.every((tile) => tile.attributes('aria-hidden') === 'true')).toBe(true)
+    expect(steps[1]!.get('.landing-step-copy').text()).toContain('up to 8 short questions')
+    expect(steps.every((step) => step.get('.landing-step-icon').attributes('aria-hidden') === 'true')).toBe(true)
   })
 
-  it('shows 你好 in two tiles with its pinyin and meaning', () => {
+  it('shows 你好, its pronunciation and a translated note on the Shanghai postcard', () => {
     const wrapper = mountPage()
 
-    expect(wrapper.findAll('.landing-word-tile').map((tile) => tile.text())).toEqual(['你', '好'])
+    const card = wrapper.get('figure.landing-word')
+    expect(card.get('img').attributes('alt')).toContain('Huangpu')
+    expect(card.get('.postcard-hanzi').text()).toBe('你好')
     expect(wrapper.get('.landing-word-gloss').text()).toBe('nǐ hǎo · hello')
-    expect(wrapper.get('.landing-word-head').text()).toBe('Your first word')
+    expect(card.get('.postcard-note').text()).toBe('我在上海看船。你今天好吗？')
+    expect(card.get('.postcard-translation').text()).toBe('I’m watching boats in Shanghai. How are you today?')
     expect(wrapper.get('.landing-tones[role="img"]').attributes('aria-label')).toContain('mǎ dips and rises')
+  })
+
+  it('rotates cities, pauses for reading and wraps when browsing by hand', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountPage()
+    await nextTick()
+    const title = () => wrapper.get('.postcard-origin strong').text()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(title()).toBe('Beijing')
+    expect(wrapper.get('.postcard-postmark').text()).toBe('北京')
+    expect(wrapper.get('.postcard-translation').text()).toContain('Temple of Heaven')
+
+    await wrapper.get('[aria-label="Pause rotation"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(12000)
+    expect(title()).toBe('Beijing')
+    for (const name of ['Shanghai', 'Xi’an']) {
+      await wrapper.get('[aria-label="Previous city"]').trigger('click')
+      expect(title()).toBe(name)
+    }
+    await wrapper.get('[aria-label="Next city"]').trigger('click')
+    expect(title()).toBe('Shanghai')
+    await wrapper.get('[aria-label="Play postcards"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(title()).toBe('Beijing')
   })
 
   it('invites a visitor to create an account, with one yellow action', () => {
@@ -192,7 +214,7 @@ describe('LandingPage (FRPUB01)', () => {
       const utterance = synthesis.utterance()
       expect(utterance).toMatchObject({ text: '你好', lang: 'zh-CN' })
 
-      // The card carries the state: the stylesheet lights its tiles and its speaker together.
+      // The card carries the speaking state for the greeting and the Listen button.
       const card = wrapper.get('.landing-word')
       expect(card.classes()).not.toContain('is-speaking')
       utterance.onstart?.()

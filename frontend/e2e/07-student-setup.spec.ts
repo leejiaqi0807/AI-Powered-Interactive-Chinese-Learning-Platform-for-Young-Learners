@@ -172,8 +172,10 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   await time.getByRole('button', { name: '30–60 min' }).click()
   await expect(time.getByRole('button', { name: '30–60 min' })).toHaveAttribute('aria-pressed', 'true')
   await expect(time.getByRole('button', { name: '1–2 hours' })).toHaveAttribute('aria-pressed', 'false')
-  const [least, most] = [Math.round(Number(days) / 2), Number(days)]
-  await expect(page.getByText(`30–60 min a day adds up to ${least}–${most} hours of Chinese.`)).toBeVisible()
+  const studyDays = Number(days)
+  await expect(
+    page.getByText(`30–60 min a day adds up to ${studyDays / 2}–${studyDays} hours of Chinese.`),
+  ).toBeVisible()
   await next.click()
 
   // 4 Her Mandarin, then the level check: she does not know the answers yet.

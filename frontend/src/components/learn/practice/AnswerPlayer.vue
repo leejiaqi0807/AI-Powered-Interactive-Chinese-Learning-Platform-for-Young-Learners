@@ -86,7 +86,7 @@
         >
           {{ isLast ? t('common.seeResult') : t('practice.nextItem') }}
         </button>
-        <div v-else class="practice-confidence" role="group" :aria-labelledby="`${baseId}-confidence`">
+        <div v-else class="form-actions" role="group" :aria-labelledby="`${baseId}-confidence`">
           <span :id="`${baseId}-confidence`" class="practice-confidence-label">
             {{ hint.used.value && answer !== null ? t('answer.hintUsedGuess') : t('answer.howSure') }}
           </span>

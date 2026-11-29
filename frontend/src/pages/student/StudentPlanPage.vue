@@ -2,9 +2,10 @@
   <div class="plan-page page-stack">
     <PageHeaderBlock :title="t('plan.page.title')" :description="goalLine">
       <template #before>
-        <AppBreadcrumb
-          :items="[{ label: t('nav.progress'), to: { name: 'student-progress' } }, { label: t('plan.page.title') }]"
-        />
+        <RouterLink class="btn btn-link" :to="{ name: 'student-progress' }">
+          <IconGlyph name="chevronLeft" :size="16" />
+          {{ t('nav.progress') }}
+        </RouterLink>
       </template>
       <template v-if="data" #actions>
         <RouterLink class="btn btn-ghost" :to="{ name: 'student-level-check' }">
@@ -213,7 +214,6 @@ import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-rout
 
 import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
-import AppBreadcrumb from '@/components/common/AppBreadcrumb.vue'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'

@@ -222,13 +222,18 @@ test.describe('page titles', () => {
     })
   }
 
-  test('a nested page shows its h1 under the breadcrumb', async ({ page }) => {
+  test('the plan header shows its title once and links back to Progress', async ({ page }) => {
     await signIn(page, E2E_ACCOUNTS.student)
     await page.goto('/student/progress/plan')
 
     const title = page.getByRole('heading', { level: 1 })
     await expect(title).toHaveText('My learning plan')
-    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible()
+    const header = page.locator('.page-header')
+    await expect(header.getByText('My learning plan', { exact: true })).toHaveCount(1)
+    await expect(header.getByRole('link', { name: 'Progress', exact: true })).toHaveAttribute(
+      'href',
+      '/student/progress',
+    )
     await expect(title).not.toHaveClass(/sr-only/)
     const box = await title.boundingBox()
     expect(box).not.toBeNull()

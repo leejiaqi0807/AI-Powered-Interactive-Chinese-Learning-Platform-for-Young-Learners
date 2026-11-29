@@ -19,7 +19,50 @@ from; English when none is known.
 
 The frontend calls the REST API under `/api/v1`; in development Vite proxies `/api/v1` to the backend.
 
-## Prerequisites
+## Run the whole app with Docker
+
+Install Docker Desktop with Linux containers on Windows or macOS, or Docker Engine with Compose v2.24+
+on Linux. The Docker build includes Node, the JDK, Maven and FFmpeg. From the directory containing
+`compose.yaml`, run this command:
+
+```sh
+docker compose up --build -d --wait
+```
+
+Open **http://127.0.0.1:5175** and register a learner. The first build downloads the images and dependencies.
+Compose mounts the local `frontend/` and `backend/` directories into the development containers. Vite serves
+the Vue app and refreshes the browser when you save a component or stylesheet. It proxies the API and Swagger
+routes to Spring Boot on the same origin. Spring Boot connects
+to the MySQL container over a private network. The first start creates a fresh `ai_chinese_learning_final` database,
+applies the Flyway migrations and seeds the learning path, level check and practice library.
+
+| Task | Command |
+| --- | --- |
+| Check service status | `docker compose ps -a` |
+| Check the API and database through the web container | Open `http://127.0.0.1:5175/api/v1/health` |
+| Follow startup logs | `docker compose logs -f web backend db` |
+| Apply Vue, TypeScript, CSS or public asset changes | Save the file in `frontend/`. Vite picks it up automatically. |
+| Apply backend code, resources or new migrations | Save the file under `backend/src/main/`. The backend does a clean Maven build and restarts automatically. |
+| Change dependencies | Save the npm manifest and lockfile together, or edit `backend/pom.xml`. The affected service reloads its dependencies. |
+| Apply changes to Compose, the Dockerfiles, development startup scripts or the root `.env` | `docker compose up -d --build --force-recreate --wait backend web` |
+| Stop the stack and retain local development data | `docker compose down` |
+| Start again using the current source | `docker compose up -d --wait` |
+
+The one-time `init` service generates random credentials and exits successfully. Named volumes preserve
+the database, uploads, database passwords and JWT signing key across restarts and image rebuilds.
+Separate volumes cache Linux frontend dependencies and the Maven repository. The backend API is briefly
+unavailable during compilation and startup. A build error is visible in the affected service's logs.
+The web port binds to loopback. Port 5175 and a separate refresh-cookie name allow this stack to run
+alongside the native development server on port 5174.
+
+For a first admin, real AI, e-mail or a different web port, copy `.env.example` to `.env` at the project
+root and set the relevant values before running the build command. Set both `DEFAULT_ADMIN_EMAIL` and
+`DEFAULT_ADMIN_PASSWORD` to create the admin. The backend reads provider credentials at container start.
+The web container receives the public `VITE_TAVUS_DEPLOYMENT_ID` setting. For a Tavus deployment, allow
+the Docker app's origin in the Tavus settings. See the configuration reference below for SMTP and AI options.
+Keep the private `.env` local. This Compose configuration is for local development.
+
+## Prerequisites for running without Docker
 
 - JDK 21 (the build enforces `[21, 22)`); Maven comes with the wrapper (`backend/mvnw`, `backend/mvnw.cmd`).
 - Node.js 22 (`frontend/package.json` engines: `>=22 <23`).

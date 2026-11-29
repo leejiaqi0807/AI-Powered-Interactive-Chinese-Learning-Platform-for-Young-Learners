@@ -35,21 +35,9 @@
   gap: var(--space-2-5);
 }
 
-.public-brand .brand-seal {
-  position: relative;
-  border-radius: var(--radius-xs);
-  background: var(--color-primary-700);
-  box-shadow: none;
-  font-size: calc(var(--seal-size) * 0.62);
-}
-
-.public-brand .brand-seal::before {
-  position: absolute;
-  inset: 3px;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  opacity: 0.38;
-  content: '';
+.public-brand .brand-mark {
+  width: 36px;
+  height: 36px;
 }
 
 .public-brand .brand-title {
@@ -152,9 +140,37 @@ body:has(.public-nav) .toast-region {
 }
 
 /* Landing: the hero on a violet wash, how it works, the plan's three steps */
+.public-shell--landing {
+  --landing-ink: #29253e;
+  background: var(--surface-page);
+}
+
+.public-shell--landing .public-nav-cta {
+  border-radius: var(--radius-pill);
+}
+
+.public-shell--landing .public-languages {
+  gap: 0;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-page);
+}
+
+.public-shell--landing .public-languages button {
+  min-height: var(--control-height-sm);
+  border-radius: var(--radius-pill);
+}
+
+.public-shell--landing .public-languages button[aria-pressed='true'] {
+  color: var(--color-primary-700);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-xs);
+}
+
 .landing {
   display: grid;
-  gap: clamp(var(--space-10), 4vw, var(--space-16));
+  gap: clamp(var(--space-10), 4.8vw, var(--space-20));
   min-width: 0;
 }
 
@@ -172,13 +188,15 @@ body:has(.public-nav) .toast-region {
   align-items: center;
   gap: var(--space-12);
   margin-top: calc(-1 * var(--space-10));
-  padding-block: clamp(var(--space-12), 8vh, var(--space-20)) clamp(var(--space-10), 6vh, var(--space-16));
+  padding-block: clamp(var(--space-10), 4vw, var(--space-16));
 }
 
 .landing-hero::before {
   content: '';
   position: absolute;
-  inset: 0 -100vmax;
+  inset: 0 auto 0 50%;
+  width: 100vw;
+  transform: translateX(-50%);
   z-index: -1;
   border-bottom: 1px solid var(--color-primary-100);
   background:
@@ -189,22 +207,8 @@ body:has(.public-nav) .toast-region {
 .landing-hero-copy {
   display: grid;
   justify-items: start;
-  gap: var(--space-6);
+  gap: var(--space-5);
   min-width: 0;
-}
-
-.landing-audience {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--chip-height);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-primary-200);
-  border-radius: var(--radius-pill);
-  background: var(--color-white-a80);
-  color: var(--color-primary-700);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-strong);
 }
 
 /* The promise and, close under it, what the product is in one sentence. */
@@ -214,11 +218,55 @@ body:has(.public-nav) .toast-region {
   min-width: 0;
 }
 
+.landing-hero-heading:lang(zh-CN) {
+  gap: var(--space-3);
+}
+
+.landing-title:lang(zh-CN) {
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+}
+
 .landing-title {
-  max-width: 20ch;
-  font-size: var(--type-display-size);
-  line-height: 1.08;
-  letter-spacing: -0.035em;
+  max-width: 17ch;
+  color: var(--landing-ink);
+  font-size: clamp(2.5rem, 4.6vw, 4.2rem);
+  line-height: 1.06;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+
+.landing-title em {
+  color: #623e91;
+  font-family: Georgia, var(--font-hanzi);
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.landing-title:lang(zh-CN) em {
+  font-style: normal;
+}
+
+.landing-hero-copy .btn-group {
+  gap: var(--space-3);
+}
+
+.landing-hero-copy .btn {
+  border-radius: var(--radius-pill);
+}
+
+.landing-hero-copy .btn-accent {
+  box-shadow: 0 2px 0 #bb812d;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .landing-hero-copy .btn-accent .icon-glyph {
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+
+  .landing-hero-copy .btn-accent:hover .icon-glyph {
+    transform: translateX(2px);
+  }
 }
 
 .landing-lead {
@@ -227,6 +275,7 @@ body:has(.public-nav) .toast-region {
   color: var(--color-ink-700);
   font-size: var(--font-size-lg);
   line-height: var(--line-height-relaxed);
+  text-wrap: pretty;
 }
 
 .landing-facts {
@@ -251,12 +300,12 @@ body:has(.public-nav) .toast-region {
   color: var(--color-primary-500);
 }
 
-/* A first lesson in miniature: the word on a raised sheet that hugs its tiles, the tones card overlapping its corner. */
+/* A postcard with the four tones tucked over its lower corner. */
 .landing-preview {
   position: relative;
   display: grid;
   justify-self: center;
-  width: fit-content;
+  width: min(100%, 26.5rem);
   max-width: 100%;
 }
 
@@ -270,67 +319,257 @@ body:has(.public-nav) .toast-region {
 }
 
 .landing-word {
-  display: grid;
-  gap: var(--space-4);
+  --postcard-inset: clamp(12px, 1.5vw, 20px);
+  position: relative;
+  margin: 0;
+  padding: 7px;
   min-width: 0;
-  padding: var(--space-4) var(--space-6) var(--space-8);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-2xl);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-md);
+  border: 1px solid #d9ccb8;
+  border-radius: 4px;
+  background: linear-gradient(115deg, #fffcf5, #fcf5e7);
+  box-shadow:
+    0 12px 22px -13px #4932465c,
+    0 2px 4px #49324616,
+    inset 0 0 0 1px #fffdf8;
 }
 
-/* What the card shows, with Listen at its right end: the label starts on the tiles' left edge and the button ends on
-   their right one. The row never widens the card (it takes the tiles' width, and a long label wraps), and it is as
-   tall as the button whether or not the button is there. */
-.landing-word-head {
+.landing-word::before {
+  position: absolute;
+  z-index: -1;
+  inset: 4px;
+  transform: translate(-3px, 4px) rotate(-1.5deg);
+  border: 1px solid #d8cdb7;
+  border-radius: 3px;
+  background: #f1e7d4;
+  content: '';
+}
+
+.postcard-picture {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  aspect-ratio: 1.72;
+  background: #f8bc59;
+}
+
+.postcard-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 2%;
+}
+
+.postcard-swap-leave-active {
+  position: absolute;
+  inset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .postcard-swap-enter-active {
+    position: relative;
+    transition: opacity 350ms ease;
+  }
+
+  .postcard-swap-enter-from {
+    opacity: 0;
+  }
+
+  .postcard-swap-leave-active {
+    transition: opacity 350ms ease;
+  }
+
+  .postcard-swap-leave-to {
+    opacity: 0;
+  }
+}
+
+.postcard-controls {
+  position: absolute;
+  inset: auto 8px 8px auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  width: 0;
-  min-width: 100%;
-  min-height: var(--control-height-sm);
+  padding: 2px;
+  border: 1px solid #57403540;
+  border-radius: var(--radius-pill);
+  background: #fff9eb;
+  color: #4d303f;
+  box-shadow: 0 1px 4px #38243824;
 }
 
-.landing-word-figure {
+.postcard-controls button {
   display: grid;
-  justify-items: center;
-  gap: var(--space-4);
-  min-width: 0;
-  margin: 0;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 
-.landing-word-tiles {
+.postcard-controls button:hover {
+  background: #efe3d3;
+}
+
+.postcard-controls button:focus-visible {
+  outline: 2px solid var(--color-primary-700);
+  outline-offset: -2px;
+}
+
+.postcard-count {
+  min-width: 3ch;
+  text-align: center;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.postcard-origin {
+  position: absolute;
+  inset: 8% auto auto var(--postcard-inset);
+  display: grid;
+  gap: 2px;
+  color: #4d263d;
+}
+
+.postcard-origin span {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.postcard-origin strong {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.35rem, 7.3cqi, 2rem);
+  line-height: 1.12;
+  font-style: italic;
+  letter-spacing: -0.04em;
+}
+
+.postcard-message {
+  position: relative;
+  padding: 14px var(--postcard-inset) 24px;
+  color: #402a3a;
+}
+
+.postcard-message::after {
+  position: absolute;
+  inset: auto 2px 0;
+  height: 3px;
+  background: repeating-linear-gradient(
+    125deg,
+    #bd8675 0 8px,
+    transparent 8px 15px,
+    #9790a7 15px 23px,
+    transparent 23px 30px
+  );
+  content: '';
+}
+
+.postcard-greeting {
   display: flex;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-inline-end: 72px;
 }
 
-/* Two classes: outranks the size the shared .hanzi-tile sets on itself. */
-.hanzi-tile.landing-word-tile {
-  --hanzi-tile-size: 176px;
-  box-shadow: none;
-  transition:
-    border-color var(--duration-base) var(--ease-standard),
-    box-shadow var(--duration-base) var(--ease-standard);
+.postcard-hanzi {
+  font: 700 clamp(2rem, 3.1vw, 2.65rem) / 1.25 var(--font-hanzi);
 }
 
-/* While the word is read aloud, its tiles and its speaker are lit. */
-.landing-word.is-speaking .landing-word-tile {
-  border-color: var(--color-primary-500);
-  box-shadow: var(--focus-halo);
+.landing-word-gloss {
+  color: #704c4a;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.landing-word-gloss [lang='zh-Latn-pinyin'] {
+  color: #56384b;
+  font-weight: 650;
+}
+
+.postcard-postmark {
+  position: absolute;
+  inset: 13px var(--postcard-inset) auto auto;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  transform: rotate(-12deg);
+  border: 3px double currentColor;
+  border-radius: 50%;
+  color: #965c4a;
+  font: 700 0.85rem / 1 var(--font-hanzi);
+}
+
+.postcard-postmark svg {
+  position: absolute;
+  right: calc(100% + 1px);
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.postcard-postmark::before,
+.postcard-postmark::after {
+  position: absolute;
+  left: calc(50% - 1.5px);
+  width: 3px;
+  height: 3px;
+  transform: rotate(45deg);
+  background: currentColor;
+  content: '';
+}
+
+.postcard-postmark::before {
+  top: 4px;
+}
+
+.postcard-postmark::after {
+  bottom: 4px;
+}
+
+.postcard-note {
+  margin: 10px 0 4px;
+  font: 600 1.05rem / 1.6 var(--font-hanzi);
+  letter-spacing: 0.02em;
+  text-wrap: pretty;
+}
+
+.postcard-translation {
+  min-block-size: 3.1em;
+  margin: 0;
+  color: #665754;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.postcard-translation span {
+  display: inline-block;
+  max-width: 100%;
+  text-wrap: pretty;
+}
+
+.postcard-message .landing-listen {
+  margin-top: 8px;
+}
+
+.landing-word.is-speaking .postcard-hanzi {
+  color: var(--color-primary-700);
 }
 
 .landing-word.is-speaking .landing-listen {
   border-color: var(--border-interactive);
   background: var(--color-primary-50);
   color: var(--color-primary-700);
-}
-
-.landing-word-gloss {
-  font-size: var(--type-h2-size);
-  font-weight: var(--font-weight-strong);
-  line-height: var(--line-height-snug);
 }
 
 .landing-tones {
@@ -342,14 +581,27 @@ body:has(.public-nav) .toast-region {
   margin-inline-end: calc(-1 * var(--space-4));
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-btn-lg);
   background: var(--surface-card);
   box-shadow: var(--shadow-md);
 }
 
-.landing-tones-list {
+.landing-tones .page-eyebrow {
   display: flex;
+  align-items: center;
   gap: var(--space-3);
+}
+
+.landing-tones .page-eyebrow::after {
+  flex: 1;
+  height: 1px;
+  background: var(--color-primary-100);
+  content: '';
+}
+
+.landing-tones-list {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -359,8 +611,13 @@ body:has(.public-nav) .toast-region {
   display: grid;
   justify-items: center;
   gap: var(--space-0-5);
+  padding-inline: var(--space-1-5);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-strong);
+}
+
+.landing-tones-list > li + li {
+  border-inline-start: 1px solid var(--border-subtle);
 }
 
 .landing-tones-list svg {
@@ -410,13 +667,20 @@ body:has(.public-nav) .toast-region {
 /* A section of the landing page: a large heading with one sentence under it, then its content. */
 .landing-section {
   display: grid;
-  gap: var(--space-8);
+  gap: clamp(var(--space-5), 2.2vw, var(--space-8));
 }
 
 .landing-section-head {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-8);
   min-width: 0;
+}
+
+#how-it-works .landing-section-head {
+  grid-template-columns: 1fr minmax(0, 50ch);
+  align-items: end;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-default);
 }
 
 .landing-section-lead {
@@ -425,6 +689,7 @@ body:has(.public-nav) .toast-region {
   color: var(--text-secondary);
   font-size: var(--font-size-base);
   line-height: var(--line-height-relaxed);
+  text-wrap: pretty;
 }
 
 .landing-section-title,
@@ -435,15 +700,22 @@ body:has(.public-nav) .toast-region {
   letter-spacing: var(--letter-spacing-display);
 }
 
-/* How it works: one sheet (a .panel), its four parts side by side, each a short explanation (nothing here is a link).
-   The heading stands over the sheet, on the page, so every section's heading starts on the same left edge. The sheet
-   is padded 32, and less in a narrow window, where the pictures need the room. */
+.landing-section-title {
+  color: var(--landing-ink);
+  font-size: clamp(1.65rem, 2.45vw, 2.25rem);
+  text-wrap: balance;
+}
+
+/* Each illustration and caption share the same paper border as the hero postcard. */
 .panel.landing-how-list {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(var(--space-4), 2vw, var(--space-8));
+  gap: clamp(var(--space-3), 1.5vw, var(--space-6));
   margin: 0;
-  padding: clamp(var(--space-4), 2.5vw, var(--space-8));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   list-style: none;
 }
 
@@ -452,6 +724,34 @@ body:has(.public-nav) .toast-region {
   align-content: start;
   gap: var(--space-2);
   min-width: 0;
+  padding: 6px 6px var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  box-shadow: 0 3px 8px -6px #4c384c55;
+}
+
+.landing-how-item > :is(h3, p) {
+  margin-inline: clamp(6px, 0.8vw, 12px);
+}
+
+.landing-how-item h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.landing-how-item h3::before {
+  flex: 0 0 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tint-fg);
+  content: '';
+}
+
+.landing :is(.landing-how-item, .landing-step) .card-title {
+  color: var(--landing-ink);
+  font-size: var(--font-size-lg);
 }
 
 /* The picture of a part (LandingSpecimen): a specimen of it on the part's tint and squared paper, like a class's cover.
@@ -459,11 +759,12 @@ body:has(.public-nav) .toast-region {
 .landing-art {
   container-type: inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   height: 132px;
   margin-bottom: var(--space-2);
   overflow: hidden;
-  border-radius: var(--radius-btn-lg);
+  border-radius: calc(var(--radius-md) - 5px);
   background:
     var(--pattern-grid-ink) 0 0 / 16px 16px,
     var(--tint-bg);
@@ -672,93 +973,144 @@ body:has(.public-nav) .toast-region {
 
 .landing-how-item p,
 .landing-step-copy {
-  margin: 0;
+  margin-block: 0;
   color: var(--text-secondary);
   font-size: var(--type-body-size);
-  line-height: var(--line-height-normal);
+  line-height: var(--line-height-relaxed);
+  text-wrap: pretty;
 }
 
-/* The plan's three steps, numbered 一 二 三 on practice tiles; the tile's own dashed line leads to the next step. */
+.landing-plan {
+  --plan-padding: clamp(22px, 2.5vw, 36px);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 2.15fr);
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-primary-200);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: 0 4px 16px -12px #39305c42;
+}
+
+.landing-plan .landing-section-head {
+  align-content: center;
+  gap: var(--space-3);
+  padding: var(--plan-padding);
+  border-inline-end: 1px solid var(--color-primary-100);
+  background:
+    linear-gradient(120deg, var(--color-primary-50) 45%, transparent),
+    var(--pattern-grid-paper) center / 22px 22px,
+    var(--color-primary-50);
+}
+
+.landing-plan .landing-section-title {
+  font-size: clamp(1.65rem, 2.2vw, 2rem);
+  line-height: 1.18;
+}
+
+.landing-plan .landing-section-title span {
+  display: block;
+  color: #623e91;
+  font:
+    italic 600 1.09em / 1.18 Georgia,
+    var(--font-hanzi);
+}
+
+.landing-plan .landing-section-title:lang(zh-CN) span {
+  font-style: normal;
+}
+
+.landing-plan .landing-section-lead {
+  max-width: 36ch;
+  font-size: var(--type-body-size);
+}
+
 .landing-steps {
-  --landing-steps-gap: var(--space-10);
-  --landing-step-tile: 56px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-8) var(--landing-steps-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  row-gap: var(--space-5);
+  align-content: center;
   margin: 0;
-  padding: 0;
+  padding: var(--plan-padding) 0;
   list-style: none;
 }
 
 .landing-step {
-  position: relative;
   display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-content: start;
-  justify-items: start;
-  gap: var(--space-1-5);
+  align-items: center;
+  gap: var(--space-2) var(--space-2-5);
   min-width: 0;
+  padding-inline: clamp(16px, 1.7vw, 26px);
 }
 
-/* A plain tile: the practice square's centre line would read as one more stroke of 一 二 三. */
-.hanzi-tile.landing-step-tile {
-  --hanzi-tile-size: var(--landing-step-tile);
-  margin-bottom: var(--space-3);
-  background: var(--surface-card);
+.landing-step + .landing-step {
+  border-inline-start: 1px solid var(--border-subtle);
 }
 
-.landing-step:not(:last-child)::after {
-  position: absolute;
-  top: calc(var(--landing-step-tile) / 2 - 1px);
-  right: calc(var(--space-3) - var(--landing-steps-gap));
-  left: calc(var(--landing-step-tile) + var(--space-3));
-  border-top: 2px dashed var(--color-primary-200);
-  content: '';
+.landing-step-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: var(--radius-btn-lg);
+  background: var(--tint-violet-bg);
+  color: var(--tint-violet-fg);
 }
 
-.landing-step-copy {
-  max-width: 40ch;
+.landing-step:nth-child(2) .landing-step-icon {
+  background: var(--tint-blue-bg);
+  color: var(--tint-blue-fg);
 }
 
-/* The public footer (PublicFooter): one quiet line on a white sheet under a rule, as tall as the header above the
-   page. The year on the left, the pages the header has no room for on the right; in a narrow window they wrap under. */
+.landing-step:nth-child(3) .landing-step-icon {
+  background: var(--tint-teal-bg);
+  color: var(--tint-teal-fg);
+}
+
+.landing-step .page-eyebrow {
+  color: var(--text-secondary);
+}
+
+.landing-step > :is(h3, .landing-step-copy) {
+  grid-column: 1 / -1;
+}
+
+.landing-step h3 {
+  margin-top: var(--space-2);
+}
+
+/* The landing page opens with 你好 and signs off with 再见. */
 .public-footer {
   border-top: 1px solid var(--border-subtle);
   background: var(--surface-card);
 }
 
-/* The two sides share one baseline, and the line (or the lines, once the links wrap under) sits in the middle of the
-   bar. */
 .public-footer-inner {
   display: flex;
   flex-wrap: wrap;
   align-content: center;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-1) var(--space-8);
+  gap: var(--space-3) var(--space-8);
   width: min(calc(100% - 2 * var(--page-gutter)), var(--public-max));
-  min-height: var(--space-16);
+  min-height: var(--space-20);
   margin-inline: auto;
-  padding-block: var(--space-3);
+  padding-block: var(--space-5);
 }
 
-.public-footer-note {
+.public-footer-bye {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 var(--space-5);
+  gap: var(--space-3);
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
-  line-height: 2.15;
 }
 
-/* 再见: the page's last word, set as its first one is. It is larger than the line it stands in, so it takes no line
-   height of its own and the line stays 28 high. */
-.public-footer-bye > .hanzi {
-  margin-inline-end: var(--space-0-5);
+.public-footer-bye .hanzi {
   color: var(--text-primary);
-  font-size: var(--font-size-base);
-  line-height: 1;
+  font-size: var(--font-size-2xl);
 }
 
 .public-footer-links {
@@ -770,11 +1122,10 @@ body:has(.public-nav) .toast-region {
   list-style: none;
 }
 
-/* 28 high, so each link is easy to hit, and the header's own hover. */
 .public-footer-link {
   display: inline-flex;
   align-items: center;
-  min-height: var(--space-7);
+  min-height: var(--control-height-md);
   color: var(--color-ink-700);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
@@ -1037,10 +1388,10 @@ body:has(.public-nav) .toast-region {
   color: var(--text-on-dark);
 }
 
-.auth-side .brand-seal {
+.auth-side .brand-mark {
+  padding: 2px;
+  border-radius: var(--radius-sm);
   background: var(--color-white);
-  box-shadow: none;
-  color: var(--color-primary-600);
 }
 
 .auth-side .brand-title {
@@ -1112,6 +1463,144 @@ body:has(.public-nav) .toast-region {
 
 .segmented.auth-tabs .segmented-option[aria-selected='true'] {
   font-weight: var(--font-weight-strong);
+}
+
+/* Sign-in and registration share a form panel beside the character practice tiles. */
+.auth-entry {
+  background: var(--surface-page);
+}
+
+.auth-entry .auth-card {
+  width: min(100%, 66rem);
+  min-height: 36rem;
+  border-color: var(--border-default);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 16px 48px -26px #33235755,
+    0 2px 8px #33235709;
+}
+
+.auth-entry .auth-panel {
+  gap: var(--space-6);
+  padding: clamp(26px, 3vw, 46px);
+}
+
+.auth-entry .auth-panel-top {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.auth-entry-title {
+  color: #29253e;
+  font-size: clamp(1.7rem, 2.35vw, 2.2rem);
+  line-height: 1.18;
+  letter-spacing: var(--letter-spacing-display);
+}
+
+.auth-entry .pill-switch {
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-page);
+}
+
+.auth-entry .auth-tabs {
+  gap: var(--space-4);
+  padding: 0;
+  border-bottom: 1px solid var(--border-default);
+  border-radius: 0;
+  background: transparent;
+}
+
+.auth-entry .auth-tabs .segmented-option {
+  min-height: var(--control-height-md);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.auth-entry .auth-tabs .segmented-option:hover {
+  background: var(--color-primary-50);
+}
+
+.auth-entry .auth-tabs .segmented-option[aria-selected='true'] {
+  border-bottom-color: var(--color-primary-600);
+  color: var(--color-primary-700);
+}
+
+.auth-entry .auth-form .input {
+  min-height: 44px;
+}
+
+.auth-entry .input[aria-invalid='true'] {
+  background-color: var(--color-danger-soft);
+}
+
+.auth-entry .auth-hint {
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.auth-entry .auth-consent-field {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.auth-entry .auth-form .btn[type='submit'] {
+  border-radius: var(--radius-pill);
+}
+
+.auth-recovery .auth-panel {
+  grid-template-rows: auto 1fr;
+  align-content: stretch;
+}
+
+.auth-recovery .auth-panel-top {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.auth-recovery .auth-form {
+  align-self: center;
+  gap: var(--space-5);
+}
+
+.recovery-intro {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.recovery-lock {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border: 1px solid var(--color-primary-100);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-50);
+  color: var(--color-primary-700);
+}
+
+.recovery-intro p {
+  max-width: 48ch;
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: var(--line-height-relaxed);
+}
+
+.recovery-confirmation {
+  border: 1px solid var(--color-primary-100);
+  background: var(--color-primary-50);
+  line-height: var(--line-height-relaxed);
+}
+
+.recovery-confirmation > .icon-glyph,
+.recovery-confirmation strong {
+  color: var(--color-primary-700);
 }
 
 .auth-form-row {
@@ -1346,23 +1835,32 @@ body:has(.public-nav) .toast-region {
 }
 
 /* Responsive */
+@media (max-width: 64rem) {
+  .landing-plan {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing-plan .landing-section-head {
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--color-primary-100);
+  }
+
+  .landing-plan .landing-section-title span {
+    display: inline-block;
+  }
+
+  .landing-plan .landing-section-lead {
+    max-width: 64ch;
+  }
+}
+
 @media (max-width: 75rem) {
   .landing-hero {
     gap: var(--space-8);
   }
 
-  /* Beside the hero's words the word card has under half the window; under ~53rem its tiles shrink to stay wider
-     than the overlapping tones card, while 56rem..75rem evaluates cleanly to 132px. */
-  .hanzi-tile.landing-word-tile {
-    --hanzi-tile-size: clamp(96px, 15.5vw, 132px);
-  }
-
   .landing-tones {
     margin-inline-end: 0;
-  }
-
-  .landing-steps {
-    --landing-steps-gap: var(--space-8);
   }
 
   .legal-body {
@@ -1417,34 +1915,6 @@ body:has(.public-nav) .toast-region {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* The steps run down the page: each tile beside its text, the dashed line leading down to the next tile. */
-  .landing-steps {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .landing-step {
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: var(--space-4);
-  }
-
-  .landing-step > :not(.landing-step-tile) {
-    grid-column: 2;
-  }
-
-  .hanzi-tile.landing-step-tile {
-    grid-row: 1 / span 3;
-    margin-bottom: 0;
-  }
-
-  .landing-step:not(:last-child)::after {
-    top: calc(var(--landing-step-tile) + var(--space-2));
-    right: auto;
-    bottom: calc(var(--space-2) - var(--space-8));
-    left: calc(var(--landing-step-tile) / 2 - 1px);
-    border-top: 0;
-    border-left: 2px dashed var(--color-primary-200);
-  }
-
   .public-rail-layout {
     grid-template-columns: minmax(11rem, 30%) minmax(0, 1fr);
   }
@@ -1452,13 +1922,13 @@ body:has(.public-nav) .toast-region {
 
 /* A window too narrow for the hero's two columns: its words first, then the preview across the page under them. */
 @media (max-width: 48rem) {
+  #how-it-works .landing-section-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .landing-hero {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-10);
-  }
-
-  .hanzi-tile.landing-word-tile {
-    --hanzi-tile-size: clamp(88px, 30vw, 132px);
   }
 
   .auth-card,
@@ -1484,6 +1954,50 @@ body:has(.public-nav) .toast-region {
 
 /* In a magnified or split window the masthead can occupy three rows. Let it scroll with the page. */
 @media (max-width: 38rem) {
+  .landing-lead {
+    text-wrap: balance;
+  }
+
+  .public-footer-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .public-footer-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-5);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .public-shell--landing .public-nav-inner {
+    padding-block: var(--space-2);
+    gap: 0 var(--space-4);
+  }
+
+  .public-shell--landing .public-brand {
+    gap: var(--space-1-5);
+  }
+
+  .public-shell--landing .public-brand .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .public-shell--landing .public-brand .brand-title {
+    font-size: var(--font-size-lg);
+  }
+
+  .public-shell--landing .public-nav-links {
+    gap: var(--space-3);
+  }
+
+  .landing-hero {
+    gap: var(--space-8);
+    padding-block: var(--space-8);
+  }
+
   html:has(.public-nav) {
     --topbar-sticky-offset: 0px;
   }
@@ -1513,6 +2027,42 @@ body:has(.public-nav) .toast-region {
 @media (max-width: 29rem) {
   .panel.landing-how-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing-how-item {
+    grid-template-columns: minmax(86px, 32%) 1fr;
+    align-content: center;
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    padding: 6px var(--space-3) 6px 6px;
+  }
+
+  .landing-how-item > :is(h3, p) {
+    margin-inline: 0;
+  }
+
+  .landing-how-item h3 {
+    align-self: end;
+  }
+
+  .landing-how-item .landing-art {
+    grid-row: 1 / span 2;
+    height: auto;
+    min-height: 96px;
+    margin: 0;
+  }
+
+  .landing-art > :not(.landing-art-path) {
+    scale: 0.58;
+  }
+
+  .landing-art-chat {
+    width: 140px;
+    justify-self: center;
+  }
+
+  .landing-art-path {
+    width: 98%;
   }
 }
 
@@ -1545,7 +2095,7 @@ body:has(.public-nav) .toast-region {
     border-inline-end: 1px solid CanvasText;
   }
 
-  .auth-side .brand-seal,
+  .auth-side .brand-mark,
   .hanzi-tile.auth-word-tile,
   .help-sent,
   .help-sent-seal,
