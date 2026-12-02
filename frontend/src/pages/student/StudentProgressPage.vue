@@ -1,150 +1,196 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('nav.progress') }}</h1>
-
+  <div class="page-stack student-progress-page">
+    <h1>{{ t('nav.progress') }}</h1>
     <PlanProgressCard />
 
-    <div class="progress-row">
-      <!-- Am I improving? Each skill, what changed in the last seven days, and what to do next. -->
-      <section class="panel progress-skills" aria-labelledby="progress-skills-title" data-testid="skills">
-        <div class="progress-card-head">
-          <h2 id="progress-skills-title" class="card-title">{{ t('progress.skills') }}</h2>
-          <p v-if="weakest" class="type-caption">
-            {{ t('progress.skillsChange') }}
-          </p>
-        </div>
+    <div class="progress-layout">
+      <div class="progress-column">
+        <section class="panel progress-skills" aria-labelledby="progress-skills-title" data-testid="skills">
+          <h2 id="progress-skills-title">{{ t('progress.skills') }}</h2>
+          <StatePanel
+            v-if="skills.loading.value"
+            tone="loading"
+            spacious
+            :title="t('common.loadingTitle')"
+            :message="t('common.loadingMessage')"
+          />
+          <StatePanel
+            v-else-if="skills.error.value"
+            tone="error"
+            spacious
+            :title="t('common.errorTitle')"
+            :message="skills.error.value"
+            @retry="skills.reload"
+          />
+          <template v-else>
+            <div class="progress-skill-head" aria-hidden="true">
+              <span>{{ t('progress.mastery') }}</span>
+              <span :title="t('progress.skillsChange')">{{ t('progress.weeklyGain') }}</span>
+            </div>
+            <p class="sr-only">{{ t('progress.skillsChange') }}</p>
+            <ul class="progress-skill-grid">
+              <li
+                v-for="row in skillRows"
+                :key="row.skill"
+                class="progress-skill"
+                :class="{ 'is-focus': row.skill === weakest }"
+              >
+                <div class="progress-skill-label">
+                  <span class="progress-skill-icon" aria-hidden="true"
+                    ><span v-if="row.skill === 'CHARACTERS'" lang="zh">汉</span
+                    ><IconGlyph v-else :name="SKILLS[row.skill].icon" :size="23"
+                  /></span>
+                  <strong>{{ row.label }}</strong>
+                  <RouterLink
+                    v-if="row.skill === weakest"
+                    class="progress-practise"
+                    :aria-label="t(SKILLS[row.skill].action)"
+                    :to="{
+                      name: 'student-practice',
+                      params: { type: PRACTICE_ACTIVITIES[SKILLS[row.skill].practice].slug },
+                    }"
+                  >
+                    {{ t('progress.practise') }}<IconGlyph name="arrowRight" :size="15" />
+                  </RouterLink>
+                </div>
+                <ProgressBar class="progress-skill-bar" :progress="row.percent" :label="row.label" />
+                <strong class="progress-skill-percent">{{ row.percent }}%</strong>
+                <span class="progress-skill-change" :class="{ 'is-neutral': row.weeklyChange <= 0 }">{{
+                  row.change
+                }}</span>
+              </li>
+            </ul>
+            <RouterLink v-if="!weakest" class="progress-start" :to="{ name: 'student-learn' }"
+              >{{ t('progress.startUnit') }} <IconGlyph name="arrowRight" :size="16"
+            /></RouterLink>
+          </template>
+          <details class="progress-disclosure">
+            <summary><IconGlyph name="chevronDown" :size="16" />{{ t('progress.answersHints') }}</summary>
+            <ProgressAnswers />
+          </details>
+        </section>
+
+        <section v-if="data" class="panel progress-badges" aria-labelledby="progress-badges-title" data-testid="badges">
+          <div class="progress-card-head">
+            <h2 id="progress-badges-title">{{ t('progress.badges') }}</h2>
+            <button
+              v-if="data.badges.length > 4"
+              class="progress-text-link"
+              type="button"
+              :aria-expanded="badgesExpanded"
+              aria-controls="progress-badge-list"
+              @click="badgesExpanded = !badgesExpanded"
+            >
+              {{ badgesExpanded ? t('progress.showLess') : t('progress.allBadges', { count: data.badges.length }) }}
+              <IconGlyph :name="badgesExpanded ? 'chevronUp' : 'arrowRight'" :size="16" />
+            </button>
+          </div>
+          <ul id="progress-badge-list" class="progress-badge-grid">
+            <li v-for="badge in visibleBadges" :key="badge.key">
+              <button
+                class="progress-badge"
+                :class="{ 'is-earned': badge.earned }"
+                :data-badge="badge.key"
+                type="button"
+                :data-testid="`badge-${badge.key}`"
+                @click="openBadge = badge"
+              >
+                <span class="progress-badge-icon"><IconGlyph :name="medalIcon(badge)" :size="24" /></span>
+                <span class="progress-badge-name">{{ t(BADGES[badge.key].nameKey) }}</span>
+                <span class="sr-only">{{ badge.earned ? t('progress.earned') : t('progress.notEarned') }}</span>
+              </button>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="progress-column">
         <StatePanel
-          v-if="skills.loading.value"
+          v-if="overview.loading.value && !data"
+          heading-tag="h2"
           tone="loading"
           spacious
           :title="t('common.loadingTitle')"
           :message="t('common.loadingMessage')"
         />
         <StatePanel
-          v-else-if="skills.error.value"
+          v-else-if="overview.error.value && !data"
+          heading-tag="h2"
           tone="error"
           spacious
           :title="t('common.errorTitle')"
-          :message="skills.error.value"
-          @retry="skills.reload"
+          :message="overview.error.value"
+          @retry="overview.reload"
         />
-        <ul v-else class="progress-skill-grid">
-          <li v-for="row in skillRows" :key="row.skill" class="progress-skill">
-            <span class="progress-skill-name">{{ row.label }}</span>
-            <span class="type-caption progress-skill-change">{{ row.change }}</span>
-            <strong class="progress-skill-percent">{{ row.percent }}%</strong>
-            <ProgressBar class="is-sm progress-skill-bar" :progress="row.percent" :label="row.label" />
-          </li>
-        </ul>
-        <ProgressAnswers />
-        <div v-if="skills.data.value && !skills.error.value" class="progress-skills-foot">
-          <p v-if="weakest">{{ t('progress.weakest', { skill: t(SKILLS[weakest].label) }) }}</p>
-          <RouterLink
-            v-if="weakest"
-            class="btn btn-secondary btn-sm"
-            :to="{ name: 'student-practice', params: { type: PRACTICE_ACTIVITIES[SKILLS[weakest].practice].slug } }"
-          >
-            {{ t(SKILLS[weakest].action) }}
-          </RouterLink>
-          <RouterLink v-else class="btn btn-secondary btn-sm" :to="{ name: 'student-learn' }">
-            {{ t('progress.startUnit') }}
-          </RouterLink>
-        </div>
-      </section>
-
-      <!-- The rank, kept small: progress is about skills first. -->
-      <StatePanel
-        v-if="overview.loading.value && !data"
-        heading-tag="h2"
-        tone="loading"
-        spacious
-        :title="t('common.loadingTitle')"
-        :message="t('common.loadingMessage')"
-      />
-      <StatePanel
-        v-else-if="overview.error.value && !data"
-        heading-tag="h2"
-        tone="error"
-        spacious
-        :title="t('common.errorTitle')"
-        :message="overview.error.value"
-        @retry="overview.reload"
-      />
-      <section
-        v-else-if="data"
-        class="panel progress-level"
-        aria-labelledby="progress-level-title"
-        data-testid="xp-level"
-      >
-        <h2 id="progress-level-title" class="page-eyebrow">{{ t('progress.yourXpLevel') }}</h2>
-        <div class="progress-level-head">
-          <strong class="progress-stat-figure" aria-hidden="true">{{ data.level }}</strong>
-          <p class="progress-level-title">
-            <span class="sr-only">{{ t('progress.levelN', { level: data.level }) }} · </span
-            >{{ t(xpLevelTitleKey(data.level)) }}
-          </p>
-        </div>
-        <ProgressBar :progress="data.xpIntoLevel" :label="t('progress.toNextLevel')" class="is-sm" />
-        <p class="progress-level-next">
-          {{
-            t('progress.xpToLevel', {
-              xp: data.nextLevelXp - data.totalXp,
-              level: data.level + 1,
-              title: t(xpLevelTitleKey(data.level + 1)),
-            })
-          }}
-        </p>
-      </section>
-    </div>
-
-    <div v-if="data" class="progress-row">
-      <!-- The streak: the number, then the month with every day the daily goal was reached. -->
-      <section
-        class="panel progress-streak"
-        aria-labelledby="progress-streak-title"
-        :aria-busy="pendingMonth !== null || undefined"
-        data-testid="streak"
-      >
-        <DataNotice :error="overview.error.value" @retry="retryMonth" />
-        <StreakCalendar :calendar="data.calendar" @month="showMonth">
-          <div class="progress-streak-head">
-            <strong class="progress-stat-figure" aria-hidden="true">{{ data.currentStreak }}</strong>
-            <div>
-              <h2 id="progress-streak-title" class="card-title">
-                <span class="sr-only">{{ data.currentStreak }} </span>{{ t('progress.dayStreak') }}
-              </h2>
-              <p class="type-caption">{{ streakHint }}</p>
+        <template v-else-if="data">
+          <section class="panel progress-level" aria-labelledby="progress-level-title" data-testid="xp-level">
+            <h2 id="progress-level-title">{{ t('progress.yourXpLevel') }}</h2>
+            <div class="progress-level-head">
+              <div
+                class="progress-ring"
+                role="progressbar"
+                :aria-label="t('progress.toNextLevel')"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                :aria-valuenow="data.xpIntoLevel"
+              >
+                <svg viewBox="0 0 100 100" aria-hidden="true">
+                  <circle cx="50" cy="50" r="44" />
+                  <circle
+                    v-if="data.xpIntoLevel > 0"
+                    class="progress-ring-fill"
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    pathLength="100"
+                    :stroke-dasharray="`${data.xpIntoLevel} 100`"
+                  />
+                </svg>
+                <strong class="progress-stat-figure" aria-hidden="true">{{ data.level }}</strong>
+              </div>
+              <div class="progress-level-copy">
+                <p class="progress-level-title">
+                  <span class="sr-only">{{ t('progress.levelN', { level: data.level }) }} · </span
+                  >{{ t(xpLevelTitleKey(data.level)) }}
+                </p>
+                <strong>{{ data.totalXp }} XP</strong>
+                <p class="progress-level-next">
+                  {{
+                    t('progress.xpToLevel', {
+                      xp: data.nextLevelXp - data.totalXp,
+                      level: data.level + 1,
+                      title: t(xpLevelTitleKey(data.level + 1)),
+                    })
+                  }}
+                </p>
+              </div>
             </div>
-          </div>
-        </StreakCalendar>
-      </section>
-
-      <!-- Badges: earned ones are filled, the rest wait dashed with how to earn them. -->
-      <section class="panel progress-badges" aria-labelledby="progress-badges-title" data-testid="badges">
-        <h2 id="progress-badges-title" class="card-title">{{ t('progress.badges') }}</h2>
-        <ul class="progress-badge-grid">
-          <li v-for="badge in data.badges" :key="badge.key">
-            <button
-              class="progress-badge"
-              :class="{ 'is-earned': badge.earned }"
-              type="button"
-              :data-testid="`badge-${badge.key}`"
-              @click="openBadge = badge"
-            >
-              <span class="progress-badge-icon" aria-hidden="true">
-                <IconGlyph :name="BADGES[badge.key].icon" :size="24" />
-              </span>
-              <span class="progress-badge-name">{{ t(BADGES[badge.key].nameKey) }}</span>
-              <span v-if="!badge.earned" class="progress-badge-when">{{ t(BADGES[badge.key].ruleKey) }}</span>
-              <span class="sr-only">{{ badge.earned ? t('progress.earned') : t('progress.notEarned') }}</span>
-            </button>
-          </li>
-        </ul>
-      </section>
+          </section>
+          <section
+            class="panel progress-streak"
+            aria-labelledby="progress-streak-title"
+            :aria-busy="pendingMonth !== null || undefined"
+            data-testid="streak"
+          >
+            <DataNotice :error="overview.error.value" @retry="retryMonth" />
+            <div class="progress-card-head">
+              <h2 id="progress-streak-title">{{ t('progress.studyStreak') }}</h2>
+              <strong class="progress-streak-count"
+                ><IconGlyph name="streak" :size="22" />{{ t('progress.streakDays', data.currentStreak) }}</strong
+              >
+            </div>
+            <StreakCalendar :calendar="data.calendar" @month="showMonth" />
+            <p class="progress-streak-foot">
+              <span class="progress-legend-dot" />{{ t('progress.legendLearned') }} <span>{{ streakHint }}</span>
+            </p>
+          </section>
+        </template>
+      </div>
     </div>
 
     <!-- A badge: when it was earned (or that it is not yet) and how it is earned. -->
     <AppOverlay
+      theme="path"
       :open="openBadge !== null"
       :title="openBadge ? t(BADGES[openBadge.key].nameKey) : ''"
       :subtitle="
@@ -155,9 +201,14 @@
       test-id="badge-detail"
       @close="openBadge = null"
     >
-      <div v-if="openBadge" class="progress-badge-rule" :class="{ 'is-earned': openBadge.earned }">
+      <div
+        v-if="openBadge"
+        class="progress-badge-rule"
+        :class="{ 'is-earned': openBadge.earned }"
+        :data-badge="openBadge.key"
+      >
         <span class="progress-badge-icon is-lg" aria-hidden="true">
-          <IconGlyph :name="BADGES[openBadge.key].icon" :size="32" />
+          <IconGlyph :name="medalIcon(openBadge)" :size="32" />
         </span>
         <div class="progress-badge-rule-copy">
           <p class="card-title">{{ openBadge.earned ? t('progress.howYouEarnedIt') : t('progress.howToEarnIt') }}</p>
@@ -189,7 +240,7 @@ import { useResource } from '@/composables/useResource'
 import { PRACTICE_ACTIVITIES } from '@/config/practiceActivities'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { progressMessages } from '@/plugins/progressMessages'
-import type { PracticeType, ProgressOverview, ProgressSkill } from '@/types/learn'
+import type { BadgeKey, PracticeType, ProgressOverview, ProgressSkill } from '@/types/learn'
 import { formatDate } from '@/utils/format'
 import { BADGES } from '@/utils/learnBadges'
 import { xpLevelTitleKey } from '@/utils/xpLevel'
@@ -201,12 +252,33 @@ import '@/styles/learn-progress.css'
  */
 
 /** Each skill, how to practise it, and the Practice tab that does. */
-const SKILLS: Readonly<Record<ProgressSkill, { label: string; action: string; practice: PracticeType }>> = {
-  VOCABULARY: { label: 'progress.skillVocabulary', action: 'progress.practiseVocabulary', practice: 'FLASHCARDS' },
-  LISTENING: { label: 'progress.skillListening', action: 'progress.practiseListening', practice: 'LISTENING' },
-  CHARACTERS: { label: 'progress.skillCharacters', action: 'progress.practiseCharacters', practice: 'TRACING' },
-  SENTENCES: { label: 'progress.skillSentences', action: 'progress.practiseSentences', practice: 'DRAG_DROP' },
-}
+const SKILLS: Readonly<Record<ProgressSkill, { label: string; icon: string; action: string; practice: PracticeType }>> =
+  {
+    VOCABULARY: {
+      label: 'progress.skillVocabulary',
+      icon: 'learn',
+      action: 'progress.practiseVocabulary',
+      practice: 'FLASHCARDS',
+    },
+    LISTENING: {
+      label: 'progress.skillListening',
+      icon: 'listening',
+      action: 'progress.practiseListening',
+      practice: 'LISTENING',
+    },
+    CHARACTERS: {
+      label: 'progress.skillCharacters',
+      icon: 'brush',
+      action: 'progress.practiseCharacters',
+      practice: 'TRACING',
+    },
+    SENTENCES: {
+      label: 'progress.skillSentences',
+      icon: 'chat',
+      action: 'progress.practiseSentences',
+      practice: 'DRAG_DROP',
+    },
+  }
 
 const { t } = useLocalMessages({ progress: progressMessages, learn: learnBadgeMessages })
 
@@ -223,9 +295,26 @@ const skillRows = computed(() =>
     skill,
     label: t(SKILLS[skill].label),
     percent,
-    change: percent === 0 ? t('progress.notStarted') : weeklyChange > 0 ? `+${weeklyChange}` : '',
+    weeklyChange,
+    change:
+      percent === 0
+        ? t('progress.notStarted')
+        : t('progress.gainPoints', { value: weeklyChange > 0 ? `+${weeklyChange}` : weeklyChange }),
   })),
 )
+
+const previewKeys: BadgeKey[] = ['FIRST_STEPS', 'XP_STARTER', 'QUIZ_STAR', 'XP_300']
+function medalIcon(badge: ProgressOverview['badges'][number]): string {
+  if (!badge.earned) return 'lock'
+  return badge.key === 'FIRST_STEPS' ? 'sprout' : BADGES[badge.key].icon
+}
+const badgesExpanded = ref(false)
+const visibleBadges = computed(() => {
+  const badges = data.value?.badges ?? []
+  const featured = previewKeys.flatMap((key) => badges.filter((badge) => badge.key === key))
+  const ordered = [...featured, ...badges.filter((badge) => !previewKeys.includes(badge.key))]
+  return badgesExpanded.value ? ordered : ordered.slice(0, 4)
+})
 
 const openBadge = ref<ProgressOverview['badges'][number] | null>(null)
 

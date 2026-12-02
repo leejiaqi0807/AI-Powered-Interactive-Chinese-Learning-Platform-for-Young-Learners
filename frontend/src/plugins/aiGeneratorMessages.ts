@@ -30,8 +30,7 @@ export const aiGeneratorMessages = {
     quizAllCorrect: '{correct} of {total} correct. Nice work!',
     checkAnswers: 'Check answers',
     quizError: 'SparkBot couldn’t make this quiz. Try a different topic or try again.',
-    quizEmptyTitle: 'Your quiz appears here',
-    quizEmptyHint:
+    quizIntro:
       'Choose a topic and SparkBot writes the questions. Your answers are checked on this page and are not saved to your learning record.',
     reportQuizTitle: 'Report this quiz',
     reportQuizAttached: 'Your topic and SparkBot’s quiz are attached to the report.',
@@ -57,8 +56,7 @@ export const aiGeneratorMessages = {
     keyWords: 'Key words',
     checkUnderstanding: 'Check your understanding',
     storyError: 'SparkBot couldn’t write this story. Try a different topic or try again.',
-    storyEmptyTitle: 'Your story appears here',
-    storyEmptyHint:
+    storyIntro:
       'Choose a topic and SparkBot writes a short story with pinyin, the translation, key words and two questions.',
     reportStoryTitle: 'Report this story',
     reportStoryAttached: 'Your topic and SparkBot’s story are attached to the report.',
@@ -92,8 +90,7 @@ export const aiGeneratorMessages = {
     quizAllCorrect: '{correct} daripada {total} betul. Syabas!',
     checkAnswers: 'Semak jawapan',
     quizError: 'SparkBot tidak dapat membuat kuiz ini. Cuba topik lain atau cuba lagi.',
-    quizEmptyTitle: 'Kuiz anda dipaparkan di sini',
-    quizEmptyHint:
+    quizIntro:
       'Pilih topik dan SparkBot menulis soalannya. Jawapan anda disemak pada halaman ini dan tidak disimpan dalam rekod pembelajaran anda.',
     reportQuizTitle: 'Laporkan kuiz ini',
     reportQuizAttached: 'Topik anda dan kuiz SparkBot dilampirkan pada laporan.',
@@ -119,8 +116,7 @@ export const aiGeneratorMessages = {
     keyWords: 'Perkataan utama',
     checkUnderstanding: 'Semak kefahaman anda',
     storyError: 'SparkBot tidak dapat menulis cerita ini. Cuba topik lain atau cuba lagi.',
-    storyEmptyTitle: 'Cerita anda dipaparkan di sini',
-    storyEmptyHint:
+    storyIntro:
       'Pilih topik dan SparkBot menulis cerita pendek dengan pinyin, terjemahan, perkataan utama dan dua soalan.',
     reportStoryTitle: 'Laporkan cerita ini',
     reportStoryAttached: 'Topik anda dan cerita SparkBot dilampirkan pada laporan.',
@@ -154,8 +150,7 @@ export const aiGeneratorMessages = {
     quizAllCorrect: '答对 {correct} / {total}，做得好！',
     checkAnswers: '检查答案',
     quizError: 'SparkBot 无法生成这个测验。换个话题或再试一次。',
-    quizEmptyTitle: '你的测验会显示在这里',
-    quizEmptyHint: '选一个话题，SparkBot 就会出题。你的作答在本页检查，不会保存到学习记录中。',
+    quizIntro: '选一个话题，SparkBot 就会出题。你的作答在本页检查，不会保存到学习记录中。',
     reportQuizTitle: '举报这个测验',
     reportQuizAttached: '你的话题和 SparkBot 的测验会附在举报中。',
     storyTopic: '故事话题',
@@ -180,8 +175,7 @@ export const aiGeneratorMessages = {
     keyWords: '重点词语',
     checkUnderstanding: '检查理解',
     storyError: 'SparkBot 无法写这个故事。换个话题或再试一次。',
-    storyEmptyTitle: '你的故事会显示在这里',
-    storyEmptyHint: '选一个话题，SparkBot 会写一个短故事，附拼音、翻译、重点词语和两道题。',
+    storyIntro: '选一个话题，SparkBot 会写一个短故事，附拼音、翻译、重点词语和两道题。',
     reportStoryTitle: '举报这个故事',
     reportStoryAttached: '你的话题和 SparkBot 的故事会附在举报中。',
   },

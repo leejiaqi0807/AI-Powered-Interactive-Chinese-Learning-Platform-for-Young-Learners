@@ -1,6 +1,6 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('nav.users') }}</h1>
+  <div class="page-stack workspace-page studio-people">
+    <WorkspaceHeading :title="t('nav.users')" icon="users" />
 
     <RouteTabs :tabs="tabs" :label="t('adminUsers.tabsLabel')">
       <button class="btn btn-secondary" type="button" data-testid="admin-users-invite" @click="openInvite">
@@ -183,6 +183,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 

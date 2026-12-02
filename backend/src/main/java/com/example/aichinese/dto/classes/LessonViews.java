@@ -92,6 +92,7 @@ public final class LessonViews {
             int number,
             int activityCount,
             String lessonTitle,
+            String classTitle,
             ActivityRef next,
             List<KeyPhrase> cards,
             List<TraceCharacter> characters,

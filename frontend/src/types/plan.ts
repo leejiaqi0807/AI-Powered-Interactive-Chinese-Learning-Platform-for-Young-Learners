@@ -240,7 +240,8 @@ export interface HomeNextLesson {
   readonly xpReward: number
   /** The first hanzi of the key phrase, for the 田字格 tile. */
   readonly character: string | null
-  readonly phrase: { readonly hanzi: string; readonly meaning: string } | null
+  readonly phrase: HomeLessonPhrase | null
+  readonly characterWord?: HomeLessonPhrase | null
   readonly stops: readonly {
     readonly id: number
     readonly position: number
@@ -254,6 +255,12 @@ export interface HomeNextLesson {
    * checkpoint, the plan has a unit behind it to do.
    */
   readonly inPlan: boolean
+}
+
+interface HomeLessonPhrase {
+  readonly hanzi: string
+  readonly pinyin?: string | null
+  readonly meaning: string
 }
 
 export interface HomeView {

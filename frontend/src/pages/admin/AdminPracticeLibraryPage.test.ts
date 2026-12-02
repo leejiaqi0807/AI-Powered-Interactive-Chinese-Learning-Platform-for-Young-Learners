@@ -132,6 +132,15 @@ describe('AdminPracticeLibraryPage', () => {
     api.practiceSet.mockResolvedValue(detail())
   })
 
+  it('opens the selected activity in the editor with its saved detail from the list', async () => {
+    api.practiceSet.mockResolvedValue(detail())
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="library-row"] button[aria-label="Edit · Ordering food"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('Ordering food')
+    expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(false)
+  })
+
   it('lists the sets by title, type, level, status and date, and filters them by type on the server', async () => {
     const wrapper = await mountPage()
 
@@ -152,7 +161,7 @@ describe('AdminPracticeLibraryPage', () => {
       'HSK 1',
       'Published',
       '10 May',
-      'Open',
+      'Edit',
     ])
     expect(api.practiceSet).not.toHaveBeenCalled()
     expect(wrapper.findAll('#library-type option').map((option) => option.text())).toEqual([

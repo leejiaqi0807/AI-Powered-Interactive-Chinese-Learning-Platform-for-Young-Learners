@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="study"
     variant="drawer"
     size="lg"
     :title="question ? t('lessonEditor.question.drawerEdit') : t('lessonEditor.question.drawerNew')"
@@ -87,6 +88,7 @@
             v-for="(option, index) in activeDraft.options"
             :key="index"
             class="lesson-answer-row"
+            :class="{ 'is-correct': activeDraft.right === option }"
             data-row-item
             data-testid="answer-row"
           >
@@ -118,10 +120,8 @@
               }}</span>
               <span class="sr-only">{{ t('lessonEditor.question.rightLabel', { number: index + 1 }) }}</span>
             </label>
-            <div class="lesson-phrase-field">
-              <span class="lesson-phrase-label" aria-hidden="true">{{
-                t('lessonEditor.question.feedbackColumn')
-              }}</span>
+            <details class="lesson-option-feedback" :open="Boolean(option.feedback)">
+              <summary>{{ t('lessonEditor.question.feedbackColumn') }}</summary>
               <input
                 v-model="option.feedback"
                 :disabled="busy"
@@ -129,7 +129,7 @@
                 maxlength="300"
                 :aria-label="t('lessonEditor.question.feedbackLabel', { number: index + 1 })"
               />
-            </div>
+            </details>
             <button
               v-if="type !== 'TRUE_FALSE'"
               type="button"
@@ -159,6 +159,16 @@
         />
         <p :id="`${formId}-explanation-hint`" class="field-hint">{{ t('lessonEditor.question.explanationHint') }}</p>
       </div>
+      <details v-if="text.trim()" class="question-draft-preview">
+        <summary>{{ t('lessonEditor.tabs.preview') }}</summary>
+        <strong>{{ text }}</strong>
+        <ol v-if="!isTypedQuestion(type)">
+          <li v-for="(option, index) in activeDraft.options" :key="index">
+            {{ option.text || t('lessonEditor.question.option', { number: index + 1 }) }}
+          </li>
+        </ol>
+        <p v-else>{{ correctAnswerText }}</p>
+      </details>
     </form>
     <template #footer>
       <p v-if="error" class="field-error" role="alert">{{ error }}</p>

@@ -1,5 +1,5 @@
 <template>
-  <div class="system-page">
+  <div class="system-page" :data-state="kind">
     <main id="main-content" class="system-card" tabindex="-1" aria-labelledby="system-title">
       <div class="system-top">
         <AppBrand :to="homeRoute" />
@@ -7,16 +7,19 @@
         <LanguageSwitcher />
       </div>
 
+      <span class="system-state-mark" :class="'is-' + kind" aria-hidden="true">
+        <IconGlyph :name="kind === 'maintenance' ? 'retry' : kind === 'unauthorized' ? 'lock' : 'mapPin'" :size="27" />
+      </span>
       <h1 id="system-title" class="system-title">{{ t(texts.title) }}</h1>
       <p class="system-copy" data-testid="system-copy">{{ t(texts.copy) }}</p>
 
       <div ref="actionsRef" class="btn-group">
         <template v-if="kind === 'not-found'">
           <RouterLink class="btn btn-primary btn-lg" :to="homeRoute" data-testid="system-home">
-            {{ homeLabel }}
+            <IconGlyph name="home" :size="17" />{{ homeLabel }}
           </RouterLink>
           <RouterLink class="btn btn-secondary btn-lg" :to="classesRoute">
-            {{ t('common.exploreClasses') }}
+            <IconGlyph name="learn" :size="17" />{{ t('common.exploreClasses') }}
           </RouterLink>
         </template>
         <button
@@ -28,7 +31,9 @@
           data-testid="system-retry"
           @click="tryAgain"
         >
-          {{ busy ? t('system.checking') : t('common.retry') }}
+          <span v-if="busy" class="spinner is-sm" aria-hidden="true" /><IconGlyph v-else name="retry" :size="17" />{{
+            busy ? t('system.checking') : t('common.retry')
+          }}
         </button>
         <!-- A lesson of a class the learner has not joined (P3.02): back to the class, or join it here and go on to the
              lesson. -->
@@ -59,7 +64,7 @@
         <!-- A page of the other role (a link opened where another account is signed in). -->
         <template v-else-if="auth.isAuthenticated">
           <RouterLink class="btn btn-primary btn-lg" :to="homeRoute" data-testid="system-home">
-            {{ t('system.myHome') }}
+            <IconGlyph name="home" :size="17" />{{ t('system.myHome') }}
           </RouterLink>
           <button
             class="btn btn-secondary btn-lg"
@@ -74,10 +79,10 @@
         </template>
         <template v-else>
           <RouterLink class="btn btn-primary btn-lg" :to="signInRoute" data-testid="system-sign-in">
-            {{ t('common.signIn') }}
+            <IconGlyph name="profile" :size="17" />{{ t('common.signIn') }}
           </RouterLink>
           <RouterLink class="btn btn-secondary btn-lg" :to="homeRoute" data-testid="system-home">
-            {{ t('system.returnHome') }}
+            <IconGlyph name="home" :size="17" />{{ t('system.returnHome') }}
           </RouterLink>
         </template>
       </div>
@@ -367,5 +372,26 @@ async function tryAgain(): Promise<void> {
   .system-card {
     padding: var(--card-padding);
   }
+}
+</style>
+
+<style scoped>
+.system-state-mark {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin: var(--space-3) 0;
+  border-radius: 18px;
+  color: #61428e;
+  background: #eee8f7;
+}
+.system-state-mark.is-maintenance {
+  color: #84520b;
+  background: #fff1d4;
+}
+.system-state-mark.is-unauthorized {
+  color: #78473e;
+  background: #f9e9e4;
 }
 </style>

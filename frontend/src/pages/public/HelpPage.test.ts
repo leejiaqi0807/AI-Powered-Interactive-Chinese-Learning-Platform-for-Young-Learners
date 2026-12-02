@@ -510,7 +510,7 @@ describe('HelpPage search', () => {
     const wrapper = mountPage(document.body)
     router.route.hash = '#contact'
     await flushPromises()
-    expect(wrapper.get('a[href="#contact"]').attributes('aria-current')).toBe('location')
+    expect(wrapper.get('.public-rail a[href="#contact"]').attributes('aria-current')).toBe('location')
 
     await wrapper.get('#help-search').setValue('refund')
     await flushPromises()
@@ -519,6 +519,6 @@ describe('HelpPage search', () => {
     await wrapper.get(`${RESULTS} button`).trigger('click')
     await flushPromises()
     expect(wrapper.get('a[href="#getting-started"]').attributes('aria-current')).toBe('location')
-    expect(wrapper.get('a[href="#contact"]').attributes('aria-current')).toBeUndefined()
+    expect(wrapper.get('.public-rail a[href="#contact"]').attributes('aria-current')).toBeUndefined()
   })
 })

@@ -76,6 +76,9 @@ export type ClassDetailsForm = Omit<ClassDetailsPayload, 'description'> & { desc
 // Lesson editor (A3.14–A3.35)
 
 interface EditorVideo {
+  id?: number
+  uploaded?: boolean
+  externalUrl?: string | null
   title: string
   durationSeconds: number | null
 }

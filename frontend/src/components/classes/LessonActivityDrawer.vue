@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="study"
     variant="drawer"
     size="lg"
     :title="t('lessonEditor.activities.heading', { number, type: typeName })"

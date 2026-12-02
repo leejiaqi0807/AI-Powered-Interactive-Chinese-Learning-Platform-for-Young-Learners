@@ -1,9 +1,11 @@
 <template>
   <div ref="helperPage" class="page-stack ai-helper-page">
-    <h1 class="sr-only">{{ t('nav.aiHelper') }}</h1>
+    <header class="ai-page-head">
+      <h1>{{ t('nav.aiHelper') }}</h1>
+      <span class="route-tabs-note">{{ t('aiHelper.practiceNote') }}</span>
+    </header>
 
     <RouteTabs :tabs="tabs" :label="t('aiHelper.tabsLabel')">
-      <span class="route-tabs-note">{{ t('aiHelper.practiceNote') }}</span>
       <!-- Today's count matters only once it stops the AI: before that it would be a number to keep an eye on. -->
       <span v-if="status && limitReached" class="tag is-strong ai-helper-requests" data-testid="ai-requests-today">
         <IconGlyph name="ai" :size="14" />
@@ -12,7 +14,7 @@
     </RouteTabs>
 
     <!-- The AI is off or today's requests are used up: one calm line, with the way that still works. -->
-    <div v-if="blocked" class="callout is-warning" role="status" data-testid="ai-blocked">
+    <div v-if="blocked" class="callout is-warning ai-status-banner" role="status" data-testid="ai-blocked">
       <IconGlyph name="alert" :size="16" />
       <div>
         <template v-if="tab === 'talk' && tavusDeploymentId">
@@ -98,7 +100,7 @@ import { firstQueryText } from '@/utils/routeQuery'
 
 /**
  * The AI Helper: optional practice with Xiaomei and SparkBot. Each mode is its own route (/student/ai/talk, ask, quiz,
- * story, voice) and keeps its state while the learner switches. The tab row holds "Practice only · no XP", and today's
+ * story, voice) and keeps its state while the learner switches. The header marks practice-only modes. The tabs show today's
  * request count once the daily limit is reached; My reports is the rail of Ask SparkBot. When the AI is unavailable or
  * the limit is reached, one line says so (live calls use their own service) and points to Practice, which works
  * without AI. The page's toast confirms what a mode did, with its Undo.

@@ -1,7 +1,7 @@
 <template>
-  <LegalDocument :title="t('safety.title')" :sections="sections">
+  <LegalDocument class="document-safety" :title="t('safety.title')" :sections="sections">
     <template #meta>
-      <RouterLink class="btn btn-link" :to="CONTACT_FORM">
+      <RouterLink class="btn btn-secondary" :to="CONTACT_FORM">
         {{ t('safety.reportConcern') }}
         <IconGlyph name="chevronRight" :size="16" />
       </RouterLink>

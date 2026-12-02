@@ -48,6 +48,7 @@ function joined(): StudentClass {
     nextStep: {
       lessonId: 12,
       lessonTitle: 'Room Numbers',
+      lessonSummary: 'Ask which room your class is in.',
       lessonNumber: 2,
       stepsDone: 3,
       stepsTotal: 4,
@@ -94,17 +95,16 @@ describe('StudentClassPage', () => {
 
     expect(wrapper.get('h1').text()).toBe('Mandarin for Campus Life')
     // The way back is to Find classes, where the class was found.
-    const back = wrapper.get('.breadcrumb a')
+    const back = wrapper.get('.class-detail-back')
     expect(back.text()).toBe('Find classes')
     expect(back.attributes('href')).toBe('/student/classes/find')
-    expect(wrapper.get('.class-avatar').text()).toBe('MC')
-    expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('Study or exchange')
+    expect(wrapper.get('.class-detail-topic').text()).toBe('Study or exchange')
     expect(wrapper.text()).toContain('Campus scenarios for exchange students.')
     expect(wrapper.get('[data-testid="class-preview-facts"]').text()).toBe(
       'Free · best after Unit 3 of Learn · join to open the lessons',
     )
-    expect(wrapper.get('.student-class-locked').text()).toBe('Meeting Classmates')
-    expect(wrapper.find('.student-class-locked a').exists()).toBe(false)
+    expect(wrapper.get('.class-detail-lessons').text()).toBe('Meeting Classmates')
+    expect(wrapper.find('.class-detail-lessons a').exists()).toBe(false)
     expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(false)
   })
 
@@ -250,12 +250,16 @@ describe('StudentClassPage', () => {
     api.classPage.mockResolvedValue(joined())
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('1 of 2 lessons done')
-    expect(wrapper.get('[data-testid="class-next"]').text()).toContain('Room Numbers · 3 of 4 steps done')
-    expect(wrapper.get('[data-testid="continue-class"]').text()).toBe('Continue: Room Numbers')
+    expect(wrapper.get('.class-detail-progress').text()).toBe('1 of 2 lessons complete')
+    expect(wrapper.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('50')
+    expect(wrapper.get('[data-testid="class-next"]').text()).toContain('3 of 4 steps done')
+    expect(wrapper.get('[data-testid="class-next"] h3').text()).toBe('Room Numbers')
+    expect(wrapper.get('[data-testid="class-next"] p').text()).toBe('Ask which room your class is in.')
+    expect(wrapper.get('[data-testid="continue-class"]').text()).toBe('Continue lesson')
     expect(wrapper.get('[data-testid="continue-class"]').attributes('href')).toBe('/student/classes/7/lessons/12')
-    expect(wrapper.text()).toContain('1 of 2 done')
-    const rows = wrapper.findAll('a.student-class-lesson')
+    expect(wrapper.text()).toContain('1 of 2 complete')
+    const rows = wrapper.findAll('a.class-detail-row')
+    expect(rows[1]!.attributes('aria-current')).toBe('step')
     expect(rows.map((row) => row.attributes('title'))).toEqual(['Open Meeting Classmates', 'Open Room Numbers'])
     expect(rows[0]!.text()).toContain('Completed')
     expect(rows[1]!.text()).toContain('In progress')
@@ -269,8 +273,8 @@ describe('StudentClassPage', () => {
     api.classPage.mockResolvedValue(current)
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('[data-testid="class-next"]').text()).toContain('Room Numbers · not started yet')
-    expect(wrapper.get('[data-testid="continue-class"]').text()).toBe('Start: Room Numbers')
+    expect(wrapper.get('[data-testid="class-next"] h3').text()).toBe('Room Numbers')
+    expect(wrapper.get('[data-testid="continue-class"]').text()).toBe('Start lesson')
   })
 
   it('asks before leaving, and leaving ends in My classes with a notice without Undo', async () => {
@@ -325,14 +329,14 @@ describe('StudentClassPage', () => {
     })
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('Archived · 2 of 2 lessons done')
+    expect(wrapper.get('.class-detail-progress').text()).toBe('2 of 2 lessons complete')
     expect(wrapper.get('[data-testid="class-archived"]').text()).toBe(
       'This class was archived on 2 May. You can still open its lessons and your results.',
     )
     expect(wrapper.text()).not.toContain('spring term')
     expect(wrapper.find('[data-testid="class-next"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(false)
-    expect(wrapper.findAll('a.student-class-lesson')).toHaveLength(2)
+    expect(wrapper.findAll('a.class-detail-row')).toHaveLength(2)
   })
 
   it('does not claim all lessons are finished when a joined class has zero lessons', async () => {
@@ -347,6 +351,24 @@ describe('StudentClassPage', () => {
 
     expect(wrapper.find('[data-testid="class-next"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('You finished every lesson of this class.')
+  })
+
+  it('keeps an unavailable lesson in the outline without opening it or counting it toward completion', async () => {
+    const current = joined()
+    current.nextStep = null
+    current.completedLessons = 1
+    current.summary = { ...card, lessonCount: 1 }
+    const unit = current.units[0]!
+    unit.lessonCount = 1
+    unit.lessons[1]!.available = false
+    api.classPage.mockResolvedValue(current)
+    const { wrapper } = await mountPage()
+
+    expect(wrapper.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('100')
+    expect(wrapper.get('[data-testid="class-complete"]').text()).toContain('You finished every lesson')
+    expect(wrapper.find('[data-testid="continue-class"]').exists()).toBe(false)
+    expect(wrapper.findAll('a.class-detail-row')).toHaveLength(1)
+    expect(wrapper.get('div.class-detail-row').text()).toContain('No longer available')
   })
 
   it('keeps the reload error and Retry button when navigation and reload both fail after joining', async () => {

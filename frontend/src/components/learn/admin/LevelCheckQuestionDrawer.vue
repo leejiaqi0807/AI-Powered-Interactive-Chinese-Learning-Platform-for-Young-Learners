@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="path"
     variant="drawer"
     size="lg"
     :title="questionId === null ? t('adminLearning.newQuestion') : t('adminLearning.editQuestion')"

@@ -151,7 +151,7 @@ describe('StudentClassLessonPage', () => {
       'Start Match the Answers',
     ])
     expect(rows[0]!.find('.class-row-chevron').exists()).toBe(true)
-    expect(rows[1]!.get('.btn').text()).toBe('Start')
+    expect(rows[1]!.get('a .sr-only').text()).toBe('Start')
     expect(rows.map((row) => row.get('.row-list-meta').text().replace(/\s+/g, ' '))).toEqual([
       'Flashcards · Done',
       'Matching',

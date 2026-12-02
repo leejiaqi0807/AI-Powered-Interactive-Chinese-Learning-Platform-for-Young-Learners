@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="account"
     :title="t('adminUsers.deactivateTitle', { name: user.fullName })"
     :subtitle="user.role ? t('adminUsers.dialogSubtitle', { email: user.email, role: t(`roles.${user.role}`) }) : ''"
     :described-by-id="impactId"

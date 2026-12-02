@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="practice"
     variant="drawer"
     size="lg"
     :title="existing ? t('adminLearning.editActivity') : t('adminLearning.newActivity')"

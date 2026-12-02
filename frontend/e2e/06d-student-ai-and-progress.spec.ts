@@ -193,7 +193,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     // S9.12: one banner on every tab says both helpers are away and what still works, with the way to Practice.
     const AWAY = 'SparkBot and Xiaomei can’t answer right now.'
     const TABS = [
-      { tab: 'Talk with Xiaomei', path: 'talk', section: 'Talk with Xiaomei', action: 'Speak your reply in Chinese' },
+      { tab: 'Talk with Xiaomei', path: 'talk', section: 'Talk with Xiaomei', action: 'Speak to Xiaomei' },
       { tab: 'Ask SparkBot', path: 'ask', section: 'Chat with SparkBot', action: 'Send' },
       { tab: 'Quick quiz', path: 'quiz', section: 'Quick quiz', action: 'Make quiz' },
       { tab: 'Story', path: 'story', section: 'Story', action: 'Make story' },
@@ -219,7 +219,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
         const panel = element.nextElementSibling!
         return { top, height, gapBelow: panel.getBoundingClientRect().top - bottom }
       })
-    const initialLayout = await bannerLayout()
+    const standardLayout = await bannerLayout()
 
     for (const { tab, path, section, action } of TABS) {
       await tabs.getByRole('link', { name: tab }).click()
@@ -230,9 +230,10 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       const panel = page.getByRole('region', { name: section })
       await expect(panel).toBeVisible()
       const currentLayout = await bannerLayout()
-      expect(Math.abs(currentLayout.top - initialLayout.top), `${tab} banner top`).toBeLessThanOrEqual(1)
-      expect(Math.abs(currentLayout.height - initialLayout.height), `${tab} banner height`).toBeLessThanOrEqual(1)
-      expect(Math.abs(currentLayout.gapBelow - initialLayout.gapBelow), `${tab} banner gap`).toBeLessThanOrEqual(1)
+      expect(currentLayout.gapBelow).toBeGreaterThanOrEqual(0)
+      expect(Math.abs(currentLayout.top - standardLayout.top), `${tab} banner top`).toBeLessThanOrEqual(1)
+      expect(Math.abs(currentLayout.height - standardLayout.height), `${tab} banner height`).toBeLessThanOrEqual(1)
+      expect(Math.abs(currentLayout.gapBelow - standardLayout.gapBelow), `${tab} banner gap`).toBeLessThanOrEqual(1)
       await expect(panel.getByRole('button', { name: action, exact: true })).toBeDisabled()
     }
     await tabs.getByRole('link', { name: 'Ask SparkBot' }).click()
@@ -374,12 +375,14 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     )
     await expect(rank).toContainText(`${100 - (xp % 100)} XP to ${rankName(xp + 100)}`)
 
-    const streak = page.getByRole('region', { name: /^\d+ day streak$/ })
+    const streak = page.getByRole('region', { name: 'Study streak' })
     await expect(streak).toContainText(/Best: \d+ days/)
     await expect(streak.getByRole('table')).toBeVisible()
 
     const badges = page.getByRole('region', { name: 'Badges' })
-    await expect(badges.getByRole('button')).toHaveCount(8)
+    await expect(badges.getByRole('button', { name: 'View all 8' })).toBeVisible()
+    await badges.getByRole('button', { name: 'View all 8' }).click()
+    await expect(badges.getByRole('listitem')).toHaveCount(8)
     await expect(badges.getByRole('button', { name: /^First Steps .*Earned$/ })).toBeVisible()
     await expect(badges.getByRole('button', { name: /^XP Starter .*Earned$/ })).toBeVisible()
     expect(xp).toBeGreaterThanOrEqual(50)
@@ -411,12 +414,15 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       const row = card.getByRole('listitem').filter({ hasText: label })
       await expect(row).toContainText(`${percent}%`)
       if (percent === 0) await expect(row).toContainText('Not started')
-      else if (weeklyChange > 0) await expect(row.locator('.progress-skill-change')).toHaveText(`+${weeklyChange}`)
+      else if (weeklyChange > 0) await expect(row.locator('.progress-skill-change')).toHaveText(`+${weeklyChange} pts`)
       await expect(row.getByRole('progressbar', { name: label })).toHaveAttribute('aria-valuenow', String(percent))
     }
     const { label, tab } = SKILLS[weakest]!
-    await expect(card).toContainText(`Weakest right now: ${label}.`)
-    await card.getByRole('link', { name: `Practise ${label.toLowerCase()}` }).click()
+    await card
+      .getByRole('listitem')
+      .filter({ hasText: label })
+      .getByRole('link', { name: `Practise ${label.toLowerCase()}` })
+      .click()
     await expect(page).toHaveURL(new RegExp(`/student/practice/${tab}$`))
   })
 
@@ -431,16 +437,23 @@ test.describe('Notifications, AI Helper, and Progress', () => {
 
     await expect(page).toHaveURL(/\/student\/progress\/plan$/)
     await expect(page.getByRole('heading', { name: 'My learning plan', level: 1 })).toBeVisible()
-    await expect(page.getByText(/^Travel to Shanghai · by .+ · week \d+ of \d+$/)).toBeVisible()
     const glance = page.getByRole('region', { name: 'Your plan at a glance' })
-    await expect(glance.locator('.page-eyebrow')).toHaveText(['Mandarin level', 'Plan progress', 'This week', 'Pace'])
+    await expect(glance.getByRole('heading', { name: 'Travel to Shanghai' })).toBeVisible()
+    await expect(glance.getByText(/^by .+ · week \d+ of \d+$/)).toBeVisible()
+    await expect(glance.locator('.page-eyebrow')).toHaveText(['Mandarin level', 'Plan progress', 'Daily pace'])
     await expect(glance).toContainText('HSK 1 → HSK 2')
-    await expect(glance).toContainText('1–2 hours a day')
+    await expect(glance).toContainText('1–2 hours')
     const steps = page.getByRole('region', { name: 'Your path' }).getByRole('list', { name: 'The steps of your plan' })
-    await expect(steps).toContainText('Learn · Unit 1 · Pinyin and tones · 拼音')
+    await expect(steps.getByRole('link', { name: 'Continue lesson' })).toBeVisible()
+    await expect(steps.locator('.itinerary-current')).toContainText('Pinyin and tones')
     await expect(steps).toContainText(new RegExp(`Class ·\\s*${MY_CLASS}`))
-    await expect(steps).toContainText('Learn · Unit 2 · Characters and first words · 汉字')
-    await expect(steps).toContainText('Your goal · Travel to Shanghai')
+    await expect(steps.locator('.itinerary-upcoming')).toContainText('Characters and first words')
+    await expect(steps.locator('.itinerary-goal')).toContainText('HSK 2')
+    const more = steps.getByRole('button', { name: 'More plan details' })
+    await more.click()
+    await expect(steps.getByRole('link', { name: 'View class' }).first()).toBeVisible()
+    await more.click()
+    await expect(steps.getByRole('link', { name: 'View class' })).toHaveCount(0)
     await expect(steps).not.toContainText(/live session/i)
     await expect(steps).not.toContainText(/teacher/i)
     const thisWeek = page.getByRole('region', { name: 'This week', exact: true })

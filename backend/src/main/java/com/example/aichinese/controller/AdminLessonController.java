@@ -3,7 +3,9 @@ package com.example.aichinese.controller;
 import java.util.UUID;
 
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -61,6 +63,11 @@ public class AdminLessonController {
             @RequestParam(value = "file", required = false) MultipartFile file) {
         return ApiResponse.success("Video saved.",
                 editor.saveVideo(currentUser, lessonId, request.title(), request.durationSeconds(), file));
+    }
+
+    @GetMapping("/video/{videoId}/stream")
+    public ResponseEntity<Resource> previewVideo(@PathVariable Long lessonId, @PathVariable Long videoId) {
+        return FileDownloadResponseBuilder.buildInlineDownloadResponse(editor.previewVideo(lessonId, videoId));
     }
 
     @DeleteMapping("/video")

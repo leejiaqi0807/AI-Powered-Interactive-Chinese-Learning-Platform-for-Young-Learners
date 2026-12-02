@@ -1,5 +1,5 @@
 <template>
-  <AppOverlay :title="title" :described-by-id="messageId" test-id="rank-up" @close="emit('close')">
+  <AppOverlay theme="path" :title="title" :described-by-id="messageId" test-id="rank-up" @close="emit('close')">
     <div class="learn-rank-up">
       <span class="learn-rank-medal" aria-hidden="true">
         <span class="learn-rank-medal-number">{{ rankUp.rank }}</span>

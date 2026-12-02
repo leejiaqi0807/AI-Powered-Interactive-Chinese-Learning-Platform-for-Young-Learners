@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="study"
     variant="drawer"
     :title="t('learn.guidebookTitle', { number: unit.number })"
     :subtitle="t('learn.guidebookSubtitle', { title: unit.title, titleZh: unit.titleZh })"
@@ -22,13 +23,14 @@
     />
     <template v-else-if="guide.data.value">
       <template v-if="guide.data.value.phrases.length">
-        <h3 class="learn-guide-heading">{{ t('learn.keyPhrases') }}</h3>
+        <h3 class="learn-guide-heading"><IconGlyph name="learn" :size="17" />{{ t('learn.keyPhrases') }}</h3>
         <ul class="row-list learn-guide-phrases">
           <li v-for="(phrase, index) in guide.data.value.phrases" :key="`${index}-${phrase.hanzi}`">
             <span class="row-list-copy">
               <strong class="learn-guide-phrase" lang="zh-CN">{{ phrase.hanzi }}</strong>
               <span class="row-list-meta"
-                ><span lang="zh-Latn">{{ phrase.pinyin }}</span> · {{ phrase.meaning }}</span
+                ><span class="guide-pinyin" lang="zh-Latn">{{ phrase.pinyin }}</span
+                ><span>{{ phrase.meaning }}</span></span
               >
             </span>
             <ListenButtons :text="phrase.hanzi" />
@@ -36,7 +38,7 @@
         </ul>
       </template>
       <template v-if="guide.data.value.tips.length">
-        <h3 class="learn-guide-heading">{{ t('learn.tips') }}</h3>
+        <h3 class="learn-guide-heading"><IconGlyph name="info" :size="17" />{{ t('learn.tips') }}</h3>
         <ul class="learn-guide-tips">
           <li v-for="(tip, index) in guide.data.value.tips" :key="index"><CjkText :text="tip" /></li>
         </ul>
@@ -59,6 +61,7 @@
 <script setup lang="ts">
 import { learnApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
+import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'

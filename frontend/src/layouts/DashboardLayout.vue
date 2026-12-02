@@ -1,10 +1,10 @@
 <template>
   <a v-if="!route.meta.focus" href="#main-content" class="skip-to-main">{{ t('chrome.skipToMain') }}</a>
   <!-- Focus mode: a learning task fills the screen; the page draws its own top bar. -->
-  <main v-if="route.meta.focus" id="main-content" class="focus-main" tabindex="-1">
+  <main v-if="route.meta.focus" id="main-content" class="focus-main" :data-workspace="role" tabindex="-1">
     <RouterView :key="route.path" />
   </main>
-  <div v-else class="dashboard-shell">
+  <div v-else class="dashboard-shell" :data-workspace="role" :class="{ 'student-study-shell': role === 'STUDENT' }">
     <DashboardSidebar v-if="!navigationOpen" class="sidebar-docked" v-bind="sidebarProps" />
     <AppOverlay v-else :title="t('chrome.workspaceNavigation')" variant="drawer" @close="navigationOpen = false">
       <DashboardSidebar v-bind="sidebarProps" />
@@ -27,6 +27,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } f
 import { useI18n } from 'vue-i18n'
 import { isNavigationFailure, NavigationFailureType, RouterView, useRoute, useRouter } from 'vue-router'
 
+import '@/styles/student-study-shell.css'
 import { xpApi } from '@/api/learn'
 import { notificationsApi, shellApi, systemApi } from '@/api/services'
 import AppOverlay from '@/components/common/AppOverlay.vue'

@@ -512,3 +512,103 @@
     forced-color-adjust: none;
   }
 }
+
+.upload-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 10px;
+  border: 1px dashed var(--border-interactive);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-50);
+  color: var(--text-brand);
+  cursor: pointer;
+}
+.field:has(#lesson-video-file:focus-visible) .upload-picker {
+  outline: 3px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+.field:has(#lesson-video-file:disabled) .upload-picker {
+  opacity: 0.65;
+  cursor: wait;
+}
+.lesson-phrase-row[data-row-item],
+.lesson-answer-row[data-row-item] {
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  padding: 8px;
+}
+.lesson-answer-row.is-correct {
+  box-shadow: inset 3px 0 #328260;
+  background: #edf7f0;
+}
+.lesson-option-feedback summary,
+.question-draft-preview summary {
+  cursor: pointer;
+  color: var(--text-brand);
+  font-weight: 600;
+}
+.lesson-option-feedback .input {
+  margin-top: 6px;
+}
+.question-draft-preview {
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.question-draft-preview[open] summary {
+  margin-bottom: var(--space-3);
+}
+.question-draft-preview ol {
+  padding-inline-start: 1.5em;
+}
+.class-unit {
+  border-inline-start: 3px solid var(--color-primary-200);
+  padding-inline-start: var(--space-3);
+}
+.class-unit .class-unit-body {
+  margin-inline-start: var(--space-3);
+}
+
+.lesson-activity-slots.row-list,
+.lesson-questions.row-list {
+  display: grid;
+  gap: 8px;
+}
+.lesson-activity-slots.row-list > li,
+.lesson-questions.row-list > li {
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  padding: 14px;
+  background: var(--surface-card);
+}
+.lesson-activity-slots .lesson-activity-lead > .authoring-tile:first-child {
+  background: transparent;
+  color: var(--text-secondary);
+  width: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.lesson-activity-slots .lesson-activity-lead > .authoring-tile:nth-child(2) {
+  color: var(--text-brand);
+  background: var(--color-primary-50);
+}
+.lesson-activity-slots.row-list > li.is-vacant {
+  border-style: dashed;
+  background: var(--color-ink-50);
+}
+.lesson-questions .lesson-question-options .is-strong {
+  color: #285c47;
+  background: #e9f4ec;
+  border: 1px solid #b9d8c4;
+}
+.lesson-questions .lesson-question-options .is-outline {
+  background: #fff;
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+.lesson-preview-section > h3.card-title {
+  padding-block-end: 8px;
+  border-bottom: 1px solid var(--border-default);
+  color: var(--text-brand);
+}

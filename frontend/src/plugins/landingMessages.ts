@@ -2,8 +2,8 @@
 export const landingMessages = {
   en: {
     accountDeleted: 'Your account was deleted.',
-    heroTitle: 'Spark your progress in {subject}.',
-    heroSubject: 'Mandarin',
+    heroTitle: 'Spark your progress in {subject}',
+    heroSubject: 'Mandarin.',
     heroLead: 'Short lessons, daily practice and an AI speaking partner, with a personal plan built around your goal.',
     factFree: 'Free to use',
     factPlan: 'Personal plan in 3 minutes',

@@ -112,6 +112,7 @@
     </ol>
 
     <AppOverlay
+      theme="study"
       :open="textDialog !== null"
       :title="t(dialogKeys.title)"
       :busy="busy"

@@ -4,7 +4,10 @@
     <DataNotice :error="error" />
 
     <template v-if="question">
-      <div class="class-quiz-question">
+      <div class="class-quiz-question" :style="classCoverStyle(session.quiz.classTitle)">
+        <p class="quiz-course-context">
+          <IconGlyph name="classes" :size="16" />{{ session.quiz.classTitle }} · {{ session.quiz.lessonTitle }}
+        </p>
         <p class="page-eyebrow" data-testid="quiz-position">
           {{ t('classPlayer.quiz.position', { number: index + 1, total: session.questions.length }) }}
         </p>
@@ -144,6 +147,7 @@
 </template>
 
 <script setup lang="ts">
+import { classCoverStyle } from '@/utils/classCover'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'

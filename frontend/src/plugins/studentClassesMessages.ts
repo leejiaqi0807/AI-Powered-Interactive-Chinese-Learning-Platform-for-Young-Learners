@@ -5,7 +5,6 @@ export const studentClassesMessages = {
   en: {
     membershipUnconfirmed: 'We couldn’t confirm your class membership. Try again to check.',
     lessonsDone: '{done} of 1 lesson done | {done} of {total} lessons done',
-    archivedLessonsDone: 'Archived · {done} of 1 lesson done | Archived · {done} of {total} lessons done',
     lessonState: {
       IN_PROGRESS: 'In progress',
       COMPLETED: 'Completed',
@@ -14,7 +13,7 @@ export const studentClassesMessages = {
     } satisfies Record<LessonProgressStatus | 'unavailable', string>,
     mine: {
       progressLabel: 'Progress in {title}',
-      archivedOn: 'Archived {date} · {done} of 1 lesson done | Archived {date} · {done} of {total} lessons done',
+      archived: 'Archived',
       openClassLabel: 'Open class: {title}',
       startLesson: 'Start lesson {number}',
       startLessonLabel: 'Start lesson {number}: {title}',
@@ -29,12 +28,15 @@ export const studentClassesMessages = {
     classPage: {
       archivedOn: 'This class was archived on {date}. You can still open its lessons and your results.',
       archivedBanner: 'This class is archived. You can still open its lessons and your results.',
-      nextStep: 'Your next step',
-      nextInProgress: '{lesson} · {done} of 1 step done | {lesson} · {done} of {total} steps done',
-      nextNotStarted: '{lesson} · not started yet',
+      nextStep: 'Up next',
+      outline: 'Course outline',
+      emptyOutline: 'No lessons yet.',
+      startLesson: 'Start lesson',
+      stepsDone: '{done} of 1 step done | {done} of {total} steps done',
+      lessonsComplete: '{done} of 1 lesson complete | {done} of {total} lessons complete',
       start: 'Start: {title}',
       allDone: 'You finished every lesson of this class.',
-      unitFacts: '{done} of {total} done',
+      unitFacts: '{done} of {total} complete',
       openLesson: 'Open {title}',
       leave: 'Leave class',
       leaveTitle: 'Leave {title}?',
@@ -113,7 +115,6 @@ export const studentClassesMessages = {
   ms: {
     membershipUnconfirmed: 'Status keahlian kelas anda belum dapat disahkan. Cuba lagi untuk menyemaknya.',
     lessonsDone: '{done} daripada {total} pelajaran selesai',
-    archivedLessonsDone: 'Diarkibkan · {done} daripada {total} pelajaran selesai',
     lessonState: {
       IN_PROGRESS: 'Sedang berjalan',
       COMPLETED: 'Selesai',
@@ -122,7 +123,7 @@ export const studentClassesMessages = {
     } satisfies Record<LessonProgressStatus | 'unavailable', string>,
     mine: {
       progressLabel: 'Kemajuan dalam {title}',
-      archivedOn: 'Diarkibkan {date} · {done} daripada {total} pelajaran selesai',
+      archived: 'Diarkibkan',
       openClassLabel: 'Buka kelas: {title}',
       startLesson: 'Mulakan pelajaran {number}',
       startLessonLabel: 'Mulakan pelajaran {number}: {title}',
@@ -138,9 +139,12 @@ export const studentClassesMessages = {
       archivedOn:
         'Kelas ini telah diarkibkan pada {date}. Anda masih boleh membuka pelajarannya dan melihat keputusan anda.',
       archivedBanner: 'Kelas ini telah diarkibkan. Anda masih boleh membuka pelajarannya dan melihat keputusan anda.',
-      nextStep: 'Langkah seterusnya',
-      nextInProgress: '{lesson} · {done} daripada {total} langkah selesai',
-      nextNotStarted: '{lesson} · belum dimulakan',
+      nextStep: 'Seterusnya',
+      outline: 'Rangka kursus',
+      emptyOutline: 'Belum ada pelajaran.',
+      startLesson: 'Mulakan pelajaran',
+      stepsDone: '{done} daripada {total} langkah selesai',
+      lessonsComplete: '{done} daripada {total} pelajaran selesai',
       start: 'Mula: {title}',
       allDone: 'Anda telah menamatkan semua pelajaran kelas ini.',
       unitFacts: '{done} daripada {total} selesai',
@@ -222,7 +226,6 @@ export const studentClassesMessages = {
   'zh-CN': {
     membershipUnconfirmed: '暂时无法确认你是否已加入课堂。请重试以核对。',
     lessonsDone: '已完成 {done}/{total} 节课时',
-    archivedLessonsDone: '已归档 · 已完成 {done}/{total} 节课时',
     lessonState: {
       IN_PROGRESS: '学习中',
       COMPLETED: '已完成',
@@ -231,7 +234,7 @@ export const studentClassesMessages = {
     } satisfies Record<LessonProgressStatus | 'unavailable', string>,
     mine: {
       progressLabel: '{title} 的进度',
-      archivedOn: '{date}归档 · 已完成 {done}/{total} 节课时',
+      archived: '已归档',
       openClassLabel: '打开课堂：{title}',
       startLesson: '开始第 {number} 节课时',
       startLessonLabel: '开始第 {number} 节课时：{title}',
@@ -246,9 +249,12 @@ export const studentClassesMessages = {
     classPage: {
       archivedOn: '这个课堂已于 {date}归档。你仍可以打开其中的课时，查看你的成绩。',
       archivedBanner: '这个课堂已归档。你仍可以打开其中的课时，查看你的成绩。',
-      nextStep: '你的下一步',
-      nextInProgress: '{lesson} · 已完成 {done}/{total} 步',
-      nextNotStarted: '{lesson} · 尚未开始',
+      nextStep: '下一课',
+      outline: '课程目录',
+      emptyOutline: '暂无课时。',
+      startLesson: '开始学习',
+      stepsDone: '已完成 {done}/{total} 步',
+      lessonsComplete: '已完成 {done}/{total} 节课时',
       start: '开始：{title}',
       allDone: '你已完成这个课堂的所有课时。',
       unitFacts: '已完成 {done}/{total}',

@@ -1,5 +1,5 @@
 <template>
-  <div class="practice-workspace">
+  <div class="practice-workspace" :data-practice="type">
     <PracticeSetList
       v-if="setList.length || sets.loading.value"
       :sets="setList"
@@ -8,7 +8,7 @@
       :type="type"
     />
 
-    <section class="practice-stage" :aria-labelledby="selected ? `${baseId}-title` : undefined">
+    <section class="practice-stage" :aria-label="selected?.title">
       <StatePanel
         v-if="sets.loading.value && !setList.length"
         class="practice-stage-state"
@@ -45,9 +45,6 @@
       </StatePanel>
 
       <template v-else>
-        <!-- The set's name is in the list beside the stage; the heading stays for assistive technology. -->
-        <h2 :id="`${baseId}-title`" class="sr-only">{{ selected.title }} · {{ meta }}</h2>
-
         <StatePanel
           v-if="detail.error.value"
           class="practice-stage-state"
@@ -67,6 +64,7 @@
           v-else-if="completion"
           v-bind="completion"
           :set="detail.data.value"
+          :summary="selected"
           :busy="restarting"
           @again="practiseAgain"
         />
@@ -76,6 +74,7 @@
           v-else
           :key="`${detail.data.value.id}-${detail.data.value.runSignature ?? ''}`"
           :set="detail.data.value"
+          :summary="selected"
           @finished="onFinished"
         />
       </template>
@@ -92,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, useId, watch, type Component } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch, type Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { practiceApi } from '@/api/learn'
@@ -100,7 +99,7 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById, useResource } from '@/composables/useResource'
-import { PRACTICE_ACTIVITIES, practiceSetRoute } from '@/config/practiceActivities'
+import { practiceSetRoute } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSetSummary, PracticeType } from '@/types/learn'
 import { parseRecordId } from '@/utils/recordId'
@@ -132,7 +131,6 @@ const PLAYERS: Readonly<Record<PracticeType, Component>> = {
 const route = useRoute()
 const router = useRouter()
 const { t } = useLocalMessages({ practice: practiceMessages })
-const baseId = useId()
 
 const sets = useResource(() => practiceApi.sets(props.type))
 const setList = computed(() => sets.data.value ?? [])
@@ -155,19 +153,6 @@ const restarting = ref(false)
 let restartVersion = 0
 onBeforeUnmount(() => {
   restartVersion += 1
-})
-
-/** "Flashcards · 6 cards · HSK 1 · +10 XP"; a traced set counts strokes, which only the set itself knows. */
-const meta = computed(() => {
-  const set = selected.value
-  if (!set) return ''
-  const strokes = detail.data.value?.id === set.id ? detail.data.value.strokeCount : null
-  const units = props.type === 'TRACING' ? strokes : set.itemCount
-  const parts = [t(`practiceType.${props.type}`)]
-  if (units !== null) parts.push(t(PRACTICE_ACTIVITIES[props.type].unitKey, { count: units }, units))
-  if (set.hskLevel) parts.push(t('hsk.number', { level: set.hskLevel }))
-  parts.push(t('practice.xpTag', { xp: set.xpReward }))
-  return parts.join(' · ')
 })
 
 watch(selectedId, () => {

@@ -49,7 +49,7 @@
         </div>
       </div>
       <div v-else class="ai-talk-floor">
-        <span class="ai-talk-state" role="status" aria-live="polite">
+        <span class="ai-talk-state" :class="{ 'sr-only': avatarState === 'idle' }" role="status" aria-live="polite">
           <StatusPill :label="stageStateLabel" :tone="avatarState === 'away' ? 'outline' : 'strong'" />
         </span>
         <div
@@ -59,15 +59,14 @@
           :aria-label="t('aiHelper.voiceOptions')"
         >
           <button class="filter-chip" type="button" :aria-pressed="voiceOn" @click="toggleVoice">
+            <IconGlyph name="audio" :size="17" />
             {{ voiceOn ? t('aiHelper.voiceOn') : t('aiHelper.voiceOff') }}
           </button>
           <button class="filter-chip" type="button" :aria-pressed="slow" @click="slow = !slow">
             {{ t('aiHelper.slow') }}
           </button>
         </div>
-        <XiaomeiAvatar class="ai-talk-face" :state="avatarState === 'thinking' ? 'idle' : avatarState" />
         <p class="ai-talk-name">
-          <span class="ai-talk-seal" aria-hidden="true"><IconGlyph name="sparkles" :size="12" /></span>
           <span class="ai-talk-name-text"><span lang="zh-CN">小美</span> Xiaomei</span>
           <AiResultLabel v-if="currentEntry.ai" class="is-sm" />
         </p>
@@ -84,12 +83,6 @@
         </div>
         <div v-else class="ai-talk-script">
           <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ liveReplyAnnouncement }}</div>
-          <p v-if="lastReply && !liveCall" class="ai-talk-said">
-            <span class="page-eyebrow">{{
-              t(lastReply.via === 'voice' ? 'aiHelper.youVoice' : 'aiHelper.youTyped')
-            }}</span>
-            <span lang="zh-CN">{{ lastReply.chinese }}</span>
-          </p>
           <p v-if="lastReply?.natural && !liveCall" class="ai-talk-tip" data-testid="ai-talk-tip">
             <span class="page-eyebrow">{{ t('aiHelper.tip') }}</span>
             <span>
@@ -112,118 +105,128 @@
               </p>
             </div>
           </template>
-          <div v-if="!liveCall" class="ai-talk-tools" role="group" :aria-label="t('aiHelper.lineOptions')">
-            <button
-              v-if="speech.canSpeak.value"
-              class="btn btn-ghost btn-sm"
-              type="button"
-              :disabled="thinking"
-              @click="speech.speak(currentEntry.chinese, slow)"
-            >
-              {{ t('aiHelper.listen') }}
-            </button>
-            <button
-              v-if="currentEntry.pinyin"
-              class="btn btn-ghost btn-sm"
-              type="button"
-              :disabled="thinking"
-              :aria-expanded="showPinyin"
-              :aria-controls="showPinyin && !thinking ? `${baseId}-pinyin` : undefined"
-              @click="showPinyin = !showPinyin"
-            >
-              {{ t(showPinyin ? 'aiHelper.hidePinyin' : 'aiHelper.pinyin') }}
-            </button>
-            <button
-              v-if="currentTranslation"
-              class="btn btn-ghost btn-sm"
-              type="button"
-              :disabled="thinking"
-              :aria-expanded="showTranslation"
-              :aria-controls="showTranslation && !thinking ? `${baseId}-translation` : undefined"
-              @click="showTranslation = !showTranslation"
-            >
-              {{ showTranslation ? t('aiHelper.hideTranslation') : t('aiHelper.showTranslation') }}
-            </button>
-            <button
-              v-if="currentEntry.ai && !currentEntry.reported"
-              class="btn btn-ghost btn-sm"
-              type="button"
-              :disabled="thinking"
-              @click="reportLine"
-            >
-              <IconGlyph name="flag" :size="16" />
-              {{ t('aiSafety.report') }}
-            </button>
-            <span v-else-if="currentEntry.reported" class="ai-reported">
-              <IconGlyph name="status" :size="14" />
-              {{ t('aiSafety.reported') }}
-            </span>
-          </div>
         </div>
 
         <p v-if="error" class="callout is-compact is-danger" role="alert">{{ error }}</p>
       </div>
 
-      <div v-if="!liveCall" ref="replyDock" class="ai-talk-reply">
-        <form v-if="typing" class="ai-talk-dock ai-talk-type" @submit.prevent="send(draft, 'typed')">
-          <label class="sr-only" :for="`${baseId}-draft`">{{ t('aiHelper.typeReplyLabel') }}</label>
-          <input
-            :id="`${baseId}-draft`"
-            ref="draftInput"
-            v-model="draft"
-            class="input cjk-text"
-            lang="zh-CN"
-            autocomplete="off"
-            :maxlength="MAX_REPLY"
-            :disabled="!canSend"
-            :placeholder="blocked ? t('aiHelper.talkBlockedPlaceholder') : t('aiHelper.typeReplyPlaceholder')"
-          />
-          <button class="btn btn-primary" type="submit" :disabled="!canSend || !draft.trim()" :aria-busy="thinking">
-            {{ t('aiHelper.send') }}
-          </button>
-        </form>
-        <div v-else class="ai-talk-dock ai-talk-voice-dock" :class="{ 'is-listening': listening }">
-          <button v-if="listening" class="btn btn-secondary is-start" type="button" @click="cancelVoiceReply">
-            {{ t('common.cancel') }}
+      <div v-if="!liveCall" class="ai-talk-actionbar">
+        <div v-if="!listening" class="ai-talk-tools" role="group" :aria-label="t('aiHelper.lineOptions')">
+          <button
+            v-if="speech.canSpeak.value"
+            class="btn btn-ghost btn-sm"
+            type="button"
+            :disabled="thinking"
+            @click="speech.speak(currentEntry.chinese, slow)"
+          >
+            <IconGlyph name="audio" :size="16" />{{ t('aiHelper.listen') }}
           </button>
           <button
-            ref="micButton"
-            class="ai-talk-mic"
-            :class="{ 'is-listening': listening }"
+            v-if="currentEntry.pinyin"
+            class="btn btn-ghost btn-sm"
             type="button"
-            :disabled="!listening && !canStartMic"
-            :aria-label="micLabel"
-            :aria-describedby="`${baseId}-mic-status`"
-            data-testid="ai-talk-mic"
-            @click="useMicrophone"
+            :disabled="thinking"
+            :aria-expanded="showPinyin"
+            :aria-controls="showPinyin && !thinking ? `${baseId}-pinyin` : undefined"
+            @click="showPinyin = !showPinyin"
           >
-            <IconGlyph :name="listening ? 'stop' : 'mic'" :size="24" />
+            <span class="ai-pinyin-symbol" aria-hidden="true"></span>{{ t('aiHelper.pinyin') }}
           </button>
           <button
-            v-if="listening"
-            class="btn btn-primary"
+            v-if="currentTranslation"
+            class="btn btn-ghost btn-sm"
             type="button"
-            :disabled="!speech.heard.value"
-            @click="sendHeard"
+            :disabled="thinking"
+            :aria-expanded="showTranslation"
+            :aria-controls="showTranslation && !thinking ? `${baseId}-translation` : undefined"
+            @click="showTranslation = !showTranslation"
           >
-            {{ t('aiHelper.send') }}
+            <IconGlyph name="language" :size="16" />{{ t('aiHelper.translationLabel') }}
           </button>
+          <button
+            v-if="currentEntry.ai && !currentEntry.reported"
+            class="btn btn-ghost btn-sm"
+            type="button"
+            :disabled="thinking"
+            @click="reportLine"
+          >
+            <IconGlyph name="flag" :size="16" />
+            {{ t('aiSafety.report') }}
+          </button>
+          <span v-else-if="currentEntry.reported" class="ai-reported">
+            <IconGlyph name="status" :size="14" />
+            {{ t('aiSafety.reported') }}
+          </span>
         </div>
-        <button
-          v-if="typing && hasMicMode"
-          class="ai-talk-hint-action"
-          type="button"
-          :disabled="!canStartMic"
-          @click="retryMicrophone"
-        >
-          {{ t('aiHelper.retryMicrophone') }}
-        </button>
-        <p v-else :id="`${baseId}-mic-status`" class="ai-talk-hint" role="status" data-testid="ai-talk-status">
-          <template v-if="listening">{{ t('aiHelper.hintListening') }}</template>
-          <template v-else-if="notHeard">{{ t('aiHelper.micNoSpeech') }}</template>
-          <template v-else-if="typing && !blocked">{{ t('aiHelper.hintTyping') }}</template>
-          <template v-else-if="hasLiveVideo || !blocked">{{ t('aiHelper.hintMic') }}</template>
-        </p>
+        <div ref="replyDock" class="ai-talk-reply">
+          <form v-if="typing" class="ai-talk-dock ai-talk-type" @submit.prevent="send(draft, 'typed')">
+            <label class="sr-only" :for="`${baseId}-draft`">{{ t('aiHelper.typeReplyLabel') }}</label>
+            <input
+              :id="`${baseId}-draft`"
+              ref="draftInput"
+              v-model="draft"
+              class="input cjk-text"
+              lang="zh-CN"
+              autocomplete="off"
+              :maxlength="MAX_REPLY"
+              :disabled="!canSend"
+              :placeholder="blocked ? t('aiHelper.talkBlockedPlaceholder') : t('aiHelper.typeReplyPlaceholder')"
+            />
+            <button class="btn btn-primary" type="submit" :disabled="!canSend || !draft.trim()" :aria-busy="thinking">
+              {{ t('aiHelper.send') }}
+            </button>
+          </form>
+          <div v-else class="ai-talk-dock ai-talk-voice-dock" :class="{ 'is-listening': listening }">
+            <button v-if="listening" class="btn btn-secondary is-start" type="button" @click="cancelVoiceReply">
+              {{ t('common.cancel') }}
+            </button>
+            <button
+              ref="micButton"
+              class="ai-talk-mic"
+              :class="{ 'is-listening': listening }"
+              type="button"
+              :disabled="!listening && !canStartMic"
+              :aria-label="micLabel"
+              :aria-describedby="`${baseId}-mic-status`"
+              data-testid="ai-talk-mic"
+              @click="useMicrophone"
+            >
+              <IconGlyph :name="listening ? 'stop' : 'mic'" :size="24" />
+              {{ micLabel }}
+            </button>
+            <button
+              v-if="listening"
+              class="btn btn-primary"
+              type="button"
+              :disabled="!speech.heard.value"
+              @click="sendHeard"
+            >
+              {{ t('aiHelper.send') }}
+            </button>
+          </div>
+          <button
+            v-if="typing && hasMicMode"
+            class="ai-talk-hint-action"
+            type="button"
+            :disabled="!canStartMic"
+            @click="retryMicrophone"
+          >
+            {{ t('aiHelper.retryMicrophone') }}
+          </button>
+          <p
+            v-else
+            :id="`${baseId}-mic-status`"
+            class="ai-talk-hint"
+            :class="{ 'sr-only': !listening && !notHeard && !typing }"
+            role="status"
+            data-testid="ai-talk-status"
+          >
+            <template v-if="listening">{{ t('aiHelper.hintListening') }}</template>
+            <template v-else-if="notHeard">{{ t('aiHelper.micNoSpeech') }}</template>
+            <template v-else-if="typing && !blocked">{{ t('aiHelper.hintTyping') }}</template>
+            <template v-else-if="hasLiveVideo || !blocked">{{ t('aiHelper.hintMic') }}</template>
+          </p>
+        </div>
       </div>
     </div>
 
@@ -231,21 +234,28 @@
       <div class="ai-talk-scenarios">
         <h3 class="ai-talk-rail-title">{{ t('aiHelper.scenario') }}</h3>
         <p v-if="liveCall" class="ai-talk-current-scenario">{{ t(currentScenario.labelKey) }}</p>
-        <FilterChips
-          v-else
-          :model-value="scenario"
-          :options="scenarioOptions"
-          :label="t('aiHelper.scenario')"
-          :disabled="thinking || listening"
-          @update:model-value="chooseScenario"
-        />
+        <div v-else class="filter-chips" role="group" :aria-label="t('aiHelper.scenario')">
+          <button
+            v-for="option in XIAOMEI_SCENARIOS"
+            :key="option.key"
+            class="filter-chip"
+            type="button"
+            :aria-pressed="option.key === scenario"
+            :disabled="thinking || listening"
+            @click="chooseScenario(option.key)"
+          >
+            <IconGlyph :name="option.icon" :size="20" />{{ t(option.labelKey) }}
+          </button>
+        </div>
       </div>
 
       <div class="ai-talk-history">
         <h3 :id="`${baseId}-conversation`" class="ai-talk-rail-title">{{ t('aiHelper.conversation') }}</h3>
-        <ol ref="transcript" class="ai-transcript" tabindex="0" :aria-labelledby="`${baseId}-conversation`">
-          <li v-for="entry in entries" :key="entry.id" :class="{ 'is-student': entry.speaker === 'STUDENT' }">
-            <span v-if="entry.speaker === 'XIAOMEI'" class="ai-transcript-who" lang="zh-CN">小美</span>
+        <p v-if="!previousTurns.length" class="ai-talk-empty">{{ t('aiHelper.transcriptEmpty') }}</p>
+        <ol v-else ref="transcript" class="ai-transcript" tabindex="0" :aria-labelledby="`${baseId}-conversation`">
+          <li v-for="entry in previousTurns" :key="entry.id" :class="{ 'is-student': entry.speaker === 'STUDENT' }">
+            <XiaomeiAvatar v-if="entry.speaker === 'XIAOMEI'" />
+            <span v-if="entry.speaker === 'XIAOMEI'" class="ai-transcript-who">{{ t('aiHelper.xiaomeiName') }}</span>
             <span v-else class="ai-transcript-who is-you">{{ t('aiHelper.you') }}</span>
             <span class="ai-transcript-line" lang="zh-CN">{{ entry.chinese }}</span>
             <I18nT v-if="entry.natural" keypath="aiHelper.transcriptTip" tag="span" class="ai-transcript-tip">
@@ -270,7 +280,13 @@
           {{ t('aiHelper.endConversation') }}
         </button>
         <p v-if="!liveCall" :id="`${baseId}-end`" class="field-hint" data-testid="ai-talk-end-hint">
-          {{ canEnd ? t('aiHelper.repliesDoneHint') : t('aiHelper.replyTwiceHint') }}
+          {{
+            canEnd
+              ? t('aiHelper.repliesDoneHint')
+              : studentEntries.length
+                ? t('aiHelper.oneMoreReply')
+                : t('aiHelper.replyTwiceHint')
+          }}
         </p>
         <AiNotice :text="aiNotice" :live-video="hasLiveVideo" />
       </div>
@@ -279,6 +295,7 @@
 
   <ConfirmDialog
     v-if="mic.asking.value"
+    theme="ai"
     :title="t('aiHelper.micAskTitle')"
     :message="t('aiHelper.micAskTalk')"
     :confirm-label="t('common.allowMicrophone')"
@@ -295,6 +312,7 @@
   />
   <ConfirmDialog
     v-if="pendingScenario"
+    theme="ai"
     :title="t('aiHelper.switchScenarioTitle')"
     :message="t('aiHelper.switchScenarioMessage')"
     :confirm-label="t('aiHelper.switchScenarioConfirm')"
@@ -313,7 +331,6 @@ import { I18nT } from 'vue-i18n'
 import { aiHelperApi } from '@/api/ai'
 import { getAuthSessionVersion } from '@/api/http'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
@@ -335,7 +352,7 @@ import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
 import AiResultLabel from './AiResultLabel.vue'
 import AiTalkSummary from './AiTalkSummary.vue'
-import XiaomeiAvatar, { type XiaomeiState } from './XiaomeiAvatar.vue'
+import XiaomeiAvatar from './XiaomeiAvatar.vue'
 import XiaomeiLiveVideo from './XiaomeiLiveVideo.vue'
 import { type AiBlockedReason } from './aiHelper'
 import { useXiaomeiSummaryMemory } from './useXiaomeiSummaryMemory'
@@ -452,8 +469,9 @@ const liveReplyAnnouncement = computed(() => {
   }
   return parts.join(' ')
 })
-const scenarioOptions = computed(() =>
-  XIAOMEI_SCENARIOS.map((option) => ({ value: option.key, label: t(option.labelKey) })),
+// The latest prompt already occupies the stage. A live call keeps its entire caption history.
+const previousTurns = computed(() =>
+  !liveCall.value && entries.value.at(-1)?.speaker === 'XIAOMEI' ? entries.value.slice(0, -1) : entries.value,
 )
 
 function stopAudio(): void {
@@ -563,7 +581,7 @@ const micLabel = computed(() => {
   if (listening.value) return t('aiHelper.stopListening')
   return t(hasLiveVideo.value ? 'aiHelper.liveVideoStart' : 'aiHelper.speakReply')
 })
-const avatarState = computed<XiaomeiState | 'thinking'>(() => {
+const avatarState = computed(() => {
   if (thinking.value) return 'thinking'
   if (listening.value) return 'listening'
   if (speech.speaking.value) return 'speaking'

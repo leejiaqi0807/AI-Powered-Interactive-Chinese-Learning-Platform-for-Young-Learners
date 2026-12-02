@@ -311,17 +311,17 @@ describe('StudentSetupPage', () => {
       await flushPromises()
     }
 
-    // The four steps before the check take the bar to 80%.
+    // The assessment starts after the goal questions.
     expect(bar()).toBe(0)
     await answerTheGoal(wrapper)
     expect(wrapper.get('.focus-topbar-label').text()).toBe('Your plan')
-    expect(bar()).toBe(80)
+    expect(bar()).toBe(45)
     await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
     await primary(wrapper)
 
     // The check goes on from there, a question at a time.
     const first = bar()
-    expect(first).toBeGreaterThan(80)
+    expect(first).toBeGreaterThan(45)
     await checkChoice(wrapper, 1)
     expect(bar()).toBe(first)
     await next()
@@ -331,11 +331,11 @@ describe('StudentSetupPage', () => {
     await checkChoice(wrapper, 1)
     await next()
 
-    // Only the result of the check fills the bar, and the steps after it leave it full.
+    // The result and the focus step move towards the final plan review.
     expect(wrapper.get('.focus-topbar-label').text()).toBe('Level check')
-    expect(bar()).toBe(100)
+    expect(bar()).toBe(72)
     await primary(wrapper)
-    expect(bar()).toBe(100)
+    expect(bar()).toBe(77)
   })
 
   it('holds the top bar where the steps left it until the first question of the check is in', async () => {
@@ -347,10 +347,10 @@ describe('StudentSetupPage', () => {
     await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
     await primary(wrapper)
 
-    expect(bar()).toBe(80)
+    expect(bar()).toBe(45)
     first.resolve(checkStep())
     await flushPromises()
-    expect(bar()).toBeGreaterThan(80)
+    expect(bar()).toBeGreaterThan(45)
   })
 
   it('names the levels by HSK code and word, and says how long the check is', async () => {

@@ -1,21 +1,30 @@
 <template>
   <div class="practice-player">
+    <PracticeStageHeader
+      :summary="summary"
+      counter-test-id="stroke-count"
+      :label="
+        byCharacter
+          ? t('practice.characterStrokes', byCharacter, byCharacter.total)
+          : t('practice.strokesOf', { drawn: strokes.length, total: required }, required)
+      "
+      :current="strokes.length"
+      :total="required"
+    />
     <div class="practice-trace">
       <div class="practice-trace-model">
         <p class="practice-trace-tiles" lang="zh-CN">
-          <span v-for="(glyph, position) in glyphs" :key="position" class="hanzi-tile">{{ glyph }}</span>
+          <span
+            v-for="(glyph, position) in glyphs"
+            :key="position"
+            class="hanzi-tile"
+            :class="{ 'is-current': !ready && byCharacter?.character === position + 1 }"
+            >{{ glyph }}</span
+          >
         </p>
         <p class="practice-trace-word">
-          <span v-if="item.pinyin">{{ item.pinyin }}</span>
-          <template v-if="item.pinyin && item.meaning"> · </template>
-          <span v-if="item.meaning">{{ item.meaning }}</span>
-        </p>
-        <p class="practice-counter" aria-live="polite" data-testid="stroke-count">
-          {{
-            byCharacter
-              ? t('practice.characterStrokes', byCharacter, byCharacter.total)
-              : t('practice.strokesOf', { drawn: strokes.length, total: required }, required)
-          }}
+          <span v-if="item.pinyin" lang="zh-Latn">{{ item.pinyin }}</span>
+          <span v-if="item.meaning" class="practice-trace-meaning">{{ item.meaning }}</span>
         </p>
       </div>
 
@@ -83,10 +92,11 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import TracingPad from '@/components/learning/TracingPad.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
-import type { PracticeSet } from '@/types/learn'
+import type { PracticeSet, PracticeSetSummary } from '@/types/learn'
 import { tracingGlyphs, type StrokePoint } from '@/utils/tracing'
 
 import PracticeHint from './PracticeHint.vue'
+import PracticeStageHeader from './PracticeStageHeader.vue'
 import type { PracticeCompletion } from './practiceTypes'
 import { usePracticeRun } from './usePracticeRun'
 import { hintReportContext, useStuckHint } from './useStuckHint'
@@ -96,7 +106,7 @@ import { hintReportContext, useStuckHint } from './useStuckHint'
  * one square per character, with Undo and Clear. Draw every stroke by mouse or keyboard, then Done. Guided sets show
  * the faint glyph on the pad. An independent set reveals it when the learner opens the hint.
  */
-const props = defineProps<{ set: PracticeSet }>()
+const props = withDefaults(defineProps<{ set: PracticeSet; summary?: PracticeSetSummary }>(), { summary: undefined })
 const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 
 const PAD_CELL = 300

@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="account"
     :title="t('adminUsers.inviteAdmin')"
     :subtitle="t('adminUsers.inviteIntro')"
     :busy="inviting"

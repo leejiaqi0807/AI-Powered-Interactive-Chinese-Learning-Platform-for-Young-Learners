@@ -3,7 +3,7 @@
     <li v-for="(phrase, index) in phrases" :key="`${phrase.chinese}-${index}`" class="key-phrase-row">
       <span class="key-phrase-copy">
         <strong class="hanzi key-phrase-chinese" lang="zh-CN">{{ phrase.chinese }}</strong>
-        <span class="row-list-meta">{{ phrase.pinyin }}</span>
+        <span class="row-list-meta" lang="zh-Latn">{{ phrase.pinyin }}</span>
       </span>
       <span class="key-phrase-meaning">{{ phrase.meaning }}</span>
       <button
@@ -41,11 +41,29 @@ const { canSpeak: canListen, speak } = useMandarinReadAloud()
 .key-phrase-rows > li.key-phrase-row {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
-  padding: var(--space-2) 0;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-2);
+  border-radius: var(--radius-xs);
 }
 
+.key-phrase-row:focus-within {
+  background: var(--color-primary-50);
+}
+.key-phrase-row .btn {
+  background: var(--color-primary-50);
+  color: var(--text-brand);
+}
+.key-phrase-row .btn:hover {
+  background: var(--color-primary-100);
+}
+.key-phrase-copy [lang='zh-Latn'] {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  letter-spacing: 0.025em;
+}
 .key-phrase-copy {
   display: grid;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -58,7 +76,7 @@ const { canSpeak: canListen, speak } = useMandarinReadAloud()
 .key-phrase-meaning {
   min-width: 0;
   color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
   overflow-wrap: anywhere;
 }

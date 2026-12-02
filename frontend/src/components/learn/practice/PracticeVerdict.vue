@@ -1,7 +1,9 @@
 <template>
-  <PracticeFeedback :id="id" :correct="check.correct" :title="title" :note="note">
-    {{ lead }}<span :lang="hasHan(check.correctAnswer) ? 'zh-CN' : undefined">{{ check.correctAnswer }}</span>
-    <template v-if="check.pinyin && check.pinyin !== check.correctAnswer"> · {{ check.pinyin }}</template>
+  <PracticeFeedback :id="id" :correct="check.correct" :skipped="sent.answer === null" :title="title" :note="note">
+    {{ lead }}<strong :lang="hasHan(check.correctAnswer) ? 'zh-CN' : undefined">{{ check.correctAnswer }}</strong>
+    <template v-if="check.pinyin && check.pinyin !== check.correctAnswer">
+      · <span lang="zh-Latn">{{ check.pinyin }}</span></template
+    >
     <template v-if="check.meaning && check.meaning !== check.correctAnswer"> · {{ check.meaning }}</template>
   </PracticeFeedback>
 </template>

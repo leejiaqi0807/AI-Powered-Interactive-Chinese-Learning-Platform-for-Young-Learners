@@ -66,6 +66,9 @@ public record LearnPathResponse(
             StopState state) {
     }
 
+    public record LessonExample(String hanzi, String pinyin) {
+    }
+
     @Schema(name = "LearnPathNextLesson")
     public record NextLesson(
             Long id,
@@ -76,6 +79,7 @@ public record LearnPathResponse(
             String unitTitle,
             String unitTitleZh,
             int minutes,
-            int xpReward) {
+            int xpReward,
+            List<LessonExample> examples) {
     }
 }

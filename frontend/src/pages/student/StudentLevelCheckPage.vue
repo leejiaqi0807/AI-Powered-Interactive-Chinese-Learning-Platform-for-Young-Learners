@@ -1,5 +1,5 @@
 <template>
-  <div ref="stageRef" class="plan-setup">
+  <div ref="stageRef" class="plan-setup focus-theme focus-theme-level">
     <FocusTopBar
       :label="t('plan.check.label')"
       :close-label="t('plan.retake.leaveLabel')"
@@ -106,6 +106,7 @@
     </FocusFooter>
 
     <ConfirmDialog
+      theme="path"
       :open="leaving"
       :title="t('plan.retake.leaveTitle')"
       :message="planSummary ? t('plan.retake.leaveMessage', { level: t(LEVEL_KEYS[planSummary.level]) }) : ''"

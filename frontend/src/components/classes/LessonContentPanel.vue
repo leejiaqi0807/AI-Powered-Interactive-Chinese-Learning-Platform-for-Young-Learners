@@ -1,8 +1,10 @@
 <template>
-  <div class="lesson-with-rail">
+  <div class="lesson-with-rail studio-content-rail">
     <div class="page-stack">
       <section class="panel authoring-card" aria-labelledby="lesson-details-title">
-        <h2 id="lesson-details-title" class="card-title">{{ t('lessonEditor.details.title') }}</h2>
+        <h2 id="lesson-details-title" class="card-title">
+          <IconGlyph name="edit" :size="19" /> {{ t('lessonEditor.details.title') }}
+        </h2>
         <div class="form-grid two">
           <div class="field">
             <label class="field-label" for="lesson-title">
@@ -45,7 +47,9 @@
 
       <section class="panel authoring-card" aria-labelledby="lesson-phrases-title">
         <div class="section-header">
-          <h2 id="lesson-phrases-title" class="card-title">{{ t('lessonEditor.phrases.title') }}</h2>
+          <h2 id="lesson-phrases-title" class="card-title">
+            <IconGlyph name="language" :size="19" /> {{ t('lessonEditor.phrases.title') }}
+          </h2>
           <button
             v-if="editor.editable && keyPhrases.length < 30"
             ref="addPhraseButton"
@@ -101,9 +105,18 @@
 
     <section class="panel authoring-card" aria-labelledby="lesson-video-title">
       <div class="authoring-card-head">
-        <h2 id="lesson-video-title" class="card-title">{{ t('lessonEditor.video.title') }}</h2>
+        <h2 id="lesson-video-title" class="card-title">
+          <IconGlyph name="video" :size="19" /> {{ t('lessonEditor.video.title') }}
+        </h2>
         <p v-if="!editor.video" class="type-caption">{{ t('lessonEditor.video.none') }}</p>
       </div>
+      <RouterLink
+        v-if="editor.video && !videoBusy"
+        class="studio-video-cover"
+        :to="{ name: 'admin-lesson', params: { classId: editor.classId, lessonId: editor.lessonId, tab: 'preview' } }"
+      >
+        <span><IconGlyph name="eye" :size="18" />{{ t('lessonEditor.tabs.preview') }}</span>
+      </RouterLink>
       <div v-if="editor.video" class="lesson-video-file">
         <span class="row-list-copy">
           <strong class="row-list-title">{{ editor.video.title }}</strong>
@@ -126,13 +139,14 @@
         </button>
       </div>
       <div v-if="editor.editable" class="field">
-        <label class="field-label" for="lesson-video-file">
+        <label class="field-label upload-picker" for="lesson-video-file">
+          <IconGlyph name="upload" :size="18" />
           {{ editor.video ? t('lessonEditor.video.replace') : t('lessonEditor.video.add') }}
         </label>
         <input
           id="lesson-video-file"
           ref="videoFileInput"
-          class="input"
+          class="sr-only"
           type="file"
           :accept="uploadAccept('video')"
           :disabled="videoBusy"
@@ -170,6 +184,7 @@
 </template>
 
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
 import { computed, ref } from 'vue'
 
 import { lessonEditorApi } from '@/api/adminClasses'

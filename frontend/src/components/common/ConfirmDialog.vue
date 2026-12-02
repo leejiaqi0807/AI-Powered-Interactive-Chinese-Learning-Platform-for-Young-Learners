@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    :theme="theme"
     :open="open"
     :title="title"
     role="alertdialog"
@@ -40,7 +41,7 @@
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import AppOverlay from '@/components/common/AppOverlay.vue'
+import AppOverlay, { type OverlayTheme } from '@/components/common/AppOverlay.vue'
 
 /**
  * A confirm step that says exactly what happens. `confirm` is the action the confirm label names; `cancel` is
@@ -56,6 +57,7 @@ interface Props {
   message?: string
   /** Defaults to "Cancel"; a "Leave …?" step names the stay choice here ("Keep going"). */
   cancelLabel?: string
+  theme?: OverlayTheme
   tone?: 'primary' | 'danger'
   busy?: boolean
   error?: string | null
@@ -65,6 +67,7 @@ withDefaults(defineProps<Props>(), {
   open: true,
   message: '',
   cancelLabel: '',
+  theme: undefined,
   tone: 'primary',
   busy: false,
   error: null,

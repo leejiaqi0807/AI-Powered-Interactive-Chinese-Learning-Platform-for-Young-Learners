@@ -12,7 +12,10 @@
 
     <section v-else class="panel ai-check-card" :aria-labelledby="`${baseId}-form`">
       <form class="ai-check-form" novalidate @submit.prevent="submit">
-        <h2 :id="`${baseId}-form`" class="card-title">{{ t('aiHelper.checkTitle') }}</h2>
+        <header class="ai-check-intro">
+          <h2 :id="`${baseId}-form`" class="card-title">{{ t('aiHelper.checkTitle') }}</h2>
+          <span class="ai-study-art art-voice" aria-hidden="true"></span>
+        </header>
 
         <div class="ai-check-row">
           <div class="field">
@@ -218,6 +221,7 @@
 
   <ConfirmDialog
     v-if="mic.asking.value"
+    theme="ai"
     :title="t('aiHelper.micAskTitle')"
     :message="t('aiHelper.micAskVoice')"
     :confirm-label="t('common.allowMicrophone')"

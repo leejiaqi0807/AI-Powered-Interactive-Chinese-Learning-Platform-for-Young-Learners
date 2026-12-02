@@ -2,6 +2,7 @@ package com.example.aichinese.service.classes;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ import com.example.aichinese.repository.RecordedLessonVideoRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.FileStorageService;
+import com.example.aichinese.service.StoredFileDownload;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.learn.LearnerNotifications;
@@ -125,6 +127,17 @@ public class LessonEditorService {
         CoursePackage owner = owners.stream().filter(candidate -> candidate.getId().equals(classId)).findFirst()
                 .orElseGet(() -> ClassContentSupport.requireOnly(owners, ClassContentSupport.LESSON_NOT_FOUND));
         return assembler.view(owner, lesson);
+    }
+
+    /** The same working version as the editor. A replaced or removed recording no longer opens. */
+    @Transactional(readOnly = true)
+    public StoredFileDownload previewVideo(Long lessonId, Long videoId) {
+        Lesson lesson = access.requireLesson(lessonId);
+        Lesson shown = content.revisionOf(lesson).orElse(lesson);
+        RecordedLessonVideo video = content.video(shown.getId())
+                .filter(found -> found.getId().equals(videoId) && found.getUploadedFile() != null)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recorded video was not found."));
+        return fileStorageService.loadRecordedVideo(video.getUploadedFile());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

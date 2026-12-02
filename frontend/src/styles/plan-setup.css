@@ -393,3 +393,56 @@
     border-color: Highlight;
   }
 }
+
+.setup-milestones {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+  margin: var(--space-2) auto;
+}
+.setup-milestones li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+.setup-milestones li[aria-current] {
+  color: var(--text-brand);
+  background: var(--color-primary-100);
+  font-weight: 700;
+}
+.setup-milestones li.is-past {
+  color: var(--color-success);
+}
+.setup-milestones span {
+  font-variant-numeric: tabular-nums;
+}
+.plan-setup:has(.setup-milestones) .plan-question {
+  padding-top: clamp(15px, 4vh, 45px);
+}
+.plan-center:has(.plan-welcome-steps) {
+  background:
+    linear-gradient(120deg, #fffffff5, #ffffffe6),
+    url('../assets/plan-pinyin-notebook.webp') center/cover;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: clamp(24px, 4vw, 60px);
+  width: min(100%, 900px);
+  margin-inline: auto;
+}
+
+@media (min-width: 64rem) {
+  .plan-setup:has(.plan-question) > .focus-footer {
+    position: static;
+    max-width: 780px;
+    margin: var(--space-6) auto 0;
+    padding-inline: 0;
+    box-shadow: none;
+  }
+}

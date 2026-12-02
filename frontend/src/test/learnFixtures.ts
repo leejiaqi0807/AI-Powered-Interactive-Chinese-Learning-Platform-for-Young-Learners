@@ -89,7 +89,7 @@ function unit(id: number, number: number, overrides: Partial<PathUnit> = {}): Pa
  */
 export function learnPath(): LearnPath {
   return {
-    nextLesson: { unitId: 1, xpReward: 10 },
+    nextLesson: { unitId: 1, xpReward: 10, examples: [{ hanzi: '名字', pinyin: 'míngzi' }] },
     levels: [
       {
         level: 1,

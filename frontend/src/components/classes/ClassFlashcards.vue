@@ -1,17 +1,17 @@
 <template>
   <div class="class-player">
-    <header class="class-focus-head">
-      <p class="page-eyebrow">{{ t('practiceType.FLASHCARDS') }}</p>
-      <h1 class="focus-title"><CjkText :text="title" /></h1>
-      <p class="class-focus-sub">{{ t('classPlayer.flashcards.instruction') }}</p>
-    </header>
+    <ClassActivityHeading
+      :title="title"
+      :type-label="t('practiceType.FLASHCARDS')"
+      :position="
+        cards.length ? t('classPlayer.flashcards.card', { number: index + 1, total: cards.length }) : undefined
+      "
+      >{{ t('classPlayer.flashcards.instruction') }}</ClassActivityHeading
+    >
 
     <p v-if="!cards.length" class="class-focus-sub">{{ t('classPlayer.flashcards.empty') }}</p>
     <div v-else-if="card" class="class-flashcard-stack">
       <div class="class-player-row">
-        <strong class="class-player-count" aria-live="polite">
-          {{ t('classPlayer.flashcards.card', { number: index + 1, total: cards.length }) }}
-        </strong>
         <button
           v-if="canListen"
           type="button"
@@ -80,6 +80,7 @@
 </template>
 
 <script setup lang="ts">
+import ClassActivityHeading from './ClassActivityHeading.vue'
 import { computed, ref } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'

@@ -114,7 +114,7 @@ export function toast(page: Page, message: string): Locator {
 export async function registerStudent(page: Page, name: string, label: string): Promise<string> {
   const email = `e2e.${label}.${Date.now()}@example.test`
   await page.goto('/auth?tab=register')
-  await expect(page.getByRole('tab', { name: 'Create account' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: 'Create account', level: 1 })).toBeVisible()
   await page.getByLabel(/^Full name/).fill(name)
   await page.getByLabel(/^Email address/).fill(email)
   await page.getByLabel(/^Password/).fill(NEW_STUDENT_PASSWORD)

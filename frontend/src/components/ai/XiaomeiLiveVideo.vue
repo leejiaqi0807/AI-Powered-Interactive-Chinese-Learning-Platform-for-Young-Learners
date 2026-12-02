@@ -16,7 +16,7 @@
   ></tavus-embed>
   <Transition name="xiaomei-loading">
     <div v-if="!ready" class="xiaomei-live-placeholder" aria-hidden="true">
-      <XiaomeiAvatar class="xiaomei-live-portrait" state="idle" />
+      <XiaomeiAvatar class="xiaomei-live-portrait" />
       <span class="spinner is-sm" />
     </div>
   </Transition>

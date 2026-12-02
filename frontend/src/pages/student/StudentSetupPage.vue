@@ -1,5 +1,5 @@
 <template>
-  <div ref="setupRef" class="plan-setup">
+  <div ref="setupRef" class="plan-setup focus-theme focus-theme-plan">
     <FocusTopBar
       :label="topLabel"
       :close-label="t('plan.setup.closeLabel')"
@@ -64,6 +64,20 @@
     />
 
     <template v-else>
+      <ol
+        v-if="step !== 'welcome' && step !== 'saved' && step !== 'skipped'"
+        class="setup-milestones"
+        :aria-label="t('plan.setup.progressLabel')"
+      >
+        <li
+          v-for="(item, index) in WELCOME_STEPS"
+          :key="item.title"
+          :aria-current="index === currentMilestone ? 'step' : undefined"
+          :class="{ 'is-past': index < currentMilestone }"
+        >
+          <span>{{ index + 1 }}/{{ WELCOME_STEPS.length }}</span> {{ t(item.title) }}
+        </li>
+      </ol>
       <!-- Welcome -->
       <section v-if="step === 'welcome'" class="plan-center" aria-labelledby="plan-welcome-title">
         <h2 id="plan-welcome-title" class="focus-headline" tabindex="-1">{{ t('plan.setup.welcomeTitle') }}</h2>
@@ -220,7 +234,13 @@
         </h2>
       </section>
 
-      <AppOverlay :open="editing" :title="t('plan.setup.editTitle')" test-id="edit-goal-dialog" @close="cancelEdit">
+      <AppOverlay
+        theme="path"
+        :open="editing"
+        :title="t('plan.setup.editTitle')"
+        test-id="edit-goal-dialog"
+        @close="cancelEdit"
+      >
         <template v-if="editDraft">
           <p
             v-if="deadlinePassed(draft.deadline, setupOptions.today) && !deadlineReady(editDraft)"
@@ -282,6 +302,7 @@
 
     <!-- × and "Set up later" ask first (X2.01); once the plan is built, leaving loses more and says so (X2.28). -->
     <ConfirmDialog
+      theme="study"
       :open="leaving"
       :title="plan ? t('plan.setup.readyTitle') : t('plan.setup.laterTitle')"
       :message="plan ? t('plan.setup.readyMessage') : t('plan.setup.laterMessage')"
@@ -388,19 +409,24 @@ const WELCOME_STEPS = [
 ] as const
 
 /** Where the bar stands on "How much Mandarin do you know?", the last step before the level check. */
-const BEFORE_CHECK = 80
+const BEFORE_CHECK = 45
+const AFTER_CHECK = 72
 
-/**
- * The steps up to the level check fill the bar to there, and the check carries on from it; the steps after the check
- * leave it full.
- */
-const STEP_PROGRESS: Partial<Record<Step, number>> = {
+/** Progress through the goal, assessment and final plan review, including the optional level check. */
+const STEP_PROGRESS: Record<Step, number> = {
   welcome: 0,
-  why: 20,
-  goal: 40,
-  pace: 60,
+  why: 8,
+  goal: 20,
+  pace: 32,
   level: BEFORE_CHECK,
   check: BEFORE_CHECK,
+  checkDone: AFTER_CHECK,
+  focus: 77,
+  building: 84,
+  result: 90,
+  path: 96,
+  saved: 100,
+  skipped: 100,
 }
 
 const router = useRouter()
@@ -542,24 +568,23 @@ const suggestedFocus = computed(() => {
 
 const formStep = computed(() => FORM_STEPS[step.value])
 
-/**
- * The top bar names the flow: the plan (while it is built too, S1.08), or the level check while it runs; the bar alone
- * shows where the learner is.
- */
+const currentMilestone = computed(() => {
+  if (['why', 'goal', 'pace'].includes(step.value)) return 0
+  if (['level', 'check', 'checkDone'].includes(step.value)) return 1
+  return 2
+})
+
 const topLabel = computed(() =>
   t(step.value === 'check' || step.value === 'checkDone' ? 'plan.check.label' : 'plan.setup.stepPlan'),
 )
 
-/**
- * One bar for the whole setup: it never goes back when the level check starts. The check's questions fill the rest of
- * the bar, half a question ahead while one is being answered, and only its result completes it.
- */
+/** Each question advances the assessment's share of the setup progress. */
 const topProgress = computed(() => {
   if (!setupOptions.value) return null
   const question = step.value === 'check' ? checkQuestion.value : null
-  if (!question) return STEP_PROGRESS[step.value] ?? 100
+  if (!question) return STEP_PROGRESS[step.value]
   const share = question.max > 0 ? Math.min((question.answered + 0.5) / question.max, 1) : 0
-  return Math.min(BEFORE_CHECK + (100 - BEFORE_CHECK) * share, 99)
+  return BEFORE_CHECK + (AFTER_CHECK - BEFORE_CHECK) * share
 })
 
 const whyReady = computed(

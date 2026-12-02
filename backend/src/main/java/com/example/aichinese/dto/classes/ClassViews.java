@@ -43,7 +43,7 @@ public final class ClassViews {
      * The lesson to continue with and where the learner is in it: its steps (activities and quizzes) done of all of
      * them ("3 of 4 steps done").
      */
-    public record NextStep(Long lessonId, String lessonTitle, int lessonNumber, int stepsDone, int stepsTotal) {
+    public record NextStep(Long lessonId, String lessonTitle, String lessonSummary, int lessonNumber, int stepsDone, int stepsTotal) {
     }
 
     /**

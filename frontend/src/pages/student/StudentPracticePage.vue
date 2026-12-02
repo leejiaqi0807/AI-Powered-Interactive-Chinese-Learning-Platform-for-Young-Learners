@@ -1,9 +1,7 @@
 <template>
   <div class="page-stack practice-page">
-    <h1 class="sr-only">{{ t('nav.practice') }}</h1>
-    <RouteTabs :tabs="tabs" :label="t('practice.tabsLabel')" />
-    <!-- Holds its line while today's numbers load, so the stage does not jump. -->
-    <div class="practice-goal-line">
+    <header class="practice-page-head">
+      <h1>{{ t('nav.practice') }}</h1>
       <DailyGoalMeter
         v-if="today.data.value"
         strip
@@ -11,7 +9,8 @@
         :goal-xp="today.data.value.dailyGoalXp"
         :reached="today.data.value.goalReached"
       />
-    </div>
+    </header>
+    <RouteTabs :tabs="tabs" :label="t('practice.tabsLabel')" />
     <PracticeMistakesPanel v-if="view === 'mistakes'" />
     <PracticeTypeView v-else :key="view" :type="view" />
   </div>
@@ -66,7 +65,8 @@ const tabs = computed<RouteTab[]>(() => [
   {
     label: t('practice.mistakesTitle'),
     to: { name: 'student-practice', params: { type: 'mistakes' } },
-    icon: 'retry',
+    icon: 'pen',
+    attention: true,
     count: today.data.value?.mistakesWaiting,
   },
 ])

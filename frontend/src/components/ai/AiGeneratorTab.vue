@@ -1,54 +1,63 @@
 <template>
   <section class="panel ai-maker" :aria-labelledby="`${baseId}-title`">
-    <h2 :id="`${baseId}-title`" class="card-title">{{ t(isQuiz ? 'aiHelper.quickQuiz' : 'aiHelper.story') }}</h2>
+    <div class="ai-maker-setup">
+      <header class="ai-maker-intro">
+        <span class="ai-study-art" :class="isQuiz ? 'art-quiz' : 'art-story'" aria-hidden="true"></span>
+        <div>
+          <h2 :id="`${baseId}-title`" class="card-title">{{ t(isQuiz ? 'aiHelper.quickQuiz' : 'aiHelper.story') }}</h2>
+          <p>{{ t(isQuiz ? 'aiHelper.quizIntro' : 'aiHelper.storyIntro') }}</p>
+        </div>
+      </header>
+      <form class="ai-maker-form" @submit.prevent="make">
+        <div class="field">
+          <label class="field-label" :for="`${baseId}-topic`">{{
+            t(isQuiz ? 'aiHelper.topic' : 'aiHelper.storyTopic')
+          }}</label>
+          <input
+            :id="`${baseId}-topic`"
+            v-model="topic"
+            class="input"
+            autocomplete="off"
+            maxlength="200"
+            :disabled="locked"
+            :placeholder="t(isQuiz ? 'aiHelper.quizTopicPlaceholder' : 'aiHelper.storyTopicPlaceholder')"
+          />
+        </div>
+        <div class="ai-topics">
+          <span class="ai-topics-label" aria-hidden="true">{{ t('aiHelper.tryATopic') }}</span>
+          <FilterChips
+            v-model="topic"
+            :options="topicOptions"
+            :label="t('aiHelper.tryATopic')"
+            size="sm"
+            :disabled="locked"
+          />
+        </div>
 
-    <form class="ai-maker-form" :class="{ 'has-count': isQuiz }" @submit.prevent="make">
-      <div class="field">
-        <label class="field-label" :for="`${baseId}-topic`">{{
-          t(isQuiz ? 'aiHelper.topic' : 'aiHelper.storyTopic')
-        }}</label>
-        <input
-          :id="`${baseId}-topic`"
-          v-model="topic"
-          class="input"
-          autocomplete="off"
-          maxlength="200"
-          :disabled="locked"
-          :placeholder="t(isQuiz ? 'aiHelper.quizTopicPlaceholder' : 'aiHelper.storyTopicPlaceholder')"
-        />
-      </div>
-      <div v-if="isQuiz" class="field">
-        <label class="field-label" :for="`${baseId}-count`">{{ t('aiHelper.questions') }}</label>
-        <select :id="`${baseId}-count`" v-model.number="count" class="select" :disabled="locked">
-          <option v-for="value in QUESTION_COUNTS" :key="value" :value="value">{{ value }}</option>
-        </select>
-      </div>
-      <button class="btn btn-primary" type="submit" :disabled="locked || !topic.trim()" :aria-busy="making">
-        {{ making ? t('aiHelper.making') : t(isQuiz ? 'aiHelper.makeQuiz' : 'aiHelper.makeStory') }}
-        <IconGlyph v-if="!making" name="chevronRight" :size="16" />
-      </button>
-    </form>
-
-    <div class="ai-topics">
-      <span class="ai-topics-label" aria-hidden="true">{{ t('aiHelper.tryATopic') }}</span>
-      <FilterChips
-        v-model="topic"
-        :options="topicOptions"
-        :label="t('aiHelper.tryATopic')"
-        size="sm"
-        :disabled="locked"
-      />
+        <div class="ai-maker-actions">
+          <div v-if="isQuiz" class="field">
+            <label class="field-label" :for="`${baseId}-count`">{{ t('aiHelper.questions') }}</label>
+            <select :id="`${baseId}-count`" v-model.number="count" class="select" :disabled="locked">
+              <option v-for="value in QUESTION_COUNTS" :key="value" :value="value">{{ value }}</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" type="submit" :disabled="locked || !topic.trim()" :aria-busy="making">
+            {{ making ? t('aiHelper.making') : t(isQuiz ? 'aiHelper.makeQuiz' : 'aiHelper.makeStory') }}
+            <IconGlyph v-if="!making" name="chevronRight" :size="16" />
+          </button>
+        </div>
+      </form>
     </div>
 
     <p v-if="error" class="callout is-compact is-danger" role="alert">{{ error }}</p>
 
     <div
-      v-if="making || generation || !blocked"
+      v-if="making || generation"
       ref="resultEl"
       class="ai-panel"
       :data-testid="generation && !making && isQuiz ? 'ai-quiz-result' : undefined"
     >
-      <header v-if="making || generation" class="ai-panel-head">
+      <header class="ai-panel-head">
         <div class="ai-panel-source">
           <span class="page-eyebrow">{{ t('aiHelper.madeBySparkbot') }}</span>
           <AiResultLabel />
@@ -83,15 +92,6 @@
           :questions="questions"
         />
       </div>
-      <template v-if="!making && !generation">
-        <StatePanel
-          tone="empty"
-          :icon="isQuiz ? 'quiz' : 'story'"
-          :title="t(isQuiz ? 'aiHelper.quizEmptyTitle' : 'aiHelper.storyEmptyTitle')"
-          :message="t(isQuiz ? 'aiHelper.quizEmptyHint' : 'aiHelper.storyEmptyHint')"
-        />
-        <AiNotice :text="aiNotice" />
-      </template>
     </div>
     <AiNotice v-else :text="aiNotice" />
 
@@ -113,7 +113,6 @@ import { aiHelperApi } from '@/api/ai'
 import { getAuthSessionVersion } from '@/api/http'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import StatePanel from '@/components/common/StatePanel.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiGeneratorMessages } from '@/plugins/aiGeneratorMessages'

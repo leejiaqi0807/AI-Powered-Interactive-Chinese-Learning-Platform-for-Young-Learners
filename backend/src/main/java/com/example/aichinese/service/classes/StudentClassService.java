@@ -233,7 +233,7 @@ public class StudentClassService {
                     unitCompleted++;
                 } else if (nextStep == null) {
                     nextStep = new ClassViews.NextStep(
-                            lesson.getId(), lesson.getTitle(), rows.size(), state.stepsDone(), state.stepsTotal());
+                            lesson.getId(), lesson.getTitle(), lesson.getSummary(), rows.size(), state.stepsDone(), state.stepsTotal());
                 }
             }
             if (!unitRows.isEmpty()) {

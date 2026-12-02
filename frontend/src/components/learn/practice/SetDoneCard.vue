@@ -1,6 +1,6 @@
 <template>
   <div class="practice-player" data-testid="set-done">
-    <p class="practice-counter" aria-live="polite" data-testid="practice-counter">{{ counterLabel }}</p>
+    <PracticeStageHeader :summary="summary" :label="counterLabel" finished />
 
     <section class="practice-done" aria-live="polite" :aria-labelledby="titleId">
       <span class="practice-done-stamp" :class="{ 'is-open': !complete }" aria-hidden="true">
@@ -8,7 +8,9 @@
       </span>
       <h2 :id="titleId" ref="heading" class="practice-done-title" tabindex="-1"><CjkText :text="title" /></h2>
       <p v-if="subtitle" class="practice-done-sub"><CjkText :text="subtitle" /></p>
-      <strong v-if="earned > 0" class="tag is-strong">{{ t('practice.xpTag', { xp: earned }) }}</strong>
+      <strong v-if="earned > 0" class="tag practice-earned"
+        ><IconGlyph name="flash" :size="15" />{{ t('practice.xpTag', { xp: earned }) }}</strong
+      >
       <p v-else class="practice-done-sub">{{ xpNote }}</p>
     </section>
 
@@ -33,6 +35,7 @@
           data-testid="next-set"
         >
           <CjkText :text="t('practice.nextSet', { title: result.nextSet.title })" />
+          <IconGlyph name="arrowRight" :size="16" />
         </RouterLink>
         <RouterLink
           v-else
@@ -40,7 +43,7 @@
           :to="{ name: 'student-practice', params: { type: PRACTICE_ACTIVITIES[nextType].slug } }"
           data-testid="next-type"
         >
-          {{ t('practice.tryType', { type: t(`practiceType.${nextType}`) }) }}
+          {{ t('practice.tryType', { type: t(`practiceType.${nextType}`) }) }}<IconGlyph name="arrowRight" :size="16" />
         </RouterLink>
       </div>
     </div>
@@ -56,9 +59,10 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { nextPracticeType, PRACTICE_ACTIVITIES, practiceSetRoute } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
-import type { PracticeResult, PracticeSet } from '@/types/learn'
+import type { PracticeResult, PracticeSet, PracticeSetSummary } from '@/types/learn'
 import { tracingGlyphs } from '@/utils/tracing'
 
+import PracticeStageHeader from './PracticeStageHeader.vue'
 import type { RunTally } from './practiceTypes'
 
 /**
@@ -68,20 +72,24 @@ import type { RunTally } from './practiceTypes'
  * offers none (every set done and this the last). Today's goal is in the strip above the stage. A run of answered items
  * (Listening, Drag & Drop, Typing) counts the items answered and, when nothing went to Mistakes, the items correct.
  */
-const props = defineProps<{
-  result: PracticeResult
-  /**
-   * The set as played: its XP, whether it was done (every item right once) before this run, so its XP was paid then,
-   * and a traced set's characters and strokes.
-   */
-  set: PracticeSet
-  /** What the set covered ("三 three · 五 five"), from the player. */
-  recap?: string
-  /** What the player of answered items counted of its run; null for the other activities. */
-  tally?: RunTally | null
-  /** Practise again is reading the set again. */
-  busy?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    summary?: PracticeSetSummary
+    result: PracticeResult
+    /**
+     * The set as played: its XP, whether it was done (every item right once) before this run, so its XP was paid then,
+     * and a traced set's characters and strokes.
+     */
+    set: PracticeSet
+    /** What the set covered ("三 three · 五 five"), from the player. */
+    recap?: string
+    /** What the player of answered items counted of its run; null for the other activities. */
+    tally?: RunTally | null
+    /** Practise again is reading the set again. */
+    busy?: boolean
+  }>(),
+  { summary: undefined, recap: undefined, tally: null },
+)
 const emit = defineEmits<{ again: [] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages })

@@ -12,7 +12,7 @@ async function expectConfirmEmailBanner(page: Page, email: string): Promise<void
   await expect(banner.getByRole('button', { name: 'Send the link again' })).toHaveCount(0)
 }
 
-/** Asserts the setup progress bar is visible with the expected percentage (the level check carries it on from 80%). */
+/** Asserts the setup progress bar is visible with the expected percentage. */
 async function expectSetupProgress(page: Page, percent: number | RegExp): Promise<void> {
   const bar = page.getByRole('progressbar', { name: 'Setup progress' })
   await expect(bar).toBeVisible()
@@ -28,7 +28,7 @@ function continueButton(page: Page): Locator {
 async function answerWhyAndGoal(page: Page, reason: RegExp, goals: readonly string[]): Promise<void> {
   const next = continueButton(page)
   await expect(page.getByRole('heading', { name: 'Why are you learning Mandarin?', level: 2 })).toBeVisible()
-  await expectSetupProgress(page, 20)
+  await expectSetupProgress(page, 8)
   await expect(next).toBeDisabled()
   const picked = page.getByRole('group', { name: 'Main reason' }).getByRole('button', { name: reason })
   await picked.click()
@@ -36,7 +36,7 @@ async function answerWhyAndGoal(page: Page, reason: RegExp, goals: readonly stri
   await next.click()
 
   await expect(page.getByRole('heading', { name: 'What do you want to be able to do?', level: 2 })).toBeVisible()
-  await expectSetupProgress(page, 40)
+  await expectSetupProgress(page, 20)
   const wants = page.getByRole('group', { name: 'What you want to do' })
   for (const goal of goals) {
     await wants.getByRole('button', { name: goal, exact: true }).click()
@@ -140,7 +140,7 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
 
   // 3 When, and how much time: a day picked on the calendar, and the time she can give each day.
   await expect(page.getByRole('heading', { name: 'When, and how much time?', level: 2 })).toBeVisible()
-  await expectSetupProgress(page, 60)
+  await expectSetupProgress(page, 32)
   const time = page.getByRole('group', { name: 'Time I can give each day' })
   // The sourced bands (Shen & Wu 2026), 1–2 hours until she picks another.
   await expect(time.getByRole('button')).toHaveText(['Under 30 min', '30–60 min', '1–2 hours', '2+ hours'])
@@ -180,7 +180,7 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
 
   // 4 Her Mandarin, then the level check: she does not know the answers yet.
   await expect(page.getByRole('heading', { name: 'How much Mandarin do you know?', level: 2 })).toBeVisible()
-  await expectSetupProgress(page, 80)
+  await expectSetupProgress(page, 45)
   const level = page.getByRole('group', { name: 'How much Mandarin do you know?' }).getByRole('button', {
     name: /^Pre-HSK New/,
   })
@@ -190,8 +190,8 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   await expect(page.getByRole('button', { name: 'Start from the first lesson' })).toBeVisible()
   await page.getByRole('button', { name: 'Not new after all? Take the level check instead' }).click()
   await expect(page.getByText(/^Question 1 of \d+ · /)).toBeVisible()
-  // The bar goes on from the 80% of the steps before instead of starting again.
-  await expectSetupProgress(page, /^(8[1-9]|9\d)$/)
+  // The level check advances from the goal questions, leaving room for the plan review.
+  await expectSetupProgress(page, /^(4[6-9]|[56]\d|7[01])$/)
   const dontKnow = page.getByRole('button', { name: 'I don’t know yet' })
   const placed = page.getByRole('heading', { name: 'Your starting level: Pre-HSK (New)', level: 2 })
   for (let asked = 0; ; asked += 1) {
@@ -203,7 +203,7 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
     await expect(page.getByRole('status').filter({ hasText: 'No problem!' })).toBeVisible()
     await next.click()
   }
-  await expectSetupProgress(page, 100)
+  await expectSetupProgress(page, 72)
   await next.click()
 
   // 5 Focus
@@ -245,13 +245,15 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   await startMyPath(page)
 
   // Home on her first day, with the plan.
-  await expect(page.getByRole('heading', { name: 'Welcome to MandarinSpark, Nadia', level: 1 })).toBeAttached()
+  await expect(page.getByRole('heading', { name: 'Welcome, Nadia', level: 1 })).toBeAttached()
   const homeGoal = page.getByRole('region', { name: 'Your goal' })
-  await expect(homeGoal).toContainText(`Travel · by ${goalDate.replace(/ \d{4}$/, '')}`)
-  await expect(homeGoal.getByText(/^Week \d+ of \d+ · /)).toHaveText(/^Week 1 of \d+ · just started$/)
+  await expect(homeGoal).toContainText('Travel')
+  await expect(homeGoal).toContainText(`By ${goalDate.replace(/ \d{4}$/, '')}`)
+  await expect(homeGoal.getByText(/^Week 1 of \d+$/)).toBeVisible()
+  await expect(homeGoal.getByText('Just started', { exact: true })).toBeVisible()
   await expect(homeGoal.getByRole('link', { name: 'View my plan' })).toBeVisible()
-  const unit1 = page.getByRole('region', { name: 'Pinyin and tones · 拼音' })
-  await expect(unit1).toContainText('First in your plan · Learn · Unit 1')
+  const unit1 = page.getByRole('region', { name: 'Pinyin and tones' })
+  await expect(unit1).toContainText('Unit 1 / 拼音')
   await expect(unit1.getByRole('link', { name: 'Start Unit 1' })).toBeVisible()
   // A new learner's daily goal is 20 XP.
   const today = page.getByRole('region', { name: 'Today’s plan' })
@@ -303,11 +305,13 @@ test('a learner who picks No date gets a plan that follows her daily time', asyn
   await expect(page.getByRole('list', { name: 'The steps of your plan' })).toContainText(/No date · target: /)
   await startMyPath(page)
 
-  await expect(page.getByRole('heading', { name: 'Welcome to MandarinSpark, Siti', level: 1 })).toBeAttached()
+  await expect(page.getByRole('heading', { name: 'Welcome, Siti', level: 1 })).toBeAttached()
   const homeGoal = page.getByRole('region', { name: 'Your goal' })
-  await expect(homeGoal).toContainText('Work and career · no date')
+  await expect(homeGoal).toContainText('Work and career')
+  await expect(homeGoal).toContainText('No date')
   // Without a date, the plan's weeks come from her daily time.
-  await expect(homeGoal.getByText(/^Week \d+ of \d+ · /)).toHaveText(/^Week 1 of \d+ · just started$/)
+  await expect(homeGoal.getByText(/^Week 1 of \d+$/)).toBeVisible()
+  await expect(homeGoal.getByText('Just started', { exact: true })).toBeVisible()
 })
 
 test('a new learner can set the plan up later and gets Home without a plan', async ({ page }) => {
@@ -326,14 +330,12 @@ test('a new learner can set the plan up later and gets Home without a plan', asy
   await dialog.getByRole('button', { name: 'Set up later' }).click()
 
   await expect(page).toHaveURL(/\/student\/home$/)
-  await expect(page.getByRole('heading', { name: 'Welcome to MandarinSpark, Farid', level: 1 })).toBeAttached()
+  await expect(page.getByRole('heading', { name: 'Welcome, Farid', level: 1 })).toBeAttached()
   await expect(
     page.getByRole('region', { name: 'Build your learning plan' }).getByRole('link', { name: 'Build my plan' }),
   ).toBeVisible()
   await expect(page.getByRole('region', { name: 'Your goal' })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Pinyin and tones · 拼音' })).toContainText(
-    'Start here · Learn · Unit 1',
-  )
+  await expect(page.getByRole('region', { name: 'Pinyin and tones' })).toContainText('Start here · Learn · Unit 1')
   const firstWeek = page.getByRole('region', { name: 'Your first week' })
   await expect(firstWeek.getByRole('group', { name: 'Daily goal' }).getByRole('button')).toHaveText([
     '10 XP',

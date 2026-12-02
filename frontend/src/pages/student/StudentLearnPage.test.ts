@@ -46,9 +46,10 @@ describe('StudentLearnPage (Learn level map)', () => {
     const wrapper = await mountPage()
 
     const header = wrapper.get('.learn-path-header')
-    expect(header.get('h2').text()).toBe('HSK 1 (Basic)')
+    expect(wrapper.get('h1').text()).toBe('Your learning path')
+    expect(wrapper.get('.learn-course-level').text()).toBe('HSK 1 (Basic)')
     expect(header.get('.learn-banner').classes()).toContain('is-here')
-    expect(header.text()).toContain('You are here · Unit 1')
+    expect(header.text()).toContain('Unit 1')
     expect(header.text()).toContain('Greetings · 你好')
     // The pinned unit's heading stays with its section, so the region keeps its name.
     expect(wrapper.get('#learn-unit-1 h3').text()).toBe('Greetings · 你好')
@@ -67,12 +68,11 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.get('[data-testid="level-13"]').attributes('aria-label')).toBe('Level 3, Your name, current')
     expect(wrapper.get('[data-testid="level-11"] .learn-level-disc').text()).toBe('1')
     expect(wrapper.get('[data-testid="level-11"] .learn-level-label').text()).toBe('Hello and goodbye')
-    // Done levels wear three stars; only the current one has the START tag, the halo and the panda.
-    expect(wrapper.findAll('#learn-unit-1 .learn-level-stars')).toHaveLength(2)
+    // The completed stops have check marks and the current stop has its guide.
+    expect(wrapper.findAll('#learn-unit-1 .is-done .learn-disc-mark')).toHaveLength(2)
     expect(wrapper.findAll('.learn-level.is-current')).toHaveLength(1)
     const current = wrapper.get('.learn-level.is-current')
-    expect(current.get('.learn-level-start').text()).toBe('Start')
-    expect(current.find('.learn-level-halo').exists()).toBe(true)
+    expect(current.get('.learn-current-label').text()).toBe('Current lesson')
     expect(current.find('.learn-panda').exists()).toBe(true)
 
     // A locked unit lies under a fog; its bonus chest is a star, not a number.
@@ -86,7 +86,7 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.find('[data-testid="guidebook-2"]').exists()).toBe(false)
   })
 
-  it('runs the amber line along the road from the unit’s entrance to the current level', async () => {
+  it('connects the first level to the current level along the completed path', async () => {
     const wrapper = await mountPage()
 
     const unit = wrapper.get('#learn-unit-1')
@@ -95,10 +95,10 @@ describe('StudentLearnPage (Learn level map)', () => {
     const current = unit.get<HTMLElement>('.learn-level.is-current').element.style
     const x = Number.parseFloat(current.getPropertyValue('--x'))
     const y = Number.parseFloat(current.getPropertyValue('--y'))
-    expect(walked).toMatch(/^M-?\d+ -\d+/)
+    expect(walked).toMatch(/^M0 56C/)
     expect(walked.endsWith(` ${x} ${y}`)).toBe(true)
     expect(fullRoad.startsWith(walked)).toBe(true)
-    expect(fullRoad.length).toBeGreaterThan(walked.length)
+    expect(fullRoad).toBe(walked) // The current stop is the last in this unit.
     // Nothing walked in a locked unit.
     expect(wrapper.find('#learn-unit-2 .learn-map-progress').exists()).toBe(false)
   })
@@ -136,11 +136,13 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.get('[data-testid="level-13"]').attributes('aria-expanded')).toBe('true')
     const card = wrapper.get('[role="dialog"]')
     expect(card.attributes('aria-label')).toBe('Your name')
-    expect(card.text()).toContain('About 5 min')
-    expect(wrapper.get('[data-testid="start-13"]').text()).toBe('Start · +10 XP')
+    expect(card.text()).toContain('5 min')
+    expect(wrapper.get('[data-testid="start-13"]').text()).toBe('Start lesson')
+    expect(card.get('.learn-card-reward').text()).toBe('+10 XP')
+    expect(card.get('.learn-word-pair [lang="zh-Latn"]').text()).toBe('míngzi')
     expect(wrapper.get('[data-testid="start-13"]').attributes('href')).toBe('/student/learn/lessons/13')
-    // The START tag gives way to the card.
-    expect(wrapper.find('.learn-level-start').exists()).toBe(false)
+    // The card replaces the closed label.
+    expect(wrapper.find('.learn-current-label').exists()).toBe(false)
 
     await wrapper.get('[data-testid="level-14"]').trigger('click')
     expect(wrapper.find('[data-testid="start-13"]').exists()).toBe(false)
@@ -158,7 +160,8 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.get('[data-testid="level-15"]').attributes('aria-label')).toBe('Treasure (optional), ready to start')
     await wrapper.get('[data-testid="level-15"]').trigger('click')
     expect(wrapper.get('[role="dialog"]').text()).toContain('Optional bonus · about 3 min')
-    expect(wrapper.get('[data-testid="start-15"]').text()).toBe('Start · +15 XP')
+    expect(wrapper.get('[data-testid="start-15"]').text()).toBe('Start lesson')
+    expect(wrapper.get('.learn-card-reward').text()).toBe('+15 XP')
   })
 
   it('draws the unit review as the unit’s crown, not a numbered level', async () => {
@@ -197,7 +200,7 @@ describe('StudentLearnPage (Learn level map)', () => {
     })
     const wrapper = await mountPage()
 
-    expect(wrapper.get('.learn-path-header').text()).toContain('You are here · Unit 2')
+    expect(wrapper.get('.learn-path-header').text()).toContain('Unit 2')
     const unit1 = wrapper.get('#learn-unit-1')
     expect(unit1.get('.learn-banner').classes()).toContain('is-done')
     expect(unit1.text()).toContain('Unit 1 · Done')
@@ -211,17 +214,17 @@ describe('StudentLearnPage (Learn level map)', () => {
     const wrapper = await mountPage()
 
     const goal = wrapper.get('[data-testid="next-goal"]')
-    expect(goal.text()).toContain('Unlock Unit 2')
-    expect(goal.text()).toContain('1 lesson to go.')
+    expect(goal.text()).toContain('Food')
+    expect(goal.text()).toContain('Unlocks after 1 more lesson.')
 
     const daily = wrapper.get('[data-testid="daily-goal"]')
-    expect(daily.text()).toContain('20 / 30 XP')
+    expect(daily.get('[role="progressbar"]').attributes('aria-valuetext')).toBe('20 / 30 XP')
     expect(daily.text()).toContain('One more lesson reaches today’s goal.')
     // The streak is shown once, in the sidebar's status card.
     expect(daily.text()).not.toContain('streak')
     const practise = wrapper.get('[data-testid="practise-card"]')
-    expect(practise.text()).toContain('6 mistakes waiting.')
-    expect(practise.get('a').text()).toBe('See mistakes')
+    expect(practise.text()).toContain('Mistake review')
+    expect(practise.get('a').text()).toBe('Review 6 mistakes')
     expect(practise.get('a').attributes('href')).toBe('/student/practice/mistakes')
     expect(wrapper.findAll('.learn-rail-section')).toHaveLength(3)
   })
@@ -242,7 +245,7 @@ describe('StudentLearnPage (Learn level map)', () => {
       ],
     })
     const wrapper = await mountPage()
-    expect(wrapper.get('[data-testid="next-goal"]').text()).toContain('Unlock Unit 3')
+    expect(wrapper.get('[data-testid="next-goal"]').text()).toContain('Numbers')
 
     api.path.mockResolvedValue({
       ...base,
@@ -266,7 +269,7 @@ describe('StudentLearnPage (Learn level map)', () => {
     )
     const wrapper = await mountPage()
 
-    expect(wrapper.get('[data-testid="next-goal"]').text()).toContain('2 lessons to go.')
+    expect(wrapper.get('[data-testid="next-goal"]').text()).toContain('Unlocks after 2 more lessons.')
   })
 
   it('says the goal is reached, and leaves out the mistakes block when none are waiting', async () => {
@@ -337,7 +340,7 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(goal.text()).toContain('Finish the path')
     expect(goal.text()).toContain('2 lessons to go.')
     expect(goal.text()).not.toContain('checkpoint')
-    expect(wrapper.get('.learn-path-header h2').text()).toBe('HSK 2 (Survival)')
+    expect(wrapper.get('.learn-course-level').text()).toBe('HSK 2 (Survival)')
   })
 
   it('opens the unit guidebook with its key phrases and tips', async () => {
@@ -352,7 +355,7 @@ describe('StudentLearnPage (Learn level map)', () => {
 
     expect(api.guidebook).toHaveBeenCalledWith(1)
     const drawer = wrapper.get('[data-testid="guidebook"]')
-    expect(drawer.text()).toContain('nǐ hǎo · hello')
+    expect(drawer.text()).toContain('hello')
     expect(drawer.get('[lang="zh-Latn"]').text()).toBe('nǐ hǎo')
     expect(drawer.text()).toContain('Say 你好 to anyone.')
     expect(drawer.find('.hanzi-tile').exists()).toBe(false)
@@ -437,6 +440,8 @@ describe('StudentLearnPage (Learn level map)', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="today-error"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="daily-goal"]').text()).toContain('20 / 30 XP')
+    expect(wrapper.get('[data-testid="daily-goal"] [role="progressbar"]').attributes('aria-valuetext')).toBe(
+      '20 / 30 XP',
+    )
   })
 })

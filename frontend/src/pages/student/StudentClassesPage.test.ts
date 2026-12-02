@@ -83,23 +83,34 @@ describe('StudentClassesPage', () => {
     expect(wrapper.text()).not.toMatch(/live session/i)
   })
 
-  it('shows each class with its initials, progress and next lesson; an archived one only opens', async () => {
-    api.myClasses.mockResolvedValue(overview([entry(), archived]))
+  it('features the class to continue and keeps the archived class available below it', async () => {
+    api.myClasses.mockResolvedValue(overview([archived, entry()]))
     const { wrapper } = await mountPage()
 
     const [campusCard, archivedCard] = wrapper.findAll('.student-classes-card')
+    expect(campusCard!.classes()).toContain('is-featured')
     expect(campusCard!.get('.class-avatar').text()).toBe('MC')
     expect(campusCard!.text()).toContain('2 of 5 lessons done')
     const campusLinks = campusCard!.findAll('a')
-    expect(campusLinks.map((link) => link.text())).toEqual(['Open class', 'Continue lesson'])
-    expect(campusLinks[1]!.attributes('href')).toBe('/student/classes/7/lessons/11')
+    expect(campusLinks.map((link) => link.text())).toEqual(['Continue lesson', 'Open class'])
+    expect(campusLinks[0]!.attributes('href')).toBe('/student/classes/7/lessons/11')
     // The row names the lesson its main button opens.
     expect(campusCard!.get('[data-testid="my-class-next"]').text()).toBe('Next: Meeting Classmates')
 
-    expect(archivedCard!.get('.class-avatar').text()).toBe('MF')
-    expect(archivedCard!.text()).toContain('Archived 2 May · 5 of 5 lessons done')
+    expect(archivedCard!.get('.student-classes-archived').text()).toContain('Archived')
+    expect(archivedCard!.get('time').attributes('datetime')).toBe(archived.archivedAt)
+    expect(archivedCard!.text()).toContain('5 of 5 lessons done')
     expect(archivedCard!.findAll('a').map((link) => link.text())).toEqual(['Open class'])
     expect(archivedCard!.find('[data-testid="my-class-next"]').exists()).toBe(false)
+  })
+
+  it('keeps the first card featured when only an archived class remains', async () => {
+    api.myClasses.mockResolvedValue(overview([archived]))
+    const { wrapper } = await mountPage()
+
+    const card = wrapper.get('.student-classes-card.is-featured')
+    expect(card.get('.student-classes-coverline').text()).toContain('Archived')
+    expect(card.findAll('a').map((link) => link.text())).toEqual(['Open class'])
   })
 
   it('offers lesson 1 of a class not started yet', async () => {
@@ -119,8 +130,8 @@ describe('StudentClassesPage', () => {
 
     expect(wrapper.text()).toContain('Not started')
     expect(wrapper.findAll('.student-classes-card a').map((link) => link.text())).toEqual([
-      'Open class',
       'Start lesson 1',
+      'Open class',
     ])
   })
 

@@ -66,7 +66,7 @@
           <IconGlyph name="close" :size="16" />{{ t('studentClasses.lesson.closeVideo') }}
         </button>
       </div>
-      <p v-if="state === 'error'" class="lesson-video-help">
+      <p v-if="state === 'error' && !preview" class="lesson-video-help">
         {{ t('studentClasses.lesson.stillNotLoading') }}
         <button type="button" class="btn btn-link" data-testid="video-report" @click="emit('report')">
           {{ t('studentClasses.report.title') }}<IconGlyph name="chevronRight" :size="14" />
@@ -103,7 +103,13 @@
           }}
           <span class="sr-only">{{ t('common.opensInNewTab') }}</span>
         </a>
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="video.watched" @click="emit('watched')">
+        <button
+          v-if="!preview"
+          type="button"
+          class="btn btn-ghost btn-sm"
+          :disabled="video.watched"
+          @click="emit('watched')"
+        >
           {{ t(video.watched ? 'studentClasses.lesson.watched' : 'studentClasses.lesson.markWatched') }}
         </button>
       </div>
@@ -126,7 +132,7 @@ type Video = NonNullable<StudentLesson['video']>
 type PlayerState = 'closed' | 'loading' | 'playing' | 'paused' | 'error'
 
 /** Uploaded recordings report playback completion. External viewing is confirmed by the learner. */
-const props = defineProps<{ video: Video }>()
+const props = defineProps<{ video: Video; preview?: boolean }>()
 const emit = defineEmits<{ watched: []; report: [] }>()
 
 const { t } = useLocalMessages({ studentClasses: studentClassesMessages })
@@ -245,7 +251,7 @@ function onPause(): void {
 function onEnded(): void {
   if (length.value > 0) current.value = length.value
   state.value = 'paused'
-  emit('watched')
+  if (!props.preview) emit('watched')
 }
 
 function readTime(): void {

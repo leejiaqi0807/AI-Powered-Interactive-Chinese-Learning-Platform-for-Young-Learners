@@ -219,10 +219,10 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.get('[data-testid="account-device"]').text()).toBe('Chrome on Windows')
   })
 
-  it('names the page for assistive technology only, and keeps a labelled Sign out', async () => {
+  it('shows the account heading, and keeps a labelled Sign out', async () => {
     const wrapper = await mountPage()
 
-    expect(wrapper.find('h1').classes()).toContain('sr-only')
+    expect(wrapper.get('.workspace-heading h1').classes()).not.toContain('sr-only')
     expect(wrapper.find('h1').text()).toBe('Account')
     expect(wrapper.find('[data-testid="account-sign-out"]').text()).toBe('Sign out')
   })

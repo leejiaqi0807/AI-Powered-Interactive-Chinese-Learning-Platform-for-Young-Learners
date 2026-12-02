@@ -60,7 +60,12 @@ export const routes: readonly RouteRecordRaw[] = [
         component: () => import('@/pages/public/ResetPasswordPage.vue'),
         meta: { authShell: true },
       },
-      { path: 'confirm-email', name: 'confirm-email', component: () => import('@/pages/public/ConfirmEmailPage.vue') },
+      {
+        path: 'confirm-email',
+        name: 'confirm-email',
+        component: () => import('@/pages/public/ConfirmEmailPage.vue'),
+        meta: { authShell: true },
+      },
       { path: 'terms', name: 'terms', component: () => import('@/pages/public/TermsPage.vue') },
       { path: 'privacy', name: 'privacy', component: () => import('@/pages/public/PrivacyPage.vue') },
       {

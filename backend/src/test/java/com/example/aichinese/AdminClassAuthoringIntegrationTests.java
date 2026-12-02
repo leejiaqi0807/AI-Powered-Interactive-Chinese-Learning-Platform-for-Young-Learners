@@ -607,7 +607,19 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true));
         api.uploadLessonVideo(admin, published.lessonId(), "Working copy video");
         long draftId = lessonRepository.findFirstByRevisionOfIdOrderByIdDesc(published.lessonId()).orElseThrow().getId();
-        long draftUpload = classContent.video(draftId).orElseThrow().getUploadedFile().getId();
+        var draftVideo = classContent.video(draftId).orElseThrow();
+        long draftUpload = draftVideo.getUploadedFile().getId();
+        String preview = lesson + "/video/" + draftVideo.getId() + "/stream";
+        mockMvc.perform(api.authGet(lesson, admin))
+                .andExpect(jsonPath("$.data.video.id").value(draftVideo.getId()))
+                .andExpect(jsonPath("$.data.video.uploaded").value(true));
+        assertThat(mockMvc.perform(api.authGet(preview, admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray())
+                .isEqualTo(TestUploadFixtures.minimalMp4());
+        mockMvc.perform(api.authGet(preview, studentToken)).andExpect(status().isForbidden());
+        long publishedVideoId = classContent.video(published.lessonId()).orElseThrow().getId();
+        mockMvc.perform(api.authGet(lesson + "/video/" + publishedVideoId + "/stream", admin))
+                .andExpect(status().isNotFound());
         String storedName = jdbc.queryForObject("select stored_file_name from uploaded_files where id = ?",
                 String.class, draftUpload);
         Path draftFile = Path.of(uploadProperties.getRecordedVideoDirectory(), storedName);
@@ -619,6 +631,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.title").value("Greetings"));
         assertThat(jdbc.queryForList("select id from uploaded_files where id = ?", Long.class, draftUpload)).isEmpty();
         assertThat(draftFile).doesNotExist();
+        mockMvc.perform(api.authGet(preview, admin)).andExpect(status().isNotFound());
         assertThat(classContent.video(published.lessonId()).orElseThrow().getUploadedFile().getId()).isEqualTo(liveUpload);
         assertThat(mockMvc.perform(api.authGet(publishedVideo, studentToken))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray())

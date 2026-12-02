@@ -36,7 +36,7 @@ import IconGlyph, { type IconName } from './IconGlyph.vue'
 type PanelTone = 'loading' | 'error' | 'empty'
 
 interface Props {
-  /** Shown for the error and empty tones; defaults to `'alert'` for error and `'help'` for empty. */
+  /** Shown for the error and empty tones; defaults to `'alert'` for error and `'inbox'` for empty. */
   icon?: IconName
   title: string
   /** h2 for a state directly under the page title, h3 inside a titled section. */
@@ -61,7 +61,7 @@ const props = withDefaults(defineProps<Props>(), {
   onRetry: undefined,
 })
 
-const resolvedIcon = computed(() => props.icon ?? (props.tone === 'error' ? 'alert' : 'help'))
+const resolvedIcon = computed(() => props.icon ?? (props.tone === 'error' ? 'alert' : 'inbox'))
 
 const { t } = useI18n()
 </script>

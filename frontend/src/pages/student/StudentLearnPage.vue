@@ -1,6 +1,11 @@
 <template>
   <div class="learn-page">
-    <h1 class="sr-only">{{ t('nav.learn') }}</h1>
+    <header class="learn-page-heading">
+      <h1>{{ t('learn.learningPath') }}</h1>
+      <p v-if="pinned" class="learn-course-level">
+        <IconGlyph name="learn" :size="15" />{{ hskLevelName(t, pinned.level.hskLevel) }}
+      </p>
+    </header>
 
     <!-- Loading: the map's own skeleton, so the page keeps its shape when the path arrives. -->
     <div v-if="path.loading.value" class="learn-layout" data-testid="learn-loading">
@@ -49,7 +54,6 @@
       <div class="learn-path">
         <!-- Pinned: the level and the unit the learner is on. Only the map below scrolls. -->
         <header class="learn-path-header">
-          <h2 class="learn-level-title">{{ hskLevelName(t, pinned.level.hskLevel) }}</h2>
           <LearnUnitBanner :unit="pinned.unit" here @guidebook="guidebookUnit = $event" />
         </header>
 
@@ -101,7 +105,13 @@
                     @guidebook="guidebookUnit = $event"
                   />
                   <p class="sr-only">{{ t('learn.xOfY', { done: unit.completedCount, total: unit.lessonCount }) }}</p>
-                  <LearnLevelMap :unit="unit" :newly-unlocked="newlyUnlocked" />
+                  <LearnLevelMap
+                    :unit="unit"
+                    :examples="
+                      path.data.value.nextLesson?.unitId === unit.id ? path.data.value.nextLesson.examples : undefined
+                    "
+                    :newly-unlocked="newlyUnlocked"
+                  />
                 </section>
               </template>
 
@@ -252,7 +262,11 @@ watch(path.data, async (data) => {
   const target = scroller.value?.querySelector(
     '.learn-level.is-current .learn-level-button, .learn-checkpoint.is-available',
   )
-  if (target && target.getBoundingClientRect().bottom > window.innerHeight) {
+  if (
+    target &&
+    scroller.value &&
+    target.getBoundingClientRect().bottom > scroller.value.getBoundingClientRect().bottom
+  ) {
     target.scrollIntoView?.({ block: 'center' })
   }
 })

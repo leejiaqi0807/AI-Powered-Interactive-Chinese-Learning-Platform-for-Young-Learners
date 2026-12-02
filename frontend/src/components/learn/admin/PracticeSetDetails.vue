@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="practice"
     variant="drawer"
     :title="set?.title ?? t('adminLearning.activity')"
     :subtitle="set ? t('adminLearning.practiceActivityOf', { type: t(`practiceType.${set.type}`) }) : ''"
@@ -22,11 +23,27 @@
       @retry="emit('retry')"
     />
     <template v-else-if="set">
-      <StatusPill :label="t(setStatusKey(set.status))" :tone="contentStatusTone(set.status)" />
-
-      <section class="admin-section" :aria-labelledby="`${baseId}-preview`">
-        <h3 :id="`${baseId}-preview`" class="admin-section-title">{{ t('adminLearning.preview') }}</h3>
-        <dl class="kv-list">
+      <section class="admin-section set-inspection" :aria-labelledby="`${baseId}-preview`">
+        <header class="set-inspection-head">
+          <h3 :id="`${baseId}-preview`" class="admin-section-title">{{ t('adminLearning.preview') }}</h3>
+          <StatusPill :label="t(setStatusKey(set.status))" :tone="contentStatusTone(set.status)" />
+        </header>
+        <div v-if="sample" class="set-sample" :data-practice-type="set.type" data-testid="set-sample">
+          <IconGlyph class="set-sample-icon" :name="PRACTICE_ACTIVITIES[set.type].icon" :size="20" />
+          <div v-if="set.type === 'TRACING'" class="set-trace-characters">
+            <span
+              v-for="(character, index) in Array.from(sample.text.replace(/\s/g, ''))"
+              :key="index"
+              class="hanzi"
+              lang="zh-CN"
+              >{{ character }}</span
+            >
+          </div>
+          <strong v-else class="set-sample-text"><CjkText :text="sample.text" /></strong>
+          <span v-if="sample.pinyin" lang="zh-Latn">{{ sample.pinyin }}</span>
+          <p v-if="sample.caption"><CjkText :text="sample.caption" /></p>
+        </div>
+        <dl class="kv-list set-facts">
           <dt>{{ t('adminLearning.level') }}</dt>
           <dd>{{ set.hskLevel ? t('hsk.number', { level: set.hskLevel }) : '—' }}</dd>
           <dt>{{ t(ITEM_LABEL_KEYS[set.type]) }}</dt>
@@ -41,7 +58,7 @@
 
       <section class="admin-section" :aria-labelledby="`${baseId}-history`" data-testid="set-details-history">
         <h3 :id="`${baseId}-history`" class="admin-section-title">{{ t('adminLearning.history') }}</h3>
-        <ol class="row-list is-flush">
+        <ol class="row-list is-flush set-history">
           <li v-for="(entry, index) in set.history" :key="index">
             <span class="row-list-copy">
               <strong class="row-list-title">{{ t(HISTORY_KEYS[entry.action]) }}</strong>
@@ -123,13 +140,15 @@
 </template>
 
 <script setup lang="ts">
-import { useId } from 'vue'
+import { computed, useId } from 'vue'
 
 import { contentStatusTone } from '@/components/admin/adminDisplay'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
+import CjkText from '@/components/learning/CjkText.vue'
+import { PRACTICE_ACTIVITIES } from '@/config/practiceActivities'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
 import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMessages'
@@ -141,7 +160,7 @@ import { setStatusKey } from '@/utils/learnLabels'
  * A Practice set's details (A4.10, A4.17): its level and size, who played it once it was published, its history (what
  * happened, who and when), and what can be done with it now; an action on it that fails says so here.
  */
-defineProps<{
+const props = defineProps<{
   set: AdminPracticeSetDetail | null
   loading: boolean
   error: string | null
@@ -159,6 +178,14 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
 const baseId = useId()
+const sample = computed(() => {
+  const item = props.set?.items[0]
+  if (!item) return null
+  const text = item.hanzi?.trim() || item.audioText?.trim() || item.prompt?.trim()
+  if (!text) return null
+  const caption = item.meaning?.trim() || item.prompt?.trim()
+  return { text, pinyin: item.pinyin, caption: caption === text ? null : caption }
+})
 
 const HISTORY_KEYS: Readonly<Record<PracticeHistoryAction, string>> = {
   CREATED: 'adminLearning.historyCreated',

@@ -1,7 +1,7 @@
 <template>
-  <div ref="root" class="plan-road">
+  <div ref="root" :class="live ? 'plan-itinerary' : 'plan-road'">
     <!-- The road is a drawing; everything it says is in the list on top of it. -->
-    <svg class="plan-road-svg" aria-hidden="true" focusable="false">
+    <svg v-if="!live" class="plan-road-svg" aria-hidden="true" focusable="false">
       <path v-for="segment in segments" :key="`bed-${segment.key}`" class="plan-road-bed" :d="segment.d" />
       <path
         v-for="segment in segments"
@@ -13,28 +13,39 @@
     </svg>
 
     <ol
-      class="plan-road-list"
-      :class="{ 'has-side-joined': Boolean(current) && joinedClasses.length === 1 }"
+      :class="
+        live
+          ? 'itinerary-list'
+          : ['plan-road-list', { 'has-side-joined': Boolean(current) && joinedClasses.length === 1 }]
+      "
       :aria-label="t('plan.path.listLabel')"
       data-testid="plan-path"
     >
-      <li class="plan-road-here">
+      <li v-if="!live" class="plan-road-here">
         <span class="plan-road-mark is-you" data-road="you" aria-hidden="true">{{ t('plan.result.you') }}</span>
         <div class="plan-road-copy">
-          <p class="plan-road-title">{{ hereTitle }}</p>
+          <p class="plan-road-title">{{ t('plan.path.youAreHere') }}</p>
           <p v-if="hereMeta" class="plan-road-meta">{{ hereMeta }}</p>
         </div>
       </li>
 
-      <li v-if="current" class="plan-road-learn" :data-testid="`plan-step-${current.position}`">
-        <span class="plan-road-mark is-learn" data-road="learn" aria-hidden="true">
+      <li
+        v-if="current"
+        :class="live ? 'itinerary-current' : 'plan-road-learn'"
+        :data-testid="`plan-step-${current.position}`"
+      >
+        <span v-if="!live" class="plan-road-mark is-learn" data-road="learn" aria-hidden="true">
           <IconGlyph name="learn" :size="22" />
         </span>
-        <div class="plan-road-copy">
+        <div :class="live ? 'itinerary-current-copy' : 'plan-road-copy'">
+          <p v-if="live" class="itinerary-kicker">
+            <span v-if="current.unitNumber !== null">{{ t('plan.path.unitOne', { unit: current.unitNumber }) }} · </span
+            >{{ statusLabel(current) }}
+          </p>
           <p class="plan-road-title">
-            <span>{{ learnTitle(current) }}</span>
-            <span v-if="current.titleZh" class="sr-only">
-              · <span lang="zh-CN">{{ current.titleZh }}</span></span
+            <span>{{ live ? current.title : learnTitle(current) }}</span>
+            <span v-if="current.titleZh" :class="live ? 'itinerary-zh' : 'sr-only'"
+              ><span v-if="!live"> · </span><span lang="zh-CN">{{ current.titleZh }}</span></span
             >
           </p>
           <p class="plan-road-meta">{{ learnMeta(current) }}</p>
@@ -47,9 +58,9 @@
               class="btn btn-primary btn-sm"
               :to="{ name: 'student-learn-lesson', params: { lessonId: current.nextLesson.id } }"
             >
-              {{ t(current.status === 'IN_PROGRESS' ? 'plan.common.continue' : 'plan.path.start') }}
+              {{ t(current.status === 'IN_PROGRESS' ? 'plan.page.continueLesson' : 'plan.path.start') }}
+              <IconGlyph name="arrowRight" :size="16" />
             </RouterLink>
-            <StatusPill :label="statusLabel(current)" tone="info" />
           </div>
         </div>
       </li>
@@ -58,10 +69,11 @@
       <li
         v-for="step in joinedClasses"
         :key="`class-${step.refId}`"
-        class="plan-road-joined"
+        :class="live ? 'itinerary-joined' : 'plan-road-joined'"
         :data-testid="`plan-step-${step.position}`"
       >
-        <p class="page-eyebrow">{{ t('plan.path.yourClass') }}</p>
+        <IconGlyph v-if="live" name="classes" class="itinerary-joined-icon" :size="22" />
+        <p class="page-eyebrow">{{ t(live && current ? 'plan.page.alongside' : 'plan.path.yourClass') }}</p>
         <p class="plan-road-joined-title">
           <span :id="`${baseId}-joined-${step.refId}`"
             ><span class="sr-only">{{ t('plan.path.classPrefix') }} </span>{{ step.title }}</span
@@ -77,15 +89,34 @@
           :aria-describedby="`${baseId}-joined-${step.refId}`"
           :to="{ name: 'student-class', params: { classId: step.refId } }"
         >
-          {{ t('plan.path.openClass') }}
+          {{ t('plan.path.openClass') }} <IconGlyph name="arrowRight" :size="15" />
         </RouterLink>
       </li>
 
-      <!-- The other steps stay in the list for screen readers; the road sums them up. -->
+      <li v-if="live && upcoming" class="itinerary-upcoming" :data-testid="`plan-step-${upcoming.position}`">
+        <p v-if="upcoming.unitNumber !== null" class="itinerary-kicker">
+          {{ t('plan.path.unitOne', { unit: upcoming.unitNumber }) }}
+        </p>
+        <p class="plan-road-title">{{ upcoming.title }}</p>
+        <span v-if="upcoming.titleZh" class="itinerary-zh" lang="zh-CN">{{ upcoming.titleZh }}</span>
+        <span class="sr-only">{{ learnMeta(upcoming) }}. {{ t('plan.path.why') }} {{ why(upcoming) }}</span>
+      </li>
+      <li v-if="live" class="itinerary-goal">
+        <IconGlyph name="mapPin" :size="22" />
+        <p class="itinerary-kicker">{{ t('plan.page.targetLevel') }}</p>
+        <p class="plan-road-title">{{ t(LEVEL_CODE_KEYS[plan.level.target]) }}</p>
+        <p v-if="plan.milestone" class="plan-road-meta">{{ goalMeta }}</p>
+      </li>
+      <li v-if="live && (extraSteps.length || branches.length || hereMeta)" class="itinerary-toggle">
+        <button type="button" class="itinerary-more" :aria-expanded="expanded" @click="expanded = !expanded">
+          {{ t('plan.page.planDetails') }} <IconGlyph :name="expanded ? 'chevronUp' : 'chevronDown'" :size="16" />
+        </button>
+        <p v-if="expanded && hereMeta" class="plan-road-meta">{{ hereMeta }}</p>
+      </li>
       <li
-        v-for="step in quietSteps"
+        v-for="step in visibleExtraSteps"
         :key="`quiet-${step.position}`"
-        class="sr-only"
+        :class="live ? 'itinerary-extra' : 'sr-only'"
         :data-testid="`plan-step-${step.position}`"
       >
         <template v-if="step.kind === 'LEARN_UNIT'">
@@ -97,8 +128,12 @@
         <template v-else>{{ t('plan.path.classPrefix') }} {{ step.title }}. {{ statusLabel(step) }}.</template>
       </li>
 
-      <li v-if="waypoint" class="plan-road-fork">
-        <span class="plan-road-mark is-fork" data-road="fork" aria-hidden="true">
+      <li
+        v-if="waypoint && (!live || branches.length > 1)"
+        v-show="!live || expanded"
+        :class="live ? 'itinerary-options-heading' : 'plan-road-fork'"
+      >
+        <span v-if="!live" class="plan-road-mark is-fork" data-road="fork" aria-hidden="true">
           <IconGlyph name="route" :size="22" />
         </span>
         <div class="plan-road-copy">
@@ -109,12 +144,16 @@
 
       <li
         v-for="(branch, index) in branches"
+        v-show="!live || expanded"
         :key="`branch-${branch.step.refId}`"
-        class="plan-road-branch"
-        :class="[branchSide(index), { 'is-picked': branch.step.refId === picked }]"
+        :class="[
+          live ? 'itinerary-option' : 'plan-road-branch',
+          branchSide(index),
+          { 'is-picked': branch.step.refId === picked },
+        ]"
         :data-testid="`plan-step-${branch.step.position}`"
       >
-        <span class="plan-road-mark is-class" :data-road="`branch-${index}`" aria-hidden="true">
+        <span v-if="!live" class="plan-road-mark is-class" :data-road="`branch-${index}`" aria-hidden="true">
           <IconGlyph name="classes" :size="22" />
         </span>
         <div class="plan-road-copy">
@@ -148,7 +187,7 @@
         </div>
       </li>
 
-      <li class="plan-road-goal">
+      <li v-if="!live" class="plan-road-goal">
         <span class="plan-road-mark is-goal" data-road="goal" aria-hidden="true">
           <IconGlyph name="flag" :size="22" />
         </span>
@@ -164,7 +203,6 @@ import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { planPathMessages } from '@/plugins/planPathMessages'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
@@ -173,7 +211,7 @@ import type { LearningPlan, PlanStep } from '@/types/plan'
 import { formatList, formatWeekdayDate } from '@/utils/format'
 
 import { goalTitle, unitsWord } from './planFormat'
-import { LEVEL_KEYS } from './planLabels'
+import { LEVEL_CODE_KEYS, LEVEL_KEYS } from './planLabels'
 import { buildRoadSegments, type RoadPoint, type RoadSegment } from './planRoad'
 import { bestAfterUnit, optionalClassesInOrder, optionalClassSteps } from './usePlanPick'
 
@@ -228,6 +266,20 @@ const quietSteps = computed(() =>
   ),
 )
 
+const expanded = ref(false)
+const upcoming = computed(() => activeLearnSteps.value[1])
+const extraSteps = computed(() => quietSteps.value.filter((step) => step !== upcoming.value))
+const visibleExtraSteps = computed(() => {
+  if (!props.live) return quietSteps.value
+  return expanded.value ? extraSteps.value : []
+})
+watch(
+  () => props.plan.id,
+  () => {
+    expanded.value = false
+  },
+)
+
 const remainingUnits = computed(() =>
   activeLearnSteps.value.slice(1).flatMap((step) => (step.unitNumber === null ? [] : [step.unitNumber])),
 )
@@ -263,10 +315,6 @@ const waypoint = computed<{ title: string; meta: string } | null>(() => {
     meta: branches.value.length ? t('plan.path.thenClass') : t('plan.path.thenGoal'),
   }
 })
-
-const hereTitle = computed(() =>
-  props.live ? t('plan.path.youAreHereWeek', { week: props.plan.weeks.current }) : t('plan.path.youAreHere'),
-)
 
 const hereMeta = computed(() => {
   if (!props.live) return t(LEVEL_KEYS[props.plan.level.placed])
@@ -343,7 +391,7 @@ let observer: ResizeObserver | null = null
 
 function draw(): void {
   const element = root.value
-  if (!element) return
+  if (props.live || !element) return
   const box = element.getBoundingClientRect()
   const point = (name: string): RoadPoint | null => {
     const mark = element.querySelector(`[data-road="${name}"]`)
@@ -375,6 +423,7 @@ function draw(): void {
 watch(() => [props.plan, props.picked, props.live, locale.value], draw, { flush: 'post' })
 
 onMounted(() => {
+  if (props.live) return
   draw()
   if (typeof ResizeObserver !== 'undefined' && root.value) {
     observer = new ResizeObserver(draw)

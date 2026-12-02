@@ -1,6 +1,6 @@
 <template>
   <!-- Decoration only: the heading and the sentence under it say what the part is for. -->
-  <div class="landing-art" aria-hidden="true">
+  <div class="landing-art" :class="`landing-art--${kind}`" aria-hidden="true">
     <!-- Learn: the path. Two lessons done, the one you are on, the next still locked. -->
     <svg v-if="kind === 'path'" class="landing-art-path" viewBox="0 0 240 96" focusable="false">
       <path class="landing-art-trail" d="M36 62C58 62 70 34 92 34S126 62 148 62S182 34 204 34" />

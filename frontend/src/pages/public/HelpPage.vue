@@ -1,6 +1,12 @@
 <template>
-  <div class="page-stack public-doc">
-    <PageHeaderBlock :title="t('nav.help')" />
+  <div class="page-stack public-doc public-help">
+    <PageHeaderBlock :title="t('nav.help')">
+      <template #actions
+        ><a class="btn btn-primary" href="#contact" @click.exact="pinSection('contact')"
+          ><IconGlyph name="mail" :size="16" />{{ t('help.contactSupport') }}</a
+        ></template
+      >
+    </PageHeaderBlock>
     <AppToast :message="toast" />
 
     <div class="public-rail-layout">
@@ -45,7 +51,13 @@
       </aside>
 
       <div class="help-main">
-        <div v-if="query" class="help-search-summary" data-testid="help-search-results">
+        <div
+          v-if="query"
+          class="help-search-summary"
+          :class="{ 'is-empty': !matchCount }"
+          data-testid="help-search-results"
+        >
+          <IconGlyph :name="matchCount ? 'search' : 'inbox'" :size="22" />
           <p>{{ searchSummary }}</p>
           <button class="btn btn-secondary btn-sm" type="button" @click="clearSearch">
             {{ t('common.clearSearch') }}
@@ -59,18 +71,23 @@
           class="panel help-card"
           :aria-labelledby="`${topic.id}-title`"
         >
-          <h2 :id="`${topic.id}-title`" class="card-title">{{ topic.title }}</h2>
+          <h2 :id="`${topic.id}-title`" class="card-title">
+            <IconGlyph :name="topic.icon" :size="19" />{{ topic.title }}
+          </h2>
           <ul class="row-list is-flush help-questions">
             <li v-for="item in topic.items" :key="item.id">
-              <div class="row-list-copy">
-                <h3 class="row-list-title">{{ item.question }}</h3>
+              <details :key="query" :open="Boolean(query)">
+                <summary>
+                  <h3 class="row-list-title">{{ item.question }}</h3>
+                  <IconGlyph class="help-disclosure" name="chevronDown" :size="17" />
+                </summary>
                 <p class="help-answer">
                   {{ item.answer }}
                   <RouterLink v-if="item.guidanceLink !== undefined" to="/responsible-ai">
                     {{ item.guidanceLink }}
                   </RouterLink>
                 </p>
-              </div>
+              </details>
             </li>
           </ul>
         </section>
@@ -78,11 +95,13 @@
         <section
           id="contact"
           ref="contactSection"
-          class="panel help-card"
+          class="panel help-card help-contact-card"
           tabindex="-1"
           aria-labelledby="help-contact-title"
         >
-          <h2 id="help-contact-title" class="card-title">{{ t('shell.footerContact') }}</h2>
+          <h2 id="help-contact-title" class="card-title">
+            <IconGlyph name="mail" :size="19" />{{ t('shell.footerContact') }}
+          </h2>
 
           <!-- The toast announces the send; the card keeps the confirmation where the form was. -->
           <template v-if="sentEmail !== null">
@@ -263,6 +282,7 @@ const localizedTopics = computed(() =>
   TOPICS.map((topic) => ({
     id: topic.id,
     title: t(topic.title),
+    icon: topic.icon,
     items: topic.items.map((item) => ({
       id: item,
       question: t(`help.${item}Question`),

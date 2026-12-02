@@ -1,5 +1,5 @@
 <template>
-  <div class="page-stack">
+  <div class="page-stack public-course-page" :style="detail ? classCoverStyle(detail.summary.title) : undefined">
     <template v-if="detail">
       <AppBreadcrumb :items="[{ label: t('nav.classes'), to: catalogue }, { label: detail.summary.title }]" />
 
@@ -85,6 +85,7 @@
 </template>
 
 <script setup lang="ts">
+import { classCoverStyle } from '@/utils/classCover'
 import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 

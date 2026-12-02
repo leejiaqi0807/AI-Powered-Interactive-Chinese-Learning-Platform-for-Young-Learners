@@ -51,15 +51,15 @@ describe('StudentProgressPage', () => {
   it('answers “Am I improving?”: skills first, with the weakest to practise', async () => {
     const wrapper = await mountPage()
 
-    expect(wrapper.get('h1').classes()).toContain('sr-only')
+    expect(wrapper.get('h1').text()).toBe('Progress')
     const skills = wrapper.get('[data-testid="skills"]')
     expect(skills.findAll('.progress-skill')).toHaveLength(4)
     expect(skills.text()).toContain('Percentage points gained in the last 7 days')
-    expect(skills.get('.progress-skill-change').text()).toBe('+4')
+    expect(skills.get('.progress-skill-change').text()).toBe('+4 pts')
     expect(skills.text()).toContain('72%')
-    expect(skills.text()).toContain('Weakest right now: Listening.')
-    const practise = skills.get('.progress-skills-foot a')
-    expect(practise.text()).toBe('Practise listening')
+    expect(skills.get('.progress-skill.is-focus').text()).toContain('Listening')
+    const practise = skills.get('.progress-skill.is-focus a')
+    expect(practise.attributes('aria-label')).toBe('Practise listening')
     expect(practise.attributes('href')).toBe('/student/practice/listening')
   })
 
@@ -76,9 +76,9 @@ describe('StudentProgressPage', () => {
     const wrapper = await mountPage()
 
     const skills = wrapper.get('[data-testid="skills"]')
-    expect(skills.find('.progress-card-head .type-caption').exists()).toBe(false)
+    expect(skills.find('.progress-practise').exists()).toBe(false)
     expect(skills.text()).toContain('Not started')
-    expect(skills.get('.progress-skills-foot a').text()).toBe('Start Unit 1')
+    expect(skills.get('.progress-start').text()).toBe('Start Unit 1')
   })
 
   it('keeps rank and streak visible while skills load and retries the skills request on its own', async () => {
@@ -87,12 +87,12 @@ describe('StudentProgressPage', () => {
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="xp-level"]').text()).toContain('Rank 3')
     expect(wrapper.get('[data-testid="streak"]').text()).toContain('Best: 9 days')
-    expect(wrapper.find('[data-testid="skills"] .progress-card-head .type-caption').exists()).toBe(false)
+    expect(wrapper.find('.progress-skill-grid').exists()).toBe(false)
     pending.reject(new Error('offline'))
     await flushPromises()
     await wrapper.get('[data-testid="skills"] .state-panel button').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-testid="skills"]').text()).toContain('Weakest right now: Listening.')
+    expect(wrapper.get('.progress-skill.is-focus').text()).toContain('Listening')
     expect(api.progress).toHaveBeenCalledTimes(1)
   })
 
@@ -105,7 +105,7 @@ describe('StudentProgressPage', () => {
     expect(level.get('.progress-level-title').text()).toBe('Rank 3 · Regular')
     expect(level.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('40')
     expect(level.get('.progress-level-next').text()).toBe('60 XP to Rank 4 · Committed')
-    // One line under the bar: no "240 of 300 XP" caption and no row of rank steps.
+    expect(level.get('.progress-level-copy > strong').text()).toBe('240 XP')
     expect(level.text()).not.toContain('240 of 300')
     expect(level.findAll('p').map((line) => line.text())).toEqual(['Rank 3 · Regular', '60 XP to Rank 4 · Committed'])
     expect(level.findAll('ol, ul')).toHaveLength(0)
@@ -118,8 +118,8 @@ describe('StudentProgressPage', () => {
   it('keeps skills available when the rank and calendar fail to load', async () => {
     api.progress.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
-    expect(wrapper.get('[data-testid="skills"]').text()).toContain('Weakest right now: Listening.')
-    await wrapper.get('.progress-row > .state-panel button').trigger('click')
+    expect(wrapper.get('.progress-skill.is-focus').text()).toContain('Listening')
+    await wrapper.get('.progress-column > .state-panel button').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="xp-level"]').text()).toContain('Rank 3')
     expect(api.skills).toHaveBeenCalledOnce()
@@ -136,6 +136,7 @@ describe('StudentProgressPage', () => {
     expect(labels.filter((label) => label?.endsWith('missed')).length).toBeGreaterThan(0)
     // Every reached goal is filled; today has a ring until it is.
     expect(wrapper.findAll('.progress-calendar-grid .progress-day.is-learned')).toHaveLength(7)
+    expect(wrapper.get('.progress-calendar-grid .is-latest-goal').text()).toBe('17')
     expect(wrapper.findAll('.progress-calendar-grid .progress-day.is-today')).toHaveLength(1)
   })
 
@@ -190,15 +191,17 @@ describe('StudentProgressPage', () => {
     expect(wrapper.get('[data-testid="streak"]').attributes('aria-busy')).toBeUndefined()
   })
 
-  it('fills earned badges and leaves the rest dashed, and opens a badge to show how it is earned', async () => {
+  it('shows four badges, expands the full collection and opens the earning details', async () => {
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="badge-FIRST_STEPS"]').classes()).toContain('is-earned')
     expect(wrapper.get('[data-testid="badge-XP_STARTER"]').classes()).not.toContain('is-earned')
-    // Line icons, not characters.
-    expect(wrapper.get('[data-testid="badges"]').find('.seal').exists()).toBe(false)
-
-    // The badges show themselves; no "2 of 8 earned" count above them.
-    expect(wrapper.get('[data-testid="badges"]').text()).not.toContain('of 8')
+    expect(wrapper.findAll('.progress-badge')).toHaveLength(4)
+    const toggle = wrapper.get('[aria-controls="progress-badge-list"]')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.findAll('.progress-badge')).toHaveLength(8)
+    await toggle.trigger('click')
+    expect(wrapper.findAll('.progress-badge')).toHaveLength(4)
     await wrapper.get('[data-testid="badge-XP_STARTER"]').trigger('click')
 
     const detail = wrapper.get('[data-testid="badge-detail"]')
@@ -232,9 +235,9 @@ describe('StudentProgressPage', () => {
     expect(card.text()).toContain('Travel to Shanghai')
     expect(card.get('[data-testid="plan-card-when"]').text()).toBe('by Sat 18 Jul 2026 · week 2 of 10')
     expect(card.text()).toContain('Mandarin level')
-    expect(card.get('.plan-strip-value').text()).toBe('HSK 1 → HSK 2')
-    expect(card.text()).toContain('Plan progress · 18%')
-    expect(card.text()).toContain('On track this week')
+    expect(card.get('.plan-strip-value').text()).toContain('HSK 1 → HSK 2')
+    expect(card.text()).toContain('18% complete')
+    expect(card.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('18')
     expect(card.get('a').attributes('href')).toBe('/student/progress/plan')
   })
 

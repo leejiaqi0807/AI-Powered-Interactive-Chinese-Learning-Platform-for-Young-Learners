@@ -1,5 +1,5 @@
 <template>
-  <LegalDocument :title="t('legal.privacy.title')" :sections="sections" :updated="UPDATED">
+  <LegalDocument class="document-privacy" :title="t('legal.privacy.title')" :sections="sections" :updated="UPDATED">
     <template #privacy-contact>
       <I18nT keypath="legal.privacy.contactCopy" :i18n="sentenceScope">
         <template #link>

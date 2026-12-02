@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="audit"
     :open="open"
     variant="drawer"
     :loading="!entry && !error"
@@ -25,6 +26,13 @@
         <p class="admin-audit-what">{{ whatHappened }}</p>
       </section>
       <dl class="kv-list">
+        <template v-if="entry.targetLabel">
+          <dt>{{ t('adminAudit.kvTarget') }}</dt>
+          <dd>{{ entry.targetLabel }}</dd>
+        </template>
+        <dt>{{ t('adminAudit.time') }}</dt>
+        <dd>{{ formatFullDateTime(entry.createdAt) }}</dd>
+
         <dt>{{ t('adminAudit.actor') }}</dt>
         <dd>
           <span class="admin-cell-title">
@@ -32,16 +40,10 @@
             <span v-if="entry.actorName && entry.actorEmail">{{ entry.actorEmail }}</span>
           </span>
         </dd>
-        <template v-if="entry.targetLabel">
-          <dt>{{ t('adminAudit.kvTarget') }}</dt>
-          <dd>{{ entry.targetLabel }}</dd>
-        </template>
         <template v-if="entry.reason">
           <dt>{{ t('adminAudit.kvReason') }}</dt>
           <dd data-testid="admin-audit-reason">{{ entry.reason }}</dd>
         </template>
-        <dt>{{ t('adminAudit.time') }}</dt>
-        <dd>{{ formatFullDateTime(entry.createdAt) }}</dd>
         <dt>{{ t('adminAudit.category') }}</dt>
         <dd>{{ auditCategoryLabel(t, entry.category) }}</dd>
       </dl>

@@ -1,6 +1,6 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('adminAi.usageTitle') }}</h1>
+  <div class="page-stack workspace-page studio-usage">
+    <WorkspaceHeading :title="t('adminAi.usageTitle')" icon="chart" />
     <AdminAiTabs />
     <DataNotice :error="exportError" />
 
@@ -20,7 +20,12 @@
       @retry="summaryResource.reload"
     />
     <dl v-else-if="summary" class="admin-ai-totals" :aria-label="t('adminAi.totalsLabel')">
-      <div v-for="figure in figures" :key="figure.key" class="panel admin-figure">
+      <div
+        v-for="figure in figures"
+        :key="figure.key"
+        class="panel admin-figure"
+        :data-metric="figure.value > 0 ? figure.key : undefined"
+      >
         <dt>{{ figure.label }}</dt>
         <dd>
           <strong class="admin-figure-value">{{ formatNumber(figure.value) }}</strong>
@@ -100,7 +105,7 @@
               </thead>
               <tbody>
                 <template v-for="row in rows" :key="row.id">
-                  <tr>
+                  <tr :data-result="row.status">
                     <td class="admin-cell-date">{{ formatDateTime(row.createdAt) }}</td>
                     <td class="admin-cell-strong">{{ row.userName }}</td>
                     <td>
@@ -187,6 +192,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 

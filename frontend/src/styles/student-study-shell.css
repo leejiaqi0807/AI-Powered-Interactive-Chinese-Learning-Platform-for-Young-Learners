@@ -1,0 +1,56 @@
+/* The learner's desk shares the auth pages' ink, paper and amber primary action. */
+.student-study-shell {
+  --home-ink: var(--text-primary);
+  --home-muted: var(--text-secondary);
+  --home-violet: var(--text-brand);
+  --home-line: var(--border-default);
+  --sidebar-width: clamp(11rem, 15.25vw, 14.625rem);
+  --page-gutter: clamp(20px, 2.2vw, 36px);
+  --topbar-height: 4.625rem;
+  background: var(--surface-page);
+}
+.student-study-shell .dashboard-main {
+  max-width: 1510px;
+  padding-block: clamp(18px, 2.8vh, 30px) 32px;
+}
+.student-study-shell .sidebar {
+  padding: 22px 16px;
+  border-color: var(--home-line);
+}
+.student-study-shell .sidebar-brand {
+  margin: 0 10px;
+}
+.student-study-shell .sidebar-nav {
+  margin-top: 42px;
+  gap: 6px;
+}
+.student-study-shell .sidebar-link {
+  min-height: 45px;
+  padding-inline: 15px;
+  border-radius: 11px;
+}
+.student-study-shell .sidebar-link.is-active {
+  color: var(--text-brand);
+  background: var(--color-primary-100);
+}
+.student-study-shell .sidebar-link.is-active::before {
+  display: none;
+}
+.student-study-shell .sidebar-status {
+  background: var(--color-primary-50);
+  border-color: var(--border-default);
+}
+.student-study-shell .dashboard-topbar {
+  background: #ffffffed;
+  border-color: var(--home-line);
+}
+.student-study-shell .topbar-section {
+  font-size: 19px;
+}
+
+@media (min-width: 64rem) and (max-width: 75rem) {
+  .student-study-shell {
+    --sidebar-width: 11rem;
+    --page-gutter: 20px;
+  }
+}

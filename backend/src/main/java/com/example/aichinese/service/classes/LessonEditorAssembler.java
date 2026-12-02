@@ -107,7 +107,8 @@ class LessonEditorAssembler {
     private EditorContent readEditorContent(Lesson lesson) {
         Long lessonId = lesson.getId();
         AdminClassViews.Video video = content.video(lessonId)
-                .map(found -> new AdminClassViews.Video(found.getTitle(), found.getDurationSeconds()))
+                .map(found -> new AdminClassViews.Video(found.getId(), found.getTitle(), found.getDurationSeconds(),
+                        found.getExternalVideoUrl(), found.getUploadedFile() != null))
                 .orElse(null);
         List<LessonViews.KeyPhrase> keyPhrases = content.keyPhraseViews(lessonId);
         List<AdminClassViews.Activity> activities = content.activities(lessonId).stream().map(this::activityView).toList();

@@ -210,8 +210,11 @@ export function createDateFormatter(options: Intl.DateTimeFormatOptions, locale?
 }
 
 /** Short and accessible column labels for the app's Monday-first calendars. January 1, 2024 was a Monday. */
-export function calendarWeekdays(locale: string): { short: string; long: string }[] {
-  const shortDay = createDateFormatter({ weekday: 'narrow' }, locale)
+export function calendarWeekdays(
+  locale: string,
+  width: 'narrow' | 'short' = 'narrow',
+): { short: string; long: string }[] {
+  const shortDay = createDateFormatter({ weekday: width }, locale)
   const longDay = createDateFormatter({ weekday: 'long' }, locale)
   return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(2024, 0, 1 + index)

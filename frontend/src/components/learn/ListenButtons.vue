@@ -1,6 +1,11 @@
 <template>
   <!-- The audio of a listening question did not play: it says so, with Retry while the browser can speak at all. -->
-  <div v-if="large && playbackFailed" class="learn-listen is-large is-failed" data-testid="audio-failed">
+  <div
+    v-if="large && playbackFailed"
+    class="learn-listen is-large is-failed"
+    :class="{ 'is-strip': audioStrip }"
+    data-testid="audio-failed"
+  >
     <p class="learn-listen-failed" role="alert"><IconGlyph name="alert" :size="20" />{{ t('learn.audioFailed') }}</p>
     <button
       v-if="supportsRetry && hasText"
@@ -13,7 +18,11 @@
       <IconGlyph name="retry" :size="16" />{{ t('learn.retryAudio') }}
     </button>
   </div>
-  <div v-else-if="speechAvailable && hasText" class="learn-listen" :class="{ 'is-large': large, 'is-prompt': prompt }">
+  <div
+    v-else-if="speechAvailable && hasText"
+    class="learn-listen"
+    :class="{ 'is-large': large, 'is-prompt': prompt, 'is-strip': audioStrip }"
+  >
     <button
       ref="playButton"
       class="btn learn-listen-play"
@@ -22,9 +31,12 @@
       :aria-label="t('learn.listenTo', { text: name })"
       @click="play()"
     >
-      <IconGlyph name="audio" :size="large ? 30 : prompt ? 22 : 16" />
-      <span v-if="!large && !prompt">{{ t('learn.listen') }}</span>
+      <IconGlyph name="audio" :size="audioStrip ? 21 : large ? 30 : prompt ? 22 : 16" />
+      <span v-if="audioStrip || (!large && !prompt)">{{ t('learn.listen') }}</span>
     </button>
+    <span v-if="audioStrip" class="listen-wave" :class="{ 'is-playing': speaking }" aria-hidden="true">
+      <i v-for="(height, index) in waveHeights" :key="index" :style="{ height: height + '%' }" />
+    </span>
     <button
       v-if="large"
       ref="slowButton"
@@ -58,6 +70,8 @@ interface Props {
   text: string
   /** The big speaker of a listening question, with Slow beside it. */
   large?: boolean
+  /** Compact player with visual playback feedback in the Practice workspace. */
+  audioStrip?: boolean
   /** The speaker beside the word of a question. */
   prompt?: boolean
 }
@@ -73,7 +87,10 @@ const retryButton = ref<HTMLButtonElement | null>(null)
 let heard = false
 
 const { t } = useLocalMessages({ learn: learnSharedMessages })
-const { canSpeak: speechAvailable, speak, stopSpeaking } = useMandarinReadAloud()
+const { canSpeak: speechAvailable, speaking, speak, stopSpeaking } = useMandarinReadAloud()
+const waveHeights = [
+  14, 22, 38, 24, 48, 69, 43, 30, 54, 82, 100, 68, 40, 25, 44, 60, 34, 19, 32, 57, 78, 53, 32, 20, 38, 62, 45, 28, 17,
+]
 const supportsRetry = supportsSpeechSynthesis()
 const hasText = computed(() => Boolean(props.text.trim()))
 /** What the accessible name says is played. The audio of a listening question is its answer, so it is not spelt out. */
@@ -144,3 +161,67 @@ watch(
   },
 )
 </script>
+
+<style scoped>
+.learn-listen.is-strip {
+  width: 100%;
+  min-height: 76px;
+  padding: 12px 15px;
+  gap: clamp(8px, 2vw, 24px);
+  border: 1px solid #e0d7e8;
+  border-radius: 14px;
+  background: #f7f3fa;
+}
+.learn-listen.is-strip:not(.is-failed) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.learn-listen.is-strip .learn-listen-play,
+.learn-listen.is-strip .learn-listen-slow {
+  width: auto;
+  height: auto;
+  min-height: 42px;
+  padding-inline: 15px;
+  border-radius: 10px;
+}
+.listen-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 30px;
+  gap: 3px;
+  overflow: hidden;
+  color: #a58ab6;
+}
+.listen-wave::before,
+.listen-wave::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid #d7cadd;
+}
+.listen-wave i {
+  flex: 0 1 3px;
+  border-radius: 4px;
+  background: currentColor;
+}
+.listen-wave.is-playing {
+  color: #704e87;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .listen-wave.is-playing i {
+    animation: listen-beat 650ms ease-in-out infinite alternate;
+  }
+  .listen-wave.is-playing i:nth-child(3n) {
+    animation-delay: -180ms;
+  }
+  .listen-wave.is-playing i:nth-child(3n + 1) {
+    animation-delay: -410ms;
+  }
+  @keyframes listen-beat {
+    to {
+      transform: scaleY(0.4);
+    }
+  }
+}
+</style>

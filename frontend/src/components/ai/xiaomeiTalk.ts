@@ -1,3 +1,4 @@
+import type { IconName } from '@/components/common/IconGlyph.vue'
 import {
   AI_REPORT_SNAPSHOT_LIMIT,
   type AiStoryLine,
@@ -12,6 +13,7 @@ import type { AiReportTarget } from './aiHelper'
 
 interface XiaomeiScenarioOption {
   key: XiaomeiScenario
+  icon: IconName
   labelKey: string
   /** Xiaomei's scripted first line: it opens the scenario, the AI writes everything after it. */
   opener: { chinese: string; pinyin: string; translationKey: string }
@@ -20,6 +22,7 @@ interface XiaomeiScenarioOption {
 export const XIAOMEI_SCENARIOS: readonly XiaomeiScenarioOption[] = [
   {
     key: 'MEET_XIAOMEI',
+    icon: 'users',
     labelKey: 'aiHelper.scenarioMeet',
     opener: {
       chinese: '你好！我是小美。今天过得怎么样？',
@@ -29,6 +32,7 @@ export const XIAOMEI_SCENARIOS: readonly XiaomeiScenarioOption[] = [
   },
   {
     key: 'CAFE',
+    icon: 'cafe',
     labelKey: 'aiHelper.scenarioCafe',
     opener: {
       chinese: '你好！欢迎光临。你想喝点儿什么？',
@@ -38,6 +42,7 @@ export const XIAOMEI_SCENARIOS: readonly XiaomeiScenarioOption[] = [
   },
   {
     key: 'ASK_THE_WAY',
+    icon: 'mapPin',
     labelKey: 'aiHelper.scenarioWay',
     opener: {
       chinese: '你好！你要去哪儿？我可以帮你。',
@@ -47,6 +52,7 @@ export const XIAOMEI_SCENARIOS: readonly XiaomeiScenarioOption[] = [
   },
   {
     key: 'WEEKEND_PLANS',
+    icon: 'calendar',
     labelKey: 'aiHelper.scenarioWeekend',
     opener: {
       chinese: '嗨！这个周末你想做什么？',
@@ -56,6 +62,7 @@ export const XIAOMEI_SCENARIOS: readonly XiaomeiScenarioOption[] = [
   },
   {
     key: 'PASAR_MALAM',
+    icon: 'shopping',
     labelKey: 'aiHelper.scenarioPasar',
     opener: {
       chinese: '你好！我们有好吃的炒面和饮料，你想买什么？',
@@ -65,6 +72,7 @@ export const XIAOMEI_SCENARIOS: readonly XiaomeiScenarioOption[] = [
   },
   {
     key: 'CAMPUS_TOUR',
+    icon: 'students',
     labelKey: 'aiHelper.scenarioCampus',
     opener: {
       chinese: '欢迎来到我们的大学！你想先去哪儿看看？',

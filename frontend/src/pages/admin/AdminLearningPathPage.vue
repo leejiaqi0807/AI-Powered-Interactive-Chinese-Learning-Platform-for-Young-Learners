@@ -1,7 +1,13 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('nav.learningPath') }}</h1>
+  <div class="page-stack workspace-page studio-path">
+    <WorkspaceHeading :title="t('nav.learningPath')" icon="route" />
     <AdminContentTabs skip="units" />
+    <nav class="section-shortcuts" :aria-label="t('nav.learningPath')">
+      <a v-if="path.data.value" href="#learning-path-title"
+        ><IconGlyph name="route" :size="16" />{{ t('adminLearning.unitsTitle') }}</a
+      >
+      <a href="#level-check-title"><IconGlyph name="quiz" :size="16" />{{ t('adminLearning.levelCheckTitle') }}</a>
+    </nav>
 
     <StatePanel
       v-if="path.loading.value"
@@ -211,6 +217,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { ref, watch } from 'vue'
 
 import { adminLearningApi } from '@/api/learn'

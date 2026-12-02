@@ -90,7 +90,9 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
       'Your email address is now new@example.com.',
     )
     expect(mocks.clearSessionInAllTabs).toHaveBeenCalledOnce()
-    expect(wrapper.get('a').attributes('href')).toBe(JSON.stringify({ name: 'auth', query: { email: 'changed' } }))
+    expect(wrapper.get('.confirm-link-state a').attributes('href')).toBe(
+      JSON.stringify({ name: 'auth', query: { email: 'changed' } }),
+    )
   })
 
   it('keeps another account signed in when the confirmed link belongs to a different account', async () => {
@@ -111,7 +113,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(mocks.hasLiveSession).toHaveBeenCalledOnce()
     expect(mocks.clearSessionInAllTabs).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="confirm-email-done"]').text()).toContain('new@example.com')
-    expect(wrapper.get('a').attributes('href')).toBe('/admin/dashboard')
+    expect(wrapper.get('.confirm-link-state a').attributes('href')).toBe('/admin/dashboard')
   })
 
   it('shows the server reason and the Account page for a signed-in user when the link fails', async () => {
@@ -125,7 +127,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toBe('This link was already used.')
-    expect(wrapper.get('a').attributes('href')).toBe('/admin/account')
+    expect(wrapper.get('.confirm-link-state a').attributes('href')).toBe('/admin/account')
     expect(mocks.clearSessionInAllTabs).not.toHaveBeenCalled()
   })
 
@@ -139,7 +141,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="confirm-email-done"]').text()).toContain('new@example.com')
     expect(mocks.clearSessionInAllTabs).not.toHaveBeenCalled()
-    expect(wrapper.find('a').exists()).toBe(false)
+    expect(wrapper.find('.confirm-link-state a').exists()).toBe(false)
 
     await wrapper.get('[data-testid="confirm-email-sign-in"]').trigger('click')
     await flushPromises()
@@ -167,7 +169,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
 
     expect(mocks.confirmEmail).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('Open the confirmation link')
-    expect(wrapper.get('a').attributes('href')).toBe('/auth')
+    expect(wrapper.get('.confirm-link-state a').attributes('href')).toBe('/auth')
 
     i18n.global.locale.value = 'zh-CN'
     await wrapper.vm.$nextTick()
@@ -188,7 +190,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(mocks.replace).toHaveBeenCalledWith({ name: 'confirm-email', query: { kind: 'signup' } })
     expect(wrapper.get('h1').text()).toBe('Email confirmed')
     expect(wrapper.get('[data-testid="confirm-email-done"]').text()).toContain('new@example.com is confirmed')
-    expect(wrapper.get('a').attributes('href')).toBe('/student/home')
+    expect(wrapper.get('.confirm-link-state a').attributes('href')).toBe('/student/home')
     expect(mocks.hasLiveSession).not.toHaveBeenCalled()
     expect(mocks.clearSessionInAllTabs).not.toHaveBeenCalled()
   })
@@ -205,7 +207,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(wrapper.text()).toContain(
       'Sign in and check your email status on Home. Request a new link if confirmation is still needed.',
     )
-    expect(wrapper.get('a').attributes('href')).toBe('/auth')
+    expect(wrapper.get('.confirm-link-state a').attributes('href')).toBe('/auth')
   })
 
   it.each(['signup', 'change'])(
@@ -217,13 +219,13 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
       const wrapper = await mountPage()
 
       expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('couldn’t confirm')
-      expect(wrapper.get('a').attributes('href')).toBe('/auth')
+      expect(wrapper.get('.confirm-link-state a').attributes('href')).toBe('/auth')
       expect(submit).toHaveBeenCalledTimes(1)
       await wrapper.get('[data-testid="confirm-email-retry"]').trigger('click')
       await flushPromises()
 
       expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('couldn’t confirm')
-      expect(wrapper.get('a').attributes('href')).toBe('/auth')
+      expect(wrapper.get('.confirm-link-state a').attributes('href')).toBe('/auth')
       expect(wrapper.find('[data-testid="confirm-email-retry"]').exists()).toBe(false)
     },
   )
@@ -272,7 +274,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(wrapper.text()).toContain(
       'Sign in and check your email status on Home. Request a new link if confirmation is still needed.',
     )
-    expect(wrapper.find('a').exists()).toBe(false)
+    expect(wrapper.find('.confirm-link-state a').exists()).toBe(false)
     await wrapper.get('[data-testid="confirm-email-switch-account"]').trigger('click')
     await flushPromises()
     expect(mocks.logout).toHaveBeenCalledOnce()

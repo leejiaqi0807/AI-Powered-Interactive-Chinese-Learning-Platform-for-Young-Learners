@@ -16,6 +16,7 @@ import com.example.aichinese.entity.enums.LearnLessonKind;
  */
 public record LessonPlayResponse(
         String title,
+        String unitTitle,
         LearnLessonKind kind,
         Integer passPercent,
         List<QuestionView> questions,

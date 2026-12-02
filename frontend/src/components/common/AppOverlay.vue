@@ -12,6 +12,7 @@
         :aria-describedby="describedBy"
         :aria-busy="busy || undefined"
         :data-testid="testId"
+        :data-theme="theme"
         @keydown="keepPanelKeys"
       >
         <div class="overlay-header">
@@ -49,6 +50,10 @@
   </Teleport>
 </template>
 
+<script lang="ts">
+export type OverlayTheme = 'study' | 'path' | 'support' | 'account' | 'practice' | 'audit' | 'ai' | 'calendar'
+</script>
+
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -80,6 +85,7 @@ interface Props {
   role?: 'dialog' | 'alertdialog'
   /** Id of an additional element that describes the overlay; combined with the subtitle when both are set. */
   describedById?: string
+  theme?: OverlayTheme
   testId?: string
 }
 
@@ -93,6 +99,7 @@ const props = withDefaults(defineProps<Props>(), {
   role: 'dialog',
   describedById: undefined,
   testId: undefined,
+  theme: undefined,
 })
 
 const emit = defineEmits<{ close: [] }>()

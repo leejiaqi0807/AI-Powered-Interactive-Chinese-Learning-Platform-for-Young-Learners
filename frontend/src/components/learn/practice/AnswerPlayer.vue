@@ -1,6 +1,6 @@
 <template>
   <div class="practice-player" :data-testid="`${set.type.toLowerCase()}-player`">
-    <p class="practice-counter" aria-live="polite" data-testid="practice-counter">{{ counterLabel }}</p>
+    <PracticeStageHeader :summary="summary" :label="counterLabel" :current="position + 1" :total="queue.length" />
 
     <div v-if="isAgain" class="practice-combo">
       <span class="tag is-outline" data-testid="once-more">
@@ -25,6 +25,7 @@
       v-else-if="question"
       v-model="answer"
       v-model:audio-failed="audioFailed"
+      audio-strip
       :question="question"
       :locked="locked"
       :check="check"
@@ -40,16 +41,16 @@
       :report-context="hintReportContext(set, item?.key)"
     />
 
-    <PracticeVerdict
-      v-if="check && given"
-      :id="`${baseId}-verdict`"
-      :check="check"
-      :sent="given"
-      :comes-back="comesBack"
-    />
     <p v-if="run.error.value" class="field-error" role="alert">{{ run.error.value }}</p>
 
     <div class="practice-footer">
+      <PracticeVerdict
+        v-if="check && given"
+        :id="`${baseId}-verdict`"
+        :check="check"
+        :sent="given"
+        :comes-back="comesBack"
+      />
       <div v-if="!check" class="btn-group">
         <button
           v-if="isSentence || isTyping"
@@ -84,9 +85,9 @@
           data-testid="continue"
           @click="next"
         >
-          {{ isLast ? t('common.seeResult') : t('practice.nextItem') }}
+          {{ isLast ? t('common.seeResult') : t('practice.nextItem') }}<IconGlyph name="arrowRight" :size="16" />
         </button>
-        <div v-else class="form-actions" role="group" :aria-labelledby="`${baseId}-confidence`">
+        <div v-else class="form-actions practice-confidence" role="group" :aria-labelledby="`${baseId}-confidence`">
           <span :id="`${baseId}-confidence`" class="practice-confidence-label">
             {{ hint.used.value && answer !== null ? t('answer.hintUsedGuess') : t('answer.howSure') }}
           </span>
@@ -127,13 +128,21 @@ import QuestionStage from '@/components/learn/QuestionStage.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
-import type { AnswerCheck, AnswerConfidence, PracticeItemAnswer, PracticeSet, QuestionView } from '@/types/learn'
+import type {
+  AnswerCheck,
+  AnswerConfidence,
+  PracticeItemAnswer,
+  PracticeSet,
+  PracticeSetSummary,
+  QuestionView,
+} from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { questionShortcut } from '@/utils/questionShortcut'
 
 import PracticeHint from './PracticeHint.vue'
 import PracticeVerdict from './PracticeVerdict.vue'
 import TypingStage from './TypingStage.vue'
+import PracticeStageHeader from './PracticeStageHeader.vue'
 import type { PracticeCompletion } from './practiceTypes'
 import { usePracticeRun } from './usePracticeRun'
 import { hintReportContext, useStuckHint } from './useStuckHint'
@@ -143,7 +152,7 @@ import { hintReportContext, useStuckHint } from './useStuckHint'
  * did not play can be skipped without counting: the server only shows its answer. The finished run goes out with its
  * tally (no recap: the done card says instead whether anything went to Mistakes).
  */
-const props = defineProps<{ set: PracticeSet }>()
+const props = withDefaults(defineProps<{ set: PracticeSet; summary?: PracticeSetSummary }>(), { summary: undefined })
 const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages, answer: practiceAnswerMessages })

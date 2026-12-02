@@ -1,18 +1,14 @@
 <template>
   <div class="class-player">
     <AppToast :message="toast" />
-    <header class="class-focus-head">
-      <p class="page-eyebrow">{{ t('practiceType.MATCHING') }}</p>
-      <h1 class="focus-title"><CjkText :text="title" /></h1>
-      <div class="class-player-row class-focus-sub">
-        <span>{{
-          answersInChinese ? t('classPlayer.matching.instructionAnswers') : t('classPlayer.matching.instruction')
-        }}</span>
-        <strong class="class-player-count" aria-live="polite">
-          {{ t('classPlayer.matching.paired', { paired: pairedCount, total: words.length }) }}
-        </strong>
-      </div>
-    </header>
+    <ClassActivityHeading
+      :title="title"
+      :type-label="t('practiceType.MATCHING')"
+      :position="t('classPlayer.matching.paired', { paired: pairedCount, total: words.length })"
+      >{{
+        answersInChinese ? t('classPlayer.matching.instructionAnswers') : t('classPlayer.matching.instruction')
+      }}</ClassActivityHeading
+    >
 
     <div ref="board" class="class-matching">
       <div class="class-matching-column">
@@ -131,6 +127,7 @@
 </template>
 
 <script setup lang="ts">
+import ClassActivityHeading from './ClassActivityHeading.vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
+import cinema from '@/assets/class-cinema.webp'
+import workplace from '@/assets/class-workplace.webp'
+import campus from '@/assets/class-library.webp'
+import market from '@/assets/class-market.webp'
+import notebook from '@/assets/class-notebook.webp'
 import { classesMessages } from '@/plugins/classesMessages'
 import { QUIZ_QUESTION_TYPES } from '@/types/api'
 
+import { classCoverStyle } from './classCover'
 import { classInitials, isWebLink, normalizeQuestionType, questionTypeKey } from './classes'
 
 describe('question types', () => {
@@ -59,5 +65,26 @@ describe('isWebLink', () => {
     expect(isWebLink('/student/classes')).toBe(false)
     expect(isWebLink('')).toBe(false)
     expect(isWebLink('not a url')).toBe(false)
+  })
+})
+
+describe('class covers', () => {
+  it.each([
+    ['Mandarin at Work', workplace],
+    ['职场中文', workplace],
+    ['Bahasa Mandarin di tempat kerja', workplace],
+    ['Chinese through Film', cinema],
+    ['电影中文', cinema],
+    ['Bahasa Cina melalui filem', cinema],
+  ])('selects the course illustration for %s', (title, cover) => {
+    expect(classCoverStyle(title)['--class-cover']).toBe('url("' + cover + '")')
+  })
+
+  it('shows the market for shopping in every interface language, the campus for campus life and a notebook for a custom title', () => {
+    for (const title of ['Shopping and Prices', '购物与价格', 'Membeli-belah dan harga']) {
+      expect(classCoverStyle(title)['--class-cover']).toBe('url("' + market + '")')
+    }
+    expect(classCoverStyle('Mandarin for Campus Life')['--class-cover']).toBe('url("' + campus + '")')
+    expect(classCoverStyle('Saturday Mandarin')['--class-cover']).toBe('url("' + notebook + '")')
   })
 })

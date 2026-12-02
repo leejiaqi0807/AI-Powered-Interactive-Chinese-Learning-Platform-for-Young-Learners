@@ -1,7 +1,9 @@
 /** The sign-in and create-account page. Namespace `auth`. */
 export const authMessages = {
   en: {
-    views: 'Sign in or create an account',
+    newToPlatform: 'New to MandarinSpark?',
+    alreadyHaveAccount: 'Already have an account?',
+    createAccountLink: 'Create an account',
     signInTitle: 'Welcome back',
     email: 'Email address',
     emailPlaceholder: 'Enter your email',
@@ -45,7 +47,9 @@ export const authMessages = {
     createdSignIn: 'Your account is ready. Sign in to continue.',
   },
   ms: {
-    views: 'Log masuk atau cipta akaun',
+    newToPlatform: 'Baharu di MandarinSpark?',
+    alreadyHaveAccount: 'Sudah ada akaun?',
+    createAccountLink: 'Cipta akaun',
     signInTitle: 'Selamat kembali',
     email: 'Alamat e-mel',
     emailPlaceholder: 'Masukkan e-mel anda',
@@ -90,7 +94,9 @@ export const authMessages = {
     createdSignIn: 'Akaun anda sudah sedia. Log masuk untuk meneruskan.',
   },
   'zh-CN': {
-    views: '登录或创建账号',
+    newToPlatform: '初次使用 MandarinSpark？',
+    alreadyHaveAccount: '已有账号？',
+    createAccountLink: '创建账号',
     signInTitle: '欢迎回来',
     email: '邮箱地址',
     emailPlaceholder: '输入你的邮箱',

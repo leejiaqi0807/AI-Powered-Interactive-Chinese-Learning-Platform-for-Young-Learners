@@ -1,0 +1,245 @@
+/* The route layout owns the palette. Applying the tokens to the root also covers dialogs teleported to body. */
+:root:has([data-workspace='STUDENT']) {
+  --color-primary-50: #f7f3fc;
+  --color-primary-100: #eee6f8;
+  --color-primary-200: #e0d2ef;
+  --color-primary-300: #c4afdf;
+  --color-primary-400: #a78bc9;
+  --color-primary-500: #7956a4;
+  --color-primary-600: #64438e;
+  --color-primary-700: #503374;
+  --color-primary-900: #30203f;
+  --color-primary-a16: rgb(121 86 164 / 16%);
+  --color-ink-25: #fcfafe;
+  --color-ink-50: #f7f5fa;
+  --color-ink-100: #f1edf6;
+  --color-ink-200: #e0d9e7;
+  --color-ink-300: #cbc1d4;
+  --color-ink-500: #706579;
+  --color-ink-600: #655a70;
+  --color-ink-700: #4d4158;
+  --color-ink-900: #302638;
+  --border-subtle: #eae4ee;
+  --border-field: #94869e;
+  --workspace-canvas: #f7f4fa;
+  --workspace-action: #ffcf71;
+  --workspace-action-hover: #ffc45a;
+  --workspace-action-pressed: #f6b74b;
+  --workspace-action-ink: #402e18;
+  --workspace-action-line: #dcb364;
+  --workspace-marker: #ac90c9;
+  --workspace-radius: 16px;
+  --workspace-title: clamp(30px, 2.5vw, 40px);
+}
+
+:root:has([data-workspace='ADMIN']) {
+  --color-primary-50: #f1f4fa;
+  --color-primary-100: #e6ebf7;
+  --color-primary-200: #d2dbf0;
+  --color-primary-300: #b0c0e1;
+  --color-primary-400: #859ac7;
+  --color-primary-500: #4c639a;
+  --color-primary-600: #3c5287;
+  --color-primary-700: #2e4170;
+  --color-primary-900: #202f50;
+  --color-primary-a16: rgb(76 99 154 / 16%);
+  --color-ink-25: #f9fafd;
+  --color-ink-50: #f3f5f9;
+  --color-ink-100: #edf0f6;
+  --color-ink-200: #d8dfea;
+  --color-ink-300: #c1cbdb;
+  --color-ink-500: #636f84;
+  --color-ink-600: #556176;
+  --color-ink-700: #3c4962;
+  --color-ink-900: #202c43;
+  --border-subtle: #e4e9f1;
+  --border-field: #8390a5;
+  --workspace-canvas: #f3f5f9;
+  --workspace-action: var(--color-primary-500);
+  --workspace-action-hover: var(--color-primary-600);
+  --workspace-action-pressed: var(--color-primary-700);
+  --workspace-action-ink: white;
+  --workspace-action-line: var(--color-primary-600);
+  --workspace-marker: #96a9ce;
+  --workspace-radius: 14px;
+  --workspace-title: clamp(28px, 2.3vw, 37px);
+}
+
+.dashboard-shell[data-workspace] {
+  background: var(--workspace-canvas);
+}
+[data-workspace] .sidebar-link.is-active,
+[data-workspace] .sidebar-link.is-active > .icon-glyph:first-child {
+  color: var(--text-brand);
+}
+[data-workspace] .sidebar-link.is-active {
+  background: var(--color-primary-100);
+}
+.dashboard-shell[data-workspace] .dashboard-topbar {
+  background: var(--surface-card);
+  border-bottom-color: var(--border-default);
+}
+
+:root:has([data-workspace]) .btn:is(.btn-primary, .btn-accent):not(:disabled, [aria-disabled='true']) {
+  color: var(--workspace-action-ink);
+  background: var(--workspace-action);
+  border-color: var(--workspace-action-line);
+  box-shadow: 0 1px 2px rgb(28 28 46 / 12%);
+}
+:root:has([data-workspace]) .btn:is(.btn-primary, .btn-accent):not(:disabled, [aria-disabled='true']):hover {
+  background: var(--workspace-action-hover);
+}
+:root:has([data-workspace]) .btn:is(.btn-primary, .btn-accent):not(:disabled, [aria-disabled='true']):active {
+  background: var(--workspace-action-pressed);
+}
+
+.dashboard-shell[data-workspace] .route-tabs-row {
+  padding: 4px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--surface-card);
+  box-shadow: 0 2px 6px rgb(32 40 60 / 3%);
+}
+.dashboard-shell[data-workspace] .route-tabs-meta {
+  margin-block-end: 0;
+}
+.dashboard-shell[data-workspace] .route-tab {
+  min-height: 35px;
+  margin-block-end: 0;
+  border-bottom-color: transparent;
+  border-radius: 8px;
+  padding-inline: clamp(7px, 0.85vw, 13px);
+}
+.dashboard-shell[data-workspace] .route-tab.is-active {
+  color: var(--text-brand);
+  background: var(--color-primary-100);
+  border-bottom-color: transparent;
+}
+[data-workspace] .panel {
+  border-color: var(--border-default);
+}
+[data-workspace] :is(.workspace-heading, .course-studio-heading) h1 {
+  color: var(--text-primary);
+  font-size: var(--workspace-title);
+}
+[data-workspace] .workspace-heading-icon {
+  background: var(--color-primary-100);
+  color: var(--text-brand);
+  border-color: var(--color-primary-200);
+}
+
+:root:has([data-workspace]) .filter-chip:is([aria-pressed='true'], .is-removable):not(:disabled) {
+  color: var(--text-on-primary);
+  background: var(--color-primary-600);
+  border-color: var(--color-primary-600);
+}
+:root:has([data-workspace]) .filter-chip.is-removable:hover:not(:disabled) {
+  background: var(--color-primary-700);
+}
+[data-workspace]
+  :is(
+    .pill-switch button[aria-pressed='true'],
+    .segmented-option[aria-pressed='true'],
+    .segmented-option[aria-selected='true']
+  ) {
+  background: var(--color-primary-100);
+  color: var(--text-brand);
+  box-shadow: inset 0 0 0 1px var(--color-primary-300);
+}
+
+/* Main sections share a paper heading; course detail pages keep their subject cover in the same frame. */
+.student-study-shell
+  :is(
+    .home-welcome,
+    .learn-page-heading,
+    .practice-page-head,
+    .ai-page-head,
+    .student-classes-page-head,
+    .plan-heading-row
+  ),
+.student-study-shell .student-progress-page > h1 {
+  min-height: 68px;
+  padding: 13px clamp(17px, 1.6vw, 26px);
+  margin-block: 0;
+  border: 1px solid var(--border-default);
+  border-inline-start: 4px solid var(--workspace-marker);
+  border-radius: var(--workspace-radius);
+  background: linear-gradient(105deg, var(--surface-card) 45%, var(--color-primary-50));
+}
+.student-study-shell .student-progress-page > h1 {
+  align-content: center;
+}
+.student-study-shell
+  :is(
+    .home-welcome,
+    .learn-page-heading,
+    .practice-page-head,
+    .ai-page-head,
+    .student-classes-page-head,
+    .plan-heading-row
+  )
+  h1,
+.student-study-shell .student-progress-page > h1 {
+  font-size: var(--workspace-title);
+  font-weight: 650;
+  color: var(--text-primary);
+  line-height: 1.18;
+  letter-spacing: -0.04em;
+}
+.student-study-shell .workspace-page .workspace-heading {
+  min-height: 94px;
+  border-inline-start: 4px solid var(--workspace-marker);
+  border-radius: var(--workspace-radius);
+}
+.student-study-shell .workspace-heading::before {
+  opacity: 0.78;
+}
+.student-study-shell :is(.class-detail-hero, .class-page-header) {
+  border-color: var(--border-default);
+  border-radius: var(--workspace-radius);
+}
+.student-study-shell .class-detail-progress .progress-bar,
+.student-study-shell .student-home .progress-bar:not(.success) {
+  background: var(--color-primary-100);
+}
+.student-study-shell .class-detail-progress .progress-bar > span,
+.student-study-shell .student-home .progress-bar:not(.success) > span {
+  background: var(--color-primary-400);
+}
+
+[data-workspace='ADMIN'] .workspace-page .workspace-heading,
+[data-workspace='ADMIN'] .course-studio-heading.page-header {
+  background: linear-gradient(105deg, white 22%, var(--color-primary-100));
+  border-color: var(--border-default);
+  border-inline-start: 4px solid var(--workspace-marker);
+  border-radius: var(--workspace-radius);
+}
+[data-workspace='ADMIN'] .workspace-heading::before {
+  filter: saturate(0.65);
+  opacity: 0.78;
+}
+[data-workspace='ADMIN'] :is(.admin-filters, .admin-table thead th, .class-unit-head, .admin-path-tag) {
+  color: var(--text-brand);
+}
+[data-workspace='ADMIN'] .admin-table thead th {
+  background: var(--color-primary-100);
+}
+[data-workspace='ADMIN']
+  .workspace-page
+  :is(.admin-table-card, .admin-list, .admin-detail, .authoring-card, .account-card) {
+  border-color: var(--border-default);
+  border-radius: var(--workspace-radius);
+}
+:root:has([data-workspace]) .overlay-panel {
+  border-color: var(--border-default);
+}
+:root:has([data-workspace]) .overlay-panel .overlay-title {
+  color: var(--text-primary);
+}
+
+@media (forced-colors: active) {
+  .dashboard-shell[data-workspace] .route-tab.is-active {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}

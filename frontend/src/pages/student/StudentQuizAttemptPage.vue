@@ -1,7 +1,11 @@
 <template>
-  <div class="page-stack">
+  <div class="page-stack quiz-history">
     <template v-if="result">
-      <PageHeaderBlock :title="t('classes.lessonQuiz')">
+      <PageHeaderBlock
+        class="course-studio-heading"
+        :style="classCoverStyle(result.quiz.classTitle)"
+        :title="t('classes.lessonQuiz')"
+      >
         <template #before>
           <AppBreadcrumb
             :items="[
@@ -38,9 +42,13 @@
             </dd>
           </div>
         </dl>
+        <a class="btn btn-secondary" href="#attempt-review"
+          >{{ t('classPlayer.result.review') }}
+          <IconGlyph name="chevronRight" :size="16" />
+        </a>
       </section>
 
-      <div class="panel">
+      <div id="attempt-review" class="panel" tabindex="-1">
         <QuizReview :result="result" :title="t('classPlayer.result.review')" />
       </div>
     </template>
@@ -68,12 +76,14 @@
 </template>
 
 <script setup lang="ts">
+import { classCoverStyle } from '@/utils/classCover'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import QuizReview from '@/components/classes/QuizReview.vue'
+import IconGlyph from '@/components/common/IconGlyph.vue'
 import AppBreadcrumb from '@/components/common/AppBreadcrumb.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'

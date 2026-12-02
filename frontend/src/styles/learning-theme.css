@@ -1,0 +1,645 @@
+/* Learning rooms use low-contrast artwork at the edges; answers and controls sit on solid paper. */
+.focus-main:has(.focus-theme) {
+  --room-ink: var(--text-brand);
+  --room-wash: var(--workspace-canvas);
+  --room-line: var(--border-default);
+  --room-art: url('../assets/learn-landscape.webp');
+  background: linear-gradient(180deg, #fff8 0%, transparent 62%), linear-gradient(120deg, #fbfafe, var(--room-wash));
+  position: relative;
+  isolation: isolate;
+}
+.focus-main:has(.focus-theme)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  bottom: 0;
+  right: 0;
+  width: min(43vw, 640px);
+  height: 42vh;
+  background: var(--room-art) right bottom/cover no-repeat;
+  opacity: 0.35;
+  mask-image: linear-gradient(125deg, transparent 10%, #000 80%);
+  border-radius: 90% 0 0 0;
+}
+.focus-main:has(.focus-theme-plan) {
+  --room-art: url('../assets/progress-travel-map.webp');
+}
+.focus-main:has(.focus-theme-level) {
+  --room-art: url('../assets/plan-pinyin-notebook.webp');
+}
+.focus-main:has(.focus-theme-activity) {
+  --room-art: url('../assets/practice-bamboo.webp');
+}
+.focus-main:has(.focus-theme-review) {
+  --room-art: url('../assets/class-notebook.webp');
+}
+.focus-main:has(.focus-theme-quiz) {
+  --room-art: url('../assets/class-greeting-notebook.webp');
+}
+.focus-theme .focus-topbar {
+  grid-template-columns: var(--control-height-md) minmax(0, 1fr) min(max(10rem, var(--focus-label-width, 10rem)), 33%);
+  gap: 16px;
+  max-width: 1024px;
+  padding: 12px 18px;
+  top: 8px;
+  border: 1px solid var(--room-line);
+  background: #fffffff5;
+  border-radius: 15px;
+  box-shadow: 0 3px 18px #30243f0b;
+}
+.focus-theme {
+  padding-top: 10px;
+}
+.focus-theme .focus-topbar-label {
+  color: var(--room-ink);
+  font-size: var(--font-size-sm);
+}
+.focus-theme .focus-stage {
+  --focus-stage-top: clamp(26px, 6vh, 64px);
+}
+.focus-theme-lesson .learn-question,
+.focus-theme-level .learn-question,
+.focus-theme-review .learn-question,
+.focus-theme-plan .plan-question,
+.focus-theme-lesson .lesson-say-card,
+.focus-theme .class-quiz-question,
+.focus-theme .class-player,
+.focus-theme-lesson .learn-done,
+.focus-theme .practice-review-done {
+  background: #fff;
+  border: 1px solid var(--room-line);
+  border-radius: 18px;
+  padding: clamp(18px, 2.2vw, 32px);
+  box-shadow: 0 7px 27px #3931490a;
+}
+.focus-theme .learn-question .focus-title {
+  color: #30263b;
+}
+.focus-theme .lesson-context-line,
+.quiz-course-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--room-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.focus-theme .learn-question .lesson-context-line {
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--room-line);
+}
+.focus-theme .focus-footer:not(.is-correct, .is-wrong, .is-skipped) {
+  border-top-color: var(--room-line);
+  background: #fffc;
+}
+.focus-theme .focus-footer .btn-primary:enabled,
+.focus-theme .lesson-say-card > .btn-primary:enabled {
+  border-color: #dfb55c;
+}
+.focus-theme-lesson .lesson-say-card {
+  background:
+    linear-gradient(90deg, white 44%, #ffffffe6 72%, #ffffff70),
+    url('../assets/ai-study-tools.webp') right center/48% auto no-repeat,
+    #fff;
+}
+.focus-theme-lesson .learn-done {
+  background: linear-gradient(165deg, var(--color-primary-50), white 50%);
+  text-align: center;
+}
+.focus-theme-lesson .learn-done .learn-stamp {
+  margin-inline: auto;
+}
+.focus-theme-lesson .learn-done-stats {
+  border-block: 1px solid var(--room-line);
+  padding: 13px 0;
+}
+.focus-theme-review .learn-question {
+  border-top: 4px solid var(--workspace-marker);
+}
+.focus-theme-level .plan-check > .page-eyebrow {
+  color: var(--room-ink);
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--color-primary-100);
+  justify-self: start;
+}
+.focus-theme-level .learn-question {
+  border-top: 4px solid var(--workspace-marker);
+}
+.focus-theme .class-quiz-question {
+  background:
+    linear-gradient(100deg, white 52%, #ffffffe8 74%, #ffffffa3),
+    var(--class-cover) right center/47% auto no-repeat,
+    white;
+}
+.focus-theme .class-quiz-question .page-eyebrow {
+  display: inline-flex;
+  align-self: start;
+  margin-top: 9px;
+  color: var(--room-ink);
+  font-weight: 700;
+}
+.focus-theme-quiz .class-quiz-options {
+  padding: 13px;
+  background: white;
+  border: 1px solid var(--room-line);
+  border-radius: 14px;
+}
+.focus-theme .class-activity-heading {
+  margin-bottom: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--room-line);
+  color: var(--room-ink);
+}
+.focus-theme .class-player-count {
+  border: 1px solid var(--border-default);
+  background: var(--color-primary-50);
+  color: var(--text-brand);
+}
+.focus-theme .class-matching-column {
+  padding: 11px;
+  border-radius: 13px;
+  background: #eaf4ef;
+}
+.focus-theme .class-matching-column + .class-matching-column {
+  background: #f0ebf8;
+}
+.focus-theme .class-matching-item {
+  border-radius: 9px;
+}
+.focus-theme .class-player:has(canvas) {
+  border-top: 4px solid var(--workspace-marker);
+}
+.focus-theme .class-player:has(.class-matching-column) {
+  border-top: 4px solid var(--workspace-marker);
+}
+.focus-theme-plan:has(.plan-question) .plan-question {
+  margin-top: 18px;
+  padding: clamp(18px, 2vw, 28px);
+}
+.focus-theme-plan .setup-milestones li[aria-current] {
+  background: var(--color-primary-100);
+  color: var(--text-brand);
+}
+.focus-theme-plan .setup-milestones li.is-past {
+  color: var(--color-success-text);
+}
+.focus-theme-plan .plan-question-head {
+  border-bottom: 1px solid var(--border-default);
+  padding-bottom: 13px;
+}
+.focus-theme-plan .plan-wide {
+  background: #ffffffee;
+  border: 1px solid var(--room-line);
+  padding: clamp(18px, 2vw, 30px);
+  border-radius: 16px;
+  margin-top: 20px;
+}
+.focus-theme-plan:has(.plan-question) > .focus-footer {
+  border-radius: 12px;
+}
+.student-class-lesson .student-lesson-side .panel,
+.student-class-lesson .student-lesson-content {
+  border-radius: 16px;
+}
+.student-class-lesson .student-lesson-block > .page-eyebrow {
+  color: var(--course-accent, var(--text-brand));
+  background: var(--color-primary-50);
+  padding: 6px 12px;
+  border-radius: 6px;
+  width: fit-content;
+}
+.student-class-lesson .key-phrase-rows,
+.studio-lesson .key-phrase-rows {
+  display: grid;
+  gap: 7px;
+}
+.student-class-lesson .key-phrase-row,
+.studio-lesson .key-phrase-row {
+  padding: 8px 11px;
+  border: 1px solid var(--border-default);
+  border-inline-start: 3px solid var(--color-primary-300);
+  border-radius: 8px;
+  background: var(--color-primary-50);
+}
+.student-class-lesson .student-lesson-activities-card {
+  background: linear-gradient(145deg, var(--color-primary-50), white 65%);
+}
+.student-class-lesson .student-lesson-activity-row {
+  border-radius: 8px;
+}
+.quiz-history .quiz-attempt-summary {
+  background: linear-gradient(110deg, var(--color-primary-50), #fff 70%);
+  border: 1px solid var(--border-default);
+  border-inline-start: 5px solid var(--color-primary-300);
+  border-radius: 15px;
+}
+.quiz-history .quiz-attempt-figures dd {
+  color: #5d3e87;
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 750;
+  line-height: 1.2;
+}
+.quiz-history .quiz-review-item {
+  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid #e7dfeb;
+  background: #fdfbfd;
+}
+.practice-workspace[data-practice='MATCHING'] .practice-stage {
+  border-top: 4px solid #78a995;
+  background: linear-gradient(135deg, #edf6f0, white 55%);
+}
+.practice-workspace[data-practice='TYPING'] .practice-stage {
+  border-top: 4px solid #d2ad70;
+  background: linear-gradient(135deg, #fcf4e7, white 55%);
+}
+.practice-workspace[data-practice='DRAG_DROP'] .practice-stage {
+  border-top: 4px solid #a291c5;
+}
+.practice-workspace[data-practice='TYPING'] .practice-typing-input {
+  background: #fffdf7;
+  border-color: #c6ae83;
+}
+.practice-page .practice-mistakes-head {
+  padding: 16px 18px;
+  background: linear-gradient(110deg, #fbf1df, #fff 82%);
+  border: 1px solid #ead9b9;
+  border-radius: 13px;
+}
+.practice-page .practice-mistake {
+  border-inline-start: 3px solid #dbc198;
+  padding-inline-start: 13px;
+}
+.overlay-panel[data-theme] {
+  --sheet-tint: var(--color-primary-50);
+  --sheet-line: var(--border-default);
+  --sheet-art: url('../assets/class-notebook.webp');
+}
+.overlay-panel[data-theme='path'] {
+  --sheet-art: url('../assets/learn-landscape.webp');
+}
+.overlay-panel[data-theme='practice'] {
+  --sheet-art: url('../assets/practice-bamboo.webp');
+}
+.overlay-panel[data-theme='account'] {
+  --sheet-art: url('../assets/auth-plum.webp');
+}
+.overlay-panel[data-theme='calendar'] {
+  --sheet-art: url('../assets/progress-travel-map.webp');
+}
+.overlay-panel[data-theme='ai'] {
+  --sheet-art: url('../assets/ai-study-tools.webp');
+}
+.overlay-panel[data-theme='audit'] {
+  --sheet-art: repeating-linear-gradient(90deg, #e7edf5 0 17px, #d9e5f2 18px 19px);
+}
+.overlay-panel[data-theme] .overlay-header {
+  padding: 18px 21px;
+  border-bottom: 1px solid var(--sheet-line);
+  background:
+    linear-gradient(90deg, #fff 13%, #fffffff2 53%, #ffffff91 100%),
+    var(--sheet-art) right center/53% auto no-repeat,
+    var(--sheet-tint);
+}
+.overlay-panel[data-theme] .overlay-heading {
+  background: #ffffffb3;
+  border-radius: 5px;
+}
+.overlay-panel[data-theme] .overlay-title {
+  font-size: clamp(20px, 1.6vw, 25px);
+  letter-spacing: -0.025em;
+}
+.overlay-panel[data-theme] .overlay-header .btn-icon {
+  background: #fffffff0;
+  border: 1px solid var(--sheet-line);
+}
+.overlay-panel[data-theme] .overlay-footer {
+  background: linear-gradient(100deg, var(--sheet-tint), white 70%);
+  border-top: 1px solid var(--sheet-line);
+}
+.overlay-panel[data-theme] .learn-guide-phrases > li {
+  padding: 9px 11px;
+  border-inline-start: 3px solid #ba9dcf;
+  background: #fbf7fe;
+  border-radius: 7px;
+  margin: 7px 0;
+}
+.overlay-panel[data-theme] .learn-guide-phrase {
+  font-size: 22px;
+  color: #48305d;
+}
+.overlay-panel[data-theme] .progress-badge-rule {
+  padding: 18px;
+  border-radius: 15px;
+  background: linear-gradient(130deg, #fbf1d7, #f5effa);
+  align-items: center;
+}
+.overlay-panel[data-theme] .progress-badge-icon.is-lg {
+  width: 70px;
+  height: 70px;
+  box-shadow: 0 3px 18px #8c6b1820;
+}
+.overlay-panel[data-theme] .ai-history-score {
+  padding: 15px;
+  border-radius: 12px;
+  color: #4f3679;
+  background: linear-gradient(100deg, #eae0f8, #fcf9ff);
+}
+.overlay-panel[data-theme] .admin-audit-what {
+  padding: 14px 16px;
+  border-inline-start: 4px solid var(--workspace-marker);
+  background: var(--color-primary-50);
+}
+.overlay-panel[data-theme] .plan-form-section {
+  background: linear-gradient(145deg, var(--color-primary-50), white 62%);
+  border-color: var(--border-default);
+}
+.public-doc.public-help {
+  --studio-art: url('../assets/class-greeting-notebook.webp');
+  --studio-wash: #edf5f0;
+  --studio-ink: #386351;
+}
+.public-doc.public-catalog {
+  --studio-art: url('../assets/class-library.webp');
+}
+.public-doc.document-ai {
+  --studio-art: url('../assets/ai-study-tools.webp');
+}
+.public-doc.document-safety {
+  --studio-art: url('../assets/class-library.webp');
+  --studio-wash: #edf4ef;
+  --studio-ink: #376258;
+}
+.public-doc.document-terms {
+  --studio-art: url('../assets/plan-pinyin-notebook.webp');
+}
+.public-doc.document-privacy {
+  --studio-art: url('../assets/auth-plum.webp');
+  --studio-wash: #f4edf5;
+  --studio-ink: #725174;
+}
+.public-doc > .page-header .btn-primary,
+.public-doc.document-safety .page-header-meta a {
+  background: #ffd16d;
+  color: #392d17;
+  border: 1px solid #dbb569;
+}
+.public-doc .public-rail {
+  border-radius: 14px;
+  background: linear-gradient(145deg, var(--studio-wash), white 65%);
+  border-color: var(--studio-line);
+}
+.public-doc .public-rail-number {
+  color: var(--studio-ink);
+  background: var(--studio-wash);
+  border-radius: 5px;
+  font-weight: 700;
+}
+.public-doc .legal-body {
+  border-radius: 16px;
+  border-color: var(--studio-line);
+}
+.public-doc.public-help .help-card .card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #293d37;
+}
+.public-doc.public-help .help-card .card-title > .icon-glyph {
+  box-sizing: content-box;
+  flex: none;
+  padding: 7px;
+  border-radius: 9px;
+  background: #e9f3ed;
+  color: #406653;
+}
+.public-doc.public-help .help-topics {
+  padding-top: 8px;
+}
+.public-doc.public-help .public-rail:has(#help-search) {
+  border-top: 4px solid #7b9e8d;
+}
+.public-doc.public-help .help-card {
+  border-color: #d9e4dc;
+  border-radius: 14px;
+}
+.public-doc.public-help .help-contact-card {
+  background: linear-gradient(140deg, #edf5ee, white 45%);
+  border-top: 4px solid #779d86;
+}
+.public-doc .help-questions summary::marker {
+  color: #6e578b;
+}
+.public-course-page .pub-class-hero {
+  grid-template-columns: minmax(0, 1.3fr) minmax(210px, 1fr);
+}
+.public-course-page .pub-class-hero .pub-class-cover {
+  position: relative;
+  isolation: isolate;
+  min-height: 190px;
+}
+.public-course-page .pub-class-hero .pub-class-cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to right, white, transparent 35%);
+}
+.public-course-page .pub-class-hero .pub-class-actions .btn-primary {
+  border-color: #dcb861;
+  background: #ffcf70;
+  color: #372a15;
+}
+.pub-class-units .pub-class-unit > h3 {
+  display: block;
+  padding: 9px 13px;
+  border-radius: 8px;
+  background: #f1ebf8;
+  color: #5b437e;
+}
+.pub-class-units .pub-class-lesson {
+  border-inline-start: 2px solid #ddd3e9;
+  margin-inline-start: 12px;
+  padding-inline-start: 12px;
+}
+.system-page[data-state] {
+  --status-art: url('../assets/progress-travel-map.webp');
+  --status-wash: #f1edf7;
+  background: radial-gradient(ellipse at 80% 20%, white, transparent 55%), var(--status-wash);
+}
+.system-page[data-state='unauthorized'] {
+  --status-art: url('../assets/class-library.webp');
+  --status-wash: #f4eef2;
+}
+.system-page[data-state='maintenance'] {
+  --status-art: url('../assets/connection-desk.webp');
+  --status-wash: #faf3e6;
+}
+.system-page[data-state] .system-card {
+  width: min(100%, 900px);
+  padding: clamp(24px, 3.7vw, 54px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: white;
+}
+.system-page[data-state] .system-card::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(clamp(24px, 3.7vw, 54px) + 54px) 0 0 auto;
+  width: 41%;
+  background: var(--status-art) center/cover;
+  mask-image: linear-gradient(90deg, transparent, #000 45%);
+}
+.system-page[data-state] .system-card > :is(.system-title, .system-copy, .system-note, .btn-group) {
+  max-width: 61%;
+}
+.system-page[data-state] .system-top {
+  background: #fffffff2;
+  border-bottom: 1px solid #e8e1eb;
+  padding-bottom: 14px;
+  margin: 0;
+}
+.system-page[data-state] .system-state-mark {
+  margin-bottom: 0;
+}
+@media (max-width: 760px) {
+  .focus-theme .focus-topbar {
+    top: 0;
+  }
+  .focus-main:has(.focus-theme)::before {
+    opacity: 0.16;
+  }
+  .system-page[data-state] .system-card::before {
+    opacity: 0.2;
+  }
+  .system-page[data-state] .system-card > :is(.system-title, .system-copy, .system-note, .btn-group) {
+    max-width: 100%;
+  }
+  .public-course-page .pub-class-hero {
+    grid-template-columns: 1fr;
+  }
+}
+@media (forced-colors: active) {
+  .overlay-panel[data-theme] .overlay-header,
+  .focus-theme .focus-stage .learn-question,
+  .system-page[data-state] .system-card {
+    border: 1px solid CanvasText;
+  }
+}
+
+.class-activity-page[style] .class-activity-heading {
+  background:
+    linear-gradient(95deg, #fff 38%, #ffffffde 68%, #ffffff8f),
+    var(--class-cover) right center / cover;
+  border: 1px solid var(--room-line);
+  border-inline-start: 3px solid var(--course-accent, var(--text-brand));
+  padding: 14px 16px;
+  border-radius: 11px;
+}
+
+.practice-workspace[data-practice='MATCHING'] .practice-match-column {
+  padding: 9px;
+  background: #e9f3ef;
+  border: 1px solid #d3e2da;
+  border-radius: 12px;
+}
+.practice-workspace[data-practice='MATCHING'] .practice-match-column + .practice-match-column {
+  background: #f0ebf8;
+  border-color: #e1d8ed;
+}
+.practice-workspace[data-practice='MATCHING'] .practice-match-label {
+  color: #365f53;
+  font-weight: 700;
+}
+.practice-workspace[data-practice='MATCHING'] .practice-match-label + .practice-match-label {
+  color: #634687;
+}
+.focus-theme-review .learn-question .lesson-context-line {
+  color: var(--text-brand);
+  border-color: var(--border-default);
+}
+
+.focus-topbar-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.focus-progress-value {
+  min-width: 3.5ch;
+  text-align: end;
+  color: var(--room-ink, var(--text-brand));
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.learn-guide-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.learn-guide-heading > .icon-glyph {
+  color: var(--text-brand);
+}
+.overlay-panel[data-theme='study'] .learn-guide-tips {
+  padding: 12px 16px 12px 32px;
+  border-radius: 10px;
+  background: #faf6ee;
+  color: #54463b;
+  line-height: 1.65;
+}
+.overlay-panel .learn-guide-tips > li::marker {
+  color: #997335;
+}
+.overlay-panel .learn-guide-phrases .guide-pinyin {
+  padding-inline-end: 8px;
+  color: #604c76;
+}
+.system-page[data-state] .system-title {
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.system-page[data-state='maintenance'] .system-card::before {
+  background-position: 72% 63%;
+}
+
+.public-course-page .pub-class-unit > h3 {
+  background: color-mix(in srgb, var(--course-accent) 11%, white);
+  color: var(--course-accent);
+}
+.public-course-page .pub-class-lesson .icon-glyph {
+  box-sizing: content-box;
+  flex: none;
+  padding: 5px;
+  border-radius: 7px;
+  color: var(--course-accent);
+  background: color-mix(in srgb, var(--course-accent) 8%, white);
+}
+.focus-theme .learn-option:not([aria-pressed='true'], :disabled) .option-keycap {
+  background: var(--color-primary-50);
+  color: var(--text-brand);
+}
+.focus-theme .plan-choice-icon {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 10px;
+  background: var(--color-primary-50);
+  color: var(--text-brand);
+}
+.focus-theme .plan-choice.is-selected .plan-choice-icon {
+  background: var(--color-primary-100);
+}
+.focus-theme .plan-choice-foot {
+  color: var(--text-brand);
+}
+
+.system-page[data-state='maintenance']:lang(zh) .system-title {
+  word-break: keep-all;
+}

@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="account"
     role="alertdialog"
     :title="t('account.deleteAccount')"
     :subtitle="unconfirmedVersion === null ? t('account.deleteDialogSubtitle') : undefined"

@@ -1,10 +1,25 @@
 <template>
   <aside class="learn-rail" :aria-label="t('learn.railLabel')">
     <section class="learn-rail-section learn-rail-goal" data-testid="next-goal">
-      <h2 class="learn-rail-overline">{{ t('learn.nextGoal') }}</h2>
+      <h2 class="learn-rail-heading">
+        <span class="learn-rail-icon is-mint"><IconGlyph name="flag" :size="17" /></span>{{ t('learn.nextGoal') }}
+      </h2>
       <template v-if="goal.kind === 'lessons'">
-        <p class="learn-rail-title">{{ goal.title }}</p>
-        <p class="learn-rail-text">{{ t('learn.lessonsToGo', { count: goal.remaining }, goal.remaining) }}</p>
+        <div class="learn-next-unit">
+          <span v-if="goal.unit" class="learn-next-tile" aria-hidden="true" lang="zh-CN">
+            <template v-if="goalCharacter">{{ goalCharacter }}</template
+            ><IconGlyph v-else :name="goal.unit.iconKey" :size="28" />
+          </span>
+          <div>
+            <p v-if="goal.unit" class="learn-rail-kicker">{{ t('learn.unitNumber', { number: goal.unit.number }) }}</p>
+            <p class="learn-rail-title">{{ goal.title }}</p>
+          </div>
+        </div>
+        <p class="learn-rail-text learn-unlock-note">
+          <IconGlyph name="lock" :size="13" />{{
+            t(goal.unit ? 'learn.unlocksAfter' : 'learn.lessonsToGo', { count: goal.remaining }, goal.remaining)
+          }}
+        </p>
       </template>
       <template v-else-if="goal.kind === 'checkpoint'">
         <p class="learn-rail-title">{{ t('learn.checkpointOverline', { hsk: goal.hskLevel }) }}</p>
@@ -34,12 +49,12 @@
     </section>
 
     <section v-if="today && today.mistakesWaiting > 0" class="learn-rail-section" data-testid="practise-card">
-      <h2 class="learn-rail-heading">{{ t('learn.practiseWhatYouLearned') }}</h2>
-      <p class="learn-rail-note">
-        {{ t('learn.mistakesWaiting', { count: today.mistakesWaiting }, today.mistakesWaiting) }}
-      </p>
-      <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'student-practice', params: { type: 'mistakes' } }">
-        {{ t('learn.seeMistakesShort') }}
+      <h2 class="learn-rail-heading">
+        <span class="learn-rail-icon is-peach"><IconGlyph name="pen" :size="17" /></span>{{ t('learn.mistakeReview') }}
+      </h2>
+      <RouterLink class="learn-review-link" :to="{ name: 'student-practice', params: { type: 'mistakes' } }">
+        {{ t('learn.reviewCount', { count: today.mistakesWaiting }, today.mistakesWaiting)
+        }}<IconGlyph name="arrowRight" :size="14" />
       </RouterLink>
     </section>
   </aside>
@@ -49,10 +64,11 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import IconGlyph from '@/components/common/IconGlyph.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { learnMessages } from '@/plugins/learnMessages'
-import type { LearnPath, PathCheckpoint, TodaySummary } from '@/types/learn'
+import type { LearnPath, PathCheckpoint, PathUnit, TodaySummary } from '@/types/learn'
 
 import DailyGoalMeter from './DailyGoalMeter.vue'
 
@@ -72,7 +88,7 @@ const props = defineProps<Props>()
 const { t } = useLocalMessages({ learn: learnMessages })
 
 type Goal =
-  | { kind: 'lessons'; title: string; remaining: number }
+  | { kind: 'lessons'; title: string; remaining: number; unit?: PathUnit }
   | { kind: 'checkpoint'; checkpoint: PathCheckpoint; hskLevel: number }
   | { kind: 'done' }
 
@@ -91,7 +107,7 @@ const goal = computed<Goal>(() => {
       if (!(remaining > 0)) break
       const nextLockedInLevel = level.units.slice(index + 1).find((unit) => unit.state === 'LOCKED')
       if (nextLockedInLevel) {
-        return { kind: 'lessons', title: t('learn.unlockUnit', { number: nextLockedInLevel.number }), remaining }
+        return { kind: 'lessons', title: nextLockedInLevel.title, unit: nextLockedInLevel, remaining }
       }
       if (level.checkpoint && level.checkpoint.state !== 'DONE') {
         return { kind: 'lessons', title: t('learn.reachCheckpoint'), remaining }
@@ -101,8 +117,8 @@ const goal = computed<Goal>(() => {
         .slice(levelIndex + 1)
         .flatMap((later) => later.units)
         .find((unit) => unit.state === 'LOCKED')
-      const title = nextLockedUnit ? t('learn.unlockUnit', { number: nextLockedUnit.number }) : t('learn.finishPath')
-      return { kind: 'lessons', title, remaining }
+      const title = nextLockedUnit?.title ?? t('learn.finishPath')
+      return { kind: 'lessons', title, remaining, unit: nextLockedUnit }
     }
   }
   for (const level of levels) {
@@ -112,6 +128,10 @@ const goal = computed<Goal>(() => {
   }
   return { kind: 'done' }
 })
+
+const goalCharacter = computed(() =>
+  goal.value.kind === 'lessons' ? goal.value.unit?.titleZh?.match(/\p{Script=Han}/gu)?.at(-1) : undefined,
+)
 
 /** Only promise a lesson can finish the goal when its actual first-completion reward covers the gap. */
 const goalHint = computed(() => {

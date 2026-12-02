@@ -83,7 +83,10 @@ public class StudentHomeService {
                 .filter(stop -> stop.kind() != LearnLessonKind.BONUS)
                 .map(stop -> new HomeView.Stop(stop.id(), stop.position(), stop.state(), stop.id().equals(next.id())))
                 .toList();
-        HomeView.Phrase phrase = keyPhrase(next.id());
+        List<HomeView.Phrase> phrases = questionRepository.findPhrasesByLessonIdOrderByPositionAscIdAsc(next.id()).stream()
+                .filter(item -> !TextUtils.isBlankOrSpaces(item.hanzi()) && !TextUtils.isBlankOrSpaces(item.meaning()))
+                .toList();
+        HomeView.Phrase phrase = keyPhrase(phrases);
         String tileHanzi = phrase == null ? null : firstHanzi(phrase.hanzi());
         if (tileHanzi == null) {
             tileHanzi = firstHanzi(next.unitTitleZh());
@@ -100,6 +103,7 @@ public class StudentHomeService {
                 next.xpReward(),
                 tileHanzi,
                 phrase,
+                characterWord(phrases, tileHanzi, phrase),
                 stops,
                 planned.map(LearningPlanStep::isQuickReview).orElse(false),
                 unit.remainingMinutes(),
@@ -121,7 +125,7 @@ public class StudentHomeService {
                     .toList();
             return new HomeView.NextLesson(checkpoint.id(), checkpoint.title(), LearnLessonKind.CHECKPOINT,
                     open.level().level(), unit.number(), unit.title(), unit.titleZh(), open.minutes(),
-                    checkpoint.xpReward(), firstHanzi(unit.titleZh()), null, stops, false, open.minutes(),
+                    checkpoint.xpReward(), firstHanzi(unit.titleZh()), null, null, stops, false, open.minutes(),
                     PlanViewAssembler.hasUnitNotDone(planSteps, catalogue));
         }).orElse(null);
     }
@@ -136,16 +140,25 @@ public class StudentHomeService {
     }
 
     /** The shortest full sentence the lesson teaches (with its meaning), else its first word with a meaning. */
-    private HomeView.Phrase keyPhrase(Long lessonId) {
-        List<HomeView.Phrase> phrases = questionRepository.findPhrasesByLessonIdOrderByPositionAscIdAsc(lessonId).stream()
-                .filter(phrase -> !TextUtils.isBlankOrSpaces(phrase.hanzi()))
-                .filter(phrase -> !TextUtils.isBlankOrSpaces(phrase.meaning()))
-                .toList();
+    private static HomeView.Phrase keyPhrase(List<HomeView.Phrase> phrases) {
         return phrases.stream()
                 .filter(phrase -> isSentence(phrase.hanzi()))
                 .min(Comparator.comparingInt(phrase -> TextUtils.stripFormSpaces(phrase.hanzi()).length()))
                 .or(() -> phrases.stream().findFirst())
                 .orElse(null);
+    }
+
+    /** Only a standalone word can supply a gloss for the single character on the card. */
+    private static HomeView.Phrase characterWord(List<HomeView.Phrase> phrases, String character, HomeView.Phrase example) {
+        if (example == null || character == null) return null;
+        String text = TextUtils.stripFormSpaces(example.hanzi());
+        if (character.equals(text)) return example;
+        if (!text.startsWith(character) || TextUtils.isBlankOrSpaces(example.pinyin())) return null;
+        String firstSyllable = TextUtils.splitSpaces(example.pinyin()).getFirst();
+        return phrases.stream()
+                .filter(word -> character.equals(TextUtils.stripFormSpaces(word.hanzi())))
+                .filter(word -> firstSyllable.equalsIgnoreCase(word.pinyin()))
+                .findFirst().orElse(null);
     }
 
     private static boolean isSentence(String hanzi) {

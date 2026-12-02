@@ -5,7 +5,6 @@
       <svg class="learn-map-road" :height="height">
         <path class="learn-map-road-edge" :d="road" />
         <path class="learn-map-road-surface" :d="road" />
-        <path class="learn-map-road-dashes" :d="road" />
       </svg>
     </div>
     <div
@@ -27,6 +26,6 @@ import { levelPoint, mapHeight, roadPath } from './learnMap'
 const LEVELS = 6
 
 const height = mapHeight(LEVELS)
-const road = roadPath(LEVELS)
+const road = roadPath(LEVELS - 1)
 const points = Array.from({ length: LEVELS }, (_, index) => levelPoint(index))
 </script>

@@ -1,25 +1,26 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('nav.auditLog') }}</h1>
-    <div class="page-toolbar">
-      <button
-        class="btn btn-secondary"
-        type="button"
-        :disabled="exporting || Boolean(rangeError)"
-        :aria-busy="exporting"
-        data-testid="admin-audit-export"
-        @click="exportCsv"
-      >
-        <IconGlyph name="download" :size="16" />
-        <span>{{ t('common.exportCsv') }}</span>
-      </button>
-    </div>
+  <div class="page-stack workspace-page studio-audit">
+    <WorkspaceHeading :title="t('nav.auditLog')" icon="audit">
+      <template #actions>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          :disabled="exporting || Boolean(rangeError)"
+          :aria-busy="exporting"
+          data-testid="admin-audit-export"
+          @click="exportCsv"
+        >
+          <IconGlyph name="download" :size="16" />
+          <span>{{ t('common.exportCsv') }}</span>
+        </button>
+      </template>
+    </WorkspaceHeading>
 
     <DataNotice :error="exportError" />
 
     <section class="panel admin-table-card">
       <h2 id="admin-audit-table-title" class="sr-only">{{ t('adminAudit.tableLabel') }}</h2>
-      <form class="admin-filters" role="search" :aria-label="t('adminAudit.filtersLabel')" @submit.prevent>
+      <form class="admin-filters audit-search" role="search" :aria-label="t('adminAudit.filtersLabel')" @submit.prevent>
         <div class="field is-search">
           <label class="field-label" for="admin-audit-search">{{ t('common.search') }}</label>
           <span class="input-with-icon">
@@ -144,6 +145,7 @@
                 v-for="entry in entries"
                 :key="entry.id"
                 :class="{ 'is-selected': entry.id === selectedEntryId }"
+                :data-action="entry.actionType"
                 data-testid="admin-audit-row"
                 @click="onRowClick(entry.id)"
               >
@@ -215,6 +217,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 

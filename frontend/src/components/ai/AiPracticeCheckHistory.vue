@@ -21,7 +21,12 @@
       </template>
     </StatePanel>
     <ul v-else-if="checks.length" class="row-list is-flush">
-      <li v-for="check in checks" :key="check.id" class="ai-check-item">
+      <li
+        v-for="check in checks"
+        :key="check.id"
+        class="ai-check-item"
+        :class="{ 'is-viewing': viewingCheckId === check.id }"
+      >
         <div class="row-list-copy">
           <span class="row-list-title">
             {{ kindLabel(check.type) }} · <span lang="zh-CN">{{ check.targetText }}</span>
@@ -57,26 +62,17 @@
 
   <AppOverlay
     v-if="openCheck"
+    theme="ai"
     variant="drawer"
     :busy="deleting"
     :title="t('aiHelper.checkDetailTitle', { kind: kindLabel(openCheck.type), target: openCheck.targetText })"
     :subtitle="formatPracticeCheckMeta(openCheck, t)"
     @close="openCheck = null"
   >
-    <dl class="kv-list">
-      <dt>{{ t('aiHelper.lesson') }}</dt>
-      <dd>{{ openCheck.lessonTitle || t('aiHelper.noLesson') }}</dd>
-      <dt>{{ t('aiHelper.checkType') }}</dt>
-      <dd>{{ kindLabel(openCheck.type) }}</dd>
-      <dt>{{ t('aiHelper.target') }}</dt>
-      <dd lang="zh-CN">{{ openCheck.targetText }}</dd>
-      <dt>{{ t('aiHelper.checked') }}</dt>
-      <dd>{{ formatDateTime(openCheck.checkedAt) }}</dd>
-      <dt>{{ t('aiHelper.score') }}</dt>
-      <dd>
-        <StatusPill :label="t('aiHelper.scorePill', { score: openCheck.score })" tone="outline" />
-      </dd>
-    </dl>
+    <p class="ai-history-score">
+      <span>{{ t('aiHelper.score') }}</span>
+      <strong>{{ t('aiHelper.scorePill', { score: openCheck.score }) }}</strong>
+    </p>
     <section class="ai-check-detail" :aria-labelledby="`${baseId}-detail`">
       <header class="ai-check-detail-head">
         <h3 :id="`${baseId}-detail`" class="card-title">
@@ -130,7 +126,6 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
-import StatusPill from '@/components/common/StatusPill.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource, useServerPage } from '@/composables/useResource'

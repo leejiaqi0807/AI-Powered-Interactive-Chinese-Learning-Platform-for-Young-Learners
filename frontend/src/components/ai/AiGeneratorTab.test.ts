@@ -96,7 +96,7 @@ describe('Quick quiz', () => {
     const wrapper = mountGenerator('quiz')
     await submitTopic(wrapper, 'Food')
 
-    const button = wrapper.get<HTMLButtonElement>('.ai-maker-form button')
+    const button = wrapper.get<HTMLButtonElement>('.ai-maker-form button[type="submit"]')
     expect(button.text()).toBe('Making…')
     expect(button.element.disabled).toBe(true)
     expect(wrapper.get('.ai-panel').text()).toContain('SparkBot is writing 3 questions on “Food”…')
@@ -104,7 +104,7 @@ describe('Quick quiz', () => {
 
     made.resolve(QUIZ)
     await flushPromises()
-    expect(wrapper.get('.ai-maker-form button').text()).toBe('Make quiz')
+    expect(wrapper.get('.ai-maker-form button[type="submit"]').text()).toBe('Make quiz')
   })
 
   it('offers the ten topic ideas of the design, which fill the topic', async () => {
@@ -199,7 +199,7 @@ describe('Quick quiz', () => {
 
     expect(wrapper.text()).toContain('AI can make mistakes.')
     expect(wrapper.get<HTMLInputElement>('.ai-maker-form input').element.disabled).toBe(true)
-    expect(wrapper.get<HTMLButtonElement>('.ai-maker-form button').element.disabled).toBe(true)
+    expect(wrapper.get<HTMLButtonElement>('.ai-maker-form button[type="submit"]').element.disabled).toBe(true)
   })
 })
 

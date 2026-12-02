@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="path"
     variant="drawer"
     :title="unitTitle || t(detail.error.value ? 'adminLearning.unitError' : 'adminLearning.unitLoading')"
     :subtitle="unitMeta"
@@ -23,7 +24,7 @@
     />
     <section v-else-if="unit" class="admin-section" :aria-labelledby="`${baseId}-lessons`">
       <h3 :id="`${baseId}-lessons`" class="admin-section-title">{{ t('adminLearning.lessons') }}</h3>
-      <ol class="row-list">
+      <ol class="row-list unit-stop-list">
         <li v-for="stop in stops" :key="stop.id">
           <span class="admin-path-stop">
             <span class="admin-step" aria-hidden="true">
@@ -70,6 +71,7 @@
   </AppOverlay>
 
   <ConfirmDialog
+    theme="path"
     :open="confirming"
     :title="t('adminLearning.unpublishUnitTitle', { title: unitTitle })"
     :message="t('adminLearning.unpublishUnitMessage')"

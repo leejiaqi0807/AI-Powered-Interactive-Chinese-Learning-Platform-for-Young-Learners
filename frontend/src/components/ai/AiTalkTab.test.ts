@@ -147,7 +147,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.find('tavus-embed').exists()).toBe(false)
     expect(buttonNamed(wrapper, 'Order at a café').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="ai-talk-line"]').text()).toBe(longReply)
-    expect(wrapper.findAll('.ai-talk-rail .ai-transcript-line')).toHaveLength(3)
+    expect(wrapper.findAll('.ai-talk-rail .ai-transcript-line')).toHaveLength(2)
   })
 
   it('opens the typed composer when the browser blocks the live call, and lets the learner retry in one click', async () => {
@@ -278,7 +278,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.get('[data-testid="ai-talk-line"]').text()).toBe('太好了！你喜欢喝什么？')
     expect(wrapper.get('[data-testid="ai-talk-tip"]').text()).toContain('我今天很好。')
     expect(wrapper.find('[data-testid="ai-result-label"]').exists()).toBe(true)
-    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(3)
+    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(2)
     expect(wrapper.emitted('used')).toHaveLength(1)
   })
 
@@ -292,7 +292,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
 
     await typeAndSend(wrapper, '你好')
 
-    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(1)
+    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(0)
     expect(wrapper.get<HTMLInputElement>('.ai-talk-type input').element.value).toBe('你好')
     expect(wrapper.get('.callout.is-danger').text()).toBe('AI tutor is currently unavailable. Please try again later.')
   })
@@ -365,6 +365,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(end().attributes('aria-describedby')).toBe(hint().attributes('id'))
     await typeAndSend(wrapper, '你好')
     expect(end().element.disabled).toBe(true)
+    expect(hint().text()).toBe('One more reply to get a summary.')
 
     await typeAndSend(wrapper, '谢谢')
     expect(end().element.disabled).toBe(false)
@@ -396,12 +397,12 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.text()).toContain('Nǐ hǎo! Wǒ shì Xiǎoměi.')
     expect(wrapper.text()).toContain('Hi! I’m Xiaomei. How was your day?')
     expect(tools()).not.toContain('Report')
-    expect(tools()).toEqual(expect.arrayContaining(['Hide pinyin', 'Hide English']))
+    expect(tools()).toEqual(expect.arrayContaining(['Pinyin', 'Translation']))
 
-    await buttonNamed(wrapper, 'Hide pinyin').trigger('click')
+    await buttonNamed(wrapper, 'Pinyin').trigger('click')
 
     expect(wrapper.text()).not.toContain('Nǐ hǎo! Wǒ shì Xiǎoměi.')
-    expect(tools()).toContain('Pinyin')
+    expect(buttonNamed(wrapper, 'Pinyin').attributes('aria-expanded')).toBe('false')
   })
 
   it('names the translation toggle after what it shows: in Bahasa Melayu her line is glossed in Malay', async () => {
@@ -410,16 +411,16 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Hai! Saya Xiaomei. Bagaimana hari anda?')
-    expect(wrapper.findAll('.ai-talk-tools button').map((button) => button.text())).toContain('Sembunyikan terjemahan')
+    expect(wrapper.findAll('.ai-talk-tools button').map((button) => button.text())).toContain('Terjemahan')
     expect(wrapper.text()).not.toContain('Inggeris')
 
-    await buttonNamed(wrapper, 'Sembunyikan terjemahan').trigger('click')
+    await buttonNamed(wrapper, 'Terjemahan').trigger('click')
 
     expect(wrapper.text()).not.toContain('Hai! Saya Xiaomei. Bagaimana hari anda?')
     expect(wrapper.findAll('.ai-talk-tools button').map((button) => button.text())).toContain('Terjemahan')
   })
 
-  it('shows the last reply on the stage and in the transcript, with its tip, and marks a reported line', async () => {
+  it('shows the previous reply in the transcript and its correction on the stage, and marks a reported line', async () => {
     api.xiaomeiReply.mockResolvedValue({
       status: 'SUCCESS',
       reply: { chinese: '真棒！', pinyin: 'Zhēn bàng!', translation: 'Awesome!' },
@@ -430,7 +431,8 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     const wrapper = mountTalk()
     await typeAndSend(wrapper, '我学习中文在学校。')
 
-    expect(wrapper.get('.ai-talk-said').text()).toContain('我学习中文在学校。')
+    expect(wrapper.get('.ai-transcript .is-student').text()).toContain('我学习中文在学校。')
+    expect(wrapper.get('.ai-transcript').text()).not.toContain('真棒！')
     expect(wrapper.get('[data-testid="ai-talk-tip"]').text()).toContain('Place comes before the verb.')
     expect(wrapper.findAll('.ai-transcript li')[1]!.text()).toContain('Tip: 我在学校学习中文。')
 
@@ -517,7 +519,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     const { turns } = api.xiaomeiReply.mock.calls.at(-1)![0]
     expect(turns).toHaveLength(24)
     expect(turns.at(-2)).toEqual({ speaker: 'STUDENT', text: '第12句' })
-    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(27)
+    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(26)
   })
 })
 
@@ -759,12 +761,12 @@ describe('AiTalkTab voice replies', () => {
     expect(wrapper.get('[role="alert"]').text()).toBeTruthy()
     expect(wrapper.get<HTMLInputElement>('.ai-talk-type input').element.value).toBe('我很高兴')
     expect(buttonNamed(wrapper, 'Try the microphone again').exists()).toBe(true)
-    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(1)
+    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(0)
     expect(api.xiaomeiReply).toHaveBeenCalledTimes(1)
 
     await typeAndSend(wrapper, '我今天很高兴')
     expect(api.xiaomeiReply.mock.lastCall?.[0].message).toBe('我今天很高兴')
-    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(3)
+    expect(wrapper.findAll('.ai-transcript li')).toHaveLength(2)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
@@ -861,7 +863,7 @@ describe('AiTalkTab voice replies', () => {
   it('offers a single microphone action at the opener', () => {
     const wrapper = mountTalk()
 
-    expect(wrapper.get('[data-testid="ai-talk-mic"]').attributes('aria-label')).toBe('Speak your reply in Chinese')
+    expect(wrapper.get('[data-testid="ai-talk-mic"]').attributes('aria-label')).toBe('Speak to Xiaomei')
     expect(wrapper.find('.ai-talk-type').exists()).toBe(false)
     expect(wrapper.findAll('.ai-talk-voice-dock button')).toHaveLength(1)
   })
@@ -963,7 +965,7 @@ describe('AiTalkTab voice replies', () => {
     expect(status()).toBe('We didn’t catch that. Click the mic and speak a little longer.')
     expect(wrapper.find('.callout.is-danger').exists()).toBe(false)
     // Her line keeps its tools, as on her other lines.
-    expect(wrapper.findAll('.ai-talk-tools button').map((button) => button.text())).toContain('Hide pinyin')
+    expect(wrapper.findAll('.ai-talk-tools button').map((button) => button.text())).toContain('Pinyin')
 
     await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
     expect(status()).toBe('Listening… Click Send when you’re done, or Cancel.')

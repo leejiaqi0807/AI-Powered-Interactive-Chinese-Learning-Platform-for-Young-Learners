@@ -1,5 +1,5 @@
 <template>
-  <div class="page-stack">
+  <div class="page-stack student-class-lesson" :style="lesson ? classCoverStyle(lesson.classTitle) : undefined">
     <AppToast :message="toast" />
     <template v-if="lesson && lesson.available">
       <ClassPageHeader
@@ -15,13 +15,16 @@
         <template #actions>
           <RouterLink
             class="btn"
-            :class="lesson.archived ? 'btn-secondary' : 'btn-primary'"
+            :class="lesson.archived ? 'btn-secondary' : 'btn-accent'"
             :to="nextAction.to"
             data-testid="lesson-next"
           >
             <CjkText :text="nextAction.label" />
             <IconGlyph v-if="!lesson.archived" name="chevronRight" :size="16" />
           </RouterLink>
+        </template>
+        <template v-if="lesson.stepsTotal" #progress>
+          <progress :value="lesson.stepsDone" :max="lesson.stepsTotal" :aria-label="stateLine" />
         </template>
       </ClassPageHeader>
 
@@ -83,7 +86,7 @@
                   </span>
                   <template v-if="!lesson.archived">
                     <IconGlyph v-if="activity.done" class="class-row-chevron" name="chevronRight" :size="16" />
-                    <span v-else class="btn btn-secondary btn-sm">
+                    <span v-else class="sr-only">
                       {{ t('studentClasses.lesson.start') }}
                     </span>
                   </template>
@@ -183,6 +186,7 @@
 </template>
 
 <script setup lang="ts">
+import { classCoverStyle } from '@/utils/classCover'
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 

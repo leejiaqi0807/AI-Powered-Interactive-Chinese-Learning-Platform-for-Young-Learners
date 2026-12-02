@@ -13,15 +13,19 @@
     </button>
     <div v-if="progress !== null" class="focus-topbar-progress">
       <ProgressBar class="is-lg" :progress="progress" :label="progressLabel || label" />
+      <span class="focus-progress-value" aria-hidden="true">{{ formatPercent(progress, {}, locale) }}</span>
     </div>
     <span v-else aria-hidden="true" />
-    <span class="focus-topbar-label">{{ label }}</span>
+    <span class="focus-topbar-label" :title="label">{{ label }}</span>
   </header>
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
+import { formatPercent } from '@/utils/format'
 
 /**
  * The one top bar of focus-mode learning tasks (lesson player, mistakes review, setup, class activities, lesson
@@ -40,6 +44,7 @@ interface Props {
 
 withDefaults(defineProps<Props>(), { progress: null, progressLabel: '' })
 
+const { locale } = useI18n({ useScope: 'global' })
 const emit = defineEmits<{
   close: []
 }>()

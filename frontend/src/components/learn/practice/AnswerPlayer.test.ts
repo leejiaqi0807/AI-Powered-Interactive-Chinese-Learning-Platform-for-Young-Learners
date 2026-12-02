@@ -368,6 +368,7 @@ describe('AnswerPlayer', () => {
         )
         const bar = wrapper.get('[data-testid="check-bar"]')
         expect(bar.get('.practice-feedback-title').text()).toBe('Skipped.')
+        expect(bar.classes()).toContain('is-skipped')
         expect(bar.text()).toContain('It was 一杯茶 · yì bēi chá · a cup of tea')
         expect(bar.get('.practice-feedback-note').text()).toBe('The audio didn’t play, so it isn’t counted.')
         expect(bar.text()).not.toContain('Mistakes')
@@ -431,9 +432,12 @@ describe('AnswerPlayer', () => {
         // Slow cancels the normal line before it starts.
         first.onerror?.()
         synthesis.utterance().onstart?.()
+        await flushPromises()
+        expect(wrapper.get('.listen-wave').classes()).toContain('is-playing')
         synthesis.utterance().onend?.()
         await flushPromises()
 
+        expect(wrapper.get('.listen-wave').classes()).not.toContain('is-playing')
         expect(wrapper.find('[data-testid="audio-failed"]').exists()).toBe(false)
         expect(synthesis.utterance().rate).toBe(0.55)
       })

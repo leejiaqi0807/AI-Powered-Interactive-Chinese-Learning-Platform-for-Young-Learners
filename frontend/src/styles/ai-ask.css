@@ -1,27 +1,18 @@
 /* Ask SparkBot chat thread, composer, and My reports rail. Shared shell rules live in ai.css. */
 
-/* Ask SparkBot fills the space below the page navigation without collapsing the thread under notices. */
-.ai-helper-page:has(> .ai-ask) {
-  min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
-  min-height: calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
-}
-
-.ai-helper-page > .ai-ask {
-  flex: 1 0 0;
-  min-height: 28rem;
-  max-height: max(30rem, calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 5rem));
-  max-height: max(30rem, calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 5rem));
-}
-
 .ai-ask {
-  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
 }
-
 .ai-ask-chat {
+  height: clamp(450px, calc(100dvh - 248px), 760px);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-height: 0;
+}
+
+.ai-helper-page:has(.ai-status-banner) .ai-ask-chat {
+  height: clamp(400px, calc(100dvh - 330px), 690px);
 }
 
 /* The messages rest on the composer and scroll up from there. */
@@ -40,9 +31,62 @@
 }
 
 .ai-thread-empty {
-  margin-bottom: auto;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  margin: auto;
+  padding: 12px;
+  text-align: center;
 }
-
+.ai-thread-empty .ai-study-art {
+  width: clamp(138px, min(24vw, 32vh), 340px);
+}
+.ai-thread-empty h3 {
+  margin: 0;
+  color: var(--ai-ink);
+  font-size: clamp(20px, 1.7vw, 29px);
+  letter-spacing: -0.035em;
+}
+.ai-thread-empty p {
+  max-width: 43ch;
+  margin: 0;
+  color: var(--ai-muted);
+  line-height: 1.55;
+}
+.ai-samples {
+  display: grid;
+  gap: 9px;
+}
+.ai-samples .card-title {
+  margin-bottom: 5px;
+}
+.ai-sample {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ai-line);
+  border-radius: 10px;
+  background: #faf8fd;
+  color: var(--ai-ink);
+  font-weight: 550;
+  line-height: 1.45;
+  text-align: start;
+}
+.ai-sample .icon-glyph {
+  flex: none;
+  color: var(--ai-violet);
+}
+.ai-sample:hover:not(:disabled) {
+  border-color: #b89ccc;
+  background: var(--ai-tint);
+}
+.ai-sample:disabled {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
 .ai-message {
   display: grid;
   gap: var(--space-1);
@@ -80,8 +124,8 @@
 
 .ai-bubble {
   border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-lg);
-  background: var(--color-primary-500);
-  color: var(--text-on-primary);
+  background: var(--ai-tint);
+  color: var(--ai-ink);
   line-height: var(--line-height-normal);
 }
 
@@ -107,6 +151,8 @@
 }
 
 .ai-ask-composer {
+  border-top: 1px solid var(--ai-line);
+  padding-top: 16px;
   display: grid;
   gap: var(--space-4);
 }
@@ -143,7 +189,7 @@
 
 .ai-reports {
   display: flex;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: var(--space-2);
   min-height: 0;
@@ -155,7 +201,8 @@
 }
 
 .ai-report-list {
-  flex: 1 1 0;
+  max-height: 360px;
+  flex: 0 1 auto;
   align-content: start;
   min-height: 0;
   overflow-y: auto;
@@ -209,57 +256,6 @@
 
 .ai-report-note-head {
   font-weight: var(--font-weight-strong);
-}
-
-@media (max-width: 75rem), (max-height: 37.5rem) {
-  .ai-ask {
-    grid-template-rows: auto;
-  }
-
-  .ai-helper-page:has(> .ai-ask) {
-    min-height: 0;
-  }
-
-  .ai-helper-page > .ai-ask {
-    flex: 0 1 auto;
-    min-height: 0;
-    max-height: none;
-  }
-
-  .ai-reports {
-    flex: 0 1 auto;
-  }
-
-  .ai-report-list {
-    flex: 0 1 auto;
-    overflow-y: visible;
-  }
-}
-
-@media (max-width: 75rem) {
-  .ai-ask-chat {
-    height: max(
-      24rem,
-      calc(100vh - var(--topbar-height) - var(--page-top) - var(--tab-height) - var(--section-gap) - var(--page-bottom))
-    );
-    height: max(
-      24rem,
-      calc(
-        100dvh - var(--topbar-height) - var(--page-top) - var(--tab-height) - var(--section-gap) - var(--page-bottom)
-      )
-    );
-  }
-}
-
-@media (max-height: 37.5rem) {
-  .ai-ask-chat {
-    height: auto;
-  }
-
-  .ai-thread {
-    flex: 0 1 auto;
-    overflow-y: visible;
-  }
 }
 
 @media (forced-colors: active) {

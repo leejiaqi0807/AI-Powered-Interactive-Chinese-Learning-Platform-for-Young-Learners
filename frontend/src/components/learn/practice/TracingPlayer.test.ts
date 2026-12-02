@@ -101,6 +101,7 @@ describe('TracingPlayer', () => {
       { x: 390, y: 90 },
     ]
     expect(count()).toBe('Character 1 of 2 · 0 of 4 strokes')
+    expect(wrapper.get('.hanzi-tile.is-current').text()).toBe('中')
 
     pad.vm.$emit('update:strokes', [inFirst, inFirst, inFirst])
     await wrapper.vm.$nextTick()
@@ -118,9 +119,11 @@ describe('TracingPlayer', () => {
     )
     await wrapper.vm.$nextTick()
     expect(count()).toBe('Character 2 of 2 · 0 of 4 strokes')
+    expect(wrapper.get('.hanzi-tile.is-current').text()).toBe('文')
     expect(wrapper.get('[data-testid="tracing-done"]').attributes('disabled')).toBeDefined()
     pad.vm.$emit('update:strokes', [...Array(4).fill(inFirst), ...Array(4).fill(inSecond)])
     await wrapper.vm.$nextTick()
+    expect(wrapper.find('.hanzi-tile.is-current').exists()).toBe(false)
     expect(wrapper.get('[data-testid="tracing-done"]').attributes('disabled')).toBeUndefined()
 
     // Without each character's strokes, the line counts the whole word.

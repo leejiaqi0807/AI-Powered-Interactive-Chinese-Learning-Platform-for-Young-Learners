@@ -1,5 +1,6 @@
 <template>
   <nav class="practice-set-list" :aria-label="t('practice.setList')">
+    <h2 class="practice-library-title">{{ t('practice.setList') }}</h2>
     <div class="input-with-icon">
       <IconGlyph class="input-icon" name="search" :size="16" />
       <input
@@ -26,7 +27,7 @@
       </div>
 
       <section v-for="group in groups" :key="group.key" class="practice-set-group">
-        <h2 class="practice-set-group-title">
+        <h3 class="practice-set-group-title">
           <button
             class="practice-set-group-toggle"
             type="button"
@@ -36,11 +37,14 @@
           >
             <span>{{ group.label }}</span>
             <span class="practice-set-group-count">
-              {{ t('practice.setsInGroup', { count: group.sets.length }, group.sets.length) }}
+              <span aria-hidden="true">{{ group.sets.length }}</span>
+              <span class="sr-only">{{
+                t('practice.setsInGroup', { count: group.sets.length }, group.sets.length)
+              }}</span>
               <IconGlyph :name="isOpen(group.key) ? 'chevronUp' : 'chevronDown'" :size="16" />
             </span>
           </button>
-        </h2>
+        </h3>
         <ul v-show="isOpen(group.key)" :id="`${baseId}-${group.key}`" class="practice-set-rows">
           <li v-for="set in group.sets" :key="set.id">
             <RouterLink
@@ -151,10 +155,9 @@ function toggle(key: string): void {
   else toggled.add(key)
 }
 
-/** "6 questions · +18 XP"; tracing sets are measured in strokes (omitted on summaries), so only their XP shows. */
+/** Tracing summaries have no stroke count, so their rows show the reward. */
 function metaOf(set: PracticeSetSummary): string {
-  const xp = t('practice.xpTag', { xp: set.xpReward })
-  if (props.type === 'TRACING') return xp
-  return `${t(PRACTICE_ACTIVITIES[props.type].unitKey, { count: set.itemCount }, set.itemCount)} · ${xp}`
+  if (props.type === 'TRACING') return t('practice.xpTag', { xp: set.xpReward })
+  return t(PRACTICE_ACTIVITIES[props.type].unitKey, { count: set.itemCount }, set.itemCount)
 }
 </script>

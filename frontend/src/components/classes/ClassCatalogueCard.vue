@@ -1,5 +1,5 @@
 <template>
-  <article class="class-catalogue-card">
+  <article class="class-catalogue-card" :style="classCoverStyle(card.title)">
     <!-- The class's cover: its tint on squared paper, with its initials. Decoration only; the title names the class. -->
     <div class="class-catalogue-heading" :class="`tint-${nameTint(card.title)}`">
       <ClassAvatar :title="card.title" :size="40" />
@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+import { classCoverStyle } from '@/utils/classCover'
 import { computed } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 

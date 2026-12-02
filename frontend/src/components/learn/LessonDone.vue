@@ -1,9 +1,9 @@
 <template>
   <section class="learn-done" data-testid="lesson-complete" aria-live="polite">
     <figure class="learn-stamp">
-      <span class="seal learn-stamp-seal" lang="zh-CN" aria-hidden="true">{{ result.passed ? '棒' : '加' }}</span>
+      <span class="seal learn-stamp-seal" lang="zh-CN" aria-hidden="true">{{ celebrate ? '棒' : '加' }}</span>
       <figcaption class="learn-stamp-caption">
-        {{ result.passed ? t('learn.bangCaption') : t('learn.jiayouCaption') }}
+        {{ celebrate ? t('learn.bangCaption') : t('learn.jiayouCaption') }}
       </figcaption>
     </figure>
     <h2 class="focus-headline" tabindex="-1">{{ title }}</h2>
@@ -66,8 +66,11 @@ const { t } = useLocalMessages({ learn: [learnMessages, learnBadgeMessages] })
 const today = useResource(xpApi.today)
 const week = computed(() => today.data.value?.week ?? [])
 
+const celebrate = computed(() => props.result.passed && props.result.accuracy > 0)
+
 const title = computed(() => {
-  if (props.result.kind !== 'CHECKPOINT') return t('learn.lessonComplete')
+  if (props.result.kind !== 'CHECKPOINT')
+    return t(props.result.accuracy === 0 ? 'learn.lessonReviewNeeded' : 'learn.lessonComplete')
   return props.result.passed ? t('learn.checkpointPassed') : t('learn.checkpointFailed')
 })
 

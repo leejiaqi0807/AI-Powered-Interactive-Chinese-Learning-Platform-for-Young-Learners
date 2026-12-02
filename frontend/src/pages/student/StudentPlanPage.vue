@@ -1,21 +1,19 @@
 <template>
   <div class="plan-page page-stack">
-    <PageHeaderBlock :title="t('plan.page.title')" :description="goalLine">
-      <template #before>
-        <RouterLink class="btn btn-link" :to="{ name: 'student-progress' }">
-          <IconGlyph name="chevronLeft" :size="16" />
-          {{ t('nav.progress') }}
-        </RouterLink>
-      </template>
-      <template v-if="data" #actions>
-        <RouterLink class="btn btn-ghost" :to="{ name: 'student-level-check' }">
-          {{ t('plan.page.retake') }}
-        </RouterLink>
-        <button class="btn btn-secondary" type="button" data-testid="update-goal" @click="openUpdate">
-          {{ t('plan.page.update') }}
-        </button>
-      </template>
-    </PageHeaderBlock>
+    <header class="plan-detail-header">
+      <RouterLink class="plan-back" :to="{ name: 'student-progress' }"
+        ><IconGlyph name="chevronLeft" :size="16" />{{ t('nav.progress') }}</RouterLink
+      >
+      <div class="plan-heading-row">
+        <h1>{{ t('plan.page.title') }}</h1>
+        <div v-if="data" class="plan-toolbar">
+          <RouterLink :to="{ name: 'student-level-check' }">{{ t('plan.page.retake') }}</RouterLink>
+          <button class="btn btn-secondary" type="button" data-testid="update-goal" @click="openUpdate">
+            <IconGlyph name="edit" :size="16" />{{ t('plan.page.editGoal') }}
+          </button>
+        </div>
+      </div>
+    </header>
 
     <StatePanel
       v-if="resource.loading.value"
@@ -48,6 +46,13 @@
 
     <template v-else>
       <section class="panel plan-stats" :aria-label="t('plan.page.statsLabel')" data-testid="plan-stats">
+        <div class="plan-goal-cell">
+          <span class="plan-goal-icon"><IconGlyph :name="REASON_ICONS[data.goal.reason]" :size="36" /></span>
+          <div>
+            <h2>{{ goalTitle(t, data.goal.title, data.goal.reason) }}</h2>
+            <p>{{ whenLine }}</p>
+          </div>
+        </div>
         <div class="plan-stat">
           <p class="page-eyebrow">{{ t('plan.page.mandarinLevel') }}</p>
           <p class="plan-stat-value">{{ levelSpan(t, data.level.placed, data.level.target) }}</p>
@@ -61,17 +66,8 @@
           <ProgressBar class="is-sm" :progress="data.progress.percent" :label="t('plan.page.planProgress')" />
         </div>
         <div class="plan-stat">
-          <p class="page-eyebrow">{{ t('plan.page.thisWeek') }}</p>
-          <p class="plan-stat-value">
-            {{ t('plan.page.daysOf', { done: data.progress.daysThisWeek, total: DAYS_A_WEEK }) }}
-          </p>
-          <p class="type-caption" :class="{ 'plan-stat-behind': !ended && data.progress.status === 'BEHIND' }">
-            {{ ended ? t('plan.cards.planEnded') : t(`plan.status.${data.progress.status}`) }}
-          </p>
-        </div>
-        <div class="plan-stat">
-          <p class="page-eyebrow">{{ t('plan.page.pace') }}</p>
-          <p class="plan-stat-value">{{ paceDaily(t, data.pace) }}</p>
+          <p class="page-eyebrow">{{ t('plan.page.dailyPace') }}</p>
+          <p class="plan-stat-value">{{ t(PACES[data.pace.key].label) }}</p>
         </div>
       </section>
 
@@ -82,13 +78,26 @@
           <p v-if="pickError" class="field-error" role="alert" data-testid="pick-error">{{ pickError }}</p>
         </section>
 
-        <aside class="panel plan-rail">
-          <section v-if="tasks.length" class="plan-rail-block" aria-labelledby="plan-week-heading">
-            <h2 id="plan-week-heading" class="card-title">{{ t('plan.page.thisWeek') }}</h2>
-            <ul class="plan-tasks" :aria-label="t('plan.page.tasksLabel')" data-testid="plan-tasks">
+        <aside class="plan-detail-aside">
+          <section class="panel plan-week-card" aria-labelledby="plan-week-heading">
+            <div class="plan-week-header">
+              <h2 id="plan-week-heading" class="card-title">
+                <IconGlyph name="calendar" :size="24" />{{ t('plan.page.thisWeek') }}
+              </h2>
+              <span class="plan-week-status" :class="{ 'is-behind': ended || data.progress.status === 'BEHIND' }">{{
+                ended ? t('plan.cards.planEnded') : t(`plan.status.${data.progress.status}`)
+              }}</span>
+            </div>
+            <p class="plan-week-count">
+              {{ t('plan.page.daysOf', { done: data.progress.daysThisWeek, total: DAYS_A_WEEK }) }}
+            </p>
+            <div class="plan-week-meter" aria-hidden="true">
+              <span v-for="day in DAYS_A_WEEK" :key="day" :class="{ 'is-filled': day <= data.progress.daysThisWeek }" />
+            </div>
+            <ul v-if="tasks.length" class="plan-tasks" :aria-label="t('plan.page.tasksLabel')" data-testid="plan-tasks">
               <li v-for="task in tasks" :key="task.key" :class="{ 'is-done': task.done }">
                 <span class="plan-task-box" aria-hidden="true">
-                  <IconGlyph v-if="task.done" name="check" :size="14" />
+                  <IconGlyph :name="task.done ? 'check' : task.icon" :size="19" />
                 </span>
                 <span class="plan-task-copy">
                   <RouterLink v-if="task.to && !task.done" :to="task.to" class="plan-task-title">{{
@@ -97,11 +106,12 @@
                   <span v-else class="plan-task-title">{{ task.title }}</span>
                   <span class="type-caption">{{ task.meta }}</span>
                 </span>
+                <IconGlyph v-if="task.to && !task.done" name="chevronRight" :size="17" />
                 <span class="sr-only">{{ task.done ? t('plan.page.taskDone') : t('plan.page.taskToDo') }}</span>
               </li>
             </ul>
           </section>
-          <PlanOutcomes :plan="data" heading-tag="h2" />
+          <PlanOutcomes class="panel plan-outcomes-card" :plan="data" heading-tag="h2" detail />
           <!-- Learners can report suggestions when SparkBot helped build the plan. -->
           <div class="plan-ai-note" data-testid="plan-ai-note">
             <IconGlyph :name="data.aiAssisted ? 'magic' : 'info'" :size="14" />
@@ -115,8 +125,11 @@
     </template>
 
     <AppOverlay
+      theme="path"
       :open="updating"
       variant="drawer"
+      size="lg"
+      :subtitle="data ? goalTitle(t, data.goal.title, data.goal.reason) : undefined"
       :title="t('plan.page.update')"
       :busy="rebuilding"
       :loading="options.loading.value"
@@ -194,6 +207,7 @@
 
     <!-- Closing the drawer with changes in it asks first (X2.31); without changes it just closes. -->
     <ConfirmDialog
+      theme="calendar"
       :open="discarding"
       :title="t(unconfirmed ? 'plan.page.checkSavedTitle' : 'plan.page.discardTitle')"
       :message="t(unconfirmed ? 'plan.page.updateUnconfirmed' : 'plan.page.discardMessage')"
@@ -208,6 +222,7 @@
 
 <script setup lang="ts">
 import '@/styles/plan.css'
+import '@/styles/plan-detail.css'
 
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
@@ -229,15 +244,8 @@ import {
   sameGoal,
   type GoalDraft,
 } from '@/components/plan/goalDraft'
-import {
-  goalTitle,
-  levelSpan,
-  paceDaily,
-  planExpired,
-  planWhenLine,
-  practiceSetTitle,
-} from '@/components/plan/planFormat'
-import { LEVEL_KEYS } from '@/components/plan/planLabels'
+import { goalTitle, levelSpan, planExpired, planWhenLine, practiceSetTitle } from '@/components/plan/planFormat'
+import { PACES, REASON_ICONS, LEVEL_KEYS } from '@/components/plan/planLabels'
 import PlanOutcomes from '@/components/plan/PlanOutcomes.vue'
 import PlanPath from '@/components/plan/PlanPath.vue'
 import PlanReportLink from '@/components/plan/PlanReportLink.vue'
@@ -245,7 +253,6 @@ import { usePlanOptions } from '@/components/plan/usePlanOptions'
 import { planGoalSubmission } from '@/components/plan/usePlanBuilder'
 import { canTalkWithXiaomei } from '@/composables/usePublicPlatformSettings'
 import { usePlanPick } from '@/components/plan/usePlanPick'
-import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { practiceSetRoute } from '@/config/practiceActivities'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
@@ -322,21 +329,21 @@ const ended = computed(() =>
   Boolean(data.value && planExpired(data.value.progress.status, data.value.goal.deadline, effectiveToday.value)),
 )
 
-const goalLine = computed(() => {
+const whenLine = computed(() => {
   const plan = data.value
   if (!plan) return ''
-  const goal = goalTitle(t, plan.goal.title, plan.goal.reason)
-  const when = planWhenLine(t, locale.value, {
+  return planWhenLine(t, locale.value, {
     ended: ended.value,
     deadline: plan.goal.deadline,
     milestoneDate: plan.milestone?.date ?? null,
     week: plan.weeks.current,
     totalWeeks: plan.weeks.total,
   })
-  return `${goal} · ${when}`
 })
 
-const tasks = computed<{ key: string; done: boolean; title: string; meta: string; to: RouteLocationRaw | null }[]>(() =>
+const tasks = computed<
+  { key: string; done: boolean; title: string; icon: string; meta: string; to: RouteLocationRaw | null }[]
+>(() =>
   (data.value?.thisWeek ?? [])
     .filter((task) => task.kind !== 'XIAOMEI' || task.done || canTalkWithXiaomei(task.textConversationAvailable))
     .map((task, index) => {
@@ -346,6 +353,7 @@ const tasks = computed<{ key: string; done: boolean; title: string; meta: string
           return {
             key,
             done: true,
+            icon: 'check',
             title: task.title,
             meta: t('plan.page.learnDone', { day: formatDate(task.doneOn, { weekday: 'long' }, locale.value) }),
             to: null,
@@ -355,6 +363,7 @@ const tasks = computed<{ key: string; done: boolean; title: string; meta: string
           return {
             key,
             done: false,
+            icon: isCheckpoint ? 'quiz' : 'learn',
             title: task.title,
             meta: t(isCheckpoint ? 'plan.page.learnCheckpoint' : 'plan.page.learnNext', { minutes: task.minutes }),
             to: { name: 'student-learn-lesson', params: { lessonId: task.lessonId } },
@@ -364,6 +373,7 @@ const tasks = computed<{ key: string; done: boolean; title: string; meta: string
           return {
             key,
             done: false,
+            icon: task.practiceType === 'LISTENING' ? 'listening' : 'practice',
             title: practiceSetTitle(t, task.practiceType, task.title),
             meta: t('plan.page.practice'),
             to: practiceSetRoute(task.practiceType, task.practiceSetId),
@@ -372,6 +382,7 @@ const tasks = computed<{ key: string; done: boolean; title: string; meta: string
           return {
             key,
             done: task.done,
+            icon: 'chat',
             title: t('plan.page.xiaomei'),
             meta: t('plan.page.xiaomeiMeta'),
             to: { name: 'student-ai', params: { tab: 'talk' } },

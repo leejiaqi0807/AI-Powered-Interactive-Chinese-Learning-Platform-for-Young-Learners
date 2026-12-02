@@ -725,3 +725,101 @@
     border: var(--border-width-thick) dashed CanvasText;
   }
 }
+
+.content-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.content-title .icon-glyph {
+  flex: none;
+  color: var(--text-brand);
+}
+.content-title.is-lesson {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--border-default);
+  font-weight: 500;
+}
+.queue-total {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2em;
+  padding: 2px 8px;
+  font-size: 0.8em;
+  border-radius: var(--radius-pill);
+  color: var(--text-brand);
+  background: var(--color-primary-100);
+  font-variant-numeric: tabular-nums;
+}
+.admin-home .admin-home-card {
+  border-top: 3px solid var(--color-primary-200);
+}
+.admin-ai-exchange .admin-ai-said {
+  border: 0;
+  border-inline-start: 3px solid var(--color-primary-300);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-50);
+  padding: var(--space-3);
+}
+.admin-ai-exchange .admin-ai-said:nth-child(2) {
+  background: #eef6f3;
+  border-color: #74a490;
+}
+.admin-support-thread .admin-support-message {
+  max-width: 90%;
+  margin-inline-end: auto;
+  padding: var(--space-3);
+  border-inline-start: 3px solid var(--color-primary-300);
+}
+.admin-support-thread .admin-support-message.is-support {
+  margin-inline: auto 0;
+  border-color: #74a490;
+  background: #eef6f3;
+}
+[data-testid='admin-support-detail'] form.admin-section {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-default);
+}
+.admin-ai-totals [data-metric='failed'] {
+  border-inline-start: 4px solid #b85549;
+  background: #fff6f3;
+}
+.admin-ai-totals [data-metric='unavailable'] {
+  border-inline-start: 4px solid #bd842c;
+  background: #fff9ea;
+}
+.admin-ai-settings-grid > section {
+  padding: var(--space-3);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+}
+@media (min-width: 64rem) {
+  .admin-filters.audit-search {
+    display: grid;
+    grid-template-columns: minmax(210px, 1.45fr) repeat(2, minmax(130px, 0.8fr));
+    gap: 12px 18px;
+  }
+  .audit-search .field.is-search {
+    grid-column: 1;
+  }
+}
+
+.trend-frame {
+  position: relative;
+  margin-inline-start: 3em;
+}
+.trend-scale {
+  position: absolute;
+  inset-inline-end: calc(100% + 10px);
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.trend-frame .mini-chart {
+  display: block;
+}
+.trend-frame + .admin-insights-axis {
+  margin-inline-start: 3em;
+}

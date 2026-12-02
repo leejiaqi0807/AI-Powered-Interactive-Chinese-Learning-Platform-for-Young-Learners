@@ -81,11 +81,15 @@ public class LearnPathService {
 
     @Transactional(readOnly = true)
     public LearnPathResponse path(SecurityUserDetails currentUser) {
-        return path(accessService.requireStudent(currentUser));
+        return path(accessService.requireStudent(currentUser), true);
     }
 
     @Transactional(readOnly = true)
     public LearnPathResponse path(StudentProfile student) {
+        return path(student, false);
+    }
+
+    private LearnPathResponse path(StudentProfile student, boolean includeExamples) {
         LearnPathModel model = model(student);
         Map<Long, Long> questionCounts = questionRepository.countPerCheckpoint().stream()
                 .collect(Collectors.toMap(row -> row.getId(), row -> row.getTotal()));
@@ -101,7 +105,7 @@ public class LearnPathService {
         // chest left behind at the end of the path are not lessons, so there is none then.
         LearnPathResponse.NextLesson next = nextStop
                 .filter(StopNode::countsAsLesson)
-                .map(LearnPathService::toNextLesson)
+                .map(stop -> toNextLesson(stop, includeExamples))
                 .orElse(null);
         int completedLessons = model.units().stream().mapToInt(UnitNode::completedCount).sum();
         return new LearnPathResponse(completedLessons, levels, next);
@@ -132,6 +136,7 @@ public class LearnPathService {
         HintPolicyService.Run run = hintPolicyService.startRun(student, hintScope(lessonId));
         return new LessonPlayResponse(
                 lesson.getTitle(),
+                lesson.getUnit().getTitle(),
                 lesson.getLessonKind(),
                 lesson.getLessonKind() == LearnLessonKind.CHECKPOINT ? RewardRules.CHECKPOINT_PASS_PERCENT : null,
                 questions.stream().map(question -> gradable(question).view(question.getId())).toList(),
@@ -285,7 +290,7 @@ public class LearnPathService {
         return questions;
     }
 
-    private static LearnPathResponse.NextLesson toNextLesson(StopNode stop) {
+    private LearnPathResponse.NextLesson toNextLesson(StopNode stop, boolean includeExamples) {
         LearnUnit unit = stop.lesson().getUnit();
         return new LearnPathResponse.NextLesson(
                 stop.lesson().getId(),
@@ -296,7 +301,18 @@ public class LearnPathService {
                 unit.getTitle(),
                 unit.getTitleZh(),
                 stop.lesson().getMinutes(),
-                stop.lesson().getXpReward());
+                stop.lesson().getXpReward(),
+                includeExamples ? lessonExamples(stop.lesson().getId()) : List.of());
+    }
+
+    private List<LearnPathResponse.LessonExample> lessonExamples(Long lessonId) {
+        return questionRepository.findPhrasesByLessonIdOrderByPositionAscIdAsc(lessonId).stream()
+                .filter(phrase -> phrase.hanzi() != null && phrase.pinyin() != null && !phrase.pinyin().isBlank())
+                .map(phrase -> new LearnPathResponse.LessonExample(phrase.hanzi().strip(), phrase.pinyin().strip()))
+                .filter(example -> example.hanzi().matches("\\p{IsHan}{1,4}"))
+                .distinct()
+                .limit(2)
+                .toList();
     }
 
     private static LearnPathResponse.Unit toUnit(UnitNode node, Long nextId) {

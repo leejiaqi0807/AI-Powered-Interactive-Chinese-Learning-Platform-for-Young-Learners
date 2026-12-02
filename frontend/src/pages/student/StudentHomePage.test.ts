@@ -62,13 +62,18 @@ describe('StudentHomePage', () => {
   it('shows the goal as a strip, the next lesson as the one big action, and today’s plan beside it', async () => {
     const { wrapper } = await mountPage()
 
-    // The h1 is for screen readers: the header bar names the page.
     expect(wrapper.get('h1').text()).toBe('Welcome back, Amira')
-    expect(wrapper.get('h1').classes()).toContain('sr-only')
+    expect(wrapper.get('.home-welcome h1').isVisible()).toBe(true)
     const goal = wrapper.get('[data-testid="home-goal"]')
-    expect(goal.text()).toContain('Travel to Shanghai · by Sat 18 Jul')
+    expect(goal.get('.home-strip-title').text()).toBe('Travel to Shanghai')
+    expect(goal.get('.home-goal-date').text()).toBe('By Sat 18 Jul')
     // Each number once: the weeks and the status, no percent beside them.
-    expect(goal.get('[data-testid="home-goal-status"]').text()).toBe('Week 2 of 10 · on track')
+    expect(
+      goal
+        .get('[data-testid="home-goal-status"]')
+        .findAll('span')
+        .map((part) => part.text()),
+    ).toEqual(['Week 2 of 10', 'On track'])
     expect(goal.text()).not.toContain('%')
     const action = goal.get('[data-testid="home-goal-action"]')
     expect(action.text()).toBe('View my plan')
@@ -76,10 +81,10 @@ describe('StudentHomePage', () => {
     expect(wrapper.find('[data-testid="home-plan-notice"]').exists()).toBe(false)
 
     const next = wrapper.get('[data-testid="home-next"]')
-    expect(next.text()).toContain('Next in your plan · Learn · Unit 1 · Say hello')
+    expect(next.get('.page-eyebrow').text()).toBe('Unit 1 / Say hello')
     expect(next.text()).toContain('Introduce yourself')
-    expect(next.get('.home-next-meta').text()).toBe('About 4 minutes · +10 XP')
-    expect(next.text()).toContain('You’ll learn: “My name is Xiaomei.”')
+    expect(next.get('.home-next-meta').text()).toBe('About 4 min · +10 XP')
+    expect(next.get('.home-next-example').text()).toContain('My name is Xiaomei.')
     const start = next.get('[data-testid="home-continue"]')
     expect(start.text()).toBe('Start lesson')
     expect(start.attributes('href')).toBe('/student/learn/lessons/103')
@@ -93,7 +98,7 @@ describe('StudentHomePage', () => {
     expect(todayPlan.text()).toContain('20 / 30 XP')
     expect(todayPlan.text()).toContain('Fix 6 mistakes')
     // S3.01: where the review is, about half a minute a mistake, and what it pays.
-    expect(todayPlan.text()).toContain('Practice · 3 min · First mistake cleared each day: +10 XP')
+    expect(todayPlan.text()).toContain('3 min · First fix today: +10 XP')
     expect(todayPlan.text()).toContain('Talk with Xiaomei')
     expect(todayPlan.text()).not.toContain('Live')
     // The next lesson is the big card; the rail does not repeat it, and every row has one small action.
@@ -104,6 +109,37 @@ describe('StudentHomePage', () => {
     expect(todayPlan.findAll('.home-timeline-when').map((when) => when.text())).toEqual(['Then', 'Anytime'])
     expect(wrapper.find('[data-testid="home-email"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="home-build"]').exists()).toBe(false)
+  })
+
+  it('shows the four tones on the introductory pinyin unit with its actual lesson word', async () => {
+    const next = homeView().next!
+    api.home.mockResolvedValue(
+      homeView({
+        firstTime: true,
+        next: {
+          ...next,
+          unitTitle: 'Pinyin and tones',
+          unitTitleZh: '拼音',
+          character: '妈',
+          phrase: { hanzi: '妈', pinyin: 'mā', meaning: 'mum' },
+        },
+      }),
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.findAll('.home-tone-sample li').map((tone) => tone.text())).toEqual(['mā', 'má', 'mǎ', 'mà'])
+    expect(wrapper.get('.home-card-reading b').text()).toBe('mā')
+    expect(wrapper.get('.home-card-reading span').text()).toBe('mum')
+  })
+
+  it('keeps a sentence meaning with the example and uses only the matching word on the character card', async () => {
+    const next = homeView().next!
+    api.home.mockResolvedValue(
+      homeView({ next: { ...next, characterWord: { hanzi: '我', pinyin: 'wǒ', meaning: 'I' } } }),
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('.home-tone-sample').exists()).toBe(false)
+    expect(wrapper.get('.home-card-reading span').text()).toBe('I')
+    expect(wrapper.get('.home-next-example').text()).toContain('My name is Xiaomei.')
   })
 
   it('names only the mistakes included in the review opened from Home', async () => {
@@ -131,7 +167,12 @@ describe('StudentHomePage', () => {
     api.home.mockResolvedValue(homeView({ plan: planSummary({ week: 3, status: 'BEHIND', daysBehind: 2 }) }))
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('[data-testid="home-goal-status"]').text()).toBe('Week 3 of 10 · behind')
+    expect(
+      wrapper
+        .get('[data-testid="home-goal-status"]')
+        .findAll('span')
+        .map((part) => part.text()),
+    ).toEqual(['Week 3 of 10', 'Behind'])
     expect(wrapper.get('[data-testid="home-goal"]').text()).not.toContain('study days')
     expect(wrapper.get('[data-testid="home-plan-notice"]').text()).toBe(
       'You’re 2 study days behind. You can review your study days in Progress or move your goal date to Sat 25 Jul.',
@@ -162,7 +203,7 @@ describe('StudentHomePage', () => {
     const { wrapper } = await mountPage()
 
     const goal = wrapper.get('[data-testid="home-goal"]')
-    expect(goal.text()).toContain('Travel to Shanghai · was due Sat 16 May')
+    expect(goal.get('.home-goal-date').text()).toBe('Was due Sat 16 May')
     expect(goal.get('[data-testid="home-goal-status"]').text()).toBe('Plan ended')
     const action = goal.get('[data-testid="home-goal-action"]')
     expect(action.text()).toBe('Set a new goal')
@@ -178,7 +219,12 @@ describe('StudentHomePage', () => {
     api.home.mockResolvedValue(homeView({ plan: planSummary({ deadline: '2026-05-18' }) }))
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('[data-testid="home-goal-status"]').text()).toBe('Week 2 of 10 · on track')
+    expect(
+      wrapper
+        .get('[data-testid="home-goal-status"]')
+        .findAll('span')
+        .map((part) => part.text()),
+    ).toEqual(['Week 2 of 10', 'On track'])
   })
 
   // The path goes on past the plan's last unit (the plan is finished, or it ends before the path does).
@@ -200,7 +246,7 @@ describe('StudentHomePage', () => {
     expect(wrapper.find('[data-testid="home-goal"]').exists()).toBe(true)
   })
 
-  it('shows the goal on the top strip and today’s first steps in the rail on the first day with a plan', async () => {
+  it('shows the goal below the desk and today’s first steps in the rail on the first day with a plan', async () => {
     api.home.mockResolvedValue(
       homeView({
         firstTime: true,
@@ -210,18 +256,24 @@ describe('StudentHomePage', () => {
     )
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('h1').text()).toBe('Welcome to MandarinSpark, Amira')
+    expect(wrapper.get('h1').text()).toBe('Welcome, Amira')
     // The same strip as any other day (S3.03), and no goal card in the rail.
     const goal = wrapper.get('.home-strip[data-testid="home-goal"]')
-    expect(goal.text()).toContain('Travel to Shanghai · by Sat 18 Jul')
-    expect(goal.get('[data-testid="home-goal-status"]').text()).toBe('Week 1 of 9 · just started')
+    expect(goal.get('.home-strip-title').text()).toBe('Travel to Shanghai')
+    expect(goal.get('.home-goal-date').text()).toBe('By Sat 18 Jul')
+    expect(
+      goal
+        .get('[data-testid="home-goal-status"]')
+        .findAll('span')
+        .map((part) => part.text()),
+    ).toEqual(['Week 1 of 9', 'Just started'])
     const action = goal.get('[data-testid="home-goal-action"]')
     expect(action.text()).toBe('View my plan')
     expect(action.attributes('href')).toBe('/student/progress/plan')
     expect(wrapper.findAll('[data-testid="home-goal"]')).toHaveLength(1)
     expect(wrapper.get('.home-rail').text()).not.toContain('Your goal')
     const next = wrapper.get('[data-testid="home-next"]')
-    expect(next.text()).toContain('First in your plan · Learn · Unit 1')
+    expect(next.get('.page-eyebrow').attributes('title')).toBe('First in your plan · Learn · Unit 1')
     expect(next.text()).toContain('Quick review ·')
     expect(next.get('[data-testid="home-continue"]').text()).toBe('Start Unit 1')
 
@@ -229,7 +281,8 @@ describe('StudentHomePage', () => {
     expect(todayPlan.get('h2').text()).toBe('Today’s plan')
     expect(todayPlan.text()).toContain('0 / 20 XP')
     expect(todayPlan.findAll('.home-timeline-when').map((when) => when.text())).toEqual(['Then', 'Anytime', 'Optional'])
-    expect(todayPlan.text()).toContain('Listening set: At the Café')
+    expect(todayPlan.get('.home-timeline-title').text()).toBe('At the Café')
+    expect(todayPlan.text()).toContain('Listening practice')
     expect(todayPlan.text()).toContain('Say hi to Xiaomei')
     expect(todayPlan.text()).toContain('Travel Mandarin')
     expect(todayPlan.text()).toContain('Class · best after Unit 3 · no XP')
@@ -239,25 +292,31 @@ describe('StudentHomePage', () => {
   })
 
   it.each([
-    [planSummary({ deadline: null, week: 1, totalWeeks: 8 }), 'Travel to Shanghai · no date', 'Week 1 of 8'],
+    [planSummary({ deadline: null, week: 1, totalWeeks: 8 }), 'No date', 'Week 1 of 8'],
     [
       planSummary({ deadline: '2026-06-01', milestoneDate: '2026-06-01', week: 1, totalWeeks: 2 }),
-      'Travel to Shanghai · first milestone by Mon 1 Jun',
+      'First milestone by Mon 1 Jun',
       'Week 1 of 2',
     ],
-    [planSummary({ week: 1, totalWeeks: 9 }), 'Travel to Shanghai · by Sat 18 Jul', 'Week 1 of 9'],
+    [planSummary({ week: 1, totalWeeks: 9 }), 'By Sat 18 Jul', 'Week 1 of 9'],
   ])('names the first week of each kind of plan on the strip (%#)', async (plan, line, week) => {
     api.home.mockResolvedValue(
       homeView({ firstTime: true, today: FIRST_DAY, plan: { ...plan, status: 'STARTS_TODAY' } }),
     )
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('[data-testid="home-goal"] .home-strip-title').text()).toBe(line)
-    expect(wrapper.get('[data-testid="home-goal-status"]').text()).toBe(`${week} · just started`)
+    expect(wrapper.get('.home-strip-title').text()).toBe('Travel to Shanghai')
+    expect(wrapper.get('.home-goal-date').text()).toBe(line)
+    expect(
+      wrapper
+        .get('.home-week-status')
+        .findAll('span')
+        .map((part) => part.text()),
+    ).toEqual([week, 'Just started'])
   })
 
   it.each([
-    ['en', '2 lessons · about 19 min left'],
+    ['en', 'About 19 min · 2 lessons'],
     ['ms', '2 pelajaran · kira-kira 19 minit lagi'],
     ['zh-CN', '共 2 节课，剩余约 19 分钟'],
   ] as const)('uses the remaining unit time on a first visit in %s', async (lang, expected) => {
@@ -561,7 +620,7 @@ describe('StudentHomePage', () => {
     api.home.mockResolvedValue(homeView({ plan: planSummary({ status: 'COMPLETE', deadline: '2026-05-01' }) }))
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('[data-testid="home-goal-status"]').text()).toContain('plan complete')
+    expect(wrapper.get('.home-status-label').text()).toBe('Plan complete')
     expect(wrapper.get('[data-testid="home-today"] h2').text()).toBe('Today')
     expect(wrapper.get('[data-testid="home-next"] .page-eyebrow').text()).toContain('Next in Learn')
     expect(wrapper.find('[data-testid="home-plan-notice"]').exists()).toBe(false)
@@ -573,8 +632,6 @@ describe('StudentHomePage', () => {
     )
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('[data-testid="home-goal"] .home-strip-title').text()).toBe(
-      'Travel to Shanghai · first milestone by Mon 1 Jun',
-    )
+    expect(wrapper.get('.home-goal-date').text()).toBe('First milestone by Mon 1 Jun')
   })
 })

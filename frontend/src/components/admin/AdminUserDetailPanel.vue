@@ -56,6 +56,35 @@
           </dl>
         </section>
 
+        <section class="admin-section admin-ruled" aria-labelledby="admin-users-audit-title">
+          <div class="section-header">
+            <h3 id="admin-users-audit-title" class="card-title">{{ t('adminUsers.recentAudit') }}</h3>
+            <RouterLink
+              class="btn btn-ghost btn-sm admin-link-action"
+              :to="{ name: 'admin-audit-log', query: { user: user.id } }"
+              data-testid="admin-users-audit-all"
+              :aria-label="t('adminUsers.viewAllAudit', { name: user.fullName })"
+            >
+              {{ t('adminUsers.viewAll') }}
+              <IconGlyph name="chevronRight" :size="16" />
+            </RouterLink>
+          </div>
+          <ol v-if="user.recentAudit.length" class="row-list">
+            <li v-for="entry in user.recentAudit" :key="entry.id">
+              <RouterLink class="admin-home-row" :to="{ name: 'admin-audit-log', query: { entry: entry.id } }">
+                <span class="row-list-copy">
+                  <span class="row-list-title">{{ auditActionLabel(t, entry.actionType) }}</span>
+                  <span class="row-list-meta">{{ auditMeta(entry, user) }}</span>
+                  <span v-if="entry.actionType === 'ACCOUNT_CREATED' && user.role === 'STUDENT'" class="row-list-meta">
+                    {{ t('adminUsers.signedUpAsLearner') }}
+                  </span>
+                </span>
+                <IconGlyph class="admin-row-chevron" name="chevronRight" :size="16" />
+              </RouterLink>
+            </li>
+          </ol>
+          <p v-else class="admin-meta">{{ t('adminUsers.noAudit') }}</p>
+        </section>
         <div v-if="user.deleted" class="admin-section admin-ruled">
           <p class="admin-meta" data-testid="admin-users-access-hint">{{ t('adminUsers.deletedNote') }}</p>
         </div>
@@ -93,36 +122,6 @@
             {{ accessError }}
           </p>
         </div>
-      </section>
-
-      <section class="panel admin-detail" aria-labelledby="admin-users-audit-title">
-        <div class="section-header">
-          <h2 id="admin-users-audit-title" class="card-title">{{ t('adminUsers.recentAudit') }}</h2>
-          <RouterLink
-            class="btn btn-ghost btn-sm admin-link-action"
-            :to="{ name: 'admin-audit-log', query: { user: user.id } }"
-            data-testid="admin-users-audit-all"
-            :aria-label="t('adminUsers.viewAllAudit', { name: user.fullName })"
-          >
-            {{ t('adminUsers.viewAll') }}
-            <IconGlyph name="chevronRight" :size="16" />
-          </RouterLink>
-        </div>
-        <ol v-if="user.recentAudit.length" class="row-list">
-          <li v-for="entry in user.recentAudit" :key="entry.id">
-            <RouterLink class="admin-home-row" :to="{ name: 'admin-audit-log', query: { entry: entry.id } }">
-              <span class="row-list-copy">
-                <span class="row-list-title">{{ auditActionLabel(t, entry.actionType) }}</span>
-                <span class="row-list-meta">{{ auditMeta(entry, user) }}</span>
-                <span v-if="entry.actionType === 'ACCOUNT_CREATED' && user.role === 'STUDENT'" class="row-list-meta">
-                  {{ t('adminUsers.signedUpAsLearner') }}
-                </span>
-              </span>
-              <IconGlyph class="admin-row-chevron" name="chevronRight" :size="16" />
-            </RouterLink>
-          </li>
-        </ol>
-        <p v-else class="admin-meta">{{ t('adminUsers.noAudit') }}</p>
       </section>
     </template>
   </div>

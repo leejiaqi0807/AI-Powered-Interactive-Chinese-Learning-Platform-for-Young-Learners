@@ -1,5 +1,5 @@
 <template>
-  <div class="practice-review">
+  <div class="practice-review focus-theme focus-theme-review">
     <AppToast :message="toast" />
     <FocusTopBar
       :label="topLabel"
@@ -71,6 +71,9 @@
       <QuestionStage
         v-else-if="question"
         v-model="answer"
+        audio-strip
+        :context-title="t('learn.reviewTitle')"
+        context-icon="history"
         :question="question"
         :locked="checking || check !== null"
         :check="check"
@@ -134,6 +137,7 @@
     </CheckBar>
 
     <ConfirmDialog
+      theme="practice"
       :open="leaving"
       :title="t('learn.leaveReviewTitle')"
       :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveReviewMessage')"
@@ -300,7 +304,34 @@ function leave(): void {
 /* The review question keeps its place between steps and leaves room for feedback in a short desktop window. */
 .practice-review {
   --focus-label-width: 14rem;
-  --focus-stage-top: clamp(var(--space-6), calc(45vh - 16rem), 152px);
+  --focus-stage-top: 0;
+  --focus-column: 50rem;
+  --focus-bar-width: 58rem;
+  --color-primary-500: #765293;
+  --color-primary-50: #efe9f9;
+}
+:global(.focus-main:has(.practice-review)) {
+  background: #f7f5fa;
+}
+.practice-review :deep(.focus-topbar) {
+  background: #f7f5fa;
+}
+.practice-review .focus-stage {
+  padding: clamp(22px, 3vw, 40px);
+  margin: clamp(20px, 5vh, 54px) auto 26px;
+  border: 1px solid #dfd8e7;
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 4px 15px #4e3a6508;
+}
+.practice-review :deep(.focus-footer) {
+  border-top-color: #e4dce9;
+}
+.practice-review :deep(.btn-primary:not(:disabled, [aria-disabled='true'])) {
+  background: #ffca69;
+  border-color: #e2ab4a;
+  color: #382b23;
+  box-shadow: none;
 }
 
 .practice-review-done {

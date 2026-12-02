@@ -18,5 +18,5 @@
  * question above never moves). `tone` turns the footer into the result band shown after an answer or at the end of an
  * activity.
  */
-defineProps<{ tone?: 'correct' | 'wrong' | 'done' | null }>()
+defineProps<{ tone?: 'correct' | 'wrong' | 'skipped' | 'done' | null }>()
 </script>

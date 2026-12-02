@@ -2,42 +2,6 @@
    and Setup: DailyGoalMeter, ListenButtons, RankUpDialog, QuestionStage, sentence tiles, CheckBar, and finished stats. */
 
 /* Daily goal meter: rail block (Learn) and inline strip (Practice). */
-.learn-goal {
-  display: grid;
-  gap: var(--space-2);
-  width: 100%;
-}
-
-.learn-goal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.learn-goal-label {
-  font-size: var(--type-body-size);
-  font-weight: var(--font-weight-heading);
-  line-height: var(--line-height-normal);
-}
-
-.learn-goal-value {
-  font-size: var(--type-label-size);
-  font-weight: var(--font-weight-strong);
-  line-height: var(--line-height-normal);
-  white-space: nowrap;
-}
-
-.learn-goal-hint {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--type-caption-size);
-  line-height: var(--line-height-normal);
-}
-
 .practice-goal {
   display: flex;
   flex-wrap: wrap;
@@ -64,13 +28,8 @@
 }
 
 /* The track stays visible at 0 XP across both meter layouts. */
-.learn-goal .progress-bar,
 .practice-goal .progress-bar {
   background: var(--border-default);
-}
-
-.learn-goal.is-reached .learn-goal-hint {
-  color: var(--color-success-text);
 }
 
 /* Listen buttons (speech synthesis): a small Listen for rows, the 56 speaker beside a question's word, the 84 speaker of
@@ -260,7 +219,7 @@
 }
 
 /* On the filled correct option the pinyin inherits the row's white (or HighlightText) color. */
-.option-row.is-correct .learn-option-pinyin {
+.option-row.is-correct:where(:not(.is-revealed)) .learn-option-pinyin {
   color: inherit;
 }
 
@@ -368,7 +327,7 @@
 
 /* Check bar: the shared footer (FocusFooter) of a question. After the answer it is a band with the verdict on the left
    and Continue on the right. */
-.learn-checkbar:is(.is-correct, .is-wrong) .focus-footer-inner {
+.learn-checkbar:is(.is-correct, .is-wrong, .is-skipped) .focus-footer-inner {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
@@ -500,7 +459,6 @@
 }
 
 @media (max-width: 48rem) {
-  .learn-goal-head,
   .learn-done-stats {
     flex-wrap: wrap;
   }
@@ -517,7 +475,7 @@
     border-left: 0;
   }
 
-  .learn-checkbar:is(.is-correct, .is-wrong) .focus-footer-inner {
+  .learn-checkbar:is(.is-correct, .is-wrong, .is-skipped) .focus-footer-inner {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -528,7 +486,7 @@
 }
 
 @media (height > 37.5rem) {
-  html:has(.learn-checkbar:is(.is-correct, .is-wrong)),
+  html:has(.learn-checkbar:is(.is-correct, .is-wrong, .is-skipped)),
   html:has(.learn-checkbar .hint-panel-card) {
     --focus-footer-clearance: 224px;
   }
@@ -564,4 +522,36 @@
     color: transparent;
     forced-color-adjust: none;
   }
+}
+
+.learn-checkbar.is-skipped {
+  background: var(--color-primary-50);
+}
+.learn-checkbar.is-skipped .learn-checkbar-icon {
+  color: var(--text-brand);
+  background: var(--color-primary-100);
+}
+.focus-stage .focus-title[tabindex='-1']:focus-visible {
+  outline: none;
+  border-inline-start: 4px solid var(--text-brand);
+  padding-inline-start: var(--space-3);
+}
+@media (forced-colors: active) {
+  .focus-stage .focus-title[tabindex='-1']:focus-visible {
+    border-color: Highlight;
+  }
+}
+
+.learn-option.is-revealed {
+  background: var(--color-primary-50);
+  border-color: var(--color-primary-300);
+  color: var(--text-primary);
+}
+.learn-option.is-revealed .learn-option-mark {
+  color: var(--text-brand);
+}
+.learn-revealed-label {
+  color: var(--text-brand);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
 }

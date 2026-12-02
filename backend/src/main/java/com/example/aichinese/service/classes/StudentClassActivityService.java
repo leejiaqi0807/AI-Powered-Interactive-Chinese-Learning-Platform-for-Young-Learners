@@ -52,7 +52,7 @@ public class StudentClassActivityService {
     private final ClassActivityCompletionRepository completionRepository;
     private final HintPolicyService hintPolicyService;
 
-    private record OpenActivity(StudentProfile student, Long classId, Lesson lesson, LessonActivity activity) {
+    private record OpenActivity(StudentProfile student, Long classId, String classTitle, Lesson lesson, LessonActivity activity) {
     }
 
     private OpenActivity open(StudentProfile student, String type, Long activityId) {
@@ -63,7 +63,8 @@ public class StudentClassActivityService {
                 .filter(ClassContentSupport::isLive)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ACTIVITY_NOT_FOUND));
         ClassAccessService.StudentLesson context = access.requireOpenLesson(student, activity.getLesson().getId());
-        return new OpenActivity(student, context.coursePackage().getId(), context.lesson(), activity);
+        return new OpenActivity(student, context.coursePackage().getId(), context.coursePackage().getTitle(),
+                context.lesson(), activity);
     }
 
     @Transactional(readOnly = true)
@@ -99,6 +100,7 @@ public class StudentClassActivityService {
                 index + 1,
                 activities.size(),
                 open.lesson().getTitle(),
+                open.classTitle(),
                 index + 1 < activities.size() ? ref(activities.get(index + 1)) : null,
                 cards,
                 characters,

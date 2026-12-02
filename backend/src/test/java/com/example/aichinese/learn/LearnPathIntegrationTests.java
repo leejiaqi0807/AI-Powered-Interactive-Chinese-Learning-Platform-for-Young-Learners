@@ -56,6 +56,10 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.completedLessons").value(0))
                 .andExpect(jsonPath("$.data.nextLesson.title").value(FIRST))
+                .andExpect(jsonPath("$.data.nextLesson.examples.length()").value(2))
+                .andExpect(jsonPath("$.data.nextLesson.examples[0].hanzi").value("妈"))
+                .andExpect(jsonPath("$.data.nextLesson.examples[0].pinyin").value("mā"))
+                .andExpect(jsonPath("$.data.nextLesson.examples[1].hanzi").value("马"))
                 // Unit 1 has 7 lessons (its review included) and an optional bonus chest, which is no lesson.
                 .andExpect(jsonPath("$.data.levels[0].units[0].lessonCount").value(7))
                 .andExpect(jsonPath("$.data.levels[0].units[0].lessons.length()").value(8))

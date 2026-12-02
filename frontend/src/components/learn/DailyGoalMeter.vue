@@ -1,7 +1,7 @@
 <template>
   <!-- The strip above the Practice stage: one line, "Goal reached" at its end once it is. -->
   <div v-if="strip" class="practice-goal" :class="{ 'is-reached': reached }" data-testid="daily-goal">
-    <span>{{ t('common.dailyGoal') }}</span>
+    <span class="practice-goal-label"><IconGlyph name="target" :size="19" />{{ t('common.dailyGoal') }}</span>
     <ProgressBar
       class="practice-goal-bar"
       :progress="percent"
@@ -16,15 +16,39 @@
   </div>
 
   <div v-else class="learn-goal" :class="{ 'is-reached': reached }" data-testid="daily-goal">
-    <div class="learn-goal-head">
-      <span class="learn-goal-label">{{ t('common.dailyGoal') }}</span>
-      <strong class="learn-goal-value">{{ t('learn.xpOfGoal', { xp: todayXp, goal: goalXp }) }}</strong>
+    <h2 class="learn-rail-heading">
+      <span class="learn-rail-icon is-lilac"><IconGlyph name="target" :size="17" /></span>{{ t('common.dailyGoal') }}
+    </h2>
+    <div class="learn-goal-body">
+      <div
+        class="learn-goal-ring"
+        role="progressbar"
+        :aria-label="t('common.dailyGoal')"
+        :aria-valuenow="percent"
+        :aria-valuetext="t('learn.xpOfGoal', { xp: todayXp, goal: goalXp })"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
+        <svg viewBox="0 0 68 68" aria-hidden="true">
+          <circle cx="34" cy="34" r="29" />
+          <circle
+            v-if="percent > 0"
+            class="learn-ring-fill"
+            cx="34"
+            cy="34"
+            r="29"
+            pathLength="100"
+            :stroke-dasharray="[percent, 100].join(' ')"
+            transform="rotate(-90 34 34)"
+          />
+        </svg>
+        <strong>{{ todayXp }}<small>XP</small></strong>
+      </div>
+      <div>
+        <strong>{{ t('learn.xpTarget', { goal: goalXp }) }}</strong>
+        <p class="learn-goal-hint">{{ reached ? t('learn.goalReached') : pendingHint }}</p>
+      </div>
     </div>
-    <ProgressBar :progress="percent" :tone="reached ? 'success' : 'primary'" :label="t('common.dailyGoal')" />
-    <p class="learn-goal-hint">
-      <IconGlyph v-if="reached" name="check" :size="14" />
-      {{ reached ? t('learn.goalReached') : pendingHint }}
-    </p>
   </div>
 </template>
 

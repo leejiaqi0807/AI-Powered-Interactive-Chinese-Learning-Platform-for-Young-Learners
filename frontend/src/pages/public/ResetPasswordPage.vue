@@ -1,5 +1,5 @@
 <template>
-  <AuthShell>
+  <AuthShell class="auth-access auth-access--recovery auth-link-state">
     <div v-if="state === 'checking'" class="auth-checking" role="status">
       <h1 class="sr-only">{{ isInvite ? t('recovery.inviteTitle') : t('recovery.resetTitle') }}</h1>
       <span class="spinner" aria-hidden="true" />
@@ -48,6 +48,9 @@
     </div>
 
     <div v-else-if="state === 'invalid'" ref="invalidSection" class="auth-form">
+      <span class="state-icon confirm-email-icon is-invalid" aria-hidden="true"
+        ><IconGlyph name="lock" :size="24"
+      /></span>
       <h1 class="auth-title">{{ isInvite ? t('recovery.inviteExpiredTitle') : t('recovery.expiredTitle') }}</h1>
       <p class="callout is-warning" role="alert" data-testid="link-invalid">
         <IconGlyph name="alert" :size="18" />

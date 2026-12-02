@@ -4,6 +4,7 @@ export const classCatalogueMessages = {
     filters: {
       label: 'Filter classes by theme',
       all: 'All',
+      allThemes: 'All themes',
     },
     matched: 'No classes matched | 1 class matched | {count} classes matched',
     lookingElse: 'Looking for something else?',
@@ -38,6 +39,7 @@ export const classCatalogueMessages = {
     filters: {
       label: 'Tapis kelas mengikut tema',
       all: 'Semua',
+      allThemes: 'Semua tema',
     },
     matched: 'Tiada kelas sepadan | 1 kelas sepadan | {count} kelas sepadan',
     lookingElse: 'Mencari sesuatu yang lain?',
@@ -72,6 +74,7 @@ export const classCatalogueMessages = {
     filters: {
       label: '按主题筛选课堂',
       all: '全部',
+      allThemes: '全部主题',
     },
     matched: '没有匹配的课堂 | 找到 1 个课堂 | 找到 {count} 个课堂',
     lookingElse: '想找别的课堂？',

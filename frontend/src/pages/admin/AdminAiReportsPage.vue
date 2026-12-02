@@ -1,6 +1,6 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('adminAi.reportsTitle') }}</h1>
+  <div class="page-stack workspace-page studio-reports">
+    <WorkspaceHeading :title="t('adminAi.reportsTitle')" icon="shield" />
     <AdminAiTabs />
     <DataNotice :error="decisionError" />
 
@@ -102,15 +102,15 @@
 
           <section class="admin-ai-exchange" :aria-label="t('adminAi.exchangeLabel')">
             <div class="admin-ai-said admin-ruled">
-              <h3 class="admin-meta">{{ t(snapshotLabels.prompt) }}</h3>
+              <h3 class="admin-meta"><IconGlyph name="chat" :size="15" />{{ t(snapshotLabels.prompt) }}</h3>
               <p class="is-strong">{{ selected.promptSnapshot || t('adminAi.notAttached') }}</p>
             </div>
             <div class="admin-ai-said admin-ruled">
-              <h3 class="admin-meta">{{ t(snapshotLabels.answer) }}</h3>
+              <h3 class="admin-meta"><IconGlyph name="ai" :size="15" />{{ t(snapshotLabels.answer) }}</h3>
               <p>{{ selected.aiResponseSnapshot || t('adminAi.notAttached') }}</p>
             </div>
             <div v-if="selected.description" class="admin-ai-said admin-ruled">
-              <h3 class="admin-meta">{{ t('adminAi.studentNote') }}</h3>
+              <h3 class="admin-meta"><IconGlyph name="pen" :size="15" />{{ t('adminAi.studentNote') }}</h3>
               <p>{{ selected.description }}</p>
             </div>
           </section>
@@ -209,6 +209,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, nextTick, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 

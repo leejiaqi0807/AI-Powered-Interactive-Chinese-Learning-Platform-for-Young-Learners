@@ -76,11 +76,11 @@ describe('StudentAiHelperPage', () => {
     api.reports.mockResolvedValue(pageOf([]))
   })
 
-  it('keeps one h1 for assistive technology and the practice note on the tab row, without a request count', async () => {
+  it('shows the Talk heading with its practice note, without a request count', async () => {
     const wrapper = await mountPage()
 
-    expect(wrapper.get('h1').classes()).toContain('sr-only')
-    expect(wrapper.get('[data-testid="tabs"] .route-tabs-note').text()).toBe('Practice only · no XP')
+    expect(wrapper.get('.ai-page-head h1').text()).toBe('AI Helper')
+    expect(wrapper.get('.ai-page-head .route-tabs-note').text()).toBe('Practice only · no XP')
     expect(wrapper.findAll('[data-testid="tabs"] a').map((link) => link.text())).toEqual([
       'Talk with Xiaomei',
       'Ask SparkBot',
@@ -118,7 +118,7 @@ describe('StudentAiHelperPage', () => {
       expect(alert.findAll('a')).toHaveLength(1)
       expect(alert.get('a').text()).toBe('Go to Practice')
       expect(alert.get('a').attributes('href')).toBe('/student/practice')
-      expect(wrapper.get('[data-testid="tabs"] .route-tabs-note').text()).toBe('Practice only · no XP')
+      expect(wrapper.get('.route-tabs-note').text()).toBe('Practice only · no XP')
     },
   )
 

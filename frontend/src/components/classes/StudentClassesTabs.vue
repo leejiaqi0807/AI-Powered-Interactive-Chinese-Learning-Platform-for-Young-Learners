@@ -1,7 +1,10 @@
 <template>
-  <RouteTabs :tabs="tabs" :label="t('classCatalogue.tabs.label')">
-    <!-- Classes are extra practice: they give no XP and do not count for the daily goal or the streak. -->
+  <header class="student-classes-page-head">
+    <h1>{{ t('nav.classes') }}</h1>
     <span class="route-tabs-note">{{ t('classCatalogue.tabs.noXp') }}</span>
+  </header>
+  <RouteTabs :tabs="tabs" :label="t('classCatalogue.tabs.label')">
+    <template v-if="$slots.default" #default><slot /></template>
   </RouteTabs>
 </template>
 

@@ -1,7 +1,13 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('adminAi.settingsTitle') }}</h1>
+  <div class="page-stack workspace-page studio-settings">
+    <WorkspaceHeading :title="t('adminAi.settingsTitle')" icon="settings" />
     <AdminAiTabs />
+    <nav class="section-shortcuts" :aria-label="t('adminAi.settingsTitle')">
+      <a v-if="settingsResource.data.value" :href="'#' + baseId + '-notice'">{{ t('adminAi.noticeText') }}</a>
+      <a v-if="settingsResource.data.value" :href="'#' + baseId + '-safety-title'">{{ t('adminAi.safety') }}</a>
+      <a v-if="settingsResource.data.value" :href="'#' + baseId + '-limits-title'">{{ t('adminAi.limits') }}</a>
+      <a href="#admin-hint-rules">{{ t('adminAi.hintsTitle') }}</a>
+    </nav>
     <DataNotice :error="conflict ? t('adminAi.editConflict') : actionError">
       <template v-if="conflict" #actions>
         <button type="button" class="btn btn-secondary btn-sm" @click="settingsResource.reload">
@@ -61,7 +67,9 @@
 
       <div class="admin-ai-settings-grid">
         <section class="admin-section" :aria-labelledby="`${baseId}-safety-title`">
-          <h3 :id="`${baseId}-safety-title`" class="admin-section-title">{{ t('adminAi.safety') }}</h3>
+          <h3 :id="`${baseId}-safety-title`" class="admin-section-title">
+            <IconGlyph name="shield" :size="19" />{{ t('adminAi.safety') }}
+          </h3>
           <ul class="row-list is-flush">
             <li v-for="option in SAFETY_SWITCHES" :key="option.field">
               <label class="row-list-copy" :for="`${baseId}-${option.field}`">
@@ -86,7 +94,9 @@
         </section>
 
         <section class="admin-section" :aria-labelledby="`${baseId}-limits-title`">
-          <h3 :id="`${baseId}-limits-title`" class="admin-section-title">{{ t('adminAi.limits') }}</h3>
+          <h3 :id="`${baseId}-limits-title`" class="admin-section-title">
+            <IconGlyph name="chart" :size="19" />{{ t('adminAi.limits') }}
+          </h3>
           <div class="callout">
             <span>
               <strong class="row-list-title">
@@ -141,12 +151,13 @@
         </button>
       </footer>
     </form>
-    <AdminHintRules @saved="hintsSaved" />
+    <AdminHintRules id="admin-hint-rules" @saved="hintsSaved" />
     <AppToast :message="toast" />
   </div>
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, reactive, ref, toRef, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 

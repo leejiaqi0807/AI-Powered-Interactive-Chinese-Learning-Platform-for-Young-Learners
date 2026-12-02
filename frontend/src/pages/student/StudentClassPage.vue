@@ -1,154 +1,212 @@
 <template>
-  <div class="page-stack">
+  <div class="class-detail">
     <template v-if="page">
-      <ClassPageHeader
-        :crumbs="[
-          page.joined
-            ? { label: t('nav.classes'), to: { name: 'student-classes' } }
-            : {
-                label: t('classCatalogue.tabs.find'),
-                to: { name: 'student-classes-find', query: catalogueQuery(route.query) },
-              },
-          { label: page.summary.title },
-        ]"
-        :class-title="page.summary.title"
-        :title="page.summary.title"
-        :meta="page.joined ? joinedFacts : (page.summary.topicName ?? undefined)"
-      >
-        <template v-if="page.joined && !page.archived" #actions>
-          <button class="btn btn-secondary" type="button" data-testid="leave-class" @click="leaveOpen = true">
-            {{ t('studentClasses.classPage.leave') }}
-          </button>
-        </template>
-      </ClassPageHeader>
+      <div class="class-detail-toolbar">
+        <RouterLink
+          class="class-detail-back"
+          :to="
+            page.joined
+              ? { name: 'student-classes' }
+              : { name: 'student-classes-find', query: catalogueQuery(route.query) }
+          "
+        >
+          <IconGlyph name="arrowLeft" :size="18" />
+          {{ t(page.joined ? 'classCatalogue.tabs.mine' : 'classCatalogue.tabs.find') }}
+        </RouterLink>
+        <button
+          v-if="page.joined && !page.archived"
+          class="class-detail-leave"
+          type="button"
+          data-testid="leave-class"
+          @click="leaveOpen = true"
+        >
+          {{ t('studentClasses.classPage.leave') }}
+        </button>
+      </div>
 
       <DataNotice
         :error="(!leaveOpen && membershipError) || resource.error.value"
         :on-retry="membershipError ? undefined : resource.reload"
       />
 
-      <!-- Not joined yet: what the class holds, free to join, the lessons locked until then. -->
-      <template v-if="!page.joined">
-        <div class="panel student-class-join">
-          <div class="student-class-join-copy">
-            <p v-if="page.summary.description" class="student-class-join-about">
-              <CjkText :text="page.summary.description" />
-            </p>
-            <p class="type-caption" data-testid="class-preview-facts">{{ previewFacts }}</p>
+      <header class="class-detail-hero" :style="classCoverStyle(page.summary.title)">
+        <div class="class-detail-intro">
+          <p v-if="page.summary.topicName" class="class-detail-topic">
+            <IconGlyph name="students" :size="23" /><CjkText :text="page.summary.topicName" />
+          </p>
+          <h1><CjkText :text="page.summary.title" /></h1>
+          <p v-if="page.summary.description" class="class-detail-description">
+            <CjkText :text="page.summary.description" />
+          </p>
+          <div v-if="page.joined && page.summary.lessonCount" class="class-detail-progress">
+            <ProgressBar
+              :progress="ratioPercent(page.completedLessons, page.summary.lessonCount)"
+              :label="t('studentClasses.mine.progressLabel', { title: page.summary.title })"
+            />
+            <span>{{
+              t(
+                'studentClasses.classPage.lessonsComplete',
+                { done: page.completedLessons, total: page.summary.lessonCount },
+                page.summary.lessonCount,
+              )
+            }}</span>
           </div>
+          <p v-else-if="!page.joined" class="class-detail-preview-facts">
+            {{ t('classCatalogue.lessons', page.summary.lessonCount) }}
+          </p>
+        </div>
+      </header>
+
+      <p v-if="page.archived" class="callout is-compact" data-testid="class-archived">
+        <IconGlyph name="archive" :size="16" /><span>{{ archivedBanner }}</span>
+      </p>
+      <p
+        v-else-if="page.joined && !page.nextStep && page.summary.lessonCount > 0"
+        class="callout is-compact"
+        data-testid="class-complete"
+      >
+        <IconGlyph name="check" :size="18" /><span>{{ t('studentClasses.classPage.allDone') }}</span>
+      </p>
+
+      <div class="class-detail-body">
+        <section class="class-detail-outline" aria-labelledby="class-outline-title">
+          <h2 id="class-outline-title">{{ t('studentClasses.classPage.outline') }}</h2>
+          <p v-if="!units.length" class="class-detail-description">{{ t('studentClasses.classPage.emptyOutline') }}</p>
+          <section
+            v-for="(unit, index) in units"
+            :key="unit.id"
+            class="class-detail-unit"
+            :aria-labelledby="`class-unit-${unit.id}`"
+          >
+            <div class="class-unit-head">
+              <h3
+                :id="`class-unit-${unit.id}`"
+                :aria-label="t('classes.unitLabel', { number: index + 1, title: unit.title })"
+              >
+                <span class="class-unit-number" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
+                <span><CjkText :text="unit.title" /></span>
+              </h3>
+              <span v-if="unit.completedCount !== null" class="class-unit-count">{{
+                t('studentClasses.classPage.unitFacts', { done: unit.completedCount, total: unit.lessonCount })
+              }}</span>
+            </div>
+            <ol class="class-detail-lessons">
+              <li v-for="lesson in unit.lessons" :key="lesson.id">
+                <component
+                  :is="lesson.available ? RouterLink : 'div'"
+                  class="class-detail-row"
+                  :class="{ 'is-current': lesson.id === currentLessonId }"
+                  :to="lesson.available ? classLessonRoute(page.summary.id, lesson.id) : undefined"
+                  :aria-current="lesson.id === currentLessonId ? 'step' : undefined"
+                  :title="
+                    lesson.available ? t('studentClasses.classPage.openLesson', { title: lesson.title }) : undefined
+                  "
+                >
+                  <span
+                    class="class-row-marker"
+                    :class="lesson.available ? lesson.status?.toLowerCase() : 'locked'"
+                    aria-hidden="true"
+                  >
+                    <IconGlyph v-if="!lesson.available" name="lock" :size="14" />
+                    <IconGlyph v-else-if="lesson.status === 'COMPLETED'" name="check" :size="14" />
+                    <span
+                      v-else-if="lesson.status === 'IN_PROGRESS' || lesson.id === currentLessonId"
+                      class="class-row-play"
+                    ></span>
+                  </span>
+                  <span class="class-row-name"><CjkText :text="lesson.title" /></span>
+                  <span v-if="lesson.status" class="class-row-state">{{
+                    t(`studentClasses.lessonState.${lesson.available ? lesson.status : 'unavailable'}`)
+                  }}</span>
+                  <IconGlyph v-if="lesson.available" name="chevronRight" :size="16" />
+                </component>
+              </li>
+            </ol>
+          </section>
+        </section>
+
+        <section
+          v-if="!page.archived && page.nextStep"
+          class="class-detail-next"
+          aria-labelledby="class-next-title"
+          data-testid="class-next"
+        >
+          <div class="class-next-head">
+            <h2 id="class-next-title">
+              <IconGlyph name="play" :size="24" />{{ t('studentClasses.classPage.nextStep') }}
+            </h2>
+            <span v-if="!nextNotStarted && page.nextStep.stepsTotal" class="class-step-count">{{
+              t(
+                'studentClasses.classPage.stepsDone',
+                { done: page.nextStep.stepsDone, total: page.nextStep.stepsTotal },
+                page.nextStep.stepsTotal,
+              )
+            }}</span>
+          </div>
+          <h3><CjkText :text="page.nextStep.lessonTitle" /></h3>
+          <p v-if="page.nextStep.lessonSummary" class="class-detail-description">
+            <CjkText :text="page.nextStep.lessonSummary" />
+          </p>
+          <img
+            class="class-next-notebook"
+            src="@/assets/class-greeting-notebook.webp"
+            alt=""
+            width="444"
+            height="252"
+          />
+          <RouterLink
+            class="btn btn-primary class-detail-action"
+            :to="classLessonRoute(page.summary.id, page.nextStep.lessonId)"
+            data-testid="continue-class"
+            :aria-label="
+              nextNotStarted
+                ? t('studentClasses.mine.startLessonLabel', {
+                    number: page.nextStep.lessonNumber,
+                    title: page.nextStep.lessonTitle,
+                  })
+                : t('studentClasses.mine.continueLessonLabel', { title: page.nextStep.lessonTitle })
+            "
+          >
+            {{ t(nextNotStarted ? 'studentClasses.classPage.startLesson' : 'studentClasses.mine.continueLesson') }}
+            <IconGlyph name="arrowRight" :size="19" />
+          </RouterLink>
+        </section>
+        <aside v-else-if="!page.joined" class="class-detail-next">
+          <p class="class-detail-preview-facts" data-testid="class-preview-facts">{{ previewFacts }}</p>
+          <img
+            class="class-next-notebook"
+            src="@/assets/class-greeting-notebook.webp"
+            alt=""
+            width="444"
+            height="252"
+          />
           <button
             ref="joinButton"
             type="button"
-            class="btn btn-primary"
+            class="btn btn-primary class-detail-action"
             :disabled="busy"
             :aria-busy="busy"
             data-testid="join-class"
             @click="changeMembership('join')"
           >
-            {{ t('studentClasses.classPage.preview.join') }}
+            {{ t('studentClasses.classPage.preview.join') }}<IconGlyph name="arrowRight" :size="19" />
           </button>
-        </div>
+        </aside>
+      </div>
 
-        <div class="student-class-preview">
-          <section
-            v-for="(unit, unitIndex) in page.preview"
-            :key="unit.id"
-            class="panel student-class-unit"
-            :aria-labelledby="`class-unit-${unit.id}`"
-          >
-            <h2 :id="`class-unit-${unit.id}`" class="card-title">
-              <CjkText :text="t('classes.unitLabel', { number: unitIndex + 1, title: unit.title })" />
-            </h2>
-            <ol class="row-list">
-              <li v-for="lesson in unit.lessons" :key="lesson.id" class="student-class-locked">
-                <span class="student-class-lock" aria-hidden="true"><IconGlyph name="lock" :size="16" /></span>
-                <span class="row-list-title"><CjkText :text="lesson.title" /></span>
-              </li>
-            </ol>
-          </section>
-        </div>
-      </template>
-
-      <template v-else>
-        <p v-if="page.archived" class="callout is-compact" data-testid="class-archived">
-          <IconGlyph name="archive" :size="16" />
-          <span>{{ archivedBanner }}</span>
-        </p>
-
-        <section
-          v-else-if="page.nextStep || page.summary.lessonCount > 0"
-          class="panel student-class-next"
-          aria-labelledby="class-next-title"
-          data-testid="class-next"
-        >
-          <div class="row-list-copy">
-            <h2 id="class-next-title" class="page-eyebrow">{{ t('studentClasses.classPage.nextStep') }}</h2>
-            <p class="card-title"><CjkText :text="nextStepText" /></p>
-          </div>
-          <div v-if="page.nextStep" class="btn-group">
-            <RouterLink
-              class="btn btn-primary"
-              :to="classLessonRoute(page.summary.id, page.nextStep.lessonId)"
-              data-testid="continue-class"
-            >
-              <CjkText
-                :text="
-                  nextNotStarted
-                    ? t('studentClasses.classPage.start', { title: page.nextStep.lessonTitle })
-                    : t('classes.continueNamed', { title: page.nextStep.lessonTitle })
-                "
-              />
-              <IconGlyph name="chevronRight" :size="16" />
-            </RouterLink>
-          </div>
-        </section>
-
-        <section
-          v-for="(unit, unitIndex) in page.units"
-          :key="unit.id"
-          class="panel student-class-unit"
-          :aria-labelledby="`class-unit-${unit.id}`"
-        >
-          <div class="row-list-copy">
-            <h2 :id="`class-unit-${unit.id}`" class="card-title">
-              <CjkText :text="t('classes.unitLabel', { number: unitIndex + 1, title: unit.title })" />
-            </h2>
-            <span class="row-list-meta">
-              {{ t('studentClasses.classPage.unitFacts', { done: unit.completedCount, total: unit.lessonCount }) }}
-            </span>
-          </div>
-          <ol class="row-list student-class-lessons">
-            <li v-for="lesson in unit.lessons" :key="lesson.id">
-              <RouterLink
-                v-if="lesson.available"
-                class="student-class-lesson"
-                :to="classLessonRoute(page.summary.id, lesson.id)"
-                :title="t('studentClasses.classPage.openLesson', { title: lesson.title })"
-              >
-                <strong class="row-list-title student-class-lesson-title"><CjkText :text="lesson.title" /></strong>
-                <StatusPill :label="t(`studentClasses.lessonState.${lesson.status}`)" :tone="stateTone(lesson)" />
-                <IconGlyph class="class-row-chevron" name="chevronRight" :size="16" />
-              </RouterLink>
-              <div v-else class="student-class-lesson is-unavailable">
-                <strong class="row-list-title student-class-lesson-title"><CjkText :text="lesson.title" /></strong>
-                <StatusPill :label="t('studentClasses.lessonState.unavailable')" tone="outline" />
-              </div>
-            </li>
-          </ol>
-        </section>
-
-        <ConfirmDialog
-          :open="leaveOpen"
-          :busy="busy"
-          :error="membershipError"
-          :title="t('studentClasses.classPage.leaveTitle', { title: page.summary.title })"
-          :message="t('studentClasses.classPage.leaveMessage')"
-          :confirm-label="t('studentClasses.classPage.leave')"
-          :cancel-label="t('studentClasses.classPage.stay')"
-          @confirm="changeMembership('leave')"
-          @cancel="closeLeave"
-        />
-      </template>
+      <ConfirmDialog
+        v-if="page.joined"
+        theme="study"
+        :open="leaveOpen"
+        :busy="busy"
+        :error="membershipError"
+        :title="t('studentClasses.classPage.leaveTitle', { title: page.summary.title })"
+        :message="t('studentClasses.classPage.leaveMessage')"
+        :confirm-label="t('studentClasses.classPage.leave')"
+        :cancel-label="t('studentClasses.classPage.stay')"
+        @confirm="changeMembership('leave')"
+        @cancel="closeLeave"
+      />
     </template>
 
     <template v-else>
@@ -174,18 +232,18 @@
 </template>
 
 <script setup lang="ts">
+import { classCoverStyle } from '@/utils/classCover'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
-import ClassPageHeader from '@/components/classes/ClassPageHeader.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
-import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -194,12 +252,11 @@ import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
-import type { LessonProgressRow } from '@/types/classes'
 import { catalogueQuery, classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { formatShortDate } from '@/utils/format'
+import { formatShortDate, ratioPercent } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
-import '@/styles/classes.css'
+import '@/styles/class-detail.css'
 
 const { t } = useLocalMessages({
   studentClasses: studentClassesMessages,
@@ -242,17 +299,19 @@ const previewFacts = computed(() => {
     .join(' · ')
 })
 
-/** "2 of 5 lessons done", or "Archived · 5 of 5 lessons done". */
-const joinedFacts = computed(() => {
+const units = computed(() => {
   const current = page.value
-  if (!current) return ''
-  const counts = { done: current.completedLessons, total: current.summary.lessonCount }
-  return t(
-    current.archived ? 'studentClasses.archivedLessonsDone' : 'studentClasses.lessonsDone',
-    counts,
-    current.summary.lessonCount,
-  )
+  if (!current) return []
+  if (current.joined) return current.units
+  return current.preview.map((unit) => ({
+    ...unit,
+    completedCount: null,
+    lessonCount: unit.lessons.length,
+    lessons: unit.lessons.map((lesson) => ({ ...lesson, status: null, available: false })),
+  }))
 })
+
+const currentLessonId = computed(() => (page.value?.archived ? null : page.value?.nextStep?.lessonId))
 
 const archivedBanner = computed(() => {
   const at = page.value?.archivedAt
@@ -261,35 +320,12 @@ const archivedBanner = computed(() => {
     : t('studentClasses.classPage.archivedBanner')
 })
 
-/** The lesson to continue with is not begun yet: "Start: University Life" instead of "Continue: …". */
 const nextNotStarted = computed(() => {
   const next = page.value?.nextStep
   if (!next) return false
   const row = page.value?.units.flatMap((unit) => unit.lessons).find((lesson) => lesson.id === next.lessonId)
   return row ? row.status === 'NOT_STARTED' : next.stepsDone === 0
 })
-
-/** "Meeting Classmates · 3 of 4 steps done", "University Life · not started yet", or all done. */
-const nextStepText = computed(() => {
-  const next = page.value?.nextStep
-  if (!next) return t('studentClasses.classPage.allDone')
-  if (nextNotStarted.value) return t('studentClasses.classPage.nextNotStarted', { lesson: next.lessonTitle })
-  if (!next.stepsTotal) return next.lessonTitle
-  return t(
-    'studentClasses.classPage.nextInProgress',
-    {
-      lesson: next.lessonTitle,
-      done: next.stepsDone,
-      total: next.stepsTotal,
-    },
-    next.stepsTotal,
-  )
-})
-
-function stateTone(lesson: LessonProgressRow): PillTone {
-  if (lesson.status === 'IN_PROGRESS') return 'info'
-  return lesson.status === 'NOT_STARTED' ? 'outline' : 'neutral'
-}
 
 function closeLeave(): void {
   leaveOpen.value = false

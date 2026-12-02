@@ -74,6 +74,7 @@
     <!-- Our own question first; only Allow lets the browser ask for the microphone. -->
     <AppOverlay
       v-if="mic.asking.value"
+      theme="path"
       :title="t('learn.micTitle')"
       :subtitle="t('learn.micLead')"
       test-id="mic-ask"

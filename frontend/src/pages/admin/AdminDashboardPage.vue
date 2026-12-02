@@ -1,6 +1,6 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('nav.dashboard') }}</h1>
+  <div class="page-stack workspace-page studio-overview">
+    <WorkspaceHeading :title="t('nav.dashboard')" icon="dashboard" />
 
     <p v-if="dashboard.loading.value" class="sr-only" role="status">{{ t('adminHome.loading') }}</p>
     <!-- Loading: the cards' outline with placeholder lines (A1.06); the sidebar and header stay usable. -->
@@ -34,11 +34,15 @@
       @retry="dashboard.reload"
     />
     <section v-else class="admin-home" aria-labelledby="admin-home-attention-title">
-      <h2 id="admin-home-attention-title" class="section-title">{{ t('adminHome.needsAttention') }}</h2>
+      <h2 id="admin-home-attention-title" class="section-title">
+        {{ t('adminHome.needsAttention') }}
+        <span class="queue-total">{{ formatNumber(queues.reduce((total, queue) => total + queue.count, 0)) }}</span>
+      </h2>
       <div class="admin-home-grid">
         <section
           v-for="queue in queues"
           :key="queue.key"
+          :data-queue="queue.key"
           class="panel admin-home-card"
           :aria-labelledby="`admin-home-queue-${queue.key}`"
           :data-testid="`admin-home-queue-${queue.key}`"
@@ -79,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
@@ -89,7 +94,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { adminDashboardMessages } from '@/plugins/adminDashboardMessages'
 import { reportReasonKey } from '@/plugins/aiSafetyMessages'
-import { formatBadgeCount, formatRelativeTime, formatShortDate } from '@/utils/format'
+import { formatNumber, formatBadgeCount, formatRelativeTime, formatShortDate } from '@/utils/format'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 

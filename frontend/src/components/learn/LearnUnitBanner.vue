@@ -1,13 +1,20 @@
 <template>
   <div class="learn-banner" :class="`is-${here ? 'here' : unit.state.toLowerCase()}`">
-    <span class="learn-banner-tile" aria-hidden="true">
+    <span v-if="!here" class="learn-banner-tile" aria-hidden="true">
       <IconGlyph :name="tileIcon" :size="22" />
     </span>
     <div class="learn-banner-copy">
       <p class="learn-banner-overline">{{ overline }}</p>
-      <component :is="here ? 'p' : 'h3'" :id="titleId" class="learn-banner-title">
-        {{ unit.title }} · <span class="hanzi" lang="zh-CN">{{ unit.titleZh }}</span>
+      <component :is="here ? 'h2' : 'h3'" :id="titleId" class="learn-banner-title">
+        {{ unit.title }}<span v-if="unit.titleZh" class="sr-only"> · </span
+        ><span v-if="unit.titleZh" class="hanzi" lang="zh-CN">{{ unit.titleZh }}</span>
       </component>
+      <div v-if="here" class="learn-completion">
+        <span v-if="unit.lessonCount" class="learn-segments" aria-hidden="true">
+          <i v-for="n in unit.lessonCount" :key="n" :class="{ 'is-done': n <= unit.completedCount }" />
+        </span>
+        {{ t('learn.lessonsComplete', { done: unit.completedCount, total: unit.lessonCount }) }}
+      </div>
     </div>
     <p v-if="unit.state === 'LOCKED'" class="learn-banner-note">
       {{
@@ -24,7 +31,7 @@
       :data-testid="`guidebook-${unit.number}`"
       @click="emit('guidebook', unit)"
     >
-      {{ t('learn.guidebook') }}
+      <IconGlyph name="content" :size="15" />{{ t('learn.guidebook') }}
     </button>
   </div>
 </template>
@@ -37,14 +44,8 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { learnMessages } from '@/plugins/learnMessages'
 import type { PathUnit } from '@/types/learn'
 
-/**
- * The banner of a unit: its icon, "Unit N", the title and what can be done from here. `here` is the filled banner pinned
- * above the path (the unit the learner is on); in the path a finished or open unit is a white sheet and a locked one a
- * sunken strip that says what unlocks it.
- */
 interface Props {
   unit: PathUnit
-  /** The pinned "You are here" banner. Its title is a paragraph: the unit's heading belongs to its section. */
   here?: boolean
   titleId?: string
   showGuidebook?: boolean
@@ -63,11 +64,9 @@ const tileIcon = computed(() => {
   return props.unit.state === 'LOCKED' ? 'lock' : 'check'
 })
 
-/** "You are here · Unit 1", "Unit 1 · Done" or "Unit 2" (a locked one says what unlocks it at its end). */
 const overline = computed(() => {
   const number = props.unit.number
-  if (props.here) return t('learn.youAreHereUnit', { number })
   const label = t('learn.unitNumber', { number })
-  return props.unit.state === 'DONE' ? `${label} · ${t('learn.unitDone')}` : label
+  return !props.here && props.unit.state === 'DONE' ? `${label} · ${t('learn.unitDone')}` : label
 })
 </script>

@@ -1,7 +1,3 @@
-/* Student Home: goal strip, next-lesson desk, unit step progress, daily timeline rail, and build-plan card.
-   Page-prefixed classes (`.home-*`). */
-
-/* A one-line notice across Home: confirm your e-mail, no connection, a plan that is behind or has ended. */
 .callout.home-notice {
   align-items: center;
   min-height: 56px;
@@ -21,421 +17,604 @@
   grid-row: 2;
 }
 
-/* Goal strip across the top of Home */
-.home-strip {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.6fr) auto;
+.student-home {
+  gap: 23px;
+  color: var(--home-ink);
+}
+.home-welcome,
+.home-welcome time,
+.home-rail-head,
+.home-daily-goal p,
+.home-week-status,
+.home-next-meta,
+.home-next-example,
+.home-lesson-progress,
+.home-card-reading {
+  display: flex;
   align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--card-padding);
-  border-radius: var(--radius-xl);
 }
-
-.home-strip-goal {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
+.home-welcome {
+  justify-content: space-between;
+  gap: 16px;
+  margin: 2px 0 4px;
 }
-
-.home-strip-title {
+.home-welcome h1 {
   margin: 0;
-  font-size: var(--type-body-size);
-  font-weight: var(--font-weight-heading);
-  line-height: var(--line-height-normal);
+  color: var(--home-ink);
+  font-size: clamp(34px, 2.7vw, 46px);
+  line-height: 1.15;
+  letter-spacing: -0.045em;
   overflow-wrap: anywhere;
 }
-
-.home-strip-progress {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
+.home-welcome time {
+  flex: none;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--home-muted);
 }
-
-.home-strip-progress .type-caption,
-.home-timeline-body .type-caption {
-  margin: 0;
-}
-
 .home-desk {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(18rem, 26%, 23.75rem);
+  grid-template-columns: minmax(0, 1fr) clamp(15rem, 22vw, 20.875rem);
+  gap: 22px;
   align-items: stretch;
-  gap: var(--grid-gap);
-  min-width: 0;
 }
-
-/* The next step: a sheet in two halves. */
+.home-next,
+.home-rail,
+.home-strip {
+  min-width: 0;
+  border: 1px solid var(--home-line);
+  border-radius: 20px;
+  background: white;
+  box-shadow: 0 3px 9px #30234405;
+}
 .home-next {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr);
-  min-width: 0;
-  min-height: clamp(21rem, 43vh, 27.5rem);
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 0.93fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-2xl);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
+  isolation: isolate;
+  position: relative;
+  min-height: 424px;
+  background: linear-gradient(100deg, #fff, #fdfcfe 34%, #f7f4fb 65%, #f0eaf8);
+  box-shadow:
+    0 3px 5px #43384c04,
+    0 7px 22px #43384c07;
 }
-
+.home-next::before {
+  content: '';
+  grid-area: 1 / 1 / 2 / -1;
+  align-self: stretch;
+  justify-self: end;
+  width: 54%;
+  z-index: -1;
+  pointer-events: none;
+  transform: scaleX(-1);
+  background: url('../assets/landing-landscapes.webp') 0 0 / 200% 200% no-repeat;
+  mask-image: linear-gradient(90deg, #000 2%, #000 29%, #000a 64%, transparent);
+  opacity: 0.36;
+  filter: saturate(0.74);
+}
 .home-next-body {
+  grid-area: 1 / 1;
   display: grid;
+  min-width: 0;
   align-content: center;
   justify-items: start;
-  gap: var(--space-6);
-  min-width: 0;
-  padding: clamp(var(--space-5), 2.4vw, var(--space-10));
+  gap: 21px;
+  padding: 30px 0 31px clamp(20px, 2.55vw, 39px);
 }
-
 .home-next-copy {
-  display: grid;
-  gap: var(--space-3);
   min-width: 0;
-  max-width: 100%;
 }
-
-.home-next-title {
-  font-size: var(--type-h1-focus-size);
-  letter-spacing: var(--letter-spacing-display);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.home-next-meta {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--type-body-size);
-  line-height: var(--line-height-normal);
-}
-
-/* The lesson's character on practice paper: a violet wash under the 田字格 grid. */
-.home-next-show {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--space-5);
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-4);
-  border-left: 1px solid var(--color-primary-100);
-  background:
-    var(--pattern-grid-paper) 50% 50% / var(--pattern-grid-size) var(--pattern-grid-size),
-    var(--color-primary-50);
-}
-
-.hanzi-tile.home-next-tile {
-  --hanzi-tile-size: clamp(7rem, 12vw, 12.5rem);
-  border-color: var(--color-primary-200);
-  box-shadow: var(--shadow-md);
-}
-
-.home-next-phrase {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1) var(--space-2);
-  max-width: 100%;
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-1-5) var(--space-4) var(--space-1-5) var(--space-3);
-  border: 1px solid var(--color-primary-100);
-  border-radius: var(--radius-pill);
-  background: var(--surface-card);
-  font-size: var(--type-label-size);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
-}
-
-.home-next-phrase .cjk-text {
-  font-size: var(--type-h2-size);
-  font-weight: var(--font-weight-strong);
-  line-height: var(--line-height-snug);
-}
-
-/* Every lesson of the path is finished: one centred message. */
-.home-next.is-done {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.home-next.is-done .home-next-body {
-  justify-items: center;
-  text-align: center;
-}
-
-/* The unit's lessons: a check when done, a ring on the next one, dashed for the rest. */
-.home-steps {
+.home-next-copy .page-eyebrow {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) 0;
+  align-items: center;
+  gap: 9px;
+  color: #625770;
+  text-transform: none;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  font-size: 14px;
+  margin: 0 0 16px;
+}
+.home-book-icon,
+.home-rail-icon,
+.home-timeline-node {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #714f90;
+  background: #eee8f8;
+  border-radius: 10px;
+}
+.home-book-icon {
+  width: 26px;
+  height: 26px;
+  border: 1px solid #e2dbe9;
+  border-radius: 7px;
+  background: #f6f3f9;
+}
+.home-next-title {
   margin: 0;
+  color: var(--home-ink);
+  font-size: clamp(39px, 3.35vw, 55px);
+  line-height: 1.08;
+  font-weight: 650;
+  letter-spacing: -0.047em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.home-tone-sample {
+  display: flex;
+  gap: 20px;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
 }
-
+.home-tone-sample li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  color: #514458;
+  font-size: 15px;
+  font-weight: 600;
+}
+.home-tone-sample svg {
+  width: 25px;
+  height: 15px;
+  fill: none;
+  stroke: #886998;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.home-next-example {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0 0;
+  color: var(--home-muted);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.home-next-example span[lang] {
+  color: #53465c;
+  font-family: var(--font-hanzi);
+  font-size: 24px;
+  line-height: 1.4;
+}
+.home-next-example span + span {
+  border-inline-start: 1px solid #d5cbdf;
+  padding-inline-start: 12px;
+}
+.home-next-meta {
+  gap: 8px;
+  margin: 19px 0 0;
+  color: var(--home-muted);
+  font-size: 14px;
+}
+.home-next-meta .icon-glyph {
+  flex: none;
+}
+.home-next-body .btn-accent {
+  min-height: 46px;
+  gap: 15px;
+  padding-inline: 20px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.home-next-show {
+  grid-area: 1 / 2;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 24px clamp(15px, 2vw, 34px) 17px 8px;
+}
+.home-word-card {
+  position: relative;
+  isolation: isolate;
+  margin: 0;
+  width: min(180px, 90%);
+  transform: rotate(2.5deg);
+}
+.home-word-card::before,
+.home-word-card::after,
+.home-card-sheet {
+  border: 1px solid #ccc3d4;
+  border-radius: 10px;
+}
+.home-word-card::before,
+.home-word-card::after {
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  content: '';
+}
+.home-word-card::before {
+  background: #d8cbe1;
+  transform: rotate(-9deg) translate(-8px, 5px);
+  box-shadow: 0 9px 15px #46335915;
+}
+.home-word-card::after {
+  background: #ece3f1;
+  transform: rotate(-5deg) translate(-4px, 3px);
+}
+.home-card-sheet {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 11px;
+  min-height: 100%;
+  aspect-ratio: 180/212;
+  padding: 12px;
+  background: #fffeff;
+  box-shadow:
+    0 2px 4px #4130540e,
+    0 7px 15px #4130540b;
+}
+.home-card-hanzi {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 140px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid #e5dfec80;
+  color: #352d42;
+  font: 550 clamp(64px, 6.7vw, 103px)/1 var(--font-hanzi);
+}
+.home-card-hanzi::before,
+.home-card-hanzi::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 50% 0 auto;
+  border-top: 1px dashed #d4c5e2;
+}
+.home-card-hanzi::after {
+  inset: 0 auto 0 50%;
+  border-top: 0;
+  border-left: 1px dashed #d4c5e2;
+}
+.home-card-reading {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  color: #665b75;
+  font-size: 15px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.home-card-reading b {
+  color: #534361;
+  font-weight: 650;
+}
+.home-card-reading b + span {
+  border-inline-start: 1px solid #d9d1e1;
+  padding-inline-start: 8px;
+}
+.home-lesson-progress {
+  grid-column: 1/-1;
+  min-height: 69px;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 14px clamp(20px, 2.55vw, 39px);
+  border-top: 1px solid #e4dfe8;
+  background: #fdfcfe;
+  color: #62566f;
+  font-size: 14px;
+  font-weight: 600;
+}
+.home-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 .home-steps li {
   display: flex;
   align-items: center;
 }
-
 .home-steps li + li::before {
   content: '';
-  width: var(--space-2);
-  height: 2px;
-  background: var(--border-default);
+  width: clamp(8px, 1.2vw, 18px);
+  height: 1px;
+  background: #ded7e6;
 }
-
 .home-steps li.is-done + li::before {
-  background: var(--color-primary-500);
+  background: #b6a0ca;
 }
-
 .home-step {
   display: grid;
   place-items: center;
-  width: var(--control-height-sm);
-  height: var(--control-height-sm);
-  border: 1.5px dashed var(--border-strong);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  font-size: var(--type-label-size);
-  font-weight: var(--font-weight-strong);
+  width: 28px;
+  height: 28px;
+  border: 1px solid #d4cdda;
+  border-radius: 50%;
+  background: white;
+  color: #685e74;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
-
-.home-steps li.is-done .home-step {
-  border: 0;
-  background: var(--color-primary-500);
-  color: var(--text-on-primary);
+.home-steps .is-current .home-step {
+  background: var(--home-violet);
+  color: white;
+  box-shadow: 0 0 0 3px #e9e0ef;
 }
-
-.home-steps li.is-current .home-step {
-  border: var(--border-width-thick) solid var(--color-primary-500);
-  background: var(--color-primary-50);
-  color: var(--color-primary-700);
+.home-steps .is-done .home-step {
+  background: #e4d8ed;
+  color: #675077;
 }
-
-/* Side rail: today's timeline and optional build-plan callout */
+.home-next.is-done {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+}
+.home-next.is-done .home-next-body {
+  padding: 32px;
+  justify-items: center;
+  text-align: center;
+}
+.home-next.is-done .home-next-title {
+  font-size: clamp(28px, 2.8vw, 42px);
+}
 .home-rail {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  min-width: 0;
-  padding: var(--card-padding);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-2xl);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
+  gap: 22px;
+  padding: 24px clamp(16px, 1.6vw, 25px) 23px;
 }
-
 .home-rail-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
   min-width: 0;
-}
-
-.home-rail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
-  min-height: var(--control-height-sm);
-}
-
-.home-rail-figure {
-  font-size: var(--type-label-size);
-  font-weight: var(--font-weight-strong);
-  line-height: var(--line-height-normal);
-  white-space: nowrap;
-}
-
-.home-timeline {
   display: grid;
-  margin: 0;
-  padding: var(--space-4) 0 0;
-  border-top: 1px solid var(--border-subtle);
-  list-style: none;
+  gap: 16px;
 }
-
+.home-rail-head {
+  gap: 11px;
+}
+.home-rail-head h2 {
+  margin: 0;
+  color: var(--home-ink);
+  font-size: 23px;
+  letter-spacing: -0.035em;
+}
+.home-rail-icon,
+.home-timeline-node {
+  width: 35px;
+  height: 35px;
+}
+.home-daily-goal {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--home-line);
+}
+.home-daily-goal p,
+.home-week-status {
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 9px;
+  font-size: 13px;
+  color: var(--home-muted);
+}
+.home-rail-figure {
+  font-weight: 650;
+  color: #67449a;
+}
+.student-home .progress-bar {
+  height: 6px;
+  background: #edeaf4;
+}
+.student-home .progress-bar:not(.success) > span {
+  background: #8b6abc;
+}
+.home-timeline {
+  list-style: none;
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+}
 .home-timeline-item {
   display: grid;
-  grid-template-columns: minmax(4.5rem, 5.5rem) var(--space-3) minmax(0, 1fr);
-  gap: var(--space-3);
-  min-width: 0;
+  grid-template-columns: 35px minmax(0, 1fr);
+  gap: 12px;
 }
-
-.home-timeline-when {
-  min-width: 0;
-  padding-top: var(--space-0-5);
-  color: var(--color-ink-500);
-  font-size: var(--type-overline-size);
-  font-weight: var(--font-weight-strong);
-  letter-spacing: var(--letter-spacing-wide);
-  line-height: var(--line-height-normal);
-  text-transform: uppercase;
-  overflow-wrap: break-word;
+.home-timeline-item + .home-timeline-item {
+  border-top: 1px solid #ede9f1;
+  padding-top: 16px;
 }
-
-/* A ring on the line; the line runs on to the next item. */
 .home-timeline-node {
-  position: relative;
+  color: #177e70;
+  background: #e3f3ed;
 }
-
-.home-timeline-node::before {
-  content: '';
-  display: block;
-  width: var(--space-3);
-  height: var(--space-3);
-  margin-top: var(--space-1);
-  border: var(--border-width-thick) solid var(--color-primary-500);
-  border-radius: var(--radius-round);
-  background: var(--surface-card);
+.home-timeline-node.is-xiaomei {
+  color: #7656a9;
+  background: #efeafa;
 }
-
-.home-timeline-item:not(:last-child) .home-timeline-node::after {
-  content: '';
-  position: absolute;
-  top: var(--space-5);
-  bottom: 0;
-  left: calc(50% - 1px);
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--border-default);
+.home-timeline-when {
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-size: 10px;
+  font-weight: 650;
+  color: #72697c;
 }
-
 .home-timeline-body {
   display: grid;
-  align-content: start;
   justify-items: start;
-  gap: var(--space-1);
+  gap: 4px;
   min-width: 0;
-  padding-bottom: var(--space-6);
+  overflow-wrap: anywhere;
 }
-
-.home-timeline-item:last-child .home-timeline-body {
-  padding-bottom: 0;
-}
-
 .home-timeline-title {
   margin: 0;
-  font-size: var(--type-body-size);
-  font-weight: var(--font-weight-strong);
-  line-height: var(--line-height-normal);
+  font-size: 17px;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  font-weight: 650;
 }
-
+.home-timeline-body .type-caption {
+  margin: 0;
+  color: var(--home-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
 .home-timeline-body .btn {
-  margin-top: var(--space-2);
+  min-height: 24px;
+  margin-top: 3px;
+  padding: 0;
+  gap: 7px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #634096;
+  font-size: 13px;
+  font-weight: 650;
 }
-
-/* The offer to build a plan: the rail's one brand moment. */
+.home-timeline-body .btn:hover {
+  text-decoration: underline;
+}
+.home-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(170px, 0.67fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 23px 28px;
+  border-radius: 17px;
+}
+.home-strip > .plan-icon-tile {
+  width: 52px;
+  height: 55px;
+  border: 1px solid #dfd5ee;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #f7f2fc, #e7def3);
+  color: #68438f;
+}
+.home-strip-goal,
+.home-strip-progress {
+  min-width: 0;
+}
+.home-strip-goal .page-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  color: #746783;
+}
+.home-strip-title {
+  margin: 2px 0;
+  color: var(--home-ink);
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.home-goal-date {
+  margin: 0;
+  font-size: 13px;
+  color: var(--home-muted);
+}
+.home-week-status {
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.home-status-label {
+  color: #43695f;
+  font-size: 12px;
+}
+.home-status-label.is-warning {
+  color: #85571f;
+}
+.home-status-label::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+.home-strip > .btn {
+  border-color: #ddd4e8;
+  color: #573e74;
+  gap: 8px;
+}
 .home-build {
   display: grid;
   justify-items: start;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  background:
-    var(--pattern-grid-night) 0 0 / var(--pattern-grid-size) var(--pattern-grid-size),
-    var(--surface-brand);
-  color: var(--text-on-primary);
-  font-size: var(--type-label-size);
-  line-height: var(--line-height-normal);
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #e5dfee;
+  border-radius: 12px;
+  background: #f7f4fb;
 }
-
-.home-build p {
+.home-build p,
+.home-build-title {
   margin: 0;
-  color: var(--text-on-brand-muted);
 }
-
 .home-build-title {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  color: inherit;
-  font-size: var(--type-card-title-size);
-  line-height: 1.375;
+  gap: 9px;
+  font-size: 18px;
 }
-
 .home-build-icon {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: var(--control-height-md);
-  height: var(--control-height-md);
-  border-radius: var(--radius-md);
-  background: var(--color-white-a16);
-  color: var(--color-white);
+  color: var(--home-violet);
 }
-
-/* The violet focus ring would vanish into the night surface. */
-.home-build .btn:focus-visible {
-  outline-color: var(--color-white);
+.home-build p {
+  font-size: 14px;
+  color: var(--home-muted);
 }
-
-@media (max-width: 75rem) {
+@media (min-width: 64rem) and (max-width: 75rem) {
+  .home-desk {
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr) 15rem;
+  }
+  .home-next-title {
+    font-size: 36px;
+  }
+  .home-next-show {
+    padding-inline: 6px 10px;
+  }
+}
+@media (max-width: 63.9375rem) {
   .home-desk {
     grid-template-columns: minmax(0, 1fr);
   }
-
   .home-strip {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
-
   .home-strip-progress {
-    grid-column: 1 / -1;
     grid-row: 2;
+    grid-column: 1/-1;
   }
 }
-
-@media (max-width: 48rem) {
-  .home-notice .field-error {
-    grid-row: auto;
-  }
-
-  .home-strip {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .home-strip > .btn {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
-
-  .home-next {
-    grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
-  }
-
-  .home-next-show {
-    border-left: 0;
-    border-top: 1px solid var(--color-primary-100);
-    padding-block: var(--space-6);
-  }
-}
-
 @media (forced-colors: active) {
-  .home-build {
-    border: 1px solid CanvasText;
+  .home-steps .is-current .home-step {
+    outline: 2px solid Highlight;
   }
-
-  .home-steps li.is-done .home-step {
-    border: 1px solid Highlight;
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-  }
-
-  .home-steps li.is-current .home-step {
-    border-color: Highlight;
-  }
-
-  .home-steps li + li::before,
-  .home-timeline-item:not(:last-child) .home-timeline-node::after {
+  .home-steps li + li::before {
     background: CanvasText;
-    forced-color-adjust: none;
   }
+}
 
-  .home-steps li.is-done + li::before {
-    background: Highlight;
-  }
+.home-timeline-item {
+  position: relative;
+  isolation: isolate;
+}
+.home-timeline-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 1px;
+  inset: 35px auto -16px 17px;
+  background: var(--border-default);
+}
+.home-timeline .home-timeline-when {
+  letter-spacing: 0.045em;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+.home-timeline .home-timeline-body .btn {
+  min-height: 30px;
+  text-underline-offset: 4px;
 }

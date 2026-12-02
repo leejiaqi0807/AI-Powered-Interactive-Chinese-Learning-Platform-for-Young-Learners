@@ -1,6 +1,7 @@
 /** The public Help page: questions by topic, the search and the "Contact us" message form. Namespace `help`. */
 export const helpMessages = {
   en: {
+    contactSupport: 'Contact support',
     topics: 'Topics',
     searchLabel: 'Search help',
     searchResults: '{count} result for “{query}” | {count} results for “{query}”',
@@ -62,6 +63,7 @@ export const helpMessages = {
     sendAnother: 'Send another message',
   },
   ms: {
+    contactSupport: 'Hubungi sokongan',
     topics: 'Topik',
     searchLabel: 'Cari bantuan',
     searchResults: '{count} hasil untuk “{query}”',
@@ -124,6 +126,7 @@ export const helpMessages = {
     sendAnother: 'Hantar mesej lain',
   },
   'zh-CN': {
+    contactSupport: '联系支持',
     topics: '主题',
     searchLabel: '搜索帮助',
     searchResults: '找到 {count} 条与“{query}”相关的结果',

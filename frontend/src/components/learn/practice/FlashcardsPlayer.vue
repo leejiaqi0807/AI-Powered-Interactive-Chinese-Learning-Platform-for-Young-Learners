@@ -1,8 +1,11 @@
 <template>
   <div class="practice-player" data-testid="flashcards-player">
-    <p class="practice-counter" aria-live="polite" data-testid="practice-counter">
-      {{ t('practice.cardOf', { current: index + 1, total: set.items.length }) }}
-    </p>
+    <PracticeStageHeader
+      :summary="summary"
+      :label="t('practice.cardOf', { current: index + 1, total: set.items.length })"
+      :current="index + 1"
+      :total="set.items.length"
+    />
 
     <!-- A click anywhere on the card turns it; Show meaning in the footer does the same for the keyboard. -->
     <div
@@ -12,41 +15,49 @@
       data-testid="flashcard"
       @click="flipFromCard"
     >
-      <div class="practice-card-stage" aria-live="polite" aria-atomic="true">
-        <Transition name="practice-flip" mode="out-in">
-          <div :key="`${index}-${flipped}`" class="practice-card-face">
-            <p class="learn-overline">{{ t(flipped ? 'practice.meaning' : 'practice.word') }}</p>
-            <template v-if="!flipped">
-              <p class="practice-card-hanzi hanzi" lang="zh-CN">{{ card.hanzi }}</p>
-              <p v-if="card.pinyin" class="practice-card-pinyin">{{ card.pinyin }}</p>
-            </template>
-            <template v-else>
-              <p class="practice-card-meaning">{{ card.meaning }}</p>
-              <p class="practice-card-word">
-                <span class="hanzi" lang="zh-CN">{{ card.hanzi }}</span>
-                <span v-if="card.pinyin">{{ card.pinyin }}</span>
-              </p>
-              <p v-if="card.example" class="practice-card-example">
-                <span class="cjk-text" lang="zh-CN">{{ card.example }}</span>
-                <template v-if="card.exampleMeaning"> · {{ card.exampleMeaning }}</template>
-              </p>
-            </template>
-          </div>
-        </Transition>
-      </div>
-      <!-- Outside the turning face, so the focus stays where it is while the face changes. -->
-      <div class="btn-group is-sm">
-        <ListenButtons v-if="card.hanzi" :text="card.hanzi" />
-        <button
-          v-if="flipped"
-          class="btn btn-secondary btn-sm"
-          type="button"
-          :disabled="locked"
-          data-testid="flip-back"
-          @click="flip"
-        >
-          <IconGlyph name="retry" :size="16" />{{ t('practice.flipBack') }}
-        </button>
+      <div class="practice-card-sheet">
+        <div class="practice-card-stage" aria-live="polite" aria-atomic="true">
+          <Transition name="practice-flip" mode="out-in">
+            <div :key="`${index}-${flipped}`" class="practice-card-face">
+              <p class="sr-only">{{ t(flipped ? 'practice.meaning' : 'practice.word') }}</p>
+              <template v-if="!flipped">
+                <p v-if="gridCharacters.length" class="practice-card-glyphs" lang="zh-CN">
+                  <span class="sr-only">{{ card.hanzi }}</span
+                  ><span v-for="(character, i) in gridCharacters" :key="i" class="practice-glyph" aria-hidden="true">{{
+                    character
+                  }}</span>
+                </p>
+                <p v-else class="practice-card-hanzi hanzi" lang="zh-CN">{{ card.hanzi }}</p>
+                <p v-if="card.pinyin" class="practice-card-pinyin" lang="zh-Latn">{{ card.pinyin }}</p>
+              </template>
+              <template v-else>
+                <p class="practice-card-meaning">{{ card.meaning }}</p>
+                <p class="practice-card-word">
+                  <span class="hanzi" lang="zh-CN">{{ card.hanzi }}</span>
+                  <span v-if="card.pinyin">{{ card.pinyin }}</span>
+                </p>
+                <p v-if="card.example" class="practice-card-example">
+                  <span class="cjk-text" lang="zh-CN">{{ card.example }}</span>
+                  <span v-if="card.exampleMeaning">{{ card.exampleMeaning }}</span>
+                </p>
+              </template>
+            </div>
+          </Transition>
+        </div>
+        <!-- Outside the turning face, so the focus stays where it is while the face changes. -->
+        <div class="btn-group is-sm practice-card-tools">
+          <ListenButtons v-if="card.hanzi" :text="card.hanzi" />
+          <button
+            v-if="flipped"
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="locked"
+            data-testid="flip-back"
+            @click="flip"
+          >
+            <IconGlyph name="retry" :size="16" />{{ t('practice.flipBack') }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -62,7 +73,7 @@
           data-testid="previous-card"
           @click="back"
         >
-          {{ t('practice.previous') }}
+          <IconGlyph name="arrowLeft" :size="16" />{{ t('practice.previous') }}
         </button>
       </div>
       <div class="practice-footer-end">
@@ -83,7 +94,7 @@
             data-testid="rate-learning"
             @click="rate('STILL_LEARNING')"
           >
-            {{ t('practice.stillLearning') }}
+            <IconGlyph name="retry" :size="15" />{{ t('practice.stillLearning') }}
           </button>
           <button
             class="btn btn-secondary"
@@ -93,7 +104,7 @@
             data-testid="rate-known"
             @click="rate('GOT_IT')"
           >
-            {{ t('practice.gotIt') }}
+            <IconGlyph name="check" :size="16" />{{ t('practice.gotIt') }}
           </button>
         </div>
         <button
@@ -105,7 +116,7 @@
           data-testid="flip"
           @click="flip"
         >
-          {{ t('practice.showMeaning') }}
+          <IconGlyph name="refresh" :size="16" />{{ t('practice.showMeaning') }}
         </button>
       </div>
     </div>
@@ -119,8 +130,9 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import ListenButtons from '@/components/learn/ListenButtons.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
-import type { FlashcardRating, PracticeSet } from '@/types/learn'
+import type { FlashcardRating, PracticeSet, PracticeSetSummary } from '@/types/learn'
 
+import PracticeStageHeader from './PracticeStageHeader.vue'
 import type { PracticeCompletion } from './practiceTypes'
 import { usePracticeRun } from './usePracticeRun'
 
@@ -131,7 +143,7 @@ import { usePracticeRun } from './usePracticeRun'
  * the set: the ratings are sent with it, and the cards still being learned wait in Mistakes as multiple-choice
  * questions.
  */
-const props = defineProps<{ set: PracticeSet }>()
+const props = withDefaults(defineProps<{ set: PracticeSet; summary?: PracticeSetSummary }>(), { summary: undefined })
 const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages })
@@ -148,6 +160,10 @@ const flipButton = ref<HTMLButtonElement | null>(null)
 const ratingGroup = ref<HTMLElement | null>(null)
 
 const card = computed(() => props.set.items[index.value] ?? null)
+const gridCharacters = computed(() => {
+  const word = card.value?.hanzi ?? ''
+  return /^\p{Script=Han}{1,6}$/u.test(word) ? Array.from(word) : []
+})
 
 /**
  * Turns the card. The footer's buttons change with the side, so the focus follows: to the ratings on the back, to Show

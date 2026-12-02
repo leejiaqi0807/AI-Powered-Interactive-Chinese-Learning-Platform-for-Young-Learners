@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="support"
     :title="t('studentClasses.report.title')"
     :subtitle="email ? t('studentClasses.report.lead', { email }) : ''"
     :busy="sending"

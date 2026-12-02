@@ -1,25 +1,26 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('nav.analytics') }}</h1>
-    <div class="page-toolbar">
-      <SegmentedControl
-        :model-value="data?.days ?? requestedDays"
-        :disabled="changingPeriod || analytics.loading.value"
-        :label="t('adminInsights.periodLabel')"
-        :options="periodOptions"
-        @update:model-value="selectPeriod"
-      />
-      <button
-        class="btn btn-secondary"
-        type="button"
-        :disabled="!data"
-        data-testid="admin-insights-export"
-        @click="exportCsv"
-      >
-        <IconGlyph name="download" :size="16" />
-        <span>{{ t('common.exportCsv') }}</span>
-      </button>
-    </div>
+  <div class="page-stack workspace-page studio-analytics">
+    <WorkspaceHeading :title="t('nav.analytics')" icon="analytics">
+      <template #actions>
+        <SegmentedControl
+          :model-value="data?.days ?? requestedDays"
+          :disabled="changingPeriod || analytics.loading.value"
+          :label="t('adminInsights.periodLabel')"
+          :options="periodOptions"
+          @update:model-value="selectPeriod"
+        />
+        <button
+          class="btn btn-secondary"
+          type="button"
+          :disabled="!data"
+          data-testid="admin-insights-export"
+          @click="exportCsv"
+        >
+          <IconGlyph name="download" :size="16" />
+          <span>{{ t('common.exportCsv') }}</span>
+        </button>
+      </template>
+    </WorkspaceHeading>
 
     <!-- A period that could not be loaded: the numbers of the one before stay, and the control says which. -->
     <DataNotice
@@ -150,6 +151,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 

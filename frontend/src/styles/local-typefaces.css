@@ -1,0 +1,4 @@
+/* Loaded after mount; the browser requests only the Unicode ranges used on the current page. */
+@import '@fontsource-variable/onest';
+@import '@fontsource-variable/noto-sans-sc';
+@import '@fontsource-variable/noto-serif-sc';

@@ -6,32 +6,93 @@
   gap: var(--space-4);
 }
 
-/* Topic, optional Questions and the button on one row, filling the card. */
+.ai-maker-setup {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+  align-items: stretch;
+  gap: clamp(22px, 3.2vw, 54px);
+}
+.ai-maker-intro {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: clamp(18px, 2vw, 32px);
+  border: 1px solid #e8e0ee;
+  border-radius: 13px;
+  background: #f6f3fa;
+  text-align: center;
+}
+.ai-maker-intro .ai-study-art {
+  width: min(100%, clamp(205px, 21vw, 330px));
+}
+.ai-maker-intro p {
+  margin: 8px auto 0;
+  max-width: 39ch;
+  color: var(--ai-muted);
+  line-height: 1.55;
+}
 .ai-maker-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: clamp(18px, 2.4vw, 32px);
+  padding-block: 8px;
+}
+.ai-maker-form > .field > .field-label {
+  font-size: clamp(18px, 1.4vw, 23px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.ai-maker-form > .field .input {
+  min-height: 46px;
+}
+.ai-maker-form .ai-topics {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+.ai-maker-form .filter-chips .filter-chip {
+  border-radius: 9px;
+  min-height: 34px;
+  padding-inline: 12px;
+  font-size: var(--font-size-sm);
+}
+.ai-maker-form .filter-chip[aria-pressed='true'] {
+  border-color: #b995d3;
+  background: var(--ai-tint);
+  color: var(--ai-violet);
+}
+.ai-maker-actions {
+  display: flex;
   align-items: end;
-  gap: var(--space-3);
+  gap: 16px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ai-line);
 }
-
-.ai-maker-form.has-count {
-  grid-template-columns: minmax(0, 1fr) 160px auto;
-}
-
-/* Wide enough for Making…, so the fields keep their width while the request runs. */
-.ai-maker-form .btn {
+.ai-maker-actions .btn {
+  margin-left: auto;
   min-width: 128px;
 }
-
+.ai-maker-actions .select {
+  min-width: 85px;
+}
 .ai-panel {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--surface-sunken);
+  padding: clamp(16px, 1.8vw, 28px);
+  border: 1px solid var(--ai-line);
+  border-radius: 14px;
+  background: #faf9fc;
 }
-
+.ai-panel-head {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ai-line);
+}
+.ai-panel-body .ai-story-line {
+  font-family: var(--font-hanzi);
+  font-size: clamp(21px, 1.6vw, 27px);
+}
 .ai-panel-body {
   display: grid;
   gap: var(--space-4);
@@ -398,14 +459,9 @@ button.ai-key-word:hover:not(:disabled) > .icon-glyph {
   }
 }
 
-@media (max-width: 48rem) {
-  .ai-maker-form,
-  .ai-maker-form.has-count {
+@media (max-width: 55rem) {
+  .ai-maker-setup {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ai-maker-form .btn {
-    justify-self: start;
   }
 }
 

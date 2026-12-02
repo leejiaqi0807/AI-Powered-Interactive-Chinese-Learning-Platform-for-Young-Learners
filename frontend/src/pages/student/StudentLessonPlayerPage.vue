@@ -1,5 +1,5 @@
 <template>
-  <div class="learn-lesson-page">
+  <div class="learn-lesson-page focus-theme focus-theme-lesson">
     <AppToast :message="toast" />
     <FocusTopBar
       :label="topLabel"
@@ -38,10 +38,23 @@
         </template>
       </StatePanel>
       <LessonDone v-else-if="result" :result="result" />
-      <SayStep v-else-if="saying && sayPhrase" v-bind="sayPhrase" />
+      <div v-else-if="saying && sayPhrase" class="lesson-say-card">
+        <SayStep v-bind="sayPhrase" />
+        <button
+          ref="sayDoneButton"
+          class="btn btn-primary btn-lg"
+          type="button"
+          :disabled="checking"
+          data-testid="say-done"
+          @click="finishSayStep"
+        >
+          {{ t('learn.continue') }}
+        </button>
+      </div>
       <QuestionStage
         v-else-if="question"
         v-model="answer"
+        :context-title="lesson.data.value?.unitTitle ?? lesson.data.value?.title"
         :question="question"
         :locked="checking || check !== null"
         :check="check"
@@ -76,24 +89,8 @@
         </button>
       </template>
     </FocusFooter>
-    <!-- Saying it is not graded: Continue moves on whether or not anything was recorded. -->
-    <FocusFooter v-else-if="saying">
-      <template #end>
-        <button
-          ref="sayDoneButton"
-          class="btn btn-primary btn-lg"
-          type="button"
-          :disabled="checking"
-          :aria-busy="checking"
-          data-testid="say-done"
-          @click="finishSayStep"
-        >
-          {{ t('learn.continue') }}
-        </button>
-      </template>
-    </FocusFooter>
     <CheckBar
-      v-else-if="question"
+      v-else-if="question && !saying"
       :check="check"
       :can-check="answer !== null"
       :checking="checking"
@@ -126,6 +123,7 @@
     />
 
     <ConfirmDialog
+      theme="path"
       :open="leaving"
       :title="t('learn.leaveLessonTitle')"
       :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveLessonMessage')"

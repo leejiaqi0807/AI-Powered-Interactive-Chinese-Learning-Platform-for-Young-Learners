@@ -1,7 +1,10 @@
 <template>
-  <div class="class-focus-page class-activity-page">
+  <div
+    class="class-focus-page class-activity-page focus-theme focus-theme-activity"
+    :style="play?.classTitle ? classCoverStyle(play.classTitle) : undefined"
+  >
     <FocusTopBar
-      :label="play ? play.lessonTitle : t('classes.loading')"
+      :label="play ? [play.classTitle, play.lessonTitle].filter(Boolean).join(' · ') : t('classes.loading')"
       :close-label="t('classPlayer.activity.leaveLabel')"
       :close-disabled="closeDisabled"
       :progress="progress"
@@ -130,6 +133,7 @@ import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay, type ClassActivityType } from '@/types/classes'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { classCoverStyle } from '@/utils/classCover'
 import { classActivityRoute, classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatList, ratioPercent } from '@/utils/format'

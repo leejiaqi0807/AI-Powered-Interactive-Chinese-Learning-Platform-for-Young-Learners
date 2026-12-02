@@ -17,7 +17,12 @@ const { router, registerStudent } = vi.hoisted(() => ({
 
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
-  RouterLink: (await import('@/test/helpers')).routerLinkStub,
+  RouterLink: {
+    name: 'RouterLink',
+    props: { to: [String, Object], replace: Boolean },
+    setup: () => ({ navigate: router.replace }),
+    template: `<a :href="typeof to === 'string' ? to : JSON.stringify(to)" @click.prevent="replace && navigate(to)"><slot /></a>`,
+  },
   useRoute: () => route,
   useRouter: () => router,
 }))
@@ -60,7 +65,7 @@ function apiError(status: number, extra: Record<string, unknown> = {}) {
 async function signIn(wrapper: VueWrapper): Promise<void> {
   await wrapper.get('#login-email').setValue(' Mei@Example.com ')
   await wrapper.get('#login-password').setValue(PASSWORD)
-  await wrapper.get('#auth-panel-signin form').trigger('submit')
+  await wrapper.get('#auth-panel-signin').trigger('submit')
   await flushPromises()
 }
 
@@ -81,7 +86,7 @@ function signsInAs(role: UserRole): void {
 }
 
 async function submitRegistration(wrapper: VueWrapper): Promise<void> {
-  await wrapper.get('#auth-panel-register form').trigger('submit')
+  await wrapper.get('#auth-panel-register').trigger('submit')
   await flushPromises()
 }
 
@@ -112,30 +117,30 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     expect(wrapper.get('.auth-word-gloss').text()).toBe('nǐ hǎo · hello')
   })
 
-  it('moves between the sign-in and create-account tabs with the arrow keys', async () => {
+  it('links the forms from the footer and focuses the new heading after activation', async () => {
     const wrapper = mountPage(document.body)
-    const tablist = wrapper.get('[role="tablist"]')
-    const signInPanel = wrapper.get('[role="tabpanel"][aria-labelledby="auth-tab-signin"]')
-    const registerPanel = wrapper.get('[role="tabpanel"][aria-labelledby="auth-tab-register"]')
+    const link = wrapper.get<HTMLAnchorElement>('.auth-access-switch a')
+    expect(link.text()).toBe('Create an account')
+    expect(link.attributes('href')).toContain('"tab":"register"')
+    link.element.focus()
+    await link.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Create account')
+    expect(document.activeElement).toBe(wrapper.get('h1').element)
+    expect(wrapper.find('#auth-panel-signin').exists()).toBe(false)
 
-    await tablist.trigger('keydown', { key: 'ArrowRight' })
-    expect(wrapper.get('#auth-tab-register').attributes('aria-selected')).toBe('true')
-    expect(wrapper.get('#auth-tab-register').attributes('tabindex')).toBe('0')
-    expect(registerPanel.isVisible()).toBe(true)
-    expect(registerPanel.get('form').attributes('role')).toBeUndefined()
-    expect(signInPanel.isVisible()).toBe(false)
-    expect(document.activeElement).toBe(wrapper.get('#auth-tab-register').element)
-
-    await tablist.trigger('keydown', { key: 'Home' })
-    expect(wrapper.get('#auth-tab-signin').attributes('aria-selected')).toBe('true')
-    expect(signInPanel.isVisible()).toBe(true)
-    expect(registerPanel.isVisible()).toBe(false)
-    expect(document.activeElement).toBe(wrapper.get('#auth-tab-signin').element)
+    const back = wrapper.get<HTMLAnchorElement>('.auth-access-switch a')
+    expect(back.text()).toBe('Sign in')
+    back.element.focus()
+    await back.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Welcome back')
+    expect(document.activeElement).toBe(wrapper.get('h1').element)
   })
 
   it('identifies missing sign-in fields in order and clears local feedback as they are corrected', async () => {
     const wrapper = mountPage(document.body)
-    await wrapper.get('#auth-panel-signin form').trigger('submit')
+    await wrapper.get('#auth-panel-signin').trigger('submit')
     expect(document.activeElement).toBe(wrapper.get('#login-email').element)
     expect(wrapper.get('#login-email').attributes('aria-invalid')).toBe('true')
     expect(wrapper.get('[data-testid="auth-error"]').text()).toBe('Enter a valid email address.')
@@ -167,7 +172,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     const wrapper = mountPage()
     await wrapper.get('#login-email').setValue(email)
     await wrapper.get('#login-password').setValue(PASSWORD)
-    await wrapper.get('#auth-panel-signin form').trigger('submit')
+    await wrapper.get('#auth-panel-signin').trigger('submit')
     await flushPromises()
     expect(auth.login).toHaveBeenCalledWith(email, PASSWORD, false)
     expect(router.push).toHaveBeenCalledWith('/student/home')
@@ -254,7 +259,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     expect(button.attributes('aria-describedby')).toBe('login-locked')
     // Forgot password and Create account still work.
     expect(wrapper.get('a.auth-text-link').text()).toBe('Forgot password?')
-    expect(wrapper.get('#auth-tab-register').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('.auth-access-switch a').text()).toBe('Create an account')
 
     // Another address may be tried.
     await wrapper.get('#login-email').setValue('other@example.com')
@@ -267,8 +272,8 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     const wrapper = mountPage()
     await signIn(wrapper)
 
-    await wrapper.get('#auth-tab-register').trigger('click')
-    await wrapper.get('#auth-tab-signin').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
 
     expect(wrapper.get('[data-testid="auth-locked"]').text()).toContain('Try again in 9 minutes')
     expect(wrapper.get('[data-testid="login-submit"]').attributes('disabled')).toBeDefined()
@@ -281,8 +286,8 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     await signIn(wrapper)
     expect(wrapper.find('[data-testid="auth-error"]').exists()).toBe(true)
 
-    await wrapper.get('#auth-tab-register').trigger('click')
-    await wrapper.get('#auth-tab-signin').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
 
     expect(wrapper.find('[data-testid="auth-error"]').exists()).toBe(false)
   })
@@ -394,7 +399,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     // Another address is the way on, so the cursor waits there.
     expect(document.activeElement).toBe(wrapper.get('#login-email').element)
 
-    await wrapper.get('#auth-panel-signin form').trigger('submit')
+    await wrapper.get('#auth-panel-signin').trigger('submit')
     expect(auth.login).toHaveBeenCalledOnce()
 
     await wrapper.get('#login-email').setValue('other@example.com')
@@ -494,7 +499,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     route.query = { redirect: '/student/ai', reason: 'expired' }
     const wrapper = mountPage()
 
-    await wrapper.get('#auth-tab-register').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
     await flushPromises()
 
     expect(router.replace).toHaveBeenLastCalledWith({
@@ -502,7 +507,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
       query: { redirect: '/student/ai', tab: 'register' },
     })
     expect(route.query).toEqual({ redirect: '/student/ai', tab: 'register' })
-    await wrapper.get('#auth-tab-signin').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="auth-notice"]').exists()).toBe(false)
   })
@@ -519,7 +524,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
 
     await wrapper.get('#login-email').setValue('mei@example.com')
     await wrapper.get('#login-password').setValue(PASSWORD)
-    await wrapper.get('#auth-panel-signin form').trigger('submit')
+    await wrapper.get('#auth-panel-signin').trigger('submit')
 
     // Toggle "Keep me signed in" while login (sent with false) is still in flight.
     await wrapper.get('[data-testid="keep-signed-in"]').setValue(true)
@@ -533,7 +538,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     // Retrying with the checkbox now checked must re-authenticate with keepSignedIn = true.
     signsInAs('STUDENT')
     router.push.mockResolvedValueOnce(undefined)
-    await wrapper.get('#auth-panel-signin form').trigger('submit')
+    await wrapper.get('#auth-panel-signin').trigger('submit')
     await flushPromises()
 
     expect(auth.login).toHaveBeenCalledTimes(2)
@@ -574,10 +579,10 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     route.query = { tab: 'register', role: 'teacher' }
     const wrapper = mountPage()
     expect(wrapper.get('#auth-panel-register').isVisible()).toBe(true)
-    expect(wrapper.get('#auth-tab-register').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('h1').text()).toBe('Create account')
 
-    await wrapper.get('#auth-tab-signin').trigger('click')
-    await wrapper.get('#auth-tab-register').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
 
     expect(router.replace).toHaveBeenLastCalledWith({ path: '/auth', query: { tab: 'register' } })
   })
@@ -801,7 +806,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
       expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe('')
       expect(wrapper.find('[data-testid="auth-notice"]').exists()).toBe(false)
       expect(registerStudent).toHaveBeenCalledOnce()
-      await wrapper.get('#auth-tab-register').trigger('click')
+      await wrapper.get('.auth-access-switch a').trigger('click')
       expect(wrapper.get<HTMLInputElement>('#register-email').element.value).toBe('another@example.com')
     },
   )
@@ -814,7 +819,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     await submitRegistration(wrapper)
 
     expect(wrapper.get('#auth-panel-signin').isVisible()).toBe(true)
-    expect(wrapper.get('#auth-tab-signin').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('h1').text()).toBe('Welcome back')
     expect(wrapper.get<HTMLInputElement>('#login-email').element.value).toBe('mei@example.com')
     expect(wrapper.get('[data-testid="auth-notice"]').text()).toBe('Your account is ready. Sign in to continue.')
   })
@@ -825,7 +830,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     await fillRegistration(wrapper)
     await submitRegistration(wrapper)
     expect(wrapper.get('#auth-panel-register').isVisible()).toBe(true)
-    expect(wrapper.get('#auth-tab-register').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('h1').text()).toBe('Create account')
     expect(wrapper.text()).not.toContain('Your account is ready. Sign in to continue.')
     expect(router.push).not.toHaveBeenCalled()
   })
@@ -851,8 +856,8 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     const wrapper = mountPage()
     await fillRegistration(wrapper)
 
-    await wrapper.get('#auth-tab-signin').trigger('click')
-    await wrapper.get('#auth-tab-register').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
 
     expect(wrapper.get<HTMLInputElement>('#register-full-name').element.value).toBe('  Tan Mei  ')
     expect(wrapper.get<HTMLInputElement>('#register-email').element.value).toBe('Mei@Example.com')
@@ -867,13 +872,13 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     await fillRegistration(wrapper)
     await submitRegistration(wrapper)
 
-    await wrapper.get('#auth-tab-signin').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
     registration.resolve()
     await flushPromises()
 
     expect(auth.login).not.toHaveBeenCalled()
     expect(router.push).not.toHaveBeenCalled()
-    expect(wrapper.get('#auth-tab-signin').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('h1').text()).toBe('Welcome back')
   })
 
   it('finishes registration with the submitted password after the form changes', async () => {
@@ -909,7 +914,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     await fillRegistration(wrapper)
     await submitRegistration(wrapper)
 
-    expect(wrapper.get('#auth-tab-register').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('h1').text()).toBe('Create account')
     expect(wrapper.find('[data-testid="auth-notice"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="register-error"]').exists()).toBe(true)
 
@@ -923,7 +928,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     auth.isAuthenticated = false
     auth.roles = []
     router.push.mockRejectedValueOnce(new Error('Chunk load failed'))
-    await wrapper.get('#auth-tab-signin').trigger('click')
+    await wrapper.get('.auth-access-switch a').trigger('click')
     await signIn(wrapper)
 
     expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe(PASSWORD)

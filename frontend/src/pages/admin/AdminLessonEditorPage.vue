@@ -1,9 +1,14 @@
 <template>
-  <div class="page-stack">
+  <div class="page-stack workspace-page studio-lesson">
     <AppToast :message="toast" :action="toastAction" />
 
     <template v-if="editor">
-      <PageHeaderBlock :title="editor.title" :description="headerDescription">
+      <PageHeaderBlock
+        class="course-studio-heading"
+        :style="classCoverStyle(editor.classTitle)"
+        :title="editor.title"
+        :description="headerDescription"
+      >
         <template #before>
           <AppBreadcrumb
             :items="[
@@ -192,6 +197,7 @@
     </template>
 
     <AppOverlay
+      theme="study"
       :open="dialog === 'publish'"
       :title="t('adminClasses.publish.title', { title: livePreview?.title ?? '' })"
       :busy="saving"
@@ -224,6 +230,7 @@
     </AppOverlay>
 
     <ConfirmDialog
+      theme="study"
       :open="dialog === 'discard'"
       :title="t('lessonEditor.discard.title')"
       :message="t('lessonEditor.discard.message')"
@@ -237,6 +244,7 @@
     />
 
     <ConfirmDialog
+      theme="study"
       :open="dialog === 'archive'"
       :title="t('adminClasses.archive.title', { title: editor?.title ?? '' })"
       :message="
@@ -257,6 +265,7 @@
     />
 
     <ConfirmDialog
+      theme="study"
       :open="leaveTarget !== null"
       :title="t('adminClasses.details.leaveTitle')"
       :message="t('lessonEditor.leave.message')"
@@ -269,6 +278,7 @@
 </template>
 
 <script setup lang="ts">
+import { classCoverStyle } from '@/utils/classCover'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 

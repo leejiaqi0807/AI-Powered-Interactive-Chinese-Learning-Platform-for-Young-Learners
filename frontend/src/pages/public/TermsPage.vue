@@ -1,5 +1,5 @@
 <template>
-  <LegalDocument :title="t('legal.terms.title')" :sections="sections" :updated="UPDATED">
+  <LegalDocument class="document-terms" :title="t('legal.terms.title')" :sections="sections" :updated="UPDATED">
     <template #terms-support>
       <I18nT keypath="legal.terms.supportCopy" :i18n="sentenceScope">
         <template #link>

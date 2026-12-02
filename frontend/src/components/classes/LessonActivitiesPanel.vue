@@ -4,8 +4,8 @@
       <h2 id="lesson-activities-title" class="card-title">{{ t('lessonEditor.activities.title') }}</h2>
       <p class="type-caption">{{ t('lessonEditor.activities.subtitle') }}</p>
     </div>
-    <ol class="row-list">
-      <li v-for="slot in slots" :key="slot.type" data-testid="activity-slot">
+    <ol class="row-list lesson-activity-slots">
+      <li v-for="slot in slots" :key="slot.type" :class="{ 'is-vacant': !slot.activity }" data-testid="activity-slot">
         <div class="lesson-activity-lead">
           <span class="authoring-tile" aria-hidden="true">{{ slot.number }}</span>
           <span class="authoring-tile" aria-hidden="true"

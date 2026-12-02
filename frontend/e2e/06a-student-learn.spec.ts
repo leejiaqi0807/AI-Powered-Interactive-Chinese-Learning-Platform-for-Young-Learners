@@ -70,22 +70,27 @@ test.describe('Home and Learn', () => {
 
     // The goal strip: each number once, the week in words and the plan's progress as a bar, no percent in text.
     const goal = page.getByRole('region', { name: 'Your goal' })
-    await expect(goal).toContainText(/Travel to Shanghai · by \w{3} \d{1,2} \w{3,4}/)
+    await expect(goal).toContainText('Travel to Shanghai')
+    await expect(goal).toContainText(/By \w{3} \d{1,2} \w{3,4}/)
     await expect(goal.getByRole('progressbar', { name: 'Plan progress' })).toHaveAttribute('aria-valuenow', /^\d+$/)
-    await expect(goal.getByText(/^Week \d+ of \d+ · /)).toHaveText('Week 2 of 10 · on track')
+    await expect(goal.getByText('Week 2 of 10', { exact: true })).toBeVisible()
+    await expect(goal.getByText('On track', { exact: true })).toBeVisible()
     await expect(goal).not.toContainText('%')
     await expect(goal.getByRole('link', { name: 'View my plan' })).toBeVisible()
 
     const next = page.getByRole('region', { name: NEXT_LESSON })
-    await expect(next).toContainText('Next in your plan · Learn · Unit 1 · Pinyin and tones')
-    await expect(next).toContainText('About 4 minutes · +10 XP')
+    await expect(next).toContainText('Unit 1 / Pinyin and tones')
+    await expect(next).toContainText('About 4 min · +10 XP')
     // Unit 1 has 7 lessons; its optional bonus chest is not one of them.
     const stops = next.getByRole('list', { name: 'Lessons of Unit 1' })
     await expect(stops.getByRole('listitem')).toHaveCount(7)
     await expect(stops.getByRole('listitem').filter({ hasText: 'Lesson 2: done' })).toBeVisible()
     await expect(stops.getByRole('listitem').filter({ hasText: 'Lesson 3: next' })).toBeVisible()
     await expect(stops.getByRole('listitem').filter({ hasText: 'Lesson 4: not open yet' })).toBeVisible()
-    await expect(next.getByRole('figure')).toContainText('You’ll learn: “dad”')
+    const wordCard = next.getByRole('figure')
+    await expect(wordCard.getByText('爸', { exact: true })).toBeVisible()
+    await expect(wordCard.getByText('bà', { exact: true })).toBeVisible()
+    await expect(wordCard.getByText('dad', { exact: true })).toBeVisible()
     await expect(next.getByRole('link', { name: 'Start lesson' })).toBeVisible()
 
     const today = todaysPlan(page)
@@ -133,8 +138,8 @@ test.describe('Home and Learn', () => {
     await sidebar(page).getByRole('link', { name: 'Learn' }).click()
 
     await expect(page).toHaveURL(/\/student\/learn$/)
-    await expect(page.getByRole('heading', { name: 'HSK 1 (Basic)', level: 2 })).toBeVisible()
-    await expect(page.getByText('You are here · Unit 1')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Your learning path', level: 1 })).toBeVisible()
+    await expect(page.getByText('2 of 7 lessons complete')).toBeVisible()
     const unit1 = page.getByRole('region', { name: UNIT_1 })
     await expect(unit1).toContainText('2 of 7')
     const levels = unit1.getByRole('list', { name: 'Lessons of Unit 1' })
@@ -151,14 +156,16 @@ test.describe('Home and Learn', () => {
 
     // The side column: the next goal, today's goal and the mistakes to practise.
     const rail = page.getByRole('complementary', { name: 'Your progress on the path' })
-    await expect(rail.getByRole('heading', { level: 2 })).toHaveText(['Next goal', 'Practise what you learned'])
-    await expect(rail).toContainText('Unlock Unit 2')
-    await expect(rail).toContainText('5 lessons to go.')
-    await expect(rail).toContainText('20 / 30 XP')
+    await expect(rail.getByRole('heading', { level: 2 })).toHaveText(['Next goal', 'Daily goal', 'Mistake review'])
+    await expect(rail).toContainText('Characters and first words')
+    await expect(rail).toContainText('Unlocks after 5 more lessons.')
+    await expect(rail.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '20 / 30 XP')
     await expect(rail.getByRole('progressbar', { name: 'Daily goal' })).toHaveAttribute('aria-valuenow', '67')
     await expect(rail).toContainText('One more lesson reaches today’s goal.')
-    await expect(rail).toContainText('6 mistakes waiting.')
-    await expect(rail.getByRole('link', { name: 'See mistakes' })).toHaveAttribute('href', '/student/practice/mistakes')
+    await expect(rail.getByRole('link', { name: 'Review 6 mistakes' })).toHaveAttribute(
+      'href',
+      '/student/practice/mistakes',
+    )
 
     // A locked level says what to finish first and offers no Start link.
     const lockedLevel = mapLevel(levels, 4, LOCKED_LESSON, 'locked')
@@ -195,8 +202,9 @@ test.describe('Home and Learn', () => {
     await signInAmira(page, '/student/learn')
     await mapLevel(page, 3, NEXT_LESSON, 'current').click()
     const card = page.getByRole('dialog', { name: NEXT_LESSON })
-    await expect(card).toContainText('About 4 min')
-    await card.getByRole('link', { name: 'Start · +10 XP' }).click()
+    await expect(card).toContainText('4 min')
+    await expect(card.locator('[lang="zh-CN"]')).toHaveText(['爸', '怕'])
+    await card.getByRole('link', { name: 'Start lesson' }).click()
 
     await expect(page).toHaveURL(/\/student\/learn\/lessons\/\d+$/)
     await expect(page.getByRole('heading', { name: NEXT_LESSON, level: 1 })).toBeVisible()
@@ -250,7 +258,7 @@ test.describe('Home and Learn', () => {
     await expect(mapLevel(levels, 3, NEXT_LESSON, 'done')).toBeVisible()
     await expect(mapLevel(levels, 4, LOCKED_LESSON, 'current')).toBeVisible()
     const rail = page.getByRole('complementary', { name: 'Your progress on the path' })
-    await expect(rail).toContainText(`${todayBefore + earned} / 30 XP`)
+    await expect(rail.getByRole('progressbar')).toHaveAttribute('aria-valuetext', `${todayBefore + earned} / 30 XP`)
     await expect(rail).toContainText('Goal reached')
     await expect(sidebarStatus(page)).toContainText(`${xpBefore + earned} XP · ${expectedStreak}-day streak`)
 

@@ -3,15 +3,52 @@
     <template v-if="tile">
       <div class="home-next-body">
         <div class="home-next-copy">
-          <p class="page-eyebrow">{{ tile.eyebrow }}</p>
-          <h2 id="home-next-title" class="home-next-title">
-            <template v-if="tile.unitIntro">
-              {{ tile.next.unitTitle }} · <span class="hanzi" lang="zh-CN">{{ tile.next.unitTitleZh }}</span>
+          <p class="page-eyebrow" :title="tile.eyebrow">
+            <span class="home-book-icon"><IconGlyph name="learn" :size="15" /></span>
+            <template v-if="tile.inPlan && !tile.checkpoint">
+              {{ t('learn.unitNumber', { number: tile.next.unitNumber }) }} /
+              {{ tile.unitIntro ? tile.next.unitTitleZh : tile.next.unitTitle }}
             </template>
-            <template v-else>{{ tile.next.title }}</template>
+            <template v-else>{{ tile.eyebrow }}</template>
+          </p>
+          <h2 id="home-next-title" class="home-next-title">
+            {{ tile.unitIntro ? tile.next.unitTitle : tile.next.title }}
           </h2>
-          <p class="home-next-meta">{{ tile.metaLine }}</p>
+          <ul v-if="tile.showTones" class="home-tone-sample" :aria-label="t('studentHome.fourTones')">
+            <li v-for="tone in MANDARIN_TONES" :key="tone.pinyin">
+              <svg viewBox="0 0 40 32" aria-hidden="true"><path :d="tone.contour" /></svg>
+              <span lang="zh-Latn-pinyin">{{ tone.pinyin }}</span>
+            </li>
+          </ul>
+          <p v-else-if="tile.next.phrase && tile.next.phrase.hanzi !== tile.word?.hanzi" class="home-next-example">
+            <span lang="zh-CN">{{ tile.next.phrase.hanzi }}</span
+            ><span>{{ tile.next.phrase.meaning }}</span>
+          </p>
+          <p class="home-next-meta"><IconGlyph name="clock" :size="15" />{{ tile.metaLine }}</p>
         </div>
+        <!-- Home's one next-step action: amber, like Start on Learn. -->
+        <RouterLink
+          class="btn btn-accent btn-lg"
+          :to="{ name: 'student-learn-lesson', params: { lessonId: tile.next.lessonId } }"
+          data-testid="home-continue"
+        >
+          {{ tile.actionLabel }}
+          <IconGlyph name="arrowRight" :size="18" />
+        </RouterLink>
+      </div>
+      <div class="home-next-show">
+        <figure class="home-word-card">
+          <div class="home-card-sheet">
+            <span class="home-card-hanzi" lang="zh-CN">{{ tile.next.character ?? '学' }}</span>
+            <span v-if="tile.word" class="home-card-reading">
+              <b v-if="tile.word.pinyin" lang="zh-Latn-pinyin">{{ tile.word.pinyin }}</b
+              ><span>{{ tile.word.meaning }}</span>
+            </span>
+          </div>
+        </figure>
+      </div>
+      <div v-if="tile.stops.length" class="home-lesson-progress">
+        <span>{{ t(tile.checkpoint ? 'studentHome.levelProgress' : 'studentHome.unitProgress') }}</span>
         <ol class="home-steps" :aria-label="tile.stepsLabel">
           <li
             v-for="stop in tile.stops"
@@ -26,24 +63,7 @@
             </span>
           </li>
         </ol>
-        <!-- Home's one next-step action: amber, like Start on Learn. -->
-        <RouterLink
-          class="btn btn-accent btn-lg"
-          :to="{ name: 'student-learn-lesson', params: { lessonId: tile.next.lessonId } }"
-          data-testid="home-continue"
-        >
-          {{ tile.actionLabel }}
-          <IconGlyph name="chevronRight" :size="18" />
-        </RouterLink>
       </div>
-      <!-- The lesson's character on practice paper, with what it means. -->
-      <figure class="home-next-show" :aria-hidden="!tile.next.phrase || undefined">
-        <span class="hanzi-tile home-next-tile" lang="zh-CN" aria-hidden="true">{{ tile.next.character ?? '学' }}</span>
-        <figcaption v-if="tile.next.phrase" class="home-next-phrase">
-          <span class="cjk-text" lang="zh-CN">{{ tile.next.phrase.hanzi }}</span>
-          <span>{{ tile.phraseLine }}</span>
-        </figcaption>
-      </figure>
     </template>
     <div v-else class="home-next-body">
       <span class="plan-icon-tile is-lg" aria-hidden="true"
@@ -70,6 +90,7 @@ import { RouterLink } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { MANDARIN_TONES } from '@/config/mandarinTones'
 import { learnMessages } from '@/plugins/learnMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
 import type { HomeNextLesson } from '@/types/plan'
@@ -112,45 +133,37 @@ const tile = computed(() => {
     : t('studentHome.unitPathLabel', { number: next.unitNumber })
   const stops = next.stops.map((stop) => ({ ...stop, label: stopLabel(stop, isCheckpoint) }))
 
-  if (unitIntro) {
-    const phraseLine = next.phrase
-      ? t(next.quickReview ? 'studentHome.youKnowThis' : 'studentHome.firstWord', { meaning: next.phrase.meaning })
-      : ''
-    const metaLine = t(
-      next.quickReview ? 'studentHome.reviewUnit' : 'studentHome.startUnitCopy',
-      { count: next.stops.length, minutes: next.unitMinutesLeft },
-      next.stops.length,
-    )
-    return {
-      next,
-      unitIntro: true,
-      eyebrow: t(inPlan ? 'studentHome.firstInPlan' : 'studentHome.startHere', { number: next.unitNumber }),
-      stepsLabel,
-      metaLine,
-      phraseLine,
-      actionLabel: t('studentHome.startUnit', { number: next.unitNumber }),
-      stops,
-    }
-  }
-
-  const eyebrow = isCheckpoint
-    ? t(inPlan ? 'studentHome.checkpointInPlan' : 'studentHome.checkpointInLearn', { level: next.level })
-    : t(inPlan ? 'studentHome.nextInPlan' : 'studentHome.nextInLearn', {
-        number: next.unitNumber,
-        title: next.unitTitle,
-      })
+  const eyebrow = unitIntro
+    ? t(inPlan ? 'studentHome.firstInPlan' : 'studentHome.startHere', { number: next.unitNumber })
+    : isCheckpoint
+      ? t(inPlan ? 'studentHome.checkpointInPlan' : 'studentHome.checkpointInLearn', { level: next.level })
+      : t(inPlan ? 'studentHome.nextInPlan' : 'studentHome.nextInLearn', {
+          number: next.unitNumber,
+          title: next.unitTitle,
+        })
 
   return {
     next,
-    unitIntro: false,
+    unitIntro,
+    inPlan,
+    checkpoint: isCheckpoint,
+    showTones: unitIntro && next.unitTitleZh?.trim() === '拼音',
+    word: next.characterWord ?? (next.phrase?.hanzi === next.character ? next.phrase : null),
     eyebrow,
     stepsLabel,
-    metaLine: t(isCheckpoint ? 'studentHome.checkpointMeta' : 'studentHome.lessonMeta', {
-      minutes: next.minutes,
-      xp: next.xpReward,
-    }),
-    phraseLine: next.phrase ? t('studentHome.youllLearn', { meaning: next.phrase.meaning }) : '',
-    actionLabel: t(isCheckpoint ? 'studentHome.takeCheckpoint' : 'studentHome.startLesson'),
+    metaLine: unitIntro
+      ? t(
+          next.quickReview ? 'studentHome.reviewUnit' : 'studentHome.startUnitCopy',
+          { count: next.stops.length, minutes: next.unitMinutesLeft },
+          next.stops.length,
+        )
+      : t(isCheckpoint ? 'studentHome.checkpointMeta' : 'studentHome.lessonMeta', {
+          minutes: next.minutes,
+          xp: next.xpReward,
+        }),
+    actionLabel: unitIntro
+      ? t('studentHome.startUnit', { number: next.unitNumber })
+      : t(isCheckpoint ? 'studentHome.takeCheckpoint' : 'studentHome.startLesson'),
     stops,
   }
 })

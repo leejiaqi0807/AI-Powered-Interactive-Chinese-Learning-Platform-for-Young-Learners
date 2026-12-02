@@ -6,6 +6,7 @@
       <div class="page-title-copy">
         <h1><CjkText :text="title" /></h1>
         <p v-if="meta">{{ meta }}</p>
+        <slot name="progress" />
       </div>
     </div>
     <div v-if="$slots.actions" class="page-header-actions"><slot name="actions" /></div>

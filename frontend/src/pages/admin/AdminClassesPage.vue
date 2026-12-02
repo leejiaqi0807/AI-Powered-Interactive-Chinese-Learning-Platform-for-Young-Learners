@@ -1,6 +1,6 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('nav.classes') }}</h1>
+  <div class="page-stack workspace-page studio-catalog">
+    <WorkspaceHeading :title="t('nav.classes')" icon="classes" />
     <!-- New class sits at the right end of the tab row, like New activity and Invite admin (A3.01). -->
     <AdminContentTabs :skip="filtered ? undefined : 'classes'">
       <button class="btn btn-primary" type="button" data-testid="admin-classes-new" @click="openNewClass">
@@ -85,7 +85,18 @@
                 data-testid="admin-classes-row"
                 @click="openRow(row)"
               >
-                <td class="admin-cell-strong admin-cell-line" :title="row.title">{{ row.title }}</td>
+                <td class="admin-cell-strong admin-cell-line" :title="row.title">
+                  <span
+                    class="content-title"
+                    :style="classCoverStyle(row.classTitle || row.title)"
+                    :class="{ 'is-lesson': row.type === 'LESSON' }"
+                    ><span v-if="row.type === 'CLASS'" class="course-row-cover" aria-hidden="true" /><IconGlyph
+                      v-else
+                      name="learn"
+                      :size="17"
+                    />{{ row.title }}</span
+                  >
+                </td>
                 <td>
                   <span class="tag is-outline">{{ t(`adminClasses.types.${row.type}`) }}</span>
                 </td>
@@ -156,6 +167,7 @@
     </section>
 
     <AppOverlay
+      theme="study"
       :open="newClassOpen"
       :title="t('adminClasses.newClass.title')"
       :subtitle="t('adminClasses.newClass.subtitle')"
@@ -207,6 +219,8 @@
 </template>
 
 <script setup lang="ts">
+import { classCoverStyle } from '@/utils/classCover'
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 

@@ -39,10 +39,7 @@
           <h3 class="card-title">{{ t('lessonEditor.tabs.content') }}</h3>
           <template v-if="editor.video">
             <h4 class="page-eyebrow">{{ t('lessonEditor.video.title') }}</h4>
-            <div class="lesson-preview-video">
-              <span class="lesson-preview-video-tile" aria-hidden="true"><IconGlyph name="video" :size="24" /></span>
-              <strong class="row-list-title">{{ editor.video.title }}</strong>
-            </div>
+            <LessonVideo v-if="previewVideo" :key="previewVideo.id" :video="previewVideo" preview />
           </template>
           <template v-if="editor.keyPhrases.length">
             <h4 class="page-eyebrow">{{ t('lessonEditor.phrases.title') }}</h4>
@@ -125,6 +122,8 @@ import type { LessonEditor } from '@/types/adminClasses'
 import { lessonQuiz } from '@/utils/lessonEditor'
 
 import KeyPhraseCards from './KeyPhraseCards.vue'
+import LessonVideo from './LessonVideo.vue'
+import '@/styles/classes.css'
 
 /**
  * Previews the learner-facing material in the current draft, including unsaved edits from the Content tab (A3.31).
@@ -134,6 +133,19 @@ const props = defineProps<{ editor: LessonEditor; contentRoute: RouteLocationRaw
 const { t } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: classesMessages })
 const headingId = useId()
 
+const previewVideo = computed(() => {
+  const video = props.editor.video
+  if (!video) return null
+  return {
+    id: video.id ?? 0,
+    title: video.title,
+    durationSeconds: video.durationSeconds,
+    externalUrl: video.externalUrl ?? null,
+    streamPath:
+      video.uploaded && video.id ? '/admin/lessons/' + props.editor.lessonId + '/video/' + video.id + '/stream' : null,
+    watched: false,
+  }
+})
 const hasLessonContent = computed(() => Boolean(props.editor.video || props.editor.keyPhrases.length))
 const quiz = computed(() => lessonQuiz(props.editor))
 const facts = computed(() =>

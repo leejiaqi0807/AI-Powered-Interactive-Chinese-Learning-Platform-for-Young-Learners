@@ -44,6 +44,8 @@ export const planSummaryMessages = {
     },
     cards: {
       planProgress: 'Plan progress · {percent}%',
+      percentComplete: '{percent}% complete',
+      openPlan: 'View plan',
       viewPlan: 'View my plan',
       byWeek: 'by {date} · week {week} of {total}',
       milestoneWeek: 'first milestone by {date} · week {week} of {total}',
@@ -118,6 +120,8 @@ export const planSummaryMessages = {
     },
     cards: {
       planProgress: 'Kemajuan pelan · {percent}%',
+      percentComplete: '{percent}% selesai',
+      openPlan: 'Lihat pelan',
       viewPlan: 'Lihat pelan saya',
       byWeek: 'menjelang {date} · minggu {week} daripada {total}',
       milestoneWeek: 'sasaran pertama menjelang {date} · minggu {week} daripada {total}',
@@ -192,6 +196,8 @@ export const planSummaryMessages = {
     },
     cards: {
       planProgress: '计划进度 · {percent}%',
+      percentComplete: '已完成 {percent}%',
+      openPlan: '查看计划',
       viewPlan: '查看我的计划',
       byWeek: '{date} 前 · 第 {week} 周，共 {total} 周',
       milestoneWeek: '{date} 前完成第一阶段目标 · 第 {week} 周，共 {total} 周',

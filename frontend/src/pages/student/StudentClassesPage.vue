@@ -1,6 +1,5 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('classCatalogue.tabs.mine') }}</h1>
+  <div class="page-stack student-classes-page">
     <StudentClassesTabs :joined-count="overview?.classes.length" :catalogue-count="overview?.moreClassCount" />
     <AppToast :message="toast" :action="toastAction" />
     <DataNotice
@@ -8,20 +7,7 @@
       :on-retry="resource.error.value ? resource.reload : undefined"
     />
 
-    <div v-if="resource.loading.value && !overview" class="student-classes-list" aria-busy="true">
-      <span class="sr-only" role="status">{{ t('classes.loading') }}</span>
-      <div v-for="row in 2" :key="row" class="student-classes-card is-skeleton" aria-hidden="true">
-        <span class="skeleton student-classes-skeleton-avatar" />
-        <div class="student-classes-copy">
-          <span class="skeleton skeleton-line student-classes-skeleton-title" />
-          <span class="skeleton skeleton-line" />
-        </div>
-        <div class="student-classes-actions">
-          <span class="skeleton student-classes-skeleton-button" />
-          <span class="skeleton student-classes-skeleton-button" />
-        </div>
-      </div>
-    </div>
+    <StudentClassListSkeleton v-if="resource.loading.value && !overview" :label="t('classes.loading')" />
 
     <StatePanel
       v-else-if="resource.error.value && !overview"
@@ -51,61 +37,68 @@
 
       <ul v-else class="student-classes-list">
         <li
-          v-for="entry in overview.classes"
+          v-for="(entry, index) in classes"
           :key="entry.summary.id"
-          class="student-classes-card"
-          :aria-labelledby="`my-class-title-${entry.summary.id}`"
+          :aria-labelledby="`study-class-${entry.summary.id}`"
         >
-          <ClassAvatar :title="entry.summary.title" :size="72" />
-
-          <div class="student-classes-copy">
-            <div class="student-classes-head">
-              <h2 :id="`my-class-title-${entry.summary.id}`" class="student-classes-title">
-                <CjkText :text="entry.summary.title" />
-              </h2>
-              <!-- What the main button opens, so the row says where the learner goes on. -->
-              <p v-if="entry.nextStep && !entry.archived" class="student-classes-next" data-testid="my-class-next">
-                <IconGlyph name="play" :size="12" />
-                <span><CjkText :text="t('studentClasses.mine.next', { title: entry.nextStep.lessonTitle })" /></span>
-              </p>
-            </div>
+          <StudentClassCard :summary="entry.summary" :featured="index === 0" :archived="entry.archived">
+            <template #badge>
+              <span
+                v-if="entry.archived"
+                class="student-classes-archived"
+                :title="entry.archivedAt ? formatShortDate(entry.archivedAt) : undefined"
+              >
+                {{ t('studentClasses.mine.archived') }}
+                <time v-if="entry.archivedAt" class="sr-only" :datetime="entry.archivedAt">{{
+                  formatShortDate(entry.archivedAt)
+                }}</time>
+              </span>
+            </template>
+            <p v-if="entry.nextStep && !entry.archived" class="student-classes-next" data-testid="my-class-next">
+              <IconGlyph name="play" :size="22" />
+              <span><CjkText :text="t('studentClasses.mine.next', { title: entry.nextStep.lessonTitle })" /></span>
+            </p>
             <div class="student-classes-progress">
               <ProgressBar
                 :progress="entry.progressPercent"
                 :label="t('studentClasses.mine.progressLabel', { title: entry.summary.title })"
               />
-              <span class="type-caption">{{ progressText(entry) }}</span>
+              <span class="student-classes-progress-label"
+                ><IconGlyph v-if="entry.progressPercent === 100" name="check" :size="17" />{{
+                  progressText(entry)
+                }}</span
+              >
             </div>
-          </div>
-
-          <div class="student-classes-actions">
-            <RouterLink
-              class="btn btn-secondary"
-              :to="{ name: 'student-class', params: { classId: entry.summary.id } }"
-              :aria-label="t('studentClasses.mine.openClassLabel', { title: entry.summary.title })"
-            >
-              {{ t('classes.openClass') }}
-            </RouterLink>
-            <RouterLink
-              v-if="entry.nextStep && !entry.archived"
-              class="btn btn-primary"
-              :to="classLessonRoute(entry.summary.id, entry.nextStep.lessonId)"
-              :aria-label="
-                isNotStarted(entry)
-                  ? t('studentClasses.mine.startLessonLabel', {
-                      number: entry.nextStep.lessonNumber,
-                      title: entry.nextStep.lessonTitle,
-                    })
-                  : t('studentClasses.mine.continueLessonLabel', { title: entry.nextStep.lessonTitle })
-              "
-            >
-              {{
-                isNotStarted(entry)
-                  ? t('studentClasses.mine.startLesson', { number: entry.nextStep.lessonNumber })
-                  : t('studentClasses.mine.continueLesson')
-              }}
-            </RouterLink>
-          </div>
+            <template #actions>
+              <RouterLink
+                v-if="entry.nextStep && !entry.archived"
+                class="btn btn-primary"
+                :to="classLessonRoute(entry.summary.id, entry.nextStep.lessonId)"
+                :aria-label="
+                  isNotStarted(entry)
+                    ? t('studentClasses.mine.startLessonLabel', {
+                        number: entry.nextStep.lessonNumber,
+                        title: entry.nextStep.lessonTitle,
+                      })
+                    : t('studentClasses.mine.continueLessonLabel', { title: entry.nextStep.lessonTitle })
+                "
+              >
+                {{
+                  isNotStarted(entry)
+                    ? t('studentClasses.mine.startLesson', { number: entry.nextStep.lessonNumber })
+                    : t('studentClasses.mine.continueLesson')
+                }}
+                <IconGlyph name="arrowRight" :size="19" />
+              </RouterLink>
+              <RouterLink
+                class="btn btn-secondary"
+                :to="{ name: 'student-class', params: { classId: entry.summary.id } }"
+                :aria-label="t('studentClasses.mine.openClassLabel', { title: entry.summary.title })"
+              >
+                {{ t('classes.openClass') }}
+              </RouterLink>
+            </template>
+          </StudentClassCard>
         </li>
       </ul>
     </template>
@@ -118,7 +111,8 @@ import { RouterLink, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'
-import ClassAvatar from '@/components/classes/ClassAvatar.vue'
+import StudentClassCard from '@/components/classes/StudentClassCard.vue'
+import StudentClassListSkeleton from '@/components/classes/StudentClassListSkeleton.vue'
 import StudentClassesTabs from '@/components/classes/StudentClassesTabs.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
@@ -150,6 +144,13 @@ const pageActive = usePageActive()
 
 const resource = useResource(studentClassesApi.myClasses)
 const overview = resource.data
+// Give the first unfinished class with activity the larger card. Keep the other classes in server order.
+const classes = computed(() => {
+  const joined = overview.value?.classes ?? []
+  const available = joined.filter((entry) => !entry.archived && entry.nextStep)
+  const featured = available.find((entry) => !isNotStarted(entry)) ?? available[0]
+  return featured ? [featured, ...joined.filter((entry) => entry !== featured)] : joined
+})
 const undoFailure = shallowRef<'unconfirmed' | { reason: unknown; title: string } | null>(null)
 const undoError = computed(() => {
   const failure = undoFailure.value
@@ -208,17 +209,10 @@ function isNotStarted(entry: MyClassCard): boolean {
   return entry.lessons.every((lesson) => lesson.status === 'NOT_STARTED')
 }
 
-/** "2 of 5 lessons done", "Not started", or an archived class's "Archived 2 May · 5 of 5 lessons done". */
 function progressText(entry: MyClassCard): string {
   const total = entry.summary.lessonCount
-  const counts = { done: entry.completedLessons, total }
-  if (entry.archived) {
-    return entry.archivedAt
-      ? t('studentClasses.mine.archivedOn', { ...counts, date: formatShortDate(entry.archivedAt) }, total)
-      : t('studentClasses.archivedLessonsDone', counts, total)
-  }
-  return isNotStarted(entry)
+  return !entry.archived && isNotStarted(entry)
     ? t('studentClasses.lessonState.NOT_STARTED')
-    : t('studentClasses.lessonsDone', counts, total)
+    : t('studentClasses.lessonsDone', { done: entry.completedLessons, total }, total)
 }
 </script>

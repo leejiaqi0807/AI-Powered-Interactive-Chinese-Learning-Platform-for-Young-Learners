@@ -1,6 +1,6 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('nav.practiceLibrary') }}</h1>
+  <div class="page-stack workspace-page studio-practice">
+    <WorkspaceHeading :title="t('nav.practiceLibrary')" icon="practice" />
     <AdminContentTabs :skip="hasFilters ? undefined : 'practice'">
       <button class="btn btn-primary" type="button" data-testid="new-activity" @click="openEditor(null)">
         <IconGlyph name="plus" :size="16" />
@@ -102,10 +102,22 @@
                   >
                     <CjkText :text="row.title" />
                   </span>
-                  <CjkText v-else :text="row.title" />
+                  <button
+                    v-else
+                    class="library-title-link"
+                    type="button"
+                    :aria-label="t('adminLearning.openActivity', { title: row.title })"
+                    @click.stop="openDetails(row)"
+                  >
+                    <CjkText :text="row.title" />
+                  </button>
                 </td>
                 <td>
-                  <span class="tag is-outline">{{ t(`practiceType.${row.type}`) }}</span>
+                  <span class="tag studio-type-tag" :data-type="row.type"
+                    ><IconGlyph :name="PRACTICE_ACTIVITIES[row.type].icon" :size="14" />{{
+                      t(`practiceType.${row.type}`)
+                    }}</span
+                  >
                 </td>
                 <td class="admin-cell-muted">
                   {{ row.hskLevel ? t('hsk.number', { level: row.hskLevel }) : '—' }}
@@ -130,10 +142,10 @@
                     v-else
                     class="btn btn-secondary btn-sm"
                     type="button"
-                    :aria-label="t('adminLearning.openActivity', { title: row.title })"
-                    @click.stop="openDetails(row)"
+                    :aria-label="t('common.edit') + ' · ' + row.title"
+                    @click.stop="editFromList(row)"
                   >
-                    {{ t('common.open') }}
+                    <IconGlyph name="edit" :size="14" />{{ t('common.edit') }}
                   </button>
                 </td>
               </tr>
@@ -204,6 +216,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { reactive, ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
@@ -226,7 +239,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
-import { PRACTICE_TYPES } from '@/config/practiceActivities'
+import { PRACTICE_ACTIVITIES, PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
 import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMessages'
 import { CONTENT_STATUSES } from '@/types/api'
@@ -316,13 +329,21 @@ function closeDetails(): void {
 }
 
 /** Opens the drawer on a set; details already at hand (a save's answer, with its History) are not loaded again. */
-function openDetails(set: SetKey, loaded: AdminPracticeSetDetail | null = null): void {
+function openDetails(set: SetKey, loaded: AdminPracticeSetDetail | null = null) {
   if (!loaded && toastAction.value) hideToast()
   detailsVersion += 1
   openRow.value = { type: set.type, id: set.id }
   details.replace(loaded)
   detailsActionFailure.value = null
-  if (!loaded) void details.reload()
+  if (!loaded) return details.reload()
+}
+
+async function editFromList(row: AdminPracticeSetRow): Promise<void> {
+  const pending = openDetails(row)
+  const version = detailsVersion
+  await pending
+  const set = details.data.value
+  if (version === detailsVersion && inDrawer(row) && set && set.status !== 'ARCHIVED') openEditor(set)
 }
 
 // The editor

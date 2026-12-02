@@ -16,6 +16,9 @@
     "build": "vue-tsc -b && vite build"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-sc": "5.3.1",
+    "@fontsource-variable/noto-serif-sc": "5.3.1",
+    "@fontsource-variable/onest": "5.3.1",
     "@lucide/vue": "^1.17.0",
     "@tavus/embed": "0.26.1",
     "axios": "^1.16.1",

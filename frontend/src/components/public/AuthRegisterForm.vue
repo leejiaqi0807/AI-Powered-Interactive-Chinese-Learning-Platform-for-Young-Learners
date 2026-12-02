@@ -171,7 +171,7 @@
 
     <button
       ref="submitButton"
-      class="btn btn-primary btn-lg btn-block"
+      class="btn btn-accent btn-lg btn-block"
       type="submit"
       :disabled="submitting || errorCount > 0"
       :aria-busy="submitting"
@@ -179,7 +179,7 @@
       @mousedown.prevent
     >
       <span>{{ submitting ? t('auth.creating') : t('shell.createAccount') }}</span>
-      <IconGlyph name="chevronRight" :size="18" />
+      <IconGlyph name="arrowRight" />
     </button>
   </form>
 </template>

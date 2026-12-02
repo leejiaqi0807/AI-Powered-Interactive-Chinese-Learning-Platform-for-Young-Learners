@@ -217,7 +217,7 @@ class DtoToStringRedactionTests {
     void learnRunResponseDtosRedactSignedRunTokens() {
         var levelCheck = new LevelCheckNextResponse(null, null, false, null, 1, 8, "signed-level-check-token-123");
         var lessonPlay = new LessonPlayResponse(
-                "Greetings", LearnLessonKind.LESSON, null, List.of(), AT, "signed-lesson-hmac-456");
+                "Greetings", "First conversations", LearnLessonKind.LESSON, null, List.of(), AT, "signed-lesson-hmac-456");
         var mistakeReview = new MistakeReviewResponse(List.of(), List.of(), AT, "signed-mistake-hmac-789");
         var practiceSet = new PracticeSetResponse(
                 3L, PracticeType.LISTENING, LearningStage.GUIDED, 15, false, List.of(), List.of(),

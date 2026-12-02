@@ -11,14 +11,16 @@
           </strong>
           <StatusPill :label="t('classPlayer.result.incorrect')" tone="danger" icon="close" />
         </div>
-        <p class="quiz-review-line">
-          {{ t('classPlayer.result.yourAnswer') }}
-          <strong><CjkText :text="oneLine(question.yourAnswer) || t('classPlayer.result.noAnswer')" /></strong>
-          <template v-if="oneLine(question.correctAnswer)">
-            · {{ t('classPlayer.result.correctAnswer') }}
-            <strong><CjkText :text="oneLine(question.correctAnswer)" /></strong>
-          </template>
-        </p>
+        <dl class="quiz-answer-comparison">
+          <div class="quiz-answer-given">
+            <dt>{{ t('classPlayer.result.yourAnswer') }}</dt>
+            <dd><CjkText :text="oneLine(question.yourAnswer) || t('classPlayer.result.noAnswer')" /></dd>
+          </div>
+          <div v-if="oneLine(question.correctAnswer)" class="quiz-answer-correct">
+            <dt>{{ t('classPlayer.result.correctAnswer') }}</dt>
+            <dd><CjkText :text="oneLine(question.correctAnswer)" /></dd>
+          </div>
+        </dl>
         <!-- Why the pick was wrong (the admin's feedback on that answer), then why the right one is right. -->
         <p v-if="question.optionFeedback" class="quiz-review-line" data-testid="quiz-review-feedback">
           <CjkText :text="question.optionFeedback" />

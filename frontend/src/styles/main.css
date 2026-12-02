@@ -838,7 +838,7 @@ a.sidebar-status:hover {
 }
 
 .brand-title .accent {
-  color: var(--color-primary-500);
+  color: var(--color-brand-violet);
 }
 
 .brand-subtitle {
@@ -1756,7 +1756,7 @@ a.sidebar-status:hover {
 
 /* After checking, one marking everywhere: the correct option is the strong one (filled, white text, a tick); the
    learner's wrong pick is quiet (a tint, an outline, a cross). Never colour alone: the tick and the cross say it too. */
-.option-row.is-correct {
+.option-row.is-correct:where(:not(.is-revealed)) {
   background: var(--color-success-text);
   box-shadow:
     inset 0 0 0 var(--border-width-thick) var(--color-success-text),
@@ -1764,7 +1764,7 @@ a.sidebar-status:hover {
   color: var(--color-white);
 }
 
-.option-row.is-correct .option-keycap {
+.option-row.is-correct:where(:not(.is-revealed)) .option-keycap {
   background: var(--color-white-a16);
   box-shadow: inset 0 0 0 1px var(--color-white-a16);
   color: var(--color-white);
@@ -2887,18 +2887,18 @@ a.sidebar-status:hover {
     border: var(--border-width-thick) solid Highlight;
   }
 
-  .option-row.is-correct {
+  .option-row.is-correct:where(:not(.is-revealed)) {
     border: var(--border-width-thick) solid Highlight;
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
   }
 
-  .option-row.is-correct * {
+  .option-row.is-correct:where(:not(.is-revealed)) * {
     color: inherit;
   }
 
-  .option-row.is-correct .option-keycap {
+  .option-row.is-correct:where(:not(.is-revealed)) .option-keycap {
     border: 1px solid HighlightText;
     background: transparent;
     color: HighlightText;
@@ -2913,5 +2913,103 @@ a.sidebar-status:hover {
   .progress-bar.success > span {
     background: Highlight;
     forced-color-adjust: none;
+  }
+}
+
+.section-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.section-shortcuts > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-brand);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+.section-shortcuts > a:hover {
+  background: var(--color-primary-50);
+  border-color: var(--color-primary-300);
+}
+
+/* A page-sized state has room for context; inside a table or drawer keep the next action beside the message. */
+.state-panel:not(.is-compact) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  align-content: center;
+  justify-items: start;
+  text-align: start;
+  padding: clamp(24px, 3.5vw, 56px);
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(110deg, var(--surface-card) 24%, var(--color-primary-50));
+}
+.state-panel:not(.is-compact)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 37%;
+  pointer-events: none;
+  background-image: var(
+    --state-art,
+    var(--studio-art, var(--class-cover, var(--room-art, url('../assets/class-notebook.webp'))))
+  );
+  background-size: cover;
+  background-position: 65% center;
+  mask-image: linear-gradient(90deg, transparent, #000b 57%, black);
+}
+.state-panel.is-error {
+  --state-art: url('../assets/connection-desk.webp');
+}
+.state-panel:not(.is-compact) .state-copy {
+  justify-items: start;
+  max-width: 66%;
+}
+.state-panel:not(.is-compact) .state-skeleton {
+  max-width: 55%;
+}
+.state-panel.is-compact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  justify-items: start;
+  gap: 8px 14px;
+  text-align: start;
+  padding: clamp(14px, 1.5vw, 24px);
+  background: linear-gradient(110deg, var(--color-primary-50), var(--surface-card) 77%);
+  border: 1px solid var(--border-subtle);
+}
+.state-panel.is-compact .state-copy {
+  justify-items: start;
+  min-width: 0;
+}
+.state-panel.is-compact .state-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.state-panel.is-compact :is(.state-actions, .state-skeleton) {
+  grid-column: 2;
+  justify-content: start;
+}
+.state-panel.is-compact.is-error {
+  background: linear-gradient(105deg, #fff6f2, white 77%);
+}
+@media (max-width: 40rem) {
+  .state-panel:not(.is-compact)::before {
+    opacity: 0.16;
+  }
+  .state-panel:not(.is-compact) .state-copy {
+    max-width: 100%;
   }
 }

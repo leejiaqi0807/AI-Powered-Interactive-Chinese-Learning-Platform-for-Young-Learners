@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import type { AdminPracticeSetDetail } from '@/types/learn'
-import { tracingSet } from '@/test/learnFixtures'
+import { adminPracticeItem, tracingSet } from '@/test/learnFixtures'
 
 import PracticeSetDetails from './PracticeSetDetails.vue'
 
@@ -34,6 +34,28 @@ function footerButtons(wrapper: ReturnType<typeof mountDetails>) {
 }
 
 describe('PracticeSetDetails', () => {
+  it('previews the actual characters, pronunciation and meaning of a tracing set', () => {
+    const sample = mountDetails().get('[data-testid="set-sample"]')
+    expect(sample.findAll('[lang="zh-CN"]').map((cell) => cell.text())).toEqual(['你', '好'])
+    expect(sample.get('[lang="zh-Latn"]').text()).toBe('nǐ hǎo')
+    expect(sample.get('p').text()).toBe('hello')
+  })
+
+  it('reads the listening script and omits the sample when the set has no items', () => {
+    const set = archivedTracingSet({
+      type: 'LISTENING',
+      items: [adminPracticeItem({ hanzi: null, meaning: null, audioText: '早上好', prompt: 'Select the greeting' })],
+    })
+    const sample = mountDetails({ set }).get('[data-testid="set-sample"]')
+    expect(sample.get('strong').text()).toBe('早上好')
+    expect(sample.get('p').text()).toBe('Select the greeting')
+    expect(
+      mountDetails({ set: { ...set, items: [] } })
+        .find('[data-testid="set-sample"]')
+        .exists(),
+    ).toBe(false)
+  })
+
   it('counts a tracing set by its strokes and offers only Restore for an archived set', async () => {
     const wrapper = mountDetails()
 

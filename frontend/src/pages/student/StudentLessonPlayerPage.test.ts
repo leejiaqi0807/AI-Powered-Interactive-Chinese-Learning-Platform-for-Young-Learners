@@ -189,7 +189,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(say.text()).toContain('Listen, then say it')
     expect(say.text()).toContain('我叫Amira')
     expect(say.text()).toContain('Wǒ jiào Amira · My name is Amira.')
-    expect(wrapper.findAll('.focus-footer button').map((button) => button.text())).toEqual(['Continue'])
+    expect(wrapper.findAll('.lesson-say-card > button').map((button) => button.text())).toEqual(['Continue'])
     expect(api.completeLesson).not.toHaveBeenCalled()
 
     await wrapper.get('[data-testid="say-done"]').trigger('click')
@@ -228,10 +228,10 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
 
     expect(api.checkLesson).toHaveBeenCalledWith(13, { questionId: 101, answer: null }, expect.any(String))
     const bar = wrapper.get('[data-testid="check-bar"]')
-    expect(bar.classes()).toContain('is-wrong')
+    expect(bar.classes()).toContain('is-skipped')
     expect(bar.get('.learn-checkbar-title').text()).toBe('Skipped')
     // The right option is marked in place, so the band does not write it again.
-    expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
+    expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-revealed')
     expect(bar.find('.learn-checkbar-answer').exists()).toBe(false)
   })
 
@@ -417,6 +417,14 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(fresh.wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(fresh.push).toHaveBeenCalledWith({ name: 'student-learn' })
     expect(push).not.toHaveBeenCalled()
+  })
+
+  it('shows a review prompt for a completed ordinary lesson with zero accuracy', async () => {
+    const { wrapper } = await finishOneQuestionLesson(lessonResult({ passed: true, accuracy: 0 }))
+    const result = wrapper.get('[data-testid="lesson-complete"]')
+    expect(result.get('h2').text()).toBe('Review these questions')
+    expect(result.get('.learn-stamp-seal').text()).toBe('加')
+    expect(result.text()).toContain('0%')
   })
 
   it('opens the rank-up dialog on Continue when the lesson passed a rank, then goes on to the map', async () => {

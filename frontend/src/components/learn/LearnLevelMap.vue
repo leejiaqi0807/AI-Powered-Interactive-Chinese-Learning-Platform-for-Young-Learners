@@ -3,21 +3,16 @@
     <!-- The ground and its road are a drawing; only the levels on it can be pressed. -->
     <div class="learn-map-ground" aria-hidden="true">
       <svg class="learn-map-road" :height="height">
-        <path v-for="tuft in tufts" :key="tuft" class="learn-map-tuft" :d="tuft" />
         <path class="learn-map-road-edge" :d="road" />
         <path class="learn-map-road-surface" :d="road" />
-        <path class="learn-map-road-dashes" :d="road" />
-        <template v-if="walked">
-          <path class="learn-map-progress-edge" :d="walked" />
-          <path class="learn-map-progress" :d="walked" />
-        </template>
+        <path v-if="walked" class="learn-map-progress" :d="walked" />
       </svg>
       <span v-if="locked" class="learn-map-fog" />
     </div>
 
     <ol class="learn-map-levels" :aria-label="t('learn.unitLessons', { number: unit.number })">
       <li
-        v-for="{ stop, point } in levels"
+        v-for="{ stop, point, name, detail } in levels"
         :key="stop.id"
         class="learn-level"
         :class="levelClass(stop)"
@@ -25,11 +20,7 @@
         @keydown.esc="onEscape(stop.id, $event)"
         @focusout="onFocusOut(stop.id, $event)"
       >
-        <span v-if="stop.current" class="learn-level-halo" aria-hidden="true" />
-        <LearnPanda v-if="stop.current" class="learn-level-panda" :class="{ 'is-right': point.x < 0 }" />
-        <span v-if="stop.current && openId !== stop.id" class="learn-level-start" aria-hidden="true">
-          {{ t('learn.startBubble') }}
-        </span>
+        <LearnPanda v-if="stop.current" class="learn-level-panda" />
 
         <button
           :ref="(element) => setButton(stop.id, element)"
@@ -42,19 +33,19 @@
           :data-testid="`level-${stop.id}`"
           @click="toggle(stop.id)"
         >
-          <svg v-if="stop.state === 'DONE'" class="learn-level-stars" viewBox="0 0 66 26" aria-hidden="true">
-            <path d="M10 9.5L12.1 14.1L17.1 14.7L13.4 18.1L14.4 23.1L10 20.6L5.6 23.1L6.6 18.1L2.9 14.7L7.9 14.1Z" />
-            <path d="M33 1L35.8 7.1L42.5 7.9L37.6 12.5L38.9 19.1L33 15.8L27.1 19.1L28.4 12.5L23.5 7.9L30.2 7.1Z" />
-            <path
-              d="M56 9.5L58.1 14.1L63.1 14.7L59.4 18.1L60.4 23.1L56 20.6L51.6 23.1L52.6 18.1L48.9 14.7L53.9 14.1Z"
-            />
-          </svg>
           <span class="learn-level-disc" aria-hidden="true">
             <IconGlyph v-if="stop.kind === 'BONUS'" class="learn-level-glyph" name="star" :size="22" />
             <IconGlyph v-else-if="stop.kind === 'REVIEW'" name="crown" :size="26" />
             <template v-else>{{ stop.position }}</template>
+            <span v-if="stop.state !== 'AVAILABLE'" class="learn-disc-mark">
+              <IconGlyph :name="stop.state === 'DONE' ? 'check' : 'lock'" :size="11" />
+            </span>
           </span>
-          <span class="learn-level-label">{{ ' ' + stop.title }}</span>
+          <span v-if="openId !== stop.id" class="learn-level-label">
+            <small v-if="stop.current" class="learn-current-label">{{ t('learn.currentLesson') }}</small>
+            <strong>{{ name }}</strong>
+            <span v-if="detail">{{ detail }}</span>
+          </span>
         </button>
 
         <div
@@ -64,28 +55,44 @@
           role="dialog"
           tabindex="-1"
           :aria-label="stop.title"
-          :aria-describedby="`${baseId}-detail-${stop.id}`"
+          :aria-describedby="stop.state === 'LOCKED' ? baseId + '-detail-' + stop.id : undefined"
         >
-          <p class="learn-level-card-title">{{ stop.title }}</p>
-          <p v-if="stop.state === 'LOCKED'" :id="`${baseId}-detail-${stop.id}`" class="learn-level-card-meta">
+          <div class="learn-card-head">
+            <span class="learn-card-kicker">{{
+              stop.current ? t('learn.currentLesson') : t(STATE_KEYS[stop.state])
+            }}</span>
+            <span v-if="stop.state !== 'LOCKED'" class="learn-card-time">
+              <IconGlyph name="clock" :size="13" />{{ t('learn.minutesShort', { minutes: stop.minutes }) }}
+            </span>
+          </div>
+          <h4 class="learn-level-card-title">{{ name }}</h4>
+          <p v-if="stop.state === 'LOCKED'" :id="baseId + '-detail-' + stop.id" class="learn-level-card-meta">
             {{ lockedMessage(stop) }}
           </p>
           <template v-else>
-            <p :id="`${baseId}-detail-${stop.id}`" class="learn-level-card-meta">
-              {{
-                stop.kind === 'BONUS'
-                  ? t('learn.bonusMinutes', { minutes: stop.minutes })
-                  : t('learn.aboutMinutes', { minutes: stop.minutes })
-              }}
+            <div v-if="stop.current && examples?.length" class="learn-word-pair">
+              <span v-for="word in examples" :key="word.hanzi + word.pinyin">
+                <b class="hanzi" lang="zh-CN">{{ word.hanzi }}</b>
+                <small lang="zh-Latn">{{ word.pinyin }}</small>
+              </span>
+            </div>
+            <p v-else-if="stop.kind === 'BONUS' || detail" class="learn-level-card-meta">
+              {{ stop.kind === 'BONUS' ? t('learn.bonusMinutes', { minutes: stop.minutes }) : detail }}
             </p>
-            <RouterLink
-              class="btn btn-block"
-              :class="stop.state === 'DONE' ? 'btn-secondary' : 'btn-accent'"
-              :to="{ name: 'student-learn-lesson', params: { lessonId: stop.id } }"
-              :data-testid="`start-${stop.id}`"
-            >
-              {{ stop.state === 'DONE' ? t('common.practiseAgain') : t('learn.startWithXp', { xp: stop.xpReward }) }}
-            </RouterLink>
+            <div class="learn-card-foot">
+              <RouterLink
+                class="btn btn-sm"
+                :class="stop.state === 'DONE' ? 'btn-secondary' : 'btn-accent'"
+                :to="{ name: 'student-learn-lesson', params: { lessonId: stop.id } }"
+                :data-testid="'start-' + stop.id"
+              >
+                {{ stop.state === 'DONE' ? t('common.practiseAgain') : t('learn.startLesson') }}
+                <IconGlyph name="arrowRight" :size="14" />
+              </RouterLink>
+              <span v-if="stop.state !== 'DONE'" class="learn-card-reward"
+                ><IconGlyph name="sparkles" :size="13" />+{{ stop.xpReward }} XP</span
+              >
+            </div>
           </template>
         </div>
       </li>
@@ -100,25 +107,19 @@ import { RouterLink } from 'vue-router'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { learnMessages } from '@/plugins/learnMessages'
-import type { PathStop, PathUnit, StopState } from '@/types/learn'
+import type { LessonExample, PathStop, PathUnit, StopState } from '@/types/learn'
 
 import LearnPanda from './LearnPanda.vue'
-import { groundTufts, levelPoint, mapHeight, roadPath } from './learnMap'
+import { levelPoint, mapHeight, roadPath } from './learnMap'
 
-/**
- * One unit of the Learn path as a level map: a plain ground with one wide road, and each lesson a thick numbered disc
- * on it, alternating left and right, with its name under it (★ a bonus chest, ♛ the unit review). Done levels are
- * violet under three stars; the current one is amber on a white halo, with START and the panda beside it; locked
- * ones are white. An amber line runs along the road from the unit's entrance to the current level, and a locked unit
- * lies under a fog. A level opens its card in place: Start (+XP), Practise again, or what to finish first.
- */
 interface Props {
   unit: PathUnit
+  examples?: readonly LessonExample[]
   /** The level the lesson just finished unlocked: it pops in once. */
   newlyUnlocked?: string | null
 }
 
-const props = withDefaults(defineProps<Props>(), { newlyUnlocked: null })
+const props = withDefaults(defineProps<Props>(), { newlyUnlocked: null, examples: undefined })
 
 const { t } = useLocalMessages({ learn: learnMessages })
 const baseId = useId()
@@ -126,14 +127,14 @@ const baseId = useId()
 const locked = computed(() => props.unit.state === 'LOCKED')
 const height = computed(() => mapHeight(props.unit.lessons.length))
 /** Each level of the unit with the point where it sits on the board. */
-const levels = computed(() => props.unit.lessons.map((stop, index) => ({ stop, point: levelPoint(index) })))
-const tufts = computed(() => groundTufts(height.value))
-const road = computed(() => roadPath(props.unit.lessons.length))
+const levels = computed(() =>
+  props.unit.lessons.map((stop, index) => {
+    const [name, ...parts] = stop.title.split(' · ')
+    return { stop, point: levelPoint(index), name, detail: parts.join(' · ') }
+  }),
+)
+const road = computed(() => roadPath(props.unit.lessons.length - 1))
 
-/**
- * How far the amber line runs: through the whole unit once it is done, to the current level (or the last one done)
- * while it is open, nowhere while it is locked.
- */
 const walked = computed(() => {
   if (locked.value) return null
   const lessons = props.unit.lessons
@@ -207,10 +208,6 @@ function onEscape(id: number, event: KeyboardEvent): void {
   buttons.get(id)?.focus()
 }
 
-/**
- * A click anywhere outside the open level closes its card. The click's path, not `contains`: opening a card has
- * already re-rendered by the time the click reaches the document, and that removes the START tag that was clicked.
- */
 function onDocumentClick(event: MouseEvent): void {
   if (openId.value === null) return
   const open = buttons.get(openId.value)?.parentElement

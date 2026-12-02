@@ -1,5 +1,11 @@
 <template>
-  <AppOverlay :title="t('plan.date.title')" size="lg" test-id="goal-date-picker" @close="emit('close')">
+  <AppOverlay
+    theme="calendar"
+    :title="t('plan.date.title')"
+    size="lg"
+    test-id="goal-date-picker"
+    @close="emit('close')"
+  >
     <div ref="calendar" class="plan-calendar" @keydown="onKeydown">
       <div class="plan-calendar-months">
         <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcedRange }}</span>

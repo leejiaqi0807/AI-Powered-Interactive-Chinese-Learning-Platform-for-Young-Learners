@@ -22,27 +22,11 @@
         :tabindex="exchanges.length ? 0 : undefined"
         aria-live="polite"
       >
-        <StatePanel
-          v-if="!exchanges.length"
-          class="ai-thread-empty"
-          tone="empty"
-          icon="chat"
-          :title="t('aiHelper.askEmptyTitle')"
-          :message="t('aiHelper.askEmpty')"
-        >
-          <template #actions>
-            <button
-              v-for="key in SAMPLE_KEYS"
-              :key="key"
-              class="btn btn-secondary btn-sm"
-              type="button"
-              :disabled="Boolean(blocked)"
-              @click="ask(t(key))"
-            >
-              {{ t(key) }}
-            </button>
-          </template>
-        </StatePanel>
+        <div v-if="!exchanges.length" class="ai-thread-empty">
+          <span class="ai-study-art art-ask" aria-hidden="true"></span>
+          <h3>{{ t('aiHelper.askEmptyTitle') }}</h3>
+          <p>{{ t('aiHelper.askEmpty') }}</p>
+        </div>
         <template v-for="exchange in exchanges" :key="exchange.id">
           <div class="ai-message is-you">
             <p class="ai-message-who">{{ t('aiHelper.you') }}</p>
@@ -121,6 +105,20 @@
     </section>
 
     <div class="ai-ask-rail">
+      <section class="panel ai-samples" :aria-labelledby="`${baseId}-samples`">
+        <h2 :id="`${baseId}-samples`" class="card-title">{{ t('aiHelper.sampleQuestions') }}</h2>
+        <button
+          v-for="key in SAMPLE_KEYS"
+          :key="key"
+          class="ai-sample"
+          type="button"
+          :disabled="Boolean(blocked) || asking"
+          @click="ask(t(key))"
+        >
+          <span>{{ t(key) }}</span
+          ><IconGlyph name="chevronRight" :size="16" />
+        </button>
+      </section>
       <slot name="rail" />
       <AiNotice :text="aiNotice" />
     </div>
@@ -155,7 +153,6 @@ import {
 import { aiHelperApi } from '@/api/ai'
 import { getAuthSessionVersion } from '@/api/http'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import StatePanel from '@/components/common/StatePanel.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiAskMessages } from '@/plugins/aiAskMessages'

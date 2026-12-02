@@ -58,7 +58,7 @@ public final class AdminClassViews {
 
     // Lesson editor
 
-    public record Video(String title, Integer durationSeconds) {
+    public record Video(Long id, String title, Integer durationSeconds, String externalUrl, boolean uploaded) {
     }
 
     /**

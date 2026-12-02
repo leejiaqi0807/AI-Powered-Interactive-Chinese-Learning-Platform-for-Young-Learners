@@ -3,7 +3,7 @@
     <template #start>
       <div v-if="check" :id="feedbackId" class="learn-checkbar-feedback" role="status" aria-live="polite">
         <span class="learn-checkbar-icon" aria-hidden="true">
-          <IconGlyph :name="check.correct ? 'check' : 'close'" :size="26" />
+          <IconGlyph :name="skipped ? 'arrowRight' : check.correct ? 'check' : 'close'" :size="26" />
         </span>
         <div class="learn-checkbar-copy">
           <p class="learn-checkbar-title">{{ title }}</p>
@@ -122,6 +122,7 @@ let focusAtRequest: Element | null = null
 
 const tone = computed(() => {
   if (!props.check) return null
+  if (props.skipped) return 'skipped'
   return props.check.correct ? 'correct' : 'wrong'
 })
 

@@ -3,56 +3,59 @@
     <p class="practice-typing-label">{{ t('answer.typeItIn') }}</p>
     <p :id="`${baseId}-meaning`" class="practice-typing-meaning">“{{ meaning }}”</p>
 
-    <label class="sr-only" :for="`${baseId}-input`">{{ t('answer.typeLabel') }}</label>
-    <input
-      :id="`${baseId}-input`"
-      ref="input"
-      v-model="typed"
-      class="input practice-typing-input"
-      type="text"
-      autocomplete="off"
-      spellcheck="false"
-      maxlength="200"
-      :placeholder="t('answer.typePlaceholder')"
-      :disabled="locked"
-      :aria-describedby="`${baseId}-help`"
-      data-testid="typing-input"
-    />
-
-    <p class="sr-only" role="status" aria-live="polite">
-      {{ candidates.length ? t('answer.candidates', { pinyin: typed.trim() }) : '' }}
-    </p>
-    <div
-      v-if="candidates.length"
-      class="practice-candidates"
-      role="group"
-      :aria-label="t('answer.candidates', { pinyin: typed.trim() })"
-      data-testid="candidates"
-    >
-      <button
-        v-for="(word, index) in candidates"
-        :key="word"
-        class="practice-candidate"
-        :class="candidateClass(word)"
-        type="button"
-        lang="zh-CN"
-        :aria-pressed="model === word"
+    <div class="practice-typing-field">
+      <label :for="`${baseId}-input`">{{ t('answer.typeLabel') }}</label>
+      <input
+        :id="`${baseId}-input`"
+        ref="input"
+        v-model="typed"
+        class="input practice-typing-input"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        maxlength="200"
+        :placeholder="t('answer.typePlaceholder')"
         :disabled="locked"
-        :data-testid="`candidate-${index}`"
-        @click="choose(word)"
-      >
-        <span class="practice-candidate-key" aria-hidden="true">{{ index + 1 }}</span>
-        <span class="hanzi">{{ word }}</span>
-      </button>
+        :aria-describedby="`${baseId}-help`"
+        data-testid="typing-input"
+      />
     </div>
-    <p v-else-if="noMatch" class="practice-typing-nomatch" role="status">
-      {{ t('answer.noCandidates', { pinyin: typed.trim() }) }}
-    </p>
-    <div v-else-if="candidateError" class="btn-group">
-      <span class="field-error" role="alert">{{ candidateError }}</span>
-      <button class="btn btn-secondary btn-sm" type="button" :disabled="locked" @click="retryCandidates">
-        {{ t('common.retry') }}
-      </button>
+    <div class="practice-typing-results">
+      <p class="sr-only" role="status" aria-live="polite">
+        {{ candidates.length ? t('answer.candidates', { pinyin: typed.trim() }) : '' }}
+      </p>
+      <div
+        v-if="candidates.length"
+        class="practice-candidates"
+        role="group"
+        :aria-label="t('answer.candidates', { pinyin: typed.trim() })"
+        data-testid="candidates"
+      >
+        <button
+          v-for="(word, index) in candidates"
+          :key="word"
+          class="practice-candidate"
+          :class="candidateClass(word)"
+          type="button"
+          lang="zh-CN"
+          :aria-pressed="model === word"
+          :disabled="locked"
+          :data-testid="`candidate-${index}`"
+          @click="choose(word)"
+        >
+          <span class="practice-candidate-key" aria-hidden="true">{{ index + 1 }}</span>
+          <span class="hanzi">{{ word }}</span>
+        </button>
+      </div>
+      <p v-else-if="noMatch" class="practice-typing-nomatch" role="status">
+        {{ t('answer.noCandidates', { pinyin: typed.trim() }) }}
+      </p>
+      <div v-else-if="candidateError" class="btn-group">
+        <span class="field-error" role="alert">{{ candidateError }}</span>
+        <button class="btn btn-secondary btn-sm" type="button" :disabled="locked" @click="retryCandidates">
+          {{ t('common.retry') }}
+        </button>
+      </div>
     </div>
     <p :id="`${baseId}-help`" class="practice-typing-help">{{ t('answer.typeHelp') }}</p>
   </section>

@@ -10,7 +10,12 @@ import { router } from './router'
 import { createMaintenanceCheck, sessionExpiredRedirect } from './router/redirects'
 import { useAuthStore } from './stores/auth'
 import { storageKeys } from './utils/storage'
+import localTypefaces from './styles/local-typefaces.css?url'
+
 import './styles/main.css'
+import './styles/workspace-theme.css'
+import './styles/learning-theme.css'
+import './styles/workspace-palette.css'
 
 const pinia = createPinia()
 
@@ -44,6 +49,5 @@ createApp(App).use(pinia).use(i18n).use(router).mount('#app')
 // Start with the system fonts so the app remains usable while the optional typefaces load.
 const fonts = document.createElement('link')
 fonts.rel = 'stylesheet'
-fonts.href =
-  'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@700&family=Onest:wght@400;500;600;700&display=swap'
+fonts.href = localTypefaces
 document.head.append(fonts)

@@ -1,0 +1,519 @@
+/* Desktop plan detail, sharing the learner workspace with Progress. */
+.student-study-shell:has(.plan-page) .topbar-section {
+  display: none;
+}
+.plan-page {
+  --plan-ink: var(--text-primary);
+  --plan-muted: var(--text-secondary);
+  --plan-line: var(--border-default);
+  --plan-violet: var(--text-brand);
+  --plan-gap: clamp(14px, 1.3vw, 22px);
+  --plan-pad: clamp(16px, 1.55vw, 27px);
+  gap: var(--plan-gap);
+  color: var(--plan-ink);
+}
+.plan-detail-header {
+  display: grid;
+  gap: 9px;
+}
+.plan-heading-row,
+.plan-toolbar,
+.plan-back,
+.plan-week-header,
+.plan-page .card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.plan-heading-row,
+.plan-week-header {
+  justify-content: space-between;
+}
+.plan-heading-row h1 {
+  margin: 0;
+  font-size: clamp(30px, 2.7vw, 43px);
+  letter-spacing: -0.046em;
+  line-height: 1.14;
+}
+.plan-toolbar {
+  gap: clamp(14px, 2vw, 32px);
+}
+.plan-back,
+.plan-toolbar a,
+.itinerary-more {
+  color: var(--plan-violet);
+  font-weight: 650;
+  font-size: clamp(13px, 1vw, 16px);
+}
+.plan-back {
+  gap: 3px;
+  justify-self: start;
+}
+.plan-toolbar a:hover,
+.plan-back:hover,
+.itinerary-more:hover {
+  text-decoration: underline;
+}
+.plan-toolbar .btn {
+  border-color: #b4a7ca;
+  border-radius: 10px;
+  min-height: 38px;
+}
+.plan-page .panel {
+  min-width: 0;
+  padding: var(--plan-pad);
+  background: var(--surface-card);
+  border: 1px solid var(--plan-line);
+  border-radius: 17px;
+  box-shadow: 0 2px 6px #34244906;
+}
+.plan-page .card-title {
+  margin: 0;
+  font-size: clamp(21px, 1.82vw, 30px);
+  line-height: 1.22;
+  letter-spacing: -0.038em;
+}
+.plan-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.88fr);
+  align-items: stretch;
+}
+.plan-goal-cell {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.35vw, 23px);
+  padding-inline-end: 16px;
+  min-width: 0;
+}
+.plan-goal-cell h2,
+.plan-goal-cell p,
+.plan-stat p {
+  margin: 0;
+}
+.plan-goal-cell h2 {
+  font-size: clamp(18px, 1.7vw, 29px);
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+.plan-goal-cell p,
+.plan-stat .type-caption {
+  margin-top: 4px;
+  color: var(--plan-muted);
+  font-size: clamp(12px, 1vw, 16px);
+}
+.plan-goal-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(40px, 4.45vw, 72px);
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: #f0ebfa;
+  color: var(--plan-violet);
+}
+.plan-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  min-width: 0;
+  gap: 4px;
+  border-inline-start: 1px solid var(--plan-line);
+  padding-inline: clamp(12px, 2vw, 34px);
+}
+.plan-stat:last-child {
+  padding-inline-end: 0;
+}
+.plan-page .page-eyebrow,
+.itinerary-kicker {
+  color: var(--plan-muted);
+  font-size: clamp(13px, 1.02vw, 16px);
+  font-weight: 530;
+  letter-spacing: 0;
+  text-transform: none;
+  margin: 0;
+}
+.plan-stat-value {
+  font-size: clamp(16px, 1.4vw, 24px);
+  font-weight: 700;
+  line-height: 1.26;
+}
+.plan-stat .progress-bar {
+  width: 100%;
+  height: 8px;
+  background: #eae3f9;
+}
+.plan-stat .progress-bar span {
+  background: #815beb;
+}
+.plan-page .plan-layout {
+  grid-template-columns: minmax(0, 1.54fr) minmax(0, 1fr);
+  gap: var(--plan-gap);
+  align-items: start;
+}
+.plan-page .plan-road-card {
+  gap: clamp(17px, 1.6vw, 27px);
+}
+.plan-itinerary {
+  min-width: 0;
+}
+.itinerary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  --rail: clamp(34px, 3.2vw, 53px);
+  --node: clamp(10px, 1.2vw, 19px);
+}
+.itinerary-list > li {
+  position: relative;
+  min-width: 0;
+}
+.itinerary-current,
+.itinerary-joined,
+.itinerary-upcoming,
+.itinerary-goal {
+  margin-inline-start: var(--rail);
+}
+:is(.itinerary-current, .itinerary-joined, .itinerary-upcoming, .itinerary-goal)::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--node) - var(--rail));
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #bfabef;
+}
+.itinerary-list > :first-child::before {
+  top: clamp(31px, 3.4vw, 56px);
+}
+.itinerary-current::after,
+.itinerary-upcoming::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--node) - var(--rail) + 1px);
+  transform: translateX(-50%);
+  top: clamp(27px, 2.8vw, 47px);
+  width: clamp(17px, 1.65vw, 28px);
+  aspect-ratio: 1;
+  border: 5px solid #8058d9;
+  border-radius: 50%;
+  background: white;
+  box-sizing: border-box;
+}
+.itinerary-current-copy {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: #f3edfc;
+  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  gap: 3px;
+  min-height: clamp(165px, 12.8vw, 211px);
+  padding: clamp(14px, 1.45vw, 24px);
+  padding-inline-end: 39%;
+}
+.itinerary-current-copy::before {
+  content: '';
+  position: absolute;
+  inset: 9% 1.6% 5% 61%;
+  z-index: -1;
+  background: url('@/assets/plan-pinyin-notebook.webp') center / contain no-repeat;
+  mix-blend-mode: multiply;
+}
+.itinerary-current .plan-road-title {
+  font-size: clamp(20px, 1.85vw, 31px);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+.itinerary-zh {
+  display: block;
+  font-size: clamp(15px, 1.21vw, 20px);
+  font-weight: 500;
+  color: #574b65;
+  margin-block: 3px 0;
+}
+.itinerary-current .plan-road-meta {
+  font-size: clamp(11px, 0.88vw, 14px);
+  color: var(--plan-muted);
+}
+.itinerary-current .plan-road-actions {
+  margin-top: 8px;
+}
+.itinerary-current .btn-primary {
+  min-height: clamp(35px, 2.7vw, 45px);
+  padding-inline: clamp(12px, 1.3vw, 22px);
+  border-radius: 9px;
+}
+.itinerary-joined {
+  padding: clamp(16px, 1.3vw, 22px) 0 4px clamp(48px, 4.4vw, 74px);
+}
+.itinerary-joined::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--node) - var(--rail));
+  top: 4px;
+  width: calc(var(--rail) - var(--node) + 7px);
+  height: 42px;
+  border: solid #b19bdf;
+  border-width: 0 0 2px 2px;
+  border-radius: 0 0 0 16px;
+}
+.itinerary-joined-icon {
+  position: absolute;
+  left: 3px;
+  top: clamp(19px, 1.7vw, 28px);
+  box-sizing: content-box;
+  background: #f0ebfa;
+  color: var(--plan-violet);
+  border-radius: 9px;
+  padding: clamp(6px, 0.65vw, 11px);
+}
+.itinerary-joined .plan-road-joined-title {
+  margin: 2px 0;
+  justify-content: start;
+  flex-wrap: wrap;
+  font-size: clamp(16px, 1.35vw, 23px);
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+.itinerary-joined .btn {
+  margin-top: 2px;
+  min-height: 26px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--plan-violet);
+}
+.itinerary-joined .btn:hover {
+  text-decoration: underline;
+}
+.itinerary-upcoming,
+.itinerary-goal {
+  padding: clamp(15px, 1.45vw, 23px) 8px 5px;
+}
+.itinerary-upcoming::after {
+  top: 32px;
+  width: 16px;
+  border: 2px solid #9270cc;
+}
+.itinerary-upcoming .plan-road-title,
+.itinerary-goal .plan-road-title {
+  font-size: clamp(17px, 1.48vw, 24px);
+  letter-spacing: -0.03em;
+}
+.itinerary-goal::before {
+  bottom: auto;
+  height: 33px;
+}
+.itinerary-goal > svg {
+  color: var(--plan-violet);
+  position: absolute;
+  left: calc(var(--node) - var(--rail) + 1px);
+  transform: translateX(-50%);
+  top: 28px;
+  background: white;
+}
+.itinerary-toggle {
+  margin-top: 18px;
+  border-top: 1px solid #ede9f3;
+}
+.itinerary-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: none;
+  border: 0;
+  padding: 10px 0 0;
+}
+.itinerary-extra,
+.itinerary-options-heading,
+.itinerary-option {
+  margin-top: 10px;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #f8f6fc;
+  color: var(--plan-muted);
+  font-size: var(--type-label-size);
+}
+.plan-detail-aside {
+  display: grid;
+  gap: var(--plan-gap);
+  align-content: start;
+  min-width: 0;
+}
+.plan-week-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #167065;
+  font-size: clamp(12px, 1vw, 16px);
+  font-weight: 650;
+}
+.plan-week-status::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: none;
+  background: currentColor;
+  border-radius: 50%;
+}
+.plan-week-status.is-behind {
+  color: #8c5613;
+}
+.plan-week-count {
+  margin: 12px 0 10px;
+  font-size: clamp(18px, 1.55vw, 26px);
+  font-weight: 700;
+}
+.plan-week-meter {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 7px;
+}
+.plan-week-meter span {
+  height: clamp(8px, 0.8vw, 13px);
+  border-radius: 20px;
+  background: #e9e6f0;
+}
+.plan-week-meter span.is-filled {
+  background: #8564de;
+}
+.plan-tasks {
+  list-style: none;
+  padding: 0;
+  margin: clamp(13px, 1.4vw, 22px) 0 0;
+}
+.plan-tasks li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 2px;
+  border-top: 1px solid #ebe6f2;
+}
+.plan-task-box {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  color: #654e83;
+}
+.plan-task-copy {
+  min-width: 0;
+  display: grid;
+}
+.plan-task-copy .type-caption {
+  color: var(--plan-muted);
+  font-size: clamp(11px, 0.86vw, 14px);
+}
+.plan-task-title {
+  color: var(--plan-ink);
+  font-size: clamp(14px, 1.08vw, 17px);
+  font-weight: 620;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+a.plan-task-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+}
+a.plan-task-title:hover {
+  color: var(--plan-violet);
+  text-decoration: underline;
+}
+.plan-tasks li.is-done .plan-task-box {
+  background: #d8f1e9;
+  color: #217465;
+  border-radius: 6px;
+}
+.plan-tasks li.is-done .plan-task-title {
+  color: var(--plan-muted);
+}
+.plan-outcomes-card .plan-icon-list {
+  gap: 0;
+}
+.plan-outcomes-card .plan-icon-list li {
+  align-items: center;
+  gap: 12px;
+  padding: clamp(8px, 1vw, 16px) 0;
+  color: var(--plan-ink);
+  font-size: clamp(14px, 1.08vw, 18px);
+}
+.plan-outcomes-card .plan-icon-list li + li {
+  border-top: 1px solid #ebe6f2;
+}
+.plan-outcomes-card .plan-icon-list svg {
+  color: #288078;
+}
+.plan-detail-aside .plan-ai-note {
+  padding-inline: 4px;
+  color: var(--plan-muted);
+}
+@media (forced-colors: active) {
+  .plan-week-meter span {
+    border: 1px solid CanvasText;
+  }
+  .plan-week-meter span.is-filled {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .itinerary-current::after,
+  .itinerary-upcoming::after {
+    border-color: Highlight;
+  }
+}
+
+[data-testid='update-goal-drawer'] .plan-goal-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+[data-testid='update-goal-drawer'] .plan-form-section {
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+[data-testid='update-goal-drawer'] .plan-form-section:has([data-testid='focus-choices']) {
+  grid-column: 1 / -1;
+}
+[data-testid='update-goal-drawer'] .plan-choices.is-chips .plan-choice.is-selected {
+  color: var(--text-brand);
+  background: var(--color-primary-50);
+  border-color: var(--color-primary-300);
+}
+@media (max-width: 42rem) {
+  [data-testid='update-goal-drawer'] .plan-goal-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 64rem) {
+  [data-testid='update-goal-drawer'] .plan-choices.is-chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-testid='update-goal-drawer'] .plan-form-section:has([data-testid='focus-choices']) .plan-choices {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.plan-page .plan-stat .page-eyebrow {
+  color: var(--text-secondary);
+}
+.plan-page .plan-stat-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-brand);
+}
+.plan-page .plan-goal-icon {
+  background: var(--color-primary-50);
+  border: 1px solid var(--color-primary-200);
+  border-radius: 14px;
+}

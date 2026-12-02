@@ -1,5 +1,5 @@
 <template>
-  <div class="class-focus-page class-quiz-page">
+  <div class="class-focus-page class-quiz-page focus-theme focus-theme-quiz">
     <FocusTopBar
       :label="t('classes.lessonQuiz')"
       :close-label="t('classPlayer.quiz.leaveLabel')"
@@ -70,6 +70,7 @@
     </div>
 
     <ConfirmDialog
+      theme="study"
       :open="leaveOpen"
       :busy="leaving"
       :title="t('classPlayer.quiz.leaveTitle')"

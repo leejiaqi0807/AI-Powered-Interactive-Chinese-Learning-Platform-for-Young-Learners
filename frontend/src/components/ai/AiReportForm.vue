@@ -1,5 +1,6 @@
 <template>
   <AppOverlay
+    theme="ai"
     :title="title"
     :subtitle="subtitle ?? t('aiSafety.reportLead')"
     :busy="sending"

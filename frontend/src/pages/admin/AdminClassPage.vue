@@ -1,9 +1,14 @@
 <template>
-  <div class="page-stack">
+  <div class="page-stack workspace-page studio-course">
     <AppToast :message="toast" />
 
     <template v-if="page">
-      <PageHeaderBlock :title="page.title" :description="meta">
+      <PageHeaderBlock
+        class="course-studio-heading"
+        :style="classCoverStyle(page.title)"
+        :title="page.title"
+        :description="meta"
+      >
         <template #before>
           <AppBreadcrumb :items="[{ label: t('nav.classes'), to: { name: 'admin-classes' } }, { label: page.title }]" />
         </template>
@@ -148,6 +153,7 @@
     </template>
 
     <AppOverlay
+      theme="study"
       :open="dialog === 'publish'"
       :title="t('adminClasses.publish.title', { title: pendingTitle })"
       :busy="saving"
@@ -183,6 +189,7 @@
     </AppOverlay>
 
     <ConfirmDialog
+      theme="study"
       :open="dialog === 'archive'"
       :title="t('adminClasses.archive.title', { title: pendingTitle })"
       :message="archiveMessage"
@@ -195,6 +202,7 @@
       @confirm="archive"
     />
     <ConfirmDialog
+      theme="study"
       :open="dialog === 'delete'"
       :title="t('adminClasses.remove.title', { title: page?.title ?? '' })"
       :message="deleteMessage"
@@ -207,6 +215,7 @@
       @confirm="remove"
     />
     <ConfirmDialog
+      theme="study"
       :open="leaveTarget !== null"
       :title="t('adminClasses.details.leaveTitle')"
       :message="t('adminClasses.details.leaveMessage')"
@@ -219,6 +228,7 @@
 </template>
 
 <script setup lang="ts">
+import { classCoverStyle } from '@/utils/classCover'
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 

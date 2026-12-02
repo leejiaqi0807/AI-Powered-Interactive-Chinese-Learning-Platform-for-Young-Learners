@@ -1,27 +1,54 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('classCatalogue.tabs.find') }}</h1>
-    <ClassCatalogueList :load="studentClassesApi.catalogue" :count-all="false">
-      <template #header="{ catalogueCount }">
-        <StudentClassesTabs :joined-count="joinedCount" :catalogue-count="catalogueCount" />
+  <div class="page-stack student-classes-page">
+    <ClassCatalogueList :load="studentClassesApi.catalogue" student-list>
+      <template #header="{ catalogueCount, theme, options, filter }">
+        <StudentClassesTabs :joined-count="joinedCount" :catalogue-count="catalogueCount">
+          <label v-if="catalogueCount" class="student-classes-filter">
+            <IconGlyph name="filter" :size="16" />
+            <select
+              class="select"
+              :aria-label="t('classCatalogue.filters.label')"
+              :value="theme ?? ''"
+              @change="filter(($event.target as HTMLSelectElement).value || null)"
+            >
+              <option v-for="option in options" :key="option.value ?? ''" :value="option.value ?? ''">
+                {{ option.value === null ? t('classCatalogue.filters.allThemes') : option.label
+                }}{{ option.count != null ? ` · ${option.count}` : '' }}
+              </option>
+            </select>
+          </label>
+        </StudentClassesTabs>
       </template>
-      <template #card="{ card, query }">
-        <ClassCatalogueCard
-          :card="card"
-          :to="classRoute(card.id, query)"
-          :link-label="t('classCatalogue.find.viewClassNamed', { title: card.title })"
-        >
-          <template v-if="planClassIds.has(card.id)" #badge>
-            <span class="tag is-strong" data-testid="in-your-plan">
+      <template #card="{ card, query, first }">
+        <StudentClassCard :summary="card" :featured="first">
+          <template #badge>
+            <span v-if="planClassIds.has(card.id)" class="tag" data-testid="in-your-plan">
               <IconGlyph name="route" :size="14" />{{ t('classCatalogue.find.inYourPlan') }}
             </span>
           </template>
+          <div class="student-classes-course-info">
+            <p v-if="card.topicName" class="student-classes-next">
+              <IconGlyph name="layers" :size="20" /><span><CjkText :text="card.topicName" /></span>
+            </p>
+            <p class="student-classes-course-facts">
+              <IconGlyph name="learn" :size="16" />
+              {{ t('classCatalogue.lessons', card.lessonCount)
+              }}<template v-if="card.bestAfterUnit">
+                · {{ t('classCatalogue.bestAfterInline', { unit: card.bestAfterUnit }) }}</template
+              >
+            </p>
+          </div>
           <template #actions>
-            <span class="btn btn-secondary" aria-hidden="true">
-              {{ t('classCatalogue.find.viewClass') }}
-            </span>
+            <RouterLink
+              class="btn student-classes-preview"
+              :class="first ? 'btn-primary' : 'btn-secondary'"
+              :to="classRoute(card.id, query)"
+              :aria-label="t('classCatalogue.find.viewClassNamed', { title: card.title })"
+            >
+              {{ t('classCatalogue.find.viewClass') }}<IconGlyph v-if="first" name="arrowRight" :size="19" />
+            </RouterLink>
           </template>
-        </ClassCatalogueCard>
+        </StudentClassCard>
       </template>
       <template #empty>
         <StatePanel
@@ -71,7 +98,8 @@ import { computed } from 'vue'
 import { RouterLink, type LocationQueryRaw } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
-import ClassCatalogueCard from '@/components/classes/ClassCatalogueCard.vue'
+import StudentClassCard from '@/components/classes/StudentClassCard.vue'
+import CjkText from '@/components/learning/CjkText.vue'
 import ClassCatalogueList from '@/components/classes/ClassCatalogueList.vue'
 import StudentClassesTabs from '@/components/classes/StudentClassesTabs.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'

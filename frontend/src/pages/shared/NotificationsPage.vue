@@ -1,6 +1,6 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('notifications.pageTitle') }}</h1>
+  <div class="page-stack workspace-page studio-notifications">
+    <WorkspaceHeading :title="t('notifications.pageTitle')" icon="bell" />
     <AppToast :message="toast" :action="toastAction" />
 
     <DataNotice :error="actionError" />
@@ -101,10 +101,13 @@
                     type="button"
                     :disabled="markReadBusy(item.id)"
                     :aria-label="t('notifications.markReadLabel', { title: item.title })"
+                    :title="t('notifications.markRead')"
                     data-testid="notification-mark-read"
                     @click="markReadInRow(item, $event)"
                   >
-                    {{ t('notifications.markRead') }}
+                    <IconGlyph v-if="item.target" name="check" :size="17" /><span :class="{ 'sr-only': item.target }">{{
+                      t('notifications.markRead')
+                    }}</span>
                   </button>
                   <button
                     v-if="item.target"
@@ -151,6 +154,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 

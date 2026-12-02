@@ -1,9 +1,17 @@
 <template>
   <div class="practice-player">
-    <p class="practice-counter" aria-live="polite" data-testid="practice-counter">{{ counterLabel }}</p>
+    <PracticeStageHeader
+      :summary="summary"
+      :label="t('practice.pairedOf', { paired: pairs.size, total: set.items.length })"
+      :current="pairs.size"
+      :total="set.items.length"
+    />
 
     <div class="practice-match">
-      <ul class="practice-match-column" :aria-label="t('practice.words')">
+      <p v-if="!checked" class="practice-match-instruction">{{ t('practice.matchingHint') }}</p>
+      <p :id="`${baseId}-words`" class="practice-match-label">{{ t('practice.words') }}</p>
+      <p :id="`${baseId}-meanings`" class="practice-match-label">{{ t('practice.meanings') }}</p>
+      <ul class="practice-match-column" :aria-labelledby="`${baseId}-words`">
         <li v-for="item in set.items" :key="item.key">
           <button
             :ref="(el) => setWordButton(item.key, el as HTMLButtonElement | null)"
@@ -35,7 +43,7 @@
           </button>
         </li>
       </ul>
-      <ul class="practice-match-column" :aria-label="t('practice.meanings')">
+      <ul class="practice-match-column" :aria-labelledby="`${baseId}-meanings`">
         <li v-for="{ meaning, word } in meaningRows" :key="meaning">
           <button
             class="practice-match-tile"
@@ -61,15 +69,15 @@
 
     <PracticeHint :active="!checked" :hint="hint" type="MATCHING" :report-context="hintReportContext(set)" />
 
-    <PracticeFeedback
-      v-if="checked"
-      :id="`${baseId}-verdict`"
-      :correct="rightCount === set.items.length"
-      :title="t('practice.pairsRight', { right: rightCount, total: set.items.length })"
-    />
     <p v-if="run.error.value" class="field-error" role="alert">{{ run.error.value }}</p>
 
     <div class="practice-footer">
+      <PracticeFeedback
+        v-if="checked"
+        :id="`${baseId}-verdict`"
+        :correct="rightCount === set.items.length"
+        :title="t('practice.pairsRight', { right: rightCount, total: set.items.length })"
+      />
       <div v-if="!checked" class="btn-group">
         <button
           class="btn btn-secondary"
@@ -106,7 +114,7 @@
           data-testid="continue"
           @click="finish"
         >
-          {{ t('common.seeResult') }}
+          {{ t('common.seeResult') }}<IconGlyph name="arrowRight" :size="16" />
         </button>
       </div>
     </div>
@@ -124,10 +132,11 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { practiceMessages } from '@/plugins/practiceMessages'
-import type { AnswerCheck, PracticeSet } from '@/types/learn'
+import type { AnswerCheck, PracticeSet, PracticeSetSummary } from '@/types/learn'
 
 import PracticeFeedback from './PracticeFeedback.vue'
 import PracticeHint from './PracticeHint.vue'
+import PracticeStageHeader from './PracticeStageHeader.vue'
 import type { PracticeCompletion } from './practiceTypes'
 import { usePracticeRun } from './usePracticeRun'
 import { hintReportContext, useStuckHint } from './useStuckHint'
@@ -137,7 +146,7 @@ import { hintReportContext, useStuckHint } from './useStuckHint'
  * colour. Check grades every pair on the server (a wrong pair becomes a mistake) and marks it right or wrong.
  * The learner can ask for at most one pair as a hint for the whole board.
  */
-const props = defineProps<{ set: PracticeSet }>()
+const props = withDefaults(defineProps<{ set: PracticeSet; summary?: PracticeSetSummary }>(), { summary: undefined })
 const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages })
@@ -186,11 +195,6 @@ const hint = useStuckHint({
 })
 
 watch(pairs, () => hint.poke())
-
-const counterLabel = computed(() => {
-  const paired = t('practice.pairedOf', { paired: pairs.value.size, total: props.set.items.length })
-  return checked.value ? paired : `${paired} · ${t('practice.matchingHint')}`
-})
 
 function selectWord(key: string): void {
   if (locked.value) return

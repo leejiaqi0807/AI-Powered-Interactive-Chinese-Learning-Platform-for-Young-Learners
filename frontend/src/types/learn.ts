@@ -145,9 +145,18 @@ export interface PathLevel {
   readonly checkpoint: PathCheckpoint | null
 }
 
+export interface LessonExample {
+  readonly hanzi: string
+  readonly pinyin: string
+}
+
 export interface LearnPath {
   readonly levels: readonly PathLevel[]
-  readonly nextLesson: { readonly unitId: number; readonly xpReward: number } | null
+  readonly nextLesson: {
+    readonly unitId: number
+    readonly xpReward: number
+    readonly examples?: readonly LessonExample[]
+  } | null
 }
 
 export interface Guidebook {
@@ -166,6 +175,7 @@ export interface HintRun {
 
 export interface LessonPlay extends HintRun {
   readonly title: string
+  readonly unitTitle?: string
   readonly kind: LessonKind
   readonly passPercent: number | null
   readonly questions: readonly QuestionView[]

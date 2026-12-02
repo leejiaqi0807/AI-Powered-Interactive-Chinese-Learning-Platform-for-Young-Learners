@@ -25,6 +25,7 @@
 
   /* Colour: neutrals = a cool, indigo-tinted grey ramp from page to ink */
   --color-white: #ffffff;
+  --color-brand-violet: #6848f2;
   --color-brand-orange: #f97316; /* the spark itself: the streak flame and other small sparks; never text */
   --color-ink-25: #fafbfe;
   --color-ink-50: #f5f6fb;
@@ -133,9 +134,11 @@
      falls back to another typeface. Chinese is Noto Serif SC Bold at 20px and up (--font-hanzi) and Noto Sans SC
      below 20px (--font-cjk). */
   --font-body:
-    'Onest', 'Noto Sans SC', system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-cjk: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Onest', sans-serif;
-  --font-hanzi: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+    'Onest Variable', 'Onest', 'Noto Sans SC Variable', 'Noto Sans SC', system-ui, -apple-system, 'Segoe UI',
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-cjk:
+    'Noto Sans SC Variable', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Onest Variable', 'Onest', sans-serif;
+  --font-hanzi: 'Noto Serif SC Variable', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
   --font-size-2xs: 0.6875rem; /* 11px */
   --font-size-xs: 0.75rem; /* 12px */
   --font-size-sm: 0.8125rem; /* 13px */

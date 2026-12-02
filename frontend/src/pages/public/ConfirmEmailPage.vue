@@ -1,110 +1,112 @@
 <template>
-  <section ref="cardRef" class="panel confirm-email" aria-labelledby="confirm-email-title">
-    <span
-      class="state-icon confirm-email-icon"
-      :class="state === 'retryable' ? 'is-failed' : `is-${state}`"
-      aria-hidden="true"
-    >
-      <span v-if="state === 'checking'" class="spinner" />
-      <IconGlyph v-else :name="state === 'done' ? 'check' : 'alert'" :size="24" />
-    </span>
+  <AuthShell class="auth-access auth-access--recovery auth-link-state">
+    <section ref="cardRef" class="auth-form confirm-link-state" aria-labelledby="confirm-email-title">
+      <span
+        class="state-icon confirm-email-icon"
+        :class="state === 'retryable' ? 'is-failed' : `is-${state}`"
+        aria-hidden="true"
+      >
+        <span v-if="state === 'checking'" class="spinner" />
+        <IconGlyph v-else :name="state === 'done' ? 'check' : 'alert'" :size="24" />
+      </span>
 
-    <template v-if="state === 'checking'">
-      <h1 id="confirm-email-title">{{ signup ? t('recovery.signupConfirmTitle') : t('recovery.confirmTitle') }}</h1>
-      <p role="status">{{ signup ? t('recovery.signupConfirming') : t('recovery.confirming') }}</p>
-    </template>
+      <template v-if="state === 'checking'">
+        <h1 id="confirm-email-title">{{ signup ? t('recovery.signupConfirmTitle') : t('recovery.confirmTitle') }}</h1>
+        <p role="status">{{ signup ? t('recovery.signupConfirming') : t('recovery.confirming') }}</p>
+      </template>
 
-    <template v-else-if="state === 'done'">
-      <h1 id="confirm-email-title">{{ t(signup ? 'recovery.signupConfirmedTitle' : 'recovery.confirmedTitle') }}</h1>
-      <p role="status" data-testid="confirm-email-done">
-        {{
-          t(
-            signup
-              ? 'recovery.signupConfirmedCopy'
-              : otherAccountSignedIn
-                ? 'recovery.confirmedOtherAccountCopy'
-                : 'recovery.confirmedCopy',
-            { email: newEmail },
-          )
-        }}
-      </p>
-      <div v-if="homePath && otherAccountSignedIn" class="btn-group">
-        <RouterLink class="btn btn-primary btn-lg" :to="homePath">
+      <template v-else-if="state === 'done'">
+        <h1 id="confirm-email-title">{{ t(signup ? 'recovery.signupConfirmedTitle' : 'recovery.confirmedTitle') }}</h1>
+        <p role="status" data-testid="confirm-email-done">
+          {{
+            t(
+              signup
+                ? 'recovery.signupConfirmedCopy'
+                : otherAccountSignedIn
+                  ? 'recovery.confirmedOtherAccountCopy'
+                  : 'recovery.confirmedCopy',
+              { email: newEmail },
+            )
+          }}
+        </p>
+        <div v-if="homePath && otherAccountSignedIn" class="btn-group">
+          <RouterLink class="btn btn-primary btn-lg" :to="homePath">
+            {{ homeCtaLabel }}
+            <IconGlyph name="chevronRight" :size="18" />
+          </RouterLink>
+          <button
+            type="button"
+            class="btn btn-secondary btn-lg"
+            :disabled="signingOut"
+            :aria-busy="signingOut"
+            data-testid="confirm-email-switch-account"
+            @click="signOutTo(EMAIL_CHANGED_AUTH_ROUTE)"
+          >
+            {{ t('common.signIn') }}
+          </button>
+        </div>
+        <RouterLink v-else-if="homePath && signup" class="btn btn-primary btn-lg" :to="homePath">
           {{ homeCtaLabel }}
           <IconGlyph name="chevronRight" :size="18" />
         </RouterLink>
         <button
+          v-else-if="!signup && auth.isAuthenticated && unconfirmedSession"
           type="button"
-          class="btn btn-secondary btn-lg"
+          class="btn btn-primary btn-lg"
           :disabled="signingOut"
           :aria-busy="signingOut"
-          data-testid="confirm-email-switch-account"
+          data-testid="confirm-email-sign-in"
           @click="signOutTo(EMAIL_CHANGED_AUTH_ROUTE)"
         >
           {{ t('common.signIn') }}
+          <IconGlyph name="chevronRight" :size="18" />
         </button>
-      </div>
-      <RouterLink v-else-if="homePath && signup" class="btn btn-primary btn-lg" :to="homePath">
-        {{ homeCtaLabel }}
-        <IconGlyph name="chevronRight" :size="18" />
-      </RouterLink>
-      <button
-        v-else-if="!signup && auth.isAuthenticated && unconfirmedSession"
-        type="button"
-        class="btn btn-primary btn-lg"
-        :disabled="signingOut"
-        :aria-busy="signingOut"
-        data-testid="confirm-email-sign-in"
-        @click="signOutTo(EMAIL_CHANGED_AUTH_ROUTE)"
-      >
-        {{ t('common.signIn') }}
-        <IconGlyph name="chevronRight" :size="18" />
-      </button>
-      <RouterLink v-else class="btn btn-primary btn-lg" :to="signup ? '/auth' : EMAIL_CHANGED_AUTH_ROUTE">
-        {{ t('common.signIn') }}
-        <IconGlyph v-if="!signup" name="chevronRight" :size="18" />
-      </RouterLink>
-    </template>
-
-    <template v-else>
-      <h1 id="confirm-email-title">{{ failureTitle }}</h1>
-      <p role="alert" data-testid="confirm-email-error">{{ errorMessage }}</p>
-      <p v-if="state === 'failed' && !outcomeUnknown">{{ failedHint }}</p>
-      <template v-if="state === 'failed' || outcomeUnknown">
-        <RouterLink v-if="signup && studentHomePath" class="btn btn-primary btn-lg" :to="studentHomePath">{{
-          homeCtaLabel
-        }}</RouterLink>
-        <RouterLink
-          v-else-if="!signup && accountPath && !outcomeUnknown"
-          class="btn btn-primary btn-lg"
-          :to="accountPath"
-          >{{ t('recovery.openAccount') }}</RouterLink
-        >
-        <button
-          v-else-if="auth.isAuthenticated"
-          type="button"
-          class="btn btn-primary btn-lg"
-          :disabled="signingOut"
-          :aria-busy="signingOut"
-          data-testid="confirm-email-switch-account"
-          @click="signOutTo('/auth')"
-        >
-          {{ t(outcomeUnknown ? 'recovery.signOutToSignIn' : 'common.signIn') }}
-        </button>
-        <RouterLink v-else class="btn btn-primary btn-lg" to="/auth">{{ t('common.signIn') }}</RouterLink>
+        <RouterLink v-else class="btn btn-primary btn-lg" :to="signup ? '/auth' : EMAIL_CHANGED_AUTH_ROUTE">
+          {{ t('common.signIn') }}
+          <IconGlyph v-if="!signup" name="chevronRight" :size="18" />
+        </RouterLink>
       </template>
-      <button
-        v-if="state === 'retryable'"
-        ref="retryButton"
-        :class="outcomeUnknown ? 'btn btn-secondary' : 'btn btn-primary btn-lg'"
-        type="button"
-        data-testid="confirm-email-retry"
-        @click="confirmLink"
-      >
-        {{ t('common.retry') }}
-      </button>
-    </template>
-  </section>
+
+      <template v-else>
+        <h1 id="confirm-email-title">{{ failureTitle }}</h1>
+        <p role="alert" data-testid="confirm-email-error">{{ errorMessage }}</p>
+        <p v-if="state === 'failed' && !outcomeUnknown">{{ failedHint }}</p>
+        <template v-if="state === 'failed' || outcomeUnknown">
+          <RouterLink v-if="signup && studentHomePath" class="btn btn-primary btn-lg" :to="studentHomePath">{{
+            homeCtaLabel
+          }}</RouterLink>
+          <RouterLink
+            v-else-if="!signup && accountPath && !outcomeUnknown"
+            class="btn btn-primary btn-lg"
+            :to="accountPath"
+            >{{ t('recovery.openAccount') }}</RouterLink
+          >
+          <button
+            v-else-if="auth.isAuthenticated"
+            type="button"
+            class="btn btn-primary btn-lg"
+            :disabled="signingOut"
+            :aria-busy="signingOut"
+            data-testid="confirm-email-switch-account"
+            @click="signOutTo('/auth')"
+          >
+            {{ t(outcomeUnknown ? 'recovery.signOutToSignIn' : 'common.signIn') }}
+          </button>
+          <RouterLink v-else class="btn btn-primary btn-lg" to="/auth">{{ t('common.signIn') }}</RouterLink>
+        </template>
+        <button
+          v-if="state === 'retryable'"
+          ref="retryButton"
+          :class="outcomeUnknown ? 'btn btn-secondary' : 'btn btn-primary btn-lg'"
+          type="button"
+          data-testid="confirm-email-retry"
+          @click="confirmLink"
+        >
+          {{ t('common.retry') }}
+        </button>
+      </template>
+    </section>
+  </AuthShell>
 </template>
 
 <script setup lang="ts">
@@ -113,6 +115,7 @@ import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-rout
 
 import { getAuthSessionVersion } from '@/api/http'
 import { authApi } from '@/api/services'
+import AuthShell from '@/components/public/AuthShell.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'

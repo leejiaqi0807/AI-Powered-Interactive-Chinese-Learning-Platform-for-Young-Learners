@@ -7,7 +7,7 @@
         <div class="landing-hero-heading">
           <I18nT id="landing-title" keypath="landing.heroTitle" tag="h1" class="landing-title" :i18n="headlineScope">
             <template #subject
-              ><em>{{ t('landing.heroSubject') }}</em></template
+              ><span>{{ t('landing.heroSubject') }}</span></template
             >
           </I18nT>
           <p class="landing-lead">{{ t('landing.heroLead') }}</p>
@@ -33,7 +33,7 @@
         <div class="landing-tones" role="img" :aria-label="t('landing.toneContours')">
           <p class="page-eyebrow">{{ t('landing.previewTones') }}</p>
           <ul class="landing-tones-list">
-            <li v-for="tone in TONES" :key="tone.pinyin">
+            <li v-for="tone in MANDARIN_TONES" :key="tone.pinyin">
               <!-- pathLength: the line counts as 1 long, so the stylesheet can draw it in as one dash. -->
               <svg viewBox="0 0 40 32" focusable="false" aria-hidden="true">
                 <path :d="tone.contour" pathLength="1" />
@@ -97,6 +97,7 @@ import AppToast from '@/components/common/AppToast.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import LandingPostcard from '@/components/public/LandingPostcard.vue'
 import LandingSpecimen from '@/components/public/LandingSpecimen.vue'
+import { MANDARIN_TONES } from '@/config/mandarinTones'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useToast } from '@/composables/useToast'
 import { landingMessages } from '@/plugins/landingMessages'
@@ -107,14 +108,6 @@ import { defaultRouteForRole } from '@/utils/role'
 const FACTS = [
   { label: 'landing.factFree', icon: 'correct' },
   { label: 'landing.factPlan', icon: 'clock' },
-] as const
-
-/** The four tones on one syllable, each with the line its pitch draws. */
-const TONES = [
-  { pinyin: 'mā', contour: 'M5 8 H35' },
-  { pinyin: 'má', contour: 'M5 25 L35 7' },
-  { pinyin: 'mǎ', contour: 'M5 12 Q18 34 35 9' },
-  { pinyin: 'mà', contour: 'M5 6 L35 26' },
 ] as const
 
 /** The four parts of the product, in the learner's sidebar order; each keeps one tint and one picture. */

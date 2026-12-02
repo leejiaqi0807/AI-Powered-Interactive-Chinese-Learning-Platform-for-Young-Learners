@@ -223,3 +223,27 @@
     margin-inline-start: calc(36px + var(--space-4));
   }
 }
+
+.account-layout .account-card > h2 {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.account-card .form-actions {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-3);
+}
+.notifications-feed {
+  width: min(100%, 980px);
+  margin-inline: auto;
+}
+.notifications-list > li.is-unread {
+  border-inline-start: 3px solid var(--text-brand);
+  background: var(--color-primary-50);
+}
+.notifications-list > li {
+  padding-inline: var(--space-3);
+  border-inline-start: 3px solid transparent;
+}
+.notifications-list .row-list-actions {
+  align-self: center;
+}

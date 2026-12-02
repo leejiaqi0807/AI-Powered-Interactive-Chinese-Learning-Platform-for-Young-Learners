@@ -1,5 +1,5 @@
 <template>
-  <section class="practice-stage" :aria-labelledby="counts.all > 0 ? titleId : undefined">
+  <section class="practice-stage practice-mistakes" :aria-labelledby="counts.all > 0 ? titleId : undefined">
     <StatePanel
       v-if="mistakes.loading.value && !mistakes.data.value"
       class="practice-stage-state"
@@ -37,8 +37,18 @@
     </template>
 
     <template v-else>
-      <!-- The chips carry the counts; the heading names the stage for assistive technology. -->
-      <h2 :id="titleId" class="sr-only">{{ t('practice.mistakesToFix', { count: counts.all }, counts.all) }}</h2>
+      <header class="practice-mistakes-head">
+        <div class="practice-mistakes-intro">
+          <h2 :id="titleId" class="practice-mistakes-heading">
+            <span class="practice-mistakes-icon"><IconGlyph name="pen" :size="19" /></span
+            >{{ t('practice.mistakesToFix', { count: counts.all }, counts.all) }}
+          </h2>
+          <p class="practice-mistakes-call">{{ reviewLine }}</p>
+        </div>
+        <RouterLink class="btn btn-primary" :to="{ name: 'student-practice-review' }" data-testid="start-review">
+          {{ t('practice.startReview') }}<IconGlyph name="arrowRight" :size="16" />
+        </RouterLink>
+      </header>
       <FilterChips
         :model-value="source"
         :label="t('practice.mistakeFilter')"
@@ -62,11 +72,27 @@
           <li v-for="row in rows" :key="row.id" class="practice-mistake" data-testid="mistake-row">
             <div class="practice-mistake-copy">
               <p class="practice-mistake-question"><CjkText :text="questionOf(row)" /></p>
-              <p class="practice-mistake-answers"><CjkText :text="detailOf(row)" /></p>
+              <p v-if="row.stillLearning" class="practice-mistake-answers">
+                <CjkText
+                  :text="t('practice.stillLearningRow', { hanzi: row.hanzi ?? '', meaning: row.correctAnswer })"
+                />
+              </p>
+              <p v-else class="practice-mistake-answers">
+                <CjkText
+                  :text="
+                    row.yourAnswer ? t('practice.youAnswered', { answer: row.yourAnswer }) : t('practice.youSkipped')
+                  "
+                />
+                ·
+                <span class="practice-mistake-correction"
+                  ><CjkText :text="t('practice.correctWas', { answer: row.correctAnswer })"
+                /></span>
+              </p>
             </div>
             <span class="practice-mistake-tags">
               <span v-if="row.sureWrong" class="tag is-strong">{{ t('practice.youWereSure') }}</span>
-              <span class="tag is-outline">
+              <span class="tag is-outline practice-mistake-source">
+                <IconGlyph :name="row.source === 'LEARN' ? 'learn' : 'practice'" :size="13" />
                 {{ row.source === 'LEARN' ? t('nav.learn') : t('nav.practice') }}
               </span>
             </span>
@@ -84,15 +110,6 @@
           {{ t('practice.moreMistakes', { more: moreCount }) }}
         </p>
       </template>
-
-      <div class="practice-footer">
-        <p class="practice-mistakes-call">{{ reviewLine }}</p>
-        <div class="practice-footer-end">
-          <RouterLink class="btn btn-primary" :to="{ name: 'student-practice-review' }" data-testid="start-review">
-            <IconGlyph name="retry" :size="16" />{{ t('practice.startReview') }}
-          </RouterLink>
-        </div>
-      </div>
     </template>
   </section>
 </template>
@@ -182,14 +199,5 @@ function questionOf(row: MistakeRow): string {
     default:
       return row.prompt || t('practice.askListenChoose')
   }
-}
-
-/** "You answered 晚上好 · correct: 早上好", or for a flashcard: "Flashcards · marked “Still learning” · 你好 = Hello". */
-function detailOf(row: MistakeRow): string {
-  if (row.stillLearning) {
-    return t('practice.stillLearningRow', { hanzi: row.hanzi ?? '', meaning: row.correctAnswer })
-  }
-  const answered = row.yourAnswer ? t('practice.youAnswered', { answer: row.yourAnswer }) : t('practice.youSkipped')
-  return `${answered} · ${t('practice.correctWas', { answer: row.correctAnswer })}`
 }
 </script>

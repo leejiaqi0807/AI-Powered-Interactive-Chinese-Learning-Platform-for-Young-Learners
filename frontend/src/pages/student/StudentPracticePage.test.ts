@@ -81,7 +81,7 @@ describe('StudentPracticePage', () => {
     const { wrapper, router } = await mountAt('/student/practice')
 
     expect(wrapper.get('h1').text()).toBe('Practice')
-    expect(wrapper.get('h1').classes()).toContain('sr-only')
+    expect(wrapper.get('h1').classes()).not.toContain('sr-only')
     const tabs = wrapper.get('nav[aria-label="Practice activities"]').findAll('a')
     expect(tabs.map((tab) => tab.text())).toEqual([
       'Flashcards',
@@ -152,14 +152,15 @@ describe('StudentPracticePage', () => {
     expect(api.set).toHaveBeenCalledWith('FLASHCARDS', 5)
     expect(wrapper.get('[data-testid="set-5"]').attributes('aria-current')).toBe('true')
     expect(wrapper.get('[data-testid="set-4"]').text()).toContain('Completed')
-    expect(wrapper.get('[data-testid="set-5"]').text()).toContain('2 cards · +10 XP')
+    expect(wrapper.get('[data-testid="set-5"]').text()).toContain('2 cards')
     expect(wrapper.get('[data-testid="set-5"]').attributes('href')).toBe('/student/practice/flashcards?set=5')
     const list = wrapper.get('nav[aria-label="Practice sets"]')
     expect(list.text()).toContain('HSK 1 (Basic)')
     expect(list.text()).toContain('2 sets')
-    // The open set is named for assistive technology only: the list already shows it.
-    expect(wrapper.get('.practice-stage h2').text()).toBe('Greetings cards · Flashcards · 2 cards · HSK 1 · +10 XP')
-    expect(wrapper.get('.practice-stage h2').classes()).toContain('sr-only')
+    // The player identifies the selected set and its reward next to its live counter.
+    expect(wrapper.get('.practice-stage h2').text()).toBe('Greetings cards')
+    expect(wrapper.get('.practice-stage-meta').text()).toContain('+10 XP')
+    expect(wrapper.get('.practice-stage h2').classes()).not.toContain('sr-only')
 
     // The front: [Previous] … [Show meaning]; nothing to mark as reviewed.
     expect(wrapper.text()).toContain('Card 1 of 2')
@@ -230,7 +231,8 @@ describe('StudentPracticePage', () => {
     api.check.mockResolvedValue(answerCheck({ correctAnswer: '米饭', pinyin: 'mǐfàn', meaning: 'rice' }))
     const { wrapper } = await mountAt('/student/practice/listening')
 
-    expect(wrapper.text()).toContain('Listening · 2 questions')
+    expect(wrapper.get('.route-tab.is-active').text()).toBe('Listening')
+    expect(wrapper.get('.practice-set-row-meta').text()).toBe('2 questions')
     expect(wrapper.text()).toContain('Question 1 of 2')
     expect(wrapper.find('.practice-combo').exists()).toBe(false)
     expect(wrapper.text()).toContain('How sure are you?')
@@ -380,9 +382,9 @@ describe('StudentPracticePage', () => {
 
     expect(api.sets).not.toHaveBeenCalled()
     expect(api.mistakes).toHaveBeenCalledWith(null, 6)
-    // The chips carry the counts; the stage's heading is for assistive technology.
+    // The visible heading describes the total across the filters.
     expect(wrapper.get('.practice-stage h2').text()).toBe('8 mistakes to fix')
-    expect(wrapper.get('.practice-stage h2').classes()).toContain('sr-only')
+    expect(wrapper.get('.practice-stage h2').classes()).not.toContain('sr-only')
     const rows = wrapper.findAll('[data-testid="mistake-row"]')
     expect(rows[0]!.text()).toContain('What does 谢谢 mean?')
     expect(rows[0]!.text()).toContain('You answered sorry · correct: thank you')

@@ -333,3 +333,23 @@
     color: GrayText;
   }
 }
+
+.library-title-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: start;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.library-title-link:hover {
+  color: var(--text-brand);
+  text-decoration: underline;
+}
+.admin-learning-answer[data-row-item]:has(input:checked) {
+  border-radius: var(--radius-md);
+  background: #edf7f0;
+  box-shadow: inset 3px 0 #328260;
+}

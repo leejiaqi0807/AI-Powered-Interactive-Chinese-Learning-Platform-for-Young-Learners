@@ -1,5 +1,16 @@
 <template>
-  <AppOverlay variant="drawer" :title="title" test-id="ai-responsible-drawer" @close="emit('close')">
+  <AppOverlay theme="ai" variant="drawer" :title="title" test-id="ai-responsible-drawer" @close="emit('close')">
+    <nav class="guidance-index" :aria-label="title">
+      <button
+        v-for="section in sections"
+        :key="section.id"
+        type="button"
+        class="btn btn-secondary btn-sm"
+        @click="focusSection(section.id)"
+      >
+        {{ section.title }}
+      </button>
+    </nav>
     <div class="ai-guidance">
       <section
         v-for="section in sections"
@@ -7,7 +18,7 @@
         class="ai-guidance-section"
         :aria-labelledby="`${baseId}-${section.id}`"
       >
-        <h3 :id="`${baseId}-${section.id}`" class="ai-guidance-title">{{ section.title }}</h3>
+        <h3 :id="`${baseId}-${section.id}`" class="ai-guidance-title" tabindex="-1">{{ section.title }}</h3>
         <p v-if="section.note" class="callout ai-guidance-note">
           <IconGlyph name="shield" :size="16" />
           <span>
@@ -43,9 +54,19 @@ const emit = defineEmits<{ close: [] }>()
 
 const baseId = useId()
 const { title, sections } = useResponsibleAiGuidance(() => props.liveVideo)
+function focusSection(id: string) {
+  document.getElementById(baseId + '-' + id)?.focus()
+}
 </script>
 
 <style scoped>
+.guidance-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--space-5);
+}
+
 /* Scoped: the drawer renders in the body, outside the AI Helper's own stylesheet. */
 .ai-guidance {
   display: grid;

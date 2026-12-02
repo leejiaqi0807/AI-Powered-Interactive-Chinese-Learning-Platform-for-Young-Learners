@@ -33,7 +33,7 @@ describe('FlashcardsPlayer', () => {
     const card = wrapper.get('[data-testid="flashcard"]')
 
     // Front: the word, [Previous] … [Show meaning] in the footer, and no rating yet.
-    expect(card.get('.learn-overline').text()).toBe('Word')
+    expect(card.get('.practice-card-face > .sr-only').text()).toBe('Word')
     expect(card.text()).toContain('你好')
     expect(card.text()).not.toContain('hello')
     const flip = wrapper.get('[data-testid="flip"]')
@@ -69,7 +69,7 @@ describe('FlashcardsPlayer', () => {
     expect(speech.utterance().text).toBe('你好')
     expect(card.text()).not.toContain('hello')
     expect(card.classes()).not.toContain('is-flipped')
-    await card.get('.practice-card-hanzi').trigger('click')
+    await card.get('.practice-glyph').trigger('click')
     expect(card.text()).toContain('hello')
     await card.trigger('click')
     expect(card.text()).not.toContain('hello')

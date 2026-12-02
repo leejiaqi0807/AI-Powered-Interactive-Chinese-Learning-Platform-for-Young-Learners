@@ -5,13 +5,22 @@
     data-testid="question-stage"
     @dragend="dragged = null"
   >
+    <p v-if="contextTitle" class="lesson-context-line">
+      <IconGlyph :name="contextIcon" :size="16" />{{ contextTitle }}
+    </p>
     <h2 :id="`${baseId}-instruction`" ref="heading" class="focus-title" tabindex="-1">
       <CjkText :text="instruction" />
     </h2>
     <p v-if="context && !contextAfterPinyin" class="learn-question-context"><CjkText :text="context" /></p>
 
     <div v-if="isListening" class="learn-question-prompt">
-      <ListenButtons :key="question.id" v-model:failed="audioFailed" :text="question.audioText ?? ''" large />
+      <ListenButtons
+        :key="question.id"
+        v-model:failed="audioFailed"
+        :text="question.audioText ?? ''"
+        :audio-strip="audioStrip"
+        large
+      />
     </div>
     <div v-else-if="question.hanzi" class="learn-question-prompt">
       <ListenButtons v-if="listenText" :text="listenText" prompt />
@@ -36,6 +45,7 @@
           class="option-row learn-option"
           :class="{
             'is-correct': option.mark === 'correct',
+            'is-revealed': option.mark === 'correct' && modelValue === null,
             'is-wrong': option.mark === 'incorrect',
             'is-ruled-out': option.ruledOut,
           }"
@@ -47,7 +57,9 @@
         >
           <span class="option-keycap" aria-hidden="true">{{ index + 1 }}</span>
           <span class="learn-option-text">
-            <span v-if="option.mark === 'correct'" class="sr-only">{{ t('learn.correctAnswer') }} </span>
+            <span v-if="option.mark === 'correct'" :class="modelValue === null ? 'learn-revealed-label' : 'sr-only'"
+              >{{ t('learn.correctAnswer') }}
+            </span>
             <span v-else-if="option.mark === 'incorrect'" class="sr-only">{{ t('learn.notQuite') }} </span>
             <span :class="{ 'hanzi learn-option-hanzi': option.han }" :lang="option.han ? 'zh-CN' : undefined">
               {{ option.text }}
@@ -58,7 +70,7 @@
             v-if="option.mark"
             class="learn-option-mark"
             :class="`is-${option.mark}`"
-            :name="option.mark === 'correct' ? 'check' : 'close'"
+            :name="modelValue === null ? 'eye' : option.mark === 'correct' ? 'check' : 'close'"
             :size="22"
           />
         </button>
@@ -69,7 +81,7 @@
       <div
         ref="answerRow"
         class="learn-build-answer"
-        :class="{ 'is-correct': check?.correct === true, 'is-wrong': check?.correct === false }"
+        :class="{ 'is-correct': check?.correct === true, 'is-wrong': check?.correct === false && modelValue !== null }"
         role="group"
         :aria-label="t('learn.yourSentence')"
         data-testid="build-answer"
@@ -124,7 +136,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 
-import IconGlyph from '@/components/common/IconGlyph.vue'
+import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
@@ -145,6 +157,8 @@ import { isListeningQuestion } from './listeningQuestion'
  */
 interface Props {
   question: QuestionView
+  contextTitle?: string
+  contextIcon?: IconName
   modelValue: string | null
   /** After the check: nothing can change any more. */
   locked: boolean
@@ -154,13 +168,19 @@ interface Props {
    * one, else under the instruction.
    */
   context?: string
+  audioStrip?: boolean
   /** Word tiles can also be dragged, to the sentence and back (Practice's Drag & Drop); clicks and keys always work. */
   draggableTiles?: boolean
   /** Answers or tiles a hint ruled out: shown faded and no longer chosen. */
   ruledOut?: readonly string[]
 }
 
-const props = withDefaults(defineProps<Props>(), { context: '', ruledOut: () => [] })
+const props = withDefaults(defineProps<Props>(), {
+  context: '',
+  contextTitle: '',
+  contextIcon: 'learn',
+  ruledOut: () => [],
+})
 const audioFailed = defineModel<boolean>('audioFailed', { default: false })
 
 const emit = defineEmits<{

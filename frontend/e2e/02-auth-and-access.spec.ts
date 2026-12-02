@@ -67,11 +67,15 @@ test('retries a protected link after both session restoration and service health
   await expect(sidebar(page)).toBeVisible()
 })
 
-/** A section root has exactly one h1, named after the page but only there for assistive technology (sr-only). */
-async function expectHiddenPageTitle(page: Page, title: string): Promise<void> {
+async function expectPageTitle(page: Page, title: string, visible = false): Promise<void> {
   const heading = page.getByRole('heading', { level: 1 })
   await expect(heading).toHaveText(title)
   await expect(heading).toHaveCount(1)
+  if (visible) {
+    await expect(heading).not.toHaveClass(/sr-only/)
+    await expect(heading).toBeVisible()
+    return
+  }
   await expect(heading).toHaveClass(/sr-only/)
   const box = await heading.boundingBox()
   expect(box, `the h1 "${title}" is laid out`).not.toBeNull()
@@ -182,32 +186,31 @@ test('the teacher, live-session and learner support pages are gone', async ({ pa
 })
 
 test.describe('page titles', () => {
-  // A section root starts with its tabs or content, so its one h1 only speaks to assistive technology.
   const SECTION_ROOTS = [
     {
       role: 'learner',
       account: E2E_ACCOUNTS.student,
       pages: [
-        ['/student/home', 'Welcome back, Amira'],
-        ['/student/learn', 'Learn'],
-        ['/student/practice/flashcards', 'Practice'],
-        ['/student/ai/talk', 'AI Helper'],
-        ['/student/classes', 'My classes'],
-        ['/student/classes/find', 'Find classes'],
-        ['/student/progress', 'Progress'],
+        ['/student/home', 'Welcome back, Amira', true],
+        ['/student/learn', 'Your learning path', true],
+        ['/student/practice/flashcards', 'Practice', true],
+        ['/student/ai/talk', 'AI Helper', true],
+        ['/student/classes', 'Classes', true],
+        ['/student/classes/find', 'Classes', true],
+        ['/student/progress', 'Progress', true],
       ],
     },
     {
       role: 'admin',
       account: E2E_ACCOUNTS.admin,
       pages: [
-        ['/admin/dashboard', 'Dashboard'],
-        ['/admin/users', 'Users'],
-        ['/admin/content', 'Classes'],
-        ['/admin/ai', 'AI reports'],
-        ['/admin/support', 'Support'],
-        ['/admin/analytics', 'Analytics'],
-        ['/admin/audit-log', 'Audit log'],
+        ['/admin/dashboard', 'Dashboard', true],
+        ['/admin/users', 'Users', true],
+        ['/admin/content', 'Classes', true],
+        ['/admin/ai', 'AI reports', true],
+        ['/admin/support', 'Support', true],
+        ['/admin/analytics', 'Analytics', true],
+        ['/admin/audit-log', 'Audit log', true],
       ],
     },
   ] as const
@@ -215,9 +218,9 @@ test.describe('page titles', () => {
   for (const { role, account, pages } of SECTION_ROOTS) {
     test(`the ${role}’s section roots keep one h1 for assistive technology`, async ({ page }) => {
       await signIn(page, account)
-      for (const [path, title] of pages) {
+      for (const [path, title, visible] of pages) {
         await page.goto(path)
-        await expectHiddenPageTitle(page, title)
+        await expectPageTitle(page, title, visible)
       }
     })
   }
@@ -228,7 +231,7 @@ test.describe('page titles', () => {
 
     const title = page.getByRole('heading', { level: 1 })
     await expect(title).toHaveText('My learning plan')
-    const header = page.locator('.page-header')
+    const header = title.locator('xpath=ancestor::header[1]')
     await expect(header.getByText('My learning plan', { exact: true })).toHaveCount(1)
     await expect(header.getByRole('link', { name: 'Progress', exact: true })).toHaveAttribute(
       'href',

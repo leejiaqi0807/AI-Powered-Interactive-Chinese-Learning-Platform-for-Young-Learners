@@ -60,42 +60,48 @@ describe('StudentPlanPage', () => {
     },
   )
 
-  it('shows the goal, the stats, this week and the road from You to the goal', async () => {
+  it('shows the goal, the seven-day meter and the route through the current and next units', async () => {
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('h1').text()).toBe('My learning plan')
-    const header = wrapper.get('.page-header')
+    const header = wrapper.get('.plan-detail-header')
     expect(header.text().match(/My learning plan/g)).toHaveLength(1)
     expect(header.get('a[href="/student/progress"]').text()).toBe('Progress')
-    expect(wrapper.text()).toContain('Travel to Shanghai · by Sat 18 Jul 2026 · week 2 of 10')
+    expect(wrapper.get('.plan-goal-cell h2').text()).toBe('Travel to Shanghai')
+    expect(wrapper.get('.plan-goal-cell p').text()).toBe('by Sat 18 Jul 2026 · week 2 of 10')
     const stats = wrapper.get('[data-testid="plan-stats"]').text()
     expect(stats).toContain('HSK 1 → HSK 2')
     expect(stats).not.toContain('Target reached')
     expect(stats).toContain('18%')
-    expect(stats).toContain('2 of 7 days')
-    expect(stats).toContain('On track')
-    expect(stats).toContain('1–2 hours a day')
+    const week = wrapper.get('.plan-week-card')
+    expect(week.text()).toContain('2 of 7 days')
+    expect(week.text()).toContain('On track')
+    expect(week.findAll('.plan-week-meter span')).toHaveLength(7)
+    expect(week.findAll('.plan-week-meter .is-filled')).toHaveLength(2)
+    expect(stats).toContain('1–2 hours')
     expect(stats).not.toContain('XP')
 
     const path = wrapper.get('[data-testid="plan-path"]')
-    expect(path.text()).toContain('You are here · week 2')
+    expect(path.get('.itinerary-goal').text()).toContain('HSK 2')
+    const details = path.get('.itinerary-more')
+    expect(details.attributes('aria-expanded')).toBe('false')
+    await details.trigger('click')
+    expect(details.attributes('aria-expanded')).toBe('true')
     expect(path.text()).toContain('4 lessons and 4 practice sets done so far')
-    expect(path.text()).toContain('Your goal · Travel to Shanghai')
-    expect(path.text()).toContain('Sat 18 Jul · target: HSK 2 (Survival)')
     const unit = wrapper.get('[data-testid="plan-step-1"]')
     expect(unit.text()).toContain('In progress · 2 of 7')
     expect(unit.text()).toContain('Next lesson: Introduce yourself · 4 min')
     expect(unit.get('a').attributes('href')).toBe('/student/learn/lessons/103')
     // The class the learner has: its progress and its next lesson, no teacher and no live session.
     const joined = wrapper.get('[data-testid="plan-step-2"]')
-    expect(joined.text()).toContain('Your class')
+    expect(joined.text()).toContain('Alongside this unit')
     expect(joined.text()).toContain('Mandarin for Campus Life')
     expect(joined.text()).toContain('40%')
     expect(joined.text()).toContain('Next: Meeting Classmates')
     expect(joined.get('a').text()).toBe('Open class')
-    // Later units stay in the list for screen readers; a step built from rules explains itself with its goals.
+    // The next unit is visible; its rationale stays available to assistive technology.
     const later = wrapper.get('[data-testid="plan-step-3"]')
-    expect(later.classes()).toContain('sr-only')
+    expect(later.isVisible()).toBe(true)
     expect(later.text()).toContain('Why: matches your goal: Order food.')
     // One optional class: no fork and nothing to pick, only the way to it.
     const single = wrapper.get('[data-testid="plan-step-4"]')
@@ -187,7 +193,7 @@ describe('StudentPlanPage', () => {
     const { wrapper } = await mountPage()
 
     const unit = wrapper.get('[data-testid="plan-step-3"]')
-    expect(unit.text()).toContain('Learn · Unit 5')
+    expect(unit.text()).toContain('Unit 5')
     expect(unit.text()).toContain('First: Level 1 checkpoint · 10 min')
     expect(unit.text()).not.toContain('Next lesson')
     expect(unit.get('a').text()).toBe('Start')
@@ -205,6 +211,7 @@ describe('StudentPlanPage', () => {
     const { wrapper } = await mountPage()
 
     const path = wrapper.get('[data-testid="plan-path"]')
+    await path.get('.itinerary-more').trigger('click')
     expect(path.text()).toContain('Then: pick a class for your trip')
     const left = wrapper.get('[data-testid="plan-step-4"]')
     const right = wrapper.get('[data-testid="plan-step-5"]')
@@ -239,6 +246,7 @@ describe('StudentPlanPage', () => {
     const save = deferred<typeof plan>()
     api.pickClass.mockReturnValueOnce(save.promise)
     const { wrapper } = await mountPage()
+    await wrapper.get('.itinerary-more').trigger('click')
     const pressed = (classId: number) => wrapper.get(`[data-testid="pick-class-${classId}"]`).attributes('aria-pressed')
 
     expect(pressed(23)).toBe('true')
@@ -265,8 +273,10 @@ describe('StudentPlanPage', () => {
     const unit = wrapper.get('[data-testid="plan-step-3"]')
     expect(unit.classes()).not.toContain('sr-only')
     expect(unit.get('a').attributes('href')).toBe('/student/learn/lessons/120')
+    expect(wrapper.find('[data-testid="plan-step-1"]').exists()).toBe(false)
+    await wrapper.get('.itinerary-more').trigger('click')
     const gone = wrapper.get('[data-testid="plan-step-1"]')
-    expect(gone.classes()).toContain('sr-only')
+    expect(gone.isVisible()).toBe(true)
     expect(gone.text()).toMatch(/^Say hello\./)
     expect(gone.text()).toContain('No longer available')
   })
@@ -277,6 +287,7 @@ describe('StudentPlanPage', () => {
     const first = deferred<typeof plan>()
     api.pickClass.mockReturnValueOnce(first.promise)
     const { wrapper } = await mountPage()
+    await wrapper.get('.itinerary-more').trigger('click')
     await wrapper.get('[data-testid="pick-class-23"]').trigger('click')
     await wrapper.get(`[data-testid="pick-class-${plan.steps[3]!.refId}"]`).trigger('click')
     setAccessToken('another-plan-session')
@@ -372,9 +383,9 @@ describe('StudentPlanPage', () => {
     api.updateGoal.mockResolvedValue(learningPlan({ goal: { ...learningPlan().goal, deadline: null } }))
     const { wrapper } = await mountPage()
 
-    expect(wrapper.text()).toContain('Travel to Shanghai · was due Sat 18 Jul 2026 · plan ended')
-    expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('Plan ended')
-    expect(wrapper.get('[data-testid="plan-stats"]').text()).not.toContain('On track')
+    expect(wrapper.get('.plan-goal-cell p').text()).toBe('was due Sat 18 Jul 2026 · plan ended')
+    expect(wrapper.get('.plan-week-card').text()).toContain('Plan ended')
+    expect(wrapper.get('.plan-week-card').text()).not.toContain('On track')
     await wrapper.get('[data-testid="update-goal"]').trigger('click')
     await flushPromises()
     const drawer = wrapper.get('[data-testid="update-goal-drawer"]')
@@ -406,7 +417,7 @@ describe('StudentPlanPage', () => {
     })
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('Plan complete')
+    expect(wrapper.get('.plan-week-card').text()).toContain('Plan complete')
     expect(wrapper.text()).not.toContain('plan ended')
   })
 
@@ -514,7 +525,8 @@ describe('StudentPlanPage', () => {
     expect(drawer.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').attributes('aria-pressed')).toBe(
       'true',
     )
-    expect(wrapper.text()).toContain('Travel to Shanghai · by Sat 18 Jul 2026 · week 2 of 10')
+    expect(wrapper.get('.plan-goal-cell h2').text()).toBe('Travel to Shanghai')
+    expect(wrapper.get('.plan-goal-cell p').text()).toBe('by Sat 18 Jul 2026 · week 2 of 10')
   })
 
   it('shows the saved plan after a rebuild succeeds but its response is lost', async () => {
@@ -591,7 +603,7 @@ describe('StudentPlanPage', () => {
     )
     const { wrapper } = await mountPage()
 
-    expect(wrapper.text()).toContain('Travel · by')
+    expect(wrapper.get('.plan-goal-cell h2').text()).toBe('Travel')
     expect(wrapper.get('[data-testid="plan-ai-note"]').text()).toBe(
       'Your plan was built from your answers using the course rules.',
     )
@@ -634,7 +646,7 @@ describe('StudentPlanPage', () => {
   it('uses unique h2 section headings and shows an inline hint when Other reason has no text', async () => {
     const { wrapper } = await mountPage()
     const h2Texts = wrapper.findAll('h2').map((heading) => heading.text())
-    expect(h2Texts).toEqual(['Your path', 'This week', 'By the end, you should be able to'])
+    expect(h2Texts).toEqual(['Travel to Shanghai', 'Your path', 'This week', 'By the end of your plan'])
 
     await wrapper.get('[data-testid="update-goal"]').trigger('click')
     await flushPromises()
@@ -664,22 +676,18 @@ describe('StudentPlanPage', () => {
     expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeDefined()
     refreshedOptions.resolve({ ...planOptions(), today: '2026-07-19' })
     await flushPromises()
-    expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('Plan ended')
+    expect(wrapper.get('.plan-week-card').text()).toContain('Plan ended')
   })
 
   it('shows the first milestone date in the header subtitle, including when the overall plan has no deadline', async () => {
     const milestone = { date: '2026-06-15', text: 'First conversations', stepPositions: [1, 2] }
     api.plan.mockResolvedValue(learningPlan({ milestone }))
     const withDeadline = await mountPage()
-    expect(withDeadline.wrapper.text()).toContain(
-      'Travel to Shanghai · first milestone by Mon 15 Jun 2026 · week 2 of 10',
-    )
+    expect(withDeadline.wrapper.text()).toContain('first milestone by Mon 15 Jun 2026 · week 2 of 10')
     withDeadline.wrapper.unmount()
 
     api.plan.mockResolvedValue(learningPlan({ goal: { ...learningPlan().goal, deadline: null }, milestone }))
     const withoutDeadline = await mountPage()
-    expect(withoutDeadline.wrapper.text()).toContain(
-      'Travel to Shanghai · first milestone by Mon 15 Jun 2026 · week 2 of 10',
-    )
+    expect(withoutDeadline.wrapper.text()).toContain('first milestone by Mon 15 Jun 2026 · week 2 of 10')
   })
 })

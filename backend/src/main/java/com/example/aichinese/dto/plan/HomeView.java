@@ -64,6 +64,7 @@ public record HomeView(
             int xpReward,
             String character,
             Phrase phrase,
+            Phrase characterWord,
             List<Stop> stops,
             boolean quickReview,
             int unitMinutesLeft,
@@ -71,7 +72,7 @@ public record HomeView(
     }
 
     @Schema(name = "HomeLessonPhrase")
-    public record Phrase(String hanzi, String meaning) {
+    public record Phrase(String hanzi, String pinyin, String meaning) {
     }
 
     /** A step of the mini path: a lesson of the unit, or for a checkpoint a unit of its level. */

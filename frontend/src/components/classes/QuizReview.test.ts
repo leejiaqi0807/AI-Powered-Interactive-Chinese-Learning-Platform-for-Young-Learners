@@ -77,7 +77,11 @@ describe('QuizReview', () => {
     expect(items).toHaveLength(2)
     expect(items[0]!.text()).toContain('4. Question text 4')
     expect(items[0]!.text()).toContain('Incorrect')
-    expect(items[0]!.text().replace(/\s+/g, ' ')).toContain('Your answer: Student · Correct answer: Name')
+    expect(items[0]!.findAll('.quiz-answer-comparison dt').map((label) => label.text())).toEqual([
+      'Your answer:',
+      'Correct answer:',
+    ])
+    expect(items[0]!.findAll('.quiz-answer-comparison dd').map((answer) => answer.text())).toEqual(['Student', 'Name'])
     expect(items[0]!.text()).toContain('名字 (míngzi) means “name”.')
     expect(items[0]!.get('a').attributes('href')).toContain('/student/ai/ask?q=')
     expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
@@ -88,7 +92,7 @@ describe('QuizReview', () => {
 
     const [withFeedback, without] = wrapper.findAll('.quiz-review-item')
     const lines = withFeedback!.findAll('.quiz-review-line').map((line) => line.text())
-    expect(lines.slice(1)).toEqual(['学生 (xuésheng) means “student”.', '名字 (míngzi) means “name”.'])
+    expect(lines).toEqual(['学生 (xuésheng) means “student”.', '名字 (míngzi) means “name”.'])
     expect(without!.find('[data-testid="quiz-review-feedback"]').exists()).toBe(false)
   })
 })

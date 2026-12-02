@@ -1,6 +1,6 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('nav.support') }}</h1>
+  <div class="page-stack workspace-page studio-support">
+    <WorkspaceHeading :title="t('nav.support')" icon="support" />
 
     <DataNotice :error="actionError" :error-title="t('adminSupport.noticeFailed')" />
 
@@ -241,6 +241,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 

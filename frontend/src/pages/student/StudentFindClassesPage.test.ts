@@ -36,7 +36,7 @@ describe('StudentFindClassesPage', () => {
     api.catalogueMembership.mockResolvedValue({ joinedCount: 0, plannedClassIds: [] })
   })
 
-  it('lists the classes on the shared card, with theme chips and the plan’s classes tagged', async () => {
+  it('lists the classes on the shared card, with theme filtering and the plan’s classes tagged', async () => {
     api.catalogue.mockResolvedValue(pageOf(catalogue, 0, 3, 100))
     api.topics.mockResolvedValue([
       { id: 1, name: 'Travel' },
@@ -46,12 +46,13 @@ describe('StudentFindClassesPage', () => {
     const wrapper = await mountPage()
 
     // S10.04: the Find classes tab already counts the classes, so All has no count of its own.
-    expect(wrapper.findAll('.filter-chip').map((chip) => chip.text().replace(/\s+/g, ' '))).toEqual([
-      'All',
+    expect(wrapper.findAll('select option').map((chip) => chip.text().replace(/\s+/g, ' '))).toEqual([
+      'All themes',
       'Travel · 2',
       'Daily life · 1',
     ])
-    const cards = wrapper.findAll('.class-catalogue-card')
+    const cards = wrapper.findAll('.student-classes-card')
+    expect(cards.map((item) => item.classes().includes('is-featured'))).toEqual([true, false, false])
     expect(cards.map((item) => item.get('.class-avatar').text())).toEqual(['EC', 'SP', 'TM'])
     expect(cards[0]!.text()).toContain('5 lessons · best after Unit 3')
     expect(cards[0]!.find('[data-testid="in-your-plan"]').exists()).toBe(false)
@@ -100,7 +101,7 @@ describe('StudentFindClassesPage', () => {
     api.catalogue.mockResolvedValue(pageOf(catalogue, 0, 3, 100))
     api.catalogueMembership.mockRejectedValue(new Error('temporarily unavailable'))
     const wrapper = await mountPage()
-    expect(wrapper.findAll('.class-catalogue-card')).toHaveLength(3)
+    expect(wrapper.findAll('.student-classes-card')).toHaveLength(3)
     expect(wrapper.find('[data-testid="in-your-plan"]').exists()).toBe(false)
     expect(wrapper.findAll('.route-tab-count').map((badge) => badge.text())).toEqual(['3'])
   })

@@ -1,6 +1,13 @@
 <template>
-  <slot name="header" :catalogue-count="resource.data.value?.length ?? null" />
-  <ul v-if="resource.loading.value" class="class-catalogue-grid" aria-busy="true">
+  <slot
+    name="header"
+    :catalogue-count="resource.data.value?.length ?? null"
+    :theme="theme"
+    :options="themeOptions"
+    :filter="filterByTheme"
+  />
+  <StudentClassListSkeleton v-if="studentList && resource.loading.value" :label="t('classes.loading')" />
+  <ul v-else-if="resource.loading.value" class="class-catalogue-grid" aria-busy="true">
     <li class="sr-only" role="status">{{ t('classes.loading') }}</li>
     <li v-for="tile in 4" :key="tile" aria-hidden="true">
       <div class="class-catalogue-card is-skeleton">
@@ -31,6 +38,7 @@
   </div>
   <section v-else class="class-catalogue-results" :aria-labelledby="headingId">
     <FilterChips
+      v-if="!studentList"
       ref="themeChips"
       :model-value="theme"
       :options="themeOptions"
@@ -38,9 +46,9 @@
       @update:model-value="filterByTheme"
     />
     <h2 :id="headingId" class="sr-only" aria-live="polite">{{ t('classCatalogue.matched', totalItems) }}</h2>
-    <ul class="class-catalogue-grid">
-      <li v-for="card in items" :key="card.id">
-        <slot name="card" :card="card" :query="listQuery" />
+    <ul :class="studentList ? 'student-classes-list' : 'class-catalogue-grid'">
+      <li v-for="(card, index) in items" :key="card.id">
+        <slot name="card" :card="card" :query="listQuery" :first="index === 0" />
       </li>
     </ul>
     <PaginationBar
@@ -62,7 +70,8 @@
 import { computed, nextTick, useId, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import FilterChips from '@/components/common/FilterChips.vue'
+import FilterChips, { type FilterChipOption } from '@/components/common/FilterChips.vue'
+import StudentClassListSkeleton from './StudentClassListSkeleton.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
@@ -79,14 +88,18 @@ const props = withDefaults(
   defineProps<{
     load: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>
     showAllLink?: boolean
-    /** "All · 8": off where a tab above already counts the classes (the learner's Find classes). */
-    countAll?: boolean
+    studentList?: boolean
   }>(),
-  { showAllLink: false, countAll: true },
+  { showAllLink: false, studentList: false },
 )
 defineSlots<{
-  header?(props: { catalogueCount: number | null }): unknown
-  card(props: { card: ClassCard; query: { theme?: string; page?: string } }): unknown
+  header?(props: {
+    catalogueCount: number | null
+    theme: string | null
+    options: FilterChipOption<string | null>[]
+    filter: (theme: string | null) => void
+  }): unknown
+  card(props: { card: ClassCard; first: boolean; query: { theme?: string; page?: string } }): unknown
   empty?(): unknown
 }>()
 
@@ -97,7 +110,7 @@ const { resource, allCards, themes, theme, selectTheme, page, items, totalItems,
 const headingId = useId()
 const themeChips = useTemplateRef<{ focusSelected: () => void }>('themeChips')
 const themeOptions = computed(() => [
-  { value: null, label: t('classCatalogue.filters.all'), count: props.countAll ? allCards.value.length : undefined },
+  { value: null, label: t('classCatalogue.filters.all'), count: props.studentList ? undefined : allCards.value.length },
   ...themes.value.map(({ name, count }) => ({ value: name, label: name, count })),
 ])
 const route = useRoute()

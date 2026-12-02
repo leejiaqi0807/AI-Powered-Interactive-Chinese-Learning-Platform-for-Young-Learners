@@ -1,18 +1,12 @@
 <template>
   <div class="class-player">
-    <header class="class-focus-head">
-      <p class="page-eyebrow">{{ t('classPlayer.tracing.title') }}</p>
-      <h1 class="focus-title"><CjkText :text="title" /></h1>
-      <div class="class-player-row">
-        <p class="class-focus-sub">
-          {{ done ? t('classPlayer.tracing.compare') : t('classPlayer.tracing.instruction') }}
-        </p>
-        <!-- Where the learner is, once: the character (when there are several) and the strokes drawn on it. -->
-        <strong v-if="!done && current" class="class-player-count" aria-live="polite" data-testid="tracing-progress">
-          {{ progressText }}
-        </strong>
-      </div>
-    </header>
+    <ClassActivityHeading
+      :title="title"
+      :type-label="t('classPlayer.tracing.title')"
+      :position="!done && current ? progressText : undefined"
+      position-test-id="tracing-progress"
+      >{{ done ? t('classPlayer.tracing.compare') : t('classPlayer.tracing.instruction') }}</ClassActivityHeading
+    >
 
     <p v-if="!characters.length" class="class-focus-sub">{{ t('classPlayer.tracing.empty') }}</p>
     <div v-else-if="current" class="class-tracing">
@@ -69,11 +63,11 @@
 </template>
 
 <script setup lang="ts">
+import ClassActivityHeading from './ClassActivityHeading.vue'
 import { computed, ref } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
-import CjkText from '@/components/learning/CjkText.vue'
 import TracingPad from '@/components/learning/TracingPad.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'

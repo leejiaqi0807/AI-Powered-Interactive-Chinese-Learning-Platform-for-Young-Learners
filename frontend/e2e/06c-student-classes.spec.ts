@@ -32,7 +32,7 @@ test.describe('Classes', () => {
     await sidebar(page).getByRole('link', { name: 'Classes' }).click()
 
     await expect(page).toHaveURL(/\/student\/classes$/)
-    await expect(page.getByRole('heading', { name: 'My classes', level: 1 })).toBeAttached()
+    await expect(page.getByRole('heading', { name: 'Classes', level: 1 })).toBeVisible()
     await expect(sections(page).getByRole('link', { name: 'My classes 2' })).toHaveAttribute('aria-current', 'page')
     await expect(sections(page).getByRole('link', { name: 'Find classes 7' })).toBeVisible()
 
@@ -51,25 +51,40 @@ test.describe('Classes', () => {
 
     // An archived class keeps its results and opens, with nothing more to continue.
     const archived = myClass(page, 'Mandarin Foundations')
-    await expect(archived).toContainText(/Archived \d{1,2} \w{3,4} · 5 of 5 lessons done/)
+    await expect(archived.locator('time')).toHaveText(/\d{1,2} \w{3,4}/)
+    await expect(archived).toContainText('Archived')
+    await expect(archived).toContainText('5 of 5 lessons done')
     await expect(archived.getByRole('link')).toHaveText(['Open class'])
   })
 
-  test('Theme chips filter Find classes for a signed-in learner', async ({ page }) => {
-    await signInAmira(page, '/student/classes/find')
-    await expect(page.getByRole('heading', { name: 'Find classes', level: 1 })).toBeAttached()
-    const themes = page.getByRole('group', { name: 'Filter classes by theme' })
-    // The Find classes tab counts the classes; All has no count of its own (S10.04).
-    await expect(themes.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
-
-    await themes.getByRole('button', { name: /^Work and career · / }).click()
+  test('Switching to Find classes keeps the card layout and allows filtering by theme', async ({ page }) => {
+    await signInAmira(page, '/student/classes')
+    const tabs = sections(page)
+    const findClasses = tabs.getByRole('link', { name: 'Find classes 7' })
+    await expect(findClasses).toBeVisible()
+    await tabs.evaluate(async (nav) => {
+      await nav.ownerDocument.fonts.ready
+    })
+    const tabBounds = await tabs.boundingBox()
+    const cards = page.getByRole('main').getByRole('article')
+    const firstTwoCards = () => Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()])
+    await expect(cards).toHaveCount(2)
+    const originalCards = await firstTwoCards()
+    await findClasses.click()
+    await expect(findClasses).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'Classes', level: 1 })).toBeVisible()
+    await expect.poll(() => tabs.boundingBox()).toEqual(tabBounds)
+    await expect.poll(firstTwoCards).toEqual(originalCards)
+    const themes = page.getByRole('combobox', { name: 'Filter classes by theme' })
+    await expect(themes).toHaveValue('')
+    await themes.selectOption('Work and career')
     await expect(page.getByRole('heading', { name: '2 classes matched' })).toBeAttached()
     await expect(page.getByRole('link', { name: `View class ${CLASS_TO_JOIN}` })).toBeVisible()
     await expect(page.getByRole('link', { name: 'View class Basic Work Mandarin' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'View class Travel Mandarin' })).toHaveCount(0)
 
     // The classes of her plan say so.
-    await themes.getByRole('button', { name: /^Travel · / }).click()
+    await themes.selectOption('Travel')
     for (const title of ['Travel Mandarin', 'Shopping and Prices']) {
       const card = page.getByRole('article').filter({ has: page.getByRole('link', { name: `View class ${title}` }) })
       await expect(card).toContainText('In your plan')
@@ -89,7 +104,7 @@ test.describe('Classes', () => {
     await expect(page.getByRole('link', { name: `View class ${MY_CLASS}` })).toHaveCount(0)
     const classId = await viewFromFind(page, CLASS_TO_JOIN)
     await expect(page.getByText('Free · best after Unit 4 of Learn · join to open the lessons')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Unit 1: At the Counter', level: 2 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Unit 1: At the Counter', level: 3 })).toBeVisible()
     // Lessons open after joining.
     await expect(page.getByRole('listitem').filter({ hasText: 'Greeting Customers' })).toBeVisible()
     await expect(page.getByRole('link', { name: /^Greeting Customers/ })).toHaveCount(0)
@@ -142,10 +157,10 @@ test.describe('Classes', () => {
 
       await expect(page).toHaveURL(/\/student\/classes\/\d+$/)
       const classUrl = page.url()
-      await expect(page.getByText('0 of 4 lessons done')).toBeVisible()
-      await expect(page.getByRole('region', { name: 'Your next step' })).toContainText(
-        'Greeting Customers · not started yet',
-      )
+      await expect(page.getByText('0 of 4 lessons complete')).toBeVisible()
+      await expect(
+        page.getByRole('region', { name: 'Up next' }).getByRole('link', { name: 'Start lesson 1: Greeting Customers' }),
+      ).toBeVisible()
       await expect(page.getByRole('link', { name: 'Greeting Customers Not started' })).toBeVisible()
 
       // Leaving is hard to undo, so it asks; staying is the safe choice and has the focus.
@@ -182,16 +197,16 @@ test.describe('Classes', () => {
 
     await expect(page).toHaveURL(/\/student\/classes\/\d+$/)
     await expect(page.getByRole('heading', { name: MY_CLASS, level: 1 })).toBeVisible()
-    await expect(page.getByText('2 of 5 lessons done')).toBeVisible()
+    await expect(page.getByText('2 of 5 lessons complete')).toBeVisible()
     await expect(page.getByRole('main')).not.toContainText(/teacher/i)
     await expect(page.getByRole('main')).not.toContainText(E2E_ACCOUNTS.admin.name)
-    await expect(page.getByRole('heading', { name: /^Unit \d+: / })).toHaveText([
-      'Unit 1: First Conversations',
-      'Unit 2: Campus Life',
-    ])
-    const nextStep = page.getByRole('region', { name: 'Your next step' })
-    await expect(nextStep).toContainText('Meeting Classmates · 3 of 4 steps done')
-    await expect(nextStep.getByRole('link', { name: 'Continue: Meeting Classmates' })).toBeVisible()
+    const outline = page.getByRole('region', { name: 'Course outline' })
+    await expect(outline.getByRole('heading', { name: 'Unit 1: First Conversations' })).toBeVisible()
+    await expect(outline.getByRole('heading', { name: 'Unit 2: Campus Life' })).toBeVisible()
+    const nextStep = page.getByRole('region', { name: 'Up next' })
+    await expect(nextStep).toContainText('3 of 4 steps done')
+    await expect(nextStep).toContainText("Introduce yourself and ask a classmate's name.")
+    await expect(nextStep.getByRole('link', { name: 'Continue lesson: Meeting Classmates' })).toBeVisible()
     for (const label of [
       'Meeting Classmates In progress',
       'Room Numbers Completed',

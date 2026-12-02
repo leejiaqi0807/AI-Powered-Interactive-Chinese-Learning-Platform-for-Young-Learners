@@ -1,6 +1,7 @@
 /** Shared interactive exercise chrome (CheckBar, DailyGoalMeter, ListenButtons, QuestionStage, RankUpDialog). */
 export const learnSharedMessages = {
   en: {
+    xpTarget: '{goal} XP target',
     xpOfGoal: '{xp} / {goal} XP',
     goalReached: 'Goal reached',
     listen: 'Listen',
@@ -39,6 +40,7 @@ export const learnSharedMessages = {
     rankUpNext: 'Rank {next} opens at {nextXp} XP.',
   },
   ms: {
+    xpTarget: 'Sasaran {goal} XP',
     xpOfGoal: '{xp} / {goal} XP',
     goalReached: 'Matlamat dicapai',
     listen: 'Dengar',
@@ -77,6 +79,7 @@ export const learnSharedMessages = {
     rankUpNext: 'Pangkat {next} dibuka pada {nextXp} XP.',
   },
   'zh-CN': {
+    xpTarget: '目标 {goal} XP',
     xpOfGoal: '{xp} / {goal} XP',
     goalReached: '目标已完成',
     listen: '听',

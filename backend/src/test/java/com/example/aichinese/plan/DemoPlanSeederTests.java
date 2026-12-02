@@ -93,6 +93,8 @@ class DemoPlanSeederTests {
         assertThat(home.next().title()).isEqualTo("Initials 1 · b p m f and more");
         assertThat(home.next().phrase()).isNotNull();
         assertThat(home.next().phrase().hanzi()).isEqualTo("爸");
+        assertThat(home.next().characterWord()).isEqualTo(home.next().phrase());
+        assertThat(home.next().characterWord().pinyin()).isEqualTo("bà");
         assertThat(home.plan().optionalClass()).isNotNull();
         assertThat(home.plan().optionalClass().title()).isEqualTo("Travel Mandarin");
         assertThat(home.plan().week()).isEqualTo(2);

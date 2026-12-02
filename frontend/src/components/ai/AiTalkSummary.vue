@@ -11,7 +11,7 @@
     <div class="ai-summary-columns">
       <div class="ai-summary-main">
         <div class="ai-summary-farewell">
-          <span class="ai-summary-face"><XiaomeiAvatar state="idle" /></span>
+          <span class="ai-summary-face"><XiaomeiAvatar /></span>
           <div v-if="summary?.goodbye" class="ai-summary-goodbye">
             <p class="ai-summary-goodbye-line" lang="zh-CN">{{ summary.goodbye.chinese }}</p>
             <p v-if="summary.goodbye.pinyin" class="ai-line-pinyin" lang="zh-Latn">{{ summary.goodbye.pinyin }}</p>

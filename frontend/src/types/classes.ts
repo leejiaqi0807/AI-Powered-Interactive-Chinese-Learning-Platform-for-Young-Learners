@@ -65,6 +65,7 @@ interface UnitProgress {
 interface NextStep {
   lessonId: number
   lessonTitle: string
+  lessonSummary?: string | null
   lessonNumber: number
   stepsDone: number
   stepsTotal: number
@@ -186,6 +187,7 @@ export interface ActivityPlay {
   number: number
   activityCount: number
   lessonTitle: string
+  classTitle?: string
   next: ActivityRef | null
   cards: PhraseCard[]
   characters: TraceCharacter[]

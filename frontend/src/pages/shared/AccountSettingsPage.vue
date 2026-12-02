@@ -1,6 +1,6 @@
 <template>
-  <div class="page-stack">
-    <h1 class="sr-only">{{ t('account.pageTitle') }}</h1>
+  <div class="page-stack workspace-page studio-account">
+    <WorkspaceHeading :title="t('account.pageTitle')" icon="account" :description="settings?.fullName" />
     <AppToast :message="toast" :action="toastAction" />
 
     <StatePanel
@@ -22,10 +22,26 @@
     />
 
     <template v-else>
+      <nav class="section-shortcuts" :aria-label="t('account.pageTitle')">
+        <a href="#account-profile-title"
+          ><IconGlyph name="profile" :size="16" />{{
+            t(isLearner ? 'account.profileLearner' : 'account.profileOther')
+          }}</a
+        >
+        <a v-if="isLearner" href="#account-hints-title"
+          ><IconGlyph name="hint" :size="16" />{{ t('account.hintsTitle') }}</a
+        >
+        <a href="#account-notifications-title"
+          ><IconGlyph name="bell" :size="16" />{{ t('account.notificationsTitle') }}</a
+        >
+        <a href="#account-password-title"><IconGlyph name="lock" :size="16" />{{ t('account.passwordTitle') }}</a>
+        <a href="#account-device-title">{{ t('account.deviceTitle') }}</a>
+      </nav>
       <div class="account-layout">
         <div class="account-column">
           <section class="panel account-card" aria-labelledby="account-profile-title">
             <h2 id="account-profile-title" class="card-title">
+              <IconGlyph name="profile" :size="19" />
               {{ isLearner ? t('account.profileLearner') : t('account.profileOther') }}
             </h2>
 
@@ -161,7 +177,9 @@
           <HintSettingsCard v-if="isLearner" @saved="showToast" />
 
           <section class="panel account-card" aria-labelledby="account-notifications-title">
-            <h2 id="account-notifications-title" class="card-title">{{ t('account.notificationsTitle') }}</h2>
+            <h2 id="account-notifications-title" class="card-title">
+              <IconGlyph name="bell" :size="19" /> {{ t('account.notificationsTitle') }}
+            </h2>
             <ul class="row-list is-flush account-preferences">
               <li v-if="isAdmin">
                 <label class="row-list-copy account-preference-label" for="account-pref-daily-summary">
@@ -206,7 +224,9 @@
 
           <section class="panel account-card" aria-labelledby="account-device-title">
             <div class="account-device-copy">
-              <h2 id="account-device-title" class="card-title">{{ t('account.deviceTitle') }}</h2>
+              <h2 id="account-device-title" class="card-title">
+                <IconGlyph name="shield" :size="19" /> {{ t('account.deviceTitle') }}
+              </h2>
               <p class="type-caption" data-testid="account-device">{{ deviceLine }}</p>
             </div>
             <!-- POST /auth/logout ends this browser's session only; a password change signs out the others. -->
@@ -261,6 +281,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
 import { computed, nextTick, reactive, ref, shallowRef, toRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 

@@ -1,33 +1,26 @@
 <template>
   <div class="progress-calendar">
-    <div class="progress-calendar-head">
-      <slot />
-      <div class="progress-calendar-month">
-        <h3 class="card-title">{{ monthLabel }}</h3>
-        <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcedMonth }}</span>
-        <div class="btn-group is-sm">
-          <button
-            class="btn btn-ghost btn-icon btn-sm"
-            type="button"
-            :aria-disabled="!calendar.previousMonth || undefined"
-            :aria-label="t('progress.previousMonth')"
-            :title="t('progress.previousMonth')"
-            @click="switchMonth(calendar.previousMonth)"
-          >
-            <IconGlyph name="chevronLeft" :size="16" />
-          </button>
-          <button
-            class="btn btn-ghost btn-icon btn-sm"
-            type="button"
-            :aria-disabled="!calendar.nextMonth || undefined"
-            :aria-label="t('progress.nextMonth')"
-            :title="t('progress.nextMonth')"
-            @click="switchMonth(calendar.nextMonth)"
-          >
-            <IconGlyph name="chevronRight" :size="16" />
-          </button>
-        </div>
-      </div>
+    <div class="progress-calendar-month">
+      <button
+        class="btn btn-ghost btn-icon btn-sm"
+        type="button"
+        :aria-disabled="!calendar.previousMonth || undefined"
+        :aria-label="t('progress.previousMonth')"
+        @click="switchMonth(calendar.previousMonth)"
+      >
+        <IconGlyph name="chevronLeft" :size="18" />
+      </button>
+      <h3>{{ monthLabel }}</h3>
+      <button
+        class="btn btn-ghost btn-icon btn-sm"
+        type="button"
+        :aria-disabled="!calendar.nextMonth || undefined"
+        :aria-label="t('progress.nextMonth')"
+        @click="switchMonth(calendar.nextMonth)"
+      >
+        <IconGlyph name="chevronRight" :size="18" />
+      </button>
+      <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcedMonth }}</span>
     </div>
     <table class="progress-calendar-grid" :aria-label="monthLabel">
       <thead>
@@ -37,19 +30,20 @@
       </thead>
       <tbody>
         <tr v-for="(week, index) in weeks" :key="index">
-          <td v-for="(cell, dayIndex) in week" :key="dayIndex">
-            <span v-if="cell" class="progress-day" :class="`is-${cell.state}`" role="img" :aria-label="cell.label">
+          <td v-for="(cell, dayIndex) in week" :key="dayIndex" :class="{ 'goal-met': cell?.learned }">
+            <span
+              v-if="cell"
+              class="progress-day"
+              :class="[`is-${cell.state}`, { 'is-latest-goal': cell.latestGoal }]"
+              role="img"
+              :aria-label="cell.label"
+            >
               <span aria-hidden="true">{{ cell.day }}</span>
             </span>
           </td>
         </tr>
       </tbody>
     </table>
-    <ul class="progress-calendar-legend">
-      <li><span class="progress-legend-dot is-learned" aria-hidden="true" />{{ t('progress.legendLearned') }}</li>
-      <li><span class="progress-legend-dot is-today" aria-hidden="true" />{{ t('progress.legendToday') }}</li>
-      <li><span class="progress-legend-dot" aria-hidden="true" />{{ t('progress.legendMissed') }}</li>
-    </ul>
   </div>
 </template>
 
@@ -64,8 +58,7 @@ import { calendarWeekdays, calendarWeeks, createDateFormatter, formatDate, parse
 
 /**
  * A month of the streak: every day the daily goal was reached is filled, today has a ring until it is, days still to
- * come are faded and missed days plain. Each day says its state in words, not only in colour. The default slot holds
- * the streak figure, on the row of the month.
+ * come are faded and missed days plain. Each day says its state in words, not only in colour.
  */
 const props = defineProps<{ calendar: ProgressOverview['calendar'] }>()
 const emit = defineEmits<{ month: [month: string] }>()
@@ -102,12 +95,13 @@ function switchMonth(month: string | null): void {
   emit('month', month)
 }
 
-const weekdays = computed(() => calendarWeekdays(locale.value))
+const weekdays = computed(() => calendarWeekdays(locale.value, 'short'))
 
 const weeks = computed(() => {
   const start = monthStart.value
   if (!start) return []
   const goalDays = new Set(props.calendar.goalDays)
+  const latestGoal = props.calendar.goalDays.at(-1)
   const formatDay = createDateFormatter({ month: 'long', day: 'numeric' }, locale.value)
   return calendarWeeks(start, (date, day) => {
     const key = `${props.calendar.month}-${String(day).padStart(2, '0')}`
@@ -120,7 +114,13 @@ const weeks = computed(() => {
     else state = 'missed'
     const dateLabel = formatDay(date)
     const labelKey = LABEL_KEYS[state]
-    return { day, state, label: labelKey ? t(labelKey, { date: dateLabel }) : dateLabel }
+    return {
+      day,
+      state,
+      learned,
+      latestGoal: key === latestGoal,
+      label: labelKey ? t(labelKey, { date: dateLabel }) : dateLabel,
+    }
   })
 })
 </script>

@@ -1,19 +1,14 @@
 <template>
-  <AuthShell class="auth-entry auth-recovery">
+  <AuthShell class="auth-access auth-access--recovery">
     <template #heading>
-      <RouterLink class="btn btn-link auth-text-link" to="/auth">
-        <IconGlyph name="chevronLeft" :size="16" />
-        {{ t('recovery.backToSignIn') }}
-      </RouterLink>
-    </template>
-
-    <form class="auth-form" novalidate @submit.prevent="submit">
       <header class="recovery-intro">
-        <span class="recovery-lock" aria-hidden="true"><IconGlyph name="lock" :size="24" /></span>
-        <h1 class="auth-entry-title">{{ t('recovery.forgotTitle') }}</h1>
+        <span class="recovery-lock" aria-hidden="true"><IconGlyph name="lock" /></span>
+        <h1 id="recovery-title" class="auth-access-title">{{ t('recovery.forgotTitle') }}</h1>
         <p v-if="!sent">{{ t('recovery.forgotIntro') }}</p>
       </header>
+    </template>
 
+    <form class="auth-form" aria-labelledby="recovery-title" novalidate @submit.prevent="submit">
       <div class="field">
         <label class="field-label" for="forgot-email">
           {{ t('recovery.email') }}<span class="required-mark" aria-hidden="true">*</span>
@@ -60,7 +55,7 @@
       <button
         ref="submitButton"
         class="btn btn-lg btn-block"
-        :class="sent ? 'btn-secondary' : 'btn-primary'"
+        :class="sent ? 'btn-secondary' : 'btn-accent'"
         type="submit"
         :disabled="submitting || Boolean(emailError)"
         :aria-busy="submitting"
@@ -74,6 +69,12 @@
         <span>{{ submitLabel }}</span>
       </button>
     </form>
+    <p class="auth-access-switch">
+      <RouterLink class="recovery-back" to="/auth">
+        <IconGlyph name="arrowLeft" />
+        {{ t('recovery.backToSignIn') }}
+      </RouterLink>
+    </p>
     <AppToast :message="toast" />
   </AuthShell>
 </template>

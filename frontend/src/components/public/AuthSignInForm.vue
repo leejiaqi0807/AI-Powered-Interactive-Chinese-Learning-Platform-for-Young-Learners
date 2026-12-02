@@ -93,7 +93,7 @@
        the ways on stay open (Forgot password?, Create account, the logo, contact us). -->
     <button
       ref="submitButton"
-      class="btn btn-primary btn-lg btn-block"
+      class="btn btn-accent btn-lg btn-block"
       type="submit"
       :disabled="Boolean(blockedNoticeId) || busy"
       :aria-busy="busy"
@@ -101,7 +101,7 @@
       data-testid="login-submit"
     >
       <span>{{ busy ? t('auth.signingIn') : t('common.signIn') }}</span>
-      <IconGlyph name="chevronRight" :size="18" />
+      <IconGlyph name="arrowRight" />
     </button>
   </form>
 </template>

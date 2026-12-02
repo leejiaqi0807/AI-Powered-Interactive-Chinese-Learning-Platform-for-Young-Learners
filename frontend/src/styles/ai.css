@@ -2,7 +2,39 @@
    and ai-voice.css). Page-prefixed classes only: ai-*. */
 
 .ai-helper-page {
-  gap: var(--section-gap);
+  --ai-line: var(--border-default);
+  --ai-ink: var(--text-primary);
+  --ai-muted: var(--text-secondary);
+  --ai-violet: var(--text-brand);
+  --ai-tint: var(--color-primary-100);
+  gap: clamp(14px, 1.8vh, 20px);
+}
+.dashboard-shell:has(.ai-helper-page) .topbar-section {
+  display: none;
+}
+.ai-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ai-page-head h1 {
+  margin: 0;
+  color: var(--ai-ink);
+  font-size: clamp(31px, 2.7vw, 43px);
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+}
+.ai-helper-page .route-tabs {
+  flex: 1;
+  justify-content: space-between;
+}
+.ai-helper-page .route-tabs-meta:empty {
+  display: none;
+}
+.ai-helper-page .route-tab {
+  gap: 8px;
+  padding-inline: clamp(4px, 0.8vw, 13px);
 }
 
 .ai-helper-requests {
@@ -19,6 +51,68 @@
   min-width: 0;
 }
 
+/* Keep the rail beside the activity at desktop widths, including smaller laptops. */
+.ai-ask,
+.ai-voice {
+  grid-template-columns: minmax(0, 1.85fr) minmax(245px, 1fr);
+  gap: clamp(14px, 1.4vw, 24px);
+}
+.ai-helper-page :is(.ai-ask-chat, .ai-reports, .ai-samples, .ai-maker, .ai-check-card, .ai-check-result, .ai-checks) {
+  min-width: 0;
+  padding: clamp(17px, 1.65vw, 29px);
+  border: 1px solid var(--ai-line);
+  border-radius: 18px;
+  background: var(--surface-card);
+  box-shadow: 0 2px 7px #39244708;
+}
+.ai-helper-page :is(.ai-ask, .ai-maker, .ai-voice) .card-title {
+  color: var(--ai-ink);
+  font-size: clamp(21px, 1.65vw, 28px);
+  line-height: 1.22;
+  letter-spacing: -0.035em;
+}
+.ai-study-art {
+  display: block;
+  aspect-ratio: 3 / 2;
+  background: url('@/assets/ai-study-tools.webp') no-repeat;
+  background-size: 200% 200%;
+  mask-image:
+    linear-gradient(to right, transparent, black 8% 92%, transparent),
+    linear-gradient(to bottom, transparent, black 7% 93%, transparent);
+  mask-composite: intersect;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.art-ask {
+  background-position: left top;
+}
+.art-quiz {
+  background-position: right top;
+}
+.art-story {
+  background-position: left bottom;
+}
+.art-voice {
+  background-position: right bottom;
+}
+
+.ai-helper-page :is(.ai-ask-bar, .ai-maker-actions, .ai-check-form .card-footer) .btn-primary:not(:disabled) {
+  border-radius: 10px;
+}
+.ai-helper-page :is(.input, .textarea, .select) {
+  border-radius: 9px;
+}
+@media (min-width: 64rem) and (max-height: 49rem) {
+  .ai-helper-page {
+    gap: 10px;
+  }
+}
+@media (max-width: 63.9375rem) {
+  .ai-ask,
+  .ai-voice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* A ghost button lined up with the text on its left. */
 .ai-expression-listen,
 .ai-story-read,
@@ -91,8 +185,6 @@
     display: none;
   }
 
-  .ai-ask,
-  .ai-voice,
   .ai-summary-columns {
     grid-template-columns: minmax(0, 1fr);
   }

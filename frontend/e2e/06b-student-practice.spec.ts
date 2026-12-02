@@ -62,13 +62,12 @@ test.describe('Practice', () => {
     await sets.getByRole('button', { name: /^HSK 2 \(Survival\)/ }).click()
     const travelWords = sets.getByRole('link', { name: /^Travel Words/ })
     await expect(travelWords).not.toContainText('In progress')
-    // "6 cards · +15 XP": the set's reward.
-    const reward = await numberIn(travelWords.innerText(), /\+(\d+) XP/)
+    await expect(travelWords).toContainText('6 cards')
     await travelWords.click()
     await expect(page).toHaveURL(/\/student\/practice\/flashcards\?set=\d+$/)
-    await expect(
-      page.getByRole('heading', { name: /^Travel Words · Flashcards · 6 cards · HSK 2/, level: 2 }),
-    ).toBeAttached()
+    const stage = page.getByRole('region', { name: 'Travel Words', exact: true })
+    await expect(stage.getByRole('heading', { name: 'Travel Words', level: 2 })).toBeVisible()
+    const reward = await numberIn(stage.locator('.practice-stage-meta').innerText(), /\+(\d+) XP/)
     await expect(sets.getByRole('link', { name: /^Travel Words/ })).toHaveAttribute('aria-current', 'true')
 
     // The front shows the word; Show meaning turns it to the meaning and asks how well she knows it.
@@ -176,7 +175,8 @@ test.describe('Practice', () => {
     await sets.getByRole('button', { name: /^HSK 1 \(Basic\)/ }).click()
     await sets.getByRole('link', { name: /^Numbers Match/ }).click()
     await expect(page).toHaveURL(/\/student\/practice\/matching\?set=\d+$/)
-    await expect(page.getByText('0 of 4 paired · click a word, then its meaning')).toBeVisible()
+    await expect(page.getByTestId('practice-counter')).toHaveText('0 of 4 paired')
+    await expect(page.getByText('Choose a word, then its meaning.')).toBeVisible()
 
     const words = page.getByRole('list', { name: 'Words' })
     const meanings = page.getByRole('list', { name: 'Meanings' })
@@ -193,7 +193,7 @@ test.describe('Practice', () => {
       await words.getByRole('button', { name: new RegExp(hanzi) }).click()
       await meanings.getByRole('button', { name: meaning, exact: true }).click()
     }
-    await expect(page.getByText('4 of 4 paired · click a word, then its meaning')).toBeVisible()
+    await expect(page.getByTestId('practice-counter')).toHaveText('4 of 4 paired')
     await check.click()
     await expect(page.getByRole('status').filter({ hasText: '4 of 4 pairs right' })).toBeVisible()
 
