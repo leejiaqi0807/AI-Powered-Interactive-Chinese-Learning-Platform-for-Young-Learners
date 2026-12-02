@@ -1,7 +1,11 @@
 package com.example.aichinese.dto.classes;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.aichinese.service.SecureTokens;
 
 import com.example.aichinese.dto.content.LearningCategoryResponse;
 import com.example.aichinese.entity.enums.ClassActivityType;
@@ -13,6 +17,13 @@ import com.example.aichinese.entity.enums.QuizQuestionType;
  * editor. Statuses are the stored content statuses: DRAFT, PUBLISHED or ARCHIVED.
  */
 public final class AdminClassViews {
+
+    private static final ObjectMapper REVISION_JSON = new ObjectMapper();
+
+    /** Hash the ordered values that a write replaces, independently of transient working-copy row ids. */
+    public static String revisionOf(Object... values) {
+        return SecureTokens.sha256Hex(REVISION_JSON.valueToTree(Arrays.asList(values)).toString());
+    }
 
     private AdminClassViews() {
     }
@@ -53,12 +64,13 @@ public final class AdminClassViews {
             int lessonCount,
             List<Unit> units,
             boolean canPublish,
-            String detailsRevision) {
+            String detailsRevision,
+            String deletionRevision) {
     }
 
     // Lesson editor
 
-    public record Video(Long id, String title, Integer durationSeconds, String externalUrl, boolean uploaded) {
+    public record Video(Long id, String title, Integer durationSeconds, String externalUrl, boolean uploaded, String revision) {
     }
 
     /**
@@ -74,6 +86,10 @@ public final class AdminClassViews {
             List<LessonViews.TraceCharacter> characters,
             List<LessonViews.KeyPhrase> pairs,
             List<LessonViews.KeyPhrase> cards) {
+        @JsonProperty
+        public String revision() {
+            return revisionOf(type, title, characters, pairs, cards);
+        }
     }
 
     /** An answer of a quiz question; {@code feedback} is what a learner who picks it reads in the review, or null. */
@@ -86,6 +102,7 @@ public final class AdminClassViews {
      */
     public record Question(
             Long id,
+            Long sourceQuestionId,
             int number,
             QuizQuestionType type,
             String text,
@@ -97,6 +114,11 @@ public final class AdminClassViews {
             String imageUrl,
             List<QuestionOption> options,
             boolean aiDraft) {
+        @JsonProperty
+        public String revision() {
+            return revisionOf(type, text, points, correctAnswerText, explanation, hint, audioUrl, imageUrl, aiDraft,
+                    options.stream().map(o -> Arrays.asList(o.text(), o.correct(), o.feedback())).toList());
+        }
     }
 
     /**
@@ -147,5 +169,22 @@ public final class AdminClassViews {
             List<Activity> activities,
             List<Quiz> quizzes,
             Checklist checklist) {
+        @JsonProperty
+        public String contentRevision() {
+            return revisionOf(unitId, title, keyPhrases);
+        }
+
+        @JsonProperty
+        public String videoRevision() {
+            return video == null ? revisionOf("no-video") : video.revision();
+        }
+
+        @JsonProperty
+        public String revision() {
+            return revisionOf(status, hasUnpublishedChanges, contentRevision(), videoRevision(),
+                    activities.stream().map(Activity::revision).toList(),
+                    quizzes.stream().map(quiz -> List.of(quiz.hintsAllowed(), quiz.questionsLocked(),
+                            quiz.questions().stream().map(Question::revision).toList())).toList());
+        }
     }
 }

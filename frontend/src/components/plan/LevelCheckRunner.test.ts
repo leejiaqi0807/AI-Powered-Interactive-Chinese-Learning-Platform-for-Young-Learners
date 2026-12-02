@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { checkChoice, deferred } from '@/test/helpers'
+import { stubSpeech } from '@/test/fakeSpeech'
 import { checkDone, checkStep } from '@/test/planFixtures'
 import type { LevelCheckStep } from '@/types/learn'
 
@@ -60,6 +61,24 @@ function key(name: string): void {
 describe('LevelCheckRunner', () => {
   beforeEach(() => {
     api.next.mockReset()
+  })
+
+  it('plays an authored listening question without displaying its transcribed answer', async () => {
+    const speech = stubSpeech([{ lang: 'zh-CN' }])
+    const step = question(1, 0, null, 'LISTENING')
+    api.next.mockResolvedValueOnce({
+      ...step,
+      next: { ...step.next!, prompt: 'Which greeting do you hear?', audioText: '你好' },
+    })
+    const wrapper = await mountRunner()
+    const stage = wrapper.get('[data-testid="question-stage"]')
+    expect(stage.get('h2').text()).toBe('Which greeting do you hear?')
+    expect(stage.text()).not.toContain('你好')
+    expect(stage.text()).not.toContain('nǐ hǎo')
+    expect(stage.get('.learn-listen-slow').text()).toBe('Slow')
+    expect(stage.get('.learn-listen-play').attributes('aria-label')).not.toContain('你好')
+    await stage.get('.learn-listen-play').trigger('click')
+    expect(speech.utterance().text).toBe('你好')
   })
 
   it.each([2, 3, 8])(

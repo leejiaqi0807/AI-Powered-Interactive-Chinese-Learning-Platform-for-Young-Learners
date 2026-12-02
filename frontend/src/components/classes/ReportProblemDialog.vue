@@ -107,7 +107,7 @@ const reportLanguage = locale.value
 // Capture the failing page when the dialog opens. Long URLs and user-agent strings must leave room for the learner.
 const diagnostics = [
   t('studentClasses.report.contextLesson', { lesson: props.lessonTitle, classTitle: props.classTitle }),
-  t('studentClasses.report.contextPage', { page: `${window.location.pathname}${window.location.search}` }),
+  t('studentClasses.report.contextPage', { page: window.location.pathname }),
   t('studentClasses.report.contextBrowser', { browser: navigator.userAgent }),
 ]
   .map((line) => truncateText(line, 512))

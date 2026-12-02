@@ -375,6 +375,8 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     )
     await expect(rank).toContainText(`${100 - (xp % 100)} XP to ${rankName(xp + 100)}`)
 
+    await page.setViewportSize({ width: 512, height: 360 })
+    expect(await rank.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
     const streak = page.getByRole('region', { name: 'Study streak' })
     await expect(streak).toContainText(/Best: \d+ days/)
     await expect(streak.getByRole('table')).toBeVisible()

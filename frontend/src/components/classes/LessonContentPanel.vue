@@ -193,7 +193,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { LessonEditor } from '@/types/adminClasses'
 import type { KeyPhrase } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
 import { formatClock, formatFileSize } from '@/utils/format'
@@ -217,6 +217,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   blurTitle: []
+  stale: []
   updated: [editor: LessonEditor]
   notice: [message: string]
   /** Emitted synchronously when a video upload or removal starts/ends so the editor's tab guard waits for it. */
@@ -245,7 +246,7 @@ const videoBusy = computed(() => props.writePending || videoOperation.value !== 
 const uploadingVideo = computed(() => videoOperation.value === 'upload')
 const removingVideo = computed(() => videoOperation.value === 'remove')
 const videoError = ref<string | null>(null)
-const pendingVideo = ref<{ file: File; durationSeconds: number | null } | null>(null)
+const pendingVideo = ref<{ file: File; durationSeconds: number | null; revision: string } | null>(null)
 const videoLimit = computed(() => props.editor.videoUploadMaxBytes)
 const videoFileHint = computed(() =>
   videoLimit.value === undefined
@@ -317,6 +318,7 @@ async function writeVideo(
     },
     {
       onError: (reason) => {
+        if (apiErrorStatus(reason) === 409) emit('stale')
         videoError.value = resolveApiError(
           reason,
           t(operation === 'remove' ? 'lessonEditor.video.removeError' : 'lessonEditor.video.error'),
@@ -350,14 +352,15 @@ async function pickVideo(event: Event): Promise<void> {
           : t('lessonEditor.video.tooLarge', { max: formatFileSize(videoLimit.value!) })
     return
   }
+  const revision = props.editor.videoRevision
   await writeVideo('upload', t('lessonEditor.video.saved'), async (id, isCurrent) => {
     const metadata = await probeVideoMetadata(file)
     if (!isCurrent()) return null
     if (metadata && !metadata.hasPicture) {
-      pendingVideo.value = { file, durationSeconds: metadata.durationSeconds }
+      pendingVideo.value = { file, durationSeconds: metadata.durationSeconds, revision }
       return null
     }
-    return saveVideoFile(id, file, metadata?.durationSeconds ?? null)
+    return saveVideoFile(id, file, metadata?.durationSeconds ?? null, revision)
   })
 }
 
@@ -365,19 +368,24 @@ async function confirmVideo(): Promise<void> {
   const pending = pendingVideo.value
   if (!pending || videoBusy.value || !props.editor.editable) return
   await writeVideo('upload', t('lessonEditor.video.saved'), async (id, isCurrent) => {
-    const saved = await saveVideoFile(id, pending.file, pending.durationSeconds)
+    const saved = await saveVideoFile(id, pending.file, pending.durationSeconds, pending.revision)
     if (isCurrent()) pendingVideo.value = null
     return saved
   })
 }
 
-async function saveVideoFile(id: number, file: File, durationSeconds: number | null): Promise<LessonEditor> {
+async function saveVideoFile(
+  id: number,
+  file: File,
+  durationSeconds: number | null,
+  revision: string,
+): Promise<LessonEditor> {
   const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
   abortUpload()
   const controller = new AbortController()
   uploadController = controller
   try {
-    return await lessonEditorApi.saveVideo(id, { title, file, durationSeconds }, controller.signal)
+    return await lessonEditorApi.saveVideo(id, { title, file, durationSeconds }, controller.signal, revision)
   } finally {
     if (uploadController === controller) uploadController = null
   }
@@ -386,6 +394,8 @@ async function saveVideoFile(id: number, file: File, durationSeconds: number | n
 async function removeVideo(): Promise<void> {
   if (videoBusy.value || !props.editor.editable) return
   pendingVideo.value = null
-  await writeVideo('remove', t('lessonEditor.video.removed'), (id) => lessonEditorApi.removeVideo(id))
+  await writeVideo('remove', t('lessonEditor.video.removed'), (id) =>
+    lessonEditorApi.removeVideo(id, props.editor.videoRevision),
+  )
 }
 </script>

@@ -210,6 +210,7 @@ import { useToast } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { USER_ROLES, type UserRole } from '@/types/api'
 import type { AdminUserDetail } from '@/types/ops'
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { formatShortDate } from '@/utils/format'
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
 import '@/styles/admin-shared.css'
@@ -341,8 +342,10 @@ const { failure: accessFailure, error: accessError } = useRequestFailure()
 const pendingAccess = reactive(new Set<number>())
 const saving = computed(() => selectedId.value !== null && pendingAccess.has(selectedId.value))
 const isUnmounted = useIsUnmounted()
+let selectionVersion = 0
 
 watch(selectedId, () => {
+  selectionVersion++
   deactivateOpen.value = false
   accessFailure.value = null
 })
@@ -360,37 +363,52 @@ function openDeactivate(): void {
   deactivateOpen.value = true
 }
 
-async function changeAccess(
-  user: AdminUserDetail,
-  action: 'deactivate' | 'reactivate',
-  change: () => Promise<AdminUserDetail>,
-): Promise<boolean> {
-  const targetId = user.id
-  pendingAccess.add(targetId)
+/** A deactivation records its reason. Reactivation has no reason. */
+async function changeAccess(user: AdminUserDetail, reason: string | null): Promise<boolean> {
+  const activating = reason === null
+  pendingAccess.add(user.id)
   const sessionVersion = getAuthSessionVersion()
+  const visit = selectionVersion
+  const sameSession = () => !isUnmounted() && sessionVersion === getAuthSessionVersion()
+  const sameSelection = () => visit === selectionVersion && selectedId.value === user.id
+  const failureNotice = activating ? accessFailure : dialogFailure
   try {
-    const updatedUser = await change()
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return false
+    const request = activating ? adminUsersApi.reactivate(user.id) : adminUsersApi.deactivate(user.id, reason)
+    const updated = await request.catch(async (failure: unknown) => {
+      if (!isWriteOutcomeUnknown(failure)) throw failure
+      if (!sameSession() || !sameSelection()) return null
+      return adminUsersApi.get(user.id).catch(() => null)
+    })
+    if (!sameSession()) return false
     void users.reload()
-    const stillSelected = selectedId.value === updatedUser.id
-    if (stillSelected) {
-      detail.replace(updatedUser)
-      showToast(
-        t(action === 'deactivate' ? 'adminUsers.deactivated' : 'adminUsers.reactivated', { name: user.fullName }),
-      )
+    if (!sameSelection()) return false
+    if (updated?.id === user.id) {
+      detail.replace(updated)
+      if (
+        updated.deleted ||
+        !updated.role ||
+        (!updated.active && !activating && updated.deactivation?.reason !== reason)
+      ) {
+        showToast({ text: t('adminUsers.accessDetailsUpdated'), tone: 'info' })
+        return true
+      }
+      if (updated.active === activating) {
+        showToast(t(activating ? 'adminUsers.reactivated' : 'adminUsers.deactivated', { name: updated.fullName }))
+        return true
+      }
     }
-    return stillSelected
+    failureNotice.value = { reason: null, fallback: () => t('adminUsers.accessUnconfirmed') }
+    return false
   } catch (failure) {
-    if (!isUnmounted() && sessionVersion === getAuthSessionVersion() && selectedId.value === targetId) {
-      const target = action === 'deactivate' && deactivateOpen.value ? dialogFailure : accessFailure
-      target.value = {
+    if (sameSession() && sameSelection()) {
+      failureNotice.value = {
         reason: failure,
-        fallback: () => t(action === 'deactivate' ? 'adminUsers.deactivateFailed' : 'adminUsers.reactivateFailed'),
+        fallback: () => t(activating ? 'adminUsers.reactivateFailed' : 'adminUsers.deactivateFailed'),
       }
     }
     return false
   } finally {
-    pendingAccess.delete(targetId)
+    pendingAccess.delete(user.id)
   }
 }
 
@@ -398,7 +416,7 @@ async function confirmDeactivate(reason: string): Promise<void> {
   const user = selectedUser.value
   if (!user || pendingAccess.has(user.id)) return
   dialogFailure.value = null
-  const done = await changeAccess(user, 'deactivate', () => adminUsersApi.deactivate(user.id, reason))
+  const done = await changeAccess(user, reason)
   if (done && deactivateOpen.value) {
     deactivateOpen.value = false
     await nextTick()
@@ -419,7 +437,7 @@ async function reactivate(): Promise<void> {
   const user = selectedUser.value
   if (!user || pendingAccess.has(user.id)) return
   accessFailure.value = null
-  await changeAccess(user, 'reactivate', () => adminUsersApi.reactivate(user.id))
+  await changeAccess(user, null)
 }
 
 // Admin invites

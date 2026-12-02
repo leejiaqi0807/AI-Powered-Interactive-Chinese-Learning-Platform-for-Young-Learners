@@ -80,7 +80,7 @@ class LessonQuizEditor {
         return quiz;
     }
 
-    /** Published question ids map by position only while an existing working copy's questions are still unchanged. */
+    /** A tab can still address a live question after another tab has created or edited its working copy. */
     QuizQuestion requireCanEditQuestion(Lesson lesson, Lesson current, Long questionId) {
         QuizQuestion question = quizQuestionRepository.findById(questionId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND));
@@ -93,23 +93,17 @@ class LessonQuizEditor {
             throw new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND);
         }
         requireQuestionsEditable(quiz);
-        Quiz copy = requireQuiz(current, quiz.getId());
-        List<QuizQuestion> publishedQuestions = content.questions(quiz.getId());
-        List<QuizQuestion> revisedQuestions = content.questions(copy.getId());
-        if (!diff.sameQuestions(publishedQuestions, revisedQuestions)) {
-            throw new ResponseStatusException(CONFLICT, "This quiz has changed. Reload the lesson before editing its questions.");
-        }
-        // The same questions in the same order: the copy at the question's position.
-        return revisedQuestions.get(publishedQuestions.indexOf(question));
+        return resolveQuestionInRevision(current, question);
     }
 
-    /** Maps a verified published question onto its matching position in a freshly created working copy. */
+    /** A deleted question and a question copied before this relationship was recorded have no provable match. */
     QuizQuestion resolveQuestionInRevision(Lesson working, QuizQuestion publishedQuestion) {
-        Quiz publishedQuiz = publishedQuestion.getQuiz();
-        Quiz copy = requireQuiz(working, publishedQuiz.getId());
-        List<QuizQuestion> publishedQuestions = content.questions(publishedQuiz.getId());
-        List<QuizQuestion> revisedQuestions = content.questions(copy.getId());
-        return revisedQuestions.get(publishedQuestions.indexOf(publishedQuestion));
+        Quiz copy = requireQuiz(working, publishedQuestion.getQuiz().getId());
+        return content.questions(copy.getId()).stream()
+                .filter(question -> publishedQuestion.getId().equals(question.getSourceQuestionId()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(CONFLICT,
+                        "This question could not be matched to the working copy. Select the question again."));
     }
 
     boolean isUnchanged(QuizQuestion existing, LessonRevisionDiff.QuestionContent validated) {

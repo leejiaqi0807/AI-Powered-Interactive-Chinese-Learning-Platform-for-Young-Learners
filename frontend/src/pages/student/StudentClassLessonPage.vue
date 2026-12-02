@@ -188,7 +188,7 @@
 <script setup lang="ts">
 import { classCoverStyle } from '@/utils/classCover'
 import { computed, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'
@@ -210,12 +210,13 @@ import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { StudentLesson } from '@/types/classes'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
-import { classActivityRoute, classLessonRoute } from '@/utils/classes'
+import { classActivityRoute, classLessonRoute, classMembershipRedirect } from '@/utils/classes'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
 
 const { t } = useLocalMessages({ studentClasses: studentClassesMessages, classes: classesMessages })
 const route = useRoute()
+const router = useRouter()
 const { toast, showToast } = useClassNotice('student-class-lesson')
 
 const routeClassId = computed(() => parseRecordId(route.params.classId))
@@ -231,9 +232,9 @@ const classRoute = computed(() =>
   classId.value !== null ? { name: 'student-class', params: { classId: classId.value } } : { name: 'student-classes' },
 )
 
-const needsEnrollment = computed(() => resource.errorStatus.value === 409)
-const loadError = computed(() => (needsEnrollment.value ? null : resource.error.value))
-const loading = computed(() => resource.loading.value || needsEnrollment.value)
+const membershipRedirect = computed(() => classMembershipRedirect(resource.errorReason.value, route, router))
+const loadError = computed(() => (membershipRedirect.value ? null : resource.error.value))
+const loading = computed(() => resource.loading.value || !!membershipRedirect.value)
 const reporting = ref(false)
 const { failure: videoProgressFailure, error: videoProgressError } = useRequestFailure()
 let markingVideo: StudentLesson['video'] = null
@@ -245,7 +246,7 @@ watch(lessonId, () => {
 
 // The lesson id is global; a bookmarked URL may carry a different class in its parent segment.
 usePageRedirect(() => {
-  if (needsEnrollment.value) return { name: 'unauthorized', query: { redirect: route.fullPath } }
+  if (membershipRedirect.value) return membershipRedirect.value
   const current = lesson.value
   const id = lessonId.value
   if (!current || id === null || current.classId === routeClassId.value) return null

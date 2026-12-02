@@ -309,12 +309,18 @@ describe('StudentClassActivityPage', () => {
 
   it('redirects to unauthorized with the activity deep link when the class has not been joined (409)', async () => {
     api.activity.mockRejectedValueOnce({
-      response: { status: 409, data: { message: 'Join this class to open its lessons.' } },
+      response: {
+        status: 409,
+        data: { message: 'Join this class to open its lessons.', data: { lessonId: 5, classIds: [8, 1] } },
+      },
     })
     const { router } = await mountActivity()
 
     expect(router.currentRoute.value.name).toBe('unauthorized')
-    expect(router.currentRoute.value.query.redirect).toBe(PATH)
+    expect(router.currentRoute.value.query).toEqual({
+      reason: 'membership',
+      redirect: '/student/classes/1/lessons/5/activities/flashcards/6',
+    })
   })
 
   it('shows the archived conflict message without a Retry button when an archived class rejects the activity (409)', async () => {

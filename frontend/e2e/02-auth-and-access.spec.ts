@@ -67,6 +67,35 @@ test('retries a protected link after both session restoration and service health
   await expect(sidebar(page)).toBeVisible()
 })
 
+test('a mid-session service outage returns the learner to the complete Home bookmark after recovery', async ({
+  page,
+  context,
+  allowConsoleError,
+}) => {
+  allowConsoleError(/^Failed to load resource: the server responded with a status of 503\b/)
+  const target = '/student/home?from=bookmark#today'
+  await signIn(page, E2E_ACCOUNTS.student, target)
+  const greeting = page.getByRole('heading', { name: 'Welcome back, Amira', level: 1 })
+  await expect(greeting).toBeVisible()
+  await context.setOffline(true)
+  await expect(page.getByTestId('home-offline')).toBeVisible()
+  const outage = { status: 503, json: { success: false } }
+  await page.route('**/api/v1/students/home', (route) => route.fulfill(outage), { times: 1 })
+  await page.route('**/api/v1/health', (route) => route.fulfill(outage), { times: 1 })
+
+  // Reconnection refreshes the currently open Home and a failed health check confirms the outage.
+  await context.setOffline(false)
+  await expect(page.getByRole('heading', { name: 'Can’t reach MandarinSpark' })).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('redirect')).toBe(target)
+  const healthy = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/health')
+  const home = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/students/home')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  expect((await healthy).ok()).toBe(true)
+  expect((await home).ok()).toBe(true)
+  await expect(page).toHaveURL(target)
+  await expect(greeting).toBeVisible()
+})
+
 async function expectPageTitle(page: Page, title: string, visible = false): Promise<void> {
   const heading = page.getByRole('heading', { level: 1 })
   await expect(heading).toHaveText(title)

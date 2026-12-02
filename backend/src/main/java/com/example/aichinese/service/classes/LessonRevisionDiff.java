@@ -146,7 +146,7 @@ class LessonRevisionDiff {
         return copy.getRevisionSourceId() == null ? null : sources.get(copy.getRevisionSourceId());
     }
 
-    /** Whether the published order can still identify the corresponding questions in an untouched copy. */
+    /** Whether publishing would change the quiz content or question order visible to learners. */
     boolean sameQuestions(List<QuizQuestion> first, List<QuizQuestion> second) {
         if (first.size() != second.size()) {
             return false;

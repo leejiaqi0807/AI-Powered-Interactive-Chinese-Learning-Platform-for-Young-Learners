@@ -14,7 +14,9 @@ import {
 describe('questionPayload', () => {
   it('sends a question back as it was, so Undo restores it unchanged, an unchecked AI draft as one', () => {
     const question: EditorQuestion = {
+      revision: 'question-version',
       id: 30,
+      sourceQuestionId: 25,
       number: 5,
       type: 'LISTEN_CHOOSE',
       text: 'Listen: which word do you hear?',

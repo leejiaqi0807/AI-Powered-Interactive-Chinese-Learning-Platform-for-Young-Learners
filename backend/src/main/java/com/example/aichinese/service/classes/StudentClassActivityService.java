@@ -32,6 +32,8 @@ import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.util.TextUtils;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -51,25 +53,38 @@ public class StudentClassActivityService {
     private final ClassProgressService progress;
     private final ClassActivityCompletionRepository completionRepository;
     private final HintPolicyService hintPolicyService;
+    private final EntityManager entityManager;
 
     private record OpenActivity(StudentProfile student, Long classId, String classTitle, Lesson lesson, LessonActivity activity) {
     }
 
-    private OpenActivity open(StudentProfile student, String type, Long activityId) {
+    private OpenActivity open(StudentProfile student, String type, Long activityId, boolean writing) {
         ClassActivityType activityType = EnumLookups.tryFrom(ClassActivityType.class, type)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ACTIVITY_NOT_FOUND));
         LessonActivity activity = content.findActivity(activityType, activityId)
                 .filter(found -> found.getLesson() != null)
                 .filter(ClassContentSupport::isLive)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ACTIVITY_NOT_FOUND));
-        ClassAccessService.StudentLesson context = access.requireOpenLesson(student, activity.getLesson().getId());
+        Long lessonId = activity.getLesson().getId();
+        ClassAccessService.StudentLesson context = writing ? access.lockOpenLesson(student, lessonId)
+                : access.requireOpenLesson(student, lessonId);
+        if (writing) {
+            try {
+                entityManager.refresh(activity);
+            } catch (EntityNotFoundException deleted) {
+                throw new ResponseStatusException(NOT_FOUND, ACTIVITY_NOT_FOUND, deleted);
+            }
+            if (!ClassContentSupport.isLive(activity) || !lessonId.equals(activity.getLesson().getId())) {
+                throw new ResponseStatusException(NOT_FOUND, ACTIVITY_NOT_FOUND);
+            }
+        }
         return new OpenActivity(student, context.coursePackage().getId(), context.coursePackage().getTitle(),
                 context.lesson(), activity);
     }
 
     @Transactional(readOnly = true)
     public LessonViews.ActivityPlay play(SecurityUserDetails currentUser, String type, Long activityId) {
-        OpenActivity open = open(studentAccess.requireStudent(currentUser), type, activityId);
+        OpenActivity open = open(studentAccess.requireStudent(currentUser), type, activityId, false);
         List<LessonActivity> activities = content.activities(open.lesson().getId()).stream()
                 .filter(ClassContentSupport::isLive)
                 .toList();
@@ -117,7 +132,7 @@ public class StudentClassActivityService {
     /** Flashcards (every card reviewed) and tracing (not graded) complete when the student says so. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LessonViews.ActivityOutcome complete(SecurityUserDetails currentUser, String type, Long activityId) {
-        OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), type, activityId);
+        OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), type, activityId, true);
         boolean hasMaterial = switch (ClassContentSupport.typeOf(open.activity())) {
             case FLASHCARDS -> !flashcards(open).isEmpty();
             case TRACING -> !TextUtils.isBlankOrSpaces(((TracingExercise) open.activity()).getTargetCharacter());
@@ -135,7 +150,7 @@ public class StudentClassActivityService {
             SecurityUserDetails currentUser,
             Long activityId,
             ClassRequests.MatchingAnswer request) {
-        OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), ClassActivityType.MATCHING.name(), activityId);
+        OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), ClassActivityType.MATCHING.name(), activityId, true);
         List<MatchingGameItem> items = content.matchingItems(activityId);
         if (items.isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, "This activity has no learning material yet.");
@@ -171,7 +186,7 @@ public class StudentClassActivityService {
      */
     @Transactional(readOnly = true)
     public LessonViews.MatchHint matchingHint(SecurityUserDetails currentUser, Long activityId, Long wordId) {
-        OpenActivity open = open(studentAccess.requireStudent(currentUser), ClassActivityType.MATCHING.name(), activityId);
+        OpenActivity open = open(studentAccess.requireStudent(currentUser), ClassActivityType.MATCHING.name(), activityId, false);
         if (!hintsAllowed(open.lesson())) {
             throw new ResponseStatusException(BAD_REQUEST, "Hints are not available in this activity.");
         }

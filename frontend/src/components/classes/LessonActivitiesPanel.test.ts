@@ -97,11 +97,47 @@ describe('LessonActivitiesPanel', () => {
     await drawer.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.updateActivity).toHaveBeenCalledWith(21, 'TRACING', 42, {
-      type: 'TRACING',
-      title: 'Trace 学 and 生',
-      characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],
+    expect(api.updateActivity).toHaveBeenCalledWith(
+      21,
+      'TRACING',
+      42,
+      {
+        type: 'TRACING',
+        title: 'Trace 学 and 生',
+        characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],
+      },
+      'activity-version',
+    )
+  })
+
+  it('keeps the typed activity title and adopts the reviewed material before saving', async () => {
+    const slot = editorActivity('FLASHCARDS', 1, 'Initial', {
+      cards: [{ chinese: '你', pinyin: 'nǐ', meaning: 'you' }],
     })
+    const latest = { ...slot, revision: 'next-activity', cards: [{ chinese: '茶', pinyin: 'chá', meaning: 'tea' }] }
+    const wrapper = mountPanel(draftLesson({ activities: [slot] }))
+    await wrapper.get('[data-testid="activity-slot"] button').trigger('click')
+    const drawer = () => wrapper.get('[data-testid="activity-drawer"]')
+    await drawer().get('[data-testid="activity-title"]').setValue('My title')
+    api.updateActivity.mockRejectedValueOnce({ response: { status: 409 } })
+    await drawer().get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.setProps({ editor: draftLesson({ activities: [latest] }) })
+    expect(drawer().text()).toContain('tea')
+    await drawer()
+      .findAll('button')
+      .find((button) => button.text() === 'Continue with reviewed changes')!
+      .trigger('click')
+    api.updateActivity.mockResolvedValueOnce(draftLesson({ activities: [latest] }))
+    await drawer().get('form').trigger('submit')
+    await flushPromises()
+    expect(api.updateActivity).toHaveBeenLastCalledWith(
+      21,
+      'FLASHCARDS',
+      slot.id,
+      expect.objectContaining({ title: 'My title', cards: latest.cards }),
+      'next-activity',
+    )
   })
 
   it('keeps the drawer open with the reason when the save is refused', async () => {

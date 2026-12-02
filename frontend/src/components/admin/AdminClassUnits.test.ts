@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { testRouter } from '@/test/routes'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 
-const api = vi.hoisted(() => ({ addUnit: vi.fn(), renameUnit: vi.fn(), addLesson: vi.fn() }))
+const api = vi.hoisted(() => ({ classPage: vi.fn(), addUnit: vi.fn(), renameUnit: vi.fn(), addLesson: vi.fn() }))
 
 vi.mock('@/api/adminClasses', () => ({ adminClassesApi: api }))
 
@@ -33,6 +33,7 @@ function classPage(units: AdminUnit[]): AdminClassPage {
     units,
     canPublish: false,
     detailsRevision: 'class-revision',
+    deletionRevision: 'delete-version',
   }
 }
 
@@ -107,6 +108,29 @@ describe('AdminClassUnits', () => {
     expect(wrapper.findAll('button').filter((button) => button.text() === 'Add lesson')).toHaveLength(2)
   })
 
+  it('keeps the typed rename and uses the reviewed title only after a conflict', async () => {
+    const wrapper = await mountUnits()
+    const latest = classPage([{ ...FIRST_UNIT, title: 'Updated by another admin' }])
+    api.renameUnit.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(latest)
+    api.classPage.mockResolvedValueOnce(latest)
+    await wrapper.get('button[aria-label="Rename First Conversations"]').trigger('click')
+    const dialog = () => wrapper.get('[data-testid="unit-dialog"]')
+    await dialog().get('input').setValue('My unit title')
+    await dialog().get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="unit-dialog-confirm"]').element.disabled).toBe(true)
+    await dialog()
+      .findAll('button')
+      .find((button) => button.text() === 'Review saved details')!
+      .trigger('click')
+    await flushPromises()
+    expect(dialog().text()).toContain('Updated by another admin')
+    expect(dialog().get<HTMLInputElement>('input').element.value).toBe('My unit title')
+    await dialog().get('form').trigger('submit')
+    await flushPromises()
+    expect(api.renameUnit).toHaveBeenLastCalledWith(70, 'My unit title', 'Updated by another admin')
+  })
+
   it('renames a unit from a dialog that holds its name (X2.12) and says so (X1.10)', async () => {
     api.renameUnit.mockResolvedValue(classPage(UNITS))
     const wrapper = await mountUnits()
@@ -119,7 +143,7 @@ describe('AdminClassUnits', () => {
     await dialog.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.renameUnit).toHaveBeenCalledWith(70, 'Hello')
+    expect(api.renameUnit).toHaveBeenCalledWith(70, 'Hello', 'First Conversations')
     expect(wrapper.emitted('notice')).toEqual([['Unit name saved.']])
   })
 

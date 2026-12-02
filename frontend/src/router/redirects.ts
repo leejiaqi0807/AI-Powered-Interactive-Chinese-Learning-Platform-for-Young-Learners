@@ -27,21 +27,23 @@ export function createMaintenanceCheck(
   router: Pick<Router, 'currentRoute' | 'replace'>,
   health: () => Promise<HealthStatusResponse>,
 ): () => Promise<void> {
-  let pending: Promise<void> | null = null
-  const onMaintenancePage = () => router.currentRoute.value.name === 'maintenance'
+  const pending = new WeakMap<RouteLocationNormalizedLoaded, Promise<void>>()
 
-  async function check(): Promise<void> {
+  async function check(route: RouteLocationNormalizedLoaded): Promise<void> {
     const answer = await health().catch(() => null)
-    if (answer?.status === 'UP' || onMaintenancePage()) return
+    if (answer?.status === 'UP' || router.currentRoute.value !== route) return
     // A failed navigation (the page's chunk could not be loaded either) leaves the user where they are.
-    await router.replace({ name: 'maintenance' }).catch(() => undefined)
+    const query = route.meta.roles?.length ? { reason: 'outage', redirect: route.fullPath } : undefined
+    await router.replace({ name: 'maintenance', query }).catch(() => undefined)
   }
 
   return () => {
-    if (onMaintenancePage()) return Promise.resolve()
-    pending ??= check().finally(() => {
-      pending = null
-    })
-    return pending
+    const route = router.currentRoute.value
+    if (route.name === 'maintenance') return Promise.resolve()
+    const existing = pending.get(route)
+    if (existing) return existing
+    const checking = check(route).finally(() => pending.delete(route))
+    pending.set(route, checking)
+    return checking
   }
 }

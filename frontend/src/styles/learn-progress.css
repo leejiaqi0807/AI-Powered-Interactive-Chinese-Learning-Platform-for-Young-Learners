@@ -509,6 +509,11 @@
 .progress-badge-rule-copy p {
   margin: 0 0 4px;
 }
+@media (max-width: 38rem) {
+  .progress-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @container (max-width: 33rem) {
   .progress-skill-icon {
     width: 25px;

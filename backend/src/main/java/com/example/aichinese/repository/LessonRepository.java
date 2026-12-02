@@ -45,6 +45,13 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
     @EntityGraph(attributePaths = "revisionOf")
     List<Lesson> findByRevisionOfIdIn(Collection<Long> lessonIds);
 
+    /** Includes working copies. Child-only draft changes also advance their lesson's updatedAt. */
+    @Query("""
+            select lesson.id, cast(lesson.updatedAt as string)
+            from Lesson lesson where lesson.module.id in :unitIds order by lesson.id
+            """)
+    List<Object[]> findDeletionVersions(@Param("unitIds") Collection<Long> unitIds);
+
     /** Scalar owner class id(s) of a non-revision lesson, avoiding loading managed entities before taking the class lock. */
     @Query("""
             select distinct item.coursePackage.id from Lesson lesson

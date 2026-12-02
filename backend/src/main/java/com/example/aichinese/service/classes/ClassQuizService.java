@@ -77,7 +77,7 @@ public class ClassQuizService {
         Quiz quiz = quizRepository.findById(quizId)
                 .filter(ClassContentSupport::isLive)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND));
-        ClassAccessService.StudentLesson found = access.requireOpenLesson(student, quiz.getLesson().getId());
+        ClassAccessService.StudentLesson found = access.lockOpenLesson(student, quiz.getLesson().getId());
         // Share-lock and refresh the quiz row (student_profiles -> quizzes) so concurrent lesson publishing waits
         // before replacing questions or pruning open answers, and re-verify the quiz row's live state.
         lockLiveQuiz(quiz);
@@ -101,7 +101,7 @@ public class ClassQuizService {
             SecurityUserDetails currentUser,
             Long attemptId,
             QuizSubmissionAnswerRequest request) {
-        QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId);
+        QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId, true);
         lockLiveQuiz(attempt.getQuiz());
         QuizQuestion question = requireQuestion(attempt, request.questionId());
         List<QuizOption> options = request.optionId() == null ? List.of()
@@ -115,7 +115,7 @@ public class ClassQuizService {
     }
 
     public void clearAnswer(SecurityUserDetails currentUser, Long attemptId, Long questionId) {
-        QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId);
+        QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId, true);
         lockLiveQuiz(attempt.getQuiz());
         QuizQuestion question = requireQuestion(attempt, questionId);
         answerRepository.findByQuizAttemptAndQuestion(attempt, question).ifPresent(answerRepository::delete);
@@ -125,7 +125,7 @@ public class ClassQuizService {
     @Transactional(readOnly = true)
     public LessonViews.QuizHint hint(SecurityUserDetails currentUser, Long attemptId, Long questionId) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
-        QuizAttempt attempt = requireOpenAttempt(student, attemptId);
+        QuizAttempt attempt = requireOpenAttempt(student, attemptId, false);
         if (!attempt.getQuiz().isHintsAllowed()) {
             throw new ResponseStatusException(BAD_REQUEST, "Hints are not available in this quiz.");
         }
@@ -148,7 +148,7 @@ public class ClassQuizService {
         }
         Quiz quiz = attempt.getQuiz();
         Lesson lesson = quiz.getLesson();
-        ClassAccessService.StudentLesson found = access.requireOpenLesson(attempt.getStudent(), lesson.getId());
+        ClassAccessService.StudentLesson found = access.lockOpenLesson(attempt.getStudent(), lesson.getId());
         // Share-lock and refresh the quiz row so a concurrent lesson publish waits before replacing questions or pruning open answers.
         lockLiveQuiz(quiz);
         AttemptContent contents = attemptContent(attempt);
@@ -190,7 +190,7 @@ public class ClassQuizService {
         attemptRepository.delete(attempt);
     }
 
-    private QuizAttempt requireOpenAttempt(StudentProfile student, Long attemptId) {
+    private QuizAttempt requireOpenAttempt(StudentProfile student, Long attemptId, boolean writing) {
         QuizAttempt attempt = requireOwnAttempt(student, attemptId);
         if (attempt.isSubmitted()) {
             throw new ResponseStatusException(CONFLICT, ALREADY_SUBMITTED);
@@ -198,7 +198,12 @@ public class ClassQuizService {
         if (!ClassContentSupport.isLive(attempt.getQuiz())) {
             throw new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND);
         }
-        access.requireOpenLesson(attempt.getStudent(), attempt.getQuiz().getLesson().getId());
+        Long lessonId = attempt.getQuiz().getLesson().getId();
+        if (writing) {
+            access.lockOpenLesson(student, lessonId);
+        } else {
+            access.requireOpenLesson(student, lessonId);
+        }
         return attempt;
     }
 

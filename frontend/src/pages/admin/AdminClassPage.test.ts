@@ -57,6 +57,7 @@ function classPage(id: number, overrides: Partial<ClassPage> = {}): ClassPage {
     units: PUBLISHED_UNITS,
     canPublish: false,
     detailsRevision: 'class-revision',
+    deletionRevision: 'delete-version',
     ...overrides,
   }
 }
@@ -231,9 +232,29 @@ describe('AdminClassPage', () => {
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(api.remove).toHaveBeenCalledWith(5)
+    expect(api.remove).toHaveBeenCalledWith(5, 'delete-version')
     expect(router.currentRoute.value.path).toBe('/admin/content')
     expect(router.currentRoute.value.query).toEqual({ deleted: 'Hawker Food Mandarin' })
+  })
+
+  it('requires a new confirmation after the draft class changes during deletion', async () => {
+    const updated = draft({ deletionRevision: 'updated-version', units: [{ id: 75, title: 'New unit', lessons: [] }] })
+    api.classPage.mockResolvedValueOnce(draft()).mockResolvedValueOnce(updated)
+    api.remove.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(null)
+    const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="delete-class"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('admin-class')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="delete-class"]').trigger('click')
+    expect(confirmDialog(wrapper).text()).toContain('its unit')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.remove.mock.calls).toEqual([
+      [5, 'delete-version'],
+      [5, 'updated-version'],
+    ])
   })
 
   it.each([

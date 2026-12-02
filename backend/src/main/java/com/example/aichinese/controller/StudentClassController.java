@@ -67,8 +67,9 @@ public class StudentClassController {
     @PostMapping("/{classId:\\d+}/join")
     public ApiResponse<Void> join(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long classId) {
-        classes.join(currentUser, classId);
+            @PathVariable Long classId,
+            @Valid @RequestBody(required = false) ClassRequests.JoinLesson target) {
+        classes.join(currentUser, classId, target);
         return ApiResponse.success("You joined the class.", null);
     }
 

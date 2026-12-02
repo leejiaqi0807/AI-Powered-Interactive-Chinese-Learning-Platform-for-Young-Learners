@@ -19,9 +19,9 @@ describe('admin class authoring API', () => {
       [() => adminClassesApi.publish(7), 'POST /admin/classes/7/publish'],
       [() => adminClassesApi.archive(7), 'POST /admin/classes/7/archive'],
       [() => adminClassesApi.restore(7), 'POST /admin/classes/7/restore'],
-      [() => adminClassesApi.remove(7), 'DELETE /admin/classes/7'],
+      [() => adminClassesApi.remove(7, 'delete-version'), 'DELETE /admin/classes/7'],
       [() => adminClassesApi.addUnit(7, 'Unit 1: At the Hawker Stall'), 'POST /admin/classes/7/units'],
-      [() => adminClassesApi.renameUnit(70, 'Unit 1: Ordering'), 'PUT /admin/units/70'],
+      [() => adminClassesApi.renameUnit(70, 'Unit 1: Ordering', 'test-revision'), 'PUT /admin/units/70'],
       [() => adminClassesApi.addLesson(70, 'At the Hawker Stall'), 'POST /admin/units/70/lessons'],
     ])
   })
@@ -30,34 +30,39 @@ describe('admin class authoring API', () => {
     await expectRequests([
       [() => lessonEditorApi.get(11), 'GET /admin/lessons/11'],
       [
-        () => lessonEditorApi.saveContent(11, { title: 'T', unitId: 70, keyPhrases: [] }),
+        () => lessonEditorApi.saveContent(11, { title: 'T', unitId: 70, keyPhrases: [] }, 'test-revision'),
         'PUT /admin/lessons/11/content',
       ],
       [
         () =>
-          lessonEditorApi.saveVideo(11, {
-            title: 'Campus tour',
-            file: new File(['v'], 'tour.mp4', { type: 'video/mp4' }),
-            durationSeconds: 95,
-          }),
+          lessonEditorApi.saveVideo(
+            11,
+            {
+              title: 'Campus tour',
+              file: new File(['v'], 'tour.mp4', { type: 'video/mp4' }),
+              durationSeconds: 95,
+            },
+            new AbortController().signal,
+            'test-revision',
+          ),
         'POST /admin/lessons/11/video',
       ],
-      [() => lessonEditorApi.removeVideo(11), 'DELETE /admin/lessons/11/video'],
+      [() => lessonEditorApi.removeVideo(11, 'test-revision'), 'DELETE /admin/lessons/11/video'],
       [() => lessonEditorApi.addActivity(11, { type: 'TRACING', title: 'Trace' }), 'POST /admin/lessons/11/activities'],
       [
-        () => lessonEditorApi.updateActivity(11, 'MATCHING', 5, { type: 'MATCHING', title: 'Match' }),
+        () => lessonEditorApi.updateActivity(11, 'MATCHING', 5, { type: 'MATCHING', title: 'Match' }, 'test-revision'),
         'PUT /admin/lessons/11/activities/matching/5',
       ],
       [() => lessonEditorApi.addQuiz(11, { title: 'T', hintsAllowed: false }), 'POST /admin/lessons/11/quizzes'],
       [() => lessonEditorApi.updateQuiz(11, 3, { hintsAllowed: true }), 'PUT /admin/lessons/11/quizzes/3'],
       [() => lessonEditorApi.addQuestion(11, 3, QUESTION), 'POST /admin/lessons/11/quizzes/3/questions'],
-      [() => lessonEditorApi.updateQuestion(11, 30, QUESTION), 'PUT /admin/lessons/11/questions/30'],
-      [() => lessonEditorApi.deleteQuestion(11, 30), 'DELETE /admin/lessons/11/questions/30'],
-      [() => lessonEditorApi.keepQuestion(11, 30), 'POST /admin/lessons/11/questions/30/keep'],
-      [() => lessonEditorApi.publish(11), 'POST /admin/lessons/11/publish'],
+      [() => lessonEditorApi.updateQuestion(11, 30, QUESTION, 'test-revision'), 'PUT /admin/lessons/11/questions/30'],
+      [() => lessonEditorApi.deleteQuestion(11, 30, 'test-revision'), 'DELETE /admin/lessons/11/questions/30'],
+      [() => lessonEditorApi.keepQuestion(11, 30, 'test-revision'), 'POST /admin/lessons/11/questions/30/keep'],
+      [() => lessonEditorApi.publish(11, 'test-revision'), 'POST /admin/lessons/11/publish'],
       [() => lessonEditorApi.archive(11), 'POST /admin/lessons/11/archive'],
       [() => lessonEditorApi.restore(11), 'POST /admin/lessons/11/restore'],
-      [() => lessonEditorApi.discardChanges(11), 'DELETE /admin/lessons/11/revision'],
+      [() => lessonEditorApi.discardChanges(11, 'test-revision'), 'DELETE /admin/lessons/11/revision'],
       [() => adminQuizDraftApi.availability(), 'GET /admin/ai/quiz-draft/availability'],
       [
         () =>
@@ -79,7 +84,12 @@ describe('admin class authoring API', () => {
 
     await adminClassesApi.list({ keyword: 'tea', type: 'CLASS', status: 'PUBLISHED', page: 2, size: 10 })
     await lessonEditorApi.addQuestion(11, 3, { ...QUESTION, position: 5, aiDraft: true }, 'undo-operation')
-    await lessonEditorApi.saveVideo(11, { title: 'Campus tour', file: videoFile, durationSeconds: 95 })
+    await lessonEditorApi.saveVideo(
+      11,
+      { title: 'Campus tour', file: videoFile, durationSeconds: 95 },
+      new AbortController().signal,
+      'test-revision',
+    )
 
     expect(calls[0]?.params).toEqual({ keyword: 'tea', type: 'CLASS', status: 'PUBLISHED', page: 2, size: 10 })
     expect(calls[1]?.data).toEqual({ ...QUESTION, position: 5, aiDraft: true })
@@ -99,6 +109,7 @@ describe('admin class authoring API', () => {
       11,
       { title: 'Short clip', file: new File(['v'], 'clip.mp4', { type: 'video/mp4' }), durationSeconds: null },
       controller.signal,
+      'test-revision',
     )
     await adminQuizDraftApi.draft({
       lessonId: 11,
@@ -110,6 +121,7 @@ describe('admin class authoring API', () => {
 
     expect(calls[0]?.timeout).toBe(1_800_000)
     expect(calls[0]?.signal).toBe(controller.signal)
+    expect(calls[0]?.params).toEqual({ expectedRevision: 'test-revision' })
     expect((calls[0]?.data as FormData).has('durationSeconds')).toBe(false)
     expect(calls[1]?.url).toBe('/admin/ai/quiz-draft')
     expect(calls[1]?.timeout).toBe(45_000)

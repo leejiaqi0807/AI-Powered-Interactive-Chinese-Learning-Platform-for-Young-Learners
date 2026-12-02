@@ -18,9 +18,16 @@
           @loadedmetadata="readTime"
           @error="fail()"
         />
-        <p v-else-if="state === 'loading'" class="lesson-video-message" role="status">
-          <span class="spinner is-sm" aria-hidden="true" />{{ t('studentClasses.lesson.videoLoading') }}
-        </p>
+        <div v-else-if="state === 'loading'" class="lesson-video-message">
+          <span v-if="downloadPercent === null" class="spinner is-sm" aria-hidden="true" />
+          <span role="status">{{ t('studentClasses.lesson.videoLoading') }}</span>
+          <progress
+            v-if="downloadPercent !== null"
+            :value="downloadPercent"
+            max="100"
+            :aria-label="t('studentClasses.lesson.videoLoading')"
+          />
+        </div>
         <p v-else class="lesson-video-message" role="alert" data-testid="video-error">
           <IconGlyph name="alert" :size="20" />{{ t('studentClasses.lesson.videoError') }}
         </p>
@@ -154,6 +161,7 @@ const seekProgress = computed(() =>
   length.value > 0 ? Math.min(100, Math.max(0, (current.value / length.value) * 100)) : 0,
 )
 let download: AbortController | null = null
+const downloadPercent = ref<number | null>(null)
 
 watch(
   () => [props.video.streamPath, props.video.durationSeconds] as const,
@@ -171,6 +179,7 @@ watch(
 function release(): void {
   download?.abort()
   download = null
+  downloadPercent.value = null
   player.value?.pause()
   if (url.value) URL.revokeObjectURL(url.value)
   url.value = null
@@ -200,7 +209,9 @@ async function load(): Promise<void> {
     })
   }
   try {
-    const blob = await videoBlob(path, mine.signal)
+    const blob = await videoBlob(path, mine.signal, (percent) => {
+      if (download === mine) downloadPercent.value = percent
+    })
     if (download !== mine) return
     url.value = URL.createObjectURL(blob)
     state.value = 'paused'

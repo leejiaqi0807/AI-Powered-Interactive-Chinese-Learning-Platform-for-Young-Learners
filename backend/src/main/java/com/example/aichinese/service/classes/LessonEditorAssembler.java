@@ -106,17 +106,23 @@ class LessonEditorAssembler {
 
     private EditorContent readEditorContent(Lesson lesson) {
         Long lessonId = lesson.getId();
-        AdminClassViews.Video video = content.video(lessonId)
-                .map(found -> new AdminClassViews.Video(found.getId(), found.getTitle(), found.getDurationSeconds(),
-                        found.getExternalVideoUrl(), found.getUploadedFile() != null))
-                .orElse(null);
+        AdminClassViews.Video video = videoView(lessonId);
         List<LessonViews.KeyPhrase> keyPhrases = content.keyPhraseViews(lessonId);
         List<AdminClassViews.Activity> activities = content.activities(lessonId).stream().map(this::activityView).toList();
         List<AdminClassViews.Quiz> quizzes = content.quizzes(lessonId).stream().map(this::quizView).toList();
         return new EditorContent(video, keyPhrases, activities, quizzes);
     }
 
-    private AdminClassViews.Activity activityView(LessonActivity activity) {
+    AdminClassViews.Video videoView(Long lessonId) {
+        return content.video(lessonId)
+                .map(found -> new AdminClassViews.Video(found.getId(), found.getTitle(), found.getDurationSeconds(),
+                        found.getExternalVideoUrl(), found.getUploadedFile() != null,
+                        AdminClassViews.revisionOf(found.getTitle(), found.getDurationSeconds(), found.getExternalVideoUrl(),
+                                found.getUploadedFile() == null ? null : found.getUploadedFile().getId())))
+                .orElse(null);
+    }
+
+    AdminClassViews.Activity activityView(LessonActivity activity) {
         return switch (activity) {
             case TracingExercise tracing -> new AdminClassViews.Activity(
                     ClassActivityType.TRACING, tracing.getId(), tracing.getTitle(),
@@ -140,24 +146,33 @@ class LessonEditorAssembler {
         List<AdminClassViews.Question> questionViews = new ArrayList<>();
         int number = 1;
         for (QuizQuestion question : questions) {
-            questionViews.add(new AdminClassViews.Question(
-                    question.getId(),
-                    number++,
-                    question.getQuestionType(),
-                    question.getQuestionText(),
-                    question.getPoints(),
-                    question.getCorrectAnswerText(),
-                    question.getExplanation(),
-                    question.getHint(),
-                    question.getAudioUrl(),
-                    question.getImageUrl(),
-                    options.getOrDefault(question.getId(), List.of()).stream()
-                            .map(option -> new AdminClassViews.QuestionOption(option.getId(), option.getOptionText(),
-                                    option.isCorrectOption(), option.getFeedback()))
-                            .toList(),
-                    question.isAiDraft()));
+            questionViews.add(questionView(question, number++, options.getOrDefault(question.getId(), List.of())));
         }
         return new AdminClassViews.Quiz(quiz.getId(), quiz.isHintsAllowed(), locked, questionViews);
+    }
+
+    String questionRevision(QuizQuestion question) {
+        return questionView(question, 0, quizOptionRepository.findInDisplayOrder(List.of(question.getId()))).revision();
+    }
+
+    private static AdminClassViews.Question questionView(QuizQuestion question, int number, List<QuizOption> options) {
+        return new AdminClassViews.Question(
+                question.getId(),
+                question.getSourceQuestionId(),
+                number,
+                question.getQuestionType(),
+                question.getQuestionText(),
+                question.getPoints(),
+                question.getCorrectAnswerText(),
+                question.getExplanation(),
+                question.getHint(),
+                question.getAudioUrl(),
+                question.getImageUrl(),
+                options.stream()
+                        .map(option -> new AdminClassViews.QuestionOption(option.getId(), option.getOptionText(),
+                                option.isCorrectOption(), option.getFeedback()))
+                        .toList(),
+                question.isAiDraft());
     }
 
     private record EditorContent(

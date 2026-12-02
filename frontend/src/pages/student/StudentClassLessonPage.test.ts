@@ -238,6 +238,36 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.find('[data-testid="video-play"]').exists()).toBe(true)
   })
 
+  it('shows known download progress and ignores progress from a closed recording', async () => {
+    const first = deferred<Blob>()
+    const second = deferred<Blob>()
+    api.videoBlob.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const { wrapper } = await mountLesson()
+    const video = wrapper.get('.lesson-video')
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    const [, signal, oldProgress] = api.videoBlob.mock.calls[0]!
+    oldProgress(null)
+    await flushPromises()
+    expect(video.get('[role="status"]').text()).toBe('Loading the video…')
+    expect(video.find('progress').exists()).toBe(false)
+    oldProgress(40)
+    await flushPromises()
+    expect(video.get('progress').attributes('value')).toBe('40')
+    await wrapper.get('[data-testid="video-close"]').trigger('click')
+    expect(signal.aborted).toBe(true)
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    oldProgress(90)
+    first.resolve(new Blob(['closed recording']))
+    await flushPromises()
+    expect(video.find('progress').exists()).toBe(false)
+    expect(video.find('video').exists()).toBe(false)
+    second.resolve(new Blob(['current recording']))
+    await flushPromises()
+    expect(video.find('video').exists()).toBe(true)
+    expect(video.find('progress').exists()).toBe(false)
+    expect(api.markVideoWatched).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['https://www.youtube.com/results?search_query=mandarin', 'Find videos', false],
     ['https://example.test/mandarin-video', 'Open video', true],
@@ -434,6 +464,20 @@ describe('StudentClassLessonPage', () => {
     )
   })
 
+  it('includes the lesson path without copying private URL parameters into the support ticket', async () => {
+    const original = window.location.href
+    try {
+      window.history.replaceState(null, '', '/student/classes/1/lessons/1?email=student%40example.test&token=abc#key')
+      const wrapper = await openVideoReport()
+      await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
+      const message = support.create.mock.calls[0]![0].message
+      expect(message.split('\n')).toContain('Page: /student/classes/1/lessons/1')
+      expect(message).not.toMatch(/email=|token=|#key/)
+    } finally {
+      window.history.replaceState(null, '', original)
+    }
+  })
+
   it('keeps the longest allowed multi-line description and its diagnostics within the support ticket limit', async () => {
     const wrapper = await openVideoReport()
     const dialog = wrapper.get('[data-testid="report-problem"]')
@@ -449,7 +493,7 @@ describe('StudentClassLessonPage', () => {
       ...description.split('\n'),
       '',
       'Lesson: Meeting Classmates · Mandarin for Campus Life',
-      `Page: ${window.location.pathname}${window.location.search}`,
+      `Page: ${window.location.pathname}`,
       `Browser: ${navigator.userAgent}`,
     ])
   })
@@ -519,12 +563,15 @@ describe('StudentClassLessonPage', () => {
 
   it('sends a learner who has not joined the class to the refused page, which offers the class', async () => {
     api.lesson.mockRejectedValue({
-      response: { status: 409, data: { message: 'Join this class to open its lessons.' } },
+      response: {
+        status: 409,
+        data: { message: 'Join this class to open its lessons.', data: { lessonId: 1, classIds: [8] } },
+      },
     })
     const { router } = await mountLesson()
 
     expect(router.currentRoute.value.name).toBe('unauthorized')
-    expect(router.currentRoute.value.query.redirect).toBe('/student/classes/1/lessons/1')
+    expect(router.currentRoute.value.query).toEqual({ reason: 'membership', redirect: '/student/classes/8/lessons/1' })
   })
 
   it('stays on the new page if the previous lesson is refused after leaving', async () => {

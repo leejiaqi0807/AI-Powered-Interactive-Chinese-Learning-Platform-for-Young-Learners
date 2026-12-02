@@ -140,6 +140,18 @@
           />
           <p v-if="textError" :id="`${baseId}-error`" class="field-error" role="alert">{{ textError }}</p>
         </div>
+        <p v-if="reviewedTitle !== null" class="type-caption">
+          {{ t('adminClasses.units.currentTitle', { title: reviewedTitle }) }}
+        </p>
+        <button
+          v-if="renameConflict"
+          type="button"
+          class="btn btn-secondary btn-sm"
+          :disabled="busy"
+          @click="reviewUnitTitle"
+        >
+          {{ t('adminClasses.details.reviewSaved') }}
+        </button>
         <p v-if="dialogError" class="field-error" role="alert">{{ dialogError }}</p>
       </form>
       <template #footer>
@@ -151,7 +163,7 @@
           type="submit"
           class="btn btn-primary"
           :form="baseId"
-          :disabled="busy || Boolean(textError)"
+          :disabled="busy || renameConflict || Boolean(textError)"
           :aria-busy="busy"
           data-testid="unit-dialog-confirm"
           @mousedown.prevent
@@ -178,7 +190,7 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
-import { resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
 import { contentStatusTone } from './adminDisplay'
@@ -232,6 +244,8 @@ const textDialog = ref<TextDialog | null>(null)
 const textValue = ref('')
 const textField = ref<HTMLInputElement | null>(null)
 const dialogError = ref<string | null>(null)
+const renameConflict = ref(false)
+const reviewedTitle = ref<string | null>(null)
 const isUnmounted = useIsUnmounted()
 
 const dialogKeys = computed(() => DIALOG_KEYS[textDialog.value?.kind ?? 'unit'])
@@ -248,15 +262,42 @@ watch(textValue, () => {
 
 function openDialog(dialog: TextDialog): void {
   creation.reset()
+  renameConflict.value = false
+  reviewedTitle.value = null
   textDialog.value = dialog
   textValue.value = dialog.kind === 'rename' ? dialog.unit.title : ''
   resetTextError()
   dialogError.value = null
 }
 
+async function reviewUnitTitle(): Promise<void> {
+  const dialog = textDialog.value
+  if (dialog?.kind !== 'rename' || busy.value) return
+  const session = getAuthSessionVersion()
+  busy.value = true
+  try {
+    const page = await adminClassesApi.classPage(props.classId)
+    if (isUnmounted() || session !== getAuthSessionVersion() || textDialog.value !== dialog) return
+    emit('updated', page)
+    const unit = page.units.find((unit) => unit.id === dialog.unit.id)
+    if (!unit || unit.shared || page.status === 'ARCHIVED') {
+      textDialog.value = null
+      return
+    }
+    reviewedTitle.value = unit.title
+    renameConflict.value = false
+    dialogError.value = null
+  } catch (reason) {
+    if (!isUnmounted() && session === getAuthSessionVersion())
+      dialogError.value = resolveApiError(reason, t(UNIT_FIELD_KEYS.error))
+  } finally {
+    if (!isUnmounted()) busy.value = false
+  }
+}
+
 async function confirmText(): Promise<void> {
   const dialog = textDialog.value
-  if (!dialog || busy.value) return
+  if (!dialog || busy.value || renameConflict.value) return
   if (!validateText()) {
     textField.value?.focus()
     return
@@ -277,7 +318,7 @@ async function confirmText(): Promise<void> {
     }
     const page =
       dialog.kind === 'rename'
-        ? await adminClassesApi.renameUnit(dialog.unit.id, title)
+        ? await adminClassesApi.renameUnit(dialog.unit.id, title, reviewedTitle.value ?? dialog.unit.title)
         : await creation.send(['unit', props.classId, title], (id) => adminClassesApi.addUnit(props.classId, title, id))
     if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
     emit('updated', page)
@@ -285,6 +326,7 @@ async function confirmText(): Promise<void> {
     textDialog.value = null
   } catch (reason) {
     if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    renameConflict.value = dialog.kind === 'rename' && apiErrorStatus(reason) === 409
     dialogError.value = resolveApiError(reason, t(DIALOG_KEYS[dialog.kind].error))
   } finally {
     if (!isUnmounted()) busy.value = false

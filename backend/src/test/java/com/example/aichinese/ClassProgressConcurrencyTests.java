@@ -15,6 +15,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import com.example.aichinese.dto.classes.ClassRequests;
+import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -67,7 +71,7 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         long studentId = studentProfile(email).getId();
 
         Supplier<Boolean> join = () -> {
-            classes.join(learner, published.classId());
+            classes.join(learner, published.classId(), null);
             return classes.classPage(learner, published.classId()).joined();
         };
         assertThat(whileTheFirstHoldsTheLock(join, join)).containsExactly(true, true);
@@ -99,7 +103,7 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         withRowLock(jdbc, "course_packages", readCommitted(transactions),
                 () -> authoring.archive(admin, classId),
                 () -> {
-                    assertHttpError(() -> classes.join(learner, classId), 404);
+                    assertHttpError(() -> classes.join(learner, classId, null), 404);
                     return null;
                 });
         assertThat(jdbc.queryForObject("select count(*) from class_enrolments where student_id = ? and course_package_id = ?",
@@ -185,10 +189,11 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         long originalVideoId = activeVideoId(published.lessonId());
         uploadReplacementVideo(admin, published.lessonId(), "Updated clip");
 
-        withRowLock(jdbc, "recorded_lesson_videos", readCommitted(transactions),
+        String reviewed = lessonEditor.editor(published.lessonId()).revision();
+        withRowLock(jdbc, "course_packages", readCommitted(transactions),
                 () -> classes.markVideoWatched(learner, published.lessonId(), originalVideoId),
                 () -> {
-                    lessonEditor.publish(admin, published.lessonId());
+                    lessonEditor.publish(admin, published.lessonId(), reviewed);
                     return null;
                 });
 
@@ -215,8 +220,9 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         long originalVideoId = activeVideoId(published.lessonId());
         uploadReplacementVideo(admin, published.lessonId(), "Replacement clip");
 
-        withRowLock(jdbc, "recorded_lesson_videos", readCommitted(transactions),
-                () -> lessonEditor.publish(admin, published.lessonId()),
+        String reviewed = lessonEditor.editor(published.lessonId()).revision();
+        withRowLock(jdbc, "course_packages", readCommitted(transactions),
+                () -> lessonEditor.publish(admin, published.lessonId(), reviewed),
                 () -> {
                     assertHttpError(() -> classes.markVideoWatched(learner, published.lessonId(), originalVideoId),
                             409, "Reload the lesson to confirm the current video.");
@@ -231,6 +237,54 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
                 Long.class, studentId, replacementVideoId)).isZero();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"flashcards", "matching", "video", "start", "save", "clear", "submit"})
+    void pendingArchivePreventsFurtherLearningWrites(String action) throws Exception {
+        String email = uniqueEmail("archive-" + action);
+        String token = api.registerStudent(email);
+        var published = api.publishedClass(api.adminToken(), "Archiving " + uniqueSuffix());
+        api.join(token, published.classId());
+        var learner = principalFor(email);
+        var admin = principalFor(ADMIN_EMAIL);
+        long studentId = studentProfile(email).getId();
+        long lessonId = published.lessonId();
+        long videoId = activeVideoId(lessonId);
+        var steps = classes.lesson(learner, lessonId).activities();
+        long flashcards = steps.stream().filter(s -> s.type().equals("FLASHCARDS")).findFirst().orElseThrow().id();
+        long matching = steps.stream().filter(s -> s.type().equals("MATCHING")).findFirst().orElseThrow().id();
+        boolean existingAttempt = List.of("save", "clear", "submit").contains(action);
+        long attemptId = existingAttempt ? api.answerQuiz(token, published.quizId(), true, "hǎo") : 0;
+        long questionId = existingAttempt ? quizzes.start(learner, published.quizId()).questions().getFirst().id() : 0;
+
+        withRowLock(jdbc, "course_packages", readCommitted(transactions),
+                () -> authoring.archive(admin, published.classId()), () -> {
+                    assertHttpError(() -> {
+                        switch (action) {
+                            case "flashcards" -> activities.complete(learner, "FLASHCARDS", flashcards);
+                            case "matching" -> activities.checkMatching(learner, matching, new ClassRequests.MatchingAnswer(List.of()));
+                            case "video" -> classes.markVideoWatched(learner, lessonId, videoId);
+                            case "start" -> quizzes.start(learner, published.quizId());
+                            case "save" -> quizzes.saveAnswer(learner, attemptId, new QuizSubmissionAnswerRequest(questionId, null, "replacement"));
+                            case "clear" -> quizzes.clearAnswer(learner, attemptId, questionId);
+                            case "submit" -> quizzes.submit(learner, attemptId);
+                            default -> throw new AssertionError(action);
+                        }
+                    }, 409, "This class is archived. You can still open its lessons and your results.");
+                    return null;
+                });
+
+        assertThat(jdbc.queryForObject("select count(*) from quiz_attempts where student_id = ? and quiz_id = ?",
+                Long.class, studentId, published.quizId())).isEqualTo(existingAttempt ? 1L : 0L);
+        if (existingAttempt) {
+            assertThat(jdbc.queryForObject("select submitted from quiz_attempts where id = ?", Boolean.class, attemptId)).isFalse();
+            assertThat(jdbc.queryForObject("select count(*) from quiz_attempt_answers where quiz_attempt_id = ?", Long.class, attemptId)).isEqualTo(5);
+        }
+        assertThat(jdbc.queryForObject("select count(*) from class_activity_completions where student_id = ? and lesson_id = ?",
+                Long.class, studentId, lessonId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from video_progress where student_id = ? and recorded_video_id = ?",
+                Long.class, studentId, videoId)).isZero();
+    }
+
     private long activeVideoId(long lessonId) {
         return jdbc.queryForObject(
                 "select id from recorded_lesson_videos where lesson_id = ? and active = true order by sort_order asc, id asc limit 1",
@@ -240,7 +294,7 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
     private void uploadReplacementVideo(SecurityUserDetails admin, long lessonId, String title) {
         MockMultipartFile replacement = new MockMultipartFile(
                 "file", "replacement.mp4", "video/mp4", TestUploadFixtures.minimalMp4());
-        lessonEditor.saveVideo(admin, lessonId, title, 45, replacement);
+        lessonEditor.saveVideo(admin, lessonId, title, 45, replacement, lessonEditor.editor(lessonId).videoRevision());
     }
 
     /**

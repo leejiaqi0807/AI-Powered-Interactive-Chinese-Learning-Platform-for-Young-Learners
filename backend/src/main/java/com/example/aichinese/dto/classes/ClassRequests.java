@@ -8,6 +8,8 @@ import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.util.List;
 
+import com.example.aichinese.entity.enums.ClassActivityType;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -23,6 +25,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public final class ClassRequests {
 
     private ClassRequests() {
+    }
+
+    /** When joining from a locked lesson, enrol only while that exact destination is still available. */
+    public record JoinLesson(@NotNull @Positive Long lessonId, ClassActivityType activityType, @Positive Long activityId) {
     }
 
     /**

@@ -638,7 +638,20 @@ const deleteMessage = computed(() => {
 async function remove(): Promise<void> {
   await run('adminClasses.remove.error', async (id, isCurrent) => {
     const title = page.value?.title ?? ''
-    await adminClassesApi.remove(id)
+    const revision = page.value?.deletionRevision
+    if (!revision) return
+    try {
+      await adminClassesApi.remove(id, revision)
+    } catch (reason) {
+      if (apiErrorStatus(reason) === 409 && isCurrent()) {
+        const latest = await adminClassesApi.classPage(id).catch(() => null)
+        if (latest && isCurrent()) {
+          showPage(latest)
+          dialog.value = null
+        }
+      }
+      throw reason
+    }
     if (!isCurrent()) return
     try {
       await leaveTo({ name: 'admin-classes', query: { deleted: title } })

@@ -1,8 +1,9 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { PageResponse } from '@/types/api'
 import type { AdminInvite, AdminUserDetail, AdminUserListItem, AdminUserQuery, AuditEntry } from '@/types/ops'
+import { setAccessToken } from '@/api/http'
 
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred, pageOf } from '@/test/helpers'
@@ -417,6 +418,86 @@ describe('AdminUsersPage', () => {
     await flushPromises()
     expect(notice.text()).toBe('无法重新启用该账号。')
     expect(usersApi.reactivate).toHaveBeenCalledOnce()
+    expect(usersApi.get).toHaveBeenCalledOnce()
+  })
+
+  it.each(['deactivate', 'reactivate'] as const)('reads back a committed %s after a lost reply', async (action) => {
+    const user = action === 'deactivate' ? farah : daniel
+    const { wrapper } = await mountAtRoute(AdminUsersPage, `/admin/users?user=${user.id}`)
+    usersApi[action].mockRejectedValueOnce({ request: {} })
+    const updated = detailOf(
+      { ...user, active: !user.active },
+      {
+        deactivation:
+          action === 'deactivate' ? { reason: 'Reviewed', actorName: 'Olivia Tan', at: '2026-05-13T10:00:00' } : null,
+      },
+    )
+    usersApi.get.mockResolvedValueOnce(updated)
+    usersApi.list.mockResolvedValueOnce(pageOf([updated]))
+    await submitAccessChange(wrapper, action)
+    await flushPromises()
+
+    expect(usersApi.get.mock.calls).toEqual([[user.id], [user.id]])
+    expect(usersApi[action]).toHaveBeenCalledOnce()
+    expect(wrapper.get('[data-testid="admin-users-row"]').text()).toContain(updated.active ? 'Active' : 'Deactivated')
+    expect(wrapper.find('[data-testid="admin-users-status-dialog"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-users-access-error"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain(updated.active ? 'is reactivated' : 'is deactivated')
+  })
+
+  it('shows the recorded deactivation reason if another decision is already saved', async () => {
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=7')
+    usersApi.deactivate.mockRejectedValueOnce({ response: { status: 503 } })
+    usersApi.get.mockResolvedValueOnce(
+      detailOf(
+        { ...farah, active: false },
+        {
+          deactivation: { actorName: 'Nur Admin', reason: 'Another decision', at: '2026-05-13T10:00:00' },
+        },
+      ),
+    )
+    await submitAccessChange(wrapper, 'deactivate', 'My reason')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="admin-users-status-dialog"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="admin-users-deactivation"]').text()).toContain('Another decision')
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('Your requested change could not be confirmed')
+    expect(usersApi.deactivate).toHaveBeenCalledOnce()
+  })
+
+  it.each(['offline', 'still active'] as const)('keeps the reason when read-back is %s', async (outcome) => {
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=7')
+    usersApi.deactivate.mockRejectedValueOnce({ request: {} })
+    if (outcome === 'offline') usersApi.get.mockRejectedValueOnce({ request: {} })
+    await submitAccessChange(wrapper, 'deactivate', 'Original draft')
+    await flushPromises()
+
+    const dialog = wrapper.get('[data-testid="admin-users-status-dialog"]')
+    expect(dialog.get('[role="alert"]').text()).toContain('We couldn’t confirm the access change')
+    expect(dialog.get('[data-testid="admin-users-reason"]').element).toHaveProperty('value', 'Original draft')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    expect(usersApi.deactivate).toHaveBeenCalledOnce()
+  })
+
+  it.each(['selection', 'session'] as const)('ignores the old read-back after changing %s', async (changed) => {
+    const { wrapper, router } = await mountAtRoute(AdminUsersPage, '/admin/users?user=9')
+    const read = deferred<AdminUserDetail>()
+    usersApi.reactivate.mockRejectedValueOnce({ request: {} })
+    usersApi.get.mockReturnValueOnce(read.promise)
+    await submitAccessChange(wrapper, 'reactivate')
+    await flushPromises()
+    expect(usersApi.get).toHaveBeenCalledTimes(2)
+    if (changed === 'selection') {
+      await router.replace('/admin/users?user=7')
+      await router.replace('/admin/users?user=9')
+    } else {
+      setAccessToken('new-admin-session')
+      onTestFinished(() => setAccessToken(null))
+    }
+    read.resolve(detailOf({ ...daniel, active: true }))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-users-reactivate"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
   it('says under Reactivate why the account could not be reactivated', async () => {

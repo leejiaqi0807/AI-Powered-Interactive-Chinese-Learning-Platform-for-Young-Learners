@@ -81,6 +81,125 @@ describe('LessonQuizPanel', () => {
     api.get.mockResolvedValue(lesson())
   })
 
+  it('reconciles a reviewed quiz question with the prompt still being typed', async () => {
+    const original = question(100, 1)
+    const latest = { ...original, revision: 'new-question', explanation: 'Saved elsewhere' }
+    const wrapper = mountPanel(lesson({ questions: [original] }))
+    await wrapper.get('button[aria-label="Edit question 1"]').trigger('click')
+    const drawer = wrapper.getComponent({ name: 'LessonQuestionDrawer' })
+    await drawer.get('input[id$="-text"],textarea[id$="-text"]').setValue('My wording')
+    api.updateQuestion.mockRejectedValueOnce({ response: { status: 409 } })
+    await drawer.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.setProps({ editor: lesson({ questions: [latest] }) })
+    expect(drawer.text()).toContain('Saved elsewhere')
+    await drawer
+      .findAll('button')
+      .find((button) => button.text() === 'Continue with reviewed changes')!
+      .trigger('click')
+    api.updateQuestion.mockResolvedValueOnce(lesson({ questions: [latest] }))
+    await drawer.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.updateQuestion).toHaveBeenLastCalledWith(
+      11,
+      100,
+      expect.objectContaining({ questionText: 'My wording', explanation: 'Saved elsewhere' }),
+      'new-question',
+    )
+  })
+
+  it('reviews only the identified copy when another question has the same wording and original revision', async () => {
+    const first = question(101, 1, 'Which one?')
+    const original = { ...first, id: 102, number: 2 }
+    const saved = {
+      ...original,
+      id: 202,
+      sourceQuestionId: 102,
+      number: 1,
+      revision: 'reviewed-version',
+      text: 'Updated prompt',
+      explanation: 'Newest explanation',
+      points: 7,
+      hint: 'Current hint',
+      options: [
+        { id: 77, text: 'A', correct: false, feedback: 'Try B' },
+        { id: 78, text: 'B', correct: true, feedback: null },
+      ],
+    }
+    const other = { ...first, id: 201, sourceQuestionId: 101, number: 2 }
+    const wrapper = mountPanel(lesson({ questions: [first, original] }))
+    await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
+    const drawer = wrapper.getComponent({ name: 'LessonQuestionDrawer' })
+    await drawer.get('textarea[id$="-text"]').setValue('My unsaved prompt')
+    api.updateQuestion.mockRejectedValueOnce({ response: { status: 409 } })
+    await drawer.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.emitted('stale')).toHaveLength(1)
+    await drawer.get('form').trigger('submit')
+    expect(api.updateQuestion).toHaveBeenCalledTimes(1)
+
+    const fresh = lesson({ questions: [saved, other] })
+    await wrapper.setProps({ editor: fresh })
+    const comparison = drawer.get('section[aria-live]')
+    expect(comparison.text()).toContain('Newest explanation')
+    expect(comparison.text()).toContain('Try B')
+    expect(comparison.text()).not.toContain('Which one?')
+    await drawer.get('form').trigger('submit')
+    expect(api.updateQuestion).toHaveBeenCalledTimes(1)
+    await comparison.get('button').trigger('click')
+    api.updateQuestion.mockResolvedValueOnce(fresh)
+    await drawer.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.updateQuestion).toHaveBeenLastCalledWith(
+      11,
+      202,
+      expect.objectContaining({
+        questionText: 'My unsaved prompt',
+        explanation: 'Newest explanation',
+        points: 7,
+        hint: 'Current hint',
+        options: [
+          { optionText: 'A', correctOption: false, feedback: 'Try B' },
+          { optionText: 'B', correctOption: true, feedback: null },
+        ],
+      }),
+      'reviewed-version',
+    )
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  })
+
+  it.each([404, 409])('keeps edits without selecting an unlinked replacement after HTTP %i', async (status) => {
+    const original = question(102, 1)
+    const replacement = { ...original, id: 202 }
+    const wrapper = mountPanel(lesson({ questions: [original] }))
+    await wrapper.get('button[aria-label="Edit question 1"]').trigger('click')
+    const drawer = wrapper.getComponent({ name: 'LessonQuestionDrawer' })
+    const input = drawer.get<HTMLTextAreaElement>('textarea[id$="-text"]')
+    await input.setValue('Text to keep')
+    api.updateQuestion.mockRejectedValueOnce({ response: { status } })
+    await drawer.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.emitted('stale')).toHaveLength(1)
+    const reload = drawer.findAll('button').find((button) => button.text() === 'Reload saved questions')!
+    await reload.trigger('click')
+    expect(wrapper.emitted('stale')).toHaveLength(2)
+    await wrapper.setProps({ editor: lesson({ questions: [replacement] }) })
+    expect(input.element.value).toBe('Text to keep')
+    expect(drawer.get('[role="alert"]').text()).toContain('select a question from the list')
+    expect(drawer.find('section[aria-live]').exists()).toBe(false)
+    expect(drawer.get<HTMLButtonElement>('[data-testid="question-save"]').element.disabled).toBe(true)
+    await drawer.get('form').trigger('submit')
+    expect(api.updateQuestion).toHaveBeenCalledTimes(1)
+
+    await drawer
+      .findAll('button')
+      .find((button) => button.text() === 'Cancel')!
+      .trigger('click')
+    await wrapper.get('button[aria-label="Edit question 1"]').trigger('click')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea[id$="-text"]').element.value).toBe(replacement.text)
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="question-save"]').element.disabled).toBe(false)
+  })
+
   it('starts empty with a primary Add question, and offers AI drafts for all 5 questions', async () => {
     const wrapper = mountPanel()
 
@@ -204,8 +323,13 @@ describe('LessonQuizPanel', () => {
 
   it('keeps an AI draft as it is: the tag and Keep go, and focus moves to its Edit', async () => {
     const current = lesson({ questions: [...questions(4), question(200, 5, 'What does 教室 mean?', true)] })
-    // A published lesson's first change gives the quiz new ids: the row is found by its number.
-    const kept = lesson({ questions: [...questions(4, 300), question(304, 5, 'What does 教室 mean?')] })
+    // A first working copy can return the kept question at a different position.
+    const kept = lesson({
+      questions: [
+        { ...question(304, 1, 'What does 教室 mean?'), sourceQuestionId: 200 },
+        ...questions(4, 300).map((row) => ({ ...row, number: row.number + 1 })),
+      ],
+    })
     api.keepQuestion.mockResolvedValue(kept)
     // The lesson editor takes the new lesson at once, as the page does.
     const Editor = defineComponent(() => {
@@ -221,10 +345,10 @@ describe('LessonQuizPanel', () => {
     await wrapper.get('[data-testid="keep-question"]').trigger('click')
     await flushPromises()
 
-    expect(api.keepQuestion).toHaveBeenCalledWith(11, 200)
+    expect(api.keepQuestion).toHaveBeenCalledWith(11, 200, 'question-version')
     expect(wrapper.find('[data-testid="ai-draft-tag"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="keep-question"]').exists()).toBe(false)
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit question 5')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit question 1')
   })
 
   it('says when Keep fails and leaves the AI draft as it was', async () => {
@@ -239,6 +363,75 @@ describe('LessonQuizPanel', () => {
     expect(wrapper.get<HTMLButtonElement>('[data-testid="keep-question"]').element.disabled).toBe(false)
   })
 
+  it.each(['Delete', 'Keep'] as const)(
+    'refreshes the quiz once when %s finds a question removed elsewhere',
+    async (action) => {
+      const removed = question(200, 5, 'Removed elsewhere', true)
+      const editor = shallowRef(lesson({ questions: [...questions(4), removed] }))
+      const refresh = deferred<LessonEditor>()
+      api.get.mockReturnValueOnce(refresh.promise)
+      const write = action === 'Delete' ? api.deleteQuestion : api.keepQuestion
+      const failure = { response: { status: 404, data: { message: 'Requested quiz question was not found.' } } }
+      write.mockRejectedValueOnce(failure)
+      const Editor = defineComponent(
+        () => () =>
+          h(LessonQuizPanel, {
+            editor: editor.value,
+            onStale: async () => {
+              editor.value = await api.get(editor.value.lessonId, editor.value.classId)
+            },
+          }),
+      )
+      const wrapper = mount(Editor, { global: { stubs: { teleport: true } }, attachTo: document.body })
+      try {
+        const panel = wrapper.getComponent(LessonQuizPanel)
+        expect(panel.get<HTMLButtonElement>('[data-testid="add-question"]').element.disabled).toBe(true)
+        const button = panel.get<HTMLButtonElement>(`button[aria-label="${action} question 5"]`)
+        button.element.focus()
+        await button.trigger('click')
+        await flushPromises()
+        expect(write).toHaveBeenCalledExactlyOnceWith(11, removed.id, removed.revision)
+        expect(panel.emitted('error')).toEqual([[failure, 'lessonEditor.quiz.error']])
+        expect(api.get).toHaveBeenCalledExactlyOnceWith(11, 5)
+        refresh.resolve(lesson({ questions: questions(4) }))
+        await flushPromises()
+        expect(panel.findAll('[data-testid="quiz-question"]')).toHaveLength(4)
+        expect(panel.text()).not.toContain(removed.text)
+        expect(panel.emitted('deleted')).toBeUndefined()
+        expect(panel.emitted('notice')).toBeUndefined()
+        expect(panel.element.contains(document.activeElement)).toBe(true)
+        const add = panel.get<HTMLButtonElement>('[data-testid="add-question"]')
+        expect(add.element.disabled).toBe(false)
+        await add.trigger('click')
+        expect(panel.get('[role="dialog"]').text()).toContain('New question')
+        expect(write).toHaveBeenCalledTimes(1)
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
+
+  it.each(['Delete', 'Keep'] as const)('ignores a late %s 404 after switching lessons', async (action) => {
+    const pending = deferred<LessonEditor>()
+    const write = action === 'Delete' ? api.deleteQuestion : api.keepQuestion
+    write.mockReturnValueOnce(pending.promise)
+    const original = question(200, 1, 'Original question', true)
+    const wrapper = mountPanel(lesson({ questions: [original] }))
+    await wrapper.get(`button[aria-label="${action} question 1"]`).trigger('click')
+    await wrapper.setProps({
+      editor: lesson({ questions: [question(300, 1, 'Other lesson question', true)] }, { lessonId: 99 }),
+    })
+    pending.reject({ response: { status: 404 } })
+    await flushPromises()
+    expect(write).toHaveBeenCalledExactlyOnceWith(11, original.id, original.revision)
+    expect(wrapper.emitted('stale')).toBeUndefined()
+    expect(wrapper.emitted('error')).toBeUndefined()
+    expect(wrapper.emitted('updated')).toBeUndefined()
+    expect(wrapper.emitted('deleted')).toBeUndefined()
+    expect(wrapper.text()).toContain('Other lesson question')
+    expect(addQuestionButton(wrapper).element.disabled).toBe(false)
+  })
+
   it('saves an edited AI draft, which the server then counts as checked', async () => {
     const current = lesson({ questions: [...questions(4), question(200, 5, 'Question 5?', true)] })
     const after = lesson({ questions: questions(5) })
@@ -249,7 +442,12 @@ describe('LessonQuizPanel', () => {
     await wrapper.get('[role="dialog"] form').trigger('submit')
     await flushPromises()
 
-    expect(api.updateQuestion).toHaveBeenCalledWith(11, 200, expect.objectContaining({ questionText: 'Question 5?' }))
+    expect(api.updateQuestion).toHaveBeenCalledWith(
+      11,
+      200,
+      expect.objectContaining({ questionText: 'Question 5?' }),
+      'question-version',
+    )
     expect(wrapper.emitted('updated')?.at(-1)).toEqual([after])
     expect(wrapper.emitted('notice')?.at(-1)).toEqual(['Question saved.'])
   })
@@ -327,7 +525,7 @@ describe('LessonQuizPanel', () => {
     await wrapper.get('button[aria-label="Delete question 5"]').trigger('click')
     await flushPromises()
 
-    expect(api.deleteQuestion).toHaveBeenCalledWith(11, 104)
+    expect(api.deleteQuestion).toHaveBeenCalledWith(11, 104, 'question-version')
     expect(wrapper.emitted('updated')?.[0]).toEqual([after])
     expect(wrapper.emitted('deleted')?.[0]).toEqual([current.quizzes[0]!.questions[4], 3])
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)

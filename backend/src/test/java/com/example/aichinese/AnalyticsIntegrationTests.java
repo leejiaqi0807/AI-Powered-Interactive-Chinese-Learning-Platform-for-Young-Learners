@@ -178,7 +178,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         PublishedClass published = api.publishedClass(adminToken, "Analytics revision " + uniqueSuffix());
         JsonNode before = analyticsData(adminToken).path("contentByStatus");
 
-        mockMvc.perform(api.jsonPut("/api/v1/admin/lessons/" + published.lessonId() + "/content", adminToken, Map.of(
+        mockMvc.perform(api.editLesson("/api/v1/admin/lessons/" + published.lessonId() + "/content", adminToken, Map.of(
                         "title", "Revised lesson",
                         "keyPhrases", List.of(Map.of("chinese", "你好", "pinyin", "nǐ hǎo", "meaning", "hello")))))
                 .andExpect(status().isOk())

@@ -93,6 +93,17 @@ public class LessonEditorService {
         return locked;
     }
 
+    private static void requireRevision(String saved, String expected) {
+        if (!saved.equals(expected)) {
+            throw new ResponseStatusException(CONFLICT, "This lesson changed. Review the saved version before applying your edits.");
+        }
+    }
+
+    private void requireVideoRevision(EditTarget target, String expected) {
+        AdminClassViews.Video video = assembler.videoView(target.version().getId());
+        requireRevision(video == null ? AdminClassViews.revisionOf("no-video") : video.revision(), expected);
+    }
+
     private static void requireLessonEditable(Lesson lesson) {
         if (lesson.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(CONFLICT, LESSON_ARCHIVED);
@@ -142,7 +153,8 @@ public class LessonEditorService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.LessonEditor saveContent(
-            SecurityUserDetails currentUser, Long lessonId, ClassRequests.LessonContent request) {
+            SecurityUserDetails currentUser, Long lessonId, ClassRequests.LessonContent request,
+            String expectedRevision, String expectedLessonRevision) {
         EditTarget editable = editTarget(lessonId);
         Lesson lesson = editable.lesson();
         LearningModule targetUnit = resolveMoveTarget(editable.coursePackage(), lesson, request.unitId());
@@ -154,13 +166,21 @@ public class LessonEditorService {
             String meaning = safety.requireSafeText(phrase.meaning(), 300, "Meaning is required for every key phrase.");
             safePhrases.add(new LessonViews.KeyPhrase(chinese, pinyin, meaning));
         }
-        if (editable.needsWorkingCopy()
-                && Objects.equals(lesson.getTitle(), safeTitle)
-                && content.keyPhraseViews(lesson.getId()).equals(safePhrases)) {
-            if (targetUnit != null) {
-                moveLesson(currentUser, editable.coursePackage(), lesson, null, targetUnit);
-            }
-            return noOpView(editable);
+        if (expectedLessonRevision != null) {
+            // The publish dialog reviewed the entire lesson. A save from that dialog must not adopt unseen panel edits.
+            requireRevision(assembler.view(editable.coursePackage(), lesson).revision(), expectedLessonRevision);
+        }
+        Lesson current = editable.version();
+        List<LessonViews.KeyPhrase> previousPhrases = content.keyPhraseViews(current.getId());
+        boolean sameContent = Objects.equals(current.getTitle(), safeTitle) && previousPhrases.equals(safePhrases);
+        if (sameContent && targetUnit == null) {
+            return assembler.view(editable.coursePackage(), lesson);
+        }
+        requireRevision(AdminClassViews.revisionOf(lesson.getModule().getId(), current.getTitle(), previousPhrases),
+                expectedRevision);
+        if (sameContent) {
+            moveLesson(currentUser, editable.coursePackage(), lesson, current == lesson ? null : current, targetUnit);
+            return assembler.view(editable.coursePackage(), lesson);
         }
 
         EditTarget target = prepareWrite(editable);
@@ -228,7 +248,7 @@ public class LessonEditorService {
             Long lessonId,
             String title,
             Integer durationSeconds,
-            MultipartFile file) {
+            MultipartFile file, String expectedRevision) {
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, "Choose a video file to upload.");
         }
@@ -242,7 +262,9 @@ public class LessonEditorService {
         try (var staged = fileStorageService.stageRecordedVideo(file)) {
             return transactions.writeReadCommitted(() -> {
                 User admin = access.requireAdmin(currentUser);
-                EditTarget target = prepareWrite(editTarget(lessonId));
+                EditTarget editable = editTarget(lessonId);
+                requireVideoRevision(editable, expectedRevision);
+                EditTarget target = prepareWrite(editable);
                 UploadedFile uploadedFile = fileStorageService.saveStagedUpload(staged, admin);
                 revisions.removeDraftVideos(target.version());
                 RecordedLessonVideo video = new RecordedLessonVideo();
@@ -259,11 +281,12 @@ public class LessonEditorService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassViews.LessonEditor removeVideo(Long lessonId) {
+    public AdminClassViews.LessonEditor removeVideo(Long lessonId, String expectedRevision) {
         EditTarget editable = editTarget(lessonId);
-        if (editable.needsWorkingCopy() && content.video(editable.lesson().getId()).isEmpty()) {
-            return noOpView(editable);
+        if (content.video(editable.version().getId()).isEmpty()) {
+            return assembler.view(editable.coursePackage(), editable.lesson());
         }
+        requireVideoRevision(editable, expectedRevision);
         EditTarget target = prepareWrite(editable);
         revisions.removeDraftVideos(target.version());
         return saved(target);
@@ -294,7 +317,7 @@ public class LessonEditorService {
             Long lessonId,
             String type,
             Long activityId,
-            ClassRequests.Activity request) {
+            ClassRequests.Activity request, String expectedRevision) {
         ClassActivityType pathType = LessonActivityEditor.parseType(type);
         if (pathType != LessonActivityEditor.parseType(request.type())) {
             throw new ResponseStatusException(BAD_REQUEST, "The activity type can't be changed.");
@@ -302,9 +325,10 @@ public class LessonEditorService {
         EditTarget editable = editTarget(lessonId);
         LessonActivity existing = activityEditor.requireActivity(editable.version(), pathType, activityId);
         LessonActivityEditor.ValidatedActivity validated = activityEditor.validate(pathType, request);
-        if (editable.needsWorkingCopy() && activityEditor.isUnchanged(existing, validated)) {
-            return noOpView(editable);
+        if (activityEditor.isUnchanged(existing, validated)) {
+            return assembler.view(editable.coursePackage(), editable.lesson());
         }
+        requireRevision(assembler.activityView(existing).revision(), expectedRevision);
         EditTarget target = prepareWrite(editable);
         LessonActivity toUpdate = editable.needsWorkingCopy()
                 ? activityEditor.requireActivity(target.version(), pathType, activityId)
@@ -336,8 +360,8 @@ public class LessonEditorService {
     public AdminClassViews.LessonEditor updateQuiz(Long lessonId, Long quizId, ClassRequests.QuizSettings request) {
         EditTarget editable = editTarget(lessonId);
         Quiz existing = quizEditor.requireQuiz(editable.version(), quizId);
-        if (editable.needsWorkingCopy() && existing.isHintsAllowed() == request.hintsAllowed()) {
-            return noOpView(editable);
+        if (existing.isHintsAllowed() == request.hintsAllowed()) {
+            return assembler.view(editable.coursePackage(), editable.lesson());
         }
         EditTarget target = prepareWrite(editable);
         Quiz toUpdate = editable.needsWorkingCopy() ? quizEditor.requireQuiz(target.version(), quizId) : existing;
@@ -372,13 +396,14 @@ public class LessonEditorService {
 
     /** Saves the question; an edit checks an AI draft question too. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassViews.LessonEditor updateQuestion(Long lessonId, Long questionId, QuizQuestionRequest request) {
+    public AdminClassViews.LessonEditor updateQuestion(Long lessonId, Long questionId, QuizQuestionRequest request, String expectedRevision) {
         EditTarget editable = editTarget(lessonId);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         LessonRevisionDiff.QuestionContent validated = quizEditor.validateQuestion(request);
-        if (editable.needsWorkingCopy() && quizEditor.isUnchanged(existing, validated)) {
-            return noOpView(editable);
+        if (quizEditor.isUnchanged(existing, validated)) {
+            return assembler.view(editable.coursePackage(), editable.lesson());
         }
+        requireRevision(assembler.questionRevision(existing), expectedRevision);
         EditTarget target = prepareWrite(editable);
         QuizQuestion toUpdate = editable.needsWorkingCopy()
                 ? quizEditor.resolveQuestionInRevision(target.version(), existing)
@@ -389,12 +414,13 @@ public class LessonEditorService {
 
     /** Keeps an AI draft question as it is: it is checked. Keeping a checked question changes nothing. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassViews.LessonEditor keepQuestion(Long lessonId, Long questionId) {
+    public AdminClassViews.LessonEditor keepQuestion(Long lessonId, Long questionId, String expectedRevision) {
         EditTarget editable = editTarget(lessonId);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
-        if (editable.needsWorkingCopy() && !existing.isAiDraft()) {
-            return noOpView(editable);
+        if (!existing.isAiDraft()) {
+            return assembler.view(editable.coursePackage(), editable.lesson());
         }
+        requireRevision(assembler.questionRevision(existing), expectedRevision);
         EditTarget target = prepareWrite(editable);
         QuizQuestion toUpdate = editable.needsWorkingCopy()
                 ? quizEditor.resolveQuestionInRevision(target.version(), existing)
@@ -404,19 +430,16 @@ public class LessonEditorService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassViews.LessonEditor deleteQuestion(Long lessonId, Long questionId) {
+    public AdminClassViews.LessonEditor deleteQuestion(Long lessonId, Long questionId, String expectedRevision) {
         EditTarget editable = editTarget(lessonId);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
+        requireRevision(assembler.questionRevision(existing), expectedRevision);
         EditTarget target = prepareWrite(editable);
         QuizQuestion toDelete = editable.needsWorkingCopy()
                 ? quizEditor.resolveQuestionInRevision(target.version(), existing)
                 : existing;
         quizEditor.deleteQuestion(toDelete);
         return saved(target);
-    }
-
-    private AdminClassViews.LessonEditor noOpView(EditTarget editable) {
-        return assembler.view(editable.coursePackage(), editable.lesson(), editable.lesson(), false);
     }
 
     /**
@@ -438,13 +461,14 @@ public class LessonEditorService {
      * ({@link AdminClassViews.Checklist}). Saving a draft is not audited; publishing it is.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassViews.LessonEditor publish(SecurityUserDetails currentUser, Long lessonId) {
+    public AdminClassViews.LessonEditor publish(SecurityUserDetails currentUser, Long lessonId, String expectedRevision) {
         ClassAuthoringAccess.LockedLesson locked = lockLessonForAuthoring(lessonId);
         User admin = access.requireAdmin(currentUser);
         Lesson lesson = locked.lesson();
         switch (lesson.getContentStatus()) {
             case DRAFT -> {
                 assembler.requireComplete(lesson);
+                requireRevision(assembler.view(locked.coursePackage(), lesson).revision(), expectedRevision);
                 requirePublishedCapacity(locked.coursePackage());
                 revisions.publishNewLesson(lesson);
                 access.audit(admin, "ADMIN_LESSON_PUBLISH", lesson, "Admin published a lesson.");
@@ -453,6 +477,7 @@ public class LessonEditorService {
                 Lesson revision = content.revisionOf(lesson)
                         .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "There are no unpublished changes to publish."));
                 assembler.requireComplete(revision);
+                requireRevision(assembler.view(locked.coursePackage(), lesson).revision(), expectedRevision);
                 boolean changed = revisions.applyRevision(revision);
                 if (changed) {
                     access.audit(admin, "ADMIN_LESSON_EDIT", lesson, "Admin published changes to a lesson.");
@@ -470,12 +495,13 @@ public class LessonEditorService {
 
     /** Drops the unpublished changes of a published lesson; learners never saw them. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassViews.LessonEditor discardRevision(Long lessonId) {
+    public AdminClassViews.LessonEditor discardRevision(Long lessonId, String expectedRevision) {
         ClassAuthoringAccess.LockedLesson locked = lockLessonForAuthoring(lessonId);
         Lesson lesson = locked.lesson();
         requireLessonEditable(lesson);
         Lesson revision = content.revisionOf(lesson)
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "This lesson has no changes to discard."));
+        requireRevision(assembler.view(locked.coursePackage(), lesson).revision(), expectedRevision);
         revisions.deleteLessonTree(revision);
         return assembler.view(locked.coursePackage(), lesson, lesson, false);
     }

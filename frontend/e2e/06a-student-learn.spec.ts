@@ -200,8 +200,11 @@ test.describe('Home and Learn', () => {
 
   test('the current lesson starts from its level card on the map', async ({ page }) => {
     await signInAmira(page, '/student/learn')
+    // A 1024 × 720 desktop at 200% zoom has 512 × 360 CSS pixels.
+    await page.setViewportSize({ width: 512, height: 360 })
     await mapLevel(page, 3, NEXT_LESSON, 'current').click()
     const card = page.getByRole('dialog', { name: NEXT_LESSON })
+    expect(await card.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
     await expect(card).toContainText('4 min')
     await expect(card.locator('[lang="zh-CN"]')).toHaveText(['爸', '怕'])
     await card.getByRole('link', { name: 'Start lesson' }).click()

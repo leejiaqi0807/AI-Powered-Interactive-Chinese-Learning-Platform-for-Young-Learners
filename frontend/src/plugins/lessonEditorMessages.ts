@@ -72,6 +72,10 @@ export const lessonEditorMessages = {
     saved: 'Draft saved.',
     savedUnitMoved: 'Lesson moved to the new unit.',
     savedWithUnitMove: 'Draft saved. The lesson’s unit updated live.',
+    conflictingEdits: 'Another editor saved this lesson. Review their changes before saving your draft.',
+    savedVersion: 'Saved lesson for comparison',
+    continueEditing: 'Continue with reviewed changes',
+    loadSavedFailed: 'Could not load the saved lesson.',
     saveFailedTitle: 'Your draft didn’t save.',
     saveUnconfirmedTitle: 'We couldn’t confirm whether your draft was saved.',
     saveFailed: 'Check your connection, then try again. Your edits are still on this page.',
@@ -148,6 +152,9 @@ export const lessonEditorMessages = {
     },
     question: {
       drawerNew: 'New question',
+      unmatched:
+        'This question is no longer in the current quiz or its origin is unknown. Your edits are still here. Copy anything you want to keep, then close this editor and select a question from the list.',
+      reload: 'Reload saved questions',
       drawerEdit: 'Edit question',
       type: 'Type',
       text: 'Question',
@@ -294,6 +301,11 @@ export const lessonEditorMessages = {
     saved: 'Draf disimpan.',
     savedUnitMoved: 'Pelajaran dipindahkan ke unit baharu.',
     savedWithUnitMove: 'Draf disimpan. Unit pelajaran dikemas kini serta-merta.',
+    conflictingEdits:
+      'Penyunting lain telah menyimpan pelajaran ini. Semak perubahan mereka sebelum menyimpan draf anda.',
+    savedVersion: 'Pelajaran tersimpan untuk perbandingan',
+    continueEditing: 'Teruskan dengan perubahan yang disemak',
+    loadSavedFailed: 'Pelajaran tersimpan tidak dapat dimuatkan.',
     saveFailedTitle: 'Draf anda tidak disimpan.',
     saveUnconfirmedTitle: 'Kami belum dapat mengesahkan sama ada draf anda telah disimpan.',
     saveFailed: 'Semak sambungan anda, kemudian cuba lagi. Suntingan anda masih ada di halaman ini.',
@@ -370,6 +382,9 @@ export const lessonEditorMessages = {
     },
     question: {
       drawerNew: 'Soalan baharu',
+      unmatched:
+        'Soalan ini tiada lagi dalam kuiz semasa atau asalnya tidak dapat dipastikan. Suntingan anda masih ada di sini. Salin apa yang ingin disimpan, kemudian tutup penyunting ini dan pilih soalan daripada senarai.',
+      reload: 'Muat semula soalan tersimpan',
       drawerEdit: 'Sunting soalan',
       type: 'Jenis',
       text: 'Soalan',
@@ -515,6 +530,10 @@ export const lessonEditorMessages = {
     saved: '草稿已保存。',
     savedUnitMoved: '课时已移动到新单元。',
     savedWithUnitMove: '草稿已保存，所属单元已立即更新。',
+    conflictingEdits: '其他管理员已保存这节课。请核对已保存的内容，然后再保存你的草稿。',
+    savedVersion: '已保存的课文，可与草稿对照',
+    continueEditing: '核对后继续编辑',
+    loadSavedFailed: '无法加载已保存的课文。',
     saveFailedTitle: '草稿没有保存。',
     saveUnconfirmedTitle: '暂时无法确认草稿是否已保存。',
     saveFailed: '请检查网络连接后重试。你的修改仍保留在此页面上。',
@@ -590,6 +609,9 @@ export const lessonEditorMessages = {
     },
     question: {
       drawerNew: '新建题目',
+      unmatched:
+        '这道题已从当前测验中移除，或无法确认它对应哪道题。你的修改仍在这里。请先复制想保留的内容，再关闭编辑器，从题目列表重新选择。',
+      reload: '重新加载已保存的题目',
       drawerEdit: '编辑题目',
       type: '题型',
       text: '题目',

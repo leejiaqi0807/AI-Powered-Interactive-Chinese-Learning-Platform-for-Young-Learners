@@ -4,7 +4,9 @@ import type { AiQuizGeneratorResponse } from '@/types/api'
 /** A multiple-choice editor question with default optional metadata fields populated. */
 export function editorQuestion(overrides: Partial<EditorQuestion> = {}): EditorQuestion {
   return {
+    revision: 'question-version',
     id: 1,
+    sourceQuestionId: null,
     number: 1,
     type: 'MULTIPLE_CHOICE',
     text: 'Question 1?',
@@ -27,13 +29,26 @@ export function editorActivity(
   title: string,
   overrides: Partial<EditorActivity> = {},
 ): EditorActivity {
-  return { type, id: 40 + number, title, number, characters: [], pairs: [], cards: [], ...overrides }
+  return {
+    type,
+    revision: 'activity-version',
+    id: 40 + number,
+    title,
+    number,
+    characters: [],
+    pairs: [],
+    cards: [],
+    ...overrides,
+  }
 }
 
 export function draftLesson(overrides: Partial<LessonEditor> = {}): LessonEditor {
   const activityTypes = new Set(overrides.activities?.map((activity) => activity.type))
   const activitiesComplete = activityTypes.size === 3
   return {
+    revision: 'lesson-version',
+    contentRevision: 'content-version',
+    videoRevision: 'video-version',
     lessonId: 21,
     classId: 5,
     classTitle: 'Hawker Food Mandarin',

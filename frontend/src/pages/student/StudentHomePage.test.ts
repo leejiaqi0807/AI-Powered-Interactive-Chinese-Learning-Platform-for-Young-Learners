@@ -286,9 +286,9 @@ describe('StudentHomePage', () => {
     expect(todayPlan.text()).toContain('Say hi to Xiaomei')
     expect(todayPlan.text()).toContain('Travel Mandarin')
     expect(todayPlan.text()).toContain('Class · best after Unit 3 · no XP')
-    const find = todayPlan.findAll('a').at(-1)!
-    expect(find.text()).toBe('Find classes')
-    expect(find.attributes('href')).toBe('/student/classes/find')
+    const selectedClass = todayPlan.findAll('a').at(-1)!
+    expect(selectedClass.text()).toBe('View class')
+    expect(selectedClass.attributes('href')).toBe('/student/classes/17')
   })
 
   it.each([

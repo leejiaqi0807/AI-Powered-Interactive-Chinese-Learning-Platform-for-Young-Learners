@@ -8,6 +8,12 @@ import type { LessonProgressStatus } from './api'
 export const CLASS_ACTIVITY_TYPES = ['FLASHCARDS', 'TRACING', 'MATCHING'] as const
 export type ClassActivityType = (typeof CLASS_ACTIVITY_TYPES)[number]
 
+export interface JoinLesson {
+  lessonId: number
+  activityType?: ClassActivityType
+  activityId?: number
+}
+
 // The catalogue and the learner's classes
 
 export interface ClassCard {

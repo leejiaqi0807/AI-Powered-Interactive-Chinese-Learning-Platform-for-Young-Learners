@@ -106,13 +106,14 @@ function isCurrent(version: number): boolean {
 const question = computed<QuestionView | null>(() => {
   const next = current.value?.next
   if (!next) return null
+  const listening = next.skill === 'LISTENING'
   return {
     id: next.id,
     answerKind: 'CHOICE',
     type: null,
     prompt: next.prompt,
-    hanzi: next.hanzi,
-    pinyin: next.pinyin,
+    hanzi: listening ? null : next.hanzi,
+    pinyin: listening ? null : next.pinyin,
     meaning: null,
     audioText: next.audioText,
     options: next.options.map((option) => ({ text: option.text, pinyin: null })),

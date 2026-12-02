@@ -31,9 +31,8 @@
           data-testid="system-retry"
           @click="tryAgain"
         >
-          <span v-if="busy" class="spinner is-sm" aria-hidden="true" /><IconGlyph v-else name="retry" :size="17" />{{
-            busy ? t('system.checking') : t('common.retry')
-          }}
+          <IconGlyph v-if="!busy" name="retry" :size="17" />
+          {{ busy ? t('system.checking') : t('common.retry') }}
         </button>
         <!-- A lesson of a class the learner has not joined (P3.02): back to the class, or join it here and go on to the
              lesson. -->
@@ -117,8 +116,9 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { systemMessages } from '@/plugins/systemMessages'
 import { useAuthStore } from '@/stores/auth'
+import { CLASS_ACTIVITY_TYPES, type JoinLesson } from '@/types/classes'
 import { resolveApiError } from '@/utils/apiError'
-import { normalizeAppRoute, signedInDestination } from '@/utils/appRoute'
+import { resolveAppRoute, signedInDestination } from '@/utils/appRoute'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { firstQueryText } from '@/utils/routeQuery'
 import { defaultRouteForRole } from '@/utils/role'
@@ -139,9 +139,6 @@ const TEXTS: Record<SystemPageKind | 'lesson-locked', { readonly title: string; 
   'lesson-locked': { title: 'system.lessonLockedTitle', copy: 'system.lessonLockedCopy' },
 }
 
-/** A lesson of a learner's class (`/student/classes/7/lessons/12`): the refused page names the class to go back to. */
-const CLASS_LESSON_PATH = /^\/student\/classes\/(\d+)\/lessons\//i
-
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -156,19 +153,30 @@ const classesRoute = computed<RouteLocationRaw>(() =>
 )
 
 /** The requested page retained during an access refusal or a temporary session check failure. */
-const refusedPath = computed(() => normalizeAppRoute(firstQueryText(route.query.redirect)))
+const refused = computed(() => resolveAppRoute(firstQueryText(route.query.redirect)))
+const refusedPath = computed(() => refused.value?.path ?? null)
 /** The class of a refused lesson, for a signed-in learner: lessons open once the class is joined (joining is free). */
-const lockedClassId = computed(() => {
-  if (props.kind !== 'unauthorized' || !auth.roles.includes('STUDENT') || !refusedPath.value) return null
-  return CLASS_LESSON_PATH.exec(refusedPath.value)?.[1] ?? null
+const lockedLesson = computed(() => {
+  if (props.kind !== 'unauthorized' || route.query.reason !== 'membership' || !auth.roles.includes('STUDENT'))
+    return null
+  const match = refused.value?.resolved
+  if (match?.name !== 'student-class-lesson' && match?.name !== 'student-class-activity') return null
+  const { classId, lessonId, activityId, activityType } = match.params
+  const target: JoinLesson = { lessonId: Number(lessonId) }
+  if (match.name === 'student-class-activity') {
+    target.activityType = CLASS_ACTIVITY_TYPES.find((type) => type.toLowerCase() === activityType)
+    if (!target.activityType) return null
+    target.activityId = Number(activityId)
+  }
+  return { classId: Number(classId), target }
 })
 const classRoute = computed<RouteLocationRaw | null>(() =>
-  lockedClassId.value ? { name: 'student-class', params: { classId: lockedClassId.value } } : null,
+  lockedLesson.value ? { name: 'student-class', params: { classId: lockedLesson.value.classId } } : null,
 )
 const joinedLessonHref = ref<string | null>(null)
 const texts = computed(() => {
   if (joinedLessonHref.value) return { title: 'system.joinedTitle', copy: 'system.openLessonAgain' }
-  if (props.kind === 'maintenance' && refusedPath.value) {
+  if (props.kind === 'maintenance' && refusedPath.value && route.query.reason !== 'outage') {
     return { title: 'system.sessionCheckTitle', copy: 'system.sessionCheckCopy' }
   }
   if (classRoute.value) return TEXTS['lesson-locked']
@@ -208,7 +216,7 @@ function restoreActionFocus(started: number): Promise<void> {
 }
 
 // Vue Router reuses this component between status pages and between different refused lessons.
-watch([() => props.kind, refusedPath, lockedClassId], () => {
+watch([() => props.kind, refusedPath, () => route.query.reason], () => {
   joinedLessonHref.value = null
   visit++
   busy.value = false
@@ -245,16 +253,16 @@ async function useAnotherAccount(): Promise<void> {
 
 /** "Join class": joins the refused lesson's class and opens the lesson; a refusal (an archived class) says why. */
 async function joinClass(): Promise<void> {
-  const classId = lockedClassId.value
+  const lesson = lockedLesson.value
   const target = refusedPath.value
-  if (!classId || !target || busy.value || joinedLessonHref.value) return
+  if (!lesson || !target || busy.value || joinedLessonHref.value) return
   const started = visit
   const version = getAuthSessionVersion()
-  const stillHere = () => started === visit && lockedClassId.value === classId && version === getAuthSessionVersion()
+  const stillHere = () => started === visit && lockedLesson.value === lesson && version === getAuthSessionVersion()
   busy.value = true
   actionFailure.value = null
   try {
-    await studentClassesApi.join(Number(classId))
+    await studentClassesApi.join(lesson.classId, lesson.target)
     if (!stillHere()) return
     // A full-page link can retry a failed page download without another enrolment request.
     await router.replace(target).catch(() => undefined)

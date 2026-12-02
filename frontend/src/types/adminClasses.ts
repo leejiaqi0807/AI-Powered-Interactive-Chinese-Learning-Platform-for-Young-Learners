@@ -60,6 +60,7 @@ export interface AdminClassPage {
   /** The class has what publishing needs: 2 units with 4–6 published lessons. */
   canPublish: boolean
   detailsRevision: string
+  deletionRevision: string | null
 }
 
 /** New class and the Details tab; saved at once, also on a published class. */
@@ -84,6 +85,7 @@ interface EditorVideo {
 }
 
 export interface EditorActivity {
+  revision: string
   type: ClassActivityType
   id: number
   title: string
@@ -103,7 +105,10 @@ interface EditorQuestionOption {
 }
 
 export interface EditorQuestion {
+  revision: string
   id: number
+  /** The live question this working-copy row was cloned from. New, published and unmapped legacy rows have no source. */
+  sourceQuestionId: number | null
   number: number
   type: string
   text: string
@@ -140,6 +145,9 @@ interface EditorChecklist {
 
 /** A lesson as the editor shows it: the working copy, with the changes saved since it was last published. */
 export interface LessonEditor {
+  revision: string
+  contentRevision: string
+  videoRevision: string
   lessonId: number
   classId: number
   classTitle: string

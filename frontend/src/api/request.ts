@@ -41,7 +41,7 @@ export const apiPost = <T>(url: string, body?: unknown, config?: AxiosRequestCon
 export const apiPut = <T>(url: string, body?: unknown, config?: AxiosRequestConfig) =>
   unwrap<T>(http.put(url, body, config))
 export const apiPatch = <T>(url: string, body?: unknown) => unwrap<T>(http.patch(url, body))
-export const apiDelete = <T>(url: string) => unwrap<T>(http.delete(url))
+export const apiDelete = <T>(url: string, config?: AxiosRequestConfig) => unwrap<T>(http.delete(url, config))
 
 /** The file name of a Content-Disposition header (the UTF-8 form first), or null. */
 function parseContentDispositionFileName(contentDisposition: unknown): string | null {

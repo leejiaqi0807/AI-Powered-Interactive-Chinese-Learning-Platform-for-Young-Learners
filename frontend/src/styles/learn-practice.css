@@ -934,7 +934,7 @@
 .practice-trace {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: minmax(96px, 0.65fr) minmax(0, 1.35fr);
   align-items: center;
   gap: var(--space-6);
 }
@@ -986,8 +986,9 @@
 .practice-trace-pad {
   width: 100%;
   overflow: hidden;
-  border: var(--border-width-thick) solid var(--color-primary-500);
-  border-radius: var(--radius-2xl);
+  border: 1px solid #a28bac;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px #5c476812;
   background: var(--surface-card);
 }
 
@@ -1376,14 +1377,6 @@
 .practice-match-tile {
   min-height: 63px;
   border-radius: 10px;
-}
-.practice-trace {
-  grid-template-columns: minmax(96px, 0.65fr) minmax(0, 1.35fr);
-}
-.practice-trace-pad {
-  border: 1px solid #a28bac;
-  border-radius: 12px;
-  box-shadow: 0 3px 10px #5c476812;
 }
 .practice-done {
   border: 1px solid #e6dfee;

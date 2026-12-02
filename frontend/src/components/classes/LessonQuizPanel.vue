@@ -184,8 +184,13 @@
     <LessonQuestionDrawer
       v-if="editingQuestion !== undefined"
       :question="editingQuestion"
+      :saved="conflictingQuestion"
+      :recovery="questionRecovery"
+      :read-only="!canEdit"
       :busy="busy"
       :error="drawerError"
+      @reload="emit('stale')"
+      @review="useSavedQuestion"
       @close="editingQuestion = undefined"
       @save="saveQuestion"
     />
@@ -193,7 +198,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 
 import { lessonEditorApi } from '@/api/adminClasses'
 import AdminQuizDraftPanel from '@/components/classes/AdminQuizDraftPanel.vue'
@@ -207,7 +212,7 @@ import type { AiQuizGeneratorResponse } from '@/types/api'
 import type { EditorQuestion, LessonEditor, QuestionPayload } from '@/types/adminClasses'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { questionTypeKey } from '@/utils/classes'
-import { restoreFocusIfDropped } from '@/utils/focus'
+import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { QUIZ_SIZE, lessonQuiz, quizDraftToQuestionPayloads } from '@/utils/lessonEditor'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
@@ -220,6 +225,7 @@ import { useLessonPanelGuard } from './useLessonPanelGuard'
  */
 const props = defineProps<{ editor: LessonEditor }>()
 const emit = defineEmits<{
+  stale: []
   updated: [editor: LessonEditor]
   notice: [message: string]
   error: [reason: unknown, errorKey: string]
@@ -275,6 +281,7 @@ const generating = ref(false)
 const working = computed(() => busy.value || generating.value)
 /** Undefined closes the drawer; null opens it for a new question. */
 const editingQuestion = ref<EditorQuestion | null>()
+const staleQuestionEditor = shallowRef<LessonEditor | null>(null)
 const drawerError = ref<string | null>(null)
 const addQuestionButton = ref<HTMLButtonElement | null>(null)
 const draftPanel = ref<InstanceType<typeof AdminQuizDraftPanel> | null>(null)
@@ -294,6 +301,7 @@ const guard = useLessonPanelGuard({
     resetDraft()
     quizCreation.reset()
     editingQuestion.value = undefined
+    staleQuestionEditor.value = null
     drawerError.value = null
     savingHints.value = null
     busy.value = false
@@ -305,7 +313,8 @@ async function runBusyAction(
   work: (isCurrent: () => boolean) => Promise<void>,
   options: {
     errorKey: string
-    onError?: (message: string) => void
+    question?: EditorQuestion | null
+    onError?: (message: string, stale: boolean) => void
     onFinally?: () => void
     afterSuccess?: () => void
     restoreFocus?: {
@@ -314,10 +323,17 @@ async function runBusyAction(
     }
   },
 ): Promise<void> {
+  const rowFocus =
+    options.question && questionList.value?.contains(document.activeElement) ? document.activeElement : null
+  let questionMissing = false
   busy.value = true
   await guard.run(work, {
     onError: (reason) => {
-      if (options.onError) options.onError(resolveApiError(reason, t(options.errorKey)))
+      const status = apiErrorStatus(reason)
+      questionMissing = Boolean(options.question) && status === 404
+      const stale = questionMissing || status === 409
+      if (stale) emit('stale')
+      if (options.onError) options.onError(resolveApiError(reason, t(options.errorKey)), stale)
       else emit('error', reason, options.errorKey)
     },
     onFinally: async (isCurrent, succeeded) => {
@@ -329,6 +345,12 @@ async function runBusyAction(
         return
       }
       if (options.restoreFocus) {
+        if (questionMissing) {
+          // The row may disappear after focus has been restored but before the refresh returns.
+          await nextTick()
+          if (isCurrent() && focusStayedOrDropped(rowFocus)) hintsSwitch.value?.focus()
+          return
+        }
         await restoreFocusIfDropped(options.restoreFocus.target, isCurrent, options.restoreFocus.options)
       }
     },
@@ -420,25 +442,53 @@ async function setHints(input: HTMLInputElement): Promise<void> {
   )
 }
 
+function currentQuestion(original: EditorQuestion): EditorQuestion | undefined {
+  const sameRow = questions.value.find((row) => row.id === original.id)
+  if (sameRow) return sameRow
+  const copies = questions.value.filter((row) => row.sourceQuestionId === original.id)
+  return copies.length === 1 ? copies[0] : undefined
+}
+
+const savedQuestion = computed(() => (editingQuestion.value ? currentQuestion(editingQuestion.value) : undefined))
+const conflictingQuestion = computed(() => {
+  const saved = savedQuestion.value
+  const original = editingQuestion.value
+  return saved && original && (saved.id !== original.id || saved.revision !== original.revision) ? saved : null
+})
+const questionRecovery = computed(() => {
+  if (!editingQuestion.value) return null
+  if (staleQuestionEditor.value === props.editor) return 'reload'
+  return savedQuestion.value ? null : 'unmatched'
+})
+
+function useSavedQuestion(saved: EditorQuestion): void {
+  if (saved !== conflictingQuestion.value || questionRecovery.value) return
+  editingQuestion.value = saved
+  staleQuestionEditor.value = null
+  drawerError.value = null
+}
+
 function openQuestion(question: EditorQuestion | null): void {
   if (working.value || !canEdit.value || (!question && full.value)) return
   manualQuestion.reset()
+  staleQuestionEditor.value = null
   editingQuestion.value = question
   drawerError.value = null
 }
 
 async function saveQuestion(payload: QuestionPayload): Promise<void> {
   const question = editingQuestion.value
-  if (question === undefined || busy.value || !canEdit.value) return
+  if (question === undefined || busy.value || !canEdit.value || questionRecovery.value || conflictingQuestion.value)
+    return
   const current = props.editor
-  const targetNumber = question ? question.number : questions.value.length + 1
+  const addedNumber = questions.value.length + 1
   drawerError.value = null
   await runBusyAction(
     async (isCurrent) => {
       let next: LessonEditor
       if (question) {
         // Saved by the admin: the server checks an AI draft too.
-        next = await lessonEditorApi.updateQuestion(current.lessonId, question.id, payload)
+        next = await lessonEditorApi.updateQuestion(current.lessonId, question.id, payload, question.revision)
       } else {
         const quizId = await ensureQuiz(current, isCurrent)
         if (quizId === null || !isCurrent()) return
@@ -454,13 +504,16 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
     },
     {
       errorKey: 'lessonEditor.question.error',
-      onError: (message) => {
+      question,
+      onError: (message, stale) => {
         drawerError.value = message
+        if (question && stale) staleQuestionEditor.value = current
       },
       // Re-focuses the saved question's Edit button even if the 1st edit cloned ids or adding the 5th disabled Add.
       afterSuccess: () => {
-        const focusNumber = Math.min(targetNumber, questions.value.length)
-        if (focusNumber > 0) questionActionButton(focusNumber, 'edit')?.focus()
+        const focusNumber = question ? currentQuestion(question)?.number : addedNumber
+        const target = focusNumber ? questionActionButton(focusNumber, 'edit') : hintsSwitch.value
+        target?.focus()
       },
     },
   )
@@ -473,13 +526,14 @@ async function deleteQuestion(question: EditorQuestion): Promise<void> {
   const deletedNumber = question.number
   await runBusyAction(
     async (isCurrent) => {
-      const next = await lessonEditorApi.deleteQuestion(props.editor.lessonId, question.id)
+      const next = await lessonEditorApi.deleteQuestion(props.editor.lessonId, question.id, question.revision)
       if (!isCurrent()) return
       emit('updated', next)
       emit('deleted', question, quizId)
     },
     {
       errorKey: 'lessonEditor.quiz.error',
+      question,
       // After Delete (success or failure), restore focus to the surviving question's Edit button (or Add question when empty).
       restoreFocus: {
         target: () => {
@@ -496,22 +550,25 @@ async function deleteQuestion(question: EditorQuestion): Promise<void> {
 
 /**
  * Keep: the admin checked an AI draft and keeps it as it is, so it is no longer an AI draft and stops holding back
- * publishing. A published lesson's first change gives the quiz new ids, so the row is found again by its number.
+ * publishing.
  */
 async function keepQuestion(question: EditorQuestion): Promise<void> {
   if (working.value || !canEdit.value) return
-  const number = question.number
   await runBusyAction(
     async (isCurrent) => {
-      const next = await lessonEditorApi.keepQuestion(props.editor.lessonId, question.id)
+      const next = await lessonEditorApi.keepQuestion(props.editor.lessonId, question.id, question.revision)
       if (!isCurrent()) return
       emit('updated', next)
     },
     {
       errorKey: 'lessonEditor.quiz.error',
+      question,
       // Once the buttons are enabled again (success or failure), restore focus to this row's Edit button.
       restoreFocus: {
-        target: () => questionActionButton(number, 'edit'),
+        target: () => {
+          const row = currentQuestion(question)
+          return row ? questionActionButton(row.number, 'edit') : hintsSwitch.value
+        },
       },
     },
   )

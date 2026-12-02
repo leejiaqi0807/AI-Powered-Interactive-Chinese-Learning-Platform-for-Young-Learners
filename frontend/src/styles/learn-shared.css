@@ -461,9 +461,6 @@
 @media (max-width: 48rem) {
   .learn-done-stats {
     flex-wrap: wrap;
-  }
-
-  .learn-done-stats {
     gap: var(--space-3) var(--space-6);
   }
 

@@ -169,9 +169,35 @@
         </ol>
         <p v-else>{{ correctAnswerText }}</p>
       </details>
+      <section v-if="saved && !recovery" aria-live="polite">
+        <h3 class="card-title">{{ t('lessonEditor.savedVersion') }}</h3>
+        <p>{{ t(questionTypeKey(normalizeQuestionType(saved.type))) }} · {{ saved.text }}</p>
+        <ol v-if="saved.options.length">
+          <li v-for="option in saved.options" :key="option.id">
+            {{ option.text }} <span v-if="option.correct">({{ t('lessonEditor.question.correctAnswer') }})</span>
+            {{ option.feedback }}
+          </li>
+        </ol>
+        <p v-if="saved.correctAnswerText">{{ saved.correctAnswerText }}</p>
+        <p v-if="saved.explanation">{{ saved.explanation }}</p>
+        <p v-if="saved.audioUrl || saved.imageUrl">{{ saved.audioUrl || saved.imageUrl }}</p>
+        <button type="button" class="btn btn-secondary btn-sm" @click="reviewSaved(saved)">
+          {{ t('lessonEditor.continueEditing') }}
+        </button>
+      </section>
     </form>
     <template #footer>
-      <p v-if="error" class="field-error" role="alert">{{ error }}</p>
+      <p v-if="recovery === 'unmatched'" class="field-error" role="alert">{{ t('lessonEditor.question.unmatched') }}</p>
+      <p v-else-if="error" class="field-error" role="alert">{{ error }}</p>
+      <button
+        v-if="recovery === 'reload'"
+        type="button"
+        class="btn btn-secondary"
+        :disabled="busy"
+        @click="emit('reload')"
+      >
+        {{ t('lessonEditor.question.reload') }}
+      </button>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">
         {{ t('common.cancel') }}
       </button>
@@ -179,7 +205,7 @@
         type="submit"
         class="btn btn-primary"
         :form="formId"
-        :disabled="busy || missingRequired"
+        :disabled="!canSave"
         :aria-busy="busy"
         data-testid="question-save"
       >
@@ -208,8 +234,15 @@ import { DEFAULT_QUESTION_POINTS } from '@/utils/lessonEditor'
  * who picks it reads) or typed answer, and the explanation learners see with their result. The parent mounts it for
  * one opening, so the draft starts from the question it is given.
  */
-const props = defineProps<{ question: EditorQuestion | null; busy: boolean; error: string | null }>()
-const emit = defineEmits<{ save: [payload: QuestionPayload]; close: [] }>()
+const props = defineProps<{
+  question: EditorQuestion | null
+  saved?: EditorQuestion | null
+  recovery?: 'reload' | 'unmatched' | null
+  readOnly?: boolean
+  busy: boolean
+  error: string | null
+}>()
+const emit = defineEmits<{ save: [payload: QuestionPayload]; close: []; reload: []; review: [saved: EditorQuestion] }>()
 
 const { t } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: classesMessages })
 const formId = useId()
@@ -259,13 +292,13 @@ const mediaFields = reactive({
   LISTEN_CHOOSE: {
     id: 'audio',
     label: 'lessonEditor.question.audioUrl',
-    key: 'audioUrl',
+    key: 'audioUrl' as const,
     url: props.question?.audioUrl ?? '',
   },
   MATCH_WORD_IMAGE: {
     id: 'image',
     label: 'lessonEditor.question.imageUrl',
-    key: 'imageUrl',
+    key: 'imageUrl' as const,
     url: props.question?.imageUrl ?? '',
   },
 })
@@ -286,6 +319,10 @@ const missingRequired = computed(() => {
   if (type.value === 'TRUE_FALSE' ? nonBlankCount !== 2 : nonBlankCount < 2) return true
   return !right || options.some((option) => requiresAnswerText(option) && !option.text.trim())
 })
+
+const canSave = computed(
+  () => !props.busy && !props.readOnly && !props.recovery && !props.saved && !missingRequired.value,
+)
 
 function addOption(event: MouseEvent): void {
   const wasFocused = event.currentTarget === document.activeElement
@@ -310,8 +347,47 @@ function removeOption(index: number, event: MouseEvent): void {
   )
 }
 
+function answersUnchanged(original: EditorQuestion): boolean {
+  if (isTypedQuestion(type.value)) return correctAnswerText.value.trim() === (original.correctAnswerText ?? '')
+  const options = activeDraft.value.options
+    .filter((option) => option.text.trim() || requiresAnswerText(option))
+    .map((option) => [option.text.trim(), option === activeDraft.value.right, option.feedback.trim() || null])
+  const previous = original.options.map((option) => [option.text, option.correct, option.feedback])
+  return JSON.stringify(options) === JSON.stringify(previous)
+}
+
+function reviewAnswers(original: EditorQuestion, saved: EditorQuestion): void {
+  if (type.value !== normalizeQuestionType(original.type)) return
+  const savedType = normalizeQuestionType(saved.type)
+  const takeAnswers = answersUnchanged(original)
+  const media = mediaField.value
+  const takeMedia = !media || media.url.trim() === (original[media.key] ?? '')
+  // A different type can hide an answer or recording the editor has just changed.
+  if (savedType !== type.value && (!takeAnswers || !takeMedia)) return
+  type.value = savedType
+  if (takeAnswers) {
+    if (isTypedQuestion(savedType)) correctAnswerText.value = saved.correctAnswerText ?? ''
+    else {
+      const latest = buildDraft(saved.options, () => [blankOption(), blankOption()])
+      activeDraft.value.options = latest.options
+      activeDraft.value.right = latest.right
+    }
+  }
+  const savedMedia = mediaField.value
+  if (takeMedia && savedMedia) savedMedia.url = saved[savedMedia.key] ?? ''
+}
+
+function reviewSaved(saved: EditorQuestion): void {
+  const original = props.question
+  if (!original) return
+  if (text.value.trim() === original.text) text.value = saved.text
+  if (explanation.value.trim() === (original.explanation ?? '')) explanation.value = saved.explanation ?? ''
+  reviewAnswers(original, saved)
+  emit('review', saved)
+}
+
 function save(): void {
-  if (props.busy || missingRequired.value) return
+  if (!canSave.value) return
   const typed = isTypedQuestion(type.value)
   const { options, right } = activeDraft.value
   emit('save', {

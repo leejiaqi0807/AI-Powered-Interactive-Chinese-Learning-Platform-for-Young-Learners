@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 
 import { publicClassesApi } from '@/api/classes'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useResource } from '@/composables/useResource'
 import type { PageResponse } from '@/types/api'
 import type { CatalogueQuery, ClassCard } from '@/types/classes'
@@ -8,24 +9,28 @@ import type { CatalogueQuery, ClassCard } from '@/types/classes'
 const PAGE_SIZE = 12
 /** The catalogue is small, so it is loaded whole: the theme chips count it and filter it without a round trip. */
 const CATALOGUE_PAGE_SIZE = 100
+const PAGES_PER_BATCH = 4
 
 /**
  * A class catalogue page (public Classes, Find classes): the whole catalogue, the themes in it with their counts (in
  * the order the API lists them), the selected theme (null is All) and the page of matching cards.
  */
 export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>) {
+  const isUnmounted = useIsUnmounted()
   const baseResource = useResource(async () => {
     const first = await loader({ page: 0, size: CATALOGUE_PAGE_SIZE })
     if (first.totalPages <= 1) return first.items
-    const rest = await Promise.all(
-      Array.from({ length: first.totalPages - 1 }, (_, index) =>
-        loader({ page: index + 1, size: CATALOGUE_PAGE_SIZE }),
-      ),
-    )
     // Publishing or archiving classes between requests can put the same class on two pages.
-    const cards = new Map<number, ClassCard>()
-    for (const page of [first, ...rest]) {
-      for (const card of page.items) cards.set(card.id, card)
+    const cards = new Map(first.items.map((card) => [card.id, card]))
+    for (let start = 1; start < first.totalPages; start += PAGES_PER_BATCH) {
+      if (isUnmounted()) return []
+      const count = Math.min(PAGES_PER_BATCH, first.totalPages - start)
+      const batch = await Promise.all(
+        Array.from({ length: count }, (_, index) => loader({ page: start + index, size: CATALOGUE_PAGE_SIZE })),
+      )
+      for (const page of batch) {
+        for (const card of page.items) cards.set(card.id, card)
+      }
     }
     return [...cards.values()]
   })

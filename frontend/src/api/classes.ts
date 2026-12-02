@@ -8,6 +8,7 @@ import type {
   ClassActivityType,
   ClassCard,
   ClassPreview,
+  JoinLesson,
   MatchHint,
   MyClasses,
   QuizResult,
@@ -23,8 +24,18 @@ const VIDEO_DOWNLOAD_TIMEOUT_MS = 10 * 60_000
 const API_PREFIX = /^\/api\/v1(?=\/|$)/
 
 /** The uploaded video behind a `streamPath` the server returned, fetched with the signed-in user's token. */
-export async function videoBlob(streamPath: string, signal?: AbortSignal): Promise<Blob> {
-  return (await apiDownload(streamPath.replace(API_PREFIX, ''), { timeout: VIDEO_DOWNLOAD_TIMEOUT_MS, signal })).blob
+export async function videoBlob(
+  streamPath: string,
+  signal?: AbortSignal,
+  onProgress?: (percent: number | null) => void,
+): Promise<Blob> {
+  const download = await apiDownload(streamPath.replace(API_PREFIX, ''), {
+    timeout: VIDEO_DOWNLOAD_TIMEOUT_MS,
+    signal,
+    onDownloadProgress: ({ progress }) =>
+      onProgress?.(progress == null ? null : Math.min(100, Math.round(progress * 100))),
+  })
+  return download.blob
 }
 
 export const publicClassesApi = {
@@ -56,8 +67,8 @@ export const studentClassesApi = {
   classPage(classId: number) {
     return apiGet<StudentClass>(`${STUDENT}/${classId}`)
   },
-  join(classId: number) {
-    return apiPost<void>(`${STUDENT}/${classId}/join`)
+  join(classId: number, target?: JoinLesson) {
+    return apiPost<void>(`${STUDENT}/${classId}/join`, target)
   },
   /** Leaves the class (also the Undo of joining it); the learner's progress is kept for joining again. */
   leave(classId: number) {

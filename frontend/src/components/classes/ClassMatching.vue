@@ -143,6 +143,7 @@ import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { ActivityOutcome, MatchHint, MatchWord } from '@/types/classes'
 import { resolveApiError } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
+import { focusStayedOrDropped } from '@/utils/focus'
 
 /**
  * Match each Chinese word with its meaning, or each question with its answer when the right column is Chinese too. The
@@ -334,9 +335,8 @@ async function askHint(): Promise<void> {
 
 async function check(): Promise<void> {
   if (busy.value) return
-  const hadBoardFocus = Boolean(
-    board.value?.contains(document.activeElement) || document.activeElement === checkAgainButton.value,
-  )
+  const focused = document.activeElement
+  const hadBoardFocus = board.value?.contains(focused) || focused === checkAgainButton.value
   busy.value = true
   checkFailed.value = false
   emit('error', null)
@@ -358,7 +358,7 @@ async function check(): Promise<void> {
       busy.value = false
       if (hadBoardFocus && !props.done) {
         void nextTick(() => {
-          if (!active || props.done) return
+          if (!active || props.done || !focusStayedOrDropped(focused)) return
           if (checkFailed.value) {
             checkAgainButton.value?.focus({ preventScroll: true })
             return

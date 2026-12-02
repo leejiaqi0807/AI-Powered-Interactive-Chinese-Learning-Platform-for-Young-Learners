@@ -49,6 +49,7 @@ function created(id: number, title: string): AdminClassPage {
     units: [],
     canPublish: false,
     detailsRevision: 'class-revision',
+    deletionRevision: 'delete-version',
   }
 }
 

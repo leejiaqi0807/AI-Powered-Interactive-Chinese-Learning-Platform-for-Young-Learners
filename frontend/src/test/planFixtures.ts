@@ -168,7 +168,7 @@ export function planSummary(overrides: Partial<PlanSummary> = {}): PlanSummary {
     daysBehind: 0,
     level: 'BEGINNER_1',
     targetLevel: 'BEGINNER_2',
-    optionalClass: { title: 'Travel Mandarin', weekFrom: 6, bestAfterUnit: 3 },
+    optionalClass: { classId: 17, title: 'Travel Mandarin', weekFrom: 6, bestAfterUnit: 3 },
     practice: { type: 'LISTENING', setId: 7, title: 'At the Café' },
     today: '2026-05-18',
     ...overrides,

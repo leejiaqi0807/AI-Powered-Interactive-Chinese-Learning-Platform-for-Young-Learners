@@ -16,10 +16,14 @@ import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.ContentStatus;
+import com.example.aichinese.dto.classes.ClassRequests;
+import com.example.aichinese.exception.ClassMembershipRequiredException;
 import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LessonRepository;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -37,6 +41,7 @@ public class ClassAccessService {
     private final LessonRepository lessonRepository;
     private final ClassEnrolmentRepository enrolmentRepository;
     private final ClassContentSupport content;
+    private final EntityManager entityManager;
 
     private static boolean isOrWasPublished(ContentStatus current, ContentStatus beforeArchive) {
         return current == ContentStatus.PUBLISHED
@@ -75,6 +80,23 @@ public class ClassAccessService {
                 && enrolmentRepository.existsByStudentIdAndCoursePackageId(student.getId(), coursePackage.getId());
     }
 
+    /** Called with the parent class locked against concurrent publication or removal. */
+    void requireJoinTarget(Long classId, ClassRequests.JoinLesson target) {
+        Lesson lesson = lessonRepository.findById(target.lessonId())
+                .filter(ClassContentSupport::isLessonLive)
+                .filter(found -> content.classesOfLesson(found).stream().anyMatch(owner -> owner.getId().equals(classId)))
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND));
+        if (target.activityType() == null && target.activityId() == null) {
+            return;
+        }
+        if (target.activityType() == null || target.activityId() == null
+                || content.findActivity(target.activityType(), target.activityId())
+                        .filter(ClassContentSupport::isLive)
+                        .filter(activity -> lesson.equals(activity.getLesson())).isEmpty()) {
+            throw new ResponseStatusException(NOT_FOUND, "Activity was not found.");
+        }
+    }
+
     /**
      * A lesson of a class the learner joined, published or archived (an archived lesson shows that it is no longer
      * available). Drafts and working copies are never returned.
@@ -99,9 +121,12 @@ public class ClassAccessService {
         if (joined != null) {
             return new StudentLesson(joined, lesson);
         }
-        if (ClassContentSupport.isLessonLive(lesson)
-                && parents.stream().anyMatch(course -> course.getContentStatus() == ContentStatus.PUBLISHED)) {
-            throw new ResponseStatusException(CONFLICT, "Join this class to open its lessons.");
+        if (ClassContentSupport.isLessonLive(lesson)) {
+            List<Long> published = parents.stream().filter(course -> course.getContentStatus() == ContentStatus.PUBLISHED)
+                    .map(CoursePackage::getId).toList();
+            if (!published.isEmpty()) {
+                throw new ClassMembershipRequiredException(lessonId, published);
+            }
         }
         throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND);
     }
@@ -128,6 +153,25 @@ public class ClassAccessService {
             throw new ResponseStatusException(CONFLICT, CLASS_ARCHIVED_READ_ONLY);
         }
         return found;
+    }
+
+    /** The caller holds the student lock. Authoring holds the exclusive parent lock before changing a lesson. */
+    StudentLesson lockOpenLesson(StudentProfile student, Long lessonId) {
+        List<Long> owners = lessonRepository.findClassIdsOfLesson(lessonId);
+        if (!owners.isEmpty()) {
+            Set<Long> joined = enrolmentRepository.findJoinedClassIds(student.getId(), owners);
+            // The repository orders owners by id. Shared legacy units may have more than one joined parent.
+            owners.stream().filter(joined::contains).forEach(coursePackageRepository::findForEnrolment);
+        }
+        Lesson lesson = lessonRepository.findById(lessonId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND));
+        // The quiz/attempt or activity used to resolve the id may already have loaded this lesson.
+        try {
+            entityManager.refresh(lesson);
+        } catch (EntityNotFoundException deleted) {
+            throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND, deleted);
+        }
+        return requireOpenLesson(student, lessonId);
     }
 
     public record StudentLesson(CoursePackage coursePackage, Lesson lesson) {

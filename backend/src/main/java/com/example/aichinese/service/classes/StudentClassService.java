@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
+import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.ClassViews;
 import com.example.aichinese.dto.classes.LessonViews;
 import com.example.aichinese.entity.ClassEnrolment;
@@ -110,9 +111,12 @@ public class StudentClassService {
      * to learn) stays visible only to learners who already joined it.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void join(SecurityUserDetails currentUser, Long classId) {
+    public void join(SecurityUserDetails currentUser, Long classId, ClassRequests.JoinLesson target) {
         StudentProfile student = studentAccess.requireLockedStudent(currentUser);
         ClassAccessService.EnrolmentState membership = access.lockForJoin(student, classId);
+        if (target != null) {
+            access.requireJoinTarget(classId, target);
+        }
         if (membership.existing() != null) {
             return;
         }
@@ -257,7 +261,7 @@ public class StudentClassService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void markVideoWatched(SecurityUserDetails currentUser, Long lessonId, Long expectedVideoId) {
         StudentProfile student = studentAccess.requireLockedStudent(currentUser);
-        ClassAccessService.StudentLesson found = access.requireOpenLesson(student, lessonId);
+        ClassAccessService.StudentLesson found = access.lockOpenLesson(student, lessonId);
         RecordedLessonVideo video = lockActiveVideo(lessonId);
         if (!video.getId().equals(expectedVideoId)) {
             throw new ResponseStatusException(CONFLICT, "Reload the lesson to confirm the current video.");

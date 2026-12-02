@@ -18,7 +18,7 @@ import org.flywaydb.core.api.MigrationVersion;
 public final class FlywayMigrationFiles {
 
     public static final Path MIGRATION_DIRECTORY = Path.of("src", "main", "resources", "db", "migration");
-    public static final List<String> EXPECTED_VERSIONS = List.of("1", "2", "3", "4", "5", "6");
+    public static final List<String> EXPECTED_VERSIONS = List.of("1", "2", "3", "4", "5", "6", "7");
     private static final Pattern MIGRATION_VERSION = Pattern.compile("^V(\\d+(?:_\\d+)*)__.+\\.sql$");
 
     private FlywayMigrationFiles() {

@@ -196,6 +196,7 @@ export interface PlanSummary {
   readonly level: MandarinLevel
   readonly targetLevel: MandarinLevel
   readonly optionalClass: {
+    readonly classId: number
     readonly title: string
     readonly weekFrom: number
     /** The Learn unit the class is best taken after (the class's own setting); null when it has none. */

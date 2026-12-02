@@ -51,14 +51,14 @@ export const adminClassesApi = {
     return apiPost<AdminClassPage>(`${classPath(classId)}/restore`)
   },
   /** A draft class that was never published, with its units and lessons. */
-  remove(classId: number) {
-    return apiDelete<null>(classPath(classId))
+  remove(classId: number, expectedRevision: string) {
+    return apiDelete<null>(classPath(classId), { params: { expectedRevision } })
   },
   addUnit(classId: number, title: string, operationId?: string) {
     return apiPost<AdminClassPage>(`${classPath(classId)}/units`, { title }, { params: { operationId } })
   },
-  renameUnit(unitId: number, title: string) {
-    return apiPut<AdminClassPage>(`/admin/units/${unitId}`, { title })
+  renameUnit(unitId: number, title: string, expectedTitle: string) {
+    return apiPut<AdminClassPage>(`/admin/units/${unitId}`, { title }, { params: { expectedTitle } })
   },
   /** A new lesson starts as a draft; the answer is its editor. */
   addLesson(unitId: number, title: string, operationId?: string) {
@@ -71,14 +71,22 @@ export const lessonEditorApi = {
     return apiGet<LessonEditor>(lessonPath(lessonId), classId === undefined ? undefined : { params: { classId } })
   },
   /** Saves the working copy: learners keep a published lesson as it was until it is published again. */
-  saveContent(lessonId: number, payload: LessonContentPayload) {
-    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/content`, payload)
+  saveContent(
+    lessonId: number,
+    payload: LessonContentPayload,
+    expectedRevision: string,
+    expectedLessonRevision?: string,
+  ) {
+    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/content`, payload, {
+      params: { expectedRevision, expectedLessonRevision },
+    })
   },
   /** Upload duration depends on file size and connection speed; callers pass an AbortSignal to cancel on leave. */
   saveVideo(
     lessonId: number,
     payload: { title: string; file: File; durationSeconds?: number | null },
-    signal?: AbortSignal,
+    signal: AbortSignal,
+    expectedRevision: string,
   ) {
     const form = new FormData()
     form.append('title', payload.title)
@@ -86,16 +94,28 @@ export const lessonEditorApi = {
     if (payload.durationSeconds !== null && payload.durationSeconds !== undefined) {
       form.append('durationSeconds', String(payload.durationSeconds))
     }
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/video`, form, { timeout: 30 * 60_000, signal })
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/video`, form, {
+      timeout: 30 * 60_000,
+      signal,
+      params: { expectedRevision },
+    })
   },
-  removeVideo(lessonId: number) {
-    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/video`)
+  removeVideo(lessonId: number, expectedRevision: string) {
+    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/video`, { params: { expectedRevision } })
   },
   addActivity(lessonId: number, payload: ActivityPayload, operationId?: string) {
     return apiPost<LessonEditor>(`${lessonPath(lessonId)}/activities`, payload, { params: { operationId } })
   },
-  updateActivity(lessonId: number, type: ClassActivityType, activityId: number, payload: ActivityPayload) {
-    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/activities/${activitySlug(type)}/${activityId}`, payload)
+  updateActivity(
+    lessonId: number,
+    type: ClassActivityType,
+    activityId: number,
+    payload: ActivityPayload,
+    expectedRevision: string,
+  ) {
+    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/activities/${activitySlug(type)}/${activityId}`, payload, {
+      params: { expectedRevision },
+    })
   },
   addQuiz(lessonId: number, payload: QuizPayload, operationId?: string) {
     return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes`, payload, { params: { operationId } })
@@ -110,19 +130,23 @@ export const lessonEditorApi = {
       params: { operationId },
     })
   },
-  updateQuestion(lessonId: number, questionId: number, payload: QuestionPayload) {
-    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`, payload)
+  updateQuestion(lessonId: number, questionId: number, payload: QuestionPayload, expectedRevision: string) {
+    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`, payload, {
+      params: { expectedRevision },
+    })
   },
-  deleteQuestion(lessonId: number, questionId: number) {
-    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`)
+  deleteQuestion(lessonId: number, questionId: number, expectedRevision: string) {
+    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`, { params: { expectedRevision } })
   },
   /** Keep: the admin checked an AI-drafted question as it is (saving an edit checks it too). */
-  keepQuestion(lessonId: number, questionId: number) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}/keep`)
+  keepQuestion(lessonId: number, questionId: number, expectedRevision: string) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}/keep`, undefined, {
+      params: { expectedRevision },
+    })
   },
   /** Publishes a draft lesson, or the saved changes of a published one: learners see this version from now on. */
-  publish(lessonId: number) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/publish`)
+  publish(lessonId: number, expectedRevision: string) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/publish`, undefined, { params: { expectedRevision } })
   },
   /** Archives a lesson so learners no longer see it while keeping existing learner history intact. */
   archive(lessonId: number) {
@@ -133,8 +157,8 @@ export const lessonEditorApi = {
     return apiPost<LessonEditor>(`${lessonPath(lessonId)}/restore`)
   },
   /** Drops the unpublished changes of a published lesson: the editor shows the published version again. */
-  discardChanges(lessonId: number) {
-    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/revision`)
+  discardChanges(lessonId: number, expectedRevision: string) {
+    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/revision`, { params: { expectedRevision } })
   },
 }
 

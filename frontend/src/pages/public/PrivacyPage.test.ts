@@ -32,7 +32,7 @@ describe('PrivacyPage', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.findAll('.public-rail-link')).toHaveLength(9)
-    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 19 November 2026')
+    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 2 December 2026')
     expect(wrapper.text()).not.toMatch(/teacher|verification|Help & support/i)
   })
 
@@ -48,6 +48,16 @@ describe('PrivacyPage', () => {
     expect(wrapper.get('#privacy-third-parties').text()).toContain(
       'account emails, support replies and the optional daily summary for admins.',
     )
+  })
+
+  it.each([
+    ['en', 'Your browser loads fonts directly from MandarinSpark.'],
+    ['ms', 'Pelayar anda memuatkan fon terus daripada MandarinSpark.'],
+    ['zh-CN', '你的浏览器直接从 MandarinSpark 加载字体。'],
+  ] as const)('identifies the site as the font host in %s', async (locale, disclosure) => {
+    i18n.global.locale.value = locale
+    const wrapper = await mountPage()
+    expect(wrapper.get('#privacy-third-parties').text()).toContain(disclosure)
   })
 })
 

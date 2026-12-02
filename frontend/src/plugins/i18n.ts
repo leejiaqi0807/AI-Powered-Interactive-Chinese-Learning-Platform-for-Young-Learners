@@ -322,16 +322,11 @@ function syncDocumentLang(locale: AppLanguage): void {
 }
 
 // Keep <html lang> (and therefore apiClientMessage / serverMessageOr) aligned on load and if locale is mutated directly.
-const stopLangSync = watch(
-  () => i18n.global.locale.value,
-  (locale) => syncDocumentLang(locale),
-  { immediate: true, flush: 'sync' },
-)
+const stopLangSync = watch(() => i18n.global.locale.value, syncDocumentLang, { immediate: true, flush: 'sync' })
 import.meta.hot?.dispose(stopLangSync)
 
 export function setLocale(locale: AppLanguage): void {
   i18n.global.locale.value = locale
-  syncDocumentLang(locale)
   safeSetItem(storageKeys.language, locale)
 }
 

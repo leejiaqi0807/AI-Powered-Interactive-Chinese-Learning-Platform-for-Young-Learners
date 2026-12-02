@@ -413,10 +413,7 @@
 .studio-analytics .admin-insights-grid > section {
   border-top: 3px solid var(--workspace-marker);
 }
-.studio-analytics .admin-insights-grid > section:nth-child(2) {
-  border-top-color: var(--workspace-marker);
-}
-.studio-analytics .admin-insights-grid > section:nth-child(3) {
+.studio-analytics .admin-insights-grid > section:has(.admin-shares) {
   border-top-color: var(--workspace-marker);
 }
 .studio-settings .panel:has(input),
@@ -523,17 +520,10 @@
   border-radius: 13px;
   background: var(--color-primary-50);
 }
-.studio-settings .admin-ai-settings-grid > section:nth-child(2) {
-  border-color: var(--border-default);
-  background: var(--color-primary-50);
-}
 .studio-settings .admin-ai-settings-grid .admin-section-title {
   display: flex;
   align-items: center;
   gap: 9px;
-  color: var(--text-brand);
-}
-.studio-settings .admin-ai-settings-grid > section:nth-child(2) .admin-section-title {
   color: var(--text-brand);
 }
 .studio-settings .admin-ai-settings-grid .callout {

@@ -32,7 +32,7 @@ const { aiProvider } = usePublicPlatformSettings()
 const hasLiveVideo = Boolean(configuredTavusDeploymentId())
 
 /** The day this notice last changed. */
-const UPDATED = '2026-11-19'
+const UPDATED = '2026-12-02'
 
 /** `ai-provider` says what really leaves the server, by the provider the server reports (aiParagraphs). */
 const SECTIONS = [

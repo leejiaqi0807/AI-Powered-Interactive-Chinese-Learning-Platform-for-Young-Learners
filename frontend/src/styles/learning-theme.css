@@ -117,7 +117,8 @@
   border-block: 1px solid var(--room-line);
   padding: 13px 0;
 }
-.focus-theme-review .learn-question {
+.focus-theme-review .learn-question,
+.focus-theme-level .learn-question {
   border-top: 4px solid var(--workspace-marker);
 }
 .focus-theme-level .plan-check > .page-eyebrow {
@@ -126,9 +127,6 @@
   border-radius: 8px;
   background: var(--color-primary-100);
   justify-self: start;
-}
-.focus-theme-level .learn-question {
-  border-top: 4px solid var(--workspace-marker);
 }
 .focus-theme .class-quiz-question {
   background:
@@ -171,9 +169,7 @@
 .focus-theme .class-matching-item {
   border-radius: 9px;
 }
-.focus-theme .class-player:has(canvas) {
-  border-top: 4px solid var(--workspace-marker);
-}
+.focus-theme .class-player:has(canvas),
 .focus-theme .class-player:has(.class-matching-column) {
   border-top: 4px solid var(--workspace-marker);
 }
@@ -231,18 +227,6 @@
 }
 .student-class-lesson .student-lesson-activity-row {
   border-radius: 8px;
-}
-.quiz-history .quiz-attempt-summary {
-  background: linear-gradient(110deg, var(--color-primary-50), #fff 70%);
-  border: 1px solid var(--border-default);
-  border-inline-start: 5px solid var(--color-primary-300);
-  border-radius: 15px;
-}
-.quiz-history .quiz-attempt-figures dd {
-  color: #5d3e87;
-  font-size: clamp(26px, 3vw, 40px);
-  font-weight: 750;
-  line-height: 1.2;
 }
 .quiz-history .quiz-review-item {
   border-radius: 12px;
@@ -560,10 +544,6 @@
 }
 .practice-workspace[data-practice='MATCHING'] .practice-match-label + .practice-match-label {
   color: #634687;
-}
-.focus-theme-review .learn-question .lesson-context-line {
-  color: var(--text-brand);
-  border-color: var(--border-default);
 }
 
 .focus-topbar-progress {

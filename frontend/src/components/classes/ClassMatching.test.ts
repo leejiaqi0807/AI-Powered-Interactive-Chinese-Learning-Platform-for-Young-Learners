@@ -37,8 +37,9 @@ function useMode(mode: HintMode): void {
   useHintSettings().remember(hintSettings({ mode, delaySeconds: 4 }))
 }
 
-function mountMatching(hintsAllowed = true, meanings = ['dad', 'mum']) {
+function mountMatching(hintsAllowed = true, meanings = ['dad', 'mum'], attachTo?: HTMLElement) {
   return mount(ClassMatching, {
+    attachTo,
     props: { title: 'Family', activityId: 5, lessonTitle: 'My Family', words, meanings, hintsAllowed, done: false },
     global: { stubs: { teleport: true } },
   })
@@ -59,6 +60,28 @@ describe('ClassMatching', () => {
     aiHelperApi.report.mockReset()
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF', delaySeconds: 4 }))
     useMode('OFF')
+  })
+
+  it.each(['wrong pairs', 'request failure'])('keeps focus outside the board after a delayed %s', async (outcome) => {
+    const pending = deferred<ActivityOutcome>()
+    api.checkMatching.mockReturnValueOnce(pending.promise)
+    const wrapper = mountMatching(false, ['dad', 'mum'], document.body)
+    const leave = document.body.appendChild(document.createElement('button'))
+    try {
+      await pair(wrapper, 1, 'dad')
+      await wrapper.get('[data-testid="match-word-2"]').trigger('click')
+      const meaning = buttonNamed(wrapper, 'mum')
+      meaning.element.focus()
+      await meaning.trigger('click')
+      expect(api.checkMatching).toHaveBeenCalledOnce()
+      leave.focus()
+      if (outcome === 'wrong pairs') pending.resolve(BOTH_WRONG)
+      else pending.reject(new Error('offline'))
+      await flushPromises()
+      expect(document.activeElement).toBe(leave)
+    } finally {
+      leave.remove()
+    }
   })
 
   it('checks a full board on the server at once, marks the wrong pairs and finishes when every pair is right', async () => {

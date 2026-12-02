@@ -28,13 +28,15 @@ describe('sessionExpiredRedirect', () => {
 describe('createMaintenanceCheck', () => {
   const UP: HealthStatusResponse = { status: 'UP', ai: 'AVAILABLE' }
 
-  function setup(health: () => Promise<HealthStatusResponse>, routeName = 'student-home') {
-    const currentRoute = ref({ name: routeName })
+  const lesson = { name: 'student-learn', ...route('/student/learn?unit=2#path', { roles: ['STUDENT'] }) }
+
+  function setup(health: () => Promise<HealthStatusResponse>, initial = lesson) {
+    const currentRoute = ref(initial)
     const replace = vi.fn(async (to: { name: string }) => {
-      currentRoute.value = { name: to.name }
+      currentRoute.value = { name: to.name, ...route('/maintenance') }
     })
     const router = { currentRoute, replace } as unknown as Pick<Router, 'currentRoute' | 'replace'>
-    return { check: createMaintenanceCheck(router, health), replace }
+    return { check: createMaintenanceCheck(router, health), replace, currentRoute }
   }
 
   it('stays on the page when the health check answers UP (the 503 was about one feature)', async () => {
@@ -55,7 +57,39 @@ describe('createMaintenanceCheck', () => {
 
     await check()
 
-    expect(replace).toHaveBeenCalledExactlyOnceWith({ name: 'maintenance' })
+    expect(replace).toHaveBeenCalledExactlyOnceWith({
+      name: 'maintenance',
+      query: { reason: 'outage', redirect: lesson.fullPath },
+    })
+  })
+
+  it('does not retain the private query of a public account link', async () => {
+    const { check, replace } = setup(vi.fn().mockRejectedValue(new Error('503')), {
+      name: 'reset-password',
+      ...route('/reset-password?token=example'),
+    })
+    await check()
+    expect(replace).toHaveBeenCalledExactlyOnceWith({ name: 'maintenance', query: undefined })
+  })
+
+  it('ignores an earlier visit’s result and checks failures on the new page independently', async () => {
+    const previous = deferred<HealthStatusResponse>()
+    const next = deferred<HealthStatusResponse>()
+    const health = vi.fn().mockReturnValueOnce(previous.promise).mockReturnValueOnce(next.promise)
+    const { check, replace, currentRoute } = setup(health)
+    const first = check()
+    currentRoute.value = { name: 'student-practice', ...route('/student/practice', { roles: ['STUDENT'] }) }
+    const second = check()
+    expect(health).toHaveBeenCalledTimes(2)
+    previous.reject(new Error('503'))
+    await first
+    expect(replace).not.toHaveBeenCalled()
+    next.reject(new Error('503'))
+    await second
+    expect(replace).toHaveBeenCalledExactlyOnceWith({
+      name: 'maintenance',
+      query: { reason: 'outage', redirect: '/student/practice' },
+    })
   })
 
   it('shares one health check between requests that fail together, and checks again later', async () => {
@@ -76,7 +110,7 @@ describe('createMaintenanceCheck', () => {
 
   it('does nothing on the maintenance page itself, so it cannot loop', async () => {
     const health = vi.fn().mockRejectedValue(new Error('503'))
-    const { check, replace } = setup(health, 'maintenance')
+    const { check, replace } = setup(health, { name: 'maintenance', ...route('/maintenance') })
 
     await check()
 
@@ -96,7 +130,7 @@ describe('createMaintenanceCheck', () => {
   })
 
   it('survives a navigation that fails', async () => {
-    const currentRoute = ref({ name: 'student-home' })
+    const currentRoute = ref(lesson)
     const replace = vi.fn().mockRejectedValue(new Error('chunk failed'))
     const router = { currentRoute, replace } as unknown as Pick<Router, 'currentRoute' | 'replace'>
     const check = createMaintenanceCheck(router, () => Promise.reject(new Error('503')))

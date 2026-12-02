@@ -68,6 +68,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.preview[0].lessons[0].title").value("First words"));
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
                 .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.data.lessonId").value(published.lessonId()))
+                .andExpect(jsonPath("$.data.classIds[0]").value(published.classId()))
                 .andExpect(jsonPath("$.message").value("Join this class to open its lessons."));
         mockMvc.perform(api.authPost(STUDENT + "/quizzes/" + published.quizId() + "/attempts", studentToken))
                 .andExpect(status().isConflict());
@@ -93,6 +95,37 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.teacherName").doesNotExist())
                 .andExpect(jsonPath("$.data.archived").value(false))
                 .andExpect(jsonPath("$.data.quizzes[0].questionCount").value(5));
+    }
+
+    @Test
+    void joiningFromALinkChecksTheLessonAndActivityBeforeChangingMembership() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass first = api.publishedClass(admin, "Destination " + uniqueSuffix());
+        PublishedClass second = api.publishedClass(admin, "Other class " + uniqueSuffix());
+        String guide = api.registerStudent(uniqueEmail("destination-guide"));
+        String learner = api.registerStudent(uniqueEmail("destination-learner"));
+        api.join(guide, first.classId());
+        JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + first.lessonId(), guide))
+                .andExpect(status().isOk()).andReturn());
+        Long activity = activityIds(lesson).get("FLASHCARDS");
+        String firstJoin = STUDENT + "/" + first.classId() + "/join";
+        String secondJoin = STUDENT + "/" + second.classId() + "/join";
+        mockMvc.perform(api.authGet(STUDENT + "/activities/flashcards/" + activity, learner))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.data.lessonId").value(first.lessonId()))
+                .andExpect(jsonPath("$.data.classIds[0]").value(first.classId()));
+        mockMvc.perform(api.jsonPost(secondJoin, learner, Map.of("lessonId", first.lessonId())))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(api.jsonPost(secondJoin, learner,
+                        Map.of("lessonId", second.lessonId(), "activityId", activity, "activityType", "FLASHCARDS")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(api.authGet(STUDENT + "/" + second.classId(), learner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.joined").value(false));
+        Map<String, Object> target = Map.of("lessonId", first.lessonId(), "activityId", activity, "activityType", "FLASHCARDS");
+        mockMvc.perform(api.jsonPost(firstJoin, learner, target)).andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(firstJoin, learner, target)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(STUDENT + "/activities/flashcards/" + activity, learner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.classId").value(first.classId()));
     }
 
     @Test
@@ -127,6 +160,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.classId").value(second.classId()))
                     .andExpect(jsonPath("$.data.classTitle").value(secondTitle))
                     .andExpect(jsonPath("$.data.archived").value(false));
+            mockMvc.perform(api.authPost(STUDENT + "/quizzes/" + original.quizId() + "/attempts", student))
+                    .andExpect(status().isOk());
         } finally {
             jdbc.update(replaceUnit, second.unitId(), second.classId(), original.unitId());
         }
@@ -161,7 +196,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.editable").value(true))
                 .andExpect(jsonPath("$.data.units[1].shared").value(true));
 
-        mockMvc.perform(api.authDelete("/api/v1/admin/classes/" + second, admin)).andExpect(status().isOk());
+        String deletePath = "/api/v1/admin/classes/" + second;
+        String reviewed = api.data(mockMvc.perform(api.authGet(deletePath, admin)).andReturn()).path("deletionRevision").asText();
+        mockMvc.perform(api.authDelete(deletePath, admin).param("expectedRevision", reviewed)).andExpect(status().isOk());
         mockMvc.perform(api.authGet(editorPath + exclusiveLesson, admin)).andExpect(status().isNotFound());
         mockMvc.perform(api.authGet(editorPath + sharedLesson, admin))
                 .andExpect(status().isOk())

@@ -242,6 +242,7 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   await expect(steps).toContainText('matches your goal: Order food.')
   await expect(steps).toContainText('matches your goal: Ask for directions.')
   await expect(steps).toContainText('Your goal · Travel')
+  const home = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/students/home')
   await startMyPath(page)
 
   // Home on her first day, with the plan.
@@ -262,6 +263,20 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   await expect(today.getByRole('link').first()).toBeVisible()
   await expect(page.getByRole('region', { name: 'Build your learning plan' })).toHaveCount(0)
   await expectConfirmEmailBanner(page, email)
+  const response = await home
+  expect(response.ok()).toBe(true)
+  const { data } = (await response.json()) as {
+    data: { plan: { optionalClass: { classId: number; title: string } | null } | null }
+  }
+  const recommendation = data.plan?.optionalClass
+  expect(recommendation).toBeTruthy()
+  const recommendedClass = today.getByRole('listitem').filter({ hasText: recommendation!.title })
+  const viewClass = recommendedClass.getByRole('link', { name: 'View class' })
+  await expect(viewClass).toHaveAttribute('href', `/student/classes/${recommendation!.classId}`)
+  await viewClass.click()
+  await expect(page).toHaveURL(`/student/classes/${recommendation!.classId}`)
+  await expect(page.getByRole('heading', { name: recommendation!.title, level: 1 })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Join class' })).toBeVisible()
 })
 
 test('a learner who picks No date gets a plan that follows her daily time', async ({ page }) => {

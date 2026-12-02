@@ -44,6 +44,11 @@ public final class MySqlSchema implements AutoCloseable {
         return dataSource;
     }
 
+    /** Allows Spring to use its normal connection pool against this disposable schema. */
+    public String jdbcUrl() {
+        return dataSource.getUrl();
+    }
+
     public JdbcTemplate jdbc() {
         return jdbc;
     }

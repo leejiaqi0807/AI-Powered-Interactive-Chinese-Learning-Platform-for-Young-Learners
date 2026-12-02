@@ -117,6 +117,7 @@ public class LessonRevisionService {
     private void copyQuestion(QuizQuestion question, Quiz quiz, List<QuizOption> options) {
         QuizQuestion copy = new QuizQuestion();
         copy.setQuiz(quiz);
+        copy.setSourceQuestion(question);
         copy.setQuestionType(question.getQuestionType());
         copy.setQuestionText(question.getQuestionText());
         copy.setCorrectAnswerText(question.getCorrectAnswerText());
@@ -339,10 +340,13 @@ public class LessonRevisionService {
      */
     private void replaceQuestions(Quiz source, List<QuizQuestion> sourceQuestions, List<QuizQuestion> copyQuestions) {
         quizAttemptAnswerRepository.deleteUnsubmittedByQuizId(source.getId());
-        deleteQuestions(sourceQuestions);
         for (QuizQuestion question : copyQuestions) {
+            question.setSourceQuestion(null);
             question.setQuiz(source);
         }
+        // Flush the promoted questions and release their source links before deleting the old live rows.
+        quizQuestionRepository.flush();
+        deleteQuestions(sourceQuestions);
     }
 
     /**

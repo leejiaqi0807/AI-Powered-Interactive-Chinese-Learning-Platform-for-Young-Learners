@@ -30,7 +30,7 @@ function containsUnsafePathSegment(basePath: string): boolean {
   })
 }
 
-function resolveAppRoute(path: string | null) {
+export function resolveAppRoute(path: string | null) {
   const trimmed = path?.trim()
   if (!trimmed || !trimmed.startsWith('/') || trimmed.startsWith('//')) return null
   // eslint-disable-next-line no-control-regex

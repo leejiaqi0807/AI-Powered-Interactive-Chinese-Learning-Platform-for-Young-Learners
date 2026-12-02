@@ -867,6 +867,11 @@ html:has(.learn-page) {
     --origin: max(125px, 25cqw);
   }
 }
+@media (max-width: 38rem) {
+  .learn-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @container (max-width:570px) {
   .learn-banner.is-here {
     padding-inline: 16px;

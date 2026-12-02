@@ -68,7 +68,27 @@
         </RouterLink>
       </section>
 
-      <DataNotice :error="failure?.message()" :error-title="failure?.titleKey ? t(failure.titleKey) : undefined">
+      <DataNotice v-if="contentConflict" :error="t('lessonEditor.conflictingEdits')">
+        <template #actions>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="writePending" @click="reviewContent">
+            {{ t('adminClasses.details.reviewSaved') }}
+          </button>
+        </template>
+      </DataNotice>
+      <section v-if="reviewedContent" class="panel card-body" aria-live="polite">
+        <h2 class="card-title">{{ t('lessonEditor.savedVersion') }}</h2>
+        <p>{{ reviewedContent.title }} · {{ reviewedContent.unitTitle }}</p>
+        <ul v-if="reviewedContent.keyPhrases.length">
+          <li v-for="(phrase, index) in reviewedContent.keyPhrases" :key="index">
+            {{ phrase.chinese }} · {{ phrase.pinyin }} · {{ phrase.meaning }}
+          </li>
+        </ul>
+      </section>
+      <DataNotice
+        v-if="!contentConflict || failure?.titleKey === 'lessonEditor.loadSavedFailed'"
+        :error="failure?.message()"
+        :error-title="failure?.titleKey ? t(failure.titleKey) : undefined"
+      >
         <!-- A failed save can be repeated from here; a load error has its own retry in the page's error state. -->
         <template v-if="failure?.retry" #actions>
           <button
@@ -95,6 +115,7 @@
         :title-error="titleError"
         :write-pending="writePending"
         @blur-title="validateTitle"
+        @stale="onPanelStale"
         @updated="applyEditor"
         @notice="showToast"
         @saving="panelSaving = $event"
@@ -103,6 +124,7 @@
         v-else-if="tab === 'activities'"
         :editor="editor"
         :inert="saving"
+        @stale="onPanelStale"
         @updated="applyEditor"
         @notice="showToast"
         @saving="panelSaving = $event"
@@ -111,6 +133,7 @@
         v-else-if="tab === 'quiz'"
         :editor="editor"
         :inert="saving"
+        @stale="onPanelStale"
         @updated="applyEditor"
         @notice="showToast"
         @error="onPanelError"
@@ -143,7 +166,7 @@
               ref="saveDraftButton"
               type="button"
               class="btn btn-secondary"
-              :disabled="writePending || !dirty || !content.title.trim()"
+              :disabled="writePending || contentConflict || !dirty || !content.title.trim()"
               :aria-busy="pendingAction === 'save'"
               data-testid="save-draft"
               @click="saveContent()"
@@ -154,7 +177,7 @@
               ref="publishButton"
               type="button"
               class="btn btn-primary"
-              :disabled="writePending || Boolean(publishBlocker)"
+              :disabled="writePending || contentConflict || Boolean(publishBlocker)"
               :aria-describedby="publishBlocker ? 'lesson-publish-hint' : undefined"
               data-testid="open-publish"
               @click="dialog = 'publish'"
@@ -440,6 +463,9 @@ const readOnlyReason = computed(() => {
 
 // Content form (saved with Save draft)
 
+const contentConflict = ref(false)
+const reviewedContent = shallowRef<LessonEditor | null>(null)
+const contentBase = shallowRef<LessonEditor | null>(null)
 const content = ref<LessonContentPayload>({ title: '', unitId: null, keyPhrases: [] })
 const draft = computed(() => lessonDraftFields(content.value))
 const draftJson = computed(() => JSON.stringify(draft.value))
@@ -471,6 +497,9 @@ const livePreview = computed<LessonEditor | null>(() =>
 )
 
 function fillContent(lesson: LessonEditor): void {
+  contentConflict.value = false
+  reviewedContent.value = null
+  contentBase.value = lesson
   content.value = savedLessonContent(lesson)
   resetTitleError()
 }
@@ -501,7 +530,9 @@ usePageRedirect(() => {
   }
 })
 
-const pendingAction = ref<'save' | 'publish' | 'discard' | 'archive' | 'restoreLesson' | 'restoreQuestion' | null>(null)
+const pendingAction = ref<
+  'review' | 'save' | 'publish' | 'discard' | 'archive' | 'restoreLesson' | 'restoreQuestion' | null
+>(null)
 const saving = computed(() => pendingAction.value !== null)
 const saveDraftButton = ref<HTMLButtonElement | null>(null)
 const publishButton = ref<HTMLButtonElement | null>(null)
@@ -511,6 +542,18 @@ const failure = shallowRef<{ titleKey?: string; message: () => string; retry?: (
 /** A write of the open tab's panel is out (video upload/remove, hint switch, question, AI draft, activity). */
 const panelSaving = ref(false)
 const pendingQuizDraft = ref(false)
+
+async function onPanelStale(): Promise<void> {
+  const current = editor.value
+  const version = pageVersion
+  if (!current) return
+  const latest = await lessonEditorApi.get(current.lessonId, current.classId).catch(() => null)
+  if (latest && version === pageVersion && editor.value === current) {
+    const panelFailure = failure.value
+    applyEditor(latest)
+    failure.value = panelFailure
+  }
+}
 
 function onPanelError(reason: unknown, errorKey: string): void {
   failure.value = { message: () => resolveApiError(reason, t(errorKey)) }
@@ -565,14 +608,20 @@ async function persistContent(
   id: number,
   isCurrent: () => boolean,
   submittedSnapshot = formSnapshot.value,
+  reviewedLessonRevision?: string,
 ): Promise<boolean> {
   const submittedDraft = draft.value
   const payload = { ...submittedDraft, unitId: content.value.unitId }
   let next: LessonEditor
   try {
-    next = await lessonEditorApi.saveContent(id, payload)
+    if (!contentBase.value) return false
+    next = await lessonEditorApi.saveContent(id, payload, contentBase.value.contentRevision, reviewedLessonRevision)
   } catch (reason) {
     if (!isCurrent()) return false
+    if (apiErrorStatus(reason) === 409) {
+      contentConflict.value = true
+      dialog.value = null
+    }
     if (!isWriteOutcomeUnknown(reason)) throw reason
     const saved = await lessonEditorApi.get(id, classId.value ?? undefined).catch(() => null)
     if (!isCurrent()) return false
@@ -581,8 +630,39 @@ async function persistContent(
     next = saved
   }
   if (!isCurrent()) return false
+  contentBase.value = next
   applyEditor(next, formSnapshot.value !== submittedSnapshot)
   return true
+}
+
+async function reviewContent(): Promise<void> {
+  const base = contentBase.value
+  if (!base || writePending.value) return
+  await runPageAction(
+    'review',
+    async (isCurrent) => {
+      const latest = await lessonEditorApi.get(base.lessonId, base.classId)
+      if (!isCurrent()) return
+      const local = content.value
+      const original = savedLessonContent(base)
+      const changedPhrases = JSON.stringify(lessonDraftFields(local).keyPhrases) !== JSON.stringify(original.keyPhrases)
+      applyEditor(latest, false)
+      if (!latest.editable) return
+      // Keep the administrator's edits, and take every field they left alone from the saved lesson.
+      content.value = {
+        title: local.title.trim() === original.title ? latest.title : local.title,
+        unitId: local.unitId === original.unitId ? latest.unitId : local.unitId,
+        keyPhrases: changedPhrases ? local.keyPhrases : savedLessonContent(latest).keyPhrases,
+      }
+      reviewedContent.value = latest
+    },
+    (reason) => {
+      failure.value = {
+        titleKey: 'lessonEditor.loadSavedFailed',
+        message: () => resolveApiError(reason, t('lessonEditor.loadSavedFailed')),
+      }
+    },
+  )
 }
 
 function saveFailureMessage(reason: unknown): string {
@@ -593,7 +673,7 @@ function saveFailureMessage(reason: unknown): string {
 
 async function saveContent(restoreFocus = false): Promise<void> {
   const id = lessonId.value
-  if (id === null || writePending.value || !editor.value?.editable || !validateTitle()) return
+  if (id === null || writePending.value || contentConflict.value || !editor.value?.editable || !validateTitle()) return
   const version = pageVersion
   const shouldRestoreFocus = restoreFocus || document.activeElement === saveDraftButton.value
   const movedPublishedUnit = editor.value.status === 'PUBLISHED' && content.value.unitId !== editor.value.unitId
@@ -724,6 +804,10 @@ async function runDialogAction(
     (isCurrent) => work(id, isCurrent),
     (reason) => {
       dialogError.value = resolveApiError(reason, t(errorKey))
+      if (apiErrorStatus(reason) === 409 && (action === 'publish' || action === 'discard')) {
+        dialog.value = null
+        contentConflict.value = true
+      }
     },
   )
 }
@@ -733,13 +817,13 @@ async function publish(): Promise<void> {
   await runDialogAction(
     'publish',
     async (id, isCurrent) => {
-      if (dirty.value && !(await persistContent(id, isCurrent))) return
+      if (dirty.value && !(await persistContent(id, isCurrent, formSnapshot.value, editor.value!.revision))) return
       if (editor.value?.status === 'PUBLISHED' && !editor.value.hasUnpublishedChanges) {
         dialog.value = null
         showToast(t('lessonEditor.saved'))
         return
       }
-      const next = await lessonEditorApi.publish(id)
+      const next = await lessonEditorApi.publish(id, editor.value!.revision)
       if (!isCurrent()) return
       applyEditor(next)
       justPublished.value = true
@@ -755,7 +839,7 @@ async function discardChanges(): Promise<void> {
   await runDialogAction(
     'discard',
     async (id, isCurrent) => {
-      const next = await lessonEditorApi.discardChanges(id)
+      const next = await lessonEditorApi.discardChanges(id, editor.value!.revision)
       if (!isCurrent()) return
       applyEditor(next, false)
       dialog.value = null
@@ -861,6 +945,8 @@ watch(
   lessonContext,
   () => {
     pageVersion++
+    contentConflict.value = false
+    reviewedContent.value = null
     pendingAction.value = null
     dialog.value = null
     hideToast()

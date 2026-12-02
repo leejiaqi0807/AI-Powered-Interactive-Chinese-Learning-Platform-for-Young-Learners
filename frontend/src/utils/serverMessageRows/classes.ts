@@ -1,10 +1,23 @@
 import type { MessageRow } from './types'
 
-export const JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE = 'Join this class to open its lessons.'
-
 /** Backend messages of the classes module, translated like the rows in utils/serverMessages.ts. */
 export const CLASSES_MESSAGES: readonly MessageRow[] = [
   // Classes and units (admin class authoring)
+  [
+    'This draft class changed. Review the class before deleting it.',
+    'Draf kelas ini telah berubah. Semak kelas sebelum memadamkannya.',
+    '这个课堂草稿已被修改。请核对课堂内容后再删除。',
+  ],
+  [
+    'This unit changed. Review its saved title before renaming it.',
+    'Unit ini telah berubah. Semak tajuk tersimpan sebelum menamakannya semula.',
+    '该单元已被修改。请核对已保存的标题，再重新命名。',
+  ],
+  [
+    'This lesson changed. Review the saved version before applying your edits.',
+    'Pelajaran ini telah berubah. Semak versi tersimpan sebelum menggunakan suntingan anda.',
+    '该课时已被修改。请核对已保存的版本，再应用你的修改。',
+  ],
   [
     'Class details changed. Review the saved details before saving again.',
     'Butiran kelas telah berubah. Semak butiran tersimpan sebelum menyimpan semula.',
@@ -238,9 +251,9 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     '学习者提交作答后，测验题目不能再修改。',
   ],
   [
-    'This quiz has changed. Reload the lesson before editing its questions.',
-    'Kuiz ini telah berubah. Muat semula pelajaran sebelum menyunting soalannya.',
-    '该测验已更改。请重新加载课时，再编辑题目。',
+    'This question could not be matched to the working copy. Select the question again.',
+    'Soalan ini tidak dapat dipadankan dengan salinan kerja. Pilih soalan itu semula.',
+    '无法确认这道题在当前草稿中对应哪一道题，请重新选择。',
   ],
   [
     'Invalid question type. Allowed values are MULTIPLE_CHOICE, TRUE_FALSE, FILL_BLANK, MATCH_WORD_MEANING, MATCH_WORD_IMAGE, LISTEN_CHOOSE, REARRANGE_SENTENCE, CHOOSE_PINYIN, CHOOSE_TONE, or CHARACTER_MEANING.',
@@ -267,7 +280,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
 
   // Joining, leaving and archived classes (learners)
   [
-    JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE,
+    'Join this class to open its lessons.',
     'Sertai kelas ini untuk membuka pelajarannya.',
     '加入这个课堂后才能打开其课时。',
   ],

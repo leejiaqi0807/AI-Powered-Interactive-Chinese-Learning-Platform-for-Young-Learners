@@ -145,7 +145,7 @@ class PlanViewAssembler {
         PlanViews.OptionalClass optionalClass = steps.stream()
                 .filter(step -> step.status() == PlanViews.StepStatus.OPTIONAL)
                 .min(Comparator.comparing(step -> !Objects.equals(step.refId(), picked)))
-                .map(step -> new PlanViews.OptionalClass(step.title(), step.weekFrom(), step.bestAfterUnit()))
+                .map(step -> new PlanViews.OptionalClass(step.refId(), step.title(), step.weekFrom(), step.bestAfterUnit()))
                 .orElse(null);
         PlanViews.Milestone milestone = milestone(plan, steps);
         return new PlanViews.Summary(

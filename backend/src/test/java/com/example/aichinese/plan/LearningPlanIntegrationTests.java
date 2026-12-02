@@ -666,6 +666,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             int last = steps.stream().mapToInt(LearningPlanStep::getPosition).max().orElse(0);
             stepRepository.saveAll(List.of(classStep(saved, market, last + 1), classStep(saved, station, last + 2)));
             mockMvc.perform(api.authGet(PLAN + "/overview", token))
+                    .andExpect(jsonPath("$.data.plan.optionalClass.classId").value(market))
                     .andExpect(jsonPath("$.data.plan.optionalClass.title").value(marketTitle));
 
             // "Pick this first" is kept with the plan, and Home names the picked class (S3.19/S3.20).
@@ -677,6 +678,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.pickedClassId").value(station));
             mockMvc.perform(api.authGet(HOME, token))
                     .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.plan.optionalClass.classId").value(station))
                     .andExpect(jsonPath("$.data.plan.optionalClass.title").value(stationTitle));
 
             // Only a class of the plan can be picked; the pick stays as it was.

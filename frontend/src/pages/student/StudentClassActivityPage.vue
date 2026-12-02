@@ -132,13 +132,12 @@ import { usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay, type ClassActivityType } from '@/types/classes'
-import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { classCoverStyle } from '@/utils/classCover'
-import { classActivityRoute, classLessonRoute } from '@/utils/classes'
+import { classActivityRoute, classLessonRoute, classMembershipRedirect } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatList, ratioPercent } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
-import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import '@/styles/classes.css'
 
 const VALID_ACTIVITY_TYPES: ReadonlySet<string> = new Set(CLASS_ACTIVITY_TYPES)
@@ -175,17 +174,13 @@ const lessonRoute = computed(() =>
     ? classLessonRoute(classId.value, lessonId.value)
     : { name: 'student-classes' },
 )
-const needsEnrollment = computed(
-  () =>
-    resource.errorStatus.value === 409 &&
-    hasServerMessage(resource.errorReason.value, SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS),
-)
-const isArchivedConflict = computed(() => resource.errorStatus.value === 409 && !needsEnrollment.value)
-const loadError = computed(() => (needsEnrollment.value ? null : resource.error.value))
-const loading = computed(() => resource.loading.value || needsEnrollment.value)
+const membershipRedirect = computed(() => classMembershipRedirect(resource.errorReason.value, route, router))
+const isArchivedConflict = computed(() => resource.errorStatus.value === 409 && !membershipRedirect.value)
+const loadError = computed(() => (membershipRedirect.value ? null : resource.error.value))
+const loading = computed(() => resource.loading.value || !!membershipRedirect.value)
 
 usePageRedirect(() => {
-  if (needsEnrollment.value) return { name: 'unauthorized', query: { redirect: route.fullPath } }
+  if (membershipRedirect.value) return membershipRedirect.value
   const current = play.value
   if (!current || current.type !== activityType.value || current.id !== activityId.value) return null
   if (current.classId === routeClassId.value && current.lessonId === routeLessonId.value) {

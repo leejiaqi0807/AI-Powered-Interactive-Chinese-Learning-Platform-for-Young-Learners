@@ -1,6 +1,7 @@
 package com.example.aichinese;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -73,8 +74,13 @@ class SchemaEnumContractTests {
     private static final Pattern ALTER_TABLE = Pattern.compile(
             "^ALTER\\s+TABLE\\s+(\\w+)\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern ADD_INTEGER_COLUMN = Pattern.compile(
-            "ADD\\s+COLUMN\\s+\\w+\\s+(?:TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|BIGINT)"
-                    + "\\s+NOT\\s+NULL\\s+DEFAULT\\s+-?\\d+",
+            "ADD\\s+COLUMN\\s+\\w+\\s+(?:BIGINT\\s+NULL|(?:TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|BIGINT)"
+                    + "\\s+NOT\\s+NULL\\s+DEFAULT\\s+-?\\d+)",
+            Pattern.CASE_INSENSITIVE);
+    private static final String SINGLE_COLUMN = "\\(\\s*\\w+\\s*\\)";
+    private static final Pattern ADD_KEY_CONSTRAINT = Pattern.compile(
+            "ADD\\s+CONSTRAINT\\s+\\w+\\s+(?:UNIQUE\\s*" + SINGLE_COLUMN
+                    + "|FOREIGN\\s+KEY\\s*" + SINGLE_COLUMN + "\\s+REFERENCES\\s+\\w+\\s*" + SINGLE_COLUMN + ")",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern MODIFY_TEXT_COLUMN = Pattern.compile(
             "MODIFY\\s+(\\w+)\\s+VARCHAR\\(\\d+\\)\\s+CHARACTER\\s+SET\\s+\\w+\\s+COLLATE\\s+\\w+\\s+"
@@ -123,14 +129,15 @@ class SchemaEnumContractTests {
         }
         Matcher alteration = ALTER_TABLE.matcher(statement);
         if (alteration.matches()) {
-            // Plain integer additions and varchar collation changes preserve existing enum and CHECK contracts.
+            // Plain integer additions and single-column keys preserve the enum and CHECK definitions.
             Map<String, Set<String>> enumColumns = ENUM_COLUMNS.get(alteration.group(1).toLowerCase(Locale.ROOT));
             assertThat(enumColumns).as("Existing table in %s", statement).isNotNull();
             for (String clause : alteration.group(2).split(",")) {
-                if (ADD_INTEGER_COLUMN.matcher(clause.strip()).matches()) {
+                String change = clause.strip();
+                if (ADD_INTEGER_COLUMN.matcher(change).matches() || ADD_KEY_CONSTRAINT.matcher(change).matches()) {
                     continue;
                 }
-                Matcher modified = MODIFY_TEXT_COLUMN.matcher(clause.strip());
+                Matcher modified = MODIFY_TEXT_COLUMN.matcher(change);
                 assertThat(modified.matches()).as("Unhandled schema change: %s", clause).isTrue();
                 assertThat(enumColumns).as("Modified text column must not replace an enum")
                         .doesNotContainKey(modified.group(1).toLowerCase(Locale.ROOT));
@@ -241,6 +248,15 @@ class SchemaEnumContractTests {
             }
         }
         return openParen;
+    }
+
+    @Test
+    void addedKeysDoNotHideUnknownClausesOrEnumReplacements() {
+        String prefix = "ALTER TABLE quizzes ADD CONSTRAINT example_key UNIQUE (lesson_id), ";
+        assertThatThrownBy(() -> apply(prefix + "ADD CONSTRAINT example_check CHECK (id > 0)"))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("Unhandled schema change");
+        assertThatThrownBy(() -> apply(prefix + "MODIFY content_status VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL"))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("Modified text column must not replace an enum");
     }
 
     @Test

@@ -97,8 +97,8 @@ public class AdminClassController {
     @DeleteMapping("/classes/{classId}")
     public ApiResponse<Void> deleteClass(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long classId) {
-        classes.deleteClass(currentUser, classId);
+            @PathVariable Long classId, @RequestParam(required = false) String expectedRevision) {
+        classes.deleteClass(currentUser, classId, expectedRevision);
         return ApiResponse.success("Draft class deleted.", null);
     }
 
@@ -116,8 +116,9 @@ public class AdminClassController {
     public ApiResponse<AdminClassViews.ClassPage> renameUnit(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long unitId,
+            @RequestParam(required = false) String expectedTitle,
             @Valid @RequestBody ClassRequests.UnitTitle request) {
-        return ApiResponse.success("Unit renamed.", classes.renameUnit(currentUser, unitId, request));
+        return ApiResponse.success("Unit renamed.", classes.renameUnit(currentUser, unitId, request, expectedTitle));
     }
 
     /** Adds a draft lesson to the unit and answers with its editor. */

@@ -240,9 +240,13 @@ test('an admin creates, edits and deletes a draft class with an audit trail', as
     })
   } finally {
     if (createdClassId !== null) {
-      await bestEffortApi(request, E2E_ACCOUNTS.admin, (headers) =>
-        request.delete(`${API_BASE_URL}/admin/classes/${createdClassId}`, { headers }),
-      )
+      await bestEffortApi(request, E2E_ACCOUNTS.admin, async (headers) => {
+        const path = `${API_BASE_URL}/admin/classes/${createdClassId}`
+        const current = await request.get(path, { headers })
+        if (!current.ok()) return current
+        const { data } = await current.json()
+        return request.delete(path, { headers, params: { expectedRevision: data.deletionRevision } })
+      })
     }
   }
 })

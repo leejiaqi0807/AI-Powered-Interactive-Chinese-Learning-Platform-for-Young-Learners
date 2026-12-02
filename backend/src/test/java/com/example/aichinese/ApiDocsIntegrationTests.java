@@ -133,6 +133,7 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         assertEquals("binary", downloadFormat(paths, "/api/v1/admin/audit-logs/export", "text/csv"));
         assertEquals("binary", downloadFormat(paths, "/api/v1/admin/ai/usage-logs/export", "text/csv"));
         for (String path : List.of("/api/v1/admin/support/attachments/{messageId}",
+                "/api/v1/admin/lessons/{lessonId}/video/{videoId}/stream",
                 "/api/v1/students/classes/lessons/{lessonId}/video/{videoId}/stream")) {
             assertEquals("binary", downloadFormat(paths, path, MediaType.ALL_VALUE));
             JsonNode responses = paths.required(path).requiredAt("/get/responses");

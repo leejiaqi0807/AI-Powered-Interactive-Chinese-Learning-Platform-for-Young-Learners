@@ -82,13 +82,34 @@
           </div>
         </div>
       </div>
+      <section v-if="saved" aria-live="polite">
+        <h3 class="card-title">{{ t('lessonEditor.savedVersion') }}</h3>
+        <p>{{ saved.title }}</p>
+        <ul>
+          <li v-for="(row, index) in saved.characters" :key="index">
+            {{ row.character }} · {{ row.pinyin }} · {{ row.meaning }}
+          </li>
+          <li v-for="(row, index) in [...saved.pairs, ...saved.cards]" :key="index">
+            {{ row.chinese }} · {{ row.pinyin }} · {{ row.meaning }}
+          </li>
+        </ul>
+        <button type="button" class="btn btn-secondary btn-sm" @click="reviewSaved(saved)">
+          {{ t('lessonEditor.continueEditing') }}
+        </button>
+      </section>
     </form>
     <template #footer>
       <p v-if="error" class="field-error" role="alert">{{ error }}</p>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">
         {{ t('common.cancel') }}
       </button>
-      <button type="submit" class="btn btn-primary" :form="formId" :disabled="busy || !title.trim()" :aria-busy="busy">
+      <button
+        type="submit"
+        class="btn btn-primary"
+        :form="formId"
+        :disabled="busy || Boolean(saved) || !title.trim()"
+        :aria-busy="busy"
+      >
         {{ t('lessonEditor.activities.save') }}
       </button>
     </template>
@@ -118,10 +139,11 @@ const props = defineProps<{
   type: ClassActivityType
   /** The slot's activity, or null to add it. */
   activity: EditorActivity | null
+  saved?: EditorActivity | null
   busy: boolean
   error: string | null
 }>()
-const emit = defineEmits<{ save: [payload: ActivityPayload]; close: [] }>()
+const emit = defineEmits<{ save: [payload: ActivityPayload]; close: []; review: [saved: EditorActivity] }>()
 
 const { t } = useLocalMessages({ lessonEditor: lessonEditorMessages })
 const formId = useId()
@@ -222,8 +244,18 @@ function removeRow(index: number, event: MouseEvent): void {
   )
 }
 
+function reviewSaved(saved: EditorActivity): void {
+  const original = props.activity
+  if (!original) return
+  if (title.value.trim() === original.title) title.value = saved.title
+  if (JSON.stringify(normalizeKeyPhrases(rows.value)) === JSON.stringify(normalizeKeyPhrases(savedRows(original)))) {
+    rows.value = savedRows(saved)
+  }
+  emit('review', saved)
+}
+
 function save(): void {
-  if (props.busy || !title.value.trim()) return
+  if (props.busy || props.saved || !title.value.trim()) return
   const payload: ActivityPayload = {
     type: props.type,
     title: title.value.trim(),

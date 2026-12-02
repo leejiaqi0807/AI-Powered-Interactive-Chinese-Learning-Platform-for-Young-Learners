@@ -327,7 +327,7 @@ public final class PlanViews {
      * "Optional · Everyday Conversations"; {@code bestAfterUnit} is the class's own "Best after Unit N" (null when it has
      * none).
      */
-    public record OptionalClass(String title, int weekFrom, Integer bestAfterUnit) {
+    public record OptionalClass(Long classId, String title, int weekFrom, Integer bestAfterUnit) {
     }
 
     /** A Practice set from the student's focus that is not done yet. */

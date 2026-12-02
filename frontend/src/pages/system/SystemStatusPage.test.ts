@@ -123,7 +123,7 @@ describe('SystemStatusPage 404', () => {
 describe('SystemStatusPage 403', () => {
   it('says a lesson of a class not joined is for its members, with the way back and Join class (P3.02)', () => {
     signInAs('STUDENT')
-    route.query = { redirect: '/student/classes/12/lessons/34' }
+    route.query = { reason: 'membership', redirect: '/student/classes/12/lessons/34' }
 
     const wrapper = mountPage('unauthorized')
 
@@ -132,7 +132,7 @@ describe('SystemStatusPage 403', () => {
       'Lessons open after you join the class. Joining is free.',
     )
     expect(actions(wrapper)).toEqual([
-      ['Back to class', JSON.stringify({ name: 'student-class', params: { classId: '12' } })],
+      ['Back to class', JSON.stringify({ name: 'student-class', params: { classId: 12 } })],
       ['Join class', null],
     ])
     expect(wrapper.get('[data-testid="system-class"]').classes()).toContain('btn-secondary')
@@ -144,7 +144,7 @@ describe('SystemStatusPage 403', () => {
 
   it('joins the class and opens the lesson that was refused', async () => {
     signInAs('STUDENT')
-    route.query = { redirect: '/student/classes/12/lessons/34' }
+    route.query = { reason: 'membership', redirect: '/student/classes/12/lessons/34' }
     const joined = deferred<void>()
     join.mockReturnValueOnce(joined.promise)
     const wrapper = mountPage('unauthorized')
@@ -155,13 +155,32 @@ describe('SystemStatusPage 403', () => {
     joined.resolve()
     await flushPromises()
 
-    expect(join).toHaveBeenCalledExactlyOnceWith(12)
+    expect(join).toHaveBeenCalledExactlyOnceWith(12, { lessonId: 34 })
     expect(router.replace).toHaveBeenCalledWith('/student/classes/12/lessons/34')
+  })
+
+  it('passes the exact activity to enrolment and resumes the original position', async () => {
+    signInAs('STUDENT')
+    const redirect = '/student/classes/12/lessons/34/activities/tracing/5#board'
+    route.query = { reason: 'membership', redirect }
+    const wrapper = mountPage('unauthorized')
+    await wrapper.get('[data-testid="system-join"]').trigger('click')
+    await flushPromises()
+    expect(join).toHaveBeenCalledExactlyOnceWith(12, { lessonId: 34, activityType: 'TRACING', activityId: 5 })
+    expect(router.replace).toHaveBeenCalledWith(redirect)
+  })
+
+  it('offers ordinary access recovery for a lesson URL without a membership refusal', () => {
+    signInAs('STUDENT')
+    route.query = { redirect: '/student/classes/12/lessons/34' }
+    const wrapper = mountPage('unauthorized')
+    expect(wrapper.find('[data-testid="system-join"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="system-switch-account"]').exists()).toBe(true)
   })
 
   it('says why the class could not be joined and stays', async () => {
     signInAs('STUDENT')
-    route.query = { redirect: '/student/classes/12/lessons/34' }
+    route.query = { reason: 'membership', redirect: '/student/classes/12/lessons/34' }
     join.mockRejectedValueOnce(new Error('offline'))
     const wrapper = mountPage('unauthorized')
 
@@ -178,7 +197,7 @@ describe('SystemStatusPage 403', () => {
     async (change) => {
       signInAs('STUDENT')
       const target = '/student/classes/12/lessons/34?from=classes#video'
-      route.query = { redirect: target }
+      route.query = { reason: 'membership', redirect: target }
       join.mockResolvedValueOnce(undefined)
       router.replace.mockRejectedValueOnce(new Error('chunk load failed'))
       const wrapper = mountPage('unauthorized')
@@ -186,7 +205,7 @@ describe('SystemStatusPage 403', () => {
       await wrapper.get('[data-testid="system-join"]').trigger('click')
       await flushPromises()
 
-      expect(join).toHaveBeenCalledExactlyOnceWith(12)
+      expect(join).toHaveBeenCalledExactlyOnceWith(12, { lessonId: 34 })
       expect(router.replace).toHaveBeenCalledExactlyOnceWith(target)
       expect(wrapper.get('h1').text()).toBe('You’ve joined the class')
       expect(wrapper.find('[data-testid="system-join"]').exists()).toBe(false)
@@ -222,7 +241,7 @@ describe('SystemStatusPage 403', () => {
     'does not offer to join a class from an invalid lesson link %s',
     (redirect) => {
       signInAs('STUDENT')
-      route.query = { redirect }
+      route.query = { reason: 'membership', redirect }
       expect(mountPage('unauthorized').find('[data-testid="system-join"]').exists()).toBe(false)
       expect(join).not.toHaveBeenCalled()
     },
@@ -230,7 +249,7 @@ describe('SystemStatusPage 403', () => {
 
   it('keeps the newer account on its own page when an earlier class join completes', async () => {
     signInAs('STUDENT')
-    route.query = { redirect: '/student/classes/12/lessons/34' }
+    route.query = { reason: 'membership', redirect: '/student/classes/12/lessons/34' }
     const joined = deferred<void>()
     join.mockReturnValueOnce(joined.promise)
     const wrapper = mountPage('unauthorized')
@@ -269,7 +288,7 @@ describe('SystemStatusPage 403', () => {
 
   it('does not take an admin to a learner class page', () => {
     signInAs('ADMIN')
-    route.query = { redirect: '/student/classes/12/lessons/34' }
+    route.query = { reason: 'membership', redirect: '/student/classes/12/lessons/34' }
 
     const wrapper = mountPage('unauthorized')
 
@@ -279,12 +298,12 @@ describe('SystemStatusPage 403', () => {
 
   it('lets an admin with a learner role join the refused lesson and keeps the admin home', async () => {
     signInAs('ADMIN', 'STUDENT')
-    route.query = { redirect: '/student/classes/12/lessons/34' }
+    route.query = { reason: 'membership', redirect: '/student/classes/12/lessons/34' }
     const wrapper = mountPage('unauthorized')
     expect(wrapper.get('.brand-stub').attributes('href')).toBe('/admin/dashboard')
     await wrapper.get('[data-testid="system-join"]').trigger('click')
     await flushPromises()
-    expect(join).toHaveBeenCalledExactlyOnceWith(12)
+    expect(join).toHaveBeenCalledExactlyOnceWith(12, { lessonId: 34 })
     expect(router.replace).toHaveBeenCalledWith('/student/classes/12/lessons/34')
   })
 
@@ -343,6 +362,18 @@ describe('SystemStatusPage 403', () => {
 describe('SystemStatusPage maintenance', () => {
   const RETRY = '[data-testid="system-retry"]'
   const STILL_DOWN = '[data-testid="system-still-down"]'
+
+  it('resumes the interrupted page and explains a service outage to a signed-in learner', async () => {
+    signInAs('STUDENT')
+    const target = '/student/learn?unit=2#path'
+    route.query = { reason: 'outage', redirect: target }
+    health.mockResolvedValue({ status: 'UP' })
+    const wrapper = mountPage('maintenance')
+    expect(wrapper.get('h1').text()).toBe('Can’t reach MandarinSpark')
+    await wrapper.get(RETRY).trigger('click')
+    await flushPromises()
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(target)
+  })
 
   it('explains the connection failure and offers one retry', () => {
     const wrapper = mountPage('maintenance')

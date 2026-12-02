@@ -125,10 +125,11 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         SecurityUserDetails learner = principalFor(email);
 
-        whileFirstWriteCommits("quizzes", () -> quizzes.submit(learner, attemptId), () -> {
-            lessonEditor.publish(admin, published.lessonId());
+        String reviewed = lessonEditor.editor(published.lessonId()).revision();
+        assertHttpError(() -> whileFirstWriteCommits("course_packages", () -> quizzes.submit(learner, attemptId), () -> {
+            lessonEditor.publish(admin, published.lessonId(), reviewed);
             return null;
-        });
+        }), 409);
 
         assertThat(answers.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attemptId)).hasSize(5);
         mockMvc.perform(api.authGet("/api/v1/students/classes/quiz-attempts/" + attemptId, learnerToken))
@@ -153,8 +154,9 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         SecurityUserDetails learner = principalFor(email);
 
-        assertHttpError(() -> whileFirstWriteCommits("quizzes",
-                () -> lessonEditor.publish(admin, published.lessonId()),
+        String reviewed = lessonEditor.editor(published.lessonId()).revision();
+        assertHttpError(() -> whileFirstWriteCommits("course_packages",
+                () -> lessonEditor.publish(admin, published.lessonId(), reviewed),
                 () -> quizzes.submit(learner, attemptId)), 400, "Answer every question before you submit.");
 
         assertThat(jdbc.queryForObject(
@@ -183,8 +185,9 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         SecurityUserDetails learner = principalFor(email);
 
-        assertHttpError(() -> whileFirstWriteCommits("quizzes",
-                () -> lessonEditor.publish(admin, published.lessonId()),
+        String reviewed = lessonEditor.editor(published.lessonId()).revision();
+        assertHttpError(() -> whileFirstWriteCommits("course_packages",
+                () -> lessonEditor.publish(admin, published.lessonId(), reviewed),
                 () -> quizzes.saveAnswer(learner, attemptId,
                         new QuizSubmissionAnswerRequest(oldQuestionId, oldOptionId, null))),
                 400, "Question does not belong to this quiz.");
@@ -198,7 +201,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
                 .path("quizzes").get(0).path("questions").get(2).path("id").asLong();
         Map<String, Object> changed = new HashMap<>(LearningApiTestClient.quizQuestions().get(2));
         changed.put("questionText", prompt);
-        mockMvc.perform(api.jsonPut(lesson + "/questions/" + thirdQuestion, adminToken, changed))
+        mockMvc.perform(api.editLesson(lesson + "/questions/" + thirdQuestion, adminToken, changed))
                 .andExpect(status().isOk());
     }
 

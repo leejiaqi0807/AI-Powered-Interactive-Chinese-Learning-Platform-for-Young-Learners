@@ -47,8 +47,10 @@
       v-if="drawer"
       :type="drawer.type"
       :activity="drawer.activity"
+      :saved="conflictingActivity"
       :busy="busy"
       :error="drawerError"
+      @review="useSavedActivity"
       @close="drawer = null"
       @save="save"
     />
@@ -65,7 +67,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { ActivityPayload, EditorActivity, LessonEditor } from '@/types/adminClasses'
 import { CLASS_ACTIVITY_TYPES, type ClassActivityType } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { ACTIVITY_ICONS } from '@/utils/classes'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
@@ -79,6 +81,7 @@ import { useLessonPanelGuard } from './useLessonPanelGuard'
  */
 const props = defineProps<{ editor: LessonEditor }>()
 const emit = defineEmits<{
+  stale: []
   updated: [editor: LessonEditor]
   notice: [message: string]
   /** A save starts (true) or ends (false); the editor's tabs wait for it. */
@@ -112,6 +115,17 @@ const guard = useLessonPanelGuard({
   },
 })
 
+const conflictingActivity = computed(() => {
+  if (!drawerError.value || !drawer.value?.activity) return null
+  const saved = props.editor.activities.find((part) => part.type === drawer.value!.type)
+  return saved && saved.revision !== drawer.value.activity.revision ? saved : null
+})
+
+function useSavedActivity(saved: EditorActivity): void {
+  if (drawer.value) drawer.value.activity = saved
+  drawerError.value = null
+}
+
 function open(type: ClassActivityType, activity: EditorActivity | null): void {
   if (!props.editor.editable || busy.value) return
   creation.reset()
@@ -128,7 +142,7 @@ async function save(payload: ActivityPayload): Promise<void> {
   await guard.run(
     async (isCurrent) => {
       const next = activity
-        ? await lessonEditorApi.updateActivity(lessonId, activity.type, activity.id, payload)
+        ? await lessonEditorApi.updateActivity(lessonId, activity.type, activity.id, payload, activity.revision)
         : await creation.send([lessonId, payload], (key) => lessonEditorApi.addActivity(lessonId, payload, key))
       if (!isCurrent()) return
       emit('updated', next)
@@ -137,6 +151,7 @@ async function save(payload: ActivityPayload): Promise<void> {
     },
     {
       onError: (reason) => {
+        if (apiErrorStatus(reason) === 409) emit('stale')
         drawerError.value = resolveApiError(reason, t('lessonEditor.activities.error'))
       },
       onFinally: () => {

@@ -196,7 +196,7 @@ public final class LearningApiTestClient {
     private JsonNode fillLesson(String adminToken, Long lessonId, String title, boolean hintsAllowed,
             String hint) throws Exception {
         String base = "/api/v1/admin/lessons/" + lessonId;
-        mockMvc.perform(jsonPut(base + "/content", adminToken, Map.of(
+        mockMvc.perform(editLesson(base + "/content", adminToken, Map.of(
                         "title", title,
                         "keyPhrases", List.of(Map.of("chinese", "你好", "pinyin", "nǐ hǎo", "meaning", "hello")))))
                 .andExpect(status().isOk());
@@ -246,6 +246,7 @@ public final class LearningApiTestClient {
         MockMultipartFile file = new MockMultipartFile("file", "lesson.mp4", "video/mp4", TestUploadFixtures.minimalMp4());
         mockMvc.perform(authMultipart("/api/v1/admin/lessons/" + lessonId + "/video", adminToken)
                         .file(file)
+                        .param("expectedRevision", editorRevision("/api/v1/admin/lessons/" + lessonId + "/video", adminToken))
                         .param("title", title)
                         .param("durationSeconds", "280"))
                 .andExpect(status().isOk());
@@ -253,7 +254,7 @@ public final class LearningApiTestClient {
 
     /** Publishes the lesson (a draft, or the unpublished changes of a published lesson); returns the editor. */
     public JsonNode publishLesson(String adminToken, Long lessonId) throws Exception {
-        return data(mockMvc.perform(authPost("/api/v1/admin/lessons/" + lessonId + "/publish", adminToken))
+        return data(mockMvc.perform(confirmLesson("/api/v1/admin/lessons/" + lessonId + "/publish", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
                 .andReturn());
@@ -422,6 +423,46 @@ public final class LearningApiTestClient {
         int end = stream.indexOf('\n', start);
         String payload = (end < 0 ? stream.substring(start) : stream.substring(start, end)).stripTrailing();
         return objectMapper.readTree(payload);
+    }
+
+    /** Models opening the lesson editor before editing one of its parts. Raw request helpers allow explicit stale/missing baselines. */
+    public String editorRevision(String path, String token) throws Exception {
+        int end = path.indexOf('/', "/api/v1/admin/lessons/".length());
+        JsonNode editor = data(mockMvc.perform(authGet(path.substring(0, end), token)).andReturn());
+        String[] part = path.substring(end + 1).split("/");
+        return switch (part[0]) {
+            case "content" -> editor.path("contentRevision").asText();
+            case "video" -> editor.path("videoRevision").asText();
+            case "activities" -> {
+                String revision = "";
+                for (JsonNode activity : editor.path("activities")) {
+                    if (activity.path("type").asText().equalsIgnoreCase(part[1])) revision = activity.path("revision").asText();
+                }
+                yield revision;
+            }
+            case "questions" -> {
+                String revision = "";
+                for (JsonNode quiz : editor.path("quizzes")) {
+                    for (JsonNode question : quiz.path("questions")) {
+                        if (question.path("id").asText().equals(part[1])) revision = question.path("revision").asText();
+                    }
+                }
+                yield revision;
+            }
+            default -> editor.path("revision").asText();
+        };
+    }
+
+    public MockHttpServletRequestBuilder editLesson(String path, String token, Object payload) throws Exception {
+        return jsonPut(path, token, payload).param("expectedRevision", editorRevision(path, token));
+    }
+
+    public MockHttpServletRequestBuilder confirmLesson(String path, String token) throws Exception {
+        return authPost(path, token).param("expectedRevision", editorRevision(path, token));
+    }
+
+    public MockHttpServletRequestBuilder removeLessonPart(String path, String token) throws Exception {
+        return authDelete(path, token).param("expectedRevision", editorRevision(path, token));
     }
 
     // HTTP helpers

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { axiosResponse, expectRequests, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
 
@@ -55,11 +55,17 @@ describe('class API wrappers', () => {
   it('downloads an uploaded lesson video blob, stripping /api/v1 and forwarding timeout and abort signal', async () => {
     const controller = new AbortController()
     const payload = new Blob(['mp4-bytes'], { type: 'video/mp4' })
-    const calls = installAxiosCapture((config) => axiosResponse(config, 200, payload))
+    const onProgress = vi.fn()
+    const calls = installAxiosCapture((config) => {
+      config.onDownloadProgress?.({ loaded: 3, bytes: 3, lengthComputable: false })
+      config.onDownloadProgress?.({ loaded: 5, total: 12, progress: 5 / 12, bytes: 2, lengthComputable: true })
+      return axiosResponse(config, 200, payload)
+    })
 
-    const blob = await videoBlob('/api/v1/students/classes/lessons/11/video', controller.signal)
+    const blob = await videoBlob('/api/v1/students/classes/lessons/11/video', controller.signal, onProgress)
 
     expect(blob).toBe(payload)
+    expect(onProgress.mock.calls).toEqual([[null], [42]])
     expect(calls).toHaveLength(1)
     expect(calls).toMatchObject([
       {

@@ -2,7 +2,17 @@ import type { Locator, Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
 import { AMIRA, MY_CLASS, signInAmira } from './studentSupport'
-import { API_BASE_URL, bestEffortApi, expect, expectFocusMode, expectLeaveStep, sidebar, test, toast } from './support'
+import {
+  API_BASE_URL,
+  apiAuthHeaders,
+  bestEffortApi,
+  expect,
+  expectFocusMode,
+  expectLeaveStep,
+  sidebar,
+  test,
+  toast,
+} from './support'
 
 const CLASS_TO_JOIN = 'Serving Customers'
 
@@ -140,6 +150,58 @@ test.describe('Classes', () => {
           request.post(`${API_BASE_URL}/students/classes/${classId}/leave`, { headers }),
         )
       }
+    }
+  })
+
+  test('a mismatched class bookmark joins the owning class and opens the requested activity', async ({
+    page,
+    request,
+    allowConsoleError,
+  }) => {
+    allowConsoleError(/^Failed to load resource: the server responded with a status of 409\b/)
+    await signInAmira(page, '/student/classes/find')
+    const unrelated = page.getByRole('link', { name: 'View class Basic Work Mandarin' })
+    const otherHref = await unrelated.getAttribute('href')
+    expect(otherHref).toMatch(/^\/student\/classes\/\d+/)
+    const otherId = Number(otherHref!.match(/classes\/(\d+)/)![1])
+    const classId = await viewFromFind(page, CLASS_TO_JOIN)
+    const firstLesson = async (id: number) => {
+      const response = await request.get(`${API_BASE_URL}/public/classes/${id}`)
+      expect(response.ok()).toBe(true)
+      const { data } = (await response.json()) as { data: { units: { lessons: { id: number }[] }[] } }
+      return data.units[0]!.lessons[0]!
+    }
+    const [lesson, otherLesson] = await Promise.all([firstLesson(classId), firstLesson(otherId)])
+    // The content editor supplies the published activity ID without enrolling the learner.
+    const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
+    const editor = await request.get(`${API_BASE_URL}/admin/lessons/${lesson.id}`, { headers })
+    expect(editor.ok()).toBe(true)
+    const { data } = (await editor.json()) as { data: { activities: { type: string; id: number; title: string }[] } }
+    const activity = data.activities.find((item) => item.type === 'FLASHCARDS')!
+    const expectedLesson = `/student/classes/${classId}/lessons/${lesson.id}`
+    const suffix = '?from=bookmark#content'
+    const section = `/activities/flashcards/${activity.id}`
+    const recoveryClass = page.getByRole('link', { name: 'Back to class' })
+
+    await page.goto(`/student/classes/${otherId}/lessons/${lesson.id}${suffix}`)
+    await expect(recoveryClass).toHaveAttribute('href', `/student/classes/${classId}`)
+    expect(new URL(page.url()).searchParams.get('redirect')).toBe(expectedLesson + suffix)
+    await page.goto(`/student/classes/${otherId}/lessons/${otherLesson.id}${section}${suffix}`)
+    await expect(recoveryClass).toHaveAttribute('href', `/student/classes/${classId}`)
+    const target = expectedLesson + section + suffix
+    expect(new URL(page.url()).searchParams.get('redirect')).toBe(target)
+    try {
+      await page.getByRole('button', { name: 'Join class' }).click()
+      await expect(page).toHaveURL(target)
+      await expect(page.getByRole('heading', { name: activity.title, level: 1 })).toBeVisible()
+      await expectFocusMode(page)
+      await page.goto('/student/classes')
+      await expect(myClass(page, CLASS_TO_JOIN)).toBeVisible()
+      await expect(myClass(page, 'Basic Work Mandarin')).toHaveCount(0)
+    } finally {
+      await bestEffortApi(request, AMIRA, (authHeaders) =>
+        request.post(`${API_BASE_URL}/students/classes/${classId}/leave`, { headers: authHeaders }),
+      )
     }
   })
 

@@ -362,7 +362,10 @@ const todayItems = computed<TimelineItem[]>(() => {
         meta: optional.bestAfterUnit
           ? t('studentHome.classBestAfter', { unit: optional.bestAfterUnit })
           : t('studentHome.classFromWeek', { week: optional.weekFrom }),
-        action: { label: t('studentHome.findClasses'), to: { name: 'student-classes-find' } },
+        action: {
+          label: t('studentHome.viewClass'),
+          to: { name: 'student-class', params: { classId: optional.classId } },
+        },
       })
     }
     if (!items.length) items.push(practiceItem())

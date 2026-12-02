@@ -170,11 +170,15 @@ public class ClassAuthoringService {
 
     /** Deletes a draft class (never published, so no learner ever saw or joined it) with its units and lessons. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void deleteClass(SecurityUserDetails currentUser, Long classId) {
+    public void deleteClass(SecurityUserDetails currentUser, Long classId, String expectedRevision) {
         User admin = access.requireAdmin(currentUser);
         CoursePackage coursePackage = access.lockClass(classId);
         if (!canDelete(coursePackage)) {
             throw new ResponseStatusException(CONFLICT, "Only a draft class can be deleted.");
+        }
+        AdminClassViews.ClassPage reviewed = page(coursePackage);
+        if (!reviewed.deletionRevision().equals(expectedRevision)) {
+            throw new ResponseStatusException(CONFLICT, "This draft class changed. Review the class before deleting it.");
         }
         List<LearningModule> exclusiveUnits = learningModuleRepository.findAllById(
                 content.exclusiveUnitIds(classId));
@@ -232,12 +236,15 @@ public class ClassAuthoringService {
     /** Renames a unit; on a published class learners see the new name at once, and the rename is audited. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.ClassPage renameUnit(
-            SecurityUserDetails currentUser, Long unitId, ClassRequests.UnitTitle request) {
+            SecurityUserDetails currentUser, Long unitId, ClassRequests.UnitTitle request, String expectedTitle) {
         ClassAuthoringAccess.LockedUnit locked = access.lockUnit(unitId);
         ClassAuthoringAccess.requireNotArchived(locked.coursePackage());
         String before = locked.unit().getTitle();
         String updated = contentSafetyService.requireSafeText(request.title(), 200, "Unit title is required.");
         if (!Objects.equals(before, updated)) {
+            if (!Objects.equals(before, expectedTitle)) {
+                throw new ResponseStatusException(CONFLICT, "This unit changed. Review its saved title before renaming it.");
+            }
             locked.unit().setTitle(updated);
             touch(locked.coursePackage());
             auditIfPublished(currentUser, locked.coursePackage(), "ADMIN_CLASS_UNIT_RENAME",
@@ -301,6 +308,15 @@ public class ClassAuthoringService {
             unitViews.add(new AdminClassViews.Unit(unit.getId(), unit.getTitle(), !exclusiveUnits.contains(unit.getId()), rows));
         }
         LearningCategory category = coursePackage.getCategory();
+        String details = detailsRevision(coursePackage);
+        String deletion = null;
+        if (coursePackage.getContentStatus() == ContentStatus.DRAFT) {
+            List<Object[]> versions = exclusiveUnits.isEmpty() ? List.of() : lessonRepository.findDeletionVersions(exclusiveUnits);
+            // Shared lesson content survives deletion. Only its membership link belongs to this draft class.
+            deletion = AdminClassViews.revisionOf(details,
+                    unitViews.stream().map(unit -> unit.shared() ? List.of(unit.id(), true) : List.of(unit.id(), unit.title(), false)).toList(),
+                    versions);
+        }
         return new AdminClassViews.ClassPage(
                 coursePackage.getId(),
                 coursePackage.getTitle(),
@@ -311,7 +327,7 @@ public class ClassAuthoringService {
                 (int) lessons.stream().filter(lesson -> lesson.getContentStatus() != ContentStatus.ARCHIVED).count(),
                 unitViews,
                 canPublish(coursePackage, lessons),
-                detailsRevision(coursePackage));
+                details, deletion);
     }
 
     /**

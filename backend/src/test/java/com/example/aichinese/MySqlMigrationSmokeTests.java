@@ -13,8 +13,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 
 import com.example.aichinese.service.account.RetainedSchoolNames;
 import com.example.aichinese.support.MySqlSchema;
@@ -27,9 +32,25 @@ import com.example.aichinese.support.MySqlSchema;
 // which is skipped in a non-web context, so a NONE context fails before Flyway/Hibernate are checked.
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.MOCK,
-        properties = "app.security.jwt.secret=mysql-migration-smoke-test-secret-0123456789")
+        properties = {"spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate"})
+@ActiveProfiles("test")
+@DirtiesContext
 @EnabledIfEnvironmentVariable(named = "RUN_MYSQL_MIGRATION_TEST", matches = "true")
 class MySqlMigrationSmokeTests {
+
+    /** The test suite already provisions this scratch database for schema reset checks. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class MigrationDatabase {
+        @Bean
+        MySqlSchema migrationBootstrapSchema() {
+            return MySqlSchema.recreate("schema", "_reset_check");
+        }
+
+        @Bean
+        DynamicPropertyRegistrar migrationJdbcUrl(MySqlSchema schema) {
+            return properties -> properties.add("spring.datasource.url", schema::jdbcUrl);
+        }
+    }
 
     private static final LocalDateTime SAMPLE_TIME = LocalDateTime.of(2026, 10, 3, 9, 30);
 
@@ -39,8 +60,12 @@ class MySqlMigrationSmokeTests {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private MySqlSchema migrationBootstrapSchema;
+
     @Test
     void buildsTheBaselineWithItsReferenceData() {
+        assertThat(jdbcTemplate.queryForObject("select database()", String.class)).isEqualTo(migrationBootstrapSchema.name());
         assertThat(Arrays.stream(flyway.info().applied()).map(migration -> migration.getVersion().getVersion()))
                 .containsExactlyElementsOf(EXPECTED_VERSIONS);
         assertThat(count("select next_number from support_request_numbers where id = 1"))
@@ -86,6 +111,8 @@ class MySqlMigrationSmokeTests {
                         "uk_refresh_tokens_token_hash",
                         "uk_ai_usage_quota_counters_user",
                         "uk_quiz_attempt_answers_attempt_question",
+                        "uk_quiz_questions_source",
+                        "fk_quiz_questions_source",
                         "uk_admin_invites_unaccepted_email",
                         "uk_lessons_revision_of",
                         "fk_package_items_module",
@@ -320,6 +347,33 @@ class MySqlMigrationSmokeTests {
             jdbc.update("delete from support_messages where request_id = 1");
             jdbc.update("delete from support_requests where id = 1");
             assertThat(jdbc.queryForObject("select count(*) from operation_receipts", Long.class)).isZero();
+        }
+    }
+
+    @Test
+    void upgradingAnExistingQuizLeavesTheOriginsOfOldWorkingQuestionsUnknown() {
+        try (MySqlSchema schema = MySqlSchema.recreate("migration", "_upgrade_check")) {
+            Flyway.configure().dataSource(schema.dataSource()).target("6").load().migrate();
+            JdbcTemplate jdbc = schema.jdbc();
+            jdbc.update("""
+                    insert into lessons (id, created_at, updated_at, title, content_status, revision_of_lesson_id)
+                    values (10, now(), now(), 'Live', 'PUBLISHED', null), (11, now(), now(), 'Copy', 'DRAFT', 10)
+                    """);
+            jdbc.update("""
+                    insert into quizzes (id, created_at, updated_at, lesson_id, title, content_status, revision_source_id)
+                    values (1, now(), now(), 10, 'Quiz', 'PUBLISHED', null), (2, now(), now(), 11, 'Quiz', 'DRAFT', 1)
+                    """);
+            jdbc.update("""
+                    insert into quiz_questions (id, quiz_id, points, sort_order, question_type, question_text, created_at, updated_at)
+                    values (1, 1, 2, 1, 'FILL_BLANK', 'Same', now(), now()), (2, 1, 2, 2, 'FILL_BLANK', 'Same', now(), now()),
+                           (3, 2, 2, 1, 'FILL_BLANK', 'Same', now(), now()), (4, 2, 2, 2, 'FILL_BLANK', 'Same', now(), now())
+                    """);
+            Flyway.configure().dataSource(schema.dataSource()).load().migrate();
+            assertThat(jdbc.queryForList("select source_question_id from quiz_questions order by id", Long.class))
+                    .containsExactly(null, null, null, null);
+            jdbc.update("update quiz_questions set source_question_id = 1 where id = 3");
+            assertRejected(jdbc, "uk_quiz_questions_source", "update quiz_questions set source_question_id = 1 where id = 4");
+            assertRejected(jdbc, "fk_quiz_questions_source", "update quiz_questions set source_question_id = 99 where id = 4");
         }
     }
 

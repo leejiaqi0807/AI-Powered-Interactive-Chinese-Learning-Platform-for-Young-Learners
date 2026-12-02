@@ -51,28 +51,33 @@ public class AdminLessonController {
     public ApiResponse<LessonEditor> saveContent(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
+            @RequestParam(required = false) String expectedRevision,
+            @RequestParam(required = false) String expectedLessonRevision,
             @Valid @RequestBody ClassRequests.LessonContent request) {
-        return ApiResponse.success("Lesson saved.", editor.saveContent(currentUser, lessonId, request));
+        return ApiResponse.success("Lesson saved.", editor.saveContent(currentUser, lessonId, request, expectedRevision, expectedLessonRevision));
     }
 
     @PostMapping(value = "/video", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<LessonEditor> saveVideo(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
+            @RequestParam(required = false) String expectedRevision,
             @ParameterObject @Valid @ModelAttribute ClassRequests.VideoUpload request,
             @RequestParam(value = "file", required = false) MultipartFile file) {
         return ApiResponse.success("Video saved.",
-                editor.saveVideo(currentUser, lessonId, request.title(), request.durationSeconds(), file));
+                editor.saveVideo(currentUser, lessonId, request.title(), request.durationSeconds(), file, expectedRevision));
     }
 
+    @StoredFileResponse
     @GetMapping("/video/{videoId}/stream")
     public ResponseEntity<Resource> previewVideo(@PathVariable Long lessonId, @PathVariable Long videoId) {
         return FileDownloadResponseBuilder.buildInlineDownloadResponse(editor.previewVideo(lessonId, videoId));
     }
 
     @DeleteMapping("/video")
-    public ApiResponse<LessonEditor> removeVideo(@PathVariable Long lessonId) {
-        return ApiResponse.success("Video removed.", editor.removeVideo(lessonId));
+    public ApiResponse<LessonEditor> removeVideo(
+            @PathVariable Long lessonId, @RequestParam(required = false) String expectedRevision) {
+        return ApiResponse.success("Video removed.", editor.removeVideo(lessonId, expectedRevision));
     }
 
     @PostMapping("/activities")
@@ -87,10 +92,11 @@ public class AdminLessonController {
     @PutMapping("/activities/{type}/{activityId}")
     public ApiResponse<LessonEditor> updateActivity(
             @PathVariable Long lessonId,
+            @RequestParam(required = false) String expectedRevision,
             @PathVariable String type,
             @PathVariable Long activityId,
             @Valid @RequestBody ClassRequests.Activity request) {
-        return ApiResponse.success("Activity saved.", editor.updateActivity(lessonId, type, activityId, request));
+        return ApiResponse.success("Activity saved.", editor.updateActivity(lessonId, type, activityId, request, expectedRevision));
     }
 
     @PostMapping("/quizzes")
@@ -125,37 +131,42 @@ public class AdminLessonController {
     @PutMapping("/questions/{questionId}")
     public ApiResponse<LessonEditor> updateQuestion(
             @PathVariable Long lessonId,
+            @RequestParam(required = false) String expectedRevision,
             @PathVariable Long questionId,
             @Valid @RequestBody QuizQuestionRequest request) {
-        return ApiResponse.success("Question saved.", editor.updateQuestion(lessonId, questionId, request));
+        return ApiResponse.success("Question saved.", editor.updateQuestion(lessonId, questionId, request, expectedRevision));
     }
 
     /** Keeps a question taken from the AI quiz draft as it is: it is no longer an unchecked AI draft. */
     @PostMapping("/questions/{questionId}/keep")
     public ApiResponse<LessonEditor> keepQuestion(
             @PathVariable Long lessonId,
+            @RequestParam(required = false) String expectedRevision,
             @PathVariable Long questionId) {
-        return ApiResponse.success("Question kept.", editor.keepQuestion(lessonId, questionId));
+        return ApiResponse.success("Question kept.", editor.keepQuestion(lessonId, questionId, expectedRevision));
     }
 
     @DeleteMapping("/questions/{questionId}")
     public ApiResponse<LessonEditor> deleteQuestion(
             @PathVariable Long lessonId,
+            @RequestParam(required = false) String expectedRevision,
             @PathVariable Long questionId) {
-        return ApiResponse.success("Question removed.", editor.deleteQuestion(lessonId, questionId));
+        return ApiResponse.success("Question removed.", editor.deleteQuestion(lessonId, questionId, expectedRevision));
     }
 
     /** Publishes a draft lesson, or the unpublished changes of a published one. */
     @PostMapping("/publish")
     public ApiResponse<LessonEditor> publish(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long lessonId) {
-        return ApiResponse.success("Lesson published.", editor.publish(currentUser, lessonId));
+            @PathVariable Long lessonId,
+            @RequestParam(required = false) String expectedRevision) {
+        return ApiResponse.success("Lesson published.", editor.publish(currentUser, lessonId, expectedRevision));
     }
 
     @DeleteMapping("/revision")
-    public ApiResponse<LessonEditor> discardRevision(@PathVariable Long lessonId) {
-        return ApiResponse.success("Changes discarded.", editor.discardRevision(lessonId));
+    public ApiResponse<LessonEditor> discardRevision(
+            @PathVariable Long lessonId, @RequestParam(required = false) String expectedRevision) {
+        return ApiResponse.success("Changes discarded.", editor.discardRevision(lessonId, expectedRevision));
     }
 
     @PostMapping("/archive")

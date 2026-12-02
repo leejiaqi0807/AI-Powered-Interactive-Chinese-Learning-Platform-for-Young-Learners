@@ -11,11 +11,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -24,12 +26,23 @@ import lombok.Setter;
 @Entity
 @Table(name = "quiz_questions", indexes = {
         @Index(name = "idx_quiz_questions_quiz_order", columnList = "quiz_id,sort_order,created_at")
+}, uniqueConstraints = {
+        @UniqueConstraint(name = "uk_quiz_questions_source", columnNames = "source_question_id")
 })
 public class QuizQuestion extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "quiz_id", nullable = false)
     private Quiz quiz;
+
+    /** The live question this working-copy question was cloned from; absent on new, published and legacy questions. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_question_id", foreignKey = @ForeignKey(name = "fk_quiz_questions_source"))
+    private QuizQuestion sourceQuestion;
+
+    public Long getSourceQuestionId() {
+        return sourceQuestion == null ? null : sourceQuestion.entityId();
+    }
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)

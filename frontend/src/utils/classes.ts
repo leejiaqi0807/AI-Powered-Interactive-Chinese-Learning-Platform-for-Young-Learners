@@ -1,6 +1,11 @@
+import type { AxiosError } from 'axios'
+import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
+
 import type { AdminClassPage, ClassDetailsForm, ClassDetailsPayload } from '@/types/adminClasses'
-import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
+import { QUIZ_QUESTION_TYPES, type ApiResponse, type QuizQuestionType } from '@/types/api'
 import type { ClassActivityType } from '@/types/classes'
+import { apiErrorStatus } from '@/utils/apiError'
+import { parseRecordId } from '@/utils/recordId'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 
 /** Only the catalogue's filters follow a class link and its breadcrumb back. */
@@ -18,6 +23,31 @@ export function activitySlug(type: ClassActivityType): string {
 
 export function classLessonRoute(classId: number, lessonId: number) {
   return { name: 'student-class-lesson', params: { classId, lessonId } }
+}
+
+/** A shared unit may have several public owners. Keep a valid bookmarked owner, or use the first published one. */
+export function classMembershipRedirect(reason: unknown, route: RouteLocationNormalizedLoaded, router: Router) {
+  if (
+    apiErrorStatus(reason) !== 409 ||
+    (route.name !== 'student-class-lesson' && route.name !== 'student-class-activity')
+  ) {
+    return null
+  }
+  type Destination = { lessonId: number; classIds: number[] }
+  const data = (reason as AxiosError<ApiResponse<Destination>>).response?.data?.data
+  const lessonId = parseRecordId(data?.lessonId)
+  if (!lessonId || !Array.isArray(data?.classIds)) return null
+  const owners = data.classIds.map(parseRecordId).filter((id): id is number => id !== null)
+  const requestedClass = parseRecordId(route.params.classId)
+  const classId = owners.find((id) => id === requestedClass) ?? owners[0]
+  if (!classId) return null
+  const { fullPath } = router.resolve({
+    name: route.name,
+    params: { ...route.params, classId, lessonId },
+    query: route.query,
+    hash: route.hash,
+  })
+  return { name: 'unauthorized', query: { redirect: fullPath, reason: 'membership' } }
 }
 
 export function classActivityRoute(

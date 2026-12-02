@@ -208,6 +208,46 @@ describe('LessonQuestionDrawer', () => {
     })
   })
 
+  it.each([false, true])(
+    'reviews a saved question type while respecting a local typed answer (edited: %s)',
+    async (edited) => {
+      const original = question('A', { type: 'FILL_BLANK', correctAnswerText: '是', options: [] })
+      const saved = question('B', { text: 'Choose the right character.', revision: 'saved' })
+      const wrapper = mountDrawer(original)
+      if (edited) await wrapper.get('input[id$="-answer"]').setValue('有')
+      await wrapper.setProps({ saved })
+      await wrapper.get('form section button').trigger('click')
+      await wrapper.setProps({ question: saved, saved: null })
+      await wrapper.get('form').trigger('submit')
+
+      const payload = wrapper.emitted('save')![0]![0]
+      expect(payload).toMatchObject({ questionText: saved.text })
+      if (edited) expect(payload).toMatchObject({ questionType: 'FILL_BLANK', correctAnswerText: '有', options: [] })
+      else
+        expect(payload).toMatchObject({
+          questionType: 'MULTIPLE_CHOICE',
+          options: expect.arrayContaining([{ optionText: 'B', correctOption: true, feedback: null }]),
+        })
+    },
+  )
+
+  it('keeps a locally edited recording when another editor changes the question type', async () => {
+    const original = question('A', { type: 'LISTEN_CHOOSE', audioUrl: 'https://example.com/old.mp3' })
+    const saved = question('B', { explanation: 'A newer explanation.', revision: 'saved' })
+    const wrapper = mountDrawer(original)
+    await wrapper.get('input[type="url"]').setValue('https://example.com/new.mp3')
+    await wrapper.setProps({ saved })
+    await wrapper.get('form section button').trigger('click')
+    await wrapper.setProps({ question: saved, saved: null })
+    await wrapper.get('form').trigger('submit')
+
+    expect(wrapper.emitted('save')![0]![0]).toMatchObject({
+      questionType: 'LISTEN_CHOOSE',
+      audioUrl: 'https://example.com/new.mp3',
+      explanation: saved.explanation,
+    })
+  })
+
   it('requires at least 2 non-blank options for option-based questions and preserves custom options across TRUE_FALSE switches', async () => {
     const wrapper = mountDrawer(null)
     await wrapper.get('textarea').setValue('Which word means tea?')
