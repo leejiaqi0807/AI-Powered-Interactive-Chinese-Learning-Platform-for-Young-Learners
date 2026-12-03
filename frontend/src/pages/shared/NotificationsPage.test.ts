@@ -69,6 +69,21 @@ async function mountPage(attachTo?: HTMLElement) {
 
 type Page = Awaited<ReturnType<typeof mountPage>>
 
+async function markAllRead(wrapper: Page) {
+  await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
+  await flushPromises()
+}
+
+async function undoRead(wrapper: Page) {
+  await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
+  await flushPromises()
+}
+
+async function selectFilter(wrapper: Page, filter: string) {
+  await wrapper.get(`[data-testid="notifications-filter-${filter}"]`).trigger('click')
+  await flushPromises()
+}
+
 const rows = (wrapper: Page) => wrapper.findAll('[data-testid="notification-item"]')
 const chip = (wrapper: Page, name: string) =>
   wrapper.get(`[data-testid="notifications-filter-${name}"]`).text().replace(/\s+/g, ' ')
@@ -215,8 +230,7 @@ describe('NotificationsPage', () => {
     expect(chip(wrapper, 'unread')).toBe('Unread · 1')
     expect(chip(wrapper, 'read')).toBe('Read · 1')
 
-    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'unread')
 
     expect(notificationsApi.page).toHaveBeenLastCalledWith({ status: 'UNREAD', page: 0, size: 20 })
     expect(wrapper.get('[data-testid="notifications-filter-unread"]').attributes('aria-pressed')).toBe('true')
@@ -281,8 +295,7 @@ describe('NotificationsPage', () => {
   it('keeps a row read on the Unread filter in place until the filter changes', async () => {
     stored = [notification(1), notification(2)]
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'unread')
     const pageReads = notificationsApi.page.mock.calls.length
 
     await rows(wrapper)[0].get('[data-testid="notification-mark-read"]').trigger('click')
@@ -296,10 +309,8 @@ describe('NotificationsPage', () => {
     expect(notificationsApi.page).toHaveBeenCalledTimes(pageReads)
 
     // Another filter and back reads the list again: only the unread one is left.
-    await wrapper.get('[data-testid="notifications-filter-all"]').trigger('click')
-    await flushPromises()
-    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'all')
+    await selectFilter(wrapper, 'unread')
     expect(rows(wrapper)).toHaveLength(1)
     expect(rows(wrapper)[0].get('.row-list-title').text()).toBe('Daily goal reached 2')
   })
@@ -324,15 +335,12 @@ describe('NotificationsPage', () => {
   it('brings rows back to Unread when marking all as read there is undone', async () => {
     stored = [notification(1), notification(2)]
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'unread')
 
-    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
-    await flushPromises()
+    await markAllRead(wrapper)
     expect(wrapper.get('[data-testid="notifications-filter-empty"]').text()).toContain('You’re all caught up')
 
-    await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
-    await flushPromises()
+    await undoRead(wrapper)
     expect(rows(wrapper)).toHaveLength(2)
     expect(unreadPills(wrapper)).toHaveLength(2)
   })
@@ -368,8 +376,7 @@ describe('NotificationsPage', () => {
     await wrapper.get('[data-testid="notification-mark-read"]').trigger('click')
     await flushPromises()
 
-    await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
-    await flushPromises()
+    await undoRead(wrapper)
 
     expect(wrapper.get('.data-notice').text()).toContain(
       'Could not confirm that all selected notifications are unread.',
@@ -385,8 +392,7 @@ describe('NotificationsPage', () => {
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="notification-mark-read"]').trigger('click')
     await flushPromises()
-    await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
-    await flushPromises()
+    await undoRead(wrapper)
 
     expect(unreadPills(wrapper)).toHaveLength(1)
     expect(chip(wrapper, 'unread')).toBe('Unread · 1')
@@ -459,8 +465,7 @@ describe('NotificationsPage', () => {
     const wrapper = await mountPage()
     expect(unreadPills(wrapper)).toHaveLength(2)
 
-    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
-    await flushPromises()
+    await markAllRead(wrapper)
 
     expect(notificationsApi.markAllRead).toHaveBeenCalledTimes(1)
     expect(unreadPills(wrapper)).toHaveLength(0)
@@ -493,11 +498,9 @@ describe('NotificationsPage', () => {
         .mockRejectedValueOnce(new Error('offline'))
     }
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
-    await flushPromises()
+    await markAllRead(wrapper)
 
-    await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
-    await flushPromises()
+    await undoRead(wrapper)
 
     expect(notificationsApi.markUnread.mock.calls).toEqual([[ids.slice(0, 1000)], [[1001]]])
     expect(chip(wrapper, 'unread')).toBe(fails ? 'Unread · 1000' : 'Unread · 1001')
@@ -508,8 +511,7 @@ describe('NotificationsPage', () => {
     notificationsApi.markAllRead.mockResolvedValueOnce([])
     const wrapper = await mountPage()
 
-    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
-    await flushPromises()
+    await markAllRead(wrapper)
 
     expect(wrapper.get('[data-testid="toast"] span').text()).toBe('All notifications marked as read.')
     expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
@@ -520,8 +522,7 @@ describe('NotificationsPage', () => {
     const first = deferred<number[]>()
     notificationsApi.markUnread.mockReturnValueOnce(first.promise)
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
-    await flushPromises()
+    await markAllRead(wrapper)
     await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
     setAccessToken('another-notification-session')
     first.resolve([])
@@ -536,8 +537,7 @@ describe('NotificationsPage', () => {
       await wrapper.get(`[data-testid="${action}"]`).trigger('click')
       await flushPromises()
       setAccessToken(`another-session-after-${action}`)
-      await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
-      await flushPromises()
+      await undoRead(wrapper)
       expect(notificationsApi.markUnread).not.toHaveBeenCalled()
     },
   )
@@ -546,8 +546,7 @@ describe('NotificationsPage', () => {
     notificationsApi.markAllRead.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
 
-    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
-    await flushPromises()
+    await markAllRead(wrapper)
 
     expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(2)
     expect(wrapper.get('.data-notice').text()).toContain(
@@ -579,8 +578,7 @@ describe('NotificationsPage', () => {
     const wrapper = await mountPage()
     expect(wrapper.find('[data-testid="notifications-mark-all"]').exists()).toBe(true)
 
-    await wrapper.get('[data-testid="notifications-filter-read"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'read')
     expect(wrapper.find('[data-testid="notifications-mark-all"]').exists()).toBe(false)
 
     stored = [notification(1, { status: 'READ' })]
@@ -595,8 +593,7 @@ describe('NotificationsPage', () => {
     stored = [notification(1, { status })]
     const wrapper = await mountPage()
 
-    await wrapper.get(`[data-testid="notifications-filter-${filter}"]`).trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, filter)
 
     const empty = wrapper.get('[data-testid="notifications-filter-empty"]')
     expect(empty.get('h3').text()).toBe(title)
@@ -653,8 +650,7 @@ describe('NotificationsPage', () => {
     notificationsApi.page.mockResolvedValueOnce(feedPage([], 1, 20, 20)).mockReturnValueOnce(stepBackLoad.promise)
 
     // Reloading page 1 gets empty items and triggers step-back to page 0: loading state shows, not empty copy.
-    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
-    await flushPromises()
+    await markAllRead(wrapper)
     expect(notificationsApi.page).toHaveBeenLastCalledWith({ page: 0, size: 20 })
     expect(rows(wrapper)).toHaveLength(0)
     expect(wrapper.get('.state-panel').text()).toContain('Loading notifications')
@@ -702,15 +698,13 @@ describe('NotificationsPage', () => {
   it('resets to page 0 before reloading when Mark all as read is clicked from page 2 of Unread', async () => {
     stored = Array.from({ length: 21 }, (_, index) => notification(index + 1))
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'unread')
     await wrapper.get('nav[aria-label="Notification pages"] button:last-of-type').trigger('click')
     await flushPromises()
     expect(notificationsApi.page).toHaveBeenLastCalledWith({ status: 'UNREAD', page: 1, size: 20 })
 
     notificationsApi.page.mockClear()
-    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
-    await flushPromises()
+    await markAllRead(wrapper)
 
     expect(notificationsApi.page).toHaveBeenCalledExactlyOnceWith({ status: 'UNREAD', page: 0, size: 20 })
     expect(wrapper.get('[data-testid="notifications-filter-empty"]').text()).toContain('You’re all caught up')
@@ -718,11 +712,9 @@ describe('NotificationsPage', () => {
 
   it('keeps the account total when a read in another tab moves a notification between filters', async () => {
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="notifications-filter-read"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'read')
     setStatus([1], 'READ')
-    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'unread')
 
     expect(chip(wrapper, 'unread')).toBe('Unread · 0')
     expect(chip(wrapper, 'read')).toBe('Read · 2')
@@ -731,15 +723,13 @@ describe('NotificationsPage', () => {
 
   it('keeps filter counts consistent when new unread notifications arrive while viewing another filter', async () => {
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="notifications-filter-read"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'read')
     expect(chip(wrapper, 'all')).toBe('All · 2')
     expect(chip(wrapper, 'read')).toBe('Read · 1')
 
     // Three new unread notifications arrive while viewing Read (server now has 5 total: 4 unread, 1 read).
     stored = [...stored, notification(3), notification(4), notification(5)]
-    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
-    await flushPromises()
+    await selectFilter(wrapper, 'unread')
     expect(chip(wrapper, 'unread')).toBe('Unread · 4')
     expect(chip(wrapper, 'all')).toBe('All · 5')
     expect(chip(wrapper, 'read')).toBe('Read · 1')

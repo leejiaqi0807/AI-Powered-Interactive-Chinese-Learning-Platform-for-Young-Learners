@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 
@@ -65,11 +65,22 @@ async function mountPage(attachTo?: HTMLElement) {
   return wrapper
 }
 
-async function submitPasswordChange(wrapper: Awaited<ReturnType<typeof mountPage>>): Promise<void> {
+async function submitProfile(wrapper: VueWrapper) {
+  await wrapper.get('#account-profile-form').trigger('submit')
+  await flushPromises()
+}
+
+async function submitPasswordChange(wrapper: VueWrapper): Promise<void> {
   await wrapper.get('#account-currentPassword').setValue('OldPassword1!')
   await wrapper.get('#account-newPassword').setValue('NewPassword1!')
   await wrapper.get('#account-confirmPassword').setValue('NewPassword1!')
   await wrapper.get('#account-password-form').trigger('submit')
+}
+
+async function submitDeletion(wrapper: VueWrapper): Promise<void> {
+  await wrapper.get('[data-testid="account-delete"]').trigger('click')
+  await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
+  await wrapper.get('#account-delete-form').trigger('submit')
 }
 
 describe('AccountSettingsPage', () => {
@@ -170,8 +181,7 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.get('#account-name').attributes('aria-invalid')).toBe('true')
     expect(wrapper.get('#account-name').attributes('aria-describedby')).toBe('account-name-error')
     expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
-    await wrapper.get('#account-profile-form').trigger('submit')
-    await flushPromises()
+    await submitProfile(wrapper)
     expect(accountOpsApi.updateProfile).not.toHaveBeenCalled()
 
     await wrapper.get('#account-name').setValue('Amira')
@@ -421,9 +431,7 @@ describe('AccountSettingsPage', () => {
   it('lets the owner sign in to check an unconfirmed deletion without submitting it again', async () => {
     accountOpsApi.deleteAccount.mockRejectedValueOnce({ request: {} })
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="account-delete"]').trigger('click')
-    await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
-    await wrapper.get('#account-delete-form').trigger('submit')
+    await submitDeletion(wrapper)
     await flushPromises()
 
     const dialog = wrapper.get('[data-testid="account-delete-dialog"]')
@@ -443,9 +451,7 @@ describe('AccountSettingsPage', () => {
       response: { status: 400, data: { message: 'Email mismatch.' } },
     })
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="account-delete"]').trigger('click')
-    await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
-    await wrapper.get('#account-delete-form').trigger('submit')
+    await submitDeletion(wrapper)
     await flushPromises()
 
     const dialog = wrapper.get('[data-testid="account-delete-dialog"]')
@@ -678,9 +684,7 @@ describe('AccountSettingsPage', () => {
     const deletion = deferred<void>()
     accountOpsApi.deleteAccount.mockReturnValueOnce(deletion.promise)
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="account-delete"]').trigger('click')
-    await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
-    await wrapper.get('#account-delete-form').trigger('submit')
+    await submitDeletion(wrapper)
     setAccessToken('another-session')
     deletion.resolve()
     await flushPromises()
@@ -759,13 +763,12 @@ describe('AccountSettingsPage', () => {
       if (first === 'profile') profileSave.reject(new Error('Profile unavailable'))
       else goalSave.reject(new Error('Goal unavailable'))
       await flushPromises()
-      const remainedBusy = wrapper.get('[data-testid="account-save"]').attributes('disabled')
+      expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
       await wrapper.get('#account-profile-form').trigger('submit')
       if (first === 'profile') goalSave.resolve({ dailyGoalXp: 30 })
       else profileSave.resolve({ id: 1, fullName: 'Amira H.' })
       await flushPromises()
 
-      expect(remainedBusy).toBeDefined()
       expect(accountOpsApi.updateProfile).toHaveBeenCalledTimes(1)
       expect(xpApi.setDailyGoal).toHaveBeenCalledTimes(1)
       expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeUndefined()
@@ -778,8 +781,7 @@ describe('AccountSettingsPage', () => {
       expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
       accountOpsApi.updateProfile.mockResolvedValue({ id: 1, fullName: 'Amira H.' })
       xpApi.setDailyGoal.mockResolvedValue({ dailyGoalXp: 30 })
-      await wrapper.get('#account-profile-form').trigger('submit')
-      await flushPromises()
+      await submitProfile(wrapper)
       expect(wrapper.get('[data-testid="toast"]').text()).toBe('Changes saved.')
       expect(wrapper.find('[data-testid="account-save-error"]').exists()).toBe(false)
       expect(xpApi.setDailyGoal).toHaveBeenCalledTimes(first === 'goal' ? 2 : 1)
@@ -790,8 +792,7 @@ describe('AccountSettingsPage', () => {
   it('keeps an untouched profile quiet, including submission with Enter', async () => {
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
-    await wrapper.get('#account-profile-form').trigger('submit')
-    await flushPromises()
+    await submitProfile(wrapper)
     expect(accountOpsApi.updateProfile).not.toHaveBeenCalled()
     expect(xpApi.setDailyGoal).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
@@ -805,8 +806,7 @@ describe('AccountSettingsPage', () => {
       update.mockRejectedValueOnce({ response: { status: 400, data: { message: 'Change refused.' } } })
       if (field === 'name') await wrapper.get('#account-name').setValue('New name')
       else await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
-      await wrapper.get('#account-profile-form').trigger('submit')
-      await flushPromises()
+      await submitProfile(wrapper)
       const label = field === 'name' ? 'Name' : 'Daily goal'
       expect(wrapper.get('[data-testid="account-save-error"]').text()).toBe(`Couldn’t save ${label}. Change refused.`)
 
@@ -822,14 +822,11 @@ describe('AccountSettingsPage', () => {
     xpApi.setDailyGoal.mockRejectedValueOnce({ request: {} }).mockRejectedValueOnce({ response: { status: 429 } })
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
-    await wrapper.get('#account-profile-form').trigger('submit')
-    await flushPromises()
-    await wrapper.get('#account-profile-form').trigger('submit')
-    await flushPromises()
+    await submitProfile(wrapper)
+    await submitProfile(wrapper)
     expect(wrapper.get('[data-testid="account-save-error"]').text()).toContain('Couldn’t confirm')
     await wrapper.get('[data-testid="account-goal-20"]').trigger('click')
-    await wrapper.get('#account-profile-form').trigger('submit')
-    await flushPromises()
+    await submitProfile(wrapper)
     expect(xpApi.setDailyGoal.mock.calls.map(([xp]) => xp)).toEqual([30, 30, 20])
   })
 
@@ -839,11 +836,9 @@ describe('AccountSettingsPage', () => {
     expect(original.attributes('aria-pressed')).toBe('true')
     xpApi.setDailyGoal.mockRejectedValueOnce(new Error('Response lost'))
     await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
-    await wrapper.get('#account-profile-form').trigger('submit')
-    await flushPromises()
+    await submitProfile(wrapper)
     await original.trigger('click')
-    await wrapper.get('#account-profile-form').trigger('submit')
-    await flushPromises()
+    await submitProfile(wrapper)
     expect(xpApi.setDailyGoal.mock.calls.map(([xp]) => xp)).toEqual([30, 20])
   })
 
@@ -859,8 +854,7 @@ describe('AccountSettingsPage', () => {
 
     expect(wrapper.get('[data-testid="account-goal-10"]').attributes('aria-pressed')).toBe('true')
     xpApi.setDailyGoal.mockResolvedValue({ dailyGoalXp: 10 })
-    await wrapper.get('#account-profile-form').trigger('submit')
-    await flushPromises()
+    await submitProfile(wrapper)
     expect(xpApi.setDailyGoal).toHaveBeenLastCalledWith(10)
     expect(accountOpsApi.updateProfile).not.toHaveBeenCalled()
   })

@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { ToastActionOptions } from '@/composables/useToast'
 import { deferred } from '@/test/helpers'
 import type { XiaomeiMemoryNote, XiaomeiSummary } from '@/types/ai'
 
@@ -101,7 +102,7 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(state.memoryError.value).toBe('aiHelper.memoryForgetError')
 
     // Undo routes failure inline while the ended summary is on screen, and to a toast once off screen.
-    const undo = onToast.mock.calls[0]![1] as { label: string; run: () => void }
+    const undo = onToast.mock.calls[0]![1] as ToastActionOptions
     api.restoreXiaomeiNote.mockRejectedValueOnce(rejected)
     undo.run()
     await flushPromises()

@@ -10,9 +10,9 @@ const characters = [
   { character: '大', pinyin: 'dà', meaning: 'big' },
 ]
 
-function mountTracing() {
+function mountTracing(charactersToTrace = characters) {
   return mount(ClassTracing, {
-    props: { title: 'Trace 人 and 大', characters, busy: false, done: false },
+    props: { title: 'Trace the characters', characters: charactersToTrace, busy: false, done: false },
     global: { stubs: { IconGlyph: true } },
   })
 }
@@ -93,10 +93,7 @@ describe('ClassTracing', () => {
   })
 
   it('counts only the strokes when there is one character to trace', () => {
-    const wrapper = mount(ClassTracing, {
-      props: { title: 'Trace 人', characters: characters.slice(0, 1), busy: false, done: false },
-      global: { stubs: { IconGlyph: true } },
-    })
+    const wrapper = mountTracing(characters.slice(0, 1))
 
     expect(wrapper.get('[data-testid="tracing-progress"]').text()).toBe('No strokes yet')
   })

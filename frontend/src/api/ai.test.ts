@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { adminAiApi, aiHelperApi } from './ai'
-import { axiosResponse, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
+import { axiosResponse, expectRequests, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
 
 restoreAxiosAdapterAfterEach()
 
@@ -9,38 +9,33 @@ const turns = [{ speaker: 'XIAOMEI' as const, text: '你好！我是小美。' }
 
 describe('AI Helper wrappers', () => {
   it('sends the conversation, quiz, story, report and check-list requests to the /ai endpoints', async () => {
-    const calls = installAxiosCapture()
-
-    await aiHelperApi.status()
-    await aiHelperApi.xiaomeiReply({ scenario: 'CAFE', turns, message: '我要一杯奶茶', languagePreference: 'en' })
-    await aiHelperApi.xiaomeiSummary({ scenario: 'CAFE', turns, languagePreference: 'zh-CN' })
-    await aiHelperApi.quiz({ topic: 'Food', numberOfQuestions: 3, languagePreference: 'en' })
-    await aiHelperApi.story({ topic: 'Family', languagePreference: 'en' })
-    await aiHelperApi.practiceChecks(0, 5)
-    await aiHelperApi.practiceCheckLessons()
-    await aiHelperApi.deletePracticeCheck(7)
-    await aiHelperApi.reports(1)
-    await aiHelperApi.report({ featureKey: 'STORY_GENERATOR', reasonCategory: 'UNCLEAR_EXPLANATION' }, 'report-1')
-    await aiHelperApi.restorePracticeCheck(7)
-    await aiHelperApi.xiaomeiMemory()
-    await aiHelperApi.forgetXiaomeiNote(3)
-    await aiHelperApi.restoreXiaomeiNote(3)
-
-    expect(calls.map(({ method, url }) => `${method} ${url}`)).toEqual([
-      'GET /ai/status',
-      'POST /ai/conversation/reply',
-      'POST /ai/conversation/summary',
-      'POST /ai/quiz-generator',
-      'POST /ai/story-generator',
-      'GET /ai/practice-checks',
-      'GET /ai/practice-checks/lessons',
-      'DELETE /ai/practice-checks/7',
-      'GET /ai/reports',
-      'POST /ai/reports',
-      'POST /ai/practice-checks/7/restore',
-      'GET /ai/conversation/memory',
-      'DELETE /ai/conversation/memory/3',
-      'POST /ai/conversation/memory/3/restore',
+    const calls = await expectRequests([
+      [() => aiHelperApi.status(), 'GET /ai/status'],
+      [
+        () => aiHelperApi.xiaomeiReply({ scenario: 'CAFE', turns, message: '我要一杯奶茶', languagePreference: 'en' }),
+        'POST /ai/conversation/reply',
+      ],
+      [
+        () => aiHelperApi.xiaomeiSummary({ scenario: 'CAFE', turns, languagePreference: 'zh-CN' }),
+        'POST /ai/conversation/summary',
+      ],
+      [
+        () => aiHelperApi.quiz({ topic: 'Food', numberOfQuestions: 3, languagePreference: 'en' }),
+        'POST /ai/quiz-generator',
+      ],
+      [() => aiHelperApi.story({ topic: 'Family', languagePreference: 'en' }), 'POST /ai/story-generator'],
+      [() => aiHelperApi.practiceChecks(0, 5), 'GET /ai/practice-checks'],
+      [() => aiHelperApi.practiceCheckLessons(), 'GET /ai/practice-checks/lessons'],
+      [() => aiHelperApi.deletePracticeCheck(7), 'DELETE /ai/practice-checks/7'],
+      [() => aiHelperApi.reports(1), 'GET /ai/reports'],
+      [
+        () => aiHelperApi.report({ featureKey: 'STORY_GENERATOR', reasonCategory: 'UNCLEAR_EXPLANATION' }, 'report-1'),
+        'POST /ai/reports',
+      ],
+      [() => aiHelperApi.restorePracticeCheck(7), 'POST /ai/practice-checks/7/restore'],
+      [() => aiHelperApi.xiaomeiMemory(), 'GET /ai/conversation/memory'],
+      [() => aiHelperApi.forgetXiaomeiNote(3), 'DELETE /ai/conversation/memory/3'],
+      [() => aiHelperApi.restoreXiaomeiNote(3), 'POST /ai/conversation/memory/3/restore'],
     ])
     expect(calls[1]!.data).toEqual({ scenario: 'CAFE', turns, message: '我要一杯奶茶', languagePreference: 'en' })
     expect(calls[5]!.params).toEqual({ page: 0, size: 5 })
@@ -162,7 +157,6 @@ describe('admin AI wrappers', () => {
     expect(loadedLevels).toEqual({ levels, revision: 'rules-version' })
     expect(savedLevels).toEqual(loadedLevels)
 
-    expect(calls).toHaveLength(9)
     expect(calls).toMatchObject([
       { method: 'GET', url: '/admin/ai/reports', params: { page: 1, size: 8 }, data: undefined },
       { method: 'GET', url: '/admin/ai/reports/3', params: undefined, data: undefined },
@@ -201,7 +195,6 @@ describe('admin AI wrappers', () => {
     const file = await adminAiApi.exportUsageLogs({ featureType: '', status: 'FAILED', userRole: '' })
 
     expect(file.fileName).toBe('ai-usage-log-2026-10-28.csv')
-    expect(calls).toHaveLength(1)
     expect(calls).toMatchObject([
       { url: '/admin/ai/usage-logs/export', params: { status: 'FAILED' }, responseType: 'blob' },
     ])

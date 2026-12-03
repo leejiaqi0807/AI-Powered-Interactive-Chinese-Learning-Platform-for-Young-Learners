@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { mountAtRoute } from '@/test/routes'
-import { buttonNamed, checkChoice, deferred } from '@/test/helpers'
+import { buttonNamed, checkChoice, deferred, pressKey } from '@/test/helpers'
 import { answerCheck, hintSettings, hintStep, lessonPlay, lessonResult, today, xpResult } from '@/test/learnFixtures'
 import type { AnswerCheck, TodaySummary } from '@/types/learn'
 
@@ -41,6 +41,14 @@ async function skipToResult(wrapper: VueWrapper): Promise<void> {
 function singleQuestionCheckpoint() {
   const lesson = lessonPlay({ kind: 'CHECKPOINT', passPercent: 70 })
   return { ...lesson, questions: lesson.questions.slice(0, 1) }
+}
+
+function mockFailedCheckpoint() {
+  api.lesson.mockResolvedValue(singleQuestionCheckpoint())
+  api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
+  api.completeLesson.mockResolvedValue(
+    lessonResult({ kind: 'CHECKPOINT', passed: false, passPercent: 70, accuracy: 0, nextLesson: null }),
+  )
 }
 
 // Nothing Chinese comes up in this question, so there is no phrase to say.
@@ -97,8 +105,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     const { wrapper } = await mountPage()
     const pressed = (index: number) => wrapper.get(`[data-testid="option-${index}"]`).attributes('aria-pressed')
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }))
-    await flushPromises()
+    await pressKey('2')
     expect(pressed(1)).toBe('true')
 
     await wrapper.get('[data-testid="hint-show"]').trigger('click')
@@ -106,11 +113,9 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(pressed(1)).toBe('false')
     expect(wrapper.get('[data-testid="check"]').attributes('disabled')).toBeDefined()
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }))
-    await flushPromises()
+    await pressKey('2')
     expect(pressed(1)).toBe('false')
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }))
-    await flushPromises()
+    await pressKey('1')
     expect(pressed(0)).toBe('true')
   })
 
@@ -272,11 +277,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
   })
 
   it('goes straight to the result of a checkpoint: a test has no step to say a phrase', async () => {
-    api.lesson.mockResolvedValue(singleQuestionCheckpoint())
-    api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
-    api.completeLesson.mockResolvedValue(
-      lessonResult({ kind: 'CHECKPOINT', passed: false, passPercent: 70, accuracy: 0, nextLesson: null }),
-    )
+    mockFailedCheckpoint()
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Answer 70% or more right to pass.')
@@ -298,11 +299,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
   })
 
   it('lets Try again answer at once while the week’s streak is still on its way, and shows the latest week', async () => {
-    api.lesson.mockResolvedValue(singleQuestionCheckpoint())
-    api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
-    api.completeLesson.mockResolvedValue(
-      lessonResult({ kind: 'CHECKPOINT', passed: false, passPercent: 70, accuracy: 0, nextLesson: null }),
-    )
+    mockFailedCheckpoint()
     const firstWeek = deferred<TodaySummary>()
     const secondWeek = deferred<TodaySummary>()
     api.today.mockReturnValue(firstWeek.promise)

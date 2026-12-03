@@ -1,4 +1,4 @@
-import { onBeforeUnmount, watch, type WatchSource } from 'vue'
+import { onBeforeUnmount, toValue, watch, type WatchSource } from 'vue'
 
 interface LessonPanelGuardOptions {
   lessonId: () => number
@@ -14,16 +14,8 @@ interface LessonPanelGuardOptions {
  */
 export function useLessonPanelGuard(options: LessonPanelGuardOptions) {
   let version = 0
-  let wasSaving = false
 
-  watch(
-    options.saving,
-    (active) => {
-      wasSaving = active
-      options.onSaving(active)
-    },
-    { flush: 'sync' },
-  )
+  watch(options.saving, options.onSaving, { flush: 'sync' })
 
   watch(
     options.lessonId,
@@ -38,7 +30,7 @@ export function useLessonPanelGuard(options: LessonPanelGuardOptions) {
   onBeforeUnmount(() => {
     version += 1
     options.onCleanup?.()
-    if (wasSaving) options.onSaving(false)
+    if (toValue(options.saving)) options.onSaving(false)
   })
 
   async function run(

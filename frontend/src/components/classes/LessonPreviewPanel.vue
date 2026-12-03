@@ -37,9 +37,9 @@
 
         <section v-if="hasLessonContent" class="lesson-preview-section">
           <h3 class="card-title">{{ t('lessonEditor.tabs.content') }}</h3>
-          <template v-if="editor.video">
+          <template v-if="previewVideo">
             <h4 class="page-eyebrow">{{ t('lessonEditor.video.title') }}</h4>
-            <LessonVideo v-if="previewVideo" :key="previewVideo.id" :video="previewVideo" preview />
+            <LessonVideo :key="previewVideo.id" :video="previewVideo" preview />
           </template>
           <template v-if="editor.keyPhrases.length">
             <h4 class="page-eyebrow">{{ t('lessonEditor.phrases.title') }}</h4>

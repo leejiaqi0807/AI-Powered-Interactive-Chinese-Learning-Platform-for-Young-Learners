@@ -87,9 +87,14 @@ class LessonEditorAssembler {
                 parts.checklist());
     }
 
-    /** The publish checks, on the version the editor shows (the working copy of a published lesson). */
-    void requireComplete(Lesson shown) {
-        AdminClassViews.Checklist checklist = readEditorContent(shown).checklist();
+    /** Validate the content being published and hash the version the editor showed once, under the class lock. */
+    String publishRevision(CoursePackage coursePackage, Lesson lesson, Lesson publishing) {
+        Lesson shown = content.revisionOf(lesson).orElse(lesson);
+        AdminClassViews.LessonEditor editor = view(coursePackage, lesson, shown,
+                shown.getRevisionOf() != null && diff.hasChanges(shown));
+        // A legacy draft with a working copy still publishes the draft itself.
+        AdminClassViews.Checklist checklist = publishing.getId().equals(shown.getId())
+                ? editor.checklist() : readEditorContent(publishing).checklist();
         if (!checklist.videoAdded() || !checklist.keyPhrasesAdded()
                 || !checklist.activitiesComplete() || !checklist.quizzesReady()) {
             throw new ResponseStatusException(BAD_REQUEST,
@@ -102,6 +107,7 @@ class LessonEditorAssembler {
         if (!checklist.pinyinComplete()) {
             throw new ResponseStatusException(BAD_REQUEST, "Add pinyin to every new word before you publish.");
         }
+        return editor.revision();
     }
 
     private EditorContent readEditorContent(Lesson lesson) {

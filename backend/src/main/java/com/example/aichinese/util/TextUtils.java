@@ -113,8 +113,7 @@ public final class TextUtils {
         if (value == null) {
             return null;
         }
-        String collapsed = stripFormSpaces(UNICODE_SPACES.matcher(value).replaceAll(" "));
-        return collapsed.isEmpty() ? null : collapsed;
+        return trimToNull(UNICODE_SPACES.matcher(value).replaceAll(" "));
     }
 
     /** Non-empty tokens separated by Unicode or Java whitespace (including {@code U+FEFF}); empty for blank input. */

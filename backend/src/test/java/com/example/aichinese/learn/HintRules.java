@@ -23,7 +23,7 @@ final class HintRules implements AutoCloseable {
     private final String admin;
     private final JsonNode before;
 
-    private HintRules(MockMvc mockMvc, LearningApiTestClient api, String admin, JsonNode before) {
+    HintRules(MockMvc mockMvc, LearningApiTestClient api, String admin, JsonNode before) {
         this.mockMvc = mockMvc;
         this.api = api;
         this.admin = admin;

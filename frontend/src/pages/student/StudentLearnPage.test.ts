@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { learnApi, xpApi } from '@/api/learn'
 import { i18n } from '@/plugins/i18n'
 import { mountAtRoute } from '@/test/routes'
-import { learnPath, lessonResult, pathStop, today } from '@/test/learnFixtures'
+import { learnPath, lessonResult, pathStop, today, xpResult } from '@/test/learnFixtures'
 import type { LearnPath, PathUnit } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
@@ -97,7 +97,6 @@ describe('StudentLearnPage (Learn level map)', () => {
     const y = Number.parseFloat(current.getPropertyValue('--y'))
     expect(walked).toMatch(/^M0 56C/)
     expect(walked.endsWith(` ${x} ${y}`)).toBe(true)
-    expect(fullRoad.startsWith(walked)).toBe(true)
     expect(fullRoad).toBe(walked) // The current stop is the last in this unit.
     // Nothing walked in a locked unit.
     expect(wrapper.find('#learn-unit-2 .learn-map-progress').exists()).toBe(false)
@@ -404,7 +403,7 @@ describe('StudentLearnPage (Learn level map)', () => {
           passPercent: 70,
           accuracy: 40,
           nextLesson: null,
-          xp: { ...lessonResult().xp, xpEarned: 0, newBadges: [] },
+          xp: xpResult({ xpEarned: 0, newBadges: [] }),
         }),
       },
       '',
@@ -432,7 +431,7 @@ describe('StudentLearnPage (Learn level map)', () => {
   })
 
   it('shows a retryable error in the rail when today summary fails to load', async () => {
-    api.today.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(today())
+    api.today.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
 
     const err = wrapper.get('[data-testid="today-error"]')

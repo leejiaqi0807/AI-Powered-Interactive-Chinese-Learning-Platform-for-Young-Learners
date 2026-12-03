@@ -4,7 +4,15 @@ import { RouterView } from 'vue-router'
 
 import { buttonNamed, deferred, pageOf, rateFlashcard } from '@/test/helpers'
 import { mountAtRoute, testRouter } from '@/test/routes'
-import { answerCheck, flashcardSet, practiceItem, practiceResult, today, xpResult } from '@/test/learnFixtures'
+import {
+  answerCheck,
+  flashcardSet,
+  hintSettings,
+  practiceItem,
+  practiceResult,
+  today,
+  xpResult,
+} from '@/test/learnFixtures'
 import type { MistakeList, MistakeRow, PracticeSet, PracticeSetSummary } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
@@ -18,7 +26,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@/api/learn', () => ({
   practiceApi: { sets: api.sets, set: api.set, check: api.check, complete: api.complete },
-  hintApi: { settings: async () => ({ mode: 'OFF', tier: 'HSK1', delaySeconds: 15, perSet: 0 }) },
+  hintApi: { settings: async () => hintSettings({ mode: 'OFF' }) },
   xpApi: { today: api.today },
   mistakesApi: { list: api.mistakes },
 }))
@@ -31,8 +39,7 @@ function summary(id: number, title: string, done = false): PracticeSetSummary {
 
 /** Listening set 8, `count` questions on rice; `copy` names the copy of the set read, in each prompt. */
 function foodListening(copy = 'First', count = 2): PracticeSet {
-  return {
-    ...flashcardSet(),
+  return flashcardSet({
     id: 8,
     type: 'LISTENING',
     done: false,
@@ -46,7 +53,7 @@ function foodListening(copy = 'First', count = 2): PracticeSet {
         ],
       }),
     ),
-  }
+  })
 }
 
 function mountAt(path: string) {
@@ -621,7 +628,7 @@ describe('StudentPracticePage', () => {
   })
 
   it('retries a failed daily goal fetch when switching practice tabs', async () => {
-    api.today.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(today())
+    api.today.mockRejectedValueOnce(new Error('offline'))
     api.sets.mockResolvedValue([summary(5, 'Greetings cards')])
     api.set.mockResolvedValue(flashcardSet())
     const { wrapper, router } = await mountAt('/student/practice/flashcards')

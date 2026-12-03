@@ -54,7 +54,6 @@ class AccountIntegrationTests extends ApiIntegrationTest {
     private static final String ACCOUNT = "/api/v1/users/me/account";
     private static final String PREFERENCES = "/api/v1/users/me/notification-preferences";
     private static final String EMAIL_CHANGE = "/api/v1/users/me/email-change";
-    private static final String DELETE = "/api/v1/users/me/delete";
     private static final String ADMIN_SUPPORT = "/api/v1/admin/support/";
     private static final String REFRESH_COOKIE = "mandarin_spark_refresh";
     private static final String NEW_PASSWORD = "NewPassword456!";
@@ -177,7 +176,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                         .with(fromRemoteAddress(clientIp)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("This confirmation link is invalid or has already been used."));
-        assertThat(auditEntriesAbout("User", userId)).extracting(AuditLog::getActionType).contains("EMAIL_CHANGE_CANCELLED");
+        assertThat(auditActionsAbout("User", userId)).contains("EMAIL_CHANGE_CANCELLED");
         // Nothing waits any more: cancelling again changes nothing.
         mockMvc.perform(api.authDelete(EMAIL_CHANGE, token)).andExpect(status().isOk());
     }
@@ -273,10 +272,10 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
         Long userId = user(email).getId();
 
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", "someone@example.com")))
+        mockMvc.perform(api.deleteAccountRequest(token, "someone@example.com"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("The email address you typed doesn't match your account."));
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email.toUpperCase())))
+        mockMvc.perform(api.deleteAccountRequest(token, email.toUpperCase()))
                 .andExpect(status().isOk())
                 .andExpect(header().stringValues("Set-Cookie", hasItem(containsString("Max-Age=0"))));
 
@@ -361,7 +360,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .anyMatch(entry -> String.valueOf(entry.getTargetLabel()).contains(subject))
                 .anyMatch(entry -> "ACCOUNT_CREATED".equals(entry.getActionType()) && email.equals(entry.getActorEmail()));
 
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
+        mockMvc.perform(api.deleteAccountRequest(token, email)).andExpect(status().isOk());
 
         assertThat(notificationRepository.findAll())
                 .noneMatch(notification -> mentions(notification.getTitle() + notification.getMessage(), name, email));
@@ -405,7 +404,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                         "status", "RESOLVED", "reviewerNote", "Thanks, " + name.toUpperCase(Locale.ROOT) + ". Sent to " + email.toUpperCase(Locale.ROOT))))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
+        mockMvc.perform(api.deleteAccountRequest(token, email)).andExpect(status().isOk());
 
         mockMvc.perform(api.authGet(detail, adminToken)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.aiResponseSnapshot").value("你好…。Listen to 一."))
@@ -439,7 +438,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(ADMIN_SUPPORT + sentSignedOut + "/solve", adminToken)).andExpect(status().isOk());
         int number = supportRequestRepository.findById(sentSignedOut).orElseThrow().getNumber();
 
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
+        mockMvc.perform(api.deleteAccountRequest(token, email)).andExpect(status().isOk());
 
         List<Long> removed = List.of(sentSignedOut, olderId);
         assertThat(supportRequestRepository.findAllById(removed)).isEmpty();
@@ -474,7 +473,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andReturn());
         Long ownRequestId = supportRequestId(ownRequest.path("number").asInt());
 
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", victimEmail)))
+        mockMvc.perform(api.deleteAccountRequest(token, victimEmail))
                 .andExpect(status().isOk());
 
         // Own signed-in request is deleted, while unlinked visitor request remains protected.
@@ -500,7 +499,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
             jdbc.update("update student_profiles set school_name = 'SMK Taman Desa' where id in (?, ?)",
                     profileId, otherProfileId);
 
-            mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
+            mockMvc.perform(api.deleteAccountRequest(token, email)).andExpect(status().isOk());
 
             assertThat(schoolName(profileId)).isNull();
             assertThat(schoolName(otherProfileId)).isEqualTo("SMK Taman Desa");
@@ -534,7 +533,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void adminsCannotDeleteTheirAccount() throws Exception {
-        mockMvc.perform(api.jsonPost(DELETE, api.adminToken(), Map.of("confirmEmail", ADMIN_EMAIL)))
+        mockMvc.perform(api.deleteAccountRequest(api.adminToken(), ADMIN_EMAIL))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(
                         "Admin accounts can't be deleted. Another admin can deactivate this account."));
@@ -549,7 +548,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         api.join(token, published.classId());
         api.submitQuiz(token, published.quizId(), true, "hǎo");
 
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
+        mockMvc.perform(api.deleteAccountRequest(token, email)).andExpect(status().isOk());
 
         assertThat(lessonRepository.findById(published.lessonId()).orElseThrow().getContentStatus())
                 .isEqualTo(ContentStatus.PUBLISHED);
@@ -637,7 +636,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 values (?, 'ADMIN_INVITE_SENT', 'AdminInvite', 999, ?, 'Admin sent invite.', now(), now())
                 """, ADMIN_EMAIL, email);
 
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email)))
+        mockMvc.perform(api.deleteAccountRequest(token, email))
                 .andExpect(status().isOk());
 
         assertThat(jdbc.queryForObject("select count(*) from ai_chat_sessions where user_id = ?", Long.class, userId))
@@ -675,7 +674,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Email is already registered."));
 
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
+        mockMvc.perform(api.deleteAccountRequest(token, email)).andExpect(status().isOk());
         assertThat(userRepository.findById(userId).orElseThrow().getEmail()).isEqualTo(reserved);
     }
 
@@ -742,7 +741,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("account-reset-deleted");
         String token = api.registerStudent(email);
         Long userId = user(email).getId();
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
+        mockMvc.perform(api.deleteAccountRequest(token, email)).andExpect(status().isOk());
 
         mockMvc.perform(api.jsonPost("/api/v1/auth/forgot-password", null,
                         Map.of("email", AccountGuards.deletedAccountEmail(userId)))

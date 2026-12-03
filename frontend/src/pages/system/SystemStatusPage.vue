@@ -103,9 +103,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
+import { useRequestFailure } from '@/composables/useResource'
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'
 import { systemApi } from '@/api/services'
@@ -117,7 +118,6 @@ import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { systemMessages } from '@/plugins/systemMessages'
 import { useAuthStore } from '@/stores/auth'
 import { CLASS_ACTIVITY_TYPES, type JoinLesson } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
 import { resolveAppRoute, signedInDestination } from '@/utils/appRoute'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { firstQueryText } from '@/utils/routeQuery'
@@ -196,12 +196,7 @@ const signInRoute = computed<RouteLocationRaw>(() =>
 
 const busy = ref(false)
 const actionsRef = ref<HTMLElement | null>(null)
-const actionFailure = shallowRef<{ reason: unknown; fallbackKey: 'system.joinError' | 'common.errorTitle' } | null>(
-  null,
-)
-const actionError = computed(() =>
-  actionFailure.value ? resolveApiError(actionFailure.value.reason, t(actionFailure.value.fallbackKey)) : null,
-)
+const { failure: actionFailure, error: actionError } = useRequestFailure()
 const stillDown = ref(false)
 let visit = 0
 
@@ -244,7 +239,7 @@ async function useAnotherAccount(): Promise<void> {
     const signedOut = await auth.logout()
     if (signedOut) await finishSessionEndNavigation(router, target, started === visit)
   } catch (reason) {
-    if (started === visit) actionFailure.value = { reason, fallbackKey: 'common.errorTitle' }
+    if (started === visit) actionFailure.value = { reason, fallback: () => t('common.errorTitle') }
   } finally {
     if (started === visit) busy.value = false
   }
@@ -268,7 +263,7 @@ async function joinClass(): Promise<void> {
     await router.replace(target).catch(() => undefined)
     if (stillHere()) joinedLessonHref.value = router.resolve(target).href
   } catch (reason) {
-    if (stillHere()) actionFailure.value = { reason, fallbackKey: 'system.joinError' }
+    if (stillHere()) actionFailure.value = { reason, fallback: () => t('system.joinError') }
   } finally {
     if (started === visit) busy.value = false
   }
@@ -381,9 +376,6 @@ async function tryAgain(): Promise<void> {
     padding: var(--card-padding);
   }
 }
-</style>
-
-<style scoped>
 .system-state-mark {
   display: grid;
   place-items: center;

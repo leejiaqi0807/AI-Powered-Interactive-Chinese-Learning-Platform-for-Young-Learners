@@ -205,7 +205,7 @@ public class PlanAdvisor {
         Set<PlanComposer.StepRef> seen = new HashSet<>();
         List<PlanComposer.DraftStep> steps = new ArrayList<>();
         for (Map<?, ?> item : AiJson.objects(json, "steps", MAX_STEPS, item -> item)) {
-            String id = TextUtils.trimToNull(AiJson.text(item, "id"));
+            String id = AiJson.text(item, "id");
             PlanStepKind kind = id == null ? null : switch (Character.toUpperCase(id.charAt(0))) {
                 case 'U' -> PlanStepKind.LEARN_UNIT;
                 case 'C' -> PlanStepKind.CLASS;

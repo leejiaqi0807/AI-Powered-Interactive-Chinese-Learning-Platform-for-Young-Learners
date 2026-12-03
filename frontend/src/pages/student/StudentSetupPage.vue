@@ -64,11 +64,7 @@
     />
 
     <template v-else>
-      <ol
-        v-if="step !== 'welcome' && step !== 'saved' && step !== 'skipped'"
-        class="setup-milestones"
-        :aria-label="t('plan.setup.progressLabel')"
-      >
+      <ol v-if="step !== 'welcome' && !finished" class="setup-milestones" :aria-label="t('plan.setup.progressLabel')">
         <li
           v-for="(item, index) in WELCOME_STEPS"
           :key="item.title"
@@ -783,7 +779,7 @@ function startErrorAction(reason: unknown): 'rebuild' | 'pickDate' | null {
 }
 
 async function buildAgain(): Promise<void> {
-  if (pendingAction.value !== null || finished.value || step.value !== 'path') return
+  if (pendingAction.value !== null || step.value !== 'path') return
   pendingAction.value = 'rebuild'
   const session = getAuthSessionVersion()
   let fresh: PlanOptions | null
@@ -797,7 +793,6 @@ async function buildAgain(): Promise<void> {
     session !== getAuthSessionVersion() ||
     leaving.value ||
     pendingAction.value !== null ||
-    finished.value ||
     step.value !== 'path'
   ) {
     return

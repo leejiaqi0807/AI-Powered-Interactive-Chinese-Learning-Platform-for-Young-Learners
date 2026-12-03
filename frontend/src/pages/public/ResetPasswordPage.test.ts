@@ -54,6 +54,11 @@ async function choosePassword(wrapper: VueWrapper, confirm = PASSWORD): Promise<
   await wrapper.get('#reset-confirm').setValue(confirm)
 }
 
+async function submitNewPassword(wrapper: VueWrapper) {
+  await choosePassword(wrapper)
+  await submitForm(wrapper)
+}
+
 async function submitForm(wrapper: VueWrapper): Promise<void> {
   await wrapper.get('form').trigger('submit')
   await flushPromises()
@@ -139,8 +144,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     authApi.resetPassword.mockResolvedValue(undefined)
     const wrapper = await mountPage()
 
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
 
     expect(authApi.resetPassword).toHaveBeenCalledWith({
       token: 'reset-token',
@@ -159,12 +163,11 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     authApi.resetPassword.mockResolvedValue(undefined)
     const wrapper = await mountPage()
 
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
 
     expect(auth.clearSessionInAllTabs).toHaveBeenCalledTimes(1)
     expect(auth.logout).not.toHaveBeenCalled()
-    expect(auth.clearSessionInAllTabs.mock.invocationCallOrder[0]).toBeLessThan(router.push.mock.invocationCallOrder[0])
+    expect(auth.clearSessionInAllTabs).toHaveBeenCalledBefore(router.push)
     expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { reset: 'done' } })
   })
 
@@ -176,12 +179,11 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     auth.logout.mockResolvedValue(true)
     const wrapper = await mountPage()
 
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
 
     expect(auth.logout).toHaveBeenCalledTimes(1)
     expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
-    expect(auth.logout.mock.invocationCallOrder[0]).toBeLessThan(router.push.mock.invocationCallOrder[0])
+    expect(auth.logout).toHaveBeenCalledBefore(router.push)
     expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { reset: 'done' } })
   })
 
@@ -197,8 +199,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     write.mockRejectedValue({ request: {} })
     const wrapper = await mountPage()
     if (kind === 'invite') await wrapper.get('#invite-full-name').setValue('Mei Tan')
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
 
     expect(wrapper.get('[role="alert"]').text()).toContain('mei@example.com')
     expect(wrapper.find('form').exists()).toBe(false)
@@ -223,8 +224,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     setAccessToken('other-session')
     onTestFinished(() => setAccessToken(null))
     const wrapper = await mountPage()
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
     router.push.mockRejectedValueOnce(new Error('Page download failed'))
 
     const signIn = wrapper.get('[data-testid="link-unconfirmed-signin"]')
@@ -242,8 +242,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     validResetLink()
     authApi.resetPassword.mockRejectedValueOnce({ response: { status: 503 } }).mockResolvedValueOnce(undefined)
     const wrapper = await mountPage()
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
     await wrapper.get('[data-testid="link-recheck"]').trigger('click')
     await flushPromises()
     expect(authApi.checkResetLink).toHaveBeenCalledTimes(2)
@@ -267,8 +266,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
       auth.logout.mockResolvedValue(true)
       const wrapper = await mountPage()
       if (invite) await wrapper.get('#invite-full-name').setValue('Mei Tan')
-      await choosePassword(wrapper)
-      await submitForm(wrapper)
+      await submitNewPassword(wrapper)
       await wrapper.get('[data-testid="link-recheck"]').trigger('click')
       await flushPromises()
 
@@ -290,8 +288,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     authApi.resetPassword.mockRejectedValue(INVALID_RESET_LINK)
     const wrapper = await mountPage()
 
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
 
     expect(wrapper.get('.callout.is-danger[role="alert"]').text()).toContain('Reset token is invalid.')
     expect(auth.logout).not.toHaveBeenCalled()
@@ -308,8 +305,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
       throw new CanceledError('The sign-in session has ended.')
     })
     const wrapper = await mountPage()
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
 
     expect(authApi.resetPassword).toHaveBeenCalledOnce()
     expect(wrapper.find('.callout.is-danger[role="alert"]').exists()).toBe(false)
@@ -418,7 +414,7 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     ['the connection fails', { request: {} }],
     ['the server is busy', { response: { status: 503, data: {} } }],
   ])('does not call a link dead when %s while checking it, and checks again on request', async (_case, failure) => {
-    authApi.checkAdminInvite.mockRejectedValueOnce(failure).mockResolvedValueOnce({ email: 'admin@example.com' })
+    authApi.checkAdminInvite.mockRejectedValueOnce(failure)
 
     const wrapper = await mountPage()
 
@@ -438,8 +434,7 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     expect(router.replace).toHaveBeenCalledWith({ name: 'reset-password', query: {} })
     expect(wrapper.get('h1').text()).toBe('Set up your admin account')
 
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
     expect(wrapper.get('#invite-name-error').text()).toBe('Enter your full name.')
     expect(wrapper.get('#invite-full-name').attributes('aria-invalid')).toBe('true')
     expect(authApi.acceptAdminInvite).not.toHaveBeenCalled()
@@ -472,11 +467,10 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     const wrapper = await mountPage()
 
     await wrapper.get('#invite-full-name').setValue('Aisyah Rahman')
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
 
     expect(auth.logout).toHaveBeenCalledTimes(1)
-    expect(auth.logout.mock.invocationCallOrder[0]).toBeLessThan(router.push.mock.invocationCallOrder[0])
+    expect(auth.logout).toHaveBeenCalledBefore(router.push)
     expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { invite: 'done' } })
   })
 
@@ -486,8 +480,7 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     const wrapper = await mountPage()
 
     await wrapper.get('#invite-full-name').setValue('Aisyah Rahman')
-    await choosePassword(wrapper)
-    await submitForm(wrapper)
+    await submitNewPassword(wrapper)
 
     expect(authApi.acceptAdminInvite).toHaveBeenCalledWith(expect.objectContaining({ preferredLanguage: 'ms' }))
   })

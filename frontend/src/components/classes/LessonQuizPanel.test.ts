@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, shallowRef } from 'vue'
 
-import { deferred } from '@/test/helpers'
+import { buttonNamed, deferred } from '@/test/helpers'
 import { draftLesson, editorQuestion } from '@/test/lessonEditorFixtures'
 import type { EditorQuestion, EditorQuiz, LessonEditor } from '@/types/adminClasses'
 import type { AiQuizGeneratorResponse } from '@/types/api'
@@ -93,10 +93,7 @@ describe('LessonQuizPanel', () => {
     await flushPromises()
     await wrapper.setProps({ editor: lesson({ questions: [latest] }) })
     expect(drawer.text()).toContain('Saved elsewhere')
-    await drawer
-      .findAll('button')
-      .find((button) => button.text() === 'Continue with reviewed changes')!
-      .trigger('click')
+    await buttonNamed(drawer, 'Continue with reviewed changes').trigger('click')
     api.updateQuestion.mockResolvedValueOnce(lesson({ questions: [latest] }))
     await drawer.get('form').trigger('submit')
     await flushPromises()
@@ -180,7 +177,7 @@ describe('LessonQuizPanel', () => {
     await drawer.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.emitted('stale')).toHaveLength(1)
-    const reload = drawer.findAll('button').find((button) => button.text() === 'Reload saved questions')!
+    const reload = buttonNamed(drawer, 'Reload saved questions')
     await reload.trigger('click')
     expect(wrapper.emitted('stale')).toHaveLength(2)
     await wrapper.setProps({ editor: lesson({ questions: [replacement] }) })
@@ -191,10 +188,7 @@ describe('LessonQuizPanel', () => {
     await drawer.get('form').trigger('submit')
     expect(api.updateQuestion).toHaveBeenCalledTimes(1)
 
-    await drawer
-      .findAll('button')
-      .find((button) => button.text() === 'Cancel')!
-      .trigger('click')
+    await buttonNamed(drawer, 'Cancel').trigger('click')
     await wrapper.get('button[aria-label="Edit question 1"]').trigger('click')
     expect(wrapper.get<HTMLTextAreaElement>('textarea[id$="-text"]').element.value).toBe(replacement.text)
     expect(wrapper.get<HTMLButtonElement>('[data-testid="question-save"]').element.disabled).toBe(false)
@@ -304,10 +298,7 @@ describe('LessonQuizPanel', () => {
     await panel.get('form').trigger('submit')
     expect(generator.draft).toHaveBeenCalledTimes(1)
     expect(api.addQuestion).toHaveBeenCalledTimes(2)
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Try again')!
-      .trigger('click')
+    await buttonNamed(wrapper, 'Try again').trigger('click')
     await flushPromises()
     expect(generator.draft).toHaveBeenCalledTimes(1)
     const calls = api.addQuestion.mock.calls

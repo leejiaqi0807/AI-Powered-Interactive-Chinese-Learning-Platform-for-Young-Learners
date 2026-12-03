@@ -23,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.dto.classes.ClassRequests;
-import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.PackageItem;
 import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
@@ -1208,12 +1207,6 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
             }
         }
         throw new AssertionError("The lesson has no matching activity.");
-    }
-
-    private List<String> auditActionsAbout(String targetType, Long targetId) {
-        return auditEntriesAbout(targetType, targetId).stream()
-                .map(AuditLog::getActionType)
-                .toList();
     }
 
     @Test

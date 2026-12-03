@@ -33,7 +33,7 @@ import { notificationsApi, shellApi, systemApi } from '@/api/services'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import DashboardSidebar from '@/components/layout/DashboardSidebar.vue'
 import DashboardTopbar from '@/components/layout/DashboardTopbar.vue'
-import { navigationCountsKey, unreadNotificationsKey } from '@/composables/navigationCounts'
+import { aiReportCountKey, unreadNotificationsKey } from '@/composables/navigationCounts'
 import { progressVersion } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
@@ -72,10 +72,12 @@ const { data: rewardSummary, reload: reloadRewardSummary } = useResource(
 )
 // Sidebar badges (mistakes waiting, open AI reports and support requests) follow the same rhythm.
 const navCountsResource = useResource(shellApi.navCounts, loadShellOnMount)
-const latestNavCounts = computed(() =>
-  navCountsResource.error.value || navCountsResource.loading.value ? null : navCountsResource.data.value,
+const aiReportCount = computed(() =>
+  navCountsResource.error.value || navCountsResource.loading.value
+    ? null
+    : (navCountsResource.data.value?.aiReports ?? null),
 )
-provide(navigationCountsKey, { latest: latestNavCounts })
+provide(aiReportCountKey, aiReportCount)
 const unreadNotifications = useResource(notificationsApi.unreadCount, loadShellOnMount)
 provide(unreadNotificationsKey, unreadNotifications)
 

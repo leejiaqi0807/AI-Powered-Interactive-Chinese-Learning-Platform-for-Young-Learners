@@ -104,8 +104,6 @@
   --pattern-grid-size: 32px;
   --pattern-grid-night: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M31.5 0v32M0 31.5h32' fill='none' stroke='%23fff' stroke-opacity='.07'/%3E%3C/svg%3E");
   --pattern-grid-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M31.5 0v32M0 31.5h32' fill='none' stroke='%236848f2' stroke-opacity='.08'/%3E%3C/svg%3E");
-  /* Squared paper in ink, for any tint (a class's cover): `var(--pattern-grid-ink) 0 0 / 16px 16px`. */
-  --pattern-grid-ink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M15.5 0v16M0 15.5h16' fill='none' stroke='%23141a36' stroke-opacity='.07'/%3E%3C/svg%3E");
 
   /* Borders: hairlines, like the rules of a notebook */
   --border-subtle: #e8eaf3;

@@ -45,12 +45,11 @@ const { t } = useLocalMessages({ practice: practiceMessages })
 
 const today = useResource(xpApi.today)
 
-const slug = computed(() => (typeof route.params.type === 'string' ? route.params.type : ''))
-const activity = computed(() => PRACTICE_TYPES.find((type) => PRACTICE_ACTIVITIES[type].slug === slug.value) ?? null)
-
-const view = computed<'mistakes' | PracticeType>(() =>
-  slug.value === 'mistakes' ? 'mistakes' : (activity.value ?? FIRST_TAB),
-)
+const view = computed<'mistakes' | PracticeType>(() => {
+  const slug = route.params.type
+  if (slug === 'mistakes') return 'mistakes'
+  return PRACTICE_TYPES.find((type) => PRACTICE_ACTIVITIES[type].slug === slug) ?? FIRST_TAB
+})
 
 const tabs = computed<RouteTab[]>(() => [
   ...PRACTICE_TYPES.map((type) => {

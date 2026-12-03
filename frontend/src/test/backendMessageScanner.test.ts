@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { BackendMessageExtractor, javaStringLiterals, messageText } from './backendMessageScanner'
 import { tokenize } from './javaSourceIndex'
 
+function sortedMessageTexts(extractor: BackendMessageExtractor): string[] {
+  return extractor
+    .extract()
+    .map(({ parts }) => messageText(parts))
+    .sort()
+}
+
 describe('backend message source scanning', () => {
   it('joins adjacent Java string literals and ignores quoted text inside comments', () => {
     const extractor = new BackendMessageExtractor([
@@ -230,12 +237,7 @@ describe('backend message source scanning', () => {
     ])
     expect(extractor.stringList('Shared', 'HINTS')).toEqual(['first hint', 'second hint'])
     expect(extractor.stringConstant('Shared', 'SHARED_MSG')).toBe('From shared constant.')
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['From fixed getter.', 'From shared constant.'])
+    expect(sortedMessageTexts(extractor)).toEqual(['From fixed getter.', 'From shared constant.'])
   })
 
   it('flags the specific unresolved pass-through hint even when other list entries are readable', () => {
@@ -292,12 +294,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual([
+    expect(sortedMessageTexts(extractor)).toEqual([
       'Empty list.',
       'First.',
       'Full list.',
@@ -326,12 +323,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['Before throw.', '{}'])
+    expect(sortedMessageTexts(extractor)).toEqual(['Before throw.', '{}'])
   })
 
   it('reads return statements inside arrow-switch arms while still skipping lambda block bodies', () => {
@@ -358,12 +350,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['Kind A is closed.', 'Kind is closed.'])
+    expect(sortedMessageTexts(extractor)).toEqual(['Kind A is closed.', 'Kind is closed.'])
   })
 
   it('tracks multi-hop status and multi-slot parameter forwarding while keeping private sinks and uncalled sinks accurate', () => {
@@ -467,12 +454,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual([
+    expect(sortedMessageTexts(extractor)).toEqual([
       'Expected ,.',
       'Expected ;.',
       'Parenthesis is not allowed.',
@@ -495,12 +477,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['Limit is {} and {}.', 'Tag v1.'])
+    expect(sortedMessageTexts(extractor)).toEqual(['Limit is {} and {}.', 'Tag v1.'])
   })
 
   it('indexes multi-argument generic parameters accurately and scopes package-private constructor locals', () => {
@@ -617,12 +594,7 @@ describe('backend message source scanning', () => {
       },
     ])
 
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['==', 'Char {} is invalid.', '{}'])
+    expect(sortedMessageTexts(extractor)).toEqual(['==', 'Char {} is invalid.', '{}'])
     expect(extractor.notificationTexts()).toEqual([])
   })
 })

@@ -119,7 +119,7 @@ class AiLogServiceTests {
 
         ArgumentCaptor<Pageable> pages = ArgumentCaptor.forClass(Pageable.class);
         verify(aiUsageLogRepository).findAdminPage(isNull(), isNull(), isNull(), pages.capture());
-        verify(aiUsageLogRepository).findExportRows(isNull(), isNull(), isNull(), pages.capture());
+        verify(aiUsageLogRepository).findRows(isNull(), isNull(), isNull(), pages.capture());
         assertThat(pages.getAllValues()).extracting(Pageable::getSort)
                 .containsOnly(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         assertThat(pages.getAllValues()).extracting(Pageable::getPageNumber, Pageable::getPageSize)

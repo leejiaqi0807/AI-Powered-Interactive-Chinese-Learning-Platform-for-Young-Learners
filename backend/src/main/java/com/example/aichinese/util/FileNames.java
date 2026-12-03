@@ -19,28 +19,18 @@ public final class FileNames {
             return "";
         }
         StringBuilder sanitized = new StringBuilder(value.length());
-        boolean previousWasWhitespace = false;
 
         for (int offset = 0; offset < value.length();) {
             int codePoint = value.codePointAt(offset);
             offset += Character.charCount(codePoint);
 
             if (isUnsafeCodePoint(codePoint)) {
-                appendReplacement(sanitized);
-                previousWasWhitespace = false;
-                continue;
+                appendUnlessLast(sanitized, '_');
+            } else if (TextUtils.isSpace(codePoint)) {
+                appendUnlessLast(sanitized, ' ');
+            } else {
+                sanitized.appendCodePoint(codePoint);
             }
-
-            if (TextUtils.isSpace(codePoint)) {
-                if (!previousWasWhitespace && !sanitized.isEmpty()) {
-                    sanitized.append(' ');
-                    previousWasWhitespace = true;
-                }
-                continue;
-            }
-
-            sanitized.appendCodePoint(codePoint);
-            previousWasWhitespace = false;
         }
 
         // Drop leading dots/spaces and any trailing space left before the end of the name.
@@ -64,9 +54,9 @@ public final class FileNames {
                 };
     }
 
-    private static void appendReplacement(StringBuilder sanitized) {
-        if (sanitized.isEmpty() || sanitized.charAt(sanitized.length() - 1) != '_') {
-            sanitized.append('_');
+    private static void appendUnlessLast(StringBuilder sanitized, char replacement) {
+        if (sanitized.isEmpty() || sanitized.charAt(sanitized.length() - 1) != replacement) {
+            sanitized.append(replacement);
         }
     }
 }

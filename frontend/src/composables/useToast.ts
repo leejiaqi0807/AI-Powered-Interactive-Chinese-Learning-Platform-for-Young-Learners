@@ -17,6 +17,9 @@ export interface ToastAction {
   readonly release: () => void
 }
 
+/** Label and callback supplied by the caller. The composable manages the dismissal timer. */
+export type ToastActionOptions = Pick<ToastAction, 'label' | 'run'>
+
 /**
  * A page's toast (render it with `<AppToast :message="toast" :action="toastAction" />`): `showToast` replaces the
  * current message, which disappears by itself after a few seconds. A reversible action passes `{ label, run }` (Undo).
@@ -38,7 +41,7 @@ export function useToast() {
     if (toast.value !== null) timer = setTimeout(hideToast, TOAST_DURATION_MS)
   }
 
-  function showToast(message: ToastMessage, action?: { readonly label: string; readonly run: () => void }): void {
+  function showToast(message: ToastMessage, action?: ToastActionOptions): void {
     if (disposed) return
     toast.value = message
     toastAction.value = action

@@ -268,8 +268,8 @@ describe('StudentClassPage', () => {
 
   it('offers to start the next lesson when it is not begun yet, from the real progress', async () => {
     const current = joined()
-    current.units[0]!.lessons[1] = { ...current.units[0]!.lessons[1]!, status: 'NOT_STARTED' }
-    current.nextStep = { ...current.nextStep!, stepsDone: 0 }
+    current.units[0]!.lessons[1]!.status = 'NOT_STARTED'
+    current.nextStep!.stepsDone = 0
     api.classPage.mockResolvedValue(current)
     const { wrapper } = await mountPage()
 
@@ -356,7 +356,6 @@ describe('StudentClassPage', () => {
   it('keeps an unavailable lesson in the outline without opening it or counting it toward completion', async () => {
     const current = joined()
     current.nextStep = null
-    current.completedLessons = 1
     current.summary = { ...card, lessonCount: 1 }
     const unit = current.units[0]!
     unit.lessonCount = 1

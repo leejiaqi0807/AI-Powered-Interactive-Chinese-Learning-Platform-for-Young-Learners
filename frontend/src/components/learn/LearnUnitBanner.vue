@@ -60,7 +60,7 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ learn: learnMessages })
 
 const tileIcon = computed(() => {
-  if (props.here || props.unit.state === 'ACTIVE') return props.unit.iconKey
+  if (props.unit.state === 'ACTIVE') return props.unit.iconKey
   return props.unit.state === 'LOCKED' ? 'lock' : 'check'
 })
 

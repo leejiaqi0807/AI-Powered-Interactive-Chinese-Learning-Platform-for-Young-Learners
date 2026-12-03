@@ -31,28 +31,22 @@ class TencentSoeSocket implements AutoCloseable {
     private static final int MAX_MESSAGE_CHARS = 1_000_000;
     private static final String END_MESSAGE = "{\"type\":\"end\"}";
 
-    private volatile HttpClient client;
-    private volatile boolean closed;
+    private HttpClient client;
+    private boolean closed;
     private final ObjectMapper mapper;
 
     TencentSoeSocket(ObjectMapper mapper) {
         this.mapper = mapper;
     }
 
-    private HttpClient httpClient() {
-        HttpClient current = client;
-        if (current != null && !closed) {
-            return current;
+    private synchronized HttpClient httpClient() {
+        if (closed) {
+            throw new IllegalStateException("Tencent SOE socket is closed.");
         }
-        synchronized (this) {
-            if (closed) {
-                throw new IllegalStateException("Tencent SOE socket is closed.");
-            }
-            if (client == null) {
-                client = HttpClient.newHttpClient();
-            }
-            return client;
+        if (client == null) {
+            client = HttpClient.newHttpClient();
         }
+        return client;
     }
 
     JsonNode assess(URI uri, byte[] pcm, boolean recordingMode, int timeoutSeconds)

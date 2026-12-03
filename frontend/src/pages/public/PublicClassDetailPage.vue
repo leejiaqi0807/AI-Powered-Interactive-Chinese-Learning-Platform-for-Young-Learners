@@ -3,7 +3,7 @@
     <template v-if="detail">
       <AppBreadcrumb :items="[{ label: t('nav.classes'), to: catalogue }, { label: detail.summary.title }]" />
 
-      <section class="pub-class-hero" :class="`tint-${nameTint(detail.summary.title)}`">
+      <section class="pub-class-hero">
         <div class="pub-class-hero-copy">
           <h1 class="pub-class-title"><CjkText :text="detail.summary.title" /></h1>
           <p v-if="detail.summary.description" class="pub-class-about">
@@ -102,7 +102,6 @@ import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { useAuthStore } from '@/stores/auth'
 import { catalogueQuery } from '@/utils/classes'
-import { nameTint } from '@/utils/nameTint'
 import { parseRecordId } from '@/utils/recordId'
 
 const { t } = useLocalMessages({ classCatalogue: classCatalogueMessages, classes: classesMessages })

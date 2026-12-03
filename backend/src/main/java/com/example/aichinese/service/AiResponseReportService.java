@@ -262,8 +262,7 @@ public class AiResponseReportService {
         if (clean == null) {
             return null;
         }
-        String limited = TextUtils.stripFormSpaces(TextUtils.safeTruncate(PersonalDataRedactor.redact(clean), maxLength));
-        return limited.isEmpty() ? null : limited;
+        return TextUtils.trimToNull(TextUtils.safeTruncate(PersonalDataRedactor.redact(clean), maxLength));
     }
 
     // Immutable snapshots from older releases may still contain direct identifiers when read.

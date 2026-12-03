@@ -1,5 +1,6 @@
 package com.example.aichinese.service;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -17,7 +18,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -196,11 +196,8 @@ class UploadStorageSupportTests {
 
         assertThat(UploadStorageSupport.extractSafeOriginalFileName(longestStorableName))
                 .isEqualTo(longestStorableName);
-        assertThatThrownBy(() -> UploadStorageSupport.extractSafeOriginalFileName("a" + longestStorableName))
-                .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
-                    assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(exception.getReason()).isEqualTo(UploadStorageSupport.INVALID_FILE_NAME_MESSAGE);
-                });
+        assertHttpError(() -> UploadStorageSupport.extractSafeOriginalFileName("a" + longestStorableName),
+                400, UploadStorageSupport.INVALID_FILE_NAME_MESSAGE);
     }
 
     @Test
@@ -256,14 +253,8 @@ class UploadStorageSupportTests {
     }
 
     private void assertNotFoundWhenLoading(UploadedFile uploadedFile) {
-        assertThatThrownBy(() -> UploadStorageSupport.loadManagedFile(
-                tempDir.toString(),
-                uploadedFile,
-                FILE_NOT_FOUND_MESSAGE))
-                .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
-                    assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-                    assertThat(exception.getReason()).isEqualTo(FILE_NOT_FOUND_MESSAGE);
-                });
+        assertHttpError(() -> UploadStorageSupport.loadManagedFile(tempDir.toString(), uploadedFile, FILE_NOT_FOUND_MESSAGE),
+                404, FILE_NOT_FOUND_MESSAGE);
     }
 
     private static UploadedFile uploadedFile(String storedFileName) {

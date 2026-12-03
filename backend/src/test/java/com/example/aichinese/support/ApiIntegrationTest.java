@@ -131,6 +131,12 @@ public abstract class ApiIntegrationTest {
         return auditLogRepository.findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(targetType, targetId, Pageable.unpaged());
     }
 
+    protected List<String> auditActionsAbout(String targetType, long targetId) {
+        return auditEntriesAbout(targetType, targetId).stream()
+                .map(AuditLog::getActionType)
+                .toList();
+    }
+
     protected Optional<AuditLog> auditForRequest(String requestId, String action) {
         return auditLogRepository.findOne((root, query, builder) -> builder.and(
                 builder.equal(root.get("requestId"), requestId), builder.equal(root.get("actionType"), action)));

@@ -34,15 +34,11 @@ import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import NotificationsPage from '@/pages/shared/NotificationsPage.vue'
 import StudentLessonPlayerPage from '@/pages/student/StudentLessonPlayerPage.vue'
 import { useAuthStore } from '@/stores/auth'
-import { deferred, pageOf } from '@/test/helpers'
+import { deferred, pageOf, rewardSummary } from '@/test/helpers'
 import { answerCheck, lessonPlay } from '@/test/learnFixtures'
-import type { HealthStatusResponse, NotificationResponse, RewardSummaryResponse, UserRole } from '@/types/api'
+import type { HealthStatusResponse, NotificationResponse, UserRole } from '@/types/api'
 
 import DashboardLayout from './DashboardLayout.vue'
-
-function summary(totalPoints: number, currentStreak: number): RewardSummaryResponse {
-  return { totalPoints, currentStreak }
-}
 
 async function mountSignedIn(role: UserRole = 'STUDENT', page = 'home', roles: UserRole[] = [role]) {
   const rootPath = role === 'ADMIN' ? '/admin' : '/student'
@@ -84,7 +80,7 @@ const statusText = (wrapper: Awaited<ReturnType<typeof mountSignedIn>>['wrapper'
 describe('DashboardLayout', () => {
   beforeEach(() => {
     Object.values(mocks).forEach((fn) => fn.mockReset())
-    mocks.rewards.mockResolvedValue(summary(0, 0))
+    mocks.rewards.mockResolvedValue(rewardSummary(0, 0))
     mocks.unreadCount.mockResolvedValue({ unreadCount: 0 })
     mocks.navCounts.mockResolvedValue({ mistakes: 2 })
     mocks.health.mockResolvedValue({ status: 'UP', ai: 'AVAILABLE' })
@@ -115,7 +111,7 @@ describe('DashboardLayout', () => {
   )
 
   it('re-reads XP and streak after a navigation, so the sidebar stays current', async () => {
-    mocks.rewards.mockResolvedValueOnce(summary(0, 0)).mockResolvedValueOnce(summary(45, 1))
+    mocks.rewards.mockResolvedValueOnce(rewardSummary(0, 0)).mockResolvedValueOnce(rewardSummary(45, 1))
     const { router, wrapper } = await mountSignedIn()
     expect(statusText(wrapper)).toContain('0 XP · no streak yet')
 
@@ -128,7 +124,7 @@ describe('DashboardLayout', () => {
   })
 
   it('shows the learner sidebar, links and rewards to an account that can also open the admin dashboard', async () => {
-    mocks.rewards.mockResolvedValue(summary(45, 1))
+    mocks.rewards.mockResolvedValue(rewardSummary(45, 1))
     const { wrapper } = await mountSignedIn('STUDENT', 'home', ['ADMIN', 'STUDENT'])
     expect(wrapper.get('[data-testid="sidebar-role"]').text()).toBe('Learner')
     expect(wrapper.get('[data-testid="topbar-account"]').attributes('href')).toBe('/student/account')
@@ -155,7 +151,7 @@ describe('DashboardLayout', () => {
   })
 
   it('re-reads once when a page reports progress without navigating', async () => {
-    mocks.rewards.mockResolvedValueOnce(summary(20, 0)).mockResolvedValueOnce(summary(65, 1))
+    mocks.rewards.mockResolvedValueOnce(rewardSummary(20, 0)).mockResolvedValueOnce(rewardSummary(65, 1))
     const { wrapper } = await mountSignedIn()
     expect(mocks.rewards).toHaveBeenCalledTimes(1)
 
@@ -245,7 +241,7 @@ describe('DashboardLayout', () => {
   })
 
   it('keeps the last summary when a re-read fails', async () => {
-    mocks.rewards.mockResolvedValueOnce(summary(130, 2)).mockRejectedValueOnce(new Error('offline'))
+    mocks.rewards.mockResolvedValueOnce(rewardSummary(130, 2)).mockRejectedValueOnce(new Error('offline'))
     const { wrapper } = await mountSignedIn()
 
     notifyProgressChanged()
@@ -267,7 +263,7 @@ describe('DashboardLayout', () => {
   })
 
   it('loads sidebar data when leaving a directly opened focus-mode task', async () => {
-    mocks.rewards.mockResolvedValue(summary(45, 1))
+    mocks.rewards.mockResolvedValue(rewardSummary(45, 1))
     const { router, wrapper } = await mountSignedIn('STUDENT', 'learn/lessons/3')
     expect(mocks.rewards).not.toHaveBeenCalled()
     expect(mocks.navCounts).not.toHaveBeenCalled()

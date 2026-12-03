@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { hintApi as learnHintApi } from '@/api/learn'
 import { setAccessToken } from '@/api/http'
 import { mountAtRoute } from '@/test/routes'
-import { checkChoice, deferred } from '@/test/helpers'
+import { checkChoice, deferred, pressKey } from '@/test/helpers'
 import { answerCheck, hintSettings, hintStep, lessonPlay, xpResult } from '@/test/learnFixtures'
 import type { MistakeReview, MistakeReviewResult } from '@/types/learn'
 
@@ -17,6 +17,8 @@ import StudentMistakesReviewPage from './StudentMistakesReviewPage.vue'
 
 const RUN = '2026-05-18T03:00:00.000001'
 const SIGNATURE = 'c2lnbmVkLWJ5LXRoZS1zZXJ2ZXI'
+
+const emptyReview: MistakeReview = { questions: [], context: [], runStartedAt: RUN, runSignature: SIGNATURE }
 
 function review(context: Partial<MistakeReview['context'][number]> = {}): MistakeReview {
   const [first] = lessonPlay().questions
@@ -177,11 +179,9 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     api.check.mockResolvedValue(answerCheck())
     const wrapper = await mountPage()
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }))
-    await flushPromises()
+    await pressKey('1')
     expect(wrapper.get('[data-testid="option-0"]').attributes('aria-pressed')).toBe('true')
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
-    await flushPromises()
+    await pressKey('Enter')
     expect(api.check).toHaveBeenCalledWith({ questionId: 7, answer: 'name' })
   })
 
@@ -317,7 +317,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
   })
 
   it('says there is nothing to review when no mistake is waiting', async () => {
-    api.review.mockResolvedValue({ questions: [], context: [], runStartedAt: RUN, runSignature: SIGNATURE })
+    api.review.mockResolvedValue(emptyReview)
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('Nothing to review')
@@ -332,7 +332,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
 
     const reload = wrapper.get('[data-testid="review-reload"]')
     expect(reload.text()).toBe('Reload mistakes')
-    api.review.mockResolvedValueOnce({ questions: [], context: [], runStartedAt: RUN, runSignature: SIGNATURE })
+    api.review.mockResolvedValueOnce(emptyReview)
     await reload.trigger('click')
     await flushPromises()
 

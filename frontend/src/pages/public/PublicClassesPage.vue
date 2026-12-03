@@ -2,7 +2,7 @@
   <div class="page-stack public-doc public-catalog">
     <PageHeaderBlock :title="t('common.exploreClasses')" />
 
-    <ClassCatalogueList :load="publicClassesApi.search" show-all-link>
+    <ClassCatalogueList :load="publicClassesApi.search">
       <template #card="{ card, query }">
         <ClassCatalogueCard :card="card" :to="{ name: 'class-detail', params: { classId: card.id }, query }" />
       </template>

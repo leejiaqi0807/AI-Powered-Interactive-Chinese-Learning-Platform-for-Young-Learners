@@ -59,7 +59,6 @@ describe('AiAskTab (Ask SparkBot)', () => {
   })
 
   it('does not start a request when the tab closes before its first render finishes', async () => {
-    api.chatStream.mockResolvedValue({ aiResponse: 'Answer', status: 'SUCCESS' })
     const wrapper = mountAsk('Hello')
 
     wrapper.get('form.ai-ask-bar').element.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
@@ -199,7 +198,6 @@ describe('AiAskTab (Ask SparkBot)', () => {
   })
 
   it('unlocks the composer cleanly if the auth session changes before the stream starts', async () => {
-    api.chatStream.mockResolvedValue({ sessionId: 9, chatMessageId: 55, aiResponse: 'Answer', status: 'SUCCESS' })
     const wrapper = mountAsk('Hello')
 
     wrapper.get('form.ai-ask-bar').element.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))

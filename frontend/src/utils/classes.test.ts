@@ -76,15 +76,12 @@ describe('class covers', () => {
     ['Chinese through Film', cinema],
     ['电影中文', cinema],
     ['Bahasa Cina melalui filem', cinema],
+    ['Shopping and Prices', market],
+    ['购物与价格', market],
+    ['Membeli-belah dan harga', market],
+    ['Mandarin for Campus Life', campus],
+    ['Saturday Mandarin', notebook],
   ])('selects the course illustration for %s', (title, cover) => {
     expect(classCoverStyle(title)['--class-cover']).toBe('url("' + cover + '")')
-  })
-
-  it('shows the market for shopping in every interface language, the campus for campus life and a notebook for a custom title', () => {
-    for (const title of ['Shopping and Prices', '购物与价格', 'Membeli-belah dan harga']) {
-      expect(classCoverStyle(title)['--class-cover']).toBe('url("' + market + '")')
-    }
-    expect(classCoverStyle('Mandarin for Campus Life')['--class-cover']).toBe('url("' + campus + '")')
-    expect(classCoverStyle('Saturday Mandarin')['--class-cover']).toBe('url("' + notebook + '")')
   })
 })

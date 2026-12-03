@@ -301,7 +301,7 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { accountMessages } from '@/plugins/accountMessages'
 import { appLocale } from '@/plugins/i18n'
@@ -523,9 +523,8 @@ async function saveProfile(): Promise<void> {
 
 const savingSummary = ref(false)
 const dailySummarySwitch = ref<HTMLInputElement | null>(null)
-const preferencesFailure = shallowRef<{ reason: unknown } | null>(null)
-const preferencesError = computed(() =>
-  preferencesFailure.value ? resolveApiError(preferencesFailure.value.reason, t('account.preferencesError')) : null,
+const { failure: preferencesFailure, error: preferencesError } = useRequestFailure((reason) =>
+  resolveApiError(reason, t('account.preferencesError')),
 )
 
 async function toggleDailySummary(enabled: boolean): Promise<void> {

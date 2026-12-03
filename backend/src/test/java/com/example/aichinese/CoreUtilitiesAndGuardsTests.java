@@ -225,29 +225,24 @@ class CoreUtilitiesAndGuardsTests {
                 .withProperty("springdoc.swagger-ui.enabled", "true");
         new OpenApiConfig(local);
 
-        MockEnvironment prodSafe = new MockEnvironment();
-        prodSafe.setActiveProfiles("prod");
-        prodSafe.setProperty("springdoc.api-docs.enabled", "false");
-        prodSafe.setProperty("springdoc.swagger-ui.enabled", "false");
-        new OpenApiConfig(prodSafe);
+        new OpenApiConfig(productionDocsEnvironment());
 
         for (String nonExactFalse : List.of("true", "0", "no", "off", " false ")) {
-            MockEnvironment badApiDocs = new MockEnvironment();
-            badApiDocs.setActiveProfiles("prod");
-            badApiDocs.setProperty("springdoc.api-docs.enabled", nonExactFalse);
-            badApiDocs.setProperty("springdoc.swagger-ui.enabled", "false");
-            assertThatThrownBy(() -> new OpenApiConfig(badApiDocs))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("springdoc.api-docs.enabled");
-
-            MockEnvironment badSwagger = new MockEnvironment();
-            badSwagger.setActiveProfiles("prod");
-            badSwagger.setProperty("springdoc.api-docs.enabled", "false");
-            badSwagger.setProperty("springdoc.swagger-ui.enabled", nonExactFalse);
-            assertThatThrownBy(() -> new OpenApiConfig(badSwagger))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("springdoc.swagger-ui.enabled");
+            for (String setting : List.of("springdoc.api-docs.enabled", "springdoc.swagger-ui.enabled")) {
+                MockEnvironment invalid = productionDocsEnvironment().withProperty(setting, nonExactFalse);
+                assertThatThrownBy(() -> new OpenApiConfig(invalid))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining(setting);
+            }
         }
+    }
+
+    private static MockEnvironment productionDocsEnvironment() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("springdoc.api-docs.enabled", "false")
+                .withProperty("springdoc.swagger-ui.enabled", "false");
+        environment.setActiveProfiles("prod");
+        return environment;
     }
 
     @Test

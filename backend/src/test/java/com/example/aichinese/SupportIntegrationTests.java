@@ -34,6 +34,7 @@ import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 import com.example.aichinese.entity.SupportRequest;
@@ -258,11 +259,10 @@ class SupportIntegrationTests extends ApiIntegrationTest {
     @Test
     void visitorsWriteThroughTheHelpPageAndAdminsSolveRequests() throws Exception {
         String email = uniqueEmail("support-visitor");
-        int number = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null, Map.of(
+        int number = api.data(mockMvc.perform(visitorRequest(Map.of(
                         "email", email,
                         "topic", "ACCOUNT",
-                        "message", "Can't sign in after resetting my password\nThe new one fails."))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        "message", "Can't sign in after resetting my password\nThe new one fails.")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(email))
                 .andReturn()).path("number").asInt();
@@ -285,17 +285,14 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(requestPath + "/replies", adminToken, Map.of("body", "One more")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("This request is solved. Reopen it first if you need to reply."));
-        mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
-                        Map.of("email", "not-an-email", "topic", "OTHER", "message", "Hello"))
-                        .with(fromRemoteAddress(nextClientIp())))
+        mockMvc.perform(visitorRequest(
+                        Map.of("email", "not-an-email", "topic", "OTHER", "message", "Hello")))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
-                        Map.of("email", email, "topic", "OTHER", "message", "\u00a0\u2007\ufeff"))
-                        .with(fromRemoteAddress(nextClientIp())))
+        mockMvc.perform(visitorRequest(
+                        Map.of("email", email, "topic", "OTHER", "message", "\u00a0\u2007\ufeff")))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
-                        Map.of("email", email, "topic", "OTHER", "message", "\u200B\u202E\u00AD"))
-                        .with(fromRemoteAddress(nextClientIp())))
+        mockMvc.perform(visitorRequest(
+                        Map.of("email", email, "topic", "OTHER", "message", "\u200B\u202E\u00AD")))
                 .andExpect(status().isBadRequest());
     }
 
@@ -331,9 +328,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         MockMultipartHttpServletRequestBuilder retiredTopic = api.authMultipart(OWN, token);
         retiredTopic.param("topic", "VERIFICATION").param("subject", "Retired topic").param("message", "Legacy value.");
         mockMvc.perform(retiredTopic).andExpect(status().isBadRequest());
-        mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
-                        Map.of("email", uniqueEmail("support-retired"), "topic", "VERIFICATION", "message", "Legacy."))
-                        .with(fromRemoteAddress(nextClientIp())))
+        mockMvc.perform(visitorRequest(
+                        Map.of("email", uniqueEmail("support-retired"), "topic", "VERIFICATION", "message", "Legacy.")))
                 .andExpect(status().isBadRequest());
 
         // A named 0-byte screenshot upload is rejected instead of silently ignored.
@@ -348,13 +344,11 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("visitor-retry");
         UUID key = UUID.randomUUID();
         var visitor = Map.of("email", email, "topic", "OTHER", "message", "Can you help?", "operationId", key);
-        int number = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null, visitor)
-                        .with(fromRemoteAddress(nextClientIp()))).andExpect(status().isOk()).andReturn()).path("number").asInt();
-        mockMvc.perform(api.jsonPost("/api/v1/public/support", null, visitor).with(fromRemoteAddress(nextClientIp())))
+        int number = api.data(mockMvc.perform(visitorRequest(visitor)).andExpect(status().isOk()).andReturn()).path("number").asInt();
+        mockMvc.perform(visitorRequest(visitor))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.number").value(number));
-        mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
-                        Map.of("email", email, "topic", "OTHER", "message", "Another subject", "operationId", key))
-                        .with(fromRemoteAddress(nextClientIp()))).andExpect(status().isConflict());
+        mockMvc.perform(visitorRequest(
+                        Map.of("email", email, "topic", "OTHER", "message", "Another subject", "operationId", key))).andExpect(status().isConflict());
 
         String token = api.registerStudent(uniqueEmail("screenshot-retry"));
         String uploadKey = UUID.randomUUID().toString();
@@ -430,6 +424,10 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("ACCEPTED"));
         }
         assertThat(supportReplies(mailSender, email)).hasSize(1);
+    }
+
+    private MockHttpServletRequestBuilder visitorRequest(Map<String, ?> body) throws Exception {
+        return api.jsonPost("/api/v1/public/support", null, body).with(fromRemoteAddress(nextClientIp()));
     }
 
     private MockMultipartHttpServletRequestBuilder newRequest(String token, String subject) {

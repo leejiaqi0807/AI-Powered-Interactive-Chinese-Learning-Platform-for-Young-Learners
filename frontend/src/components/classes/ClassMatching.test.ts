@@ -53,6 +53,11 @@ async function pair(wrapper: ReturnType<typeof mountMatching>, wordId: number, m
     .trigger('click')
 }
 
+async function pairIncorrectly(wrapper: ReturnType<typeof mountMatching>) {
+  await pair(wrapper, 1, 'dad')
+  await pair(wrapper, 2, 'mum')
+}
+
 describe('ClassMatching', () => {
   beforeEach(() => {
     api.checkMatching.mockReset()
@@ -134,8 +139,7 @@ describe('ClassMatching', () => {
   it('undoes a marked pair when it is tapped, and checks again only once no marked pair is left', async () => {
     const wrapper = mountMatching()
     api.checkMatching.mockResolvedValueOnce(BOTH_WRONG)
-    await pair(wrapper, 1, 'dad')
-    await pair(wrapper, 2, 'mum')
+    await pairIncorrectly(wrapper)
     await flushPromises()
 
     await wrapper.get('[data-testid="match-word-1"]').trigger('click')
@@ -253,8 +257,7 @@ describe('ClassMatching', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('The hint could not be loaded. Try again.')
 
-    await pair(wrapper, 1, 'dad')
-    await pair(wrapper, 2, 'mum')
+    await pairIncorrectly(wrapper)
     await flushPromises()
     expect(wrapper.emitted('error')).toEqual([[null], ['Your answers could not be checked.']])
 
@@ -286,8 +289,7 @@ describe('ClassMatching', () => {
     const checked = deferred<ActivityOutcome>()
     api.checkMatching.mockReturnValueOnce(checked.promise)
     const wrapper = mountMatching()
-    await pair(wrapper, 1, 'dad')
-    await pair(wrapper, 2, 'mum')
+    await pairIncorrectly(wrapper)
 
     await wrapper.get('[data-testid="match-word-1"]').trigger('click')
     await wrapper.findAll('.class-matching-column')[1]!.findAll('button')[1]!.trigger('click')
@@ -316,8 +318,7 @@ describe('ClassMatching', () => {
     expect(wrapper.text()).toContain('Report sent')
 
     // Wrong check unmounts HintPanel; Try again remounts it and must remember that word 1's hint was reported.
-    await pair(wrapper, 1, 'dad')
-    await pair(wrapper, 2, 'mum')
+    await pairIncorrectly(wrapper)
     await flushPromises()
     expect(wrapper.text()).toContain('2 of 2 pairs are wrong')
     await buttonNamed(wrapper, 'Try again').trigger('click')

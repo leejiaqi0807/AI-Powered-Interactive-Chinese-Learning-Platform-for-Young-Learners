@@ -12,8 +12,8 @@ vi.mock('@/api/learn', () => ({
 
 import ProgressAnswers from './ProgressAnswers.vue'
 
-function insights(overrides: Partial<AnswerInsights> = {}): AnswerInsights {
-  return {
+async function mountAnswers(overrides: Partial<AnswerInsights> = {}) {
+  const data: AnswerInsights = {
     sureAndRight: 0,
     luckyGuesses: 0,
     sureButWrong: 0,
@@ -22,9 +22,6 @@ function insights(overrides: Partial<AnswerInsights> = {}): AnswerInsights {
     mostHintsIn: null,
     ...overrides,
   }
-}
-
-async function mountAnswers(data: AnswerInsights) {
   api.progressAnswers.mockResolvedValue(data)
   return (await mountAtRoute(ProgressAnswers, '/student/progress')).wrapper
 }
@@ -32,7 +29,7 @@ async function mountAnswers(data: AnswerInsights) {
 describe('ProgressAnswers (Progress: answers and hints over the last seven days)', () => {
   it('lets the learner retry failed answer statistics without leaving Progress', async () => {
     api.progressAnswers.mockRejectedValueOnce(new Error('Offline'))
-    const wrapper = await mountAnswers(insights({ sureAndRight: 2 }))
+    const wrapper = await mountAnswers({ sureAndRight: 2 })
     const error = wrapper.get('[role="alert"]')
     expect(error.text()).toContain('Couldn’t load answers and hints for the last 7 days')
     await error.get('button').trigger('click')
@@ -42,7 +39,7 @@ describe('ProgressAnswers (Progress: answers and hints over the last seven days)
   })
 
   it('leaves the answers row out until there is a first answer, and keeps the hints row', async () => {
-    const wrapper = await mountAnswers(insights())
+    const wrapper = await mountAnswers()
 
     expect(wrapper.find('[data-testid="answers-this-week"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Answers in the last 7 days')
@@ -51,9 +48,13 @@ describe('ProgressAnswers (Progress: answers and hints over the last seven days)
   })
 
   it('shows how sure the week’s answers were, with the way to the mistakes and the most hinted activity', async () => {
-    const wrapper = await mountAnswers(
-      insights({ sureAndRight: 5, luckyGuesses: 2, sureButWrong: 1, hintsUsed: 3, mostHintsIn: 'LISTENING' }),
-    )
+    const wrapper = await mountAnswers({
+      sureAndRight: 5,
+      luckyGuesses: 2,
+      sureButWrong: 1,
+      hintsUsed: 3,
+      mostHintsIn: 'LISTENING',
+    })
 
     const answers = wrapper.get('[data-testid="answers-this-week"]')
     expect(answers.get('dt').text()).toBe('Answers in the last 7 days')
@@ -68,14 +69,14 @@ describe('ProgressAnswers (Progress: answers and hints over the last seven days)
   })
 
   it('shows the first rated answer and its review link when it was a wrong guess', async () => {
-    const wrapper = await mountAnswers(insights({ wrongGuesses: 1 }))
+    const wrapper = await mountAnswers({ wrongGuesses: 1 })
     const answers = wrapper.get('[data-testid="answers-this-week"]')
     expect(answers.text()).toContain('Guessed wrong 1')
     expect(answers.get('a').attributes('href')).toBe('/student/practice/mistakes')
   })
 
   it('shows the answers row without a Review mistakes link when only lucky guesses were recorded', async () => {
-    const wrapper = await mountAnswers(insights({ luckyGuesses: 2 }))
+    const wrapper = await mountAnswers({ luckyGuesses: 2 })
     const answers = wrapper.get('[data-testid="answers-this-week"]')
     expect(answers.text()).toContain('Lucky guesses 2')
     expect(answers.find('a').exists()).toBe(false)

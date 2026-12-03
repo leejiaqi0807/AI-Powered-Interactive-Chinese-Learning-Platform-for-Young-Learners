@@ -433,32 +433,24 @@ describe('refreshAccessToken across tabs (shared refresh cookie)', () => {
     expect(refresh.calls).toBe(1)
   })
 
-  it('retries once when the 401 follows a refresh started in another tab', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(0)
-    const refresh = answerRefresh(401, 200)
-    otherTabStartsRefresh()
+  it.each([
+    { retryStatus: 200, expected: FRESH_TOKEN },
+    { retryStatus: 401, expected: null },
+  ])(
+    'retries a 401 after another tab started refreshing exactly once (retry returns $retryStatus)',
+    async ({ retryStatus, expected }) => {
+      vi.useFakeTimers()
+      vi.setSystemTime(0)
+      const refresh = answerRefresh(401, retryStatus, 200)
+      otherTabStartsRefresh()
 
-    const pending = refreshAccessToken()
-    await vi.advanceTimersByTimeAsync(300)
-    await expect(pending).resolves.toBe(FRESH_TOKEN)
-
-    expect(refresh.calls).toBe(2)
-    expect(getAccessToken()).toBe(FRESH_TOKEN)
-  })
-
-  it('retries only once', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(0)
-    const refresh = answerRefresh(401, 401, 200)
-    otherTabStartsRefresh()
-
-    const pending = refreshAccessToken()
-    await vi.advanceTimersByTimeAsync(300)
-    await expect(pending).resolves.toBeNull()
-
-    expect(refresh.calls).toBe(2)
-  })
+      const pending = refreshAccessToken()
+      await vi.advanceTimersByTimeAsync(300)
+      await expect(pending).resolves.toBe(expected)
+      expect(refresh.calls).toBe(2)
+      expect(getAccessToken()).toBe(expected)
+    },
+  )
 })
 
 describe('requests that outlive their access-token session', () => {

@@ -1,4 +1,4 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -77,11 +77,20 @@ function mountLesson() {
   return mountAtRoute(StudentClassLessonPage, '/student/classes/1/lessons/1')
 }
 
+async function playVideo(wrapper: VueWrapper) {
+  await wrapper.get('[data-testid="video-play"]').trigger('click')
+  await flushPromises()
+}
+
+async function markVideoWatched(wrapper: VueWrapper) {
+  await wrapper.get('.lesson-video-row button').trigger('click')
+  await flushPromises()
+}
+
 async function openVideoReport() {
   api.videoBlob.mockRejectedValue(new Error('offline'))
   const { wrapper } = await mountLesson()
-  await wrapper.get('[data-testid="video-play"]').trigger('click')
-  await flushPromises()
+  await playVideo(wrapper)
   await wrapper.get('[data-testid="video-report"]').trigger('click')
   return wrapper
 }
@@ -216,8 +225,7 @@ describe('StudentClassLessonPage', () => {
     api.videoBlob.mockResolvedValue(new Blob(['video']))
     const { wrapper } = await mountLesson()
 
-    await wrapper.get('[data-testid="video-play"]').trigger('click')
-    await flushPromises()
+    await playVideo(wrapper)
     const video = wrapper.get('video')
     expect(video.attributes('src')).toBe('blob:current-video')
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalled()
@@ -316,8 +324,7 @@ describe('StudentClassLessonPage', () => {
     })
     api.markVideoWatched.mockRejectedValueOnce(new Error('lost response'))
     const { wrapper } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    await markVideoWatched(wrapper)
 
     expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
     expect(api.lesson.mock.calls).toEqual([[1], [1]])
@@ -334,8 +341,7 @@ describe('StudentClassLessonPage', () => {
       .mockResolvedValueOnce(lesson({ video: { ...externalVideo, id: 8, title: 'Replacement video' } }))
     api.markVideoWatched.mockRejectedValueOnce({ response: { status: 409 } })
     const { wrapper } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    await markVideoWatched(wrapper)
 
     expect(wrapper.find('.lesson-video-row').exists()).toBe(false)
     await wrapper.get('.state-panel button').trigger('click')
@@ -354,8 +360,7 @@ describe('StudentClassLessonPage', () => {
       .mockResolvedValueOnce(lesson({ title: 'Second lesson', video: { ...externalVideo, id: 8 } }))
     api.markVideoWatched.mockRejectedValueOnce(new Error('lost response'))
     const { wrapper, router } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    await markVideoWatched(wrapper)
     await router.push('/student/classes/1/lessons/2')
     await flushPromises()
     previous.resolve(lesson({ video: { ...externalVideo, watched: true } }))
@@ -373,8 +378,7 @@ describe('StudentClassLessonPage', () => {
       .mockResolvedValueOnce(lesson({ video: replacement }))
     api.markVideoWatched.mockRejectedValueOnce({ response: { status: 409 } })
     const { wrapper } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    await markVideoWatched(wrapper)
     expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
     expect(wrapper.get('.lesson-video-row').text()).toContain('New recording')
     expect(wrapper.get('.lesson-video-row button').text()).toBe('Mark as watched')
@@ -385,8 +389,7 @@ describe('StudentClassLessonPage', () => {
     api.videoBlob.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(new Blob(['video']))
     const { wrapper } = await mountLesson()
 
-    await wrapper.get('[data-testid="video-play"]').trigger('click')
-    await flushPromises()
+    await playVideo(wrapper)
     expect(wrapper.get('[data-testid="video-error"]').text()).toBe('Video didn’t load')
     expect(wrapper.text()).toContain('Still not loading?')
 
@@ -405,8 +408,7 @@ describe('StudentClassLessonPage', () => {
     api.videoBlob.mockResolvedValue(new Blob(['video']))
     api.markVideoWatched.mockRejectedValueOnce(new Error('offline'))
     const { wrapper } = await mountLesson()
-    await wrapper.get('[data-testid="video-play"]').trigger('click')
-    await flushPromises()
+    await playVideo(wrapper)
     await wrapper.get('video').trigger('ended')
     await flushPromises()
     const error = wrapper.get('.data-notice')
@@ -426,8 +428,7 @@ describe('StudentClassLessonPage', () => {
       .mockRejectedValueOnce(new DOMException('Unsupported recording', 'NotSupportedError'))
     const { wrapper } = await mountLesson()
 
-    await wrapper.get('[data-testid="video-play"]').trigger('click')
-    await flushPromises()
+    await playVideo(wrapper)
     expect(wrapper.get('[data-testid="video-toggle"]').text()).toBe('Play')
     await wrapper.get('[data-testid="video-toggle"]').trigger('click')
     await flushPromises()

@@ -20,7 +20,6 @@ export function useRankUpLater(xp: () => XpResult | null) {
   }
 
   watch(xp, (current, _, onCleanup) => {
-    dismiss()
     if (!current?.rankUp) return
     timer = setTimeout(() => {
       timer = undefined

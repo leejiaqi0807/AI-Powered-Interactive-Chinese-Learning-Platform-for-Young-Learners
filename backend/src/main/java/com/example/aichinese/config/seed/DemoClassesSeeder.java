@@ -40,7 +40,6 @@ import com.example.aichinese.entity.TracingExercise;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.VideoProgress;
 import com.example.aichinese.entity.base.LessonActivity;
-import com.example.aichinese.entity.enums.ClassActivityType;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.RecordedVideoSourceType;
 import com.example.aichinese.entity.enums.RoleName;
@@ -310,10 +309,10 @@ public class DemoClassesSeeder implements CommandLineRunner {
         }
         // The parts share the lesson's status: those of a draft lesson go live when it is published.
         RecordedLessonVideo video = video(lesson, spec.video());
-        Flashcard flashcards = flashcards(lesson, spec.flashcards(), status, author);
-        TracingExercise tracing = tracing(lesson, spec.trace(), status, author);
-        MatchingGame matching = matching(lesson, spec.matching(), spec.pairs(), status, author);
-        Quiz quiz = quiz(lesson, spec.title(), status);
+        Flashcard flashcards = flashcards(lesson, spec.flashcards(), author);
+        TracingExercise tracing = tracing(lesson, spec.trace(), author);
+        MatchingGame matching = matching(lesson, spec.matching(), spec.pairs(), author);
+        Quiz quiz = quiz(lesson);
         List<SeededQuestion> questions = new ArrayList<>();
         int questionOrder = 1;
         for (Question question : DemoClassContent.quiz(spec)) {
@@ -332,36 +331,34 @@ public class DemoClassesSeeder implements CommandLineRunner {
         return persist(video);
     }
 
-    private Flashcard flashcards(Lesson lesson, String title, ContentStatus status, User author) {
+    private static void attachToLesson(LessonActivity activity, Lesson lesson, User author) {
+        activity.setCreatedByUser(author);
+        activity.setContentStatus(lesson.getContentStatus());
+        activity.setLesson(lesson);
+        activity.setLessonPosition(ClassContentSupport.typeOf(activity).lessonPosition());
+    }
+
+    private Flashcard flashcards(Lesson lesson, String title, User author) {
         Flashcard card = new Flashcard();
         card.setTitle(title);
-        card.setCreatedByUser(author);
-        card.setContentStatus(status);
-        card.setLesson(lesson);
-        card.setLessonPosition(ClassActivityType.FLASHCARDS.lessonPosition());
+        attachToLesson(card, lesson, author);
         return persist(card);
     }
 
-    private TracingExercise tracing(Lesson lesson, List<Word> characters, ContentStatus status, User author) {
+    private TracingExercise tracing(Lesson lesson, List<Word> characters, User author) {
         TracingExercise tracing = new TracingExercise();
         tracing.setTitle("Trace " + String.join(" and ", characters.stream().map(Word::chinese).toList()));
-        tracing.setCreatedByUser(author);
-        tracing.setContentStatus(status);
-        tracing.setLesson(lesson);
-        tracing.setLessonPosition(ClassActivityType.TRACING.lessonPosition());
+        attachToLesson(tracing, lesson, author);
         TracingCharacters.write(tracing, characters.stream()
                 .map(word -> new ClassRequests.TraceCharacter(word.chinese(), word.pinyin(), word.meaning()))
                 .toList());
         return persist(tracing);
     }
 
-    private MatchingGame matching(Lesson lesson, String title, List<Word> pairs, ContentStatus status, User author) {
+    private MatchingGame matching(Lesson lesson, String title, List<Word> pairs, User author) {
         MatchingGame matching = new MatchingGame();
         matching.setTitle(title);
-        matching.setCreatedByUser(author);
-        matching.setContentStatus(status);
-        matching.setLesson(lesson);
-        matching.setLessonPosition(ClassActivityType.MATCHING.lessonPosition());
+        attachToLesson(matching, lesson, author);
         entityManager.persist(matching);
         int order = 1;
         for (Word pair : pairs) {
@@ -377,12 +374,12 @@ public class DemoClassesSeeder implements CommandLineRunner {
     }
 
     /** The lesson quiz, with "Allow SparkBot hints" on (A3.25 shows it on for the demo lessons). */
-    private Quiz quiz(Lesson lesson, String title, ContentStatus status) {
+    private Quiz quiz(Lesson lesson) {
         Quiz quiz = new Quiz();
         quiz.setLesson(lesson);
-        quiz.setTitle(title);
+        quiz.setTitle(lesson.getTitle());
         quiz.setHintsAllowed(true);
-        quiz.setContentStatus(status);
+        quiz.setContentStatus(lesson.getContentStatus());
         return persist(quiz);
     }
 

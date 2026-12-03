@@ -122,8 +122,7 @@ class NotificationServiceTests {
                 .thenReturn(List.of(active, deactivated));
 
         service.notifyActiveAdmins(
-                () -> NotificationService.draft(NotificationType.SUPPORT_REQUEST, "New support request", "#1042",
-                        "SupportRequest", 9L, "/admin/support?request=9"),
+                NotificationServiceTests::supportNotice,
                 "SupportRequest:9", () -> targetVisible);
 
         if (targetVisible) {
@@ -141,8 +140,7 @@ class NotificationServiceTests {
                 .thenThrow(new IllegalStateException("Recipient lookup unavailable"));
 
         assertThatCode(() -> service.notifyActiveAdmins(
-                () -> NotificationService.draft(NotificationType.SUPPORT_REQUEST, "New support request", "#1042",
-                        "SupportRequest", 9L, "/admin/support?request=9"),
+                NotificationServiceTests::supportNotice,
                 "SupportRequest:9", () -> true))
                 .doesNotThrowAnyException();
 
@@ -162,8 +160,7 @@ class NotificationServiceTests {
                 .thenReturn(List.of(adminLow, targetStudent, adminHigh));
 
         service.notifyActiveAdminsForUserTarget(
-                () -> NotificationService.draft(NotificationType.ADMIN_TASK, "AI report needs review", "Report",
-                        "AI_RESPONSE_REPORT", 55L, "/admin/ai?report=55"),
+                NotificationServiceTests::reportNotice,
                 "AI_RESPONSE_REPORT:55", 3L);
 
         verify(userRepository).findWithReadLockByIdInOrderByIdAsc(List.of(1L, 3L, 10L));
@@ -182,8 +179,7 @@ class NotificationServiceTests {
                 .thenReturn(List.of(admin, deletedStudent));
 
         service.notifyActiveAdminsForUserTarget(
-                () -> NotificationService.draft(NotificationType.ADMIN_TASK, "AI report needs review", "Report",
-                        "AI_RESPONSE_REPORT", 55L, "/admin/ai?report=55"),
+                NotificationServiceTests::reportNotice,
                 "AI_RESPONSE_REPORT:55", 3L);
 
         verify(notificationRepository, never()).saveAll(any());
@@ -219,7 +215,7 @@ class NotificationServiceTests {
         stubTransaction();
         List<Long> firstSliceIds = LongStream.rangeClosed(1, DELIVERY_BATCH).boxed().toList();
         List<Long> secondSliceIds = List.of(201L, 202L);
-        List<User> firstSliceUsers = firstSliceIds.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
+        List<User> firstSliceUsers = activeStudents(firstSliceIds);
         User activeSecond = user(201L, RoleName.STUDENT, true);
         User inactiveSecond = user(202L, RoleName.STUDENT, false);
         when(userRepository.findWithReadLockByIdInOrderByIdAsc(firstSliceIds)).thenReturn(firstSliceUsers);
@@ -268,7 +264,7 @@ class NotificationServiceTests {
     void safeCreateNotificationsStopsWhenCursorDoesNotAdvance() {
         stubTransaction();
         List<Long> fullSlice = LongStream.rangeClosed(1, DELIVERY_BATCH).boxed().toList();
-        List<User> sliceUsers = fullSlice.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
+        List<User> sliceUsers = activeStudents(fullSlice);
         when(userRepository.findWithReadLockByIdInOrderByIdAsc(fullSlice)).thenReturn(sliceUsers);
         AtomicInteger lookups = new AtomicInteger();
 
@@ -294,8 +290,8 @@ class NotificationServiceTests {
         oversizedSlice.add(3L);
         oversizedSlice.add(0L);
         oversizedSlice.add(null);
-        List<User> firstUsers = firstChunk.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
-        List<User> secondUsers = secondChunk.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
+        List<User> firstUsers = activeStudents(firstChunk);
+        List<User> secondUsers = activeStudents(secondChunk);
         when(userRepository.findWithReadLockByIdInOrderByIdAsc(firstChunk)).thenReturn(firstUsers);
         when(userRepository.findWithReadLockByIdInOrderByIdAsc(secondChunk)).thenReturn(secondUsers);
         when(notificationRepository.saveAll(any()))
@@ -389,6 +385,20 @@ class NotificationServiceTests {
         when(notificationRepository.countByUserIdAndNotificationStatus(USER_ID, NotificationStatus.UNREAD)).thenReturn(4L);
 
         assertThat(service.getUnreadCount(learner).unreadCount()).isEqualTo(4L);
+    }
+
+    private static Notification supportNotice() {
+        return NotificationService.draft(NotificationType.SUPPORT_REQUEST, "New support request", "#1042",
+                "SupportRequest", 9L, "/admin/support?request=9");
+    }
+
+    private static Notification reportNotice() {
+        return NotificationService.draft(NotificationType.ADMIN_TASK, "AI report needs review", "Report",
+                "AI_RESPONSE_REPORT", 55L, "/admin/ai?report=55");
+    }
+
+    private static List<User> activeStudents(List<Long> ids) {
+        return ids.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
     }
 
     private static User user(long id, RoleName roleName, boolean active) {

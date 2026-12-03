@@ -1,7 +1,6 @@
 import { isCancel } from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
-import { documentLanguage } from '@/utils/locale'
 import { cleanServerMessage, localizeServerMessage, messageKey } from '@/utils/serverMessages'
 
 /** Gives REST envelope and streaming errors the same status and message shape as an HTTP failure. */
@@ -46,7 +45,7 @@ export function resolveApiError(reason: unknown, fallback?: string): string {
   const serverMessage = cleanServerMessage(payload?.response?.data?.message)
 
   // FRLANG02: known backend messages are shown in the interface language; others stay as sent.
-  if (serverMessage) return localizeServerMessage(serverMessage, documentLanguage())
+  if (serverMessage) return localizeServerMessage(serverMessage)
 
   const statusMessage = httpStatusMessage(payload?.response?.status, fallback)
   if (statusMessage) return statusMessage

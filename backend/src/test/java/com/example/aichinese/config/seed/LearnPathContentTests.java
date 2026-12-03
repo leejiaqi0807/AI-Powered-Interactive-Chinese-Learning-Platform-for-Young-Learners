@@ -66,7 +66,6 @@ class LearnPathContentTests {
             for (LessonSpec lesson : unit.lessons()) {
                 List<LearnQuestionGenerator.Question> questions = LearnQuestionGenerator.questionsFor(unit, lesson, PATH);
                 String where = lesson.title() + " of unit " + unit.number();
-                assertThat(questions).as(where).isNotEmpty();
                 if (lesson.kind() == LearnLessonKind.CHECKPOINT) {
                     assertThat(questions).as(where).hasSize(10);
                 } else if (lesson.kind() == LearnLessonKind.REVIEW) {
@@ -120,11 +119,9 @@ class LearnPathContentTests {
         Set<Integer> mandatoryCharacters = new HashSet<>();
         for (UnitSpec unit : PATH) {
             for (LessonSpec lesson : unit.lessons()) {
-                Set<Integer> allowedCharacters = new HashSet<>(mandatoryCharacters);
+                Set<Integer> allowedCharacters = lesson.kind() == LearnLessonKind.BONUS
+                        ? new HashSet<>(mandatoryCharacters) : mandatoryCharacters;
                 lesson.words().forEach(word -> word.hanzi().codePoints().forEach(allowedCharacters::add));
-                if (lesson.kind() != LearnLessonKind.BONUS) {
-                    mandatoryCharacters.addAll(allowedCharacters);
-                }
                 for (Sentence sentence : lesson.sentences()) {
                     for (String tile : LearnAnswers.tiles(sentence.tiles())) {
                         String clean = tile.replace("，", "");

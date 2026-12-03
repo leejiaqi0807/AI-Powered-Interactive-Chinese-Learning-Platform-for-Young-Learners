@@ -102,7 +102,6 @@ describe('shared admin content counts', () => {
     setAccessToken('fresh-session')
     const classesPending = deferred<{ totalItems: number }>()
     api.classes.mockReturnValueOnce(classesPending.promise)
-    api.practice.mockResolvedValue({ totalItems: 4 })
     vi.clearAllMocks()
 
     mountTabs({ skip: 'units' })
@@ -114,32 +113,19 @@ describe('shared admin content counts', () => {
     expect(contentCounts.value).toEqual({ classes: 10, units: 12, practice: 4 })
   })
 
-  it('skips fetching classes when skip="classes" is set and preserves synced class counts', async () => {
-    setAccessToken('classes-session')
-    api.path.mockResolvedValue({ unitCount: 5 })
-    api.practice.mockResolvedValue({ totalItems: 4 })
+  it.each([
+    ['classes', 14, { classes: 14, units: 5, practice: 4 }],
+    ['practice', 18, { classes: 6, units: 5, practice: 18 }],
+  ] as const)('preserves a synced %s count without fetching it', async (skip, count, expected) => {
+    setAccessToken(`${skip}-session`)
     vi.clearAllMocks()
 
-    mountTabs({ skip: 'classes' })
-    syncContentCount('classes', 14)
+    mountTabs({ skip })
+    syncContentCount(skip, count)
     await flushPromises()
 
-    expect(api.classes).not.toHaveBeenCalled()
-    expect(contentCounts.value).toEqual({ classes: 14, units: 5, practice: 4 })
-  })
-
-  it('skips fetching practice sets when skip="practice" is set and preserves synced practice counts', async () => {
-    setAccessToken('practice-session')
-    api.classes.mockResolvedValue({ totalItems: 6 })
-    api.path.mockResolvedValue({ unitCount: 5 })
-    vi.clearAllMocks()
-
-    mountTabs({ skip: 'practice' })
-    syncContentCount('practice', 18)
-    await flushPromises()
-
-    expect(api.practice).not.toHaveBeenCalled()
-    expect(contentCounts.value).toEqual({ classes: 6, units: 5, practice: 18 })
+    expect(api[skip]).not.toHaveBeenCalled()
+    expect(contentCounts.value).toEqual(expected)
   })
 
   it('keeps a count synced while a full reload (including units) is in flight', async () => {

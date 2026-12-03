@@ -88,6 +88,17 @@ async function submitAccessChange(wrapper: VueWrapper, action: 'deactivate' | 'r
   await wrapper.get('[data-testid="admin-users-status-dialog-confirm"]').trigger('click')
 }
 
+async function cancelInvite(wrapper: VueWrapper) {
+  await wrapper.get('[data-testid="admin-users-cancel-invite"]').trigger('click')
+  await flushPromises()
+}
+
+async function searchForAccount(wrapper: VueWrapper, keyword: string) {
+  await wrapper.get('[data-testid="admin-users-search"]').setValue(keyword)
+  vi.advanceTimersByTime(300)
+  await flushPromises()
+}
+
 async function fillInvite(wrapper: VueWrapper) {
   await wrapper.get('[data-testid="admin-users-invite"]').trigger('click')
   await wrapper.get('[data-testid="admin-users-invite-email"]').setValue(inviteForMei.email)
@@ -122,9 +133,7 @@ describe('AdminUsersPage', () => {
     expect(wrapper.get('[data-testid="admin-users-detail"]').attributes('role')).toBeUndefined()
     expect(wrapper.get('[data-testid="admin-users-detail"]').text()).toContain('Farah Aziz')
 
-    await wrapper.get('[data-testid="admin-users-search"]').setValue('  Farah ')
-    vi.advanceTimersByTime(300)
-    await flushPromises()
+    await searchForAccount(wrapper, '  Farah ')
     await wrapper.get('[data-testid="admin-users-role"]').setValue('ADMIN')
     await flushPromises()
     await wrapper.get('[data-testid="admin-users-account"]').setValue('DEACTIVATED')
@@ -573,9 +582,7 @@ describe('AdminUsersPage', () => {
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
 
     usersApi.list.mockResolvedValue(pageOf([]))
-    await wrapper.get('[data-testid="admin-users-search"]').setValue('Zhao Min')
-    vi.advanceTimersByTime(300)
-    await flushPromises()
+    await searchForAccount(wrapper, 'Zhao Min')
     expect(wrapper.text()).toContain('No users match “Zhao Min”')
     expect(wrapper.text()).toContain('Check the spelling, or clear the search to see everyone.')
     expect(wrapper.find('[data-testid="admin-users-detail"]').exists()).toBe(false)
@@ -606,9 +613,7 @@ describe('AdminUsersPage', () => {
     const { wrapper, router } = await mountAtRoute(AdminUsersPage, '/admin/users')
     expect(router.currentRoute.value.query.user).toBe('7')
 
-    await wrapper.get('[data-testid="admin-users-search"]').setValue('Daniel')
-    vi.advanceTimersByTime(300)
-    await flushPromises()
+    await searchForAccount(wrapper, 'Daniel')
     expect(router.currentRoute.value.query.user).toBeUndefined()
     expect(wrapper.find('[data-testid="admin-users-detail"]').exists()).toBe(false)
 
@@ -628,9 +633,7 @@ describe('AdminUsersPage', () => {
     expect(router.currentRoute.value.query.user).toBe('7')
 
     // The address changes before the list answers, as it does in the app.
-    await wrapper.get('[data-testid="admin-users-search"]').setValue('Zhao Min')
-    vi.advanceTimersByTime(300)
-    await flushPromises()
+    await searchForAccount(wrapper, 'Zhao Min')
     searched.resolve(pageOf([]))
     await flushPromises()
 
@@ -773,8 +776,7 @@ describe('AdminUsersPage', () => {
     const lists = usersApi.list.mock.calls.length
 
     usersApi.invites.mockResolvedValue([])
-    await wrapper.get('[data-testid="admin-users-cancel-invite"]').trigger('click')
-    await flushPromises()
+    await cancelInvite(wrapper)
 
     expect(usersApi.invites).toHaveBeenCalledTimes(2)
     expect(usersApi.list.mock.calls.length).toBeGreaterThan(lists)
@@ -789,8 +791,7 @@ describe('AdminUsersPage', () => {
     usersApi.cancelInvite.mockRejectedValue({ response: { status: 500, data: { message: 'Server error' } } })
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
 
-    await wrapper.get('[data-testid="admin-users-cancel-invite"]').trigger('click')
-    await flushPromises()
+    await cancelInvite(wrapper)
 
     expect(wrapper.get('[data-testid="admin-users-invite-error"]').text()).not.toBe('')
     expect(wrapper.get('[data-testid="admin-users-invites"]').text()).toContain('mei@example.com')
@@ -808,8 +809,7 @@ describe('AdminUsersPage', () => {
       .mockResolvedValueOnce({ state: 'CANCELLED', sentAt: inviteForMei.sentAt })
       .mockResolvedValueOnce({ state: 'PENDING', sentAt: inviteForMei.sentAt })
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
-    await wrapper.get('[data-testid="admin-users-cancel-invite"]').trigger('click')
-    await flushPromises()
+    await cancelInvite(wrapper)
     expect(wrapper.find('.admin-users-invite').exists()).toBe(false)
     await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
     await flushPromises()
@@ -824,8 +824,7 @@ describe('AdminUsersPage', () => {
     usersApi.cancelInvite.mockRejectedValue({ response: { status: 504 } })
     usersApi.inviteStatus.mockResolvedValueOnce({ state: 'CANCELLED', sentAt: '2026-05-27T09:00:00' })
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
-    await wrapper.get('[data-testid="admin-users-cancel-invite"]').trigger('click')
-    await flushPromises()
+    await cancelInvite(wrapper)
     expect(wrapper.get('[data-testid="admin-users-invite-error"]').text()).toContain('could not confirm')
     expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
     i18n.global.locale.value = 'ms'
@@ -844,8 +843,7 @@ describe('AdminUsersPage', () => {
     })
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     usersApi.invites.mockResolvedValue([])
-    await wrapper.get('[data-testid="admin-users-cancel-invite"]').trigger('click')
-    await flushPromises()
+    await cancelInvite(wrapper)
 
     await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
     await flushPromises()
@@ -914,17 +912,13 @@ describe('AdminUsersPage', () => {
     const form = await fillInvite(wrapper)
     await form.trigger('submit')
     const dialog = wrapper.get('[data-testid="admin-users-invite-dialog"]')
-    const buttons = dialog.findAll('button')
-    const locked = buttons.every((button) => button.attributes('disabled') !== undefined)
-    const emailLocked = wrapper.get('[data-testid="admin-users-invite-email"]').attributes('disabled')
+    expect(dialog.findAll('button').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+    expect(wrapper.get('[data-testid="admin-users-invite-email"]').attributes('disabled')).toBeDefined()
     await buttonNamed(dialog, 'Cancel').trigger('click')
-    const stayedOpen = wrapper.find('[data-testid="admin-users-invite-dialog"]').exists()
+    expect(wrapper.find('[data-testid="admin-users-invite-dialog"]').exists()).toBe(true)
     invite.reject(new Error('Invite service unavailable'))
     await flushPromises()
 
-    expect(locked).toBe(true)
-    expect(emailLocked).toBeDefined()
-    expect(stayedOpen).toBe(true)
     expect(wrapper.get('[data-testid="admin-users-invite-email"]').attributes('aria-invalid')).toBe('false')
     expect(wrapper.get('#admin-users-invite-error').text()).toContain('could not confirm')
     expect(wrapper.get('[data-testid="admin-users-invite-email"]').element).toHaveProperty('value', 'mei@example.com')

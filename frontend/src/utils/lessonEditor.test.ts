@@ -195,16 +195,10 @@ describe('lessonPublishBlocker', () => {
     expect(lessonPublishBlocker(base, { ...draft, title: '  ' }, true)).toEqual({ kind: 'titleMissing' })
     expect(
       lessonPublishBlocker(
-        readyLesson({
-          status: 'DRAFT',
-          checklist: {
-            videoAdded: false,
-            keyPhrasesAdded: true,
-            activitiesComplete: true,
-            quizzesReady: false,
-            pinyinComplete: true,
-          },
-        }),
+        {
+          ...base,
+          checklist: { ...base.checklist, videoAdded: false, quizzesReady: false },
+        },
         draft,
         false,
       ),
@@ -212,24 +206,16 @@ describe('lessonPublishBlocker', () => {
 
     expect(
       lessonPublishBlocker(
-        readyLesson({
-          status: 'DRAFT',
+        {
+          ...base,
           quizzes: [
             {
-              id: 3,
-              hintsAllowed: true,
-              questionsLocked: false,
+              ...base.quizzes[0]!,
               questions: [editorQuestion(), editorQuestion({ id: 2, number: 2 })],
             },
           ],
-          checklist: {
-            videoAdded: true,
-            keyPhrasesAdded: true,
-            activitiesComplete: true,
-            quizzesReady: false,
-            pinyinComplete: true,
-          },
-        }),
+          checklist: { ...base.checklist, quizzesReady: false },
+        },
         draft,
         false,
       ),
@@ -237,19 +223,17 @@ describe('lessonPublishBlocker', () => {
 
     expect(
       lessonPublishBlocker(
-        readyLesson({
-          status: 'DRAFT',
+        {
+          ...base,
           quizzes: [
             {
-              id: 3,
-              hintsAllowed: true,
-              questionsLocked: false,
+              ...base.quizzes[0]!,
               questions: Array.from({ length: 5 }, (_, index) =>
                 editorQuestion({ id: 10 + index, number: index + 1, aiDraft: index === 1 || index === 4 }),
               ),
             },
           ],
-        }),
+        },
         draft,
         false,
       ),

@@ -14,7 +14,7 @@ public interface AiUsageLogRepositoryCustom {
     Page<AdminAiUsageLogResponse> findAdminPage(
             AiFeatureKey feature, AiRequestStatus status, String role, Pageable page);
 
-    /** Same rows as the admin page. Export only needs the capped result, so it skips the total-count query. */
-    List<AdminAiUsageLogResponse> findExportRows(
-            AiFeatureKey feature, AiRequestStatus status, String role, Pageable limit);
+    /** Returns the requested rows without counting the total, including for a capped CSV export. */
+    List<AdminAiUsageLogResponse> findRows(
+            AiFeatureKey feature, AiRequestStatus status, String role, Pageable page);
 }

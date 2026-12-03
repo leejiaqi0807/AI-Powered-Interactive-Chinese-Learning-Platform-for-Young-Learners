@@ -5,8 +5,6 @@ import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.Set;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -128,8 +126,8 @@ public class AuthService {
         user.setPasswordHash(encodedPassword);
         user.setPreferredLanguage(language);
         user.setActive(true);
-        user.setRoles(new HashSet<>(Set.of(roleRepository.findByName(roleName)
-                .orElseThrow(() -> new IllegalStateException(roleName + " role is not available.")))));
+        user.getRoles().add(roleRepository.findByName(roleName)
+                .orElseThrow(() -> new IllegalStateException(roleName + " role is not available.")));
         return userRepository.save(user);
     }
 

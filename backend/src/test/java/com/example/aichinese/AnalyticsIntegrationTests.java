@@ -202,7 +202,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         api.submitQuiz(studentToken, published.quizId(), true, "wrong");
         JsonNode active = analyticsData(adminToken).path("learning");
 
-        mockMvc.perform(api.jsonPost("/api/v1/users/me/delete", studentToken, Map.of("confirmEmail", email)))
+        mockMvc.perform(api.deleteAccountRequest(studentToken, email))
                 .andExpect(status().isOk());
 
         JsonNode afterDeletion = analyticsData(adminToken).path("learning");
@@ -269,7 +269,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         String studentToken = api.registerStudent(email);
         JsonNode registered = analyticsData(adminToken);
 
-        mockMvc.perform(api.jsonPost("/api/v1/users/me/delete", studentToken, Map.of("confirmEmail", email)))
+        mockMvc.perform(api.deleteAccountRequest(studentToken, email))
                 .andExpect(status().isOk());
 
         JsonNode afterDeletion = analyticsData(adminToken);

@@ -297,10 +297,7 @@ public class StudentClassService {
     public StoredFileDownload streamVideo(SecurityUserDetails currentUser, Long lessonId, Long videoId) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
         access.requireOpenLesson(student, lessonId);
-        RecordedLessonVideo video = content.video(lessonId)
-                .filter(found -> found.getId().equals(videoId) && found.getUploadedFile() != null)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recorded video was not found."));
-        return fileStorageService.loadRecordedVideo(video.getUploadedFile());
+        return fileStorageService.loadRecordedVideo(content.requireUploadedVideo(lessonId, videoId));
     }
 
     /**
@@ -349,9 +346,6 @@ public class StudentClassService {
 
     private List<LessonViews.QuizCard> quizCards(ClassProgressService.LessonState state, boolean archived) {
         List<Long> quizIds = state.quizzes().stream().map(Quiz::getId).toList();
-        if (quizIds.isEmpty()) {
-            return List.of();
-        }
         Map<Long, Integer> questionCounts = content.questionCounts(quizIds);
         return state.quizzes().stream()
                 .map(quiz -> quizCard(quiz, questionCounts.getOrDefault(quiz.getId(), 0), state,

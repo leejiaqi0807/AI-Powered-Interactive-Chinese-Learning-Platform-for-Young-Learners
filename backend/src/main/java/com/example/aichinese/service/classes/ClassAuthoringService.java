@@ -176,12 +176,13 @@ public class ClassAuthoringService {
         if (!canDelete(coursePackage)) {
             throw new ResponseStatusException(CONFLICT, "Only a draft class can be deleted.");
         }
-        AdminClassViews.ClassPage reviewed = page(coursePackage);
-        if (!reviewed.deletionRevision().equals(expectedRevision)) {
+        List<LearningModule> units = content.units(coursePackage);
+        Set<Long> exclusiveUnitIds = content.exclusiveUnitIds(classId);
+        String currentRevision = deletionRevision(detailsRevision(coursePackage), units, exclusiveUnitIds);
+        if (!currentRevision.equals(expectedRevision)) {
             throw new ResponseStatusException(CONFLICT, "This draft class changed. Review the class before deleting it.");
         }
-        List<LearningModule> exclusiveUnits = learningModuleRepository.findAllById(
-                content.exclusiveUnitIds(classId));
+        List<LearningModule> exclusiveUnits = learningModuleRepository.findAllById(exclusiveUnitIds);
         List<Lesson> lessons = content.lessonsByUnit(exclusiveUnits).values().stream().flatMap(List::stream).toList();
         if (!lessons.isEmpty()) {
             List<Lesson> workingCopies = lessonRepository.findByRevisionOfIdIn(
@@ -309,14 +310,8 @@ public class ClassAuthoringService {
         }
         LearningCategory category = coursePackage.getCategory();
         String details = detailsRevision(coursePackage);
-        String deletion = null;
-        if (coursePackage.getContentStatus() == ContentStatus.DRAFT) {
-            List<Object[]> versions = exclusiveUnits.isEmpty() ? List.of() : lessonRepository.findDeletionVersions(exclusiveUnits);
-            // Shared lesson content survives deletion. Only its membership link belongs to this draft class.
-            deletion = AdminClassViews.revisionOf(details,
-                    unitViews.stream().map(unit -> unit.shared() ? List.of(unit.id(), true) : List.of(unit.id(), unit.title(), false)).toList(),
-                    versions);
-        }
+        String deletion = coursePackage.getContentStatus() == ContentStatus.DRAFT
+                ? deletionRevision(details, units, exclusiveUnits) : null;
         return new AdminClassViews.ClassPage(
                 coursePackage.getId(),
                 coursePackage.getTitle(),
@@ -328,6 +323,16 @@ public class ClassAuthoringService {
                 unitViews,
                 canPublish(coursePackage, lessons),
                 details, deletion);
+    }
+
+    /** Only a shared unit's membership is deleted. Its title and lessons belong to its surviving classes. */
+    private String deletionRevision(String details, List<LearningModule> units, Set<Long> exclusiveUnitIds) {
+        var membership = units.stream()
+                .map(unit -> exclusiveUnitIds.contains(unit.getId())
+                        ? List.of(unit.getId(), unit.getTitle(), false) : List.of(unit.getId(), true))
+                .toList();
+        List<Object[]> versions = exclusiveUnitIds.isEmpty() ? List.of() : lessonRepository.findDeletionVersions(exclusiveUnitIds);
+        return AdminClassViews.revisionOf(details, membership, versions);
     }
 
     /**

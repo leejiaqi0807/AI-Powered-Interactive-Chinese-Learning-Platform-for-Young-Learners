@@ -3,7 +3,6 @@ package com.example.aichinese.service.learn;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -188,8 +187,8 @@ public class PracticeSetDirectory {
         if (filterKeyword) {
             parameters.addValue("keyword", normalizedKeyword);
         }
-        String countUnion = Arrays.stream(PracticeType.values())
-                .filter(type -> practiceType == null || type == practiceType)
+        List<PracticeType> types = practiceType == null ? List.of(PracticeType.values()) : List.of(practiceType);
+        String countUnion = types.stream()
                 .map(type -> adminCountRows(type, filterStatus, filterKeyword))
                 .collect(Collectors.joining(" union all "));
         long total = jdbc.sql("select coalesce(sum(cnt), 0) from (" + countUnion + ") library")
@@ -197,8 +196,7 @@ public class PracticeSetDirectory {
         if (request.getOffset() >= total) {
             return new PageResponse<>(List.of(), request.getPageNumber(), request.getPageSize(), total);
         }
-        String rowsUnion = Arrays.stream(PracticeType.values())
-                .filter(type -> practiceType == null || type == practiceType)
+        String rowsUnion = types.stream()
                 .map(type -> adminRows(type, filterStatus, filterKeyword))
                 .collect(Collectors.joining(" union all "));
         List<AdminPracticeSetRow> rows = jdbc.sql("select library.* from (" + rowsUnion + ") library"

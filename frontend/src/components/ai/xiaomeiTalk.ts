@@ -87,7 +87,6 @@ export interface TalkEntry extends AiStoryLine {
   speaker: XiaomeiTurn['speaker']
   /** False for the scenario's scripted opener. */
   ai: boolean
-  via?: 'voice' | 'typed'
   natural?: string | null
   tip?: string | null
   reported?: boolean

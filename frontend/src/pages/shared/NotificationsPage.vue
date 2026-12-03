@@ -155,7 +155,7 @@
 
 <script setup lang="ts">
 import WorkspaceHeading from '@/components/layout/WorkspaceHeading.vue'
-import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
@@ -170,13 +170,12 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { unreadNotificationsKey } from '@/composables/navigationCounts'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive } from '@/composables/usePageNavigation'
-import { useResource, useServerPage } from '@/composables/useResource'
+import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { appLocale } from '@/plugins/i18n'
 import { notificationsMessages } from '@/plugins/notificationsMessages'
 import type { NotificationResponse, NotificationStatus } from '@/types/api'
-import { resolveApiError } from '@/utils/apiError'
 import { normalizeAppRoute } from '@/utils/appRoute'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
@@ -233,10 +232,7 @@ const markAllBusy = computed(() => batchBusy.value || markingIds.size > 0)
 function markReadBusy(id: number): boolean {
   return batchBusy.value || markingIds.has(id)
 }
-const actionFailure = shallowRef<{ reason: unknown; fallbackKey: string } | null>(null)
-const actionError = computed(() =>
-  actionFailure.value ? resolveApiError(actionFailure.value.reason, t(actionFailure.value.fallbackKey)) : null,
-)
+const { failure: actionFailure, error: actionError } = useRequestFailure()
 const toolbar = ref<HTMLElement | null>(null)
 const markAllButton = ref<HTMLButtonElement | null>(null)
 
@@ -443,7 +439,7 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
       resource.data.value?.items.filter((row) => row.status === 'UNREAD').map((row) => row.id),
     )
     if (resource.loading.value || resource.error.value || !ids.slice(start).every((id) => confirmedUnread.has(id))) {
-      actionFailure.value = { reason, fallbackKey: 'notifications.undoError' }
+      actionFailure.value = { reason, fallback: () => t('notifications.undoError') }
     }
   } finally {
     pendingUndos.value -= 1
@@ -482,7 +478,7 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     ) {
       return true
     }
-    actionFailure.value = { reason, fallbackKey: 'notifications.markReadError' }
+    actionFailure.value = { reason, fallback: () => t('notifications.markReadError') }
     return false
   } finally {
     markingIds.delete(item.id)
@@ -525,7 +521,7 @@ async function markAllRead(): Promise<void> {
       version === getAuthSessionVersion() &&
       (resource.error.value || unreadError.value || unread.value?.unreadCount !== 0)
     ) {
-      actionFailure.value = { reason, fallbackKey: 'notifications.markAllError' }
+      actionFailure.value = { reason, fallback: () => t('notifications.markAllError') }
     }
   } finally {
     markingAll.value = false
@@ -551,7 +547,7 @@ async function openNotification(item: NotificationResponse, target: string): Pro
     await router.push(target)
   } catch (reason) {
     if (pageActive.value && sequence === navigationSequence && version === getAuthSessionVersion()) {
-      actionFailure.value = { reason, fallbackKey: 'common.errorTitle' }
+      actionFailure.value = { reason, fallback: () => t('common.errorTitle') }
     }
   }
 }

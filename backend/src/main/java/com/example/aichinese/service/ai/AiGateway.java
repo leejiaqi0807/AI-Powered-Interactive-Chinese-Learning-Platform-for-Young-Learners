@@ -252,8 +252,7 @@ public class AiGateway {
     }
 
     private static int contentLength(String text) {
-        String trimmed = TextUtils.trimToNull(text);
-        return trimmed == null ? 0 : trimmed.length();
+        return TextUtils.stripFormSpaces(text).length();
     }
 
     /** The parts of an AI-usage log row that stay the same for one request. */

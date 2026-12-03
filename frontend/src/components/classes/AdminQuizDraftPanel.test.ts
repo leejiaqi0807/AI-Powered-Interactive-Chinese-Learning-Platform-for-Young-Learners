@@ -11,13 +11,15 @@ vi.mock('@/api/adminClasses', () => ({ adminQuizDraftApi: api }))
 
 import AdminQuizDraftPanel from './AdminQuizDraftPanel.vue'
 
-function mountPanel(props: { remaining?: number } = {}) {
-  return mount(AdminQuizDraftPanel, {
-    props: { lessonId: 11, remaining: 5, countHintId: 'count-hint', ...props },
+async function mountPanel(remaining = 5) {
+  const wrapper = mount(AdminQuizDraftPanel, {
+    props: { lessonId: 11, remaining, countHintId: 'count-hint' },
   })
+  await flushPromises()
+  return wrapper
 }
 
-type Panel = ReturnType<typeof mountPanel>
+type Panel = Awaited<ReturnType<typeof mountPanel>>
 
 const generate = (wrapper: Panel) => wrapper.get<HTMLButtonElement>('[data-testid="quiz-draft-generate"]')
 const countHint = (wrapper: Panel) => wrapper.get('[data-testid="quiz-draft-count-hint"]')
@@ -36,8 +38,7 @@ describe('AdminQuizDraftPanel', () => {
 
   it('drafts the questions the quiz still needs, for this lesson, and hands them over unsaved', async () => {
     api.draft.mockResolvedValue(quizDraft)
-    const wrapper = mountPanel({ remaining: 2 })
-    await flushPromises()
+    const wrapper = await mountPanel(2)
 
     expect(wrapper.get('h2').text()).toBe('AI-assisted draft')
     expect(countHint(wrapper).text()).toBe('Up to 2: a lesson quiz has exactly 5 questions.')
@@ -59,8 +60,7 @@ describe('AdminQuizDraftPanel', () => {
 
   it('never asks for more questions than the quiz has room for', async () => {
     api.draft.mockResolvedValue(quizDraft)
-    const wrapper = mountPanel({ remaining: 1 })
-    await flushPromises()
+    const wrapper = await mountPanel(1)
 
     await wrapper.get('[data-testid="quiz-draft-count"]').setValue('5')
     await askFor(wrapper, 'Food')
@@ -69,8 +69,7 @@ describe('AdminQuizDraftPanel', () => {
   })
 
   it('stops drafting when the quiz is full and says why', async () => {
-    const wrapper = mountPanel({ remaining: 0 })
-    await flushPromises()
+    const wrapper = await mountPanel(0)
 
     expect(countHint(wrapper).text()).toBe(
       'Quiz is full. A lesson quiz has exactly 5 questions; delete one to add or generate another.',
@@ -85,8 +84,7 @@ describe('AdminQuizDraftPanel', () => {
   })
 
   it('asks for a topic when the field is left empty or the draft is asked for without one', async () => {
-    const wrapper = mountPanel()
-    await flushPromises()
+    const wrapper = await mountPanel()
 
     await wrapper.get('[data-testid="quiz-draft-topic"]').trigger('blur')
     expect(wrapper.get('[role="alert"]').text()).toBe('Add a topic for the questions.')
@@ -100,8 +98,7 @@ describe('AdminQuizDraftPanel', () => {
   it('shows the "Generating…" state and tells the quiz while it works', async () => {
     const pending = deferred<AiQuizGeneratorResponse>()
     api.draft.mockReturnValue(pending.promise)
-    const wrapper = mountPanel()
-    await flushPromises()
+    const wrapper = await mountPanel()
 
     await wrapper.get('[data-testid="quiz-draft-topic"]').setValue('Food')
     await wrapper.get('form').trigger('submit')
@@ -117,8 +114,7 @@ describe('AdminQuizDraftPanel', () => {
 
   it('says AI drafts are off when the AI is not available, and keeps Generate off', async () => {
     api.availability.mockResolvedValue({ available: false })
-    const wrapper = mountPanel()
-    await flushPromises()
+    const wrapper = await mountPanel()
 
     expect(wrapper.get('[role="status"]').text()).toContain('AI drafts are not available right now.')
     expect(generate(wrapper).element.disabled).toBe(true)
@@ -126,8 +122,7 @@ describe('AdminQuizDraftPanel', () => {
 
   it('checks again when a draft comes back unavailable, and says when one failed', async () => {
     api.draft.mockResolvedValueOnce({ ...quizDraft, status: 'FAILED', questions: [] })
-    const wrapper = mountPanel()
-    await flushPromises()
+    const wrapper = await mountPanel()
 
     await askFor(wrapper, 'Food')
     expect(wrapper.get('[role="alert"]').text()).toBe('Couldn’t create a draft. Try again, or add questions yourself.')
@@ -145,8 +140,7 @@ describe('AdminQuizDraftPanel', () => {
     api.draft.mockRejectedValue({
       response: { status: 400, data: { message: reason } },
     })
-    const wrapper = mountPanel()
-    await flushPromises()
+    const wrapper = await mountPanel()
 
     await askFor(wrapper, 'Food')
     expect(wrapper.get('[role="alert"]').text()).toBe(reason)

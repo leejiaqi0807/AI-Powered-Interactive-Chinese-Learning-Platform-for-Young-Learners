@@ -114,6 +114,10 @@ export function tokenize(src: string): JavaToken[] {
   return tokens
 }
 
+export function isMark(token: JavaToken | undefined, value: string): boolean {
+  return token?.kind === 'mark' && token.value === value
+}
+
 export function depthStep(token: JavaToken): number {
   if (token.kind !== 'mark') return 0
   return OPENERS.has(token.value) ? 1 : CLOSERS.has(token.value) ? -1 : 0
@@ -146,7 +150,7 @@ export function splitTopLevel(
       if (token.value === '<') depth += 1
       else if (token.value === '>') depth = Math.max(0, depth - 1)
     }
-    if (depth === 0 && token.kind === 'mark' && token.value === separator) {
+    if (depth === 0 && isMark(token, separator)) {
       parts.push([start, k])
       start = k + 1
     }
@@ -181,17 +185,7 @@ function lastWordIndex(tokens: JavaToken[], from: number, to: number): number {
 /** Simple type name immediately before the variable or parameter at `nameIndex`, or null when none applies. */
 function typeBefore(tokens: JavaToken[], nameIndex: number): string | null {
   let k = nameIndex - 1
-  if (
-    k >= 2 &&
-    tokens[k].kind === 'mark' &&
-    tokens[k].value === '.' &&
-    tokens[k - 1].kind === 'mark' &&
-    tokens[k - 1].value === '.' &&
-    tokens[k - 2].kind === 'mark' &&
-    tokens[k - 2].value === '.'
-  ) {
-    k -= 3
-  }
+  if (isMark(tokens[k], '.') && isMark(tokens[k - 1], '.') && isMark(tokens[k - 2], '.')) k -= 3
   while (k >= 0 && tokens[k].kind === 'mark' && (tokens[k].value === ']' || tokens[k].value === '>')) {
     const close = tokens[k].value
     const open = close === ']' ? '[' : '<'

@@ -1,5 +1,5 @@
 import { effectScope, nextTick, ref } from 'vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { deferred } from '@/test/helpers'
 import { learningPlan, planStep } from '@/test/planFixtures'
@@ -26,6 +26,14 @@ function makePlan(pickedClassId: number | null = null): LearningPlan {
   })
 }
 
+function setupPick(pickedClassId: number | null = null, fallback = () => 'Could not save pick.') {
+  const plan = ref<LearningPlan | null>(makePlan(pickedClassId))
+  const scope = effectScope()
+  onTestFinished(() => scope.stop())
+  const state = scope.run(() => usePlanPick(plan, fallback))!
+  return { plan, state }
+}
+
 describe('usePlanPick', () => {
   beforeEach(() => {
     mocks.pickClass.mockReset()
@@ -37,10 +45,8 @@ describe('usePlanPick', () => {
     const second = deferred<LearningPlan>()
     mocks.pickClass.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
 
-    const plan = ref<LearningPlan | null>(makePlan(null))
-    const scope = effectScope()
     const fallback = ref('Could not save pick.')
-    const state = scope.run(() => usePlanPick(plan, () => fallback.value))!
+    const { state } = setupPick(null, () => fallback.value)
 
     state.togglePick(10)
     await Promise.resolve()
@@ -59,54 +65,42 @@ describe('usePlanPick', () => {
     expect(state.pickError.value).toBe('无法保存选择。')
     expect(mocks.pickClass).toHaveBeenCalledTimes(2)
     expect(state.picked.value).toBe(10)
-    scope.stop()
   })
 
   it('shows an explicit refusal without re-reading the plan', async () => {
     mocks.pickClass.mockRejectedValueOnce({ response: { status: 409, data: { message: 'The plan changed.' } } })
-    const plan = ref<LearningPlan | null>(makePlan(10))
-    const scope = effectScope()
-    const state = scope.run(() => usePlanPick(plan, () => 'Unconfirmed.'))!
+    const { state } = setupPick(10, () => 'Unconfirmed.')
     state.togglePick(20)
     await state.whenSaved()
     expect(mocks.plan).not.toHaveBeenCalled()
     expect(state.pickError.value).toBe('The plan changed.')
     expect(state.picked.value).toBe(10)
-    scope.stop()
   })
 
   it('recovers the persisted class choice from the active plan or setup draft when a response is lost', async () => {
     mocks.pickClass.mockRejectedValueOnce(new Error('network'))
     mocks.plan.mockResolvedValueOnce(makePlan(10))
-    const plan = ref<LearningPlan | null>(makePlan())
-    const scope = effectScope()
-    const state = scope.run(() => usePlanPick(plan, () => 'Could not save pick.'))!
+    const { state } = setupPick()
     state.togglePick(10)
     await state.whenSaved()
     expect(mocks.plan).toHaveBeenCalledExactlyOnceWith(true)
     expect(state.picked.value).toBe(10)
     expect(state.pickError.value).toBeNull()
-    scope.stop()
   })
 
   it('does not treat the same class pick on a replacement plan as confirmation of a lost response', async () => {
     mocks.pickClass.mockRejectedValueOnce(new Error('offline'))
     mocks.plan.mockResolvedValueOnce({ ...makePlan(10), id: 2 })
-    const plan = ref<LearningPlan | null>(makePlan())
-    const scope = effectScope()
-    const state = scope.run(() => usePlanPick(plan, () => 'Could not save pick.'))!
+    const { state } = setupPick()
     state.togglePick(10)
     await state.whenSaved()
     expect(state.picked.value).toBeNull()
     expect(state.pickError.value).toBe('Could not save pick.')
-    scope.stop()
   })
 
   it('coalesces intermediate rapid toggles before the first request starts', async () => {
     mocks.pickClass.mockResolvedValueOnce(makePlan(20))
-    const plan = ref<LearningPlan | null>(makePlan(null))
-    const scope = effectScope()
-    const state = scope.run(() => usePlanPick(plan, () => 'Could not save pick.'))!
+    const { state, plan } = setupPick()
 
     state.togglePick(10)
     state.togglePick(20)
@@ -114,16 +108,13 @@ describe('usePlanPick', () => {
 
     expect(mocks.pickClass).toHaveBeenCalledExactlyOnceWith(20, plan.value!.id)
     expect(plan.value?.pickedClassId).toBe(20)
-    scope.stop()
   })
 
   it('ignores an in-flight pick response after the plan is replaced externally', async () => {
     const inFlight = deferred<LearningPlan>()
     mocks.pickClass.mockReturnValueOnce(inFlight.promise)
 
-    const plan = ref<LearningPlan | null>(makePlan(null))
-    const scope = effectScope()
-    const state = scope.run(() => usePlanPick(plan, () => 'Could not save pick.'))!
+    const { state, plan } = setupPick()
 
     state.togglePick(10)
     expect(state.picked.value).toBe(10)
@@ -140,6 +131,5 @@ describe('usePlanPick', () => {
 
     expect(plan.value?.pickedClassId).toBe(20)
     expect(state.picked.value).toBe(20)
-    scope.stop()
   })
 })

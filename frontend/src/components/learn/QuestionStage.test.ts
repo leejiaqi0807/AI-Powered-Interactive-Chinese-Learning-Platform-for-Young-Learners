@@ -127,30 +127,19 @@ describe('QuestionStage', () => {
     expect(heard.get('.learn-question-context').text()).toBe(context)
   })
 
-  it('shows the right option when saved text contains an invisible formatting character', () => {
+  it.each([
+    // Soft hyphens and full-width forms can occur in saved answer text.
+    ['h\u00adello!', 'hello', 'night'],
+    ['Ｎａｍｅ!', 'name', 'teacher'],
+  ])('marks %s as the correct option for the server answer %s', (option, answer, wrong) => {
     const question: QuestionView = {
       ...choice,
       options: [
-        { text: 'h\u00adello!', pinyin: null },
-        { text: 'night', pinyin: null },
+        { text: option, pinyin: null },
+        { text: wrong, pinyin: null },
       ],
     }
-    const wrapper = mountStage(question, 'night', answerCheck({ correct: false, correctAnswer: 'hello' }))
-    expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
-    expect(wrapper.get('[data-testid="option-0"]').text()).toContain('Correct answer:')
-    expect(wrapper.get('[data-testid="option-1"]').classes()).toContain('is-wrong')
-  })
-
-  it('marks the right option as the server compares answers: case, width, spaces and punctuation do not count', () => {
-    const question: QuestionView = {
-      ...choice,
-      options: [
-        { text: 'Ｎａｍｅ!', pinyin: null },
-        { text: 'teacher', pinyin: null },
-      ],
-    }
-    const wrapper = mountStage(question, 'teacher', answerCheck({ correct: false, correctAnswer: 'name' }))
-
+    const wrapper = mountStage(question, wrong, answerCheck({ correct: false, correctAnswer: answer }))
     expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
     expect(wrapper.get('[data-testid="option-0"]').text()).toContain('Correct answer:')
     expect(wrapper.get('[data-testid="option-1"]').classes()).toContain('is-wrong')

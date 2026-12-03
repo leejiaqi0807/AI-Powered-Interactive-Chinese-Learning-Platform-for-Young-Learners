@@ -248,10 +248,8 @@ public class PracticeService {
         SetContent content = playableContent(type, set);
         Map<String, String> answers =
                 LearnAnswers.firstAnswers(request.answers(), PracticeItemAnswer::itemKey, PracticeItemAnswer::answer);
-        validateRunAnswers(type, content, answers, request.strokeCount());
-
         int itemCount = content.items().size();
-        int correctCount = countCorrect(type, content, answers, request.strokeCount());
+        int correctCount = gradeRun(type, content, answers, request.strokeCount());
         boolean allCorrect = correctCount == itemCount;
 
         XpService.XpSession session = xpService.begin(student);
@@ -285,39 +283,34 @@ public class PracticeService {
         return new PracticeCompleteResponse(type, correctCount, itemCount, allCorrect, nextSet, session.finish());
     }
 
-    private static void validateRunAnswers(
+    private static int gradeRun(
             PracticeType type, SetContent content, Map<String, String> answers, Integer strokeCount) {
         if (type == PracticeType.TRACING) {
             if (strokeCount == null) {
                 throw new ResponseStatusException(BAD_REQUEST, "Draw the character before you finish.");
             }
-            return;
+            return strokeCount >= content.strokeCount() ? content.items().size() : 0;
         }
-        boolean allPresent = content.items().stream().allMatch(item -> answers.containsKey(item.key()));
-        if (type == PracticeType.FLASHCARDS && (!allPresent || content.items().stream()
-                .map(item -> answers.get(item.key()))
-                .anyMatch(rating -> !GOT_IT.equals(rating) && !STILL_LEARNING.equals(rating)))) {
-            throw new ResponseStatusException(BAD_REQUEST, "Rate each card Got it or Still learning.");
-        }
-        if (!allPresent) {
-            throw new ResponseStatusException(BAD_REQUEST, "Answer or skip every item before you finish the set.");
-        }
-    }
 
-    private static int countCorrect(
-            PracticeType type, SetContent content, Map<String, String> answers, Integer strokeCount) {
-        int correctCount = 0;
+        int correct = 0;
         for (Item item : content.items()) {
-            boolean correct = switch (type) {
-                case FLASHCARDS -> GOT_IT.equals(answers.get(item.key()));
-                case TRACING -> strokeCount >= content.strokeCount();
-                default -> item.gradable().isCorrect(answers.get(item.key()));
-            };
-            if (correct) {
-                correctCount++;
+            String answer = answers.get(item.key());
+            if (type == PracticeType.FLASHCARDS) {
+                if (GOT_IT.equals(answer)) {
+                    correct++;
+                } else if (!STILL_LEARNING.equals(answer)) {
+                    throw new ResponseStatusException(BAD_REQUEST, "Rate each card Got it or Still learning.");
+                }
+            } else {
+                if (!answers.containsKey(item.key())) {
+                    throw new ResponseStatusException(BAD_REQUEST, "Answer or skip every item before you finish the set.");
+                }
+                if (item.gradable().isCorrect(answer)) {
+                    correct++;
+                }
             }
         }
-        return correctCount;
+        return correct;
     }
 
     private static AnswerConfidence confidenceAfter(PracticeItemAnswer answer, int hintSteps) {

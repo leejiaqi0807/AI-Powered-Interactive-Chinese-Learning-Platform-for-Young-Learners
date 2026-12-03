@@ -59,6 +59,12 @@ async function submitTopic(wrapper: ReturnType<typeof mountGenerator>, topic: st
   await wrapper.get('.ai-maker-form').trigger('submit')
 }
 
+async function reportResult(wrapper: ReturnType<typeof mountGenerator>) {
+  await wrapper.get('.ai-result-report').trigger('click')
+  await wrapper.get('[data-testid="ai-report-form"]').trigger('submit')
+  await flushPromises()
+}
+
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset())
 })
@@ -137,9 +143,7 @@ describe('Quick quiz', () => {
     await submitTopic(wrapper, 'Food')
     await flushPromises()
 
-    await wrapper.get('.ai-result-report').trigger('click')
-    await wrapper.get('[data-testid="ai-report-form"]').trigger('submit')
-    await flushPromises()
+    await reportResult(wrapper)
 
     expect(api.report).toHaveBeenCalledWith(
       {
@@ -164,9 +168,7 @@ describe('Quick quiz', () => {
     await submitTopic(wrapper, 'Family')
     await flushPromises()
 
-    await wrapper.get('.ai-result-report').trigger('click')
-    await wrapper.get('[data-testid="ai-report-form"]').trigger('submit')
-    await flushPromises()
+    await reportResult(wrapper)
 
     expect(api.report).toHaveBeenLastCalledWith(expect.objectContaining({ promptSnapshot: 'Food' }), expect.any(String))
   })
@@ -266,9 +268,7 @@ describe('Story generator', () => {
     await submitTopic(wrapper, 'A rainy day')
     await flushPromises()
 
-    await wrapper.get('.ai-result-report').trigger('click')
-    await wrapper.get('[data-testid="ai-report-form"]').trigger('submit')
-    await flushPromises()
+    await reportResult(wrapper)
 
     expect(api.report).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -36,7 +36,7 @@ export function focusAfterRowRemove(
   void nextTick(() => {
     const root = container()
     const rows = root ? ownRows(root) : []
-    const survivingRow = rows.length ? rows[Math.min(removedIndex, rows.length - 1)] : null
+    const survivingRow = rows[Math.min(removedIndex, rows.length - 1)]
     const target =
       (survivingRow &&
         (ownFirst<HTMLButtonElement>(survivingRow, 'button[data-row-remove]:not(:disabled)') ??
@@ -60,8 +60,7 @@ export function focusAfterRowAdd(
     const add = addButton()
     if (add && !add.disabled && document.activeElement === add) return
     const root = container()
-    const rows = root ? ownRows(root) : []
-    const lastRow = rows.length ? rows[rows.length - 1] : null
+    const lastRow = root ? ownRows(root).at(-1) : undefined
     if (lastRow) firstRowInput(lastRow)?.focus()
   })
 }

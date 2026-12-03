@@ -275,7 +275,7 @@ export function cleanServerMessage(value: unknown): string | null {
     return null
   }
 
-  const trimmed = value.replace(UNSAFE_MESSAGE_CHARACTERS, ' ').replace(/\s+/g, ' ').trim()
+  const trimmed = collapseWhitespace(value.replace(UNSAFE_MESSAGE_CHARACTERS, ' '))
   if (!trimmed || TRANSPORT_INTERNAL_MESSAGES.has(trimmed)) {
     return null
   }
@@ -289,5 +289,5 @@ export function cleanServerMessage(value: unknown): string | null {
  */
 export function serverMessageOr(message: string | null | undefined, fallback: string): string {
   const cleaned = cleanServerMessage(message)
-  return cleaned ? localizeServerMessage(cleaned, documentLanguage()) : fallback
+  return cleaned ? localizeServerMessage(cleaned) : fallback
 }

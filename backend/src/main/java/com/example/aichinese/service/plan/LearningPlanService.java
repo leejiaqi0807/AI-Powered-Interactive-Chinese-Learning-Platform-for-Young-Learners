@@ -383,12 +383,9 @@ public class LearningPlanService {
                 inputs.candidates(), inputs.today()) : Optional.empty();
         return transactions.writeReadCommitted(() -> {
             StudentProfile locked = lockStudent(currentUser);
-            if (operationId == null) {
-                return saveComposition(locked, inputs, keepPick, stripExpiredDeadline, aiDraft);
-            }
-            Long id = receipts.run(operationId, currentUser.getUserId(), input, Long.class,
-                    () -> saveComposition(locked, inputs, keepPick, stripExpiredDeadline, aiDraft).getId());
-            return requireCurrentVersion(locked, id);
+            return receipts.runWithReference(operationId, currentUser.getUserId(), input, Long.class,
+                    () -> saveComposition(locked, inputs, keepPick, stripExpiredDeadline, aiDraft),
+                    LearningPlan::getId, id -> requireCurrentVersion(locked, id));
         });
     }
 

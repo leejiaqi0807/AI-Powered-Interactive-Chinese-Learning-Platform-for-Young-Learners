@@ -336,7 +336,7 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinSpeech } from '@/composables/useMandarinSpeech'
-import type { ToastMessage } from '@/composables/useToast'
+import type { ToastActionOptions, ToastMessage } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { aiTalkMessages } from '@/plugins/aiTalkMessages'
 import { appLocale } from '@/plugins/i18n'
@@ -374,7 +374,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   used: []
   reported: []
-  toast: [message: ToastMessage, action?: { label: string; run: () => void }]
+  toast: [message: ToastMessage, action?: ToastActionOptions]
 }>()
 
 const MAX_REPLY = 200
@@ -487,7 +487,6 @@ async function showLatest(): Promise<void> {
 async function openLiveVideo(): Promise<void> {
   const deploymentId = props.tavusDeploymentId
   if (!deploymentId) return
-  startActiveClock()
   stopAudio()
   error.value = null
   const earlier = studentEntries.value.length ? xiaomeiTurns(entries.value) : []
@@ -529,7 +528,6 @@ function addLiveTurn(speaker: XiaomeiTurn['speaker'], chinese: string): void {
     speaker,
     chinese,
     ai: isXiaomei,
-    via: isXiaomei ? undefined : 'voice',
   })
   void showLatest()
 }
@@ -631,7 +629,7 @@ function chooseScenario(key: XiaomeiScenario): void {
   else restart(key)
 }
 
-async function send(text: string, via: TalkEntry['via']): Promise<void> {
+async function send(text: string, via: 'voice' | 'typed'): Promise<void> {
   const heardOrTyped = text.trim()
   // Recognition can exceed the input limit. Mask contacts while they are still complete.
   const message =
@@ -646,7 +644,7 @@ async function send(text: string, via: TalkEntry['via']): Promise<void> {
   error.value = null
   notHeard.value = false
   const earlier = xiaomeiTurns(entries.value)
-  entries.value.push({ id: nextId++, speaker: 'STUDENT', ai: false, chinese: message, via })
+  entries.value.push({ id: nextId++, speaker: 'STUDENT', ai: false, chinese: message })
   const student = entries.value.at(-1)!
   let replied = false
   const failSend = (problem: string): void => {

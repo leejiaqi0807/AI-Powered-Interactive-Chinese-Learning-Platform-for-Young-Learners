@@ -377,7 +377,7 @@ async function showHint(questionId: number): Promise<void> {
   try {
     const hint = await studentClassesApi.hint(props.session.attemptId, questionId)
     if (!ownsAttempt() || props.leaving) return
-    hints.value = { ...hints.value, [questionId]: hint.hint }
+    hints.value[questionId] = hint.hint
   } catch (reason) {
     if (ownsAttempt() && !props.leaving && question.value?.id === questionId && !isAnswered(questionId)) {
       hintError.value = resolveApiError(reason, t('classPlayer.hint.error'))

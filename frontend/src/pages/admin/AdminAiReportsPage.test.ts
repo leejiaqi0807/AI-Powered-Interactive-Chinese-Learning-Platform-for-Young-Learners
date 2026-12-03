@@ -51,6 +51,11 @@ function decisionButtons(wrapper: Awaited<ReturnType<typeof mountPage>>) {
   return wrapper.findAll('.admin-ai-decision button')
 }
 
+async function resolveWithNote(wrapper: Awaited<ReturnType<typeof mountPage>>, note: string) {
+  await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue(note)
+  await decisionButtons(wrapper)[1]!.trigger('click')
+}
+
 describe('AdminAiReportsPage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
@@ -141,8 +146,7 @@ describe('AdminAiReportsPage', () => {
     api.reviewReport.mockResolvedValue({ ...OPEN_REPORT, status: 'RESOLVED' })
     const wrapper = await mountPage()
 
-    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('  You are right, it is xièxie.  ')
-    await decisionButtons(wrapper)[1]!.trigger('click')
+    await resolveWithNote(wrapper, '  You are right, it is xièxie.  ')
     await flushPromises()
 
     expect(api.reviewReport).toHaveBeenCalledWith(7, 'RESOLVED', 'You are right, it is xièxie.')
@@ -158,8 +162,7 @@ describe('AdminAiReportsPage', () => {
       api.reviewReport.mockRejectedValueOnce(failure)
       api.report.mockResolvedValueOnce({ ...OPEN_REPORT, status: 'RESOLVED', reviewerNote })
       const wrapper = await mountPage()
-      await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue(reviewerNote)
-      await decisionButtons(wrapper)[1]!.trigger('click')
+      await resolveWithNote(wrapper, reviewerNote)
       await flushPromises()
 
       expect(api.reviewReport).toHaveBeenCalledTimes(1)
@@ -176,8 +179,7 @@ describe('AdminAiReportsPage', () => {
     api.report.mockResolvedValueOnce(saved)
     api.reports.mockResolvedValueOnce(pageOf([OPEN_REPORT])).mockResolvedValueOnce(pageOf([saved]))
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('My explanation.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
+    await resolveWithNote(wrapper, 'My explanation.')
     await flushPromises()
 
     expect(api.reviewReport).toHaveBeenCalledTimes(1)
@@ -193,8 +195,7 @@ describe('AdminAiReportsPage', () => {
     const review = deferred<AdminAiResponseReportResponse>()
     api.reviewReport.mockReturnValue(review.promise)
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('Checked, thank you.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
+    await resolveWithNote(wrapper, 'Checked, thank you.')
 
     wrapper.unmount()
     review.resolve({ ...OPEN_REPORT, status: 'RESOLVED' })
@@ -218,8 +219,7 @@ describe('AdminAiReportsPage', () => {
       .mockResolvedValueOnce(pageOf([closedByOther, RESOLVED_REPORT]))
     const wrapper = await mountPage()
 
-    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('It is xièxie.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
+    await resolveWithNote(wrapper, 'It is xièxie.')
     await flushPromises()
 
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('This AI report is already closed.')
@@ -304,8 +304,7 @@ describe('AdminAiReportsPage', () => {
       api.reviewReport.mockReturnValue(decision.promise)
       api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
       const wrapper = await mountPage()
-      await wrapper.get('textarea').setValue('Note for Amira.')
-      await decisionButtons(wrapper)[1]!.trigger('click')
+      await resolveWithNote(wrapper, 'Note for Amira.')
       await wrapper.get('[data-testid="admin-ai-report-8"]').trigger('click')
       await wrapper.get('textarea').setValue('Unsent note for Ben.')
 
@@ -328,8 +327,7 @@ describe('AdminAiReportsPage', () => {
     api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
     const wrapper = await mountPage()
 
-    await wrapper.get('textarea').setValue('Note for Amira.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
+    await resolveWithNote(wrapper, 'Note for Amira.')
     await wrapper.get('[data-testid="admin-ai-report-8"]').trigger('click')
     await wrapper.get('[data-testid="admin-ai-report-7"]').trigger('click')
 

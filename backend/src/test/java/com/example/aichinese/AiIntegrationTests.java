@@ -372,8 +372,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 "An admin replied to your AI report".equals(notification.getTitle())
                         && "/student/ai/ask".equals(notification.getTargetPath())
                         && notification.getMessage().contains("Ask SparkBot › My reports"));
-        assertThat(auditEntriesAbout("AI_RESPONSE_REPORT", reportId))
-                .extracting(log -> log.getActionType())
+        assertThat(auditActionsAbout("AI_RESPONSE_REPORT", reportId))
                 // The decision names itself (A5.08): resolved, not the one "reviewed" of the entries before.
                 .containsExactlyInAnyOrder("AI_RESPONSE_REPORT_CREATE", "AI_RESPONSE_REPORT_RESOLVED");
         Long nextReport = api.id(mockMvc.perform(api.jsonPost(

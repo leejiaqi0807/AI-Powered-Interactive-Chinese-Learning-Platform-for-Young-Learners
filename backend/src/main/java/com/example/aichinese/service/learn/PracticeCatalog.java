@@ -126,21 +126,25 @@ public class PracticeCatalog {
     public static GradableItem flashcardQuestion(SetContent content, Item card) {
         String meaning = card.data().meaning();
         List<ChoiceOption> options = meaningChoices(
-                meaning, content.items().stream().map(other -> other.data().meaning()).toList(), card.key().hashCode());
+                meaning, content.items(), other -> other.data().meaning(), card.key().hashCode());
         return new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, null, card.data().hanzi(),
                 card.data().pinyin(), meaning, card.data().hanzi(), options, List.of(), meaning, null);
     }
 
     /** Right meaning plus up to {@link #CHOICE_DECOYS} distinct other meanings, in a stable mixed order. */
-    private static List<ChoiceOption> meaningChoices(String answer, List<String> pool, long seed) {
+    private static <T> List<ChoiceOption> meaningChoices(String answer, List<T> pool, Function<T, String> meaning, long seed) {
         Set<String> seen = new HashSet<>(List.of(LearnAnswers.normalize(answer)));
-        List<String> others = pool.stream()
-                .filter(other -> other != null
-                        && !LearnAnswers.normalize(other).isEmpty()
-                        && seen.add(LearnAnswers.normalize(other)))
-                .limit(CHOICE_DECOYS)
-                .toList();
-        List<String> meanings = new ArrayList<>(others);
+        List<String> meanings = new ArrayList<>(CHOICE_DECOYS + 1);
+        for (T item : pool) {
+            String other = meaning.apply(item);
+            String key = LearnAnswers.normalize(other);
+            if (!key.isEmpty() && seen.add(key)) {
+                meanings.add(other);
+                if (meanings.size() == CHOICE_DECOYS) {
+                    break;
+                }
+            }
+        }
         meanings.add(answer);
         return shuffled(meanings, seed).stream()
                 .map(text -> new ChoiceOption(text, null))
@@ -641,11 +645,11 @@ public class PracticeCatalog {
         @Override
         List<Item> items(MatchingGame entity) {
             List<MatchingGameItem> pairs = itemRepository.findInDisplayOrder(entity.getId());
-            List<String> allMeanings = pairs.stream().map(MatchingGameItem::getRightText).toList();
             return pairs.stream()
                     .map(pair -> {
                         PracticeItemData data = PracticeItemData.word(pair.getLeftText(), pair.getPinyin(), pair.getRightText());
-                        List<ChoiceOption> choices = meaningChoices(pair.getRightText(), allMeanings, pair.getId());
+                        List<ChoiceOption> choices = meaningChoices(
+                                pair.getRightText(), pairs, MatchingGameItem::getRightText, pair.getId());
                         GradableItem gradable = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, null,
                                 pair.getLeftText(), pair.getPinyin(), pair.getRightText(), null, choices, List.of(),
                                 pair.getRightText(), null);

@@ -44,11 +44,11 @@ class PlanComposerTests {
     private static final List<PlanCatalogue.Unit> UNITS = List.of(HELLO, FOOD, AROUND, SHOPPING);
 
     private static final PlanCatalogue.ClassOption JOINED = option(21L, "Mandarin for Beginners",
-            "Greetings and numbers for adult beginners", "Speaking", true);
+            "Greetings and numbers for adult beginners", "Speaking", null, true);
     private static final PlanCatalogue.ClassOption CHATS = option(22L, "Everyday Conversations",
-            "Real-life Mandarin for food stalls and getting around", "Listening", false);
+            "Real-life Mandarin for food stalls and getting around", "Listening", null, false);
     private static final PlanCatalogue.ClassOption UNRELATED = option(23L, "Chinese Characters 101",
-            "Strokes and radicals", "Characters", false);
+            "Strokes and radicals", "Characters", null, false);
     private static final PlanCatalogue.Catalogue CATALOGUE = new PlanCatalogue.Catalogue(UNITS,
             List.of(JOINED, CHATS, UNRELATED), null);
 
@@ -88,8 +88,7 @@ class PlanComposerTests {
         PlanComposer.Goal goal = goal(List.of(PlanGoal.ORDER_FOOD), null, PlanPace.HOURS_1_TO_2, List.of());
         PlanComposer.Composed headStart = compose(goal, HEAD_START);
         assertThat(headStart.steps().get(0).quickReview()).isTrue();
-        assertThat(headStart.steps().stream().filter(step -> step.refId().equals(12L)).findFirst().orElseThrow()
-                .quickReview()).isFalse();
+        assertThat(stepById(headStart, 12L).quickReview()).isFalse();
 
         PlanComposer.Composed strong = compose(goal, STRONG);
         assertThat(learnIds(strong)).containsExactly(11L, 12L, 13L, 15L);
@@ -224,9 +223,9 @@ class PlanComposerTests {
         PlanComposer.Composed plan = PlanComposer.compose(goal, BRAND_NEW, candidates, Optional.of(draft), TODAY);
         // Unit 1 is still there, first; the joined class (21) is kept, and a class SparkBot put before every unit follows it.
         assertThat(plan.steps()).extracting(PlanComposer.Step::refId).containsExactly(11L, 21L, 22L, 12L);
-        assertThat(plan.steps().stream().filter(step -> step.refId().equals(12L)).findFirst().orElseThrow().reason())
+        assertThat(stepById(plan, 12L).reason())
                 .isEqualTo("Food first.");
-        assertThat(plan.steps().stream().filter(step -> step.refId().equals(11L)).findFirst().orElseThrow().reason())
+        assertThat(stepById(plan, 11L).reason())
                 .isNull();
     }
 
@@ -267,7 +266,6 @@ class PlanComposerTests {
                 .map(PlanComposer.Step::refId)
                 .toList();
         assertThat(classIds).containsExactlyInAnyOrder(101L, 102L, 103L);
-        assertThat(classIds).doesNotContain(104L);
         List<Long> order = plan.steps().stream().map(PlanComposer.Step::refId).toList();
         assertThat(order.indexOf(103L)).isGreaterThan(order.indexOf(12L));
     }
@@ -366,6 +364,10 @@ class PlanComposerTests {
                 Optional.empty(), TODAY);
     }
 
+    private static PlanComposer.Step stepById(PlanComposer.Composed plan, long id) {
+        return plan.steps().stream().filter(step -> step.refId() == id).findFirst().orElseThrow();
+    }
+
     private static List<Long> learnIds(PlanComposer.Composed plan) {
         return plan.steps().stream().filter(step -> step.kind() == PlanStepKind.LEARN_UNIT)
                 .map(PlanComposer.Step::refId).toList();
@@ -385,10 +387,6 @@ class PlanComposerTests {
         String text = (title + " " + titleZh + " " + String.join(" ", lessons)).toLowerCase(java.util.Locale.ROOT);
         return new PlanCatalogue.Unit(id, number, level, title, titleZh, state, lessons.size(), done,
                 (lessons.size() - done) * LESSON_MINUTES, stops, text);
-    }
-
-    private static PlanCatalogue.ClassOption option(Long id, String title, String description, String topic, boolean joined) {
-        return option(id, title, description, topic, null, joined);
     }
 
     private static PlanCatalogue.ClassOption option(

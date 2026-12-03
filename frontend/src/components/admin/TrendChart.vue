@@ -91,25 +91,26 @@ function pointRatio(index: number, count: number): number {
 }
 
 const ceiling = computed(() => Math.max(1, ...props.values.map((item) => item.value)))
+function chartY(value: number): number {
+  return Y_MIN - (value / ceiling.value) * (Y_MIN - Y_MAX)
+}
+
 const scale = computed(() => {
   const maximum = ceiling.value
   const ticks = maximum > 1 ? [0, Math.floor(maximum / 2), maximum] : [0, maximum]
-  return ticks.map((value) => ({ value, y: Y_MIN - (value / maximum) * (Y_MIN - Y_MAX) }))
+  return ticks.map((value) => ({ value, y: chartY(value) }))
 })
 
 const points = computed(() => {
-  if (!props.values.length) return []
   const count = props.values.length
 
   return props.values.map((item, index) => {
     const ratio = pointRatio(index, count)
-    const normalized = item.value / ceiling.value
-    const y = Y_MIN - normalized * (Y_MIN - Y_MAX)
     return {
       key: item.key,
       ratio,
       x: ratio * SVG_WIDTH,
-      y,
+      y: chartY(item.value),
       axisLabel: item.axisLabel,
       quiet: Boolean(item.quiet),
     }

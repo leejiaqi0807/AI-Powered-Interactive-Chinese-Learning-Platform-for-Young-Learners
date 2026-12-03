@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { reactive } from 'vue'
 import { CanceledError } from 'axios'
 
@@ -83,6 +83,11 @@ function signsInAs(role: UserRole): void {
     auth.roles = [role]
     auth.isAuthenticated = true
   })
+}
+
+async function registerLearner(wrapper: VueWrapper) {
+  await fillRegistration(wrapper)
+  await submitRegistration(wrapper)
 }
 
 async function submitRegistration(wrapper: VueWrapper): Promise<void> {
@@ -363,8 +368,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     const pending = deferred<void>()
     registerStudent.mockReturnValue(pending.promise)
     const wrapper = mountPage(document.body)
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
     const name = wrapper.get<HTMLInputElement>('#register-full-name')
     name.element.focus()
     pending.reject(EMAIL_TAKEN)
@@ -654,8 +658,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   it('shows the field errors in the language the visitor switches to', async () => {
     registerStudent.mockRejectedValue(EMAIL_TAKEN)
     const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
     await wrapper.get('#register-full-name').setValue('')
     await wrapper.get('#register-full-name').trigger('blur')
 
@@ -701,8 +704,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     i18n.global.locale.value = 'ms'
     const wrapper = mountPage()
 
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
 
     expect(registerStudent).toHaveBeenCalledWith({
       fullName: 'Tan Mei',
@@ -720,8 +722,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     route.query = { tab: 'register', redirect: '/student/classes/7' }
     const wrapper = mountPage()
 
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
 
     expect(router.push).toHaveBeenCalledWith('/student/classes/7')
   })
@@ -732,8 +733,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
       route.query = { tab: 'register', redirect }
       const wrapper = mountPage()
 
-      await fillRegistration(wrapper)
-      await submitRegistration(wrapper)
+      await registerLearner(wrapper)
 
       expect(router.push).toHaveBeenCalledWith({ name: 'student-setup' })
     },
@@ -743,8 +743,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     registerStudent.mockRejectedValue(EMAIL_TAKEN)
     const wrapper = mountPage()
 
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
 
     expect(wrapper.get('#register-email-error').text()).toBe(
       'This email is already registered. Sign in or use another email.',
@@ -770,8 +769,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     registerStudent.mockRejectedValue(apiError(429))
     const wrapper = mountPage()
 
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
 
     expect(wrapper.get('[data-testid="register-error"]').text()).toBe(
       'You are doing that too often. Please wait a moment and try again.',
@@ -789,8 +787,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
       const registration = deferred<void>()
       registerStudent.mockReturnValue(registration.promise)
       const wrapper = mountPage()
-      await fillRegistration(wrapper)
-      await submitRegistration(wrapper)
+      await registerLearner(wrapper)
       await wrapper.get('#register-email').setValue('another@example.com')
       registration.reject(failure)
       await flushPromises()
@@ -815,8 +812,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     auth.login.mockRejectedValue(apiError(500))
     const wrapper = mountPage()
 
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
 
     expect(wrapper.get('#auth-panel-signin').isVisible()).toBe(true)
     expect(wrapper.get('h1').text()).toBe('Welcome back')
@@ -827,8 +823,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   it('does not replace the registration view when its automatic sign-in was superseded', async () => {
     auth.login.mockRejectedValue(new CanceledError('The sign-in session has ended.'))
     const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
     expect(wrapper.get('#auth-panel-register').isVisible()).toBe(true)
     expect(wrapper.get('h1').text()).toBe('Create account')
     expect(wrapper.text()).not.toContain('Your account is ready. Sign in to continue.')
@@ -839,17 +834,13 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     const registration = deferred<void>()
     registerStudent.mockReturnValue(registration.promise)
     const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
     setAccessToken('newer-session')
-    try {
-      registration.resolve()
-      await flushPromises()
-      expect(auth.login).not.toHaveBeenCalled()
-      expect(router.push).not.toHaveBeenCalled()
-    } finally {
-      setAccessToken(null)
-    }
+    onTestFinished(() => setAccessToken(null))
+    registration.resolve()
+    await flushPromises()
+    expect(auth.login).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   it('keeps what was typed after a look at Sign in', async () => {
@@ -869,8 +860,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     const registration = deferred<void>()
     registerStudent.mockReturnValue(registration.promise)
     const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
 
     await wrapper.get('.auth-access-switch a').trigger('click')
     registration.resolve()
@@ -885,8 +875,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     const registration = deferred<void>()
     registerStudent.mockReturnValue(registration.promise)
     const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
 
     await wrapper.get('#register-password').setValue('Different-after-submit')
     registration.resolve()
@@ -901,8 +890,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   it('ignores a canceled registration request without showing an error banner', async () => {
     registerStudent.mockRejectedValueOnce(new CanceledError('The sign-in session has ended.'))
     const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
 
     expect(wrapper.find('[data-testid="register-error"]').exists()).toBe(false)
     expect(auth.login).not.toHaveBeenCalled()
@@ -911,8 +899,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   it('does not trigger sign-in fallback or wipe passwords when post-login navigation fails, and reuses the active session on retry', async () => {
     router.push.mockRejectedValueOnce(new Error('Chunk load failed'))
     const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    await registerLearner(wrapper)
 
     expect(wrapper.get('h1').text()).toBe('Create account')
     expect(wrapper.find('[data-testid="auth-notice"]').exists()).toBe(false)

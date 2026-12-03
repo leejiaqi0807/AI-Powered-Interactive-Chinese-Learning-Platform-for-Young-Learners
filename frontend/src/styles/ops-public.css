@@ -1280,15 +1280,6 @@ html:has(.public-shell--landing) {
   min-width: 0;
 }
 
-/* While searching: the result line, with Clear search on its right. */
-.help-search-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
 .help-search-summary p {
   margin: 0;
   min-width: 0;
@@ -1300,10 +1291,6 @@ html:has(.public-shell--landing) {
 .help-card {
   display: grid;
   gap: var(--space-4);
-}
-
-.help-questions .row-list-copy {
-  gap: var(--space-1-5);
 }
 
 .help-answer,
@@ -1648,7 +1635,6 @@ html:has(.auth-access) {
 }
 
 .auth-access .auth-word-gloss {
-  color: var(--auth-ink);
   font-size: 1.85em;
   font-weight: var(--font-weight-strong);
   letter-spacing: 0.025em;
@@ -2058,10 +2044,9 @@ html:has(.auth-access) {
 
 .pub-class-cover {
   display: grid;
-  place-items: center;
-  background:
-    var(--pattern-grid-ink) 0 0 / 16px 16px,
-    var(--tint-bg);
+  place-items: end;
+  padding: var(--space-3);
+  background: var(--class-cover) center / cover;
 }
 
 .pub-class-hero-copy > p {
@@ -2436,18 +2421,6 @@ html:has(.auth-access) {
 .help-questions details {
   width: 100%;
 }
-.help-questions summary {
-  cursor: pointer;
-  color: var(--text-primary);
-  padding-block: 6px;
-}
-.help-questions summary h3 {
-  display: inline;
-  margin-inline-start: 5px;
-}
-.help-questions details[open] .help-answer {
-  padding: 4px 0 8px 1.4em;
-}
 .help-contact-card {
   border-top: 3px solid var(--text-brand);
   scroll-margin-top: var(--space-3);
@@ -2461,12 +2434,6 @@ html:has(.auth-access) {
   background: var(--color-primary-50);
 }
 
-.pub-class-hero .pub-class-cover {
-  background: var(--class-cover) center / cover;
-  align-items: end;
-  justify-items: end;
-  padding: var(--space-3);
-}
 .pub-class-cover .class-avatar {
   background: #fff;
 }
@@ -2499,6 +2466,8 @@ html:has(.auth-access) {
 }
 .public-help .help-search-summary {
   display: grid;
+  gap: var(--space-4);
+  min-width: 0;
   grid-template-columns: auto minmax(0, 1fr) auto;
   justify-content: start;
   align-items: center;
@@ -2519,6 +2488,8 @@ html:has(.auth-access) {
 }
 .public-help .help-questions summary {
   display: flex;
+  cursor: pointer;
+  color: var(--text-primary);
   align-items: center;
   justify-content: space-between;
   gap: 14px;
@@ -2531,6 +2502,7 @@ html:has(.auth-access) {
   display: none;
 }
 .public-help .help-questions summary h3 {
+  display: inline;
   margin: 0;
 }
 .public-help .help-questions summary:is(:hover, :focus-visible),

@@ -1,6 +1,14 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
-import { AMIRA, GOAL_BONUS_XP, numberIn, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
+import {
+  AMIRA,
+  GOAL_BONUS_XP,
+  numberIn,
+  passRankUp,
+  reachesDailyGoal,
+  sidebarStatus,
+  signInAmira,
+} from './studentSupport'
 import { API_BASE_URL, apiAuthHeaders, expect, expectFocusMode, expectLeaveStep, sidebar, test, toast } from './support'
 
 const NEXT_LESSON = 'Initials 1 · b p m f and more'
@@ -240,7 +248,7 @@ test.describe('Home and Learn', () => {
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
 
     const lessonXp = 10
-    const goalReached = todayBefore < 30 && todayBefore + lessonXp >= 30
+    const goalReached = reachesDailyGoal(todayBefore, 30, lessonXp)
     const earned = lessonXp + (goalReached ? GOAL_BONUS_XP : 0)
     const expectedStreak = goalReached ? streakBefore + 1 : streakBefore
     await expect(page.getByRole('heading', { name: 'Lesson complete!', level: 2 })).toBeVisible()

@@ -129,7 +129,7 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource, useServerPage } from '@/composables/useResource'
-import type { ToastMessage } from '@/composables/useToast'
+import type { ToastActionOptions, ToastMessage } from '@/composables/useToast'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import type { PracticeCheck } from '@/types/ai'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -147,7 +147,7 @@ defineProps<{
 }>()
 const emit = defineEmits<{
   report: [check: PracticeCheck]
-  toast: [message: ToastMessage, action?: { label: string; run: () => void }]
+  toast: [message: ToastMessage, action?: ToastActionOptions]
 }>()
 
 const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })

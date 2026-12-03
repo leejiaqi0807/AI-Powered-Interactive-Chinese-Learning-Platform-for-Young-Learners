@@ -1,6 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { providerSettings } from '@/test/helpers'
 import { aiSafetyMessages } from '@/plugins/aiSafetyMessages'
 import { i18n } from '@/plugins/i18n'
 
@@ -38,7 +39,7 @@ const OPENAI_ONLY = /OpenAI|store=false/
 describe('ResponsibleAiPage (FRPUB02)', () => {
   beforeEach(() => {
     mocks.platformSettings.mockReset()
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: null, aiProvider: 'openai' })
+    mocks.platformSettings.mockResolvedValue(providerSettings('openai'))
   })
 
   it('has the seven sections of the guidance in the rail', async () => {
@@ -90,7 +91,7 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
 
   it('describes live call data in the public guidance when that deployment is configured', async () => {
     vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', ' example ')
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: null, aiProvider: null })
+    mocks.platformSettings.mockResolvedValue(providerSettings(null))
     const wrapper = await mountPage()
     expect(dataSectionText(wrapper)).toContain('The AI text and photo service is currently unavailable.')
     expect(dataSectionText(wrapper)).toContain('Tavus receives the call audio and any recent messages')
@@ -138,7 +139,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   it.each([['openai'], ['deepseek']])(
     'says that Talk with Xiaomei also sends the plan goal and the notes she remembers (%s)',
     async (provider) => {
-      mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: null, aiProvider: provider })
+      mocks.platformSettings.mockResolvedValue(providerSettings(provider))
 
       const wrapper = await mountPage()
 
@@ -152,7 +153,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   )
 
   it('names no model when none is configured', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: null, aiProvider: 'openai' })
+    mocks.platformSettings.mockResolvedValue(providerSettings('openai'))
 
     const wrapper = await mountPage()
 
@@ -168,11 +169,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
       'How long an OpenAI-compatible AI service keeps',
     ],
   ])('makes no OpenAI promise for the %s provider, which only receives text', async (provider, target, terms) => {
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'x',
-      aiModelName: 'deepseek-chat',
-      aiProvider: provider,
-    })
+    mocks.platformSettings.mockResolvedValue(providerSettings(provider, 'deepseek-chat'))
 
     const wrapper = await mountPage()
 
@@ -187,7 +184,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   })
 
   it('distinguishes the text and photo outage from recording handling', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: 'gpt-test-model', aiProvider: null })
+    mocks.platformSettings.mockResolvedValue(providerSettings(null, 'gpt-test-model'))
 
     const wrapper = await mountPage()
 

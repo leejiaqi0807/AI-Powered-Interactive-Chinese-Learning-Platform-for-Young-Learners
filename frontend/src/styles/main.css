@@ -1621,9 +1621,6 @@ a.sidebar-status:hover {
   justify-content: flex-end;
   gap: var(--space-3);
   min-width: 0;
-}
-
-.page-header-actions {
   min-height: 36px;
 }
 
@@ -2085,23 +2082,13 @@ a.sidebar-status:hover {
   transform: translateY(-8px);
 }
 
-/* States: StatePanel, spinner, skeleton
-   Empty says why and offers one next step: title 16, body 14, no inner box. */
+/* Shared states, spinner and skeleton */
 .state-panel {
   display: grid;
-  justify-items: center;
-  align-content: center;
   gap: var(--space-3);
   min-width: 0;
   min-height: 240px;
-  padding: var(--space-8) var(--space-6);
   border-radius: var(--radius-lg);
-  text-align: center;
-}
-
-.state-panel.is-compact {
-  min-height: 0;
-  padding: var(--space-6) var(--space-4);
 }
 
 .state-title {
@@ -2978,6 +2965,7 @@ a.sidebar-status:hover {
 }
 .state-panel.is-compact {
   display: grid;
+  min-height: 0;
   grid-template-columns: auto minmax(0, 1fr);
   align-content: start;
   align-items: center;

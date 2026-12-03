@@ -4,17 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { deferred, mountPlayer, rateFlashcard } from '@/test/helpers'
 import { flashcardSet, practiceItem, practiceResult } from '@/test/learnFixtures'
-import type { PracticeSet } from '@/types/learn'
 
-const flashcardsSet: PracticeSet = {
-  ...flashcardSet(),
+const flashcardsSet = flashcardSet({
   id: 16,
   items: [
     practiceItem('1', { hanzi: '你好', pinyin: 'nǐ hǎo', meaning: 'hello' }),
     practiceItem('2', { hanzi: '谢谢', meaning: 'thank you' }),
     practiceItem('3', { hanzi: '再见', meaning: 'goodbye' }),
   ],
-}
+})
 
 const api = vi.hoisted(() => ({ complete: vi.fn() }))
 

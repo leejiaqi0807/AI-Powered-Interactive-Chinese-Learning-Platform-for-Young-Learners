@@ -108,6 +108,11 @@ async function mountPage() {
   return (await mountAtRoute(AdminLearningPathPage, '/admin/content/learning-path')).wrapper
 }
 
+async function openUnit(wrapper: VueWrapper, id: number) {
+  await wrapper.get(`[data-testid="open-unit-${id}"]`).trigger('click')
+  await flushPromises()
+}
+
 async function fillNewQuestion(wrapper: VueWrapper) {
   await wrapper.get('[data-testid="new-question"]').trigger('click')
   await flushPromises()
@@ -236,8 +241,7 @@ describe('AdminLearningPathPage', () => {
         { id: 16, title: 'Unit 1 review', kind: 'REVIEW', minutes: 6, xpReward: 15 },
       ],
     })
-    await wrapper.get('[data-testid="open-unit-1"]').trigger('click')
-    await flushPromises()
+    await openUnit(wrapper, 1)
     expect(api.unit).toHaveBeenCalledExactlyOnceWith(1)
     const detail = wrapper.get('[data-testid="unit-detail"]')
     expect(detail.get('h2').text()).toBe('Unit 1 · Greetings · 问候')
@@ -252,8 +256,7 @@ describe('AdminLearningPathPage', () => {
     expect(wrapper.find('[data-testid="unit-detail"]').exists()).toBe(false)
 
     api.unit.mockResolvedValue({ ...unitDetail('DRAFT'), unit: work })
-    await wrapper.get('[data-testid="open-unit-7"]').trigger('click')
-    await flushPromises()
+    await openUnit(wrapper, 7)
     expect(api.unit).toHaveBeenLastCalledWith(7)
     expect(wrapper.get('[data-testid="unit-detail"] .overlay-subtitle').text()).toBe('HSK 2 · Draft')
     expect(wrapper.find('[data-testid="unit-publish"]').exists()).toBe(true)
@@ -263,8 +266,7 @@ describe('AdminLearningPathPage', () => {
     api.setUnitPublished.mockResolvedValue(unitDetail('DRAFT'))
     const wrapper = await mountPage()
 
-    await wrapper.get('[data-testid="open-unit-1"]').trigger('click')
-    await flushPromises()
+    await openUnit(wrapper, 1)
     expect(api.unit).toHaveBeenCalledWith(1)
     expect(wrapper.get('[data-testid="unit-detail"]').text()).toContain('Unit 1 review')
 
@@ -436,8 +438,7 @@ describe('AdminLearningPathPage', () => {
     api.unit.mockResolvedValue(unitDetail('DRAFT'))
     api.setUnitPublished.mockRejectedValue(new Error('offline'))
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="open-unit-1"]').trigger('click')
-    await flushPromises()
+    await openUnit(wrapper, 1)
     const drawer = () => wrapper.get('[data-testid="unit-detail"]')
 
     await wrapper.get('[data-testid="unit-publish"]').trigger('click')
@@ -461,8 +462,7 @@ describe('AdminLearningPathPage', () => {
   it('says in the open drawer when unpublishing a unit fails, once the confirmation has closed', async () => {
     api.setUnitPublished.mockRejectedValue(new Error('offline'))
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="open-unit-1"]').trigger('click')
-    await flushPromises()
+    await openUnit(wrapper, 1)
 
     await wrapper.get('[data-testid="unit-unpublish"]').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
@@ -480,8 +480,7 @@ describe('AdminLearningPathPage', () => {
     api.unit.mockResolvedValue(unitDetail('DRAFT'))
     api.setUnitPublished.mockReturnValue(publication.promise)
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="open-unit-1"]').trigger('click')
-    await flushPromises()
+    await openUnit(wrapper, 1)
     await wrapper.get('[data-testid="unit-publish"]').trigger('click')
     await wrapper.get('[data-testid="unit-detail"] .overlay-footer button').trigger('click')
     expect(wrapper.find('[data-testid="unit-detail"]').exists()).toBe(true)

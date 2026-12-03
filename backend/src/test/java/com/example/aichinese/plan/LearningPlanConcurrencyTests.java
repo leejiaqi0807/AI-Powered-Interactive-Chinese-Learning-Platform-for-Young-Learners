@@ -118,11 +118,11 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(strings = { "goal", "retake" })
     void delayedDraftCannotReplaceANewerGoal(String action) throws Exception {
         build();
-        FinishedCheck correct = "retake".equals(action) ? finishCheck(true) : null;
+        PlanRequests.RetakeRequest correct = "retake".equals(action) ? finishCheck(true) : null;
         assertHttpError(() -> duringDraft(() -> {
             switch (action) {
                 case "goal" -> updateGoal("An earlier goal", PlanPace.HOURS_2_PLUS);
-                case "retake" -> retake(correct);
+                case "retake" -> service.retake(principal, correct);
                 default -> throw new AssertionError(action);
             }
         }, () -> updateGoal(LATEST, PlanPace.UNDER_30_MIN)), 409);
@@ -220,9 +220,9 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(booleans = { true, false })
     void goalDraftCannotOverwriteANewerLevelCheck(boolean higherLevel) throws Exception {
         build();
-        FinishedCheck check = finishCheck(higherLevel);
+        PlanRequests.RetakeRequest check = finishCheck(higherLevel);
         assertHttpError(() -> duringDraft(() -> updateGoal("An earlier goal", PlanPace.HOURS_2_PLUS),
-                () -> retake(check)), 409);
+                () -> service.retake(principal, check)), 409);
         LearningPlan saved = current();
         assertThat(saved.getGoalText()).isEqualTo(ORIGINAL);
         assertThat(saved.getLevelCheckedAt()).isNotNull();
@@ -235,9 +235,9 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     void unchangedLevelRetakeCannotWriteAfterDeletionOrANewerGoal(boolean deleted) throws Exception {
         build();
         Long originalId = current().getId();
-        FinishedCheck check = finishCheck(false);
+        PlanRequests.RetakeRequest check = finishCheck(false);
         assertHttpError(() -> withPausedOperation(
-                pause -> withAfterMethod(levelCheck, "evaluate", pause, () -> retake(check)),
+                pause -> withAfterMethod(levelCheck, "evaluate", pause, () -> service.retake(principal, check)),
                 () -> {
                     if (deleted) deletion.delete(principal, principal.getUsername());
                     else updateGoal(LATEST, PlanPace.UNDER_30_MIN);
@@ -326,18 +326,11 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         service.updateGoal(principal, new PlanRequests.UpdateGoalRequest(goal(words, pace), "en", null, null));
     }
 
-    private record FinishedCheck(List<Answer> answers, String runToken) {
-    }
-
-    private void retake(FinishedCheck check) {
-        service.retake(principal, new PlanRequests.RetakeRequest(check.answers(), "en", check.runToken()));
-    }
-
     private LearningPlan current() {
         return plans.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(studentId).orElseThrow();
     }
 
-    private FinishedCheck finishCheck(boolean correct) {
+    private PlanRequests.RetakeRequest finishCheck(boolean correct) {
         List<Answer> answers = new ArrayList<>();
         var step = levelCheck.next(principal, new LevelCheckNextRequest(MandarinLevel.NEW_TO_MANDARIN, answers, null));
         while (!step.done()) {
@@ -347,7 +340,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
             step = levelCheck.next(principal,
                     new LevelCheckNextRequest(MandarinLevel.NEW_TO_MANDARIN, answers, step.runToken()));
         }
-        return new FinishedCheck(answers, step.runToken());
+        return new PlanRequests.RetakeRequest(answers, "en", step.runToken());
     }
 
     private static PlanRequests.GoalInput goal(String words, PlanPace pace) {

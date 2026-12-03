@@ -5,19 +5,17 @@ import { setAccessToken } from '@/api/http'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { buttonNamed, deferred, mountPlayer } from '@/test/helpers'
 import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
-import type { AnswerCheck, HintStep, PracticeSet } from '@/types/learn'
+import type { AnswerCheck, HintStep } from '@/types/learn'
 
-const sentencesSet: PracticeSet = {
-  ...flashcardSet(),
+const sentencesSet = flashcardSet({
   id: 11,
   type: 'DRAG_DROP',
   done: false,
   xpReward: 15,
   items: [practiceItem('1', { meaning: 'I go to the library.', tiles: ['图书馆', '我', '去'] })],
-}
+})
 
-const listeningSet: PracticeSet = {
-  ...flashcardSet(),
+const listeningSet = flashcardSet({
   id: 12,
   type: 'LISTENING',
   items: [
@@ -30,11 +28,10 @@ const listeningSet: PracticeSet = {
       ],
     }),
   ],
-}
+})
 
 /** Two listening questions with four answers each (the audio is left out: the strip above them is not under test). */
-const menuSet: PracticeSet = {
-  ...flashcardSet(),
+const menuSet = flashcardSet({
   id: 14,
   type: 'LISTENING',
   done: false,
@@ -50,14 +47,13 @@ const menuSet: PracticeSet = {
       ],
     }),
   ),
-}
+})
 
-const typingSet: PracticeSet = {
-  ...flashcardSet(),
+const typingSet = flashcardSet({
   id: 15,
   type: 'TYPING',
   items: [practiceItem('0', { meaning: 'Thank you' })],
-}
+})
 
 async function enterSpelling(wrapper: VueWrapper, text: string): Promise<void> {
   await wrapper.get('[data-testid="typing-input"]').setValue(text)
@@ -635,6 +631,12 @@ describe('AnswerPlayer', () => {
   })
 
   describe('Hints and reporting', () => {
+    async function skipToNextQuestion(wrapper: VueWrapper) {
+      await wrapper.get('[data-testid="skip"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="continue"]').trigger('click')
+    }
+
     async function startWithPendingHint(perSet: number) {
       hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST', perSet }))
       const late = deferred<HintStep>()
@@ -734,9 +736,7 @@ describe('AnswerPlayer', () => {
       expect(wrapper.get('[data-testid="answer-sure"]').attributes('disabled')).toBeDefined()
 
       // The first question is skipped and left before its hint (ruling out “Cup”) arrives.
-      await wrapper.get('[data-testid="skip"]').trigger('click')
-      await flushPromises()
-      await wrapper.get('[data-testid="continue"]').trigger('click')
+      await skipToNextQuestion(wrapper)
       expect(wrapper.text()).toContain('Question 2 of 2')
       late.resolve(hintStep())
       await flushPromises()
@@ -752,9 +752,7 @@ describe('AnswerPlayer', () => {
     it('takes the offer back when the hint of the question left uses up the set’s hints', async () => {
       const { wrapper, late } = await startWithPendingHint(1)
 
-      await wrapper.get('[data-testid="skip"]').trigger('click')
-      await flushPromises()
-      await wrapper.get('[data-testid="continue"]').trigger('click')
+      await skipToNextQuestion(wrapper)
       expect(wrapper.get('[data-testid="hint-offer"]').text()).toContain('1 hint left in this set')
 
       late.resolve(hintStep())
@@ -766,9 +764,7 @@ describe('AnswerPlayer', () => {
     it('lets the next question be answered while the hint of the question left is still on its way', async () => {
       const { wrapper, late } = await startWithPendingHint(3)
 
-      await wrapper.get('[data-testid="skip"]').trigger('click')
-      await flushPromises()
-      await wrapper.get('[data-testid="continue"]').trigger('click')
+      await skipToNextQuestion(wrapper)
       expect(wrapper.text()).toContain('Question 2 of 2')
 
       await wrapper.get('[data-testid="option-1"]').trigger('click')
@@ -843,18 +839,13 @@ describe('AnswerPlayer', () => {
 
       await send()
       expect(aiHelperApi.report).toHaveBeenCalledTimes(2)
-      const sent = aiHelperApi.report.mock.calls[1]![0] as {
-        featureKey: string
-        reasonCategory: string
-        description: string
-        promptSnapshot: string
-        aiResponseSnapshot: string
-      }
-      expect(sent.featureKey).toBe('HINT')
-      expect(sent.reasonCategory).toBe('INCORRECT_CONTENT')
-      expect(sent.description).toBe('Cup is the right answer.')
-      expect(sent.promptSnapshot).toMatch(/^LISTENING #14 \/ 1 · \//)
-      expect(sent.aiResponseSnapshot).toBe('It isn’t answer 4: Cup.')
+      expect(aiHelperApi.report.mock.calls[1]![0]).toMatchObject({
+        featureKey: 'HINT',
+        reasonCategory: 'INCORRECT_CONTENT',
+        description: 'Cup is the right answer.',
+        promptSnapshot: expect.stringMatching(/^LISTENING #14 \/ 1 · \//),
+        aiResponseSnapshot: 'It isn’t answer 4: Cup.',
+      })
 
       // Closed, confirmed by the shared toast, and this hint cannot be reported twice.
       expect(wrapper.find('[data-testid="hint-report-dialog"]').exists()).toBe(false)

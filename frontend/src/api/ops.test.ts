@@ -94,7 +94,6 @@ describe('ops API', () => {
     const attachment = await adminSupportApi.attachment(9)
     expect(exported.fileName).toBe('audit.csv')
     expect(attachment.fileName).toBe('audit.csv')
-    expect(blobCalls).toHaveLength(2)
     expect(blobCalls).toMatchObject([
       { method: 'GET', url: '/admin/audit-logs/export', params: { actor: 'olivia' }, responseType: 'blob' },
       { method: 'GET', url: '/admin/support/attachments/9', params: undefined, responseType: 'blob' },

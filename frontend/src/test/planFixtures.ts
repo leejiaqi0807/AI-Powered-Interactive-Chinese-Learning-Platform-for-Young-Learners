@@ -1,10 +1,10 @@
 /** Shared fixtures of the learning plan tests: API responses shaped like the backend's (dto/plan). */
 import type { LevelCheckStep } from '@/types/learn'
-import type { HomeView, LearningPlan, PlanOptions, PlanStep, PlanSummary } from '@/types/plan'
+import type { HomeNextLesson, HomeView, LearningPlan, PlanOptions, PlanStep, PlanSummary } from '@/types/plan'
 
 import { today } from './learnFixtures'
 
-export function planOptions(): PlanOptions {
+export function planOptions(overrides: Partial<PlanOptions> = {}): PlanOptions {
   return {
     reasons: [
       { key: 'TRAVEL', goals: ['INTRODUCE_MYSELF', 'ORDER_FOOD', 'ASK_DIRECTIONS', 'SHORT_CHATS'] },
@@ -25,6 +25,7 @@ export function planOptions(): PlanOptions {
     },
     goalTextMax: 200,
     today: '2026-05-18',
+    ...overrides,
   }
 }
 
@@ -52,22 +53,27 @@ export function planStep(overrides: Partial<PlanStep> = {}): PlanStep {
   }
 }
 
+export function planGoal(overrides: Partial<LearningPlan['goal']> = {}): LearningPlan['goal'] {
+  return {
+    title: 'Travel to Shanghai',
+    summary: 'You want enough Mandarin for your trip: order food and ask for directions.',
+    reason: 'TRAVEL',
+    reasonText: null,
+    picks: ['ORDER_FOOD', 'ASK_DIRECTIONS', 'SHORT_CHATS'],
+    goals: ['ORDER_FOOD', 'ASK_DIRECTIONS', 'SHORT_CHATS'],
+    ownWords: 'I am going to Shanghai with friends.',
+    deadline: '2026-07-18',
+    focus: ['LISTENING', 'SPEAKING'],
+    workOn: ['Listening', 'Food words'],
+    ...overrides,
+  }
+}
+
 export function learningPlan(overrides: Partial<LearningPlan> = {}): LearningPlan {
   return {
     id: 1,
     aiAssisted: true,
-    goal: {
-      title: 'Travel to Shanghai',
-      summary: 'You want enough Mandarin for your trip: order food and ask for directions.',
-      reason: 'TRAVEL',
-      reasonText: null,
-      picks: ['ORDER_FOOD', 'ASK_DIRECTIONS', 'SHORT_CHATS'],
-      goals: ['ORDER_FOOD', 'ASK_DIRECTIONS', 'SHORT_CHATS'],
-      ownWords: 'I am going to Shanghai with friends.',
-      deadline: '2026-07-18',
-      focus: ['LISTENING', 'SPEAKING'],
-      workOn: ['Listening', 'Food words'],
-    },
+    goal: planGoal(),
     level: {
       placed: 'BEGINNER_1',
       target: 'BEGINNER_2',
@@ -175,6 +181,32 @@ export function planSummary(overrides: Partial<PlanSummary> = {}): PlanSummary {
   }
 }
 
+export function homeNext(overrides: Partial<HomeNextLesson> = {}): HomeNextLesson {
+  return {
+    lessonId: 103,
+    title: 'Introduce yourself',
+    kind: 'LESSON',
+    level: 1,
+    unitNumber: 1,
+    unitTitle: 'Say hello',
+    unitTitleZh: '你好',
+    minutes: 4,
+    xpReward: 10,
+    character: '我',
+    phrase: { hanzi: '我叫小美。', meaning: 'My name is Xiaomei.' },
+    stops: [
+      { id: 101, position: 1, state: 'DONE', current: false },
+      { id: 102, position: 2, state: 'DONE', current: false },
+      { id: 103, position: 3, state: 'AVAILABLE', current: true },
+      { id: 104, position: 4, state: 'LOCKED', current: false },
+    ],
+    quickReview: true,
+    unitMinutesLeft: 20,
+    inPlan: true,
+    ...overrides,
+  }
+}
+
 export function homeView(overrides: Partial<HomeView> = {}): HomeView {
   return {
     firstName: 'Amira',
@@ -184,28 +216,7 @@ export function homeView(overrides: Partial<HomeView> = {}): HomeView {
     textConversationAvailable: true,
     email: { email: 'student@fyp.local', confirmed: true, deliveryAvailable: true },
     setupState: 'COMPLETED',
-    next: {
-      lessonId: 103,
-      title: 'Introduce yourself',
-      kind: 'LESSON',
-      level: 1,
-      unitNumber: 1,
-      unitTitle: 'Say hello',
-      unitTitleZh: '你好',
-      minutes: 4,
-      xpReward: 10,
-      character: '我',
-      phrase: { hanzi: '我叫小美。', meaning: 'My name is Xiaomei.' },
-      stops: [
-        { id: 101, position: 1, state: 'DONE', current: false },
-        { id: 102, position: 2, state: 'DONE', current: false },
-        { id: 103, position: 3, state: 'AVAILABLE', current: true },
-        { id: 104, position: 4, state: 'LOCKED', current: false },
-      ],
-      quickReview: true,
-      unitMinutesLeft: 20,
-      inPlan: true,
-    },
+    next: homeNext(),
     plan: planSummary(),
     ...overrides,
   }

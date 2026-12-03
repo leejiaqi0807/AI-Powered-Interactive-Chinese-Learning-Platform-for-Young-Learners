@@ -94,7 +94,7 @@ public class AccountDeletionService {
     private final CurrentAccount currentAccount;
     private final OperationReceiptRepository operationReceiptRepository;
     /** Lazily initialized per-process random unrecoverable hash so deletion never burns BCrypt CPU under row locks. */
-    private volatile String deletedAccountPasswordHash;
+    private String deletedAccountPasswordHash;
 
     /**
      * Read committed: once the account's lock is held, the deletion reads what committed while it was awaited. An
@@ -215,10 +215,7 @@ public class AccountDeletionService {
             if (ownBatch.isEmpty()) {
                 break;
             }
-            List<Long> locked = notificationRepository.lockIdsInOrder(ownBatch);
-            if (!locked.isEmpty()) {
-                notificationRepository.deleteByIdIn(locked);
-            }
+            deleteNotificationBatch(ownBatch);
             if (ownBatch.size() < NOTIFICATION_DELETE_BATCH_SIZE) {
                 break;
             }
@@ -235,31 +232,25 @@ public class AccountDeletionService {
         if (!reportIds.isEmpty()) {
             targetNotificationIds.addAll(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, reportIds));
         }
-        if (targetNotificationIds.isEmpty()) {
-            return;
-        }
         List<Long> ordered = new ArrayList<>(targetNotificationIds);
         for (int start = 0; start < ordered.size(); start += NOTIFICATION_DELETE_BATCH_SIZE) {
             List<Long> batch = ordered.subList(start, Math.min(start + NOTIFICATION_DELETE_BATCH_SIZE, ordered.size()));
-            List<Long> locked = notificationRepository.lockIdsInOrder(batch);
-            if (!locked.isEmpty()) {
-                notificationRepository.deleteByIdIn(locked);
-            }
+            deleteNotificationBatch(batch);
         }
     }
 
-    private String deletedAccountPasswordHash() {
-        String hash = deletedAccountPasswordHash;
-        if (hash == null) {
-            synchronized (this) {
-                hash = deletedAccountPasswordHash;
-                if (hash == null) {
-                    hash = passwordEncoder.encode(SecureTokens.newRawToken());
-                    deletedAccountPasswordHash = hash;
-                }
-            }
+    private void deleteNotificationBatch(List<Long> ids) {
+        List<Long> locked = notificationRepository.lockIdsInOrder(ids);
+        if (!locked.isEmpty()) {
+            notificationRepository.deleteByIdIn(locked);
         }
-        return hash;
+    }
+
+    private synchronized String deletedAccountPasswordHash() {
+        if (deletedAccountPasswordHash == null) {
+            deletedAccountPasswordHash = passwordEncoder.encode(SecureTokens.newRawToken());
+        }
+        return deletedAccountPasswordHash;
     }
 
     /**

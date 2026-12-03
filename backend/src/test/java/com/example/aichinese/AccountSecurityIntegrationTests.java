@@ -26,7 +26,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.WithEmailDelivery;
@@ -137,7 +136,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         User updated = user(email);
         assertThat(updated.getPasswordHash()).matches(BCRYPT_PATTERN);
         assertThat(passwordEncoder.matches(NEW_PASSWORD, updated.getPasswordHash())).isTrue();
-        assertThat(auditEntriesAbout("User", updated.getId())).extracting(AuditLog::getActionType).contains("PASSWORD_CHANGED");
+        assertThat(auditActionsAbout("User", updated.getId())).contains("PASSWORD_CHANGED");
 
         mockMvc.perform(api.jsonPut(PROFILE_PATH, null, Map.of())).andExpect(status().isUnauthorized());
     }

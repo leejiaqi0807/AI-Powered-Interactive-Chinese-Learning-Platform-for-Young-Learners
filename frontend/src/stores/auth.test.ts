@@ -310,10 +310,10 @@ describe('auth operation ownership', () => {
     return JSON.parse(window.localStorage.getItem(storageKeys.sessionOwner) ?? 'null')?.userId
   }
 
-  async function withAuthInvalidated<T>(listener: EventListener, run: () => T | Promise<T>): Promise<T> {
+  async function withAuthInvalidated(listener: EventListener, run: () => void | Promise<void>): Promise<void> {
     window.addEventListener(AUTH_INVALIDATED_EVENT, listener)
     try {
-      return await run()
+      await run()
     } finally {
       window.removeEventListener(AUTH_INVALIDATED_EVENT, listener)
     }
@@ -565,7 +565,6 @@ describe('auth operation ownership', () => {
     ['switched to another user', 2],
   ] as const)('aborts restoreSession when another tab %s during /auth/me hydration', async (_label, otherOwner) => {
     const hydration = deferred<CurrentUserResponse>()
-    mocks.refresh.mockResolvedValueOnce('restored-token')
     mocks.me.mockReturnValueOnce(hydration.promise)
     const auth = useAuthStore()
     auth.endedSessionEmail = studentUser.email
@@ -586,7 +585,6 @@ describe('auth operation ownership', () => {
     const staleRefresh = deferred<string | null>()
     const freshRefresh = deferred<string | null>()
     mocks.refresh.mockReturnValueOnce(staleRefresh.promise).mockReturnValueOnce(freshRefresh.promise)
-    mocks.me.mockResolvedValueOnce(studentUser)
     const auth = useAuthStore()
 
     const first = auth.restoreSession()
@@ -605,7 +603,6 @@ describe('auth operation ownership', () => {
   it('deduplicates concurrent restoreSession and bootstrap calls', async () => {
     const refresh = deferred<string>()
     mocks.refresh.mockReturnValueOnce(refresh.promise)
-    mocks.me.mockResolvedValueOnce(studentUser)
     const auth = useAuthStore()
 
     const direct = auth.restoreSession()
@@ -673,7 +670,7 @@ describe('auth operation ownership', () => {
 
   it('refreshes once and retries backend logout when the access token expired before sign-out', async () => {
     const unauthorized = { isAxiosError: true, response: { status: 401 } }
-    mocks.logout.mockRejectedValueOnce(unauthorized).mockResolvedValueOnce(undefined)
+    mocks.logout.mockRejectedValueOnce(unauthorized)
     mocks.refresh.mockResolvedValueOnce('fresh-logout-token')
     const auth = signedIn()
     setAccessToken('expired-token')
@@ -723,7 +720,7 @@ describe('auth operation ownership', () => {
 
   it('still signs out and revokes a rotated token when replaceAccessToken fires mid-logout', async () => {
     const firstLogout = deferred<void>()
-    mocks.logout.mockReturnValueOnce(firstLogout.promise).mockResolvedValueOnce(undefined)
+    mocks.logout.mockReturnValueOnce(firstLogout.promise)
     const auth = signedIn()
     const version = getAuthSessionVersion()
 

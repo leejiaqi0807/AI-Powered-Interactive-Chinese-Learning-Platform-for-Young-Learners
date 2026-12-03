@@ -63,6 +63,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import type { ToastActionOptions } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import type { AdminInvite } from '@/types/ops'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
@@ -77,7 +78,7 @@ interface InviteChange {
 }
 
 const emit = defineEmits<{
-  toast: [message: string, action?: { readonly label: string; readonly run: () => void }]
+  toast: [message: string, action?: ToastActionOptions]
   hideToast: []
   /** Emitted when a 409 (already accepted) or 400 (already registered) shows the invitee already has an account so the parent can refresh the accounts list. */
   accepted: []

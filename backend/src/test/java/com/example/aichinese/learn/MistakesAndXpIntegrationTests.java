@@ -1,5 +1,6 @@
 package com.example.aichinese.learn;
 
+import static com.example.aichinese.support.LearningApiTestClient.questionHint;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -127,15 +128,15 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
             List<Long> mistakeIds = review.path("questions").valueStream().map(question -> question.path("id").asLong()).toList();
 
             for (Long mistakeId : mistakeIds.subList(0, 2)) {
-                mockMvc.perform(api.jsonPost(hint, token, reviewHint(mistakeId, review)))
+                mockMvc.perform(api.jsonPost(hint, token, questionHint(mistakeId, review)))
                         .andExpect(status().isOk());
             }
-            Map<String, Object> thirdHint = reviewHint(mistakeIds.get(2), review);
+            Map<String, Object> thirdHint = questionHint(mistakeIds.get(2), review);
             mockMvc.perform(api.jsonPost(hint, token, thirdHint))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("There are no hints left in this set."));
             // A mistake that had its hint in this review may ask again.
-            mockMvc.perform(api.jsonPost(hint, token, reviewHint(mistakeIds.get(0), review)))
+            mockMvc.perform(api.jsonPost(hint, token, questionHint(mistakeIds.get(0), review)))
                     .andExpect(status().isOk());
             // The review's start moved to another instant is not a run the server signed.
             Map<String, Object> moved = new HashMap<>(thirdHint);
@@ -150,7 +151,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
 
             // The review read again is a new run with its own hints.
             JsonNode next = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token)).andReturn());
-            mockMvc.perform(api.jsonPost(hint, token, reviewHint(mistakeIds.get(2), next)))
+            mockMvc.perform(api.jsonPost(hint, token, questionHint(mistakeIds.get(2), next)))
                     .andExpect(status().isOk());
 
             // Right answers after hints clear their mistakes and pay the review, as without hints. (The review asks
@@ -480,13 +481,6 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
 
     private String lessonPath(LearnQuestion question) {
         return "/api/v1/students/learn/lessons/" + question.getLesson().getId();
-    }
-
-    /** A hint request for a mistake, in the run of the review as the server sent it. */
-    private static Map<String, Object> reviewHint(Long mistakeId, JsonNode review) {
-        return Map.of("questionId", mistakeId,
-                "runStartedAt", review.path("runStartedAt").asText(),
-                "runSignature", review.path("runSignature").asText());
     }
 
     /** The questions of the first lesson, each knowing its lesson. */

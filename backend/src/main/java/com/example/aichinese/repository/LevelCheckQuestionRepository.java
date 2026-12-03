@@ -24,6 +24,8 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
 
     List<LevelCheckQuestion> findByPublishStatusOrderByIdAsc(PublishStatus publishStatus);
 
+    boolean existsByPublishStatus(PublishStatus publishStatus);
+
     /** Includes earlier questions even if they were unpublished during the learner's run. */
     @Query("""
             select q from LevelCheckQuestion q

@@ -11,12 +11,6 @@ export interface GuardAuthState {
   readonly roles: readonly UserRole[]
 }
 
-/**
- * The pages only a signed-out visitor needs. The reset page is not one of them: its e-mailed link (or an admin invite)
- * works whoever is signed in on this browser.
- */
-const SIGNED_OUT_ROUTE_NAMES: ReadonlySet<string> = new Set(['auth', 'forgot-password'])
-
 type GuardRoute = Pick<RouteLocationNormalized, 'fullPath' | 'name' | 'meta' | 'query' | 'params'>
 
 /**
@@ -37,7 +31,8 @@ export async function resolveNavigation(to: GuardRoute, auth: GuardAuthState): P
     return requiredRoles.length ? { name: 'maintenance', query: { redirect: to.fullPath } } : true
   }
 
-  if (typeof to.name === 'string' && SIGNED_OUT_ROUTE_NAMES.has(to.name) && auth.isAuthenticated) {
+  // Reset links and admin invites can be opened even while signed in.
+  if ((to.name === 'auth' || to.name === 'forgot-password') && auth.isAuthenticated) {
     return signedInDestination(to.query.redirect, auth.roles)
   }
 

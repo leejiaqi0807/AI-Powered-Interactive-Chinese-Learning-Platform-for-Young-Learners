@@ -102,7 +102,6 @@
 }
 
 .ai-talk.is-live .ai-talk-stage {
-  gap: 0;
   padding: 0;
   overflow: hidden;
 }

@@ -308,12 +308,14 @@ public class AiService {
     }
 
     private static List<AiStoryGeneratorResponse.VocabularyItem> storyWords(Map<String, Object> json) {
-        return AiJson.objects(json, "vocabularyList", MAX_STORY_ITEMS, word ->
-                AiJson.hasText(word, "chineseWord") && AiJson.hasText(word, "pinyin")
-                        && AiJson.hasText(word, "englishMeaning") && AiJson.hasText(word, "bahasaMelayuMeaning")
-                        ? new AiStoryGeneratorResponse.VocabularyItem(AiJson.text(word, "chineseWord"),
-                                AiJson.text(word, "pinyin"), AiJson.text(word, "englishMeaning"),
-                                AiJson.text(word, "bahasaMelayuMeaning")) : null);
+        return AiJson.objects(json, "vocabularyList", MAX_STORY_ITEMS, word -> {
+            String chinese = AiJson.text(word, "chineseWord");
+            String pinyin = AiJson.text(word, "pinyin");
+            String english = AiJson.text(word, "englishMeaning");
+            String malay = AiJson.text(word, "bahasaMelayuMeaning");
+            return chinese == null || pinyin == null || english == null || malay == null
+                    ? null : new AiStoryGeneratorResponse.VocabularyItem(chinese, pinyin, english, malay);
+        });
     }
 
     private static List<AiStoryGeneratorResponse.ComprehensionQuestion> storyQuestions(Map<String, Object> json) {

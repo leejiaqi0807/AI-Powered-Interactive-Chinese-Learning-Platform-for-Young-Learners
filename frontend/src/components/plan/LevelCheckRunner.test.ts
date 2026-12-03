@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { checkChoice, deferred } from '@/test/helpers'
+import { checkChoice, deferred, pressKey } from '@/test/helpers'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { checkDone, checkStep } from '@/test/planFixtures'
 import type { LevelCheckStep } from '@/types/learn'
@@ -52,10 +52,6 @@ async function mountRunner(paused = false) {
   })
   await flushPromises()
   return wrapper
-}
-
-function key(name: string): void {
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: name }))
 }
 
 describe('LevelCheckRunner', () => {
@@ -173,23 +169,18 @@ describe('LevelCheckRunner', () => {
     const wrapper = await mountRunner()
 
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Press 1–5 to choose')
-    key('5')
-    await flushPromises()
+    await pressKey('5')
     expect(wrapper.get('[data-testid="option-4"]').attributes('aria-pressed')).toBe('true')
-    key('2')
-    await flushPromises()
+    await pressKey('2')
     expect(wrapper.get('[data-testid="option-1"]').attributes('aria-pressed')).toBe('true')
-    key('Enter')
-    await flushPromises()
+    await pressKey('Enter')
     expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: 1, optionId: 12 }], null)
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Nice!')
 
     // The answers count only once they are in: a key after the check picks nothing.
-    key('3')
-    await flushPromises()
+    await pressKey('3')
     expect(wrapper.get('[data-testid="option-2"]').attributes('aria-pressed')).toBe('false')
-    key('Enter')
-    await flushPromises()
+    await pressKey('Enter')
     expect(wrapper.find('[data-testid="continue"]').exists()).toBe(false)
     expect(wrapper.emitted('progress')?.at(-1)).toEqual([1, 8])
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Press 1–4 to choose')
@@ -199,8 +190,7 @@ describe('LevelCheckRunner', () => {
     api.next.mockResolvedValueOnce(question(1, 0))
     const wrapper = await mountRunner(true)
 
-    key('2')
-    await flushPromises()
+    await pressKey('2')
     expect(wrapper.get('[data-testid="option-1"]').attributes('aria-pressed')).toBe('false')
   })
 

@@ -133,21 +133,12 @@ public class ContentSafetyService {
      * toneless Pinyin "nu de" -> "nude") while still rejecting apostrophe-prefixed bypasses like "a'porn" or "a'p.o.r.n".
      */
     private static String latinWordAlternation(String word) {
-        int[] codePoints = word.codePoints().toArray();
-        if (codePoints.length <= 1) {
+        List<String> letters = quotedCharacters(word);
+        if (letters.size() <= 1) {
             return Pattern.quote(word);
         }
-        StringBuilder nonSpaceObfuscated = new StringBuilder();
-        StringBuilder fullySpaced = new StringBuilder();
-        for (int i = 0; i < codePoints.length; i++) {
-            String ch = Pattern.quote(new String(Character.toChars(codePoints[i])));
-            nonSpaceObfuscated.append(ch);
-            fullySpaced.append(ch);
-            if (i + 1 < codePoints.length) {
-                nonSpaceObfuscated.append(LATIN_OBFUSCATOR_CLASS).append('*');
-                fullySpaced.append(REQUIRED_SEPARATOR);
-            }
-        }
+        String nonSpaceObfuscated = String.join(LATIN_OBFUSCATOR_CLASS + "*", letters);
+        String fullySpaced = String.join(REQUIRED_SEPARATOR, letters);
         return "(?:" + nonSpaceObfuscated + "|" + fullySpaced + ")";
     }
 
@@ -158,20 +149,15 @@ public class ContentSafetyService {
      * positives like "红色，情况" or "角色，情绪" while still blocking standalone "色，情").
      */
     private static Pattern chineseSensitivePattern(String term) {
-        int[] codePoints = normalize(term).codePoints().toArray();
-        StringBuilder nonClause = new StringBuilder();
-        StringBuilder withClause = new StringBuilder();
-        for (int i = 0; i < codePoints.length; i++) {
-            String ch = Pattern.quote(new String(Character.toChars(codePoints[i])));
-            nonClause.append(ch);
-            withClause.append(ch);
-            if (i + 1 < codePoints.length) {
-                nonClause.append(CHINESE_NON_CLAUSE_SEP).append('*');
-                withClause.append(SEPARATOR_CLASS).append('*');
-            }
-        }
+        List<String> letters = quotedCharacters(normalize(term));
+        String nonClause = String.join(CHINESE_NON_CLAUSE_SEP + "*", letters);
+        String withClause = String.join(SEPARATOR_CLASS + "*", letters);
         // Clause-punctuation match is allowed unless flanked on both sides by Han characters (two benign multi-char words).
         String clauseGuard = "(?:(?<!\\p{IsHan})" + withClause + "|" + withClause + "(?!\\p{IsHan}))";
         return Pattern.compile("(?iu)(?:" + nonClause + "|" + clauseGuard + ")");
+    }
+
+    private static List<String> quotedCharacters(String term) {
+        return term.codePoints().mapToObj(Character::toString).map(Pattern::quote).toList();
     }
 }

@@ -4,8 +4,6 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -37,10 +35,14 @@ public class SkillProgressService {
      * Unit 1 = Pinyin and tones (LISTENING), Unit 2 = Characters and first words (CHARACTERS),
      * Unit 4 = Questions and counting (VOCABULARY); all remaining curriculum units focus on SENTENCES.
      */
-    private static final Map<Integer, Skill> LEARN_UNIT_PRIMARY_SKILL = Map.of(
-            1, Skill.LISTENING,
-            2, Skill.CHARACTERS,
-            4, Skill.VOCABULARY);
+    private static final String LEARN_UNIT_ITEMS = """
+            select case u.position
+                       when 1 then '%s' when 2 then '%s' when 4 then '%s' else '%s'
+                   end as skill, c.first_completed_at
+            from learn_lessons l join learn_units u on u.id = l.unit_id
+            left join learn_lesson_completions c on c.lesson_id = l.id and c.student_id = :student
+            where l.lesson_kind = 'LESSON' and u.publish_status = 'PUBLISHED'
+            """.formatted(Skill.LISTENING.name(), Skill.CHARACTERS.name(), Skill.VOCABULARY.name(), Skill.SENTENCES.name());
 
     // One row per published item, including unfinished items. Typing mixes skills and has no single skill to count.
     private static final String SKILL_ITEMS = String.join(" union all ",
@@ -49,20 +51,13 @@ public class SkillProgressService {
             practiceItems(PracticeType.LISTENING, Skill.LISTENING),
             practiceItems(PracticeType.TRACING, Skill.CHARACTERS),
             practiceItems(PracticeType.DRAG_DROP, Skill.SENTENCES),
-            learnUnitItems());
+            LEARN_UNIT_ITEMS);
 
-    private static String learnUnitItems() {
-        String branches = LEARN_UNIT_PRIMARY_SKILL.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .map(entry -> "when " + entry.getKey() + " then '" + entry.getValue().name() + "'")
-                .collect(Collectors.joining(" "));
-        return """
-                select case u.position %s else '%s' end as skill, c.first_completed_at
-                from learn_lessons l join learn_units u on u.id = l.unit_id
-                left join learn_lesson_completions c on c.lesson_id = l.id and c.student_id = :student
-                where l.lesson_kind = 'LESSON' and u.publish_status = 'PUBLISHED'
-                """.formatted(branches, Skill.SENTENCES.name());
-    }
+    private static final String SKILL_COUNTS = """
+            select skill, count(*) as total, count(first_completed_at) as done,
+                   count(case when first_completed_at < :weekStart then 1 end) as done_before
+            from (%s) items group by skill
+            """.formatted(SKILL_ITEMS);
 
     private final JdbcClient jdbc;
     private final LearnClock clock;
@@ -71,13 +66,8 @@ public class SkillProgressService {
     @Transactional(readOnly = true)
     public SkillProgressResponse skills(SecurityUserDetails currentUser) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        String query = """
-                select skill, count(*) as total, count(first_completed_at) as done,
-                       count(case when first_completed_at < :weekStart then 1 end) as done_before
-                from (
-                """ + SKILL_ITEMS + ") items group by skill";
         var completed = new EnumMap<Skill, Counts>(Skill.class);
-        jdbc.sql(query).param("student", student.getId()).param("weekStart", Timestamp.valueOf(clock.weekStart()))
+        jdbc.sql(SKILL_COUNTS).param("student", student.getId()).param("weekStart", Timestamp.valueOf(clock.weekStart()))
                 .query(Counts.class).list().forEach(counts -> completed.put(counts.skill(), counts));
 
         List<SkillRow> rows = new ArrayList<>();

@@ -5,22 +5,24 @@ import { byTestId, pressEscape, visibleElementRects } from '@/test/helpers'
 
 import ConfirmDialog from './ConfirmDialog.vue'
 
+async function openDialog(props: InstanceType<typeof ConfirmDialog>['$props']) {
+  const wrapper = mount(ConfirmDialog, { attachTo: document.body, props })
+  await flushPromises()
+  return wrapper
+}
+
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(visibleElementRects())
 })
 
 describe('ConfirmDialog', () => {
   it('starts on Cancel and names the action on the confirm button', async () => {
-    const wrapper = mount(ConfirmDialog, {
-      attachTo: document.body,
-      props: {
-        title: 'Archive the unit?',
-        message: 'Students stop seeing it.',
-        confirmLabel: 'Archive',
-        tone: 'danger',
-      },
+    const wrapper = await openDialog({
+      title: 'Archive the unit?',
+      message: 'Students stop seeing it.',
+      confirmLabel: 'Archive',
+      tone: 'danger',
     })
-    await flushPromises()
 
     const [cancel, confirm] = Array.from(
       byTestId('confirm-dialog').querySelectorAll<HTMLButtonElement>('.overlay-footer button'),
@@ -37,11 +39,11 @@ describe('ConfirmDialog', () => {
   })
 
   it('also backs out through the × in the header, like every dialog', async () => {
-    const wrapper = mount(ConfirmDialog, {
-      attachTo: document.body,
-      props: { title: 'Leave Mandarin for Campus Life?', confirmLabel: 'Leave class', cancelLabel: 'Stay in class' },
+    const wrapper = await openDialog({
+      title: 'Leave Mandarin for Campus Life?',
+      confirmLabel: 'Leave class',
+      cancelLabel: 'Stay in class',
     })
-    await flushPromises()
 
     byTestId('confirm-dialog').querySelector<HTMLButtonElement>('.overlay-header button[aria-label="Close"]')?.click()
     expect(wrapper.emitted('cancel')).toHaveLength(1)
@@ -49,11 +51,7 @@ describe('ConfirmDialog', () => {
   })
 
   it('puts Keep going left with the focus and the primary Leave right in a leave step', async () => {
-    const wrapper = mount(ConfirmDialog, {
-      attachTo: document.body,
-      props: { title: 'Leave the quiz?', confirmLabel: 'Leave', cancelLabel: 'Keep going' },
-    })
-    await flushPromises()
+    const wrapper = await openDialog({ title: 'Leave the quiz?', confirmLabel: 'Leave', cancelLabel: 'Keep going' })
 
     const [left, right] = Array.from(
       byTestId('confirm-dialog').querySelectorAll<HTMLButtonElement>('.overlay-footer button'),
@@ -77,11 +75,12 @@ describe('ConfirmDialog', () => {
   })
 
   it('cannot be dismissed while its action runs', async () => {
-    const wrapper = mount(ConfirmDialog, {
-      attachTo: document.body,
-      props: { title: 'Delete the check?', confirmLabel: 'Delete', busy: true, error: 'Could not delete.' },
+    const wrapper = await openDialog({
+      title: 'Delete the check?',
+      confirmLabel: 'Delete',
+      busy: true,
+      error: 'Could not delete.',
     })
-    await flushPromises()
 
     pressEscape()
     byTestId('confirm-dialog-cancel').click()

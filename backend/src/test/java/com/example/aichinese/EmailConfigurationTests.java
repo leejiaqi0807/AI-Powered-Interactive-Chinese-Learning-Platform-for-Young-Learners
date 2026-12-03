@@ -244,10 +244,7 @@ class EmailConfigurationTests {
     @Test
     void prodProfileRejectsNonJakartaBooleanTlsValuesAndInvalidFromAddress() {
         for (String nonJakartaTrue : List.of("yes", "1", "on", "true ")) {
-            prodSmtpRunner()
-                    .withInitializer(ctx -> ctx.getEnvironment().getPropertySources().addFirst(
-                            new MapPropertySource("raw-tls-flag",
-                                    Map.of("spring.mail.properties.mail.smtp.starttls.required", nonJakartaTrue))))
+            prodSmtpWithRawProperty("spring.mail.properties.mail.smtp.starttls.required", nonJakartaTrue)
                     .run(context -> assertStartupFailure(context, PROD_TLS_REQUIRED_MESSAGE));
         }
 
@@ -278,12 +275,16 @@ class EmailConfigurationTests {
                 "spring.mail.protocol=smtps", "spring.mail.properties.mail.smtps.ssl.trust=*");
 
         for (String invalidProtocol : List.of("imap", "SMTPS", " smtps ", "")) {
-            prodSmtpRunner()
-                    .withInitializer(ctx -> ctx.getEnvironment().getPropertySources().addFirst(
-                            new MapPropertySource("raw-mail-protocol", Map.of("spring.mail.protocol", invalidProtocol))))
+            prodSmtpWithRawProperty("spring.mail.protocol", invalidProtocol)
                     .run(context -> assertStartupFailure(context,
                             "spring.mail.protocol must be lowercase smtp or smtps when the prod profile is active."));
         }
+    }
+
+    // Preserve whitespace exactly as Jakarta Mail receives it.
+    private ApplicationContextRunner prodSmtpWithRawProperty(String property, String value) {
+        return prodSmtpRunner().withInitializer(context -> context.getEnvironment().getPropertySources()
+                .addFirst(new MapPropertySource("raw-mail-setting", Map.of(property, value))));
     }
 
     private void assertProdStartupFailure(String rootCauseMessage, String... extraProperties) {

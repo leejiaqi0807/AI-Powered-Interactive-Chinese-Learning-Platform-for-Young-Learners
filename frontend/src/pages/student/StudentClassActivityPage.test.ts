@@ -133,6 +133,11 @@ describe('StudentClassActivityPage', () => {
       '/student/classes/9/lessons/8/activities/flashcards/6?from=saved#activity',
     )
     expect(router.currentRoute.value.fullPath).toBe(`${PATH}?from=saved#activity`)
+    await wrapper.get('[data-testid="flashcard-next"]').trigger('click')
+    await router.replace({ query: { from: 'bookmark' }, hash: '#cards' })
+    await flushPromises()
+    expect(api.activity).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('Card 2 of 2')
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/student/classes/1/lessons/1')
@@ -207,7 +212,7 @@ describe('StudentClassActivityPage', () => {
   })
 
   it('checks the completion of the requested type even if another activity has the same numeric ID', async () => {
-    api.completeActivity.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValueOnce(outcome)
+    api.completeActivity.mockRejectedValueOnce(new Error('Lost response'))
     api.lesson.mockResolvedValue({
       classId: play.classId,
       archived: false,
@@ -239,9 +244,7 @@ describe('StudentClassActivityPage', () => {
     inProgress.wrapper.unmount()
 
     // Completing the lesson shows "Finish lesson", then replaying it switches back to "Open lesson".
-    api.completeActivity
-      .mockResolvedValueOnce({ ...outcome, lessonCompletedNow: true })
-      .mockResolvedValueOnce({ ...outcome, lessonCompletedNow: false })
+    api.completeActivity.mockResolvedValueOnce({ ...outcome, lessonCompletedNow: true })
     const completed = await mountActivity()
     await reviewEveryCard(completed.wrapper)
     expect(completed.wrapper.get('[data-testid="finish-lesson"]').text()).toBe('Finish lesson')
@@ -298,7 +301,7 @@ describe('StudentClassActivityPage', () => {
   })
 
   it('retries loading when the activity request fails', async () => {
-    api.activity.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(play)
+    api.activity.mockRejectedValueOnce(new Error('offline'))
     const { wrapper } = await mountActivity()
 
     expect(wrapper.text()).toContain('This activity could not be loaded')

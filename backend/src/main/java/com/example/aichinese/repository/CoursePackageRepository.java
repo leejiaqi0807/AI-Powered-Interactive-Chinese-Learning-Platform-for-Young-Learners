@@ -73,6 +73,9 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
     @Query(CLASS_CARDS + " and p.id in :ids" + GROUP_BY_CLASS)
     List<ClassViews.ClassCard> findCatalogueByIds(@Param("ids") Collection<Long> ids);
 
+    @Query("select count(distinct lesson.id)" + CATALOGUE_BASE + " and p.id = :classId")
+    long countCatalogueLessons(@Param("classId") Long classId);
+
     @Query(COUNT_CATALOGUE)
     long countCatalogue(@Param("studentId") Long studentId);
 

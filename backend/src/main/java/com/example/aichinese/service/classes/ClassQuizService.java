@@ -102,7 +102,6 @@ public class ClassQuizService {
             Long attemptId,
             QuizSubmissionAnswerRequest request) {
         QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId, true);
-        lockLiveQuiz(attempt.getQuiz());
         QuizQuestion question = requireQuestion(attempt, request.questionId());
         List<QuizOption> options = request.optionId() == null ? List.of()
                 : optionRepository.findInDisplayOrder(List.of(question.getId()));
@@ -116,7 +115,6 @@ public class ClassQuizService {
 
     public void clearAnswer(SecurityUserDetails currentUser, Long attemptId, Long questionId) {
         QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId, true);
-        lockLiveQuiz(attempt.getQuiz());
         QuizQuestion question = requireQuestion(attempt, questionId);
         answerRepository.findByQuizAttemptAndQuestion(attempt, question).ifPresent(answerRepository::delete);
     }
@@ -201,6 +199,7 @@ public class ClassQuizService {
         Long lessonId = attempt.getQuiz().getLesson().getId();
         if (writing) {
             access.lockOpenLesson(student, lessonId);
+            lockLiveQuiz(attempt.getQuiz());
         } else {
             access.requireOpenLesson(student, lessonId);
         }

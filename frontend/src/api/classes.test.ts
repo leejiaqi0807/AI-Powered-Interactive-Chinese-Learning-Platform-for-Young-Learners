@@ -66,7 +66,6 @@ describe('class API wrappers', () => {
 
     expect(blob).toBe(payload)
     expect(onProgress.mock.calls).toEqual([[null], [42]])
-    expect(calls).toHaveLength(1)
     expect(calls).toMatchObject([
       {
         url: '/students/classes/lessons/11/video',

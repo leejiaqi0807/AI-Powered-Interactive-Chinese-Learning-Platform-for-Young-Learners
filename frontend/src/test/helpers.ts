@@ -1,7 +1,8 @@
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, type Component, type Plugin } from 'vue'
 
-import type { PageResponse } from '@/types/api'
+import type { PageResponse, PublicPlatformSettingsResponse, RewardSummaryResponse } from '@/types/api'
+import type { ClassCard } from '@/types/classes'
 import type { PracticeSet } from '@/types/learn'
 
 /** A visible control's client rects for focus tests; jsdom has no layout engine. */
@@ -22,6 +23,11 @@ export function pressEscape(): void {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 }
 
+export async function pressKey(key: string): Promise<void> {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key }))
+  await flushPromises()
+}
+
 /**
  * RouterLink for tests that mock vue-router: an `<a>` carrying the target in `href` (a path as is, a route object as
  * JSON). A `vi.mock` factory is hoisted above imports, so it loads the stub itself:
@@ -38,6 +44,26 @@ export const toastMessageStub = { props: ['message'], template: '<p data-testid=
 /** One page of a paged API response, like the backend's PageResponse. */
 export function pageOf<T>(items: T[], page = 0, totalItems = items.length, size = 10): PageResponse<T> {
   return { items, page, totalItems, totalPages: Math.ceil(totalItems / size) }
+}
+
+export function classCard(
+  id: number,
+  title: string,
+  topicName: string | null,
+  bestAfterUnit: number | null = null,
+): ClassCard {
+  return { id, title, description: null, topicName, bestAfterUnit, lessonCount: 5 }
+}
+
+export function rewardSummary(totalPoints: number, currentStreak: number): RewardSummaryResponse {
+  return { totalPoints, currentStreak }
+}
+
+export function providerSettings(
+  aiProvider: string | null,
+  aiModelName: string | null = null,
+): PublicPlatformSettingsResponse {
+  return { aiProvider, aiModelName, aiDisclaimerText: 'x' }
 }
 
 /** A promise the test settles itself, for a request that is still pending while something else happens. */

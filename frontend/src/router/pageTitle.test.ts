@@ -18,8 +18,6 @@ describe('localised browser tab titles (FRLANG02)', () => {
 
     // Key parity and non-empty text in every locale are checked for every bundle in messageBundles.test.ts.
     expect(Object.keys(pageTitleMessages.en).sort()).toEqual([...routeNames].sort())
-    for (const name of routeNames)
-      expect(pageTitleMessages.en[name as keyof typeof pageTitleMessages.en], name).toBeTruthy()
   })
 
   it('writes the route title in the current i18n language with the brand name', () => {

@@ -3,9 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { probeVideoMetadata } from './videoMetadata'
 
 function setupVideoProbe(options: { duration?: number; hasPicture?: boolean; loadThrows?: boolean } = {}) {
-  const createObjectURL = vi.fn(() => 'blob:video-probe')
   const revokeObjectURL = vi.fn()
-  vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:video-probe', revokeObjectURL })
   const video = document.createElement('video')
   Object.defineProperties(video, {
     videoWidth: { value: options.hasPicture === false ? 0 : 320 },
@@ -18,7 +17,7 @@ function setupVideoProbe(options: { duration?: number; hasPicture?: boolean; loa
     if (options.loadThrows) throw new Error('not implemented')
   })
   vi.spyOn(document, 'createElement').mockReturnValue(video)
-  return { video, createObjectURL, revokeObjectURL }
+  return { video, revokeObjectURL }
 }
 
 describe('probeVideoMetadata', () => {

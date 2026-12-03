@@ -55,12 +55,13 @@ describe('useClassNotice', () => {
     expect(mountConsumer('student-class-lesson').toast.value).toBeNull()
 
     const undo = vi.fn()
-    queueClassNotice({
+    const joined = {
       message: 'Joined.',
       targetRoute: 'student-classes',
       joinedClassId: 7,
       joinedClassTitle: 'Mandarin 101',
-    })
+    }
+    queueClassNotice(joined)
     reconcileClassNoticeNavigation('student-classes', false)
     const matched = mountConsumer('student-classes', { label: 'Undo', run: undo })
     expect(matched.toast.value).toBe('Joined.')
@@ -69,12 +70,7 @@ describe('useClassNotice', () => {
     expect(undo).toHaveBeenCalledWith(7, 'Mandarin 101')
 
     undo.mockClear()
-    queueClassNotice({
-      message: 'Joined.',
-      targetRoute: 'student-classes',
-      joinedClassId: 7,
-      joinedClassTitle: 'Mandarin 101',
-    })
+    queueClassNotice(joined)
     reconcileClassNoticeNavigation('student-classes', false)
     const stale = mountConsumer('student-classes', { label: 'Undo', run: undo })
     expect(stale.toastAction.value).not.toBeNull()

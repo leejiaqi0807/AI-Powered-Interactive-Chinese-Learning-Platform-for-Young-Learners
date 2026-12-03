@@ -7,14 +7,13 @@ import { buttonNamed, deferred, mountPlayer } from '@/test/helpers'
 import { flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { PracticeResult, PracticeSet } from '@/types/learn'
 
-const tracingSet: PracticeSet = {
-  ...flashcardSet(),
+const tracingSet = flashcardSet({
   id: 13,
   type: 'TRACING',
   stage: 'GUIDED',
   items: [practiceItem('0', { hanzi: '学', pinyin: 'xué', meaning: 'to learn' })],
   strokeCount: 2,
-}
+})
 
 const api = vi.hoisted(() => ({ complete: vi.fn(), hint: vi.fn() }))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))

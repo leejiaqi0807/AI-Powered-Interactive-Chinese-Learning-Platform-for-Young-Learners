@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 
+import { rewardSummary } from '@/test/helpers'
 import { i18n } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { testRouter } from '@/test/routes'
@@ -25,10 +26,6 @@ async function mountAt(path: string, role: UserRole, options: MountOptions = {})
     props: { rewardSummary: options.rewardSummary ?? null, navCounts: options.navCounts ?? {}, health: options.health },
     global: { plugins: [pinia, router] },
   })
-}
-
-function summary(totalPoints: number, currentStreak: number): RewardSummaryResponse {
-  return { totalPoints, currentStreak }
 }
 
 function activeLinks(wrapper: Awaited<ReturnType<typeof mountAt>>): string[] {
@@ -91,7 +88,7 @@ describe('DashboardSidebar navigation', () => {
 
 describe('DashboardSidebar learner status card', () => {
   it('shows the rank title, XP and streak, and fills the bar towards the next rank', async () => {
-    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: summary(290, 7) })
+    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: rewardSummary(290, 7) })
     const card = wrapper.get('[data-testid="sidebar-status"]')
     expect(card.get('.sidebar-status-title').text()).toBe('Rank 3 · Regular')
     expect(card.get('.sidebar-status-tile').text()).toBe('3')
@@ -101,14 +98,14 @@ describe('DashboardSidebar learner status card', () => {
   })
 
   it('shows a new learner as Rank 1 · Starter with no streak yet', async () => {
-    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: summary(0, 0) })
+    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: rewardSummary(0, 0) })
     const card = wrapper.get('[data-testid="sidebar-status"]')
     expect(card.get('.sidebar-status-title').text()).toBe('Rank 1 · Starter')
     expect(card.text()).toContain('0 XP · no streak yet')
   })
 
   it('moves to Rank 4 · Committed at 300 XP', async () => {
-    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: summary(300, 8) })
+    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: rewardSummary(300, 8) })
     expect(wrapper.get('.sidebar-status-title').text()).toBe('Rank 4 · Committed')
     expect(wrapper.get('[data-testid="sidebar-status"]').text()).toContain('300 XP · 8-day streak')
   })

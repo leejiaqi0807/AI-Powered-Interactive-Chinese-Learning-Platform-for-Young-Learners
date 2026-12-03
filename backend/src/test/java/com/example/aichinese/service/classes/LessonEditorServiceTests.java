@@ -362,12 +362,26 @@ class LessonEditorServiceTests {
                 409, "This question could not be matched to the working copy. Select the question again.");
     }
 
-    /** A complete lesson passes requireComplete (proving every negative rule test below is causal). */
+    /** A complete lesson can be published (proving every negative rule test below is causal). */
     @Test
     void assemblerAllowsPublishingACompleteLesson() {
         Lesson draft = stubCompleteDraftLesson().draft();
 
-        assertThatCode(() -> realAssembler.requireComplete(draft)).doesNotThrowAnyException();
+        assertThatCode(() -> publishRevision(draft)).doesNotThrowAnyException();
+        verify(content).activities(LESSON_ID);
+        verify(content).quizzes(LESSON_ID);
+    }
+
+    @Test
+    void aLegacyDraftWithAWorkingCopyValidatesTheDraftAndUsesTheDisplayedRevision() {
+        Lesson draft = stubCompleteDraftLesson().draft();
+        Lesson copy = new Lesson();
+        copy.setId(50L);
+        copy.setRevisionOf(draft);
+        when(content.revisionOf(draft)).thenReturn(Optional.of(copy));
+
+        String displayed = realAssembler.view(classWith(ContentStatus.DRAFT), draft).revision();
+        assertThat(publishRevision(draft)).isEqualTo(displayed);
     }
 
     /** Publishing is blocked when any key phrase or activity word is missing pinyin. */
@@ -376,7 +390,7 @@ class LessonEditorServiceTests {
         CompleteLesson complete = stubCompleteDraftLesson();
         when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of(new LessonViews.KeyPhrase("你好", "", "hello")));
 
-        assertMissingPinyinRejected(realAssembler, complete.draft());
+        assertMissingPinyinRejected(complete.draft());
     }
 
     @Test
@@ -385,7 +399,7 @@ class LessonEditorServiceTests {
         when(content.cardViews(complete.flashcard().getId()))
                 .thenReturn(List.of(new LessonViews.KeyPhrase("你好", "", "hello")));
 
-        assertMissingPinyinRejected(realAssembler, complete.draft());
+        assertMissingPinyinRejected(complete.draft());
     }
 
     @Test
@@ -393,7 +407,7 @@ class LessonEditorServiceTests {
         CompleteLesson complete = stubCompleteDraftLesson();
         complete.tracing().setPinyin(" ");
 
-        assertMissingPinyinRejected(realAssembler, complete.draft());
+        assertMissingPinyinRejected(complete.draft());
     }
 
     @Test
@@ -402,7 +416,7 @@ class LessonEditorServiceTests {
         when(content.matchPairs(complete.matching().getId())).thenReturn(List.of(
                 new LessonViews.KeyPhrase("你好", "", "hello"), new LessonViews.KeyPhrase("再见", "zàijiàn", "goodbye")));
 
-        assertMissingPinyinRejected(realAssembler, complete.draft());
+        assertMissingPinyinRejected(complete.draft());
     }
 
     @Test
@@ -410,7 +424,7 @@ class LessonEditorServiceTests {
         CompleteLesson complete = stubCompleteDraftLesson();
         when(content.matchPairs(complete.matching().getId())).thenReturn(List.of());
 
-        assertHttpError(() -> realAssembler.requireComplete(complete.draft()), 400,
+        assertHttpError(() -> publishRevision(complete.draft()), 400,
                 "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
     }
 
@@ -421,7 +435,7 @@ class LessonEditorServiceTests {
         complete.tracing().setPinyin("");
         complete.tracing().setMeaning("");
 
-        assertHttpError(() -> realAssembler.requireComplete(complete.draft()), 400,
+        assertHttpError(() -> publishRevision(complete.draft()), 400,
                 "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
     }
 
@@ -430,6 +444,7 @@ class LessonEditorServiceTests {
 
     private CompleteLesson stubCompleteDraftLesson() {
         Lesson draft = lesson(ContentStatus.DRAFT);
+        draft.setModule(new LearningModule());
         RecordedLessonVideo video = new RecordedLessonVideo();
         video.setTitle("Intro");
         when(content.video(LESSON_ID)).thenReturn(Optional.of(video));
@@ -471,8 +486,12 @@ class LessonEditorServiceTests {
         when(safety.requireSafeText(any(), anyInt(), any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
-    private static void assertMissingPinyinRejected(LessonEditorAssembler assembler, Lesson draft) {
-        assertHttpError(() -> assembler.requireComplete(draft), 400, "Add pinyin to every new word before you publish.");
+    private String publishRevision(Lesson draft) {
+        return realAssembler.publishRevision(classWith(ContentStatus.DRAFT), draft, draft);
+    }
+
+    private void assertMissingPinyinRejected(Lesson draft) {
+        assertHttpError(() -> publishRevision(draft), 400, "Add pinyin to every new word before you publish.");
     }
 
     private static Lesson lesson(ContentStatus status) {

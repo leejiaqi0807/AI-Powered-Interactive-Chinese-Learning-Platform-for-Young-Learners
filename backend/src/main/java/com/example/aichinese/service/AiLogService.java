@@ -139,7 +139,7 @@ public class AiLogService {
     @Transactional
     public String exportUsageLogsCsv(SecurityUserDetails admin, UsageFilter filter) {
         PageRequest limit = PageRequest.of(0, MAX_EXPORT_ROWS, PaginationUtils.NEWEST_FIRST);
-        List<AdminAiUsageLogResponse> rows = aiUsageLogRepository.findExportRows(
+        List<AdminAiUsageLogResponse> rows = aiUsageLogRepository.findRows(
                 filter.feature(), filter.status(), filter.roleName(), limit);
         CsvWriter csv = new CsvWriter().row(List.of("Time", "User", "Role", "Feature", "Result", "Detail"));
         for (AdminAiUsageLogResponse row : rows) {

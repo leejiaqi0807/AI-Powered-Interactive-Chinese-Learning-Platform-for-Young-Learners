@@ -2,7 +2,6 @@ package com.example.aichinese.service.classes;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
-import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -99,11 +98,6 @@ public class LessonEditorService {
         }
     }
 
-    private void requireVideoRevision(EditTarget target, String expected) {
-        AdminClassViews.Video video = assembler.videoView(target.version().getId());
-        requireRevision(video == null ? AdminClassViews.revisionOf("no-video") : video.revision(), expected);
-    }
-
     private static void requireLessonEditable(Lesson lesson) {
         if (lesson.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(CONFLICT, LESSON_ARCHIVED);
@@ -145,10 +139,7 @@ public class LessonEditorService {
     public StoredFileDownload previewVideo(Long lessonId, Long videoId) {
         Lesson lesson = access.requireLesson(lessonId);
         Lesson shown = content.revisionOf(lesson).orElse(lesson);
-        RecordedLessonVideo video = content.video(shown.getId())
-                .filter(found -> found.getId().equals(videoId) && found.getUploadedFile() != null)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recorded video was not found."));
-        return fileStorageService.loadRecordedVideo(video.getUploadedFile());
+        return fileStorageService.loadRecordedVideo(content.requireUploadedVideo(shown.getId(), videoId));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -263,7 +254,8 @@ public class LessonEditorService {
             return transactions.writeReadCommitted(() -> {
                 User admin = access.requireAdmin(currentUser);
                 EditTarget editable = editTarget(lessonId);
-                requireVideoRevision(editable, expectedRevision);
+                AdminClassViews.Video current = assembler.videoView(editable.version().getId());
+                requireRevision(current == null ? AdminClassViews.revisionOf("no-video") : current.revision(), expectedRevision);
                 EditTarget target = prepareWrite(editable);
                 UploadedFile uploadedFile = fileStorageService.saveStagedUpload(staged, admin);
                 revisions.removeDraftVideos(target.version());
@@ -283,10 +275,11 @@ public class LessonEditorService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassViews.LessonEditor removeVideo(Long lessonId, String expectedRevision) {
         EditTarget editable = editTarget(lessonId);
-        if (content.video(editable.version().getId()).isEmpty()) {
+        AdminClassViews.Video current = assembler.videoView(editable.version().getId());
+        if (current == null) {
             return assembler.view(editable.coursePackage(), editable.lesson());
         }
-        requireVideoRevision(editable, expectedRevision);
+        requireRevision(current.revision(), expectedRevision);
         EditTarget target = prepareWrite(editable);
         revisions.removeDraftVideos(target.version());
         return saved(target);
@@ -365,7 +358,7 @@ public class LessonEditorService {
         }
         EditTarget target = prepareWrite(editable);
         Quiz toUpdate = editable.needsWorkingCopy() ? quizEditor.requireQuiz(target.version(), quizId) : existing;
-        quizEditor.updateQuiz(toUpdate, request);
+        toUpdate.setHintsAllowed(request.hintsAllowed());
         return saved(target);
     }
 
@@ -425,7 +418,7 @@ public class LessonEditorService {
         QuizQuestion toUpdate = editable.needsWorkingCopy()
                 ? quizEditor.resolveQuestionInRevision(target.version(), existing)
                 : existing;
-        quizEditor.keepQuestion(toUpdate);
+        toUpdate.setAiDraft(false);
         return saved(target);
     }
 
@@ -467,8 +460,7 @@ public class LessonEditorService {
         Lesson lesson = locked.lesson();
         switch (lesson.getContentStatus()) {
             case DRAFT -> {
-                assembler.requireComplete(lesson);
-                requireRevision(assembler.view(locked.coursePackage(), lesson).revision(), expectedRevision);
+                requireRevision(assembler.publishRevision(locked.coursePackage(), lesson, lesson), expectedRevision);
                 requirePublishedCapacity(locked.coursePackage());
                 revisions.publishNewLesson(lesson);
                 access.audit(admin, "ADMIN_LESSON_PUBLISH", lesson, "Admin published a lesson.");
@@ -476,8 +468,7 @@ public class LessonEditorService {
             case PUBLISHED -> {
                 Lesson revision = content.revisionOf(lesson)
                         .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "There are no unpublished changes to publish."));
-                assembler.requireComplete(revision);
-                requireRevision(assembler.view(locked.coursePackage(), lesson).revision(), expectedRevision);
+                requireRevision(assembler.publishRevision(locked.coursePackage(), lesson, revision), expectedRevision);
                 boolean changed = revisions.applyRevision(revision);
                 if (changed) {
                     access.audit(admin, "ADMIN_LESSON_EDIT", lesson, "Admin published changes to a lesson.");
@@ -520,7 +511,7 @@ public class LessonEditorService {
         }
         if (locked.coursePackage().getContentStatus() == ContentStatus.PUBLISHED
                 && lesson.getContentStatus() == ContentStatus.PUBLISHED
-                && publishedLessonCount(locked.coursePackage()) <= 1) {
+                && content.countCatalogueLessons(locked.coursePackage().getId()) <= 1) {
             throw new ResponseStatusException(CONFLICT,
                     "A published class needs at least one published lesson. Archive the class instead.");
         }
@@ -551,16 +542,9 @@ public class LessonEditorService {
 
     private void requirePublishedCapacity(CoursePackage coursePackage) {
         if (coursePackage.getContentStatus() == ContentStatus.PUBLISHED
-                && publishedLessonCount(coursePackage) >= ClassAuthoringService.MAX_LESSONS_TO_PUBLISH) {
+                && content.countCatalogueLessons(coursePackage.getId()) >= ClassAuthoringService.MAX_LESSONS_TO_PUBLISH) {
             throw new ResponseStatusException(CONFLICT, "A published class can have at most 6 published lessons.");
         }
-    }
-
-    private long publishedLessonCount(CoursePackage coursePackage) {
-        return content.lessonsByUnit(content.units(coursePackage)).values().stream()
-                .flatMap(List::stream)
-                .filter(candidate -> candidate.getContentStatus() == ContentStatus.PUBLISHED)
-                .count();
     }
 
     /**

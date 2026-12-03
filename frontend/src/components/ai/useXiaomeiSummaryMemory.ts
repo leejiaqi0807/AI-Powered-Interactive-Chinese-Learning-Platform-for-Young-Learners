@@ -2,7 +2,7 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
 import { getAuthSessionVersion } from '@/api/http'
-import type { ToastMessage } from '@/composables/useToast'
+import type { ToastActionOptions, ToastMessage } from '@/composables/useToast'
 import { appLocale } from '@/plugins/i18n'
 import type { XiaomeiMemoryNote, XiaomeiScenario, XiaomeiSummary, XiaomeiTurn } from '@/types/ai'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -16,7 +16,7 @@ interface UseXiaomeiSummaryMemoryOptions {
   hasSummaryView: () => boolean
   t: (key: string) => string
   onUsed: () => void
-  onToast: (message: ToastMessage, action?: { label: string; run: () => void }) => void
+  onToast: (message: ToastMessage, action?: ToastActionOptions) => void
 }
 
 /**

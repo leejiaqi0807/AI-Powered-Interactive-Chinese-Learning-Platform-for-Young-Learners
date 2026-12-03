@@ -1,5 +1,6 @@
 package com.example.aichinese.learn;
 
+import static com.example.aichinese.support.LearningApiTestClient.questionHint;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -414,7 +415,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.questions.length()").value(10))
                 .andReturn());
         LearnQuestion firstQuestion = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(checkpoint.getId()).get(0);
-        mockMvc.perform(api.jsonPost(checkpointPath + "/hint", token, hintRequest(firstQuestion, run)))
+        mockMvc.perform(api.jsonPost(checkpointPath + "/hint", token, questionHint(firstQuestion.getId(), run)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Checkpoints have no hints."));
         List<Map<String, Object>> checkpointAnswers = rightAnswers(checkpoint);
@@ -462,17 +463,17 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
 
             // Two questions with a hint use the run's two hints.
             for (LearnQuestion question : questions.subList(0, 2)) {
-                mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, hintRequest(question, run)))
+                mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, questionHint(question.getId(), run)))
                         .andExpect(status().isOk());
             }
-            mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, hintRequest(questions.get(2), run)))
+            mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, questionHint(questions.get(2).getId(), run)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("There are no hints left in this set."));
             // A question that had its hint in this run may ask again and gets the same hint.
-            mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, hintRequest(questions.get(1), run)))
+            mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, questionHint(questions.get(1).getId(), run)))
                     .andExpect(status().isOk());
             // A run starting at another instant is not one the server signed.
-            Map<String, Object> moved = new HashMap<>(hintRequest(questions.get(2), run));
+            Map<String, Object> moved = new HashMap<>(questionHint(questions.get(2).getId(), run));
             moved.put("runStartedAt", OffsetDateTime.parse(run.path("runStartedAt").asText()).plusSeconds(1).toString());
             mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, moved))
                     .andExpect(status().isBadRequest())
@@ -489,13 +490,13 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));
             // Another student's run of the same lesson is not this student's.
             String other = api.registerStudent(uniqueEmail("path-hints-other"));
-            mockMvc.perform(api.jsonPost(lessonPath + "/hint", other, hintRequest(questions.get(2), run)))
+            mockMvc.perform(api.jsonPost(lessonPath + "/hint", other, questionHint(questions.get(2).getId(), run)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));
 
             // The lesson read again is a new run with its own hints.
             JsonNode next = api.data(mockMvc.perform(api.authGet(lessonPath, token)).andReturn());
-            mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, hintRequest(questions.get(2), next)))
+            mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, questionHint(questions.get(2).getId(), next)))
                     .andExpect(status().isOk());
             // Right answers after hints are graded right and earn the lesson's XP as without them.
             mockMvc.perform(api.jsonPost(lessonPath + "/check", token,
@@ -554,13 +555,6 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         return learnLessonRepository.findPathInOrder().stream()
                 .filter(lesson -> lesson.getUnit().getPosition() == 1)
                 .toList();
-    }
-
-    /** A hint request for the run of a lesson as the server sent it. */
-    private static Map<String, Object> hintRequest(LearnQuestion question, JsonNode lesson) {
-        return Map.of("questionId", question.getId(),
-                "runStartedAt", lesson.path("runStartedAt").asText(),
-                "runSignature", lesson.path("runSignature").asText());
     }
 
     private JsonNode complete(String token, LearnLesson lesson) throws Exception {

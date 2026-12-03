@@ -6,6 +6,7 @@ import {
   enclosingMethod,
   expressionEnd,
   indexJavaFile,
+  isMark,
   isSwitchArrowArm,
   isWildcardQuestion,
   lastWord,
@@ -70,10 +71,6 @@ const HTTP_STATUS: Readonly<Record<string, number>> = {
 /** Distinct parameter indices referenced by a message template, in appearance order. */
 function paramSlots(parts: MessageParts): number[] {
   return [...new Set(parts.flatMap((part) => ('param' in part ? [part.param] : [])))]
-}
-
-function isMark(token: JavaToken | undefined, value: string): boolean {
-  return token?.kind === 'mark' && token.value === value
 }
 
 function isAllLiterals(parts: MessageParts): parts is Array<{ lit: string }> {
@@ -268,8 +265,8 @@ export class BackendMessageExtractor {
       const type = declaredType(file, method, t[from].value, from)
       return type !== null && NUMERIC_TYPES.has(type)
     }
-    if (size === 3 && t[from + 1].value === '.' && this.classes.has(t[from].value)) {
-      return this.classes.get(t[from].value)!.constants.get(t[from + 2].value)?.numeric === true
+    if (size === 3 && t[from + 1].value === '.') {
+      return this.classes.get(t[from].value)?.constants.get(t[from + 2].value)?.numeric === true
     }
     return false
   }
@@ -341,20 +338,16 @@ export class BackendMessageExtractor {
     }
     if (size === 1 && t[from].kind === 'word') {
       const name = t[from].value
-      if (method?.params.includes(name)) return [[{ param: method.params.indexOf(name), text: name }]]
+      const param = method?.params.indexOf(name) ?? -1
+      if (param !== -1) return [[{ param, text: name }]]
       const local = method ? this.localVariable(file, method, name, from) : null
       if (local) return local
       const constant = this.constant(file, name)
       if (constant) return constant
     }
-    if (
-      size === 3 &&
-      t[from].kind === 'word' &&
-      isMark(t[from + 1], '.') &&
-      t[from + 2].kind === 'word' &&
-      this.classes.has(t[from].value)
-    ) {
-      const constant = this.constant(this.classes.get(t[from].value)!, t[from + 2].value)
+    if (size === 3 && t[from].kind === 'word' && isMark(t[from + 1], '.') && t[from + 2].kind === 'word') {
+      const owner = this.classes.get(t[from].value)
+      const constant = owner && this.constant(owner, t[from + 2].value)
       if (constant) return constant
     }
     if (isMark(t[from], '(') && matchClose(t, from) === to - 1) {
@@ -461,8 +454,10 @@ export class BackendMessageExtractor {
     const t = file.tokens
     const last = t[to - 1]
     if (last && HTTP_STATUS[last.value] !== undefined) return { code: HTTP_STATUS[last.value] }
-    if (to - from === 1 && method?.params.includes(t[from].value))
-      return { param: method.params.indexOf(t[from].value) }
+    if (to - from === 1 && method) {
+      const param = method.params.indexOf(t[from].value)
+      if (param !== -1) return { param }
+    }
     return { code: 400 }
   }
 

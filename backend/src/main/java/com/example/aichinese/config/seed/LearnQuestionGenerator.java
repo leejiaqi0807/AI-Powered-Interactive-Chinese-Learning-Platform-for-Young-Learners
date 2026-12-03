@@ -353,8 +353,8 @@ final class LearnQuestionGenerator {
                     .filter(other -> !other.tiles().equals(sentence.tiles()))
                     .map(Sentence::meaning)
                     .toList();
-            return new Question(LearnQuestionType.MEANING, sentence.hanzi(), sentence.pinyin(), sentence.meaning(),
-                    sentence.hanzi(), plainOptions(choices(sentence.meaning(), candidates)), sentence.meaning(), explain(sentence));
+            return sentenceQuestion(LearnQuestionType.MEANING, sentence,
+                    plainOptions(choices(sentence.meaning(), candidates)), sentence.meaning());
         }
 
         Question listenBuild(Sentence sentence) {
@@ -384,9 +384,8 @@ final class LearnQuestionGenerator {
                     tiles.add(word.hanzi());
                 }
             }
-            return new Question(type, sentence.hanzi(), sentence.pinyin(), sentence.meaning(), sentence.hanzi(),
-                    LearnAnswers.writeTiles(mixed(tiles, answer, sentence.tiles().length())), String.join(" ", answer),
-                    explain(sentence));
+            return sentenceQuestion(type, sentence,
+                    LearnAnswers.writeTiles(mixed(tiles, answer, sentence.tiles().length())), String.join(" ", answer));
         }
 
         /** The tiles in a seed-dependent order that is never already the answer. */
@@ -402,8 +401,10 @@ final class LearnQuestionGenerator {
             return LearnAnswers.writeOptions(options.stream().map(text -> new ChoiceOption(text, null)).toList());
         }
 
-        private static String explain(Sentence sentence) {
-            return withNote(sentence.hanzi() + " means “" + sentence.meaning() + "”.", sentence.note());
+        private static Question sentenceQuestion(LearnQuestionType type, Sentence sentence, String choices, String answer) {
+            String hanzi = sentence.hanzi();
+            String explanation = withNote(hanzi + " means “" + sentence.meaning() + "”.", sentence.note());
+            return new Question(type, hanzi, sentence.pinyin(), sentence.meaning(), hanzi, choices, answer, explanation);
         }
 
         private static String withNote(String base, String note) {

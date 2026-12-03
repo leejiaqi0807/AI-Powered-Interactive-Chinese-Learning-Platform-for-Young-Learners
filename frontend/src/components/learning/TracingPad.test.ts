@@ -28,8 +28,12 @@ const BoundTracingHost = defineComponent({
   },
 })
 
-async function pointer(canvas: HTMLCanvasElement, type: string, options: PointerEventInit) {
+function dispatchPointer(canvas: HTMLCanvasElement, type: string, options: PointerEventInit) {
   canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, ...options }))
+}
+
+async function pointer(canvas: HTMLCanvasElement, type: string, options: PointerEventInit) {
+  dispatchPointer(canvas, type, options)
   await nextTick()
 }
 
@@ -192,21 +196,13 @@ describe('TracingPad input lifecycle', () => {
     stubPointerCapture(pad.element)
 
     // Commit stroke 1 and immediately start stroke 2 BEFORE nextTick flushes the strokes watcher.
-    pad.element.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 10, clientY: 10 }),
-    )
-    pad.element.dispatchEvent(
-      new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 30, clientY: 30 }),
-    )
-    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
-    pad.element.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, clientX: 50, clientY: 50 }),
-    )
+    dispatchPointer(pad.element, 'pointerdown', { pointerId: 1, clientX: 10, clientY: 10 })
+    dispatchPointer(pad.element, 'pointermove', { pointerId: 1, clientX: 30, clientY: 30 })
+    dispatchPointer(pad.element, 'pointerup', { pointerId: 1 })
+    dispatchPointer(pad.element, 'pointerdown', { pointerId: 2, clientX: 50, clientY: 50 })
     await nextTick()
-    pad.element.dispatchEvent(
-      new PointerEvent('pointermove', { bubbles: true, pointerId: 2, clientX: 70, clientY: 70 }),
-    )
-    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2 }))
+    dispatchPointer(pad.element, 'pointermove', { pointerId: 2, clientX: 70, clientY: 70 })
+    dispatchPointer(pad.element, 'pointerup', { pointerId: 2 })
     await nextTick()
 
     expect(wrapper.findComponent(TracingPad).props('strokes')).toHaveLength(2)
@@ -239,15 +235,11 @@ describe('TracingPad input lifecycle', () => {
     // Force the window pointer fallback path to verify pointermove is not processed twice.
     stubPointerCapture(pad.element, false)
 
-    pad.element.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 25, clientY: 35 }),
-    )
-    pad.element.dispatchEvent(
-      new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 120, clientY: 135 }),
-    )
+    dispatchPointer(pad.element, 'pointerdown', { pointerId: 1, clientX: 25, clientY: 35 })
+    dispatchPointer(pad.element, 'pointermove', { pointerId: 1, clientX: 120, clientY: 135 })
     moveTo.mockClear()
     lineTo.mockClear()
-    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
+    dispatchPointer(pad.element, 'pointerup', { pointerId: 1 })
     await nextTick()
 
     expect(wrapper.findComponent(TracingPad).props('strokes')).toEqual([

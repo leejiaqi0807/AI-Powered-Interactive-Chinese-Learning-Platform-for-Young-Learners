@@ -30,6 +30,7 @@ import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.TracingExercise;
+import com.example.aichinese.entity.UploadedFile;
 import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.base.PublishableContent;
 import com.example.aichinese.entity.enums.ClassActivityType;
@@ -90,6 +91,10 @@ public class ClassContentSupport {
     /** The class's units in order. */
     public List<LearningModule> units(CoursePackage coursePackage) {
         return unitsByClass(List.of(coursePackage)).getOrDefault(coursePackage.getId(), List.of());
+    }
+
+    long countCatalogueLessons(Long classId) {
+        return coursePackageRepository.countCatalogueLessons(classId);
     }
 
     Set<Long> exclusiveUnitIds(Long classId) {
@@ -179,6 +184,13 @@ public class ClassContentSupport {
     /** The lesson's one short video (the first active one). */
     public Optional<RecordedLessonVideo> video(Long lessonId) {
         return videoRepository.findFirstByLessonIdAndActiveTrueOrderBySortOrderAscIdAsc(lessonId);
+    }
+
+    UploadedFile requireUploadedVideo(Long lessonId, Long videoId) {
+        return video(lessonId)
+                .filter(found -> found.getId().equals(videoId))
+                .map(RecordedLessonVideo::getUploadedFile)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recorded video was not found."));
     }
 
     public Map<Long, RecordedLessonVideo> videoByLesson(Collection<Long> lessonIds) {

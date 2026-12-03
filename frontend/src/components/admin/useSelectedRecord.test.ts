@@ -9,10 +9,10 @@ import { useSelectedRecord } from './useSelectedRecord'
 async function mountAt(
   path: string,
   load: (id: number) => Promise<string>,
-  listQuery: () => Record<string, string> = () => ({}),
+  { listQuery = () => ({}), firstId }: { listQuery?: () => Record<string, string>; firstId?: number } = {},
 ) {
   const router = await testRouter(path)
-  const { result: selection } = withSetup(() => useSelectedRecord('user', load, listQuery, () => undefined), [router])
+  const { result: selection } = withSetup(() => useSelectedRecord('user', load, listQuery, () => firstId), [router])
   await flushPromises()
   return { router, selection }
 }
@@ -57,7 +57,7 @@ describe('useSelectedRecord', () => {
   it('writes the list’s own address state with every selection', async () => {
     // A search typed on the page whose own navigation into the address has not finished yet.
     const listQuery = () => ({ q: 'new' })
-    const { router, selection } = await mountAt('/admin/users?q=old&tab=2', async (id) => `user ${id}`, listQuery)
+    const { router, selection } = await mountAt('/admin/users?q=old&tab=2', async (id) => `user ${id}`, { listQuery })
 
     await selection.select(9)
     expect(router.currentRoute.value.query).toEqual({ q: 'new', tab: '2', user: '9' })
@@ -67,18 +67,7 @@ describe('useSelectedRecord', () => {
 
   it('auto-selects the first id when no record is named in the address yet', async () => {
     const load = vi.fn(async (id: number) => `user ${id}`)
-    const router = await testRouter('/admin/users')
-    const { result: selection } = withSetup(
-      () =>
-        useSelectedRecord(
-          'user',
-          load,
-          () => ({}),
-          () => 42,
-        ),
-      [router],
-    )
-    await flushPromises()
+    const { router, selection } = await mountAt('/admin/users', load, { firstId: 42 })
 
     expect(router.currentRoute.value.query).toEqual({ user: '42' })
     expect(selection.selectedId.value).toBe(42)

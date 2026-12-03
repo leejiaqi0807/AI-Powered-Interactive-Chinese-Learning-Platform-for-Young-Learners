@@ -131,7 +131,7 @@ import { useRecordById } from '@/composables/useResource'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
-import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay, type ClassActivityType } from '@/types/classes'
+import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay } from '@/types/classes'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { classCoverStyle } from '@/utils/classCover'
 import { classActivityRoute, classLessonRoute, classMembershipRedirect } from '@/utils/classes'
@@ -139,8 +139,6 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatList, ratioPercent } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
-
-const VALID_ACTIVITY_TYPES: ReadonlySet<string> = new Set(CLASS_ACTIVITY_TYPES)
 
 const { t, locale } = useLocalMessages({
   classPlayer: classPlayerMessages,
@@ -153,19 +151,17 @@ const actionError = ref<string | null>(null)
 const routeClassId = computed(() => parseRecordId(route.params.classId))
 const routeLessonId = computed(() => parseRecordId(route.params.lessonId))
 const activityId = computed(() => parseRecordId(route.params.activityId))
-const activityType = computed<ClassActivityType | null>(() => {
-  const raw = String(route.params.activityType ?? '').toUpperCase()
-  return VALID_ACTIVITY_TYPES.has(raw) ? (raw as ClassActivityType) : null
+const activityType = computed(() => {
+  if (route.name !== 'student-class-activity') return null
+  const value = String(route.params.activityType ?? '').toUpperCase()
+  return CLASS_ACTIVITY_TYPES.find((type) => type === value) ?? null
 })
-const activityKey = computed(() =>
-  route.name === 'student-class-activity' && activityType.value && activityId.value !== null
-    ? `${activityType.value}:${activityId.value}`
-    : null,
-)
-const resource = useRecordById(activityKey, (key) => {
-  const [type, id] = key.split(':')
-  return studentClassesApi.activity(type as ClassActivityType, Number(id))
+const activityKey = computed(() => {
+  const type = activityType.value
+  const id = activityId.value
+  return type && id !== null ? { type, id } : null
 })
+const resource = useRecordById(activityKey, ({ type, id }) => studentClassesApi.activity(type, id))
 const play = resource.data
 const classId = computed(() => play.value?.classId ?? routeClassId.value)
 const lessonId = computed(() => play.value?.lessonId ?? routeLessonId.value)

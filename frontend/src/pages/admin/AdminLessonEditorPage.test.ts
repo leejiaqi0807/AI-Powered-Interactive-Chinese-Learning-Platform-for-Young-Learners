@@ -56,15 +56,8 @@ function quiz(count = 5): LessonEditor['quizzes'][number] {
 function lesson(id = 13, overrides: Partial<LessonEditor> = {}): LessonEditor {
   const quizzes = overrides.quizzes ?? [quiz()]
   const questionCount = quizzes[0]?.questions.length ?? 0
-  return draftLesson({
+  return newLesson({
     lessonId: id,
-    classTitle: 'Mandarin for Campus Life',
-    classStatus: 'PUBLISHED',
-    unitTitle: 'First Conversations',
-    units: [
-      { id: 70, title: 'First Conversations' },
-      { id: 71, title: 'Campus Life' },
-    ],
     status: 'PUBLISHED',
     title: id === 13 ? 'University Life' : `Lesson ${id}`,
     keyPhrases: [{ chinese: '我是大学生。', pinyin: 'wǒ shì dàxuéshēng.', meaning: 'I’m a university student.' }],
@@ -94,7 +87,7 @@ function lesson(id = 13, overrides: Partial<LessonEditor> = {}): LessonEditor {
 }
 
 /** A lesson just added to a class: a draft with nothing in it yet (A3.14). */
-function newLesson(): LessonEditor {
+function newLesson(overrides: Partial<LessonEditor> = {}): LessonEditor {
   return draftLesson({
     classTitle: 'Mandarin for Campus Life',
     classStatus: 'PUBLISHED',
@@ -103,6 +96,7 @@ function newLesson(): LessonEditor {
       { id: 70, title: 'First Conversations' },
       { id: 71, title: 'Campus Life' },
     ],
+    ...overrides,
   })
 }
 
@@ -464,15 +458,8 @@ describe('AdminLessonEditorPage', () => {
   )
 
   it('saves unsaved edits before it publishes them', async () => {
-    const order: string[] = []
-    api.saveContent.mockImplementation(async () => {
-      order.push('save')
-      return lesson(13, { title: 'University Life 2', hasUnpublishedChanges: true })
-    })
-    api.publish.mockImplementation(async () => {
-      order.push('publish')
-      return lesson(13, { title: 'University Life 2' })
-    })
+    api.saveContent.mockResolvedValue(lesson(13, { title: 'University Life 2', hasUnpublishedChanges: true }))
+    api.publish.mockResolvedValue(lesson(13, { title: 'University Life 2' }))
     const { wrapper } = await mountEditor()
 
     await wrapper.get('#lesson-title').setValue('University Life 2')
@@ -481,7 +468,9 @@ describe('AdminLessonEditorPage', () => {
     await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(order).toEqual(['save', 'publish'])
+    expect(api.saveContent).toHaveBeenCalledOnce()
+    expect(api.publish).toHaveBeenCalledOnce()
+    expect(api.saveContent).toHaveBeenCalledBefore(api.publish)
     expect(statusLine(wrapper).text()).toContain('Published.')
   })
 

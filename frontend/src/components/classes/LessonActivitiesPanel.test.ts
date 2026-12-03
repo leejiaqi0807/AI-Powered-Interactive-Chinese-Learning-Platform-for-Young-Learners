@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred } from '@/test/helpers'
+import { buttonNamed, deferred } from '@/test/helpers'
 import { draftLesson, editorActivity } from '@/test/lessonEditorFixtures'
 import type { LessonEditor } from '@/types/adminClasses'
 
@@ -84,10 +84,11 @@ describe('LessonActivitiesPanel', () => {
   it('edits an added activity in its own slot', async () => {
     const activities = [
       editorActivity('FLASHCARDS', 1, 'University Life Phrases'),
-      editorActivity('TRACING', 2, 'Trace 学 and 生'),
+      editorActivity('TRACING', 2, 'Trace 学 and 生', {
+        characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],
+      }),
       editorActivity('MATCHING', 3, 'Campus Places'),
     ]
-    activities[1]!.characters = [{ character: '学', pinyin: 'xué', meaning: 'study' }]
     api.updateActivity.mockResolvedValue(draftLesson({ activities }))
     const wrapper = mountPanel(draftLesson({ activities }))
 
@@ -124,10 +125,7 @@ describe('LessonActivitiesPanel', () => {
     await flushPromises()
     await wrapper.setProps({ editor: draftLesson({ activities: [latest] }) })
     expect(drawer().text()).toContain('tea')
-    await drawer()
-      .findAll('button')
-      .find((button) => button.text() === 'Continue with reviewed changes')!
-      .trigger('click')
+    await buttonNamed(drawer(), 'Continue with reviewed changes').trigger('click')
     api.updateActivity.mockResolvedValueOnce(draftLesson({ activities: [latest] }))
     await drawer().get('form').trigger('submit')
     await flushPromises()
@@ -170,7 +168,7 @@ describe('LessonActivitiesPanel', () => {
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
-  it('ignores an in-flight activity save that settles after a lesson change', async () => {
+  it.each(['lesson change', 'unmount'])('releases saving and ignores late resolution after %s', async (change) => {
     const pending = deferred<LessonEditor>()
     api.addActivity.mockReturnValueOnce(pending.promise)
     const wrapper = mountPanel(draftLesson({ lessonId: 21 }))
@@ -180,28 +178,14 @@ describe('LessonActivitiesPanel', () => {
     await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
     expect(wrapper.emitted('saving')).toEqual([[true]])
 
-    await wrapper.setProps({ editor: draftLesson({ lessonId: 99 }) })
-    expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(false)
-    expect(wrapper.emitted('saving')).toEqual([[true], [false]])
-
-    pending.resolve(draftLesson({ lessonId: 21 }))
-    await flushPromises()
-    expect(wrapper.emitted('updated')).toBeUndefined()
-    expect(wrapper.emitted('notice')).toBeUndefined()
-  })
-
-  it('releases saving state and ignores late resolution if unmounted mid-save', async () => {
-    const pending = deferred<LessonEditor>()
-    api.addActivity.mockReturnValueOnce(pending.promise)
-    const wrapper = mountPanel(draftLesson({ lessonId: 21 }))
-
-    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
-    await wrapper.get('[data-testid="activity-title"]').setValue('Old Lesson Cards')
-    await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
-    expect(wrapper.emitted('saving')).toEqual([[true]])
-
-    wrapper.unmount()
-    expect(wrapper.emitted('saving')?.at(-1)).toEqual([false])
+    if (change === 'lesson change') {
+      await wrapper.setProps({ editor: draftLesson({ lessonId: 99 }) })
+      expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(false)
+      expect(wrapper.emitted('saving')).toEqual([[true], [false]])
+    } else {
+      wrapper.unmount()
+      expect(wrapper.emitted('saving')?.at(-1)).toEqual([false])
+    }
 
     pending.resolve(draftLesson({ lessonId: 21 }))
     await flushPromises()

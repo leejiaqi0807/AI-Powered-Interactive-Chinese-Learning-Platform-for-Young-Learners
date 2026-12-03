@@ -167,8 +167,8 @@
   font-variant-numeric: tabular-nums;
 }
 .progress-skill.is-focus {
-  background: #f2edfd;
-  border-radius: 9px;
+  border-radius: 8px;
+  background: var(--color-primary-50);
   border-bottom-color: transparent;
 }
 .progress-skill-label {
@@ -415,15 +415,15 @@
   border-end-end-radius: 0;
 }
 .progress-day.is-today > span {
-  box-shadow: inset 0 0 0 1.5px var(--progress-purple);
+  box-shadow: inset 0 0 0 2px var(--text-brand);
 }
 .progress-day.is-latest-goal > span {
-  background: #6743ca;
+  background: var(--text-brand);
   color: white;
 }
 .progress-day.is-future,
 .progress-day.is-before {
-  color: #888197;
+  color: #695f72;
 }
 .progress-streak-foot {
   display: flex;
@@ -545,20 +545,4 @@
   .progress-day.is-today > span {
     outline: 2px solid Highlight;
   }
-}
-
-.student-progress-page .progress-day.is-today > span {
-  box-shadow: inset 0 0 0 2px var(--text-brand);
-}
-.student-progress-page .progress-day.is-latest-goal > span {
-  background: var(--text-brand);
-  color: white;
-}
-.student-progress-page .progress-day.is-future,
-.student-progress-page .progress-day.is-before {
-  color: #695f72;
-}
-.student-progress-page .progress-skill.is-focus {
-  border-radius: 8px;
-  background: var(--color-primary-50);
 }

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
 import * as contentCounts from '@/components/admin/adminContentCounts'
-import { deferred, pageOf } from '@/test/helpers'
+import { buttonNamed, deferred, pageOf } from '@/test/helpers'
 import { adminPracticeItem } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminPracticeSetDetail, AdminPracticeSetRow } from '@/types/learn'
@@ -90,6 +90,11 @@ function toast(wrapper: VueWrapper) {
   return wrapper.get('[data-testid="toast"]')
 }
 
+async function undoLastChange(wrapper: VueWrapper) {
+  await toast(wrapper).get('button').trigger('click')
+  await flushPromises()
+}
+
 function footerButtons(wrapper: VueWrapper): string[] {
   return wrapper.findAll('[data-testid="set-details"] .overlay-footer button').map((button) => button.text())
 }
@@ -133,7 +138,6 @@ describe('AdminPracticeLibraryPage', () => {
   })
 
   it('opens the selected activity in the editor with its saved detail from the list', async () => {
-    api.practiceSet.mockResolvedValue(detail())
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="library-row"] button[aria-label="Edit · Ordering food"]').trigger('click')
     await flushPromises()
@@ -294,8 +298,7 @@ describe('AdminPracticeLibraryPage', () => {
     expect(toast(wrapper).text()).toContain('Ordering food is published. Learners can find it in Practice.')
 
     api.changePracticeSet.mockResolvedValue(draft())
-    await toast(wrapper).get('button').trigger('click')
-    await flushPromises()
+    await undoLastChange(wrapper)
     expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'unpublish')
     expect(listLoads()).toBe(loads + 2)
     // The Undo's own toast offers no Undo.
@@ -315,8 +318,7 @@ describe('AdminPracticeLibraryPage', () => {
 
     // Not Restore, which would make it a draft: the server puts it back as it was.
     api.changePracticeSet.mockResolvedValue(detail())
-    await toast(wrapper).get('button').trigger('click')
-    await flushPromises()
+    await undoLastChange(wrapper)
     expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'unarchive')
     expect(toast(wrapper).text()).toBe('Restored: “Ordering food”.')
   })
@@ -335,8 +337,7 @@ describe('AdminPracticeLibraryPage', () => {
     expect(toast(wrapper).get('button').text()).toBe('Undo')
 
     api.changePracticeSet.mockResolvedValue(detail())
-    await toast(wrapper).get('button').trigger('click')
-    await flushPromises()
+    await undoLastChange(wrapper)
     expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'publish')
     // The Undo's own toast offers none.
     expect(toast(wrapper).text()).toBe('Ordering food is published. Learners can find it in Practice.')
@@ -366,8 +367,7 @@ describe('AdminPracticeLibraryPage', () => {
       expect(toast(wrapper).text()).toContain(message)
 
       api.changePracticeSet.mockResolvedValue(detail({ status: 'ARCHIVED' }))
-      await toast(wrapper).get('button').trigger('click')
-      await flushPromises()
+      await undoLastChange(wrapper)
       expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'archive')
       expect(toast(wrapper).text()).toBe('Archived: “Ordering food”.')
     },
@@ -451,8 +451,7 @@ describe('AdminPracticeLibraryPage', () => {
     await flushPromises()
 
     api.changePracticeSet.mockRejectedValue(new Error('offline'))
-    await toast(wrapper).get('button').trigger('click')
-    await flushPromises()
+    await undoLastChange(wrapper)
     expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'unarchive')
     expect(wrapper.get('.data-notice').text()).toContain('Your changes could not be saved. Please try again.')
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
@@ -499,12 +498,9 @@ describe('AdminPracticeLibraryPage', () => {
     expect(title.element.value).toBe('My local edit')
     expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeDefined()
     api.practiceSet.mockResolvedValue(detail({ title: 'Saved in the other editor' }))
-    const viewSaved = wrapper
-      .get('[data-testid="set-editor"]')
-      .findAll('button')
-      .find((button) => button.text() === 'Discard my edits and view saved activity')
-    expect(viewSaved).toBeDefined()
-    await viewSaved!.trigger('click')
+    await buttonNamed(wrapper.get('[data-testid="set-editor"]'), 'Discard my edits and view saved activity').trigger(
+      'click',
+    )
     await flushPromises()
     expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe('Saved in the other editor')
   })
@@ -580,11 +576,7 @@ describe('AdminPracticeLibraryPage', () => {
     expect(itemInputs()[3]!.attributes('aria-label')).toBe('Example sentence, card 1')
     await itemInputs()[3]!.setValue('我喜欢红色。')
     await itemInputs()[4]!.setValue('I like red.')
-    const addCard = wrapper
-      .get('[data-testid="set-editor"]')
-      .findAll('button')
-      .find((button) => button.text() === 'Add card')!
-    await addCard.trigger('click')
+    await buttonNamed(wrapper.get('[data-testid="set-editor"]'), 'Add card').trigger('click')
     const secondCard = () => wrapper.findAll('[data-testid="editor-item"]')[1]!.findAll('input')
     await secondCard()[0]!.setValue('蓝色')
     await secondCard()[2]!.setValue('blue')

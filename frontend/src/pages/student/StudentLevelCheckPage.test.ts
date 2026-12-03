@@ -28,6 +28,8 @@ async function answerOnce(wrapper: Awaited<ReturnType<typeof mountPage>>['wrappe
   await flushPromises()
 }
 
+const skippedFeedback = { correct: false, skipped: true, correctAnswer: 'Hello', explanation: null }
+
 describe('StudentLevelCheckPage', () => {
   beforeEach(() => {
     setAccessToken(null)
@@ -39,12 +41,7 @@ describe('StudentLevelCheckPage', () => {
     // A test that leaves in the middle of the check uses only the first answer: the second must not reach the next test.
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(
       checkDone({
-        feedback: {
-          correct: false,
-          skipped: true,
-          correctAnswer: 'Hello',
-          explanation: null,
-        },
+        feedback: skippedFeedback,
       }),
     )
   })
@@ -199,12 +196,7 @@ describe('StudentLevelCheckPage', () => {
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(
       checkDone({
         runToken: 'signed-token',
-        feedback: {
-          correct: false,
-          skipped: true,
-          correctAnswer: 'Hello',
-          explanation: null,
-        },
+        feedback: skippedFeedback,
       }),
     )
     api.retake.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ level: 'BEGINNER_2', changed: true })

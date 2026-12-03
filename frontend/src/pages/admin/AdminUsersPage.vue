@@ -242,13 +242,16 @@ const page = ref(pageFromQuery(route.query.page))
 const hasFilters = computed(() => Boolean(keyword.value || role.value || account.value))
 
 // When the initial page is unfiltered, the main list response already carries the total account count.
-const accounts = useResource(() => adminUsersApi.list({ page: 0, size: 1 }), hasFilters.value)
+const accountCount = useResource(
+  async () => (await adminUsersApi.list({ page: 0, size: 1 })).totalItems,
+  hasFilters.value,
+)
 const tabs = computed<RouteTab[]>(() => [
   {
     label: t('adminUsers.tabAllUsers'),
     to: { name: 'admin-users' },
     icon: 'users',
-    count: accounts.data.value?.totalItems,
+    count: accountCount.data.value ?? undefined,
     testId: 'admin-users-tab-all',
   },
 ])
@@ -273,10 +276,10 @@ const users = useResource(() =>
 )
 
 watch(users.data, (loaded) => {
-  if (loaded && !hasFilters.value) accounts.replace(loaded)
+  if (loaded && !hasFilters.value) accountCount.replace(loaded.totalItems)
 })
 function loadMissingAccountCount(): void {
-  if (hasFilters.value && accounts.data.value === null && !accounts.loading.value) void accounts.reload()
+  if (hasFilters.value && accountCount.data.value === null && !accountCount.loading.value) void accountCount.reload()
 }
 
 watch(hasFilters, loadMissingAccountCount)
@@ -452,6 +455,6 @@ function onInviteSent(email: string): void {
 
 function onInviteAccepted(): void {
   void users.reload()
-  if (hasFilters.value) void accounts.reload()
+  if (hasFilters.value) void accountCount.reload()
 }
 </script>

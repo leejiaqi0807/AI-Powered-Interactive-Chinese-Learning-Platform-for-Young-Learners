@@ -5,6 +5,7 @@ import static com.example.aichinese.support.ConcurrentTransactions.withEarlierRe
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -63,6 +64,9 @@ import com.example.aichinese.support.TestUploadFixtures;
 @TestPropertySource(properties = {"app.ai.enable-real-provider=true", "app.ai.api-key=test-key", "app.ai.provider=openai"})
 class AiSessionConcurrencyTests extends ApiIntegrationTest {
 
+    private static final CreatePracticeCheckRequest HANDWRITING =
+            new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en");
+
     @Autowired private AiService ai;
     @Autowired private AiPracticeCheckService checks;
     @Autowired private AccountDeletionService deletion;
@@ -90,51 +94,49 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
         when(provider.generateText(any())).thenAnswer(invocation -> answer(invocation.getArgument(0)));
     }
 
+    private static MockMultipartFile handwritingFile() {
+        return new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng());
+    }
+
     @Test
     void aConcurrentRetryGetsAConflictThenReusesTheCompletedCheck() throws Exception {
         UUID key = UUID.randomUUID();
-        var fields = new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en");
-        var file = new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng());
+        var file = handwritingFile();
         withPausedOperation(pause -> {
             doAnswer(invocation -> {
                 pause.run();
                 return answer(invocation.getArgument(0));
             }).when(provider).generateText(any());
-            assertThat(checks.check(principal, fields, file, key).status()).isEqualTo(AiRequestStatus.SUCCESS);
-        }, () -> assertThat(catchThrowable(() -> checks.check(principal, fields, file, key)))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        response -> assertThat(response.getStatusCode().value()).isEqualTo(409)));
-        assertThat(checks.check(principal, fields, file, key).status()).isEqualTo(AiRequestStatus.SUCCESS);
+            assertThat(checks.check(principal, HANDWRITING, file, key).status()).isEqualTo(AiRequestStatus.SUCCESS);
+        }, () -> assertHttpError(() -> checks.check(principal, HANDWRITING, file, key), 409));
+        assertThat(checks.check(principal, HANDWRITING, file, key).status()).isEqualTo(AiRequestStatus.SUCCESS);
         assertThat(count("select count(*) from ai_practice_checks where student_user_id = ?")).isOne();
         assertThat(count("select count(*) from ai_usage_logs where user_id = ?")).isOne();
     }
 
     @Test
     void aQuotaRefusalLeavesTheSameUploadReadyToRetry() {
-        var request = new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en");
-        var file = new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng());
+        var file = handwritingFile();
         UUID key = UUID.randomUUID();
         doThrow(new ResponseStatusException(TOO_MANY_REQUESTS))
                 .doCallRealMethod().when(gateway).execute(any());
-        assertThat(catchThrowable(() -> checks.check(principal, request, file, key)))
-                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(429));
-        assertThat(checks.check(principal, request, file, key).status()).isEqualTo(AiRequestStatus.SUCCESS);
+        assertHttpError(() -> checks.check(principal, HANDWRITING, file, key), 429);
+        assertThat(checks.check(principal, HANDWRITING, file, key).status()).isEqualTo(AiRequestStatus.SUCCESS);
         assertThat(count("select count(*) from ai_practice_checks where student_user_id = ?")).isOne();
     }
 
     @Test
     void interruptedScoringNeverSilentlyCallsTheProviderAgain() {
-        var request = new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en");
-        var file = new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng());
+        var file = handwritingFile();
         UUID key = UUID.randomUUID();
         doThrow(new IllegalStateException("Interrupted before result commit"))
                 .when(gateway).execute(any());
-        assertThat(catchThrowable(() -> checks.check(principal, request, file, key))).isInstanceOf(IllegalStateException.class);
+        assertThat(catchThrowable(() -> checks.check(principal, HANDWRITING, file, key))).isInstanceOf(IllegalStateException.class);
         jdbc.update("update operation_receipts set started_at = date_sub(now(), interval 1 hour) where operation_id = ?", key.toString());
-        var retry = checks.check(principal, request, file, key);
+        var retry = checks.check(principal, HANDWRITING, file, key);
         assertThat(retry.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(retry.message()).contains("interrupted");
-        assertThat(checks.check(principal, request, file, key)).isEqualTo(retry);
+        assertThat(checks.check(principal, HANDWRITING, file, key)).isEqualTo(retry);
         assertThat(count("select count(*) from ai_practice_checks where student_user_id = ?")).isZero();
     }
 
@@ -204,9 +206,7 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(strings = {"deleted", "disabled", "signed_out"})
     void revokedPrincipalCannotStartAnotherProviderCall(String action) {
         endSession(action);
-        Throwable failure = catchThrowable(() -> request("chat"));
-        assertThat(failure).isInstanceOfSatisfying(ResponseStatusException.class,
-                response -> assertThat(response.getStatusCode().value()).isEqualTo(401));
+        assertHttpError(() -> request("chat"), 401);
         verifyNoInteractions(provider);
         assertThat(count("select count(*) from ai_usage_logs where user_id = ?")).isZero();
     }
@@ -215,14 +215,12 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(strings = {"deleted", "disabled", "signed_out"})
     void usageWriteRefreshesAnEarlierManagedAccountBeforeValidating(String action) {
         User expected = user(principal.getUsername());
-        Throwable failure = catchThrowable(() -> withEarlierRead(transactions,
+        assertHttpError(() -> withEarlierRead(transactions,
                 () -> userRepository.findById(principal.getUserId()).orElseThrow(),
                 () -> usage.logUsage(new AiLogService.UsageEntry(expected, principal.getSessionId(),
                         AiFeatureKey.CHAT_TUTOR, "en", AiRequestStatus.SUCCESS,
                         "test-provider", "test-model", 10, 8, 6, null)),
-                () -> endSession(action)));
-        assertThat(failure).isInstanceOfSatisfying(ResponseStatusException.class,
-                response -> assertThat(response.getStatusCode().value()).isEqualTo(401));
+                () -> endSession(action)), 401);
         assertThat(count("select count(*) from ai_usage_logs where user_id = ?")).isZero();
     }
 
@@ -273,8 +271,8 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     private void request(String feature) {
         switch (feature) {
             case "chat" -> completeChat(new AiChatRequest("How do I say hello?", "en", null));
-            case "photo" -> checks.check(principal, new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en"),
-                    new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng()), null);
+            case "photo" -> checks.check(principal, HANDWRITING,
+                    handwritingFile(), null);
             case "quiz" -> ai.quizGenerator(principal, new AiQuizGeneratorRequest("Greetings", 1, "en"));
             default -> throw new AssertionError(feature);
         }

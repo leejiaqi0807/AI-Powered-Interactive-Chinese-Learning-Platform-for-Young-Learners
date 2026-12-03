@@ -6,16 +6,14 @@ import { APP_LANGUAGES, type AppLanguage } from '@/types/api'
 import { classPlayerMessages } from './classPlayerMessages'
 import { i18n } from './i18n'
 
-const LOCALES = APP_LANGUAGES
-type Locale = AppLanguage
-type LocaleBundle = Partial<Record<Locale, unknown>>
+type LocaleBundle = Partial<Record<AppLanguage, unknown>>
 
 /** Every module of this folder whose name ends in `Messages.ts`, so a new bundle is checked without extra code. */
 const modules = import.meta.glob<Record<string, unknown>>('./*Messages.ts', { eager: true })
 
 /** Recognise a bundle even when one of its locales is accidentally removed. */
 function isLocaleBundle(value: unknown): value is LocaleBundle {
-  return typeof value === 'object' && value !== null && LOCALES.some((locale) => locale in value)
+  return typeof value === 'object' && value !== null && APP_LANGUAGES.some((locale) => locale in value)
 }
 
 /** Nested sections (e.g. legal terms / privacy) become dotted keys: `terms.title`. Empty sections fail validation. */
@@ -58,11 +56,11 @@ describe('EN / MS / zh-CN message bundles (FRLANG01, FRLANG02)', () => {
   })
 
   it.each(bundles)('%s has the same keys and placeholders in every locale, with no empty text', (_name, bundle) => {
-    expect(Object.keys(bundle).sort(), 'locales').toEqual([...LOCALES].sort())
+    expect(Object.keys(bundle).sort(), 'locales').toEqual([...APP_LANGUAGES].sort())
     const english = flatten(bundle.en)
     const englishKeys = Object.keys(english).sort()
     expect(englishKeys.length, 'English message keys').toBeGreaterThan(0)
-    for (const locale of LOCALES) {
+    for (const locale of APP_LANGUAGES) {
       const messages = flatten(bundle[locale])
       expect(Object.keys(messages).sort(), locale).toEqual(englishKeys)
       for (const [key, message] of Object.entries(messages)) {
@@ -110,7 +108,7 @@ describe('EN / MS / zh-CN message bundles (FRLANG01, FRLANG02)', () => {
     ['learn', ['learnSharedMessages', 'learnBadgeMessages', 'learnMessages']],
     ['adminLearning', ['adminLearningSharedMessages', 'adminLearningPathMessages', 'adminPracticeLibraryMessages']],
   ] as const)('the %s bundles merged under one namespace never define the same key twice', (_namespace, names) => {
-    for (const locale of LOCALES) {
+    for (const locale of APP_LANGUAGES) {
       const owners = new Map<string, string>()
       for (const name of names) {
         const bundle = modules[`./${name}.ts`]?.[name] as LocaleBundle | undefined
@@ -132,10 +130,10 @@ describe('EN / MS / zh-CN message bundles (FRLANG01, FRLANG02)', () => {
 
   it.each(bundles)('%s compiles in every locale (no stray linked-message or placeholder syntax)', (_name, bundle) => {
     const messages = Object.fromEntries(
-      LOCALES.map((locale) => [locale, { bundle: bundle[locale] as Record<string, unknown> }]),
+      APP_LANGUAGES.map((locale) => [locale, { bundle: bundle[locale] as Record<string, unknown> }]),
     )
     const instance = createI18n({ legacy: false, locale: 'en', messages, missingWarn: false, fallbackWarn: false })
-    for (const locale of LOCALES) {
+    for (const locale of APP_LANGUAGES) {
       instance.global.locale.value = locale
       for (const key of Object.keys(flatten(bundle[locale]))) {
         expect(() => instance.global.t(`bundle.${key}`, { count: 2 }), `${locale}.${key}`).not.toThrow()

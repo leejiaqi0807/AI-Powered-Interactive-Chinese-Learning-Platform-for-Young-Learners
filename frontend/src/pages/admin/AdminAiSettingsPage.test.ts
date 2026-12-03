@@ -51,7 +51,7 @@ describe('AdminAiSettingsPage', () => {
   })
 
   it('retries loading settings after an initial load error', async () => {
-    api.settings.mockRejectedValueOnce(new Error('Service down')).mockResolvedValueOnce(SETTINGS)
+    api.settings.mockRejectedValueOnce(new Error('Service down'))
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('AI settings could not be loaded.')
@@ -86,10 +86,8 @@ describe('AdminAiSettingsPage', () => {
 
   it('keeps the draft after a conflict until the admin chooses to load the saved values', async () => {
     api.updateSettings.mockRejectedValue({ response: { status: 409 } })
-    api.settings
-      .mockResolvedValueOnce(SETTINGS)
-      .mockResolvedValueOnce({ ...SETTINGS, revision: 'new', aiNoticeText: 'Saved elsewhere.' })
     const wrapper = await mountPage()
+    api.settings.mockResolvedValueOnce({ ...SETTINGS, revision: 'new', aiNoticeText: 'Saved elsewhere.' })
     const field = wrapper.get<HTMLTextAreaElement>('textarea')
     await field.setValue('My draft.')
     await wrapper.get('form').trigger('submit')

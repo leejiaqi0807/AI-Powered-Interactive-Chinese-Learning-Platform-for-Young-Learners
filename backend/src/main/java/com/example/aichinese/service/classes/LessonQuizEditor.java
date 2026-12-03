@@ -14,7 +14,6 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.QuizOptionRequest;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
 import com.example.aichinese.dto.classes.QuizRequest;
@@ -68,10 +67,6 @@ class LessonQuizEditor {
         quiz.setHintsAllowed(Boolean.TRUE.equals(request.hintsAllowed()));
         quiz.setContentStatus(ContentStatus.DRAFT);
         quizRepository.save(quiz);
-    }
-
-    void updateQuiz(Quiz quiz, ClassRequests.QuizSettings request) {
-        quiz.setHintsAllowed(request.hintsAllowed());
     }
 
     Quiz requireCanAddQuestion(Lesson lesson, Long quizId) {
@@ -131,10 +126,6 @@ class LessonQuizEditor {
     void updateQuestion(QuizQuestion question, LessonRevisionDiff.QuestionContent validated) {
         question.setAiDraft(false);
         applyQuestion(question, validated, false);
-    }
-
-    void keepQuestion(QuizQuestion question) {
-        question.setAiDraft(false);
     }
 
     void deleteQuestion(QuizQuestion question) {

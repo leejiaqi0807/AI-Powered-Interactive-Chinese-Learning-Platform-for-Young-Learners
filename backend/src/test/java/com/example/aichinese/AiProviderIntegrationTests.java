@@ -249,6 +249,11 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.lines.length()").value(4))
                 .andExpect(jsonPath("$.data.lines[0].translation").value("Tengah hari, saya makan di kantin."))
                 .andExpect(jsonPath("$.data.lines[1].chinese").value("饭很好吃。"))
+                .andExpect(jsonPath("$.data.vocabularyList.length()").value(4))
+                .andExpect(jsonPath("$.data.vocabularyList[0].chineseWord").value("食堂"))
+                .andExpect(jsonPath("$.data.vocabularyList[0].pinyin").value("shítáng"))
+                .andExpect(jsonPath("$.data.vocabularyList[0].englishMeaning").value("canteen"))
+                .andExpect(jsonPath("$.data.vocabularyList[0].bahasaMelayuMeaning").value("kantin"))
                 .andExpect(jsonPath("$.data.comprehensionQuestions.length()").value(2));
     }
 
@@ -562,6 +567,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                     {"chinese":"我喝茶。","pinyin":"Wǒ hē chá.","translation":"Saya minum teh."},
                     {"chinese":"我吃饱了。","pinyin":"Wǒ chībǎo le.","translation":"Saya sudah kenyang."}],
                     "vocabularyList":[
+                    {"chineseWord":"图书馆","pinyin":"túshūguǎn","englishMeaning":"library"},
                     {"chineseWord":"食堂","pinyin":"shítáng","englishMeaning":"canteen","bahasaMelayuMeaning":"kantin"},
                     {"chineseWord":"饭","pinyin":"fàn","englishMeaning":"rice","bahasaMelayuMeaning":"nasi"},
                     {"chineseWord":"茶","pinyin":"chá","englishMeaning":"tea","bahasaMelayuMeaning":"teh"},

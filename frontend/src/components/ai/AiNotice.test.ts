@@ -15,6 +15,12 @@ function mountNotice(liveVideo?: boolean) {
   })
 }
 
+async function openDrawer(wrapper: ReturnType<typeof mountNotice>) {
+  await wrapper.get('[data-testid="ai-responsible-link"]').trigger('click')
+  await flushPromises()
+  return wrapper.get('[data-testid="ai-responsible-drawer"]')
+}
+
 describe('AiNotice', () => {
   beforeEach(() => {
     mocks.platformSettings.mockReset()
@@ -32,10 +38,7 @@ describe('AiNotice', () => {
     mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'AI can make mistakes.', aiProvider: '' })
     const wrapper = mountNotice()
 
-    await wrapper.get('[data-testid="ai-responsible-link"]').trigger('click')
-    await flushPromises()
-
-    const drawer = wrapper.get('[data-testid="ai-responsible-drawer"]')
+    const drawer = await openDrawer(wrapper)
     expect(drawer.classes()).toContain('overlay-panel--drawer')
     expect(drawer.get('.overlay-title').text()).toBe('Responsible AI guidance')
     expect(drawer.findAll('.ai-guidance-section')).toHaveLength(7)
@@ -51,10 +54,7 @@ describe('AiNotice', () => {
     mocks.platformSettings.mockResolvedValue({ aiProvider: '' })
     const wrapper = mountNotice(true)
 
-    await wrapper.get('[data-testid="ai-responsible-link"]').trigger('click')
-    await flushPromises()
-
-    const drawer = wrapper.get('[data-testid="ai-responsible-drawer"]')
+    const drawer = await openDrawer(wrapper)
     expect(drawer.text()).toContain(
       'Tavus receives the call audio and any recent messages from the current conversation',
     )
@@ -67,18 +67,14 @@ describe('AiNotice', () => {
     mocks.platformSettings.mockResolvedValue({ aiProvider: 'openai' })
 
     const inherited = mountNotice()
-    await inherited.get('[data-testid="ai-responsible-link"]').trigger('click')
-    await flushPromises()
-    expect(inherited.get('[data-testid="ai-responsible-drawer"]').text()).toContain(
+    const inheritedDrawer = await openDrawer(inherited)
+    expect(inheritedDrawer.text()).toContain(
       'Tavus receives the call audio and any recent messages from the current conversation',
     )
 
     const suppressed = mountNotice(false)
-    await suppressed.get('[data-testid="ai-responsible-link"]').trigger('click')
-    await flushPromises()
-    expect(suppressed.get('[data-testid="ai-responsible-drawer"]').text()).not.toContain(
-      'Tavus receives the call audio',
-    )
+    const suppressedDrawer = await openDrawer(suppressed)
+    expect(suppressedDrawer.text()).not.toContain('Tavus receives the call audio')
 
     const directDrawer = mount(AiResponsibleAiDrawer, {
       global: { stubs: { IconGlyph: true, teleport: true } },

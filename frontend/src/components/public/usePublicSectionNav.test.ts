@@ -70,6 +70,11 @@ describe('usePublicSectionNav', () => {
     }
   }
 
+  function scrollFrame() {
+    window.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersToNextFrame()
+  }
+
   it('tracks sections via scroll-spy with scrollPaddingTop and rAF throttling', () => {
     const rafCallbacks: FrameRequestCallback[] = []
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
@@ -97,15 +102,6 @@ describe('usePublicSectionNav', () => {
   })
 
   it('keeps a pinned section through settle window and unpins on wheel or non-editable scroll keys', () => {
-    const rafCallbacks: FrameRequestCallback[] = []
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
-      rafCallbacks.push(cb)
-      return rafCallbacks.length
-    })
-    const flushRaf = () => {
-      while (rafCallbacks.length) rafCallbacks.shift()!(0)
-    }
-
     const { api } = mountNav()
     setSectionTops({ a: 0, b: 300, c: 600 })
 
@@ -113,8 +109,7 @@ describe('usePublicSectionNav', () => {
     expect(api.activeId.value).toBe('c')
 
     // Scrolling during settle keeps the pin alive.
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollFrame()
     expect(api.activeId.value).toBe('c')
 
     // Keydown inside an input does NOT unpin.
@@ -122,35 +117,30 @@ describe('usePublicSectionNav', () => {
     document.body.appendChild(input)
     onTestFinished(() => input.remove())
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollFrame()
     expect(api.activeId.value).toBe('c')
 
     // Pressing ArrowDown outside editable elements unpins and lets scroll update activeId.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollFrame()
     expect(api.activeId.value).toBe('a')
 
     // Pin again, settle finishes after scrollend, next scroll unpins.
     api.pinSection('c')
     window.dispatchEvent(new Event('scrollend'))
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollFrame()
     expect(api.activeId.value).toBe('a')
 
     // Pin again, wheel unpins immediately.
     api.pinSection('b')
     window.dispatchEvent(new Event('wheel'))
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollFrame()
     expect(api.activeId.value).toBe('a')
 
     // Pin again; after the 150ms settle timer elapses without scrollend, the next scroll unpins.
     api.pinSection('c')
     vi.advanceTimersByTime(150)
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollFrame()
     expect(api.activeId.value).toBe('a')
   })
 

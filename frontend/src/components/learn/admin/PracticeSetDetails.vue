@@ -31,13 +31,9 @@
         <div v-if="sample" class="set-sample" :data-practice-type="set.type" data-testid="set-sample">
           <IconGlyph class="set-sample-icon" :name="PRACTICE_ACTIVITIES[set.type].icon" :size="20" />
           <div v-if="set.type === 'TRACING'" class="set-trace-characters">
-            <span
-              v-for="(character, index) in Array.from(sample.text.replace(/\s/g, ''))"
-              :key="index"
-              class="hanzi"
-              lang="zh-CN"
-              >{{ character }}</span
-            >
+            <span v-for="(character, index) in tracingGlyphs(sample.text)" :key="index" class="hanzi" lang="zh-CN">{{
+              character
+            }}</span>
           </div>
           <strong v-else class="set-sample-text"><CjkText :text="sample.text" /></strong>
           <span v-if="sample.pinyin" lang="zh-Latn">{{ sample.pinyin }}</span>
@@ -155,6 +151,7 @@ import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMess
 import type { AdminPracticeSetDetail, PracticeHistoryAction, PracticeSetAction, PracticeType } from '@/types/learn'
 import { formatDateTime, formatNumber } from '@/utils/format'
 import { setStatusKey } from '@/utils/learnLabels'
+import { tracingGlyphs } from '@/utils/tracing'
 
 /**
  * A Practice set's details (A4.10, A4.17): its level and size, who played it once it was published, its history (what

@@ -57,7 +57,7 @@
       :label="t('classCatalogue.pagination')"
       @update:page="changePage"
     />
-    <div v-if="showAllLink && theme !== null" class="class-catalogue-more">
+    <div v-if="!studentList && theme !== null" class="class-catalogue-more">
       <p>{{ t('classCatalogue.lookingElse') }}</p>
       <button class="btn btn-secondary" type="button" data-testid="catalogue-see-all" @click="seeAllClasses">
         {{ t('classCatalogue.seeAll') }}
@@ -70,7 +70,7 @@
 import { computed, nextTick, useId, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import FilterChips, { type FilterChipOption } from '@/components/common/FilterChips.vue'
+import FilterChips, { type FilterChipOption, type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import StudentClassListSkeleton from './StudentClassListSkeleton.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -84,14 +84,10 @@ import type { CatalogueQuery, ClassCard } from '@/types/classes'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import '@/styles/classes.css'
 
-const props = withDefaults(
-  defineProps<{
-    load: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>
-    showAllLink?: boolean
-    studentList?: boolean
-  }>(),
-  { showAllLink: false, studentList: false },
-)
+const props = defineProps<{
+  load: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>
+  studentList?: boolean
+}>()
 defineSlots<{
   header?(props: {
     catalogueCount: number | null
@@ -108,7 +104,7 @@ const { resource, allCards, themes, theme, selectTheme, page, items, totalItems,
   (query) => props.load(query),
 )
 const headingId = useId()
-const themeChips = useTemplateRef<{ focusSelected: () => void }>('themeChips')
+const themeChips = useTemplateRef<FilterChipsHandle>('themeChips')
 const themeOptions = computed(() => [
   { value: null, label: t('classCatalogue.filters.all'), count: props.studentList ? undefined : allCards.value.length },
   ...themes.value.map(({ name, count }) => ({ value: name, label: name, count })),

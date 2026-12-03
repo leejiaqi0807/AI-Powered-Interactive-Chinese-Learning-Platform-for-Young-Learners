@@ -8,11 +8,7 @@ import { byTestId } from '@/test/helpers'
 
 import AppToast from './AppToast.vue'
 
-function makeAction(): ToastAction & {
-  run: ReturnType<typeof vi.fn<() => void>>
-  hold: ReturnType<typeof vi.fn<() => void>>
-  release: ReturnType<typeof vi.fn<() => void>>
-} {
+function makeAction() {
   return {
     label: 'Undo',
     run: vi.fn(),
@@ -27,7 +23,7 @@ function mountToast(message: string, action: ToastAction | null) {
     props: { message, action },
     global: { stubs: { IconGlyph: true } },
   })
-  return { wrapper, toast: byTestId('toast')! }
+  return { wrapper, toast: byTestId('toast') }
 }
 
 describe('AppToast', () => {

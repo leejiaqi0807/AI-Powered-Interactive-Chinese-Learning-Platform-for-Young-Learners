@@ -95,11 +95,9 @@ describe('AdminHintRules', () => {
 
   it('holds an unsaved rule after a conflict and loads the saved rules on request', async () => {
     const latest = POLICY.map((level) => (level.tier === 'HSK1' ? { ...level, delaySeconds: 30 } : level))
-    adminAiApi.hintPolicy
-      .mockResolvedValueOnce({ levels: POLICY, revision: 'old' })
-      .mockResolvedValueOnce({ levels: latest, revision: 'new' })
     adminAiApi.saveHintPolicy.mockRejectedValue({ response: { status: 409 } })
     const wrapper = await mountRules()
+    adminAiApi.hintPolicy.mockResolvedValueOnce({ levels: latest, revision: 'new' })
     const select = wrapper.get<HTMLSelectElement>('[data-testid="hint-rule-HSK1"] select')
     await select.setValue(20)
     await wrapper.get('form').trigger('submit')
@@ -131,9 +129,7 @@ describe('AdminHintRules', () => {
   })
 
   it('says so and offers a retry when the rules could not be loaded', async () => {
-    adminAiApi.hintPolicy
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({ levels: POLICY, revision: 'old' })
+    adminAiApi.hintPolicy.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountRules()
 
     expect(wrapper.get('[role="alert"]').text()).toContain(adminAiMessages.en.hintsLoadFailed)

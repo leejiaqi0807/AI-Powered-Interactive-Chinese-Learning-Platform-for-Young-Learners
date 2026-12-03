@@ -5,7 +5,7 @@ import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import { today } from '@/test/learnFixtures'
-import { homeView, planSummary } from '@/test/planFixtures'
+import { homeNext, homeView, planSummary } from '@/test/planFixtures'
 import type { HomeView } from '@/types/plan'
 
 const api = vi.hoisted(() => ({ home: vi.fn(), resend: vi.fn(), setDailyGoal: vi.fn() }))
@@ -47,16 +47,11 @@ describe('StudentHomePage', () => {
   })
 
   it('keeps a working Practice entry when no Xiaomei conversation is available', async () => {
-    vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', '')
     api.home.mockResolvedValue(homeView({ textConversationAvailable: false, today: FIRST_DAY, firstTime: false }))
-    try {
-      const { wrapper } = await mountPage()
-      const list = wrapper.get('[data-testid="home-today"]')
-      expect(list.text()).not.toContain('Start talking')
-      expect(list.find('a[href="/student/practice"]').exists()).toBe(true)
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    const { wrapper } = await mountPage()
+    const list = wrapper.get('[data-testid="home-today"]')
+    expect(list.text()).not.toContain('Start talking')
+    expect(list.find('a[href="/student/practice"]').exists()).toBe(true)
   })
 
   it('shows the goal as a strip, the next lesson as the one big action, and today’s plan beside it', async () => {
@@ -112,17 +107,15 @@ describe('StudentHomePage', () => {
   })
 
   it('shows the four tones on the introductory pinyin unit with its actual lesson word', async () => {
-    const next = homeView().next!
     api.home.mockResolvedValue(
       homeView({
         firstTime: true,
-        next: {
-          ...next,
+        next: homeNext({
           unitTitle: 'Pinyin and tones',
           unitTitleZh: '拼音',
           character: '妈',
           phrase: { hanzi: '妈', pinyin: 'mā', meaning: 'mum' },
-        },
+        }),
       }),
     )
     const { wrapper } = await mountPage()
@@ -132,9 +125,8 @@ describe('StudentHomePage', () => {
   })
 
   it('keeps a sentence meaning with the example and uses only the matching word on the character card', async () => {
-    const next = homeView().next!
     api.home.mockResolvedValue(
-      homeView({ next: { ...next, characterWord: { hanzi: '我', pinyin: 'wǒ', meaning: 'I' } } }),
+      homeView({ next: homeNext({ characterWord: { hanzi: '我', pinyin: 'wǒ', meaning: 'I' } }) }),
     )
     const { wrapper } = await mountPage()
     expect(wrapper.find('.home-tone-sample').exists()).toBe(false)
@@ -233,8 +225,7 @@ describe('StudentHomePage', () => {
     ['ms', 'Seterusnya dalam Belajar · Unit 1 · Say hello', 'Seterusnya dalam pelan anda'],
     ['zh-CN', '学习的下一步 · 第 1 单元 · Say hello', '计划的下一步'],
   ] as const)('does not call a lesson past the plan “next in your plan” (%s)', async (lang, shown, notShown) => {
-    const view = homeView()
-    api.home.mockResolvedValue({ ...view, next: { ...view.next!, inPlan: false } })
+    api.home.mockResolvedValue(homeView({ next: homeNext({ inPlan: false }) }))
     const { wrapper } = await mountPage()
     i18n.global.locale.value = lang
     await flushPromises()
@@ -320,15 +311,15 @@ describe('StudentHomePage', () => {
     ['ms', '2 pelajaran · kira-kira 19 minit lagi'],
     ['zh-CN', '共 2 节课，剩余约 19 分钟'],
   ] as const)('uses the remaining unit time on a first visit in %s', async (lang, expected) => {
-    const next = homeView().next!
+    const { lessonId } = homeNext()
     const stops = [
-      { id: next.lessonId, position: 1, state: 'AVAILABLE' as const, current: true },
-      { id: next.lessonId + 1, position: 2, state: 'LOCKED' as const, current: false },
+      { id: lessonId, position: 1, state: 'AVAILABLE' as const, current: true },
+      { id: lessonId + 1, position: 2, state: 'LOCKED' as const, current: false },
     ]
     api.home.mockResolvedValue(
       homeView({
         firstTime: true,
-        next: { ...next, stops, minutes: 4, unitMinutesLeft: 19, quickReview: false },
+        next: homeNext({ stops, minutes: 4, unitMinutesLeft: 19, quickReview: false }),
       }),
     )
     i18n.global.locale.value = lang
@@ -337,8 +328,7 @@ describe('StudentHomePage', () => {
   })
 
   it('starts a first-time learner past the plan from “Start here”, not “First in your plan”', async () => {
-    const view = homeView()
-    api.home.mockResolvedValue({ ...view, firstTime: true, next: { ...view.next!, inPlan: false } })
+    api.home.mockResolvedValue(homeView({ firstTime: true, next: homeNext({ inPlan: false }) }))
     const { wrapper } = await mountPage()
 
     const next = wrapper.get('[data-testid="home-next"]')
@@ -498,7 +488,7 @@ describe('StudentHomePage', () => {
   it('surfaces a non-destructive refresh error with Retry and omits the back-online toast if reload fails', async () => {
     const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     const { wrapper } = await mountPage()
-    api.home.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(homeView())
+    api.home.mockRejectedValueOnce(new Error('offline'))
 
     onLine.mockReturnValue(true)
     window.dispatchEvent(new Event('online'))
@@ -543,11 +533,9 @@ describe('StudentHomePage', () => {
   })
 
   it('makes an open level checkpoint the next step once every lesson of the level is done', async () => {
-    const base = homeView()
-    api.home.mockResolvedValue({
-      ...base,
-      next: { ...base.next!, lessonId: 400, title: 'Level 1 checkpoint', kind: 'CHECKPOINT', phrase: null },
-    })
+    api.home.mockResolvedValue(
+      homeView({ next: homeNext({ lessonId: 400, title: 'Level 1 checkpoint', kind: 'CHECKPOINT', phrase: null }) }),
+    )
     const { wrapper } = await mountPage()
 
     const next = wrapper.get('[data-testid="home-next"]')
@@ -565,28 +553,27 @@ describe('StudentHomePage', () => {
   ] as const)(
     'shows a checkpoint with its level and its units (%s, in plan: %s)',
     async (lang, inPlan, eyebrow, label, unit) => {
-      const base = homeView()
       const units = [1, 2, 3, 4].map((number) => ({
         id: 10 + number,
         position: number,
         state: 'DONE' as const,
         current: false,
       }))
-      api.home.mockResolvedValue({
-        ...base,
-        next: {
-          ...base.next!,
-          lessonId: 400,
-          title: 'Level 1 checkpoint',
-          kind: 'CHECKPOINT',
-          level: 1,
-          unitNumber: 4,
-          unitTitle: 'Questions and counting',
-          phrase: null,
-          stops: units,
-          inPlan,
-        },
-      })
+      api.home.mockResolvedValue(
+        homeView({
+          next: homeNext({
+            lessonId: 400,
+            title: 'Level 1 checkpoint',
+            kind: 'CHECKPOINT',
+            level: 1,
+            unitNumber: 4,
+            unitTitle: 'Questions and counting',
+            phrase: null,
+            stops: units,
+            inPlan,
+          }),
+        }),
+      )
       const { wrapper } = await mountPage()
       i18n.global.locale.value = lang
       await flushPromises()

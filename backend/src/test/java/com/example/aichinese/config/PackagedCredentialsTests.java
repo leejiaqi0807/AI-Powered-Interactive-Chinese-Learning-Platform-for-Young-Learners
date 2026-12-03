@@ -54,7 +54,7 @@ class PackagedCredentialsTests {
             for (PropertySource<?> source : sources) {
                 if (source instanceof EnumerablePropertySource<?> enumerable) {
                     for (String key : enumerable.getPropertyNames()) {
-                        String leaf = key.contains(".") ? key.substring(key.lastIndexOf('.') + 1) : key;
+                        String leaf = key.substring(key.lastIndexOf('.') + 1);
                         String canonicalLeaf = leaf.replaceAll("[-_]", "").toLowerCase(Locale.ROOT);
                         Object value = enumerable.getProperty(key);
                         if (CANONICAL_CREDENTIAL_KEYS.contains(canonicalLeaf)

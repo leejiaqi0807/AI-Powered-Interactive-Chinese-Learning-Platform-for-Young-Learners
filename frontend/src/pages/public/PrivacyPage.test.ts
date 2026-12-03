@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { providerSettings } from '@/test/helpers'
 import { i18n } from '@/plugins/i18n'
 
 const mocks = vi.hoisted(() => ({ platformSettings: vi.fn() }))
@@ -24,7 +25,7 @@ async function mountPage(): Promise<ReturnType<typeof mount>> {
 const text = (wrapper: ReturnType<typeof mount>) => wrapper.get('#ai-provider').text()
 
 beforeEach(() => {
-  mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: 'm', aiProvider: 'openai' })
+  mocks.platformSettings.mockResolvedValue(providerSettings('openai', 'm'))
 })
 
 describe('PrivacyPage', () => {
@@ -72,7 +73,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('names a Chat Completions provider and promises only what holds for it', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: 'm', aiProvider: 'deepseek' })
+    mocks.platformSettings.mockResolvedValue(providerSettings('deepseek', 'm'))
 
     const wrapper = await mountPage()
 
@@ -87,7 +88,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('shows recording handling separately while the text and photo service is unavailable', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: 'm', aiProvider: null })
+    mocks.platformSettings.mockResolvedValue(providerSettings(null, 'm'))
 
     const wrapper = await mountPage()
 
@@ -110,7 +111,7 @@ describe('PrivacyPage AI provider paragraph', () => {
     'says what Talk with Xiaomei adds and how to forget it (%s)',
     async (provider) => {
       if (provider === 'unknown') mocks.platformSettings.mockRejectedValue(new Error('offline'))
-      else mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: 'm', aiProvider: provider })
+      else mocks.platformSettings.mockResolvedValue(providerSettings(provider, 'm'))
 
       const wrapper = await mountPage()
 
@@ -125,7 +126,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   )
 
   it('omits Xiaomei’s notes while AI text requests are disabled', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: 'm', aiProvider: null })
+    mocks.platformSettings.mockResolvedValue(providerSettings(null, 'm'))
 
     const wrapper = await mountPage()
 
@@ -134,7 +135,7 @@ describe('PrivacyPage AI provider paragraph', () => {
 
   it('discloses the live call provider independently of the text service', async () => {
     vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', ' example ')
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'x', aiModelName: 'm', aiProvider: null })
+    mocks.platformSettings.mockResolvedValue(providerSettings(null, 'm'))
     const wrapper = await mountPage()
     expect(text(wrapper)).toContain('The AI text and photo service is currently unavailable.')
     expect(text(wrapper)).toContain('Tavus receives the call audio and any recent messages')

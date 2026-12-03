@@ -10,6 +10,10 @@ import { usePageFilters, useRecordById, useResource, useServerPage } from './use
 
 const SERVER_TROUBLE = 'The learning service is having trouble right now. Please try again shortly.'
 
+function serverError() {
+  return { response: { status: 500, data: {} } }
+}
+
 function mountResource<T>(loader: () => Promise<T>, immediate = true) {
   return withSetup(() => useResource(loader, immediate)).result
 }
@@ -26,7 +30,7 @@ describe('useResource', () => {
   })
 
   it('shows a translated error when the request fails, never placeholder data', async () => {
-    const resource = mountResource(() => Promise.reject({ response: { status: 500, data: {} } }))
+    const resource = mountResource(() => Promise.reject(serverError()))
     await flushPromises()
 
     expect(resource.error.value).toBe(SERVER_TROUBLE)
@@ -35,10 +39,7 @@ describe('useResource', () => {
   })
 
   it('loads on demand and clears the previous error on reload', async () => {
-    const loader = vi
-      .fn()
-      .mockRejectedValueOnce({ response: { status: 500, data: {} } })
-      .mockResolvedValueOnce({ count: 2 })
+    const loader = vi.fn().mockRejectedValueOnce(serverError()).mockResolvedValueOnce({ count: 2 })
     const resource = mountResource(loader, false)
 
     expect(resource.loading.value).toBe(false)
@@ -90,7 +91,7 @@ describe('useResource', () => {
     const failing = deferred<string>()
     const loader = vi
       .fn<() => Promise<string>>()
-      .mockRejectedValueOnce({ response: { status: 500, data: {} } })
+      .mockRejectedValueOnce(serverError())
       .mockReturnValueOnce(pending.promise)
       .mockReturnValueOnce(failing.promise)
     const { result, wrapper } = withSetup(() => useResource(loader))
@@ -110,7 +111,7 @@ describe('useResource', () => {
 
     const reload2 = result.reload()
     result.replace('newer-value')
-    failing.reject({ response: { status: 500, data: {} } })
+    failing.reject(serverError())
     await reload2
     expect(result.data.value).toBe('newer-value')
     expect(result.error.value).toBeNull()
@@ -125,7 +126,7 @@ describe('useResource', () => {
     const loader = vi
       .fn<() => Promise<string>>()
       .mockResolvedValueOnce('initial')
-      .mockRejectedValueOnce({ response: { status: 500, data: {} } })
+      .mockRejectedValueOnce(serverError())
       .mockReturnValueOnce(retry.promise)
     const resource = mountResource(loader)
     await flushPromises()
@@ -173,7 +174,7 @@ describe('useRecordById', () => {
     const pending = deferred<string>()
     const load = vi
       .fn<(id: number) => Promise<string>>()
-      .mockRejectedValueOnce({ response: { status: 500, data: {} } })
+      .mockRejectedValueOnce(serverError())
       .mockReturnValueOnce(pending.promise)
     const record = withSetup(() => useRecordById(id, load)).result
     await flushPromises()

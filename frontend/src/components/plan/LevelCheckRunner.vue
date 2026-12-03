@@ -201,7 +201,6 @@ function restart(): void {
   current.value = null
   after.value = null
   choice.value = null
-  restartable.value = false
   void load()
 }
 

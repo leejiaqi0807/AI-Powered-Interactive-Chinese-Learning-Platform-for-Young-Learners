@@ -149,9 +149,7 @@ public class LevelCheckService {
             String runToken) {
         MandarinLevel normalized = normalizedStartLevel(startLevel);
         if (answers.isEmpty()) {
-            List<LevelCheckQuestion> published =
-                    questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED);
-            if (!published.isEmpty()) {
+            if (questionRepository.existsByPublishStatus(PublishStatus.PUBLISHED)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
             }
             if (runToken != null) {

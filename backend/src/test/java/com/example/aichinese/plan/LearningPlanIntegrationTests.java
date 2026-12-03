@@ -54,7 +54,6 @@ import jakarta.persistence.EntityManager;
 class LearningPlanIntegrationTests extends ApiIntegrationTest {
 
     private static final String HOME = "/api/v1/students/home";
-    private static final String NEXT = "/api/v1/students/level-check/next";
 
     @Autowired
     private LearningPlanRepository planRepository;
@@ -217,9 +216,9 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Finish the level check first."));
 
-        JsonNode first = next(token, "BEGINNER_1", List.of(), null);
+        JsonNode first = api.nextLevelCheck(token, "BEGINNER_1", List.of(), null);
         long questionId = first.path("next").path("id").asLong();
-        JsonNode afterOne = next(token, "BEGINNER_1",
+        JsonNode afterOne = api.nextLevelCheck(token, "BEGINNER_1",
                 List.of(levelCheckAnswer(questionId, rightLevelCheckOption(questionId))),
                 first.path("runToken").asText());
         mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
@@ -252,7 +251,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         try (var ignored = hidePublishedQuestions()) {
             // Nothing to ask: the check is over at once, at the level it starts from.
-            JsonNode step = next(token, "BEGINNER_2", List.of(), null);
+            JsonNode step = api.nextLevelCheck(token, "BEGINNER_2", List.of(), null);
             assertThat(step.path("done").asBoolean()).isTrue();
             assertThat(step.path("result").path("level").asText()).isEqualTo("BEGINNER_2");
             assertThat(step.path("answeredCount").asInt()).isZero();
@@ -568,7 +567,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         steps.forEach(step -> step.setReason("Useful when you visit your aunt."));
         stepRepository.saveAll(steps);
 
-        mockMvc.perform(api.jsonPost("/api/v1/users/me/delete", token, Map.of("confirmEmail", email)))
+        mockMvc.perform(api.deleteAccountRequest(token, email))
                 .andExpect(status().isOk());
 
         assertThat(plansOf(studentId))
@@ -1129,23 +1128,14 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     /** Answers the adaptive check to the end, optionally alternating "don't know" and right answers. */
     private FinishedCheck finishCheck(String token, String startLevel, boolean alternateUnknown) throws Exception {
         List<Map<String, Object>> answers = new ArrayList<>();
-        JsonNode step = next(token, startLevel, answers, null);
+        JsonNode step = api.nextLevelCheck(token, startLevel, answers, null);
         while (!step.path("done").asBoolean()) {
             long questionId = step.path("next").path("id").asLong();
             Long option = alternateUnknown && answers.size() % 2 == 0 ? null : rightLevelCheckOption(questionId);
             answers.add(levelCheckAnswer(questionId, option));
-            step = next(token, startLevel, answers, step.path("runToken").asText());
+            step = api.nextLevelCheck(token, startLevel, answers, step.path("runToken").asText());
         }
         return new FinishedCheck(answers, step.path("runToken").asText());
-    }
-
-    private JsonNode next(String token, String startLevel, List<Map<String, Object>> answers, String runToken) throws Exception {
-        Map<String, Object> body = runToken == null
-                ? Map.of("startLevel", startLevel, "answers", answers)
-                : Map.of("startLevel", startLevel, "answers", answers, "runToken", runToken);
-        return api.data(mockMvc.perform(api.jsonPost(NEXT, token, body))
-                .andExpect(status().isOk())
-                .andReturn());
     }
 
     private static Stream<JsonNode> learnSteps(JsonNode plan) {

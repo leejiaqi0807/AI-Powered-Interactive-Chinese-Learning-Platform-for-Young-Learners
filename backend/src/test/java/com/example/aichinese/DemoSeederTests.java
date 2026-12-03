@@ -108,14 +108,13 @@ class DemoSeederTests {
         assertThat(packages).filteredOn(pkg -> pkg.getContentStatus() == ContentStatus.ARCHIVED)
                 .extracting("title").containsExactly("Mandarin Foundations");
         long lessons = lessonRepository.count();
-        long classes = coursePackageRepository.count();
         long enrolments = enrolmentRepository.count();
 
         demoContentSeeder.run();
         demoClassesSeeder.run();
 
         assertThat(lessonRepository.count()).isEqualTo(lessons);
-        assertThat(coursePackageRepository.count()).isEqualTo(classes);
+        assertThat(coursePackageRepository.count()).isEqualTo(packages.size());
         assertThat(enrolmentRepository.count()).isEqualTo(enrolments);
     }
 

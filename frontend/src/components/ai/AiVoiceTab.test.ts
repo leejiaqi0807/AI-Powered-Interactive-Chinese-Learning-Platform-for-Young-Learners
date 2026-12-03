@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, ref } from 'vue'
 
-import type { ToastMessage } from '@/composables/useToast'
+import type { ToastActionOptions, ToastMessage } from '@/composables/useToast'
 import { FakeMediaRecorder } from '@/test/fakeMediaRecorder'
 import { buttonNamed, chooseFile, deferred, fileWithSize, pageOf } from '@/test/helpers'
 import type { AiHelperStatus, PracticeCheck } from '@/types/ai'
@@ -65,6 +65,12 @@ async function submitRecording(wrapper: Voice) {
   await chooseFile(wrapper.get('input[type="file"]'), new File(['voice'], 'xie.webm', { type: 'audio/webm' }))
   await wrapper.get('input.cjk-text').setValue('谢谢')
   await wrapper.get('form').trigger('submit')
+}
+
+async function deleteHistoryCheck(wrapper: Voice) {
+  await wrapper.get('.ai-check-item button').trigger('click')
+  await buttonNamed(wrapper.get('.overlay-panel'), 'Delete').trigger('click')
+  await flushPromises()
 }
 
 function stubMicrophonePrompt(permission: Promise<{ state: PermissionState }> = Promise.resolve({ state: 'prompt' })) {
@@ -573,7 +579,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(api.deletePracticeCheck).toHaveBeenCalledWith(41)
     expect(wrapper.find('.overlay-panel--drawer').exists()).toBe(false)
     expect(wrapper.find('.ai-check-item').exists()).toBe(false)
-    const [message, undo] = wrapper.emitted<[ToastMessage, { label: string; run: () => void }]>('toast')!.at(-1)!
+    const [message, undo] = wrapper.emitted<[ToastMessage, ToastActionOptions]>('toast')!.at(-1)!
     expect(message).toBe('Check deleted.')
     expect(undo.label).toBe('Undo')
 
@@ -588,9 +594,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     api.deletePracticeCheck.mockRejectedValue({ response: { status: 400 } })
     const wrapper = await mountVoice()
 
-    await wrapper.get('.ai-check-item button').trigger('click')
-    await buttonNamed(wrapper.get('.overlay-panel'), 'Delete').trigger('click')
-    await flushPromises()
+    await deleteHistoryCheck(wrapper)
 
     expect(wrapper.find('.overlay-panel--drawer').exists()).toBe(true)
     expect(wrapper.get('.overlay-panel [role="alert"]').text()).toBe(
@@ -603,13 +607,11 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     const wrapper = await mountVoice()
     api.deletePracticeCheck.mockRejectedValueOnce({ request: {} })
     api.practiceChecks.mockResolvedValueOnce(pageOf(committed ? [] : [HANDWRITING_CHECK], 0, committed ? 0 : 1, 5))
-    await wrapper.get('.ai-check-item button').trigger('click')
-    await buttonNamed(wrapper.get('.overlay-panel'), 'Delete').trigger('click')
-    await flushPromises()
+    await deleteHistoryCheck(wrapper)
 
     expect(wrapper.find('.overlay-panel--drawer').exists()).toBe(false)
     expect(wrapper.find('.ai-check-item').exists()).toBe(!committed)
-    const [message, undo] = wrapper.emitted<[ToastMessage, { label: string; run: () => void }]>('toast')!.at(-1)!
+    const [message, undo] = wrapper.emitted<[ToastMessage, ToastActionOptions]>('toast')!.at(-1)!
     expect(message).toEqual({ text: expect.stringContaining('couldn’t confirm'), tone: 'info' })
     expect(undo.label).toBe('Undo')
     undo.run()
@@ -624,13 +626,11 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     async (restored) => {
       const wrapper = await mountVoice()
       api.practiceChecks.mockResolvedValueOnce(pageOf([], 0, 0, 5))
-      await wrapper.get('.ai-check-item button').trigger('click')
-      await buttonNamed(wrapper.get('.overlay-panel'), 'Delete').trigger('click')
-      await flushPromises()
+      await deleteHistoryCheck(wrapper)
 
       api.restorePracticeCheck.mockRejectedValueOnce({ request: {} })
       api.practiceChecks.mockResolvedValueOnce(pageOf(restored ? [HANDWRITING_CHECK] : [], 0, restored ? 1 : 0, 5))
-      const events = () => wrapper.emitted<[ToastMessage, { label: string; run: () => void }]>('toast')!
+      const events = () => wrapper.emitted<[ToastMessage, ToastActionOptions]>('toast')!
       events()[0]![1].run()
       await flushPromises()
       expect(wrapper.find('.ai-check-item').exists()).toBe(restored)
@@ -663,9 +663,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     api.practiceChecks.mockClear()
 
     deleted = true
-    await wrapper.get('.ai-check-item button').trigger('click')
-    await buttonNamed(wrapper.get('.overlay-panel'), 'Delete').trigger('click')
-    await flushPromises()
+    await deleteHistoryCheck(wrapper)
 
     expect(api.practiceChecks.mock.calls).toEqual([[1, 5]])
   })

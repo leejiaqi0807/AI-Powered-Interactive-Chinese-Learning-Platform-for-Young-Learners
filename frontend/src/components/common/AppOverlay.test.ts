@@ -20,7 +20,6 @@ describe('AppOverlay', () => {
 
   it('teleports newly opened overlays to the end of body so stacking order follows open order', async () => {
     const firstOpen = ref(false)
-    const secondOpen = ref(true)
 
     const Host = defineComponent(() => () => [
       h(
@@ -29,22 +28,16 @@ describe('AppOverlay', () => {
           open: firstOpen.value,
           title: 'Confirm action',
           testId: 'first-overlay',
-          onClose: () => {
-            firstOpen.value = false
-          },
         },
         () => h('p', 'First mounted, opened later'),
       ),
       h(
         AppOverlay,
         {
-          open: secondOpen.value,
+          open: true,
           variant: 'drawer',
           title: 'Detail drawer',
           testId: 'second-overlay',
-          onClose: () => {
-            secondOpen.value = false
-          },
         },
         () => h('p', 'Second mounted, opened earlier'),
       ),

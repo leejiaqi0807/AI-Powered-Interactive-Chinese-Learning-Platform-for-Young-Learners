@@ -35,8 +35,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   overflow-wrap: anywhere;
 }
 
-/* A class in a catalogue, the same on the public pages and in Find classes: cover, theme, title, what it is about, meta.
-   Cards of a row share their height; the meta (or the action) sits at the foot, so they line up whatever the texts. */
+/* Public catalogue cards in a row share their height and align their metadata at the foot. */
 .class-catalogue-card {
   --catalogue-inset: var(--space-5);
   position: relative;
@@ -72,14 +71,14 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 /* Keep the theme and seal together, leaving the body of each card to its title and description. */
 .class-catalogue-heading {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-3);
-  min-height: 68px;
+  min-height: clamp(96px, 8.1vw, 124px);
   padding: var(--space-3) var(--catalogue-inset);
   border-bottom: 1px solid var(--color-ink-a06);
   background:
-    var(--pattern-grid-ink) 0 0 / 16px 16px,
-    var(--tint-bg);
+    linear-gradient(0deg, #fff9, transparent 70%),
+    var(--class-cover) center / cover;
 }
 
 .class-catalogue-card .class-catalogue-heading > .class-avatar {
@@ -88,17 +87,9 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   box-shadow: var(--shadow-xs);
 }
 
-.class-catalogue-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.class-catalogue-card-tags > .tag:not(.is-strong) {
-  padding: 0;
-  border-radius: 0;
-  background: var(--tint-bg);
+.class-catalogue-heading > .tag {
+  padding: 3px 8px;
+  background: #fff;
   color: var(--tint-fg);
   overflow-wrap: anywhere;
 }
@@ -157,11 +148,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 
 .class-catalogue-card-meta .icon-glyph {
   align-self: flex-start;
-}
-
-.class-catalogue-card-actions {
-  display: flex;
-  justify-content: flex-end;
 }
 
 /* Placeholders while a catalogue loads: the card's own shape. */
@@ -394,6 +380,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.student-classes-course-facts .icon-glyph,
 .student-classes-next .icon-glyph,
 .student-classes-progress-label .icon-glyph {
   color: #8359cb;
@@ -421,10 +408,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   gap: 8px;
   color: var(--class-muted);
   font-size: clamp(13px, 0.95vw, 15px);
-}
-.student-classes-course-facts .icon-glyph {
-  flex: none;
-  color: #8359cb;
 }
 .student-classes-progress {
   display: grid;
@@ -1157,9 +1140,9 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 .quiz-review-item-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -1352,7 +1335,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
     border: var(--border-width-thick) dashed Highlight;
   }
 
-  .class-catalogue-card-tags > .tag:not(.is-strong) {
+  .class-catalogue-heading > .tag {
     border: 0;
   }
 }
@@ -1371,11 +1354,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   width: min(200px, 100%);
   height: 7px;
   accent-color: var(--text-brand);
-}
-.quiz-review .quiz-review-item-head {
-  justify-content: flex-start;
-  gap: var(--space-3);
-  align-items: baseline;
 }
 .quiz-answer-comparison {
   display: grid;
@@ -1406,19 +1384,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 }
 .class-quiz-page .focus-footer-inner {
   max-width: var(--focus-stage-width, 640px);
-}
-
-.class-catalogue-card .class-catalogue-heading {
-  min-height: clamp(96px, 8.1vw, 124px);
-  align-items: flex-end;
-  background:
-    linear-gradient(0deg, #fff9, transparent 70%),
-    var(--class-cover) center / cover;
-}
-.class-catalogue-card .class-catalogue-card-tags > .tag {
-  padding: 3px 8px;
-  background: #fff;
-  border-radius: var(--radius-pill);
 }
 
 .class-activity-heading {

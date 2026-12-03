@@ -253,7 +253,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { useResource } from '@/composables/useResource'
-import type { ToastMessage } from '@/composables/useToast'
+import type { ToastActionOptions, ToastMessage } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import { appLocale } from '@/plugins/i18n'
@@ -279,7 +279,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   used: []
   reported: []
-  toast: [message: ToastMessage, action?: { label: string; run: () => void }]
+  toast: [message: ToastMessage, action?: ToastActionOptions]
 }>()
 
 const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiVoiceMessages] })

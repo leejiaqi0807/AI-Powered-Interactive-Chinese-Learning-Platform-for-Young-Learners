@@ -7,8 +7,8 @@ import { nameTint } from '@/utils/nameTint'
 
 import ClassCatalogueCard from './ClassCatalogueCard.vue'
 
-function card(overrides: Partial<ClassCard> = {}): ClassCard {
-  return {
+function mountCard(overrides: Partial<ClassCard> = {}) {
+  const value: ClassCard = {
     id: 4,
     title: 'Travel Mandarin',
     description: 'Get around a Chinese city: tickets, directions and hotel check-in.',
@@ -17,9 +17,6 @@ function card(overrides: Partial<ClassCard> = {}): ClassCard {
     lessonCount: 5,
     ...overrides,
   }
-}
-
-function mountCard(value: ClassCard) {
   return mount(ClassCatalogueCard, {
     props: { card: value, to: { name: 'class-detail', params: { classId: value.id } } },
     global: { stubs: { RouterLink: routerLinkStub } },
@@ -28,7 +25,7 @@ function mountCard(value: ClassCard) {
 
 describe('ClassCatalogueCard', () => {
   it('leads with the class cover in its own tint, then theme, title, what it is about and the meta', () => {
-    const wrapper = mountCard(card())
+    const wrapper = mountCard()
 
     const avatar = wrapper.get('.class-catalogue-heading > .class-avatar')
     expect(wrapper.get('.class-catalogue-heading').classes()).toContain(`tint-${nameTint('Travel Mandarin')}`)
@@ -43,11 +40,7 @@ describe('ClassCatalogueCard', () => {
   })
 
   it('leaves the description out when the class has none', () => {
-    expect(
-      mountCard(card({ description: null }))
-        .find('[data-testid="class-card-description"]')
-        .exists(),
-    ).toBe(false)
+    expect(mountCard({ description: null }).find('[data-testid="class-card-description"]').exists()).toBe(false)
   })
 
   it('keeps a class in one tint wherever it shows', () => {

@@ -47,7 +47,7 @@ class HintPolicyServiceTests {
 
     @Test
     void retryingAnAnsweredPracticeItemInTheSameRunRecordsAFreshPostAnswerHint() {
-        StudentProfile student = student(7L);
+        StudentProfile student = studentWithDefaultPolicy();
         String scope = "PRACTICE#LISTENING#3#";
         String itemRef = scope + "0";
         LocalDateTime startedAt = LocalDateTime.of(2026, 5, 1, 10, 0, 0);
@@ -56,9 +56,6 @@ class HintPolicyServiceTests {
         List<HintDto.Step> ladder = List.of(new HintDto.Step("nudge", List.of(), List.of(), null, null, List.of()));
 
         when(runSigner.requireId(7L, scope, startedAt, "sig")).thenReturn("run-1");
-        when(accessService.lockProfile(student)).thenReturn(student);
-        when(planRepository.findActivePlacement(student)).thenReturn(Optional.of(MandarinLevel.BEGINNER_1));
-        when(settingRepository.findValueByKey(HintPolicyService.POLICY_KEY)).thenReturn(Optional.empty());
         when(servedHintRepository.existsByStudentIdAndItemRefAndRunIdAndCreatedAtAfter(7L, itemRef, "run-1", lastAnswered))
                 .thenReturn(false)
                 .thenReturn(true);
@@ -77,7 +74,7 @@ class HintPolicyServiceTests {
 
     @Test
     void legacyRunWithoutRunIdDeduplicatesRepeatedHintRequests() {
-        StudentProfile student = student(7L);
+        StudentProfile student = studentWithDefaultPolicy();
         String scope = "LESSON#42#";
         String itemRef = scope + "1";
         LocalDateTime startedAt = LocalDateTime.of(2026, 5, 1, 10, 0, 0);
@@ -85,9 +82,6 @@ class HintPolicyServiceTests {
         List<HintDto.Step> ladder = List.of(new HintDto.Step("nudge", List.of(), List.of(), null, null, List.of()));
 
         when(runSigner.requireId(7L, scope, startedAt, "legacy-dotless-sig")).thenReturn(null);
-        when(accessService.lockProfile(student)).thenReturn(student);
-        when(planRepository.findActivePlacement(student)).thenReturn(Optional.of(MandarinLevel.BEGINNER_1));
-        when(settingRepository.findValueByKey(HintPolicyService.POLICY_KEY)).thenReturn(Optional.empty());
         when(servedHintRepository.existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtGreaterThanEqual(
                 7L, itemRef, startedAt))
                 .thenReturn(false)
@@ -103,7 +97,7 @@ class HintPolicyServiceTests {
 
     @Test
     void legacyRunRetryWhenLastAnsweredEqualsRunStartRecordsFreshPostAnswerHint() {
-        StudentProfile student = student(7L);
+        StudentProfile student = studentWithDefaultPolicy();
         String scope = "PRACTICE#LISTENING#3#";
         String itemRef = scope + "0";
         LocalDateTime startedAt = fixedNow;
@@ -111,9 +105,6 @@ class HintPolicyServiceTests {
         List<HintDto.Step> ladder = List.of(new HintDto.Step("nudge", List.of(), List.of(), null, null, List.of()));
 
         when(runSigner.requireId(7L, scope, startedAt, "legacy-dotless-sig")).thenReturn(null);
-        when(accessService.lockProfile(student)).thenReturn(student);
-        when(planRepository.findActivePlacement(student)).thenReturn(Optional.of(MandarinLevel.BEGINNER_1));
-        when(settingRepository.findValueByKey(HintPolicyService.POLICY_KEY)).thenReturn(Optional.empty());
         when(servedHintRepository.existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtAfter(7L, itemRef, startedAt))
                 .thenReturn(false);
 
@@ -160,10 +151,13 @@ class HintPolicyServiceTests {
         assertThat(secondId).isNotNull();
     }
 
-    private static StudentProfile student(long id) {
+    private StudentProfile studentWithDefaultPolicy() {
         StudentProfile profile = new StudentProfile();
-        profile.setId(id);
+        profile.setId(7L);
         profile.setHintMode(HintMode.AUTOMATIC);
+        when(accessService.lockProfile(profile)).thenReturn(profile);
+        when(planRepository.findActivePlacement(profile)).thenReturn(Optional.of(MandarinLevel.BEGINNER_1));
+        when(settingRepository.findValueByKey(HintPolicyService.POLICY_KEY)).thenReturn(Optional.empty());
         return profile;
     }
 }

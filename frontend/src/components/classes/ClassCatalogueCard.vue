@@ -1,15 +1,11 @@
 <template>
   <article class="class-catalogue-card" :style="classCoverStyle(card.title)">
-    <!-- The class's cover: its tint on squared paper, with its initials. Decoration only; the title names the class. -->
     <div class="class-catalogue-heading" :class="`tint-${nameTint(card.title)}`">
       <ClassAvatar :title="card.title" :size="40" />
-      <div v-if="card.topicName || $slots.badge" class="class-catalogue-card-tags">
-        <span v-if="card.topicName" class="tag">{{ card.topicName }}</span>
-        <slot name="badge" />
-      </div>
+      <span v-if="card.topicName" class="tag">{{ card.topicName }}</span>
     </div>
     <h3 class="class-catalogue-card-title">
-      <RouterLink :to="to" class="class-catalogue-card-link" :aria-label="linkLabel">
+      <RouterLink :to="to" class="class-catalogue-card-link">
         <CjkText :text="card.title" />
       </RouterLink>
     </h3>
@@ -17,9 +13,6 @@
       <CjkText :text="card.description" />
     </p>
     <p class="class-catalogue-card-meta"><IconGlyph name="learn" :size="15" />{{ meta }}</p>
-    <div v-if="$slots.actions" class="class-catalogue-card-actions">
-      <slot name="actions" />
-    </div>
   </article>
 </template>
 
@@ -37,13 +30,7 @@ import { nameTint } from '@/utils/nameTint'
 
 import ClassAvatar from './ClassAvatar.vue'
 
-/**
- * A class in a catalogue, the same on the public pages and in Find classes, in the order of the UI rules: the class's
- * cover (its tint and initials), its theme tag, the title (the whole card is its link), what the class is about (two
- * lines at most) and "5 lessons · best after Unit 4". Slots add a tag beside the theme (`badge`, "In your plan") and an
- * action at the foot, on the card's right edge (`actions`).
- */
-const props = defineProps<{ card: ClassCard; to: RouteLocationRaw; linkLabel?: string }>()
+const props = defineProps<{ card: ClassCard; to: RouteLocationRaw }>()
 
 const { t } = useLocalMessages({ classCatalogue: classCatalogueMessages })
 

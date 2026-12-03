@@ -29,7 +29,7 @@ final class FileDownloadResponseBuilder {
     /** A CSV export as an attachment; the byte-order mark lets spreadsheet apps read it as UTF-8 (Chinese names). */
     static ResponseEntity<byte[]> csvAttachment(String fileName, String csv) {
         String safeFileName = sanitizeFileName(fileName, "export.csv");
-        return privateDownloadHeaders(ResponseEntity.ok())
+        return privateDownload()
                 .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(safeFileName, StandardCharsets.UTF_8)
@@ -50,20 +50,22 @@ final class FileDownloadResponseBuilder {
             StoredFileDownload download,
             boolean requestedInline) {
         MediaType mediaType = resolveMediaType(download);
-        boolean safeContentType = !isExecutableOrStructuredText(mediaType);
-        boolean inline = requestedInline && safeContentType && isSafeInlineMediaType(mediaType);
+        if (isExecutableOrStructuredText(mediaType)) {
+            mediaType = DEFAULT_MEDIA_TYPE;
+        }
+        boolean inline = requestedInline && supportsInline(mediaType);
         ContentDisposition disposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
                 .filename(resolveFileName(download), StandardCharsets.UTF_8)
                 .build();
 
-        return privateDownloadHeaders(ResponseEntity.ok())
-                .contentType(safeContentType ? mediaType : DEFAULT_MEDIA_TYPE)
+        return privateDownload()
+                .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .body(download.resource());
     }
 
-    private static ResponseEntity.BodyBuilder privateDownloadHeaders(ResponseEntity.BodyBuilder builder) {
-        return builder
+    private static ResponseEntity.BodyBuilder privateDownload() {
+        return ResponseEntity.ok()
                 .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.EXPIRES, "Thu, 01 Jan 1970 00:00:00 GMT")
                 .header("Cross-Origin-Resource-Policy", "same-origin");
@@ -84,13 +86,12 @@ final class FileDownloadResponseBuilder {
                 .orElse(DEFAULT_MEDIA_TYPE);
     }
 
-    private static boolean isSafeInlineMediaType(MediaType mediaType) {
-        String subtype = mediaType.getSubtype().toLowerCase(Locale.ROOT);
+    private static boolean supportsInline(MediaType mediaType) {
         return MediaType.APPLICATION_PDF.includes(mediaType)
                 || MediaType.TEXT_PLAIN.includes(mediaType)
                 || "audio".equals(mediaType.getType())
                 || "video".equals(mediaType.getType())
-                || ("image".equals(mediaType.getType()) && !subtype.contains("svg"));
+                || "image".equals(mediaType.getType());
     }
 
     /** Never served under its own type: the browser could render or run it. */

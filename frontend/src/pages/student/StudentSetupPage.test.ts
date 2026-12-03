@@ -11,6 +11,7 @@ import {
   homeView,
   learningPlan,
   planOptions,
+  planGoal,
   planSummary,
   planWithClassChoice,
 } from '@/test/planFixtures'
@@ -434,7 +435,7 @@ describe('StudentSetupPage', () => {
   })
 
   it('rebuilds the plan with an edited goal and date, and keeps the level', async () => {
-    api.updateGoal.mockResolvedValue(learningPlan({ goal: { ...learningPlan().goal, title: 'Eat well in Shanghai' } }))
+    api.updateGoal.mockResolvedValue(learningPlan({ goal: planGoal({ title: 'Eat well in Shanghai' }) }))
     const { wrapper } = await mountPage()
     await buildTravelPlan(wrapper)
 
@@ -612,9 +613,7 @@ describe('StudentSetupPage', () => {
   })
 
   it('builds a plan again from the same answers when it is too old to start', async () => {
-    api.confirm
-      .mockRejectedValueOnce(apiStatusError(409, 'This plan was built more than a day ago. Build it again.'))
-      .mockResolvedValueOnce(learningPlan())
+    api.confirm.mockRejectedValueOnce(apiStatusError(409, 'This plan was built more than a day ago. Build it again.'))
     const { wrapper, router } = await mountPage()
     await buildTravelPlan(wrapper)
     await primary(wrapper)
@@ -841,7 +840,7 @@ describe('StudentSetupPage', () => {
     // Start my path fails with 409 goal date passed
     await primary(wrapper)
 
-    api.options.mockResolvedValueOnce({ ...planOptions(), today: '2026-06-15' })
+    api.options.mockResolvedValueOnce(planOptions({ today: '2026-06-15' }))
     await wrapper.get('[data-testid="setup-pick-new-date"]').trigger('click')
     await flushPromises()
 
@@ -874,7 +873,7 @@ describe('StudentSetupPage', () => {
     await primary(wrapper)
     expect(wrapper.text()).toContain('Pick a date in the future, within 2 years.')
 
-    api.options.mockResolvedValueOnce({ ...planOptions(), today: '2026-07-19' })
+    api.options.mockResolvedValueOnce(planOptions({ today: '2026-07-19' }))
     await wrapper.get('[data-testid="setup-edit-pace"]').trigger('click')
     await flushPromises()
     // Expired 2026-07-18 deadline was cleared after day rollover; choosing No date preserves the completed check.
@@ -900,7 +899,7 @@ describe('StudentSetupPage', () => {
     await primary(wrapper)
 
     // Clock rolled past the draft's 2026-07-18 deadline while the plan sat idle.
-    api.options.mockResolvedValue({ ...planOptions(), today: '2026-07-19' })
+    api.options.mockResolvedValue(planOptions({ today: '2026-07-19' }))
     await wrapper.get('[data-testid="setup-build-again"]').trigger('click')
     await flushPromises()
 
@@ -914,7 +913,7 @@ describe('StudentSetupPage', () => {
     api.updateGoal.mockRejectedValueOnce(apiStatusError(409, 'Build your learning plan first.'))
     api.build
       .mockResolvedValueOnce(learningPlan())
-      .mockResolvedValueOnce(learningPlan({ goal: { ...learningPlan().goal, title: 'Fresh rebuilt draft' } }))
+      .mockResolvedValueOnce(learningPlan({ goal: planGoal({ title: 'Fresh rebuilt draft' }) }))
     const { wrapper } = await mountPage()
     await buildTravelPlan(wrapper)
 
@@ -933,7 +932,7 @@ describe('StudentSetupPage', () => {
   it('rebuilds a >24h draft via updateGoal when the learner completed the level check, avoiding an expired runToken', async () => {
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(checkDone())
     api.confirm.mockRejectedValueOnce(apiStatusError(409, 'This plan was built more than a day ago. Build it again.'))
-    api.updateGoal.mockResolvedValueOnce(learningPlan({ goal: { ...learningPlan().goal, title: 'Refreshed draft' } }))
+    api.updateGoal.mockResolvedValueOnce(learningPlan({ goal: planGoal({ title: 'Refreshed draft' }) }))
     const { wrapper } = await mountPage()
     await completeLevelCheck(wrapper)
     await primary(wrapper)

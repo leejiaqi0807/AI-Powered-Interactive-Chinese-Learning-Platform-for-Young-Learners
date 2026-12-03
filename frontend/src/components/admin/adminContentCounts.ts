@@ -24,16 +24,12 @@ const LOADERS: Record<ContentCountKey, () => Promise<number | undefined>> = {
 const counts = ref<ContentCounts>({ ...EMPTY_COUNTS })
 export const contentCounts = readonly(counts)
 let countsSessionVersion = getAuthSessionVersion()
-const keyVersion: Record<ContentCountKey, number> = { classes: 0, units: 0, practice: 0 }
-const inFlight: Record<ContentCountKey, boolean> = { classes: false, units: false, practice: false }
+const pending = new Map<ContentCountKey, symbol>()
 
 function resetCounts(sessionVersion: number): void {
   countsSessionVersion = sessionVersion
   counts.value = { ...EMPTY_COUNTS }
-  for (const key of CONTENT_COUNT_KEYS) {
-    keyVersion[key] += 1
-    inFlight[key] = false
-  }
+  pending.clear()
 }
 
 /** Clears cached counts from a previous login synchronously before a tab strip renders. */
@@ -59,8 +55,7 @@ async function count(load: () => Promise<number | undefined>): Promise<number | 
 
 export function syncContentCount(key: ContentCountKey, value: number): void {
   ensureCurrentCountSession()
-  keyVersion[key] += 1
-  inFlight[key] = false
+  pending.delete(key)
   counts.value = { ...counts.value, [key]: value }
 }
 
@@ -78,7 +73,7 @@ export function useContentTabCount(
     { immediate: true },
   )
   watch(filtered, (isFiltered) => {
-    if (isFiltered && counts.value[key] === null && !inFlight[key]) {
+    if (isFiltered && counts.value[key] === null && !pending.has(key)) {
       void reloadContentCounts({ only: key })
     }
   })
@@ -95,11 +90,11 @@ export async function reloadContentCounts(
     : CONTENT_COUNT_KEYS.filter((key) => key !== options.skip && (key !== 'units' || counts.value.units === null))
 
   const tasks = keys.map((key) => {
-    const version = ++keyVersion[key]
-    inFlight[key] = true
+    const request = Symbol(key)
+    pending.set(key, request)
     return count(LOADERS[key]).then((value) => {
-      if (keyVersion[key] === version && sessionVersion === getAuthSessionVersion()) {
-        inFlight[key] = false
+      if (pending.get(key) === request && sessionVersion === getAuthSessionVersion()) {
+        pending.delete(key)
         counts.value = { ...counts.value, [key]: value }
       }
     })

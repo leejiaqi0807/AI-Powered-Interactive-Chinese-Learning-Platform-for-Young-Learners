@@ -34,7 +34,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
 import com.example.aichinese.dto.auth.RegisterStudentRequest;
-import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.AdminInviteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -304,8 +303,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                         "token", rawToken, "fullName", "Too Late",
                         "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD)))
                 .andExpect(status().isBadRequest());
-        assertThat(auditEntriesAbout("AdminInvite", inviteId))
-                .extracting(AuditLog::getActionType)
+        assertThat(auditActionsAbout("AdminInvite", inviteId))
                 .contains("ADMIN_INVITE_CANCELLED");
         assertThat(userRepository.existsByEmailIgnoreCase(email)).isFalse();
     }
@@ -338,8 +336,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         // Undone twice changes nothing more.
         mockMvc.perform(api.authPost(INVITES + "/" + inviteId + "/restore", adminToken))
                 .andExpect(status().isOk());
-        assertThat(auditEntriesAbout("AdminInvite", inviteId))
-                .extracting(AuditLog::getActionType)
+        assertThat(auditActionsAbout("AdminInvite", inviteId))
                 .containsExactlyInAnyOrder("ADMIN_INVITE_SENT", "ADMIN_INVITE_CANCELLED", "ADMIN_INVITE_RESTORED");
 
         // Once accepted, the invite is an admin account: it is neither cancelled nor restored.
@@ -423,8 +420,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
         assertThat(userRepository.existsByEmailIgnoreCase(email)).isTrue();
         assertThat(adminInviteRepository.findById(inviteId).orElseThrow().getCancelledAt()).isNull();
-        assertThat(auditEntriesAbout("AdminInvite", inviteId))
-                .extracting(AuditLog::getActionType)
+        assertThat(auditActionsAbout("AdminInvite", inviteId))
                 .containsExactly("ADMIN_INVITE_SENT");
     }
 
@@ -454,8 +450,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 () -> accountDeletionService.delete(learner, email)), 404, "This invite was not found.");
 
         assertThat(adminInviteRepository.findById(inviteId)).isEmpty();
-        assertThat(auditEntriesAbout("AdminInvite", inviteId))
-                .extracting(AuditLog::getActionType)
+        assertThat(auditActionsAbout("AdminInvite", inviteId))
                 .containsExactly("ADMIN_INVITE_SENT");
     }
 

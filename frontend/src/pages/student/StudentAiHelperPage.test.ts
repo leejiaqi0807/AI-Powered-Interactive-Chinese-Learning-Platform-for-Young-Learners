@@ -160,7 +160,7 @@ describe('StudentAiHelperPage', () => {
 
   it('shows the exhausted daily quota and reset time in the learner’s time zone', async () => {
     const resetAt = '2026-05-25T16:00:00Z'
-    api.status.mockResolvedValue({ ...status({ usedToday: 60, dailyLimit: 60 }), dailyQuotaResetsAt: resetAt })
+    api.status.mockResolvedValue(status({ usedToday: 60, dailyLimit: 60, dailyQuotaResetsAt: resetAt }))
     const wrapper = await mountPage()
 
     const alert = wrapper.get('[data-testid="ai-blocked"]')
@@ -176,17 +176,13 @@ describe('StudentAiHelperPage', () => {
 
   it('keeps the configured live-call route available when a different tab reaches quota', async () => {
     vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', 'test-deployment')
-    try {
-      router.route = { params: { tab: 'quiz' }, query: {} }
-      api.status.mockResolvedValue(status({ usedToday: 100 }))
-      const wrapper = await mountPage()
-      const notice = wrapper.get('[data-testid="ai-blocked"]')
-      expect(notice.text()).toContain('Live calls use a separate service.')
-      expect(notice.get('[data-testid="quota-live-call"]').attributes('href')).toContain('talk')
-      expect(notice.find('time').exists()).toBe(false)
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    router.route = { params: { tab: 'quiz' }, query: {} }
+    api.status.mockResolvedValue(status({ usedToday: 100 }))
+    const wrapper = await mountPage()
+    const notice = wrapper.get('[data-testid="ai-blocked"]')
+    expect(notice.text()).toContain('Live calls use a separate service.')
+    expect(notice.get('[data-testid="quota-live-call"]').attributes('href')).toContain('talk')
+    expect(notice.find('time').exists()).toBe(false)
   })
 
   it.each([{ available: false }, { usedToday: 100 }])('rechecks a blocked tool in place (%j)', async (initial) => {
@@ -312,9 +308,10 @@ describe('StudentAiHelperPage', () => {
       reviewerNote: 'Here is the explanation for your first report.',
     }
     const recent = Array.from({ length: 20 }, (_, i) => ({ ...report, id: 21 - i, reviewerNote: 'Recent reply.' }))
+    const firstPage = pageOf(recent, 0, 21, 20)
     api.reports
-      .mockResolvedValue(pageOf(recent, 0, 21, 20))
-      .mockResolvedValueOnce(pageOf(recent, 0, 21, 20))
+      .mockResolvedValue(firstPage)
+      .mockResolvedValueOnce(firstPage)
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(pageOf([report], 1, 21, 20))
     const wrapper = await mountPage()
@@ -369,7 +366,7 @@ describe('StudentAiHelperPage', () => {
 
   it('retries a failed status load, refreshes status on used, and refreshes My reports after a non-Ask report', async () => {
     router.route = reactive({ params: { tab: 'ask' }, query: {} })
-    api.status.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(status())
+    api.status.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
 
     // Visit Ask first so AiMyReports is mounted and cached inside KeepAlive before leaving for Talk.

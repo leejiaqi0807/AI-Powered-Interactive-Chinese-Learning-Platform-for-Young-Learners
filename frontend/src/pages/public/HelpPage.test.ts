@@ -41,6 +41,11 @@ async function fillForm(wrapper: VueWrapper): Promise<void> {
   await wrapper.get('#help-message').setValue('  I cannot open my lesson.  ')
 }
 
+async function sendHelpRequest(wrapper: VueWrapper) {
+  await fillForm(wrapper)
+  await sendForm(wrapper)
+}
+
 async function sendForm(wrapper: VueWrapper): Promise<void> {
   await wrapper.get('form.help-form').trigger('submit')
   await flushPromises()
@@ -168,8 +173,7 @@ describe('HelpPage (FRSUP01)', () => {
     await wrapper.get('#help-email').setValue('aisyah.k@example')
     await wrapper.get('#help-email').trigger('blur')
 
-    await wrapper.get('form.help-form').trigger('submit')
-    await flushPromises()
+    await sendForm(wrapper)
 
     expect(wrapper.get('#help-email-error').text()).toBe('Enter a full email address, like name@example.com.')
     expect(wrapper.get<HTMLTextAreaElement>('#help-message').element.value).toBe('My new password does not work.')
@@ -215,8 +219,7 @@ describe('HelpPage (FRSUP01)', () => {
     mocks.sendHelpMessage.mockResolvedValue({ email: 'mei@example.com' })
     const wrapper = mountPage(document.body)
 
-    await fillForm(wrapper)
-    await sendForm(wrapper)
+    await sendHelpRequest(wrapper)
 
     expect(mocks.sendHelpMessage).toHaveBeenCalledWith(
       {
@@ -239,8 +242,7 @@ describe('HelpPage (FRSUP01)', () => {
     mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE)
     const wrapper = mountPage()
 
-    await fillForm(wrapper)
-    await sendForm(wrapper)
+    await sendHelpRequest(wrapper)
 
     expect(wrapper.get(TOAST).text()).toBe('')
   })
@@ -250,8 +252,7 @@ describe('HelpPage (FRSUP01)', () => {
     i18n.global.locale.value = 'zh-CN'
     const wrapper = mountPage()
 
-    await fillForm(wrapper)
-    await sendForm(wrapper)
+    await sendHelpRequest(wrapper)
 
     expect(mocks.sendHelpMessage).toHaveBeenCalledWith(
       expect.objectContaining({ language: 'zh-CN' }),
@@ -262,8 +263,7 @@ describe('HelpPage (FRSUP01)', () => {
   it('goes back to the form in place with "Send another message", keeping the address and topic', async () => {
     mocks.sendHelpMessage.mockResolvedValue({ email: 'mei@example.com' })
     const wrapper = mountPage(document.body)
-    await fillForm(wrapper)
-    await sendForm(wrapper)
+    await sendHelpRequest(wrapper)
 
     await wrapper.get('[data-testid="help-send-another"]').trigger('click')
     await flushPromises()
@@ -280,8 +280,7 @@ describe('HelpPage (FRSUP01)', () => {
     mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE)
     const wrapper = mountPage()
 
-    await fillForm(wrapper)
-    await sendForm(wrapper)
+    await sendHelpRequest(wrapper)
 
     const banner = wrapper.get('#help-send-error')
     expect(banner.attributes('role')).toBe('alert')
@@ -307,8 +306,7 @@ describe('HelpPage (FRSUP01)', () => {
   it('says what the server answered when it refused the message, in the language on screen', async () => {
     mocks.sendHelpMessage.mockRejectedValueOnce({ response: { status: 429, data: {} } })
     const wrapper = mountPage()
-    await fillForm(wrapper)
-    await sendForm(wrapper)
+    await sendHelpRequest(wrapper)
 
     expect(wrapper.get('#help-send-error').text()).toBe(
       'Your message was not sent. You are doing that too often. Please wait a moment and try again. What you wrote is still here.',
@@ -324,8 +322,7 @@ describe('HelpPage (FRSUP01)', () => {
       .mockRejectedValueOnce({ response: { status: 429 } })
       .mockResolvedValueOnce({ email: 'mei@example.com' })
     const wrapper = mountPage()
-    await fillForm(wrapper)
-    await sendForm(wrapper)
+    await sendHelpRequest(wrapper)
     const firstAttempt = mocks.sendHelpMessage.mock.calls[0]
     i18n.global.locale.value = 'zh-CN'
 
@@ -340,8 +337,7 @@ describe('HelpPage (FRSUP01)', () => {
   it('uses the current language and a fresh operation ID for an edited message after a lost reply', async () => {
     mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE).mockRejectedValueOnce({ response: { status: 429 } })
     const wrapper = mountPage()
-    await fillForm(wrapper)
-    await sendForm(wrapper)
+    await sendHelpRequest(wrapper)
     const firstId = mocks.sendHelpMessage.mock.calls[0]![1]
 
     i18n.global.locale.value = 'ms'
@@ -355,8 +351,7 @@ describe('HelpPage (FRSUP01)', () => {
   it('keeps the banner and the busy button in place while the retry runs', async () => {
     mocks.sendHelpMessage.mockRejectedValueOnce({ response: { status: 500, data: {} } })
     const wrapper = mountPage()
-    await fillForm(wrapper)
-    await sendForm(wrapper)
+    await sendHelpRequest(wrapper)
 
     const resend = deferred()
     mocks.sendHelpMessage.mockReturnValueOnce(resend.promise)

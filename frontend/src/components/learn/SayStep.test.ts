@@ -36,10 +36,15 @@ function setPermission(state: PermissionState | null): void {
 
 function mountStep(attachTo?: HTMLElement) {
   return mount(SayStep, {
-    ...(attachTo ? { attachTo } : {}),
+    attachTo,
     props: { hanzi: '爸爸', pinyin: 'bàba', meaning: 'dad' },
     global: { stubs: { teleport: true } },
   })
+}
+
+async function requestRecording(wrapper: ReturnType<typeof mountStep>) {
+  await wrapper.get('[data-testid="say-record"]').trigger('click')
+  await flushPromises()
 }
 
 describe('SayStep (say a phrase from the lesson)', () => {
@@ -58,8 +63,7 @@ describe('SayStep (say a phrase from the lesson)', () => {
     expect(wrapper.text()).toContain('bàba · dad')
     expect(wrapper.text()).toContain('Not graded. Play your recording back and compare it with the model.')
 
-    await wrapper.get('[data-testid="say-record"]').trigger('click')
-    await flushPromises()
+    await requestRecording(wrapper)
     const dialog = wrapper.get('[data-testid="mic-ask"]')
     expect(dialog.text()).toContain('Use your microphone?')
     expect(dialog.text()).toContain('Record yourself, then compare with the model audio.')
@@ -69,15 +73,13 @@ describe('SayStep (say a phrase from the lesson)', () => {
     expect(wrapper.find('[data-testid="mic-ask"]').exists()).toBe(false)
     expect(recorder.current!.start).not.toHaveBeenCalled()
 
-    await wrapper.get('[data-testid="say-record"]').trigger('click')
-    await flushPromises()
+    await requestRecording(wrapper)
     await wrapper.get('[data-testid="mic-allow"]').trigger('click')
     expect(wrapper.find('[data-testid="mic-ask"]').exists()).toBe(false)
     expect(recorder.current!.start).toHaveBeenCalledOnce()
 
     // Asked once: recording again goes straight to the recorder.
-    await wrapper.get('[data-testid="say-record"]').trigger('click')
-    await flushPromises()
+    await requestRecording(wrapper)
     expect(wrapper.find('[data-testid="mic-ask"]').exists()).toBe(false)
     expect(recorder.current!.start).toHaveBeenCalledTimes(2)
   })
@@ -86,8 +88,7 @@ describe('SayStep (say a phrase from the lesson)', () => {
     setPermission('granted')
     const wrapper = mountStep()
 
-    await wrapper.get('[data-testid="say-record"]').trigger('click')
-    await flushPromises()
+    await requestRecording(wrapper)
 
     expect(wrapper.find('[data-testid="mic-ask"]').exists()).toBe(false)
     expect(recorder.current!.start).toHaveBeenCalledOnce()
@@ -96,8 +97,7 @@ describe('SayStep (say a phrase from the lesson)', () => {
   it('says how to allow a blocked microphone and that the step can still be said out loud', async () => {
     setPermission('denied')
     const wrapper = mountStep()
-    await wrapper.get('[data-testid="say-record"]').trigger('click')
-    await flushPromises()
+    await requestRecording(wrapper)
     expect(wrapper.find('[data-testid="mic-ask"]').exists()).toBe(false)
 
     recorder.current!.status.value = 'denied'

@@ -27,6 +27,13 @@ function mountDrawer(current: EditorQuestion | null) {
   })
 }
 
+async function reviewSavedQuestionAndSubmit(wrapper: ReturnType<typeof mountDrawer>, saved: EditorQuestion) {
+  await wrapper.setProps({ saved })
+  await wrapper.get('form section button').trigger('click')
+  await wrapper.setProps({ question: saved, saved: null })
+  await wrapper.get('form').trigger('submit')
+}
+
 async function removeFirstOptionAndSave(correctText: string) {
   const wrapper = mountDrawer(question(correctText))
   await wrapper.get('button[aria-label="Remove answer 1"]').trigger('click')
@@ -215,10 +222,7 @@ describe('LessonQuestionDrawer', () => {
       const saved = question('B', { text: 'Choose the right character.', revision: 'saved' })
       const wrapper = mountDrawer(original)
       if (edited) await wrapper.get('input[id$="-answer"]').setValue('有')
-      await wrapper.setProps({ saved })
-      await wrapper.get('form section button').trigger('click')
-      await wrapper.setProps({ question: saved, saved: null })
-      await wrapper.get('form').trigger('submit')
+      await reviewSavedQuestionAndSubmit(wrapper, saved)
 
       const payload = wrapper.emitted('save')![0]![0]
       expect(payload).toMatchObject({ questionText: saved.text })
@@ -236,10 +240,7 @@ describe('LessonQuestionDrawer', () => {
     const saved = question('B', { explanation: 'A newer explanation.', revision: 'saved' })
     const wrapper = mountDrawer(original)
     await wrapper.get('input[type="url"]').setValue('https://example.com/new.mp3')
-    await wrapper.setProps({ saved })
-    await wrapper.get('form section button').trigger('click')
-    await wrapper.setProps({ question: saved, saved: null })
-    await wrapper.get('form').trigger('submit')
+    await reviewSavedQuestionAndSubmit(wrapper, saved)
 
     expect(wrapper.emitted('save')![0]![0]).toMatchObject({
       questionType: 'LISTEN_CHOOSE',

@@ -41,14 +41,8 @@ class AiUsageLogRepositoryImpl implements AiUsageLogRepositoryCustom {
         if (total == 0 || (page.isPaged() && page.getOffset() >= total)) {
             return new PageImpl<>(List.of(), page, total);
         }
-        List<AdminAiUsageLogResponse> rows = selectRows(feature, status, role, page);
+        List<AdminAiUsageLogResponse> rows = findRows(feature, status, role, page);
         return new PageImpl<>(rows, page, total);
-    }
-
-    @Override
-    public List<AdminAiUsageLogResponse> findExportRows(
-            AiFeatureKey feature, AiRequestStatus status, String role, Pageable limit) {
-        return selectRows(feature, status, role, limit);
     }
 
     private long countMatching(AiFeatureKey feature, AiRequestStatus status, String role) {
@@ -59,7 +53,8 @@ class AiUsageLogRepositoryImpl implements AiUsageLogRepositoryCustom {
         return entityManager.createQuery(query).getSingleResult();
     }
 
-    private List<AdminAiUsageLogResponse> selectRows(
+    @Override
+    public List<AdminAiUsageLogResponse> findRows(
             AiFeatureKey feature, AiRequestStatus status, String role, Pageable pageable) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<AdminAiUsageLogResponse> query = cb.createQuery(AdminAiUsageLogResponse.class);

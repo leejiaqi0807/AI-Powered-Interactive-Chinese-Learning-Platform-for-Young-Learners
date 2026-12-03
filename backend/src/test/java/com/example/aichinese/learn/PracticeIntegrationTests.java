@@ -1,5 +1,6 @@
 package com.example.aichinese.learn;
 
+import static com.example.aichinese.support.LearningApiTestClient.practiceHint;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -333,9 +334,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         PracticeCatalog.Item first = items.get(0);
         JsonNode run = api.data(mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk()).andReturn());
 
-        mockMvc.perform(api.jsonPost(path + "/hint", token, Map.of("itemKey", first.key(),
-                        "runStartedAt", run.path("runStartedAt").asText(),
-                        "runSignature", run.path("runSignature").asText())))
+        mockMvc.perform(api.jsonPost(path + "/hint", token, practiceHint(first.key(), run)))
                 .andExpect(status().isOk());
         mockMvc.perform(api.jsonPost(path + "/check", token, skip(first, true)))
                 .andExpect(status().isOk())

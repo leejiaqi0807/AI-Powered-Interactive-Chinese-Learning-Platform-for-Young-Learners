@@ -4,7 +4,6 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -27,7 +26,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AdminClassList {
 
-    private static final Set<String> CONTENT_TYPES = Set.of("CLASS", "LESSON");
     private static final String CLASS_SELECT = """
             select 'CLASS' as type, c.id, c.title, c.id as class_id, null as class_title,
                    c.content_status as status, c.updated_at
@@ -54,19 +52,16 @@ public class AdminClassList {
     /** A lesson's unpublished edits affect its place in the list while its published title stays visible. */
     @Transactional(readOnly = true)
     public PageResponse<ContentRow> list(String keyword, String type, String status, int page, int size) {
-        String typeFilter = filterValue(type);
-        if (typeFilter != null && !CONTENT_TYPES.contains(typeFilter)) {
-            throw new ResponseStatusException(BAD_REQUEST, "Type must be CLASS or LESSON.");
-        }
+        String source = switch (filterValue(type)) {
+            case null -> CLASS_SELECT + " union all " + LESSON_SELECT;
+            case "CLASS" -> CLASS_SELECT;
+            case "LESSON" -> LESSON_SELECT;
+            default -> throw new ResponseStatusException(BAD_REQUEST, "Type must be CLASS or LESSON.");
+        };
         String statusFilter = filterValue(status);
         if (statusFilter != null && EnumLookups.tryFrom(ContentStatus.class, statusFilter).isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, "Status filter is not supported.");
         }
-        String source = switch (typeFilter == null ? "" : typeFilter) {
-            case "CLASS" -> CLASS_SELECT;
-            case "LESSON" -> LESSON_SELECT;
-            default -> CLASS_SELECT + " union all " + LESSON_SELECT;
-        };
         String filteredRows = " from (" + source + ") content " + FILTER_CLAUSE;
         PageRequest request = PaginationUtils.pageRequest(page, size);
         var parameters = new MapSqlParameterSource()

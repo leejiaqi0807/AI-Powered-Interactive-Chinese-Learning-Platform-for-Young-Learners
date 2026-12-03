@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
 import { AMIRA, MY_CLASS, signInAmira } from './studentSupport'
@@ -18,6 +18,12 @@ const CLASS_TO_JOIN = 'Serving Customers'
 
 test.describe('Classes', () => {
   test.describe.configure({ mode: 'serial' })
+
+  function leaveJoinedClass(request: APIRequestContext, classId: number) {
+    return bestEffortApi(request, AMIRA, (headers) =>
+      request.post(`${API_BASE_URL}/students/classes/${classId}/leave`, { headers }),
+    )
+  }
 
   /** A class card of My classes. */
   function myClass(page: Page, title: string): Locator {
@@ -146,9 +152,7 @@ test.describe('Classes', () => {
       await expect(sections(page).getByRole('link', { name: 'My classes 2' })).toBeVisible()
     } finally {
       if (needsLeave) {
-        await bestEffortApi(request, AMIRA, (headers) =>
-          request.post(`${API_BASE_URL}/students/classes/${classId}/leave`, { headers }),
-        )
+        await leaveJoinedClass(request, classId)
       }
     }
   })
@@ -199,9 +203,7 @@ test.describe('Classes', () => {
       await expect(myClass(page, CLASS_TO_JOIN)).toBeVisible()
       await expect(myClass(page, 'Basic Work Mandarin')).toHaveCount(0)
     } finally {
-      await bestEffortApi(request, AMIRA, (authHeaders) =>
-        request.post(`${API_BASE_URL}/students/classes/${classId}/leave`, { headers: authHeaders }),
-      )
+      await leaveJoinedClass(request, classId)
     }
   })
 
@@ -244,9 +246,7 @@ test.describe('Classes', () => {
       await expect(myClass(page, CLASS_TO_JOIN)).toHaveCount(0)
     } finally {
       if (needsLeave) {
-        await bestEffortApi(request, AMIRA, (headers) =>
-          request.post(`${API_BASE_URL}/students/classes/${classId}/leave`, { headers }),
-        )
+        await leaveJoinedClass(request, classId)
       }
     }
   })

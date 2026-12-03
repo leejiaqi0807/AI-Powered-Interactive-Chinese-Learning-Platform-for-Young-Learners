@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
-import { learningPlan } from '@/test/planFixtures'
+import { learningPlan, planGoal } from '@/test/planFixtures'
 import type { LearningPlan } from '@/types/plan'
 
 const xp = vi.hoisted(() => ({ dailyGoal: vi.fn(), setDailyGoal: vi.fn() }))
@@ -55,8 +55,7 @@ describe('PlanResult', () => {
   })
 
   it('says a plan without a date follows the learner’s pace', () => {
-    const plan = learningPlan()
-    const wrapper = mountResult({ ...plan, goal: { ...plan.goal, deadline: null } })
+    const wrapper = mountResult(learningPlan({ goal: planGoal({ deadline: null }) }))
 
     expect(wrapper.get('[data-testid="plan-result-when"]').text()).toBe('No date · at your own pace')
   })
@@ -88,16 +87,19 @@ describe('PlanResult', () => {
     )
   })
 
-  it('writes a rule-based milestone from the plan’s own steps, with no AI label', () => {
-    const plan = learningPlan()
-    const wrapper = mountResult({
-      ...plan,
-      aiAssisted: false,
-      goal: { ...plan.goal, summary: null, deadline: '2026-06-01' },
-      milestone: { date: '2026-06-01', text: null, stepPositions: [1] },
-    })
+  it.each([
+    { stepPositions: [1], quote: 'First milestone by Mon 1 Jun: Say hello.' },
+    { stepPositions: [], quote: 'First milestone by Mon 1 Jun.' },
+  ])('writes the rule-based milestone for steps $stepPositions without an AI label', ({ stepPositions, quote }) => {
+    const wrapper = mountResult(
+      learningPlan({
+        aiAssisted: false,
+        goal: planGoal({ summary: null, deadline: '2026-06-01' }),
+        milestone: { date: '2026-06-01', text: null, stepPositions },
+      }),
+    )
 
-    expect(wrapper.get('.plan-result-quote').text()).toBe('First milestone by Mon 1 Jun: Say hello.')
+    expect(wrapper.get('.plan-result-quote').text()).toBe(quote)
     expect(wrapper.find('.plan-result-ai').exists()).toBe(false)
   })
 
@@ -120,21 +122,8 @@ describe('PlanResult', () => {
     expect(wrapper.findAll('[data-testid="plan-result-known"] li')).toHaveLength(3)
   })
 
-  it('omits the trailing colon when a rule-based milestone has no matching step positions', () => {
-    const plan = learningPlan()
-    const wrapper = mountResult({
-      ...plan,
-      aiAssisted: false,
-      goal: { ...plan.goal, summary: null, deadline: '2026-06-01' },
-      milestone: { date: '2026-06-01', text: null, stepPositions: [] },
-    })
-
-    expect(wrapper.get('.plan-result-quote').text()).toBe('First milestone by Mon 1 Jun.')
-  })
-
   it('names the weekly practice of a reading focus as the server picks it: flashcard sets in Practice', async () => {
-    const plan = learningPlan()
-    const wrapper = mountResult({ ...plan, goal: { ...plan.goal, focus: ['READING'] } })
+    const wrapper = mountResult(learningPlan({ goal: planGoal({ focus: ['READING'] }) }))
     const reading = () => wrapper.findAll('.plan-result-week-rows > li').at(-1)!
     const lines = () => [
       reading().get('.plan-result-week-title').text(),

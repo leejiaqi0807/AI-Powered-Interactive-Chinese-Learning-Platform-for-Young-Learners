@@ -96,8 +96,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         // adding an outer transaction, so the real two-transaction boundary, per-session revocation, and staged file
         // cleanup are all exercised together.
         assertHttpError(() -> withPausedOperation(
-                pause -> withAfterMethod(fileStorageService, "stageSupportScreenshot",
-                        args -> true, true, pause,
+                pause -> withAfterMethod(fileStorageService, "stageSupportScreenshot", pause,
                         () -> supportService.create(requester, form, screenshot)),
                 () -> {
                     switch (revocation) {

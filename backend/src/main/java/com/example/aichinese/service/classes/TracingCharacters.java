@@ -2,6 +2,8 @@ package com.example.aichinese.service.classes;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonViews;
@@ -36,9 +38,11 @@ public final class TracingCharacters {
     }
 
     public static void write(TracingExercise exercise, List<ClassRequests.TraceCharacter> characters) {
-        exercise.setTargetCharacter(String.join("", characters.stream().map(ClassRequests.TraceCharacter::character).toList()));
-        exercise.setPinyin(joined(characters.stream().map(ClassRequests.TraceCharacter::pinyin).toList()));
-        exercise.setMeaning(joined(characters.stream().map(ClassRequests.TraceCharacter::meaning).toList()));
+        exercise.setTargetCharacter(characters.stream()
+                .map(ClassRequests.TraceCharacter::character)
+                .collect(Collectors.joining()));
+        exercise.setPinyin(joined(characters.stream().map(ClassRequests.TraceCharacter::pinyin)));
+        exercise.setMeaning(joined(characters.stream().map(ClassRequests.TraceCharacter::meaning)));
     }
 
     /** The characters as {@link #read} returns them after {@link #write}, without allocating an entity. */
@@ -55,15 +59,14 @@ public final class TracingCharacters {
         if (value == null) {
             return null;
         }
-        String cleaned = TextUtils.stripFormSpaces(value.replace(SEPARATOR, "/"));
-        return cleaned.isEmpty() ? null : cleaned;
+        return TextUtils.trimToNull(value.replace(SEPARATOR, "/"));
     }
 
     /** One value per character; a separator typed inside a value would shift the values after it. */
-    private static String joined(List<String> values) {
-        return String.join(SEPARATOR, values.stream()
+    private static String joined(Stream<String> values) {
+        return values
                 .map(value -> value == null ? "" : value.replace(SEPARATOR, "/"))
-                .toList());
+                .collect(Collectors.joining(SEPARATOR));
     }
 
     /** True when the text is exactly one character (one code point), e.g. 好 or 𠀀. */
@@ -82,7 +85,6 @@ public final class TracingCharacters {
         if (index >= values.size()) {
             return null;
         }
-        String value = TextUtils.stripFormSpaces(values.get(index));
-        return value.isEmpty() ? null : value;
+        return TextUtils.trimToNull(values.get(index));
     }
 }

@@ -271,16 +271,8 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         assertThat(reportNoticeIds).isNotEmpty();
         assertThat(supportNoticeIds).isNotEmpty();
         List<Notification> adminNotices = notificationsOf(ADMIN_EMAIL);
-        Long adminReportNoticeId = adminNotices.stream()
-                .filter(n -> reportNoticeIds.contains(n.getId()))
-                .map(Notification::getId)
-                .findFirst()
-                .orElseThrow();
-        Long adminSupportNoticeId = adminNotices.stream()
-                .filter(n -> supportNoticeIds.contains(n.getId()))
-                .map(Notification::getId)
-                .findFirst()
-                .orElseThrow();
+        Long adminReportNoticeId = firstMatchingNoticeId(adminNotices, reportNoticeIds);
+        Long adminSupportNoticeId = firstMatchingNoticeId(adminNotices, supportNoticeIds);
         assertThat(adminReportNoticeId).isLessThan(adminSupportNoticeId);
 
         List<Long> bothAdminNoticeIds = List.of(adminReportNoticeId, adminSupportNoticeId);
@@ -341,6 +333,10 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.totalItems").value(unread.path("totalItems").asLong()));
         mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=SOMETIMES", learnerToken))
                 .andExpect(status().isBadRequest());
+    }
+
+    private static Long firstMatchingNoticeId(List<Notification> notices, List<Long> targetIds) {
+        return notices.stream().map(Notification::getId).filter(targetIds::contains).findFirst().orElseThrow();
     }
 
     private MockHttpServletRequestBuilder unread(String token, Map<String, ?> body) throws Exception {

@@ -283,7 +283,7 @@ describe('SystemStatusPage 403', () => {
     expect(auth.logout).toHaveBeenCalledOnce()
     // The other account opens the refused page after signing in.
     expect(router.push).toHaveBeenCalledWith({ path: '/auth', query: { redirect: '/admin/users' } })
-    expect(auth.logout.mock.invocationCallOrder[0]).toBeLessThan(router.push.mock.invocationCallOrder[0] ?? 0)
+    expect(auth.logout).toHaveBeenCalledBefore(router.push)
   })
 
   it('does not take an admin to a learner class page', () => {
@@ -361,6 +361,11 @@ describe('SystemStatusPage 403', () => {
 
 describe('SystemStatusPage maintenance', () => {
   const RETRY = '[data-testid="system-retry"]'
+  async function retry(wrapper: VueWrapper) {
+    await wrapper.get(RETRY).trigger('click')
+    await flushPromises()
+  }
+
   const STILL_DOWN = '[data-testid="system-still-down"]'
 
   it('resumes the interrupted page and explains a service outage to a signed-in learner', async () => {
@@ -370,8 +375,7 @@ describe('SystemStatusPage maintenance', () => {
     health.mockResolvedValue({ status: 'UP' })
     const wrapper = mountPage('maintenance')
     expect(wrapper.get('h1').text()).toBe('Can’t reach MandarinSpark')
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retry(wrapper)
     expect(router.replace).toHaveBeenCalledExactlyOnceWith(target)
   })
 
@@ -400,8 +404,7 @@ describe('SystemStatusPage maintenance', () => {
     health.mockResolvedValue({ status: 'UP', ai: 'UNAVAILABLE' })
     const wrapper = mountPage('maintenance')
 
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retry(wrapper)
 
     expect(health).toHaveBeenCalledOnce()
     expect(router.replace).toHaveBeenCalledExactlyOnceWith(home)
@@ -418,12 +421,10 @@ describe('SystemStatusPage maintenance', () => {
       .mockImplementationOnce(async () => signInAs('STUDENT'))
     const wrapper = mountPage('maintenance')
     expect(wrapper.get('h1').text()).toBe('We couldn’t check your session')
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retry(wrapper)
     expect(router.replace).not.toHaveBeenCalled()
     expect(wrapper.get(STILL_DOWN).text()).not.toBe('')
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retry(wrapper)
     expect(router.replace).toHaveBeenCalledExactlyOnceWith(route.query.redirect)
   })
 
@@ -431,8 +432,7 @@ describe('SystemStatusPage maintenance', () => {
     route.query = { redirect: '/student/progress/plan' }
     health.mockResolvedValue({ status: 'UP' })
     const wrapper = mountPage('maintenance')
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retry(wrapper)
     expect(router.replace).toHaveBeenCalledExactlyOnceWith({ path: '/auth', query: route.query })
   })
 
@@ -443,8 +443,7 @@ describe('SystemStatusPage maintenance', () => {
     })
     const wrapper = mountPage('maintenance')
 
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retry(wrapper)
 
     expect(auth.restoreSession).toHaveBeenCalledOnce()
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/student/home')
@@ -457,8 +456,7 @@ describe('SystemStatusPage maintenance', () => {
     health.mockImplementation(answer)
     const wrapper = mountPage('maintenance')
 
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retry(wrapper)
 
     expect(router.replace).not.toHaveBeenCalled()
     expect(wrapper.get(STILL_DOWN).text()).toBe('Still unavailable. Try again in a few minutes.')
@@ -534,8 +532,7 @@ describe('SystemStatusPage maintenance', () => {
     router.replace.mockRejectedValueOnce(new Error('Failed to fetch dynamically imported module'))
     const wrapper = mountPage('maintenance')
 
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retry(wrapper)
 
     expect(wrapper.get(STILL_DOWN).text()).toBe('Still unavailable. Try again in a few minutes.')
     expect(wrapper.get(RETRY).attributes('disabled')).toBeUndefined()

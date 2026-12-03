@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { ToastActionOptions } from '@/composables/useToast'
 import { deferred } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 import type { HintSettings } from '@/types/learn'
@@ -76,7 +77,7 @@ describe('HintSettingsCard', () => {
     await wrapper.get('[data-testid="hint-mode-off"]').trigger('click')
     await flushPromises()
 
-    const [, undo] = wrapper.emitted<[string, { label: string; run: () => void }]>('saved')![0]!
+    const [, undo] = wrapper.emitted<[string, ToastActionOptions]>('saved')![0]!
     undo.run()
     await flushPromises()
 

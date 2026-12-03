@@ -82,8 +82,9 @@ describe('the notification catalogue', () => {
 
   it('names the same placeholders in every language of every template row', () => {
     const mismatched = NOTIFICATION_MESSAGES.filter(([en, ms, zh]) => {
-      const names = placeholderNames(en)
-      const same = (text: string) => placeholderNames(text).sort().join() === [...names].sort().join()
+      const names = placeholderNames(en).sort()
+      const expected = names.join()
+      const same = (text: string) => placeholderNames(text).sort().join() === expected
       return new Set(names).size !== names.length || !same(ms) || !same(zh)
     })
     expect(mismatched).toEqual([])

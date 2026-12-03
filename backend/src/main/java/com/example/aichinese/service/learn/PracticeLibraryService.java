@@ -236,6 +236,7 @@ public class PracticeLibraryService {
         if (history.stream().noneMatch(entry -> "CREATED".equals(entry.action()))) {
             history.add(new AdminPracticeSetDetail.HistoryEntry("CREATED", authorName(set), set.getCreatedAt()));
         }
+        PracticeSetRequest editable = PracticeCatalog.editableRequest(set, content);
         return new AdminPracticeSetDetail(
                 set.getId(),
                 type,
@@ -246,11 +247,11 @@ public class PracticeLibraryService {
                 set.getContentStatus(),
                 authorName(set),
                 completionRepository.countStudentsWhoPlayed(type, set.getId()),
-                content.editableItems(),
+                editable.items(),
                 content.strokeCount(),
                 content.characterStrokes(),
                 history,
-                revision(type, set, PracticeCatalog.editableRequest(set, content)));
+                revision(type, set, editable));
     }
 
     private String revision(PracticeType type, PracticeActivityContent set, PracticeSetRequest editable) {

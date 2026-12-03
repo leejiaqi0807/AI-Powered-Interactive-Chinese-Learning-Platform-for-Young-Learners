@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountAtRoute } from '@/test/routes'
 import { deferred } from '@/test/helpers'
 import { progressOverview } from '@/test/learnFixtures'
+import type { ProgressOverview } from '@/types/learn'
 import { planSummary } from '@/test/planFixtures'
 
 const api = vi.hoisted(() => ({
@@ -22,6 +23,11 @@ import StudentProgressPage from './StudentProgressPage.vue'
 
 async function mountPage() {
   return (await mountAtRoute(StudentProgressPage, '/student/progress')).wrapper
+}
+
+function progressWithCalendar(calendar: Partial<ProgressOverview['calendar']>) {
+  const overview = progressOverview()
+  return { ...overview, calendar: { ...overview.calendar, ...calendar } }
 }
 
 describe('StudentProgressPage', () => {
@@ -141,9 +147,7 @@ describe('StudentProgressPage', () => {
   })
 
   it('loads another month from the calendar arrows', async () => {
-    api.progress.mockResolvedValue(
-      progressOverview({ calendar: { ...progressOverview().calendar, previousMonth: '2026-04' } }),
-    )
+    api.progress.mockResolvedValue(progressWithCalendar({ previousMonth: '2026-04' }))
     const wrapper = await mountPage()
 
     await wrapper.get('button[aria-label="Previous month"]').trigger('click')
@@ -155,9 +159,7 @@ describe('StudentProgressPage', () => {
   it('keeps rank and calendar mounted while another month loads and shows an inline error on failure', async () => {
     const april = deferred<ReturnType<typeof progressOverview>>()
     api.progress
-      .mockResolvedValueOnce(
-        progressOverview({ calendar: { ...progressOverview().calendar, previousMonth: '2026-04' } }),
-      )
+      .mockResolvedValueOnce(progressWithCalendar({ previousMonth: '2026-04' }))
       .mockReturnValueOnce(april.promise)
     const wrapper = await mountPage()
 
@@ -174,9 +176,7 @@ describe('StudentProgressPage', () => {
   it('marks the streak card busy while another month loads and ignores duplicate clicks for the same month', async () => {
     const april = deferred<ReturnType<typeof progressOverview>>()
     api.progress
-      .mockResolvedValueOnce(
-        progressOverview({ calendar: { ...progressOverview().calendar, previousMonth: '2026-04' } }),
-      )
+      .mockResolvedValueOnce(progressWithCalendar({ previousMonth: '2026-04' }))
       .mockReturnValueOnce(april.promise)
     const wrapper = await mountPage()
 
@@ -186,7 +186,7 @@ describe('StudentProgressPage', () => {
     expect(api.progress).toHaveBeenCalledTimes(2)
     expect(wrapper.get('[data-testid="streak"]').attributes('aria-busy')).toBe('true')
 
-    april.resolve(progressOverview({ calendar: { ...progressOverview().calendar, month: '2026-04' } }))
+    april.resolve(progressWithCalendar({ month: '2026-04' }))
     await flushPromises()
     expect(wrapper.get('[data-testid="streak"]').attributes('aria-busy')).toBeUndefined()
   })

@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import { learningPlan } from '@/test/planFixtures'
+import { learningPlan, planGoal } from '@/test/planFixtures'
 import type { LearningPlan } from '@/types/plan'
 
 import PlanWeeks from './PlanWeeks.vue'
@@ -28,7 +28,7 @@ describe('PlanWeeks', () => {
     const optional = base.steps[3]!
     const second = { ...optional, position: 5, refId: 23, title: 'Shopping and Prices' }
     const gone = { ...optional, position: 6, refId: 24, title: 'Old class', status: 'UNAVAILABLE' as const }
-    const plan = learningPlan({ steps: [...base.steps, second, gone] })
+    const plan = { ...base, steps: [...base.steps, second, gone] }
 
     expect(weekSchedule(plan).rows[1]).toEqual([
       'Wk 2–5',
@@ -45,7 +45,7 @@ describe('PlanWeeks', () => {
     const base = learningPlan()
     const travel = { ...base.steps[3]!, bestAfterUnit: 1 }
     const shopping = { ...base.steps[3]!, position: 5, refId: 23, title: 'Shopping and Prices', bestAfterUnit: 2 }
-    const plan = learningPlan({ steps: [...base.steps.slice(0, 3), travel, shopping] })
+    const plan = { ...base, steps: [...base.steps.slice(0, 3), travel, shopping] }
 
     // "Unit 2, then Shopping and Prices" (best after Unit 2); "Unit 2 + Travel Mandarin" (best after Unit 1).
     expect(weekSchedule(plan, 23).rows[1]).toEqual([
@@ -62,7 +62,7 @@ describe('PlanWeeks', () => {
     const base = learningPlan()
     const unavailable = { ...base.steps[2]!, status: 'UNAVAILABLE' as const, unitNumber: null }
     const scheduledClass = { ...base.steps[3]!, weekFrom: 2, weekTo: 8 }
-    const plan = learningPlan({ steps: [...base.steps.slice(0, 2), unavailable, scheduledClass] })
+    const plan = { ...base, steps: [...base.steps.slice(0, 2), unavailable, scheduledClass] }
 
     expect(weekSchedule(plan).rows).toEqual([
       ['Wk 1', 'Review Unit 1 · Say hello + Mandarin for Campus Life'],
@@ -78,18 +78,18 @@ describe('PlanWeeks', () => {
   })
 
   it('follows the daily time when there is no date', () => {
-    const plan = learningPlan()
-    const { heading } = weekSchedule({ ...plan, goal: { ...plan.goal, deadline: null } })
+    const { heading } = weekSchedule(learningPlan({ goal: planGoal({ deadline: null }) }))
 
     expect(heading).toBe('Your weeks at 1–2 hours a day')
   })
 
   it('counts a first milestone’s weeks and keeps what comes after it for later', () => {
     const plan = learningPlan({
+      goal: planGoal({ deadline: '2026-06-01' }),
       weeks: { current: 1, total: 2, content: 8 },
       milestone: { date: '2026-06-01', text: null, stepPositions: [1] },
     })
-    const { heading, rows } = weekSchedule({ ...plan, goal: { ...plan.goal, deadline: '2026-06-01' } })
+    const { heading, rows } = weekSchedule(plan)
 
     expect(heading).toBe('Your first 2 weeks')
     expect(rows).toEqual([
@@ -103,11 +103,12 @@ describe('PlanWeeks', () => {
     const base = learningPlan()
     const unit3 = { ...base.steps[2]!, position: 5, refId: 13, unitNumber: 3, title: 'Numbers', weekFrom: 6, weekTo: 7 }
     const unit4 = { ...base.steps[2]!, position: 6, refId: 14, unitNumber: 4, title: 'Prices', weekFrom: 7, weekTo: 8 }
-    const plan = learningPlan({
+    const plan = {
+      ...base,
       steps: [...base.steps, unit3, unit4],
       weeks: { current: 1, total: 5, content: 8 },
       milestone: { date: '2026-06-21', text: null, stepPositions: [1, 3] },
-    })
+    }
 
     expect(weekSchedule(plan).rows.at(-1)).toEqual(['Later', 'Units 3–4 + your first class'])
   })
@@ -115,11 +116,12 @@ describe('PlanWeeks', () => {
   it('keeps an optional class after the milestone even when its anchored unit sits in the milestone window', () => {
     const base = learningPlan()
     const anchoredOptional = { ...base.steps[3]!, weekFrom: 2, weekTo: 5 }
-    const plan = learningPlan({
+    const plan = {
+      ...base,
       steps: [...base.steps.slice(0, 3), anchoredOptional],
       weeks: { current: 1, total: 2, content: 8 },
       milestone: { date: '2026-06-01', text: null, stepPositions: [1] },
-    })
+    }
 
     expect(weekSchedule(plan).rows).toEqual([
       ['Wk 1', 'Review Unit 1 · Say hello + Mandarin for Campus Life'],
@@ -131,7 +133,7 @@ describe('PlanWeeks', () => {
   it('falls back to the unit title alone when unitNumber is null', () => {
     const base = learningPlan()
     const unnumbered = { ...base.steps[2]!, unitNumber: null }
-    const plan = learningPlan({ steps: [base.steps[0]!, unnumbered] })
+    const plan = { ...base, steps: [base.steps[0]!, unnumbered] }
 
     expect(weekSchedule(plan).rows[1]).toEqual(['Wk 2–5', 'Food and drink'])
   })

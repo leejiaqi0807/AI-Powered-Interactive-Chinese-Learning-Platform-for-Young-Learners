@@ -1,18 +1,27 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { progressVersion } from '@/composables/useProgressRefresh'
 import { deferred, mountPlayer } from '@/test/helpers'
 import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
-import type { AnswerCheck, PracticeSet } from '@/types/learn'
+import type { AnswerCheck } from '@/types/learn'
 
-const matchingSet: PracticeSet = {
-  ...flashcardSet(),
+const matchingSet = flashcardSet({
   id: 9,
   type: 'MATCHING',
   items: [practiceItem('1', { hanzi: '妈妈', pinyin: 'māma' }), practiceItem('2', { hanzi: '爸爸', pinyin: 'bàba' })],
   matchingChoices: ['dad', 'mum'],
+})
+
+async function pair(wrapper: VueWrapper, word: number, meaning: string) {
+  await wrapper.get(`[data-testid="word-${word}"]`).trigger('click')
+  await wrapper.get(`[data-testid="meaning-${meaning}"]`).trigger('click')
+}
+
+async function pairAll(wrapper: VueWrapper) {
+  await pair(wrapper, 1, 'mum')
+  await pair(wrapper, 2, 'dad')
 }
 
 const api = vi.hoisted(() => ({ check: vi.fn(), complete: vi.fn(), hint: vi.fn() }))
@@ -47,18 +56,14 @@ describe('MatchingPlayer', () => {
     const wrapper = await mountPlayer(MatchingPlayer, set)
 
     expect(wrapper.get('[data-testid="matching-check"]').attributes('disabled')).toBeDefined()
-    await wrapper.get('[data-testid="word-1"]').trigger('click')
-    await wrapper.get('[data-testid="meaning-mum"]').trigger('click')
-    await wrapper.get('[data-testid="word-2"]').trigger('click')
-    await wrapper.get('[data-testid="meaning-mum"]').trigger('click')
+    await pair(wrapper, 1, 'mum')
+    await pair(wrapper, 2, 'mum')
     // Pairing a meaning again moves it to the new word.
     expect(wrapper.text()).toContain('1 of 3 paired')
-    await wrapper.get('[data-testid="word-1"]').trigger('click')
-    await wrapper.get('[data-testid="meaning-dad"]').trigger('click')
+    await pair(wrapper, 1, 'dad')
     expect(wrapper.get('[data-testid="meaning-dad"]').attributes('aria-label')).toBe('dad, paired with 妈妈')
     expect(wrapper.get('[data-testid="word-1"]').text()).toContain('paired with dad')
-    await wrapper.get('[data-testid="word-3"]').trigger('click')
-    await wrapper.get('[data-testid="meaning-student"]').trigger('click')
+    await pair(wrapper, 3, 'student')
 
     const progressBefore = progressVersion.value
     await wrapper.get('[data-testid="matching-check"]').trigger('click')
@@ -101,8 +106,7 @@ describe('MatchingPlayer', () => {
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
     const reset = () => wrapper.get<HTMLButtonElement>('[data-testid="reset"]')
     expect(reset().attributes('aria-disabled')).toBe('true')
-    await wrapper.get('[data-testid="word-1"]').trigger('click')
-    await wrapper.get('[data-testid="meaning-mum"]').trigger('click')
+    await pair(wrapper, 1, 'mum')
     expect(reset().attributes('aria-disabled')).toBe('false')
 
     reset().element.focus()
@@ -119,10 +123,7 @@ describe('MatchingPlayer', () => {
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
     const elsewhere = document.body.appendChild(document.createElement('button'))
     try {
-      await wrapper.get('[data-testid="word-1"]').trigger('click')
-      await wrapper.get('[data-testid="meaning-mum"]').trigger('click')
-      await wrapper.get('[data-testid="word-2"]').trigger('click')
-      await wrapper.get('[data-testid="meaning-dad"]').trigger('click')
+      await pairAll(wrapper)
       const submit = wrapper.get<HTMLButtonElement>('[data-testid="matching-check"]')
       submit.element.focus()
       await submit.trigger('click')
@@ -140,13 +141,7 @@ describe('MatchingPlayer', () => {
     const accepted = deferred<AnswerCheck>()
     api.check.mockReturnValueOnce(accepted.promise).mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
-    for (const [key, meaning] of [
-      ['1', 'mum'],
-      ['2', 'dad'],
-    ]) {
-      await wrapper.get(`[data-testid="word-${key}"]`).trigger('click')
-      await wrapper.get(`[data-testid="meaning-${meaning}"]`).trigger('click')
-    }
+    await pairAll(wrapper)
     const check = wrapper.get('[data-testid="matching-check"]')
     await check.trigger('click')
     await flushPromises()
@@ -173,18 +168,11 @@ describe('MatchingPlayer', () => {
     const checked = deferred<AnswerCheck>()
     api.check.mockReturnValue(checked.promise)
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
-    for (const [key, meaning] of [
-      ['1', 'mum'],
-      ['2', 'dad'],
-    ]) {
-      await wrapper.get(`[data-testid="word-${key}"]`).trigger('click')
-      await wrapper.get(`[data-testid="meaning-${meaning}"]`).trigger('click')
-    }
+    await pairAll(wrapper)
     await wrapper.get('[data-testid="matching-check"]').trigger('click')
     if (action === 'reset') await wrapper.get('[data-testid="reset"]').trigger('click')
     else {
-      await wrapper.get('[data-testid="word-1"]').trigger('click')
-      await wrapper.get('[data-testid="meaning-dad"]').trigger('click')
+      await pair(wrapper, 1, 'dad')
     }
     checked.resolve(answerCheck())
     await flushPromises()
@@ -209,8 +197,7 @@ describe('MatchingPlayer', () => {
     api.hint.mockResolvedValueOnce(hintStep({ kind: 'PAIR', words: ['爸爸', 'dad'], ruledOut: [] }))
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
 
-    await wrapper.get('[data-testid="word-1"]').trigger('click')
-    await wrapper.get('[data-testid="meaning-mum"]').trigger('click')
+    await pair(wrapper, 1, 'mum')
 
     expect(wrapper.get('[data-testid="hint-offer"]').text()).not.toContain('left in this set')
     await wrapper.get('[data-testid="hint-show"]').trigger('click')

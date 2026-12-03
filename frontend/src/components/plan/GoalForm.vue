@@ -16,7 +16,7 @@
         :columns="3"
         :compact="compact"
         test-id="reason-choices"
-        @toggle="pickReason"
+        @toggle="update({ reason: $event })"
       />
       <div v-if="model.reason === 'OTHER'" class="field">
         <label class="field-label" :for="`${baseId}-reason-text`">
@@ -122,7 +122,7 @@
         :columns="compact ? 2 : 4"
         :compact="compact"
         test-id="pace-choices"
-        @toggle="pickPace"
+        @toggle="update({ pace: $event })"
       />
       <p v-if="studyLine" class="plan-form-note" aria-live="polite" data-testid="study-line">
         <IconGlyph name="calendarCheck" :size="14" />{{ studyLine }}
@@ -303,11 +303,6 @@ function update(patch: Partial<GoalDraft>): void {
   model.value = { ...model.value, ...patch }
 }
 
-function pickReason(reason: PlanReason): void {
-  // Another reason suggests other goals; the ones already picked stay picked.
-  update({ reason })
-}
-
 function pickGoal(goal: PlanGoal): void {
   update({ goals: toggledGoals(model.value.goals, goal) })
 }
@@ -315,10 +310,6 @@ function pickGoal(goal: PlanGoal): void {
 function chooseDate(deadline: string | null): void {
   calendarOpen.value = false
   update({ deadline })
-}
-
-function pickPace(pace: PlanPace): void {
-  update({ pace })
 }
 
 function pickFocus(focus: PlanFocus): void {

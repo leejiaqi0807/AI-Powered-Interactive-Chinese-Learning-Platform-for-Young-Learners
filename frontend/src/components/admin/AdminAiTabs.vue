@@ -6,18 +6,18 @@
 import { computed, inject } from 'vue'
 
 import RouteTabs, { type RouteTab } from '@/components/common/RouteTabs.vue'
-import { navigationCountsKey } from '@/composables/navigationCounts'
+import { aiReportCountKey } from '@/composables/navigationCounts'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 
 /** The admin AI area's tabs: Reports (with the open count), Usage and Settings, each its own route. */
 const { t } = useLocalMessages({ adminAi: adminAiMessages })
-const navCounts = inject(navigationCountsKey, null)
+const reportCount = inject(aiReportCountKey, null)
 
 const tabs = computed<RouteTab[]>(() => [
   {
     label: t('adminAi.reports'),
-    count: navCounts?.latest.value?.aiReports ?? null,
+    count: reportCount?.value ?? null,
     attention: true,
     to: { name: 'admin-ai-reports' },
     icon: 'flag',

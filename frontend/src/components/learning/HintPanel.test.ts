@@ -7,6 +7,24 @@ vi.mock('@/api/ai', () => ({ aiHelperApi }))
 
 import HintPanel from './HintPanel.vue'
 
+function mountHint(text: string) {
+  return mount(HintPanel, {
+    attachTo: document.body,
+    props: {
+      variant: 'practice',
+      text,
+      offered: false,
+      loading: false,
+      error: null,
+      footnote: 'Hints never cost XP.',
+      reportContext: 'LISTENING #12 / 0',
+      hintKey: 'step-1',
+      reported: false,
+    },
+    global: { stubs: { IconGlyph: true } },
+  })
+}
+
 describe('HintPanel', () => {
   beforeEach(() => {
     aiHelperApi.report.mockReset()
@@ -18,21 +36,7 @@ describe('HintPanel', () => {
     onTestFinished(() => window.history.replaceState(null, '', originalUrl))
     window.history.replaceState(null, '', '/student/practice/listening?set=12&from=invitation')
 
-    const wrapper = mount(HintPanel, {
-      attachTo: document.body,
-      props: {
-        variant: 'practice',
-        text: 'The answer starts with the sound “m…”.',
-        offered: false,
-        loading: false,
-        error: null,
-        footnote: 'Hints never cost XP.',
-        reportContext: 'LISTENING #12 / 0',
-        hintKey: 'step-1',
-        reported: false,
-      },
-      global: { stubs: { IconGlyph: true } },
-    })
+    const wrapper = mountHint('The answer starts with the sound “m…”.')
     await wrapper.get('[data-testid="hint-report"]').trigger('click')
     await flushPromises()
 
@@ -71,22 +75,7 @@ describe('HintPanel', () => {
   })
 
   it('keeps a persistent polite status region and closes the report dialog when hidden', async () => {
-    const wrapper = mount(HintPanel, {
-      attachTo: document.body,
-      props: {
-        variant: 'practice',
-        visible: true,
-        text: 'Try tone 3.',
-        offered: false,
-        loading: false,
-        error: null,
-        footnote: 'Hints never cost XP.',
-        reportContext: 'LISTENING #12 / 0',
-        hintKey: 'step-1',
-        reported: false,
-      },
-      global: { stubs: { IconGlyph: true } },
-    })
+    const wrapper = mountHint('Try tone 3.')
 
     expect(wrapper.get('[role="status"]').text()).toBe('Try tone 3.')
     await wrapper.get('[data-testid="hint-report"]').trigger('click')

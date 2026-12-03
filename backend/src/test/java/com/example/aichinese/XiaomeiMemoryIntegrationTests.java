@@ -110,8 +110,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].planReason").value("TRAVEL"));
 
-        LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
-                studentProfile(email).getId()).orElseThrow();
+        LearningPlan plan = currentPlan(email);
         plan.setGoalTitle("Travel to Shanghai");
         planRepository.save(plan);
 
@@ -189,7 +188,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         Long userId = learner.getId();
         assertThat(noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(userId)).isNotEmpty();
 
-        mockMvc.perform(api.jsonPost("/api/v1/users/me/delete", token, Map.of("confirmEmail", email)))
+        mockMvc.perform(api.deleteAccountRequest(token, email))
                 .andExpect(status().isOk());
 
         // Remembered, forgotten and the plan's goal alike: nothing of what the learner told Xiaomei is kept.
@@ -205,8 +204,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         api.startTravelPlan(token);
         User learner = user(email);
         String title = "Travel with Mei Lin";
-        LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
-                studentProfile(email).getId()).orElseThrow();
+        LearningPlan plan = currentPlan(email);
         plan.setGoalTitle(title);
         planRepository.saveAndFlush(plan);
 
@@ -225,8 +223,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         api.startTravelPlan(token);
         User learner = user(email);
-        LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
-                studentProfile(email).getId()).orElseThrow();
+        LearningPlan plan = currentPlan(email);
         plan.setGoalTitle("Contact mei@school before travelling");
         planRepository.saveAndFlush(plan);
         XiaomeiMemoryNote archived = new XiaomeiMemoryNote();
@@ -264,6 +261,10 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         // The owner can still inspect and forget a previously saved fact in their own memory list.
         mockMvc.perform(api.authGet(MEMORY, token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].text").value("Uses the nickname Lian"));
+    }
+
+    private LearningPlan currentPlan(String email) {
+        return planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(studentProfile(email).getId()).orElseThrow();
     }
 
     private XiaomeiMemoryNote chatNote(User student, String text) {

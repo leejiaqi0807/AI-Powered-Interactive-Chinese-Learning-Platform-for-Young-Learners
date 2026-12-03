@@ -480,7 +480,6 @@ describe('AdminClassPage', () => {
   })
 
   it('keeps unsaved details and translates a failed save when the language changes', async () => {
-    api.classPage.mockResolvedValue(classPage(5))
     api.saveDetails.mockRejectedValue(new Error('offline'))
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
     const description = wrapper.get<HTMLTextAreaElement>('form textarea')

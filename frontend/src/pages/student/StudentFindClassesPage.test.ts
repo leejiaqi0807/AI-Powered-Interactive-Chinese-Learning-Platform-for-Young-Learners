@@ -1,9 +1,9 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred, pageOf } from '@/test/helpers'
+import { classCard, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
-import type { ClassCard } from '@/types/classes'
+import type { CatalogueMembership } from '@/types/classes'
 
 const api = vi.hoisted(() => ({ catalogue: vi.fn(), catalogueMembership: vi.fn(), topics: vi.fn() }))
 
@@ -14,14 +14,10 @@ vi.mock('@/api/classes', () => ({
 
 import StudentFindClassesPage from './StudentFindClassesPage.vue'
 
-function card(id: number, title: string, topicName: string | null, bestAfterUnit: number | null = null): ClassCard {
-  return { id, title, description: null, topicName, bestAfterUnit, lessonCount: 5 }
-}
-
 const catalogue = [
-  card(1, 'Everyday Conversations', 'Daily life', 3),
-  card(2, 'Shopping and Prices', 'Travel', 4),
-  card(5, 'Travel Mandarin', 'Travel', 3),
+  classCard(1, 'Everyday Conversations', 'Daily life', 3),
+  classCard(2, 'Shopping and Prices', 'Travel', 4),
+  classCard(5, 'Travel Mandarin', 'Travel', 3),
 ]
 
 async function mountPage() {
@@ -84,7 +80,7 @@ describe('StudentFindClassesPage', () => {
   })
 
   it('shows localized loading copy while membership is still loading for an empty catalogue', async () => {
-    const pendingMembership = deferred<{ joinedCount: number; plannedClassIds: number[] }>()
+    const pendingMembership = deferred<CatalogueMembership>()
     api.catalogueMembership.mockReturnValue(pendingMembership.promise)
     const wrapper = await mountPage()
 

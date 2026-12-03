@@ -80,13 +80,17 @@ test('a mid-session service outage returns the learner to the complete Home book
   await context.setOffline(true)
   await expect(page.getByTestId('home-offline')).toBeVisible()
   const outage = { status: 503, json: { success: false } }
-  await page.route('**/api/v1/students/home', (route) => route.fulfill(outage), { times: 1 })
-  await page.route('**/api/v1/health', (route) => route.fulfill(outage), { times: 1 })
+  let serviceDown = true
+  // Keep interception installed while the router loads the maintenance page on reconnection.
+  await page.route(/\/api\/v1\/(?:students\/home|health)$/, (route) =>
+    serviceDown ? route.fulfill(outage) : route.continue(),
+  )
 
   // Reconnection refreshes the currently open Home and a failed health check confirms the outage.
   await context.setOffline(false)
   await expect(page.getByRole('heading', { name: 'Can’t reach MandarinSpark' })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('redirect')).toBe(target)
+  serviceDown = false
   const healthy = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/health')
   const home = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/students/home')
   await page.getByRole('button', { name: 'Try again' }).click()
@@ -95,21 +99,6 @@ test('a mid-session service outage returns the learner to the complete Home book
   await expect(page).toHaveURL(target)
   await expect(greeting).toBeVisible()
 })
-
-async function expectPageTitle(page: Page, title: string, visible = false): Promise<void> {
-  const heading = page.getByRole('heading', { level: 1 })
-  await expect(heading).toHaveText(title)
-  await expect(heading).toHaveCount(1)
-  if (visible) {
-    await expect(heading).not.toHaveClass(/sr-only/)
-    await expect(heading).toBeVisible()
-    return
-  }
-  await expect(heading).toHaveClass(/sr-only/)
-  const box = await heading.boundingBox()
-  expect(box, `the h1 "${title}" is laid out`).not.toBeNull()
-  expect(box!.width, `the h1 "${title}" takes no room`).toBeLessThanOrEqual(1)
-}
 
 // Home page and sidebar of each role (frontend/src/config/navigation.ts). There are two roles: learners and admins.
 const ROLES = [
@@ -220,26 +209,26 @@ test.describe('page titles', () => {
       role: 'learner',
       account: E2E_ACCOUNTS.student,
       pages: [
-        ['/student/home', 'Welcome back, Amira', true],
-        ['/student/learn', 'Your learning path', true],
-        ['/student/practice/flashcards', 'Practice', true],
-        ['/student/ai/talk', 'AI Helper', true],
-        ['/student/classes', 'Classes', true],
-        ['/student/classes/find', 'Classes', true],
-        ['/student/progress', 'Progress', true],
+        ['/student/home', 'Welcome back, Amira'],
+        ['/student/learn', 'Your learning path'],
+        ['/student/practice/flashcards', 'Practice'],
+        ['/student/ai/talk', 'AI Helper'],
+        ['/student/classes', 'Classes'],
+        ['/student/classes/find', 'Classes'],
+        ['/student/progress', 'Progress'],
       ],
     },
     {
       role: 'admin',
       account: E2E_ACCOUNTS.admin,
       pages: [
-        ['/admin/dashboard', 'Dashboard', true],
-        ['/admin/users', 'Users', true],
-        ['/admin/content', 'Classes', true],
-        ['/admin/ai', 'AI reports', true],
-        ['/admin/support', 'Support', true],
-        ['/admin/analytics', 'Analytics', true],
-        ['/admin/audit-log', 'Audit log', true],
+        ['/admin/dashboard', 'Dashboard'],
+        ['/admin/users', 'Users'],
+        ['/admin/content', 'Classes'],
+        ['/admin/ai', 'AI reports'],
+        ['/admin/support', 'Support'],
+        ['/admin/analytics', 'Analytics'],
+        ['/admin/audit-log', 'Audit log'],
       ],
     },
   ] as const
@@ -247,9 +236,13 @@ test.describe('page titles', () => {
   for (const { role, account, pages } of SECTION_ROOTS) {
     test(`the ${role}’s section roots keep one h1 for assistive technology`, async ({ page }) => {
       await signIn(page, account)
-      for (const [path, title, visible] of pages) {
+      for (const [path, title] of pages) {
         await page.goto(path)
-        await expectPageTitle(page, title, visible)
+        const heading = page.getByRole('heading', { level: 1 })
+        await expect(heading).toHaveCount(1)
+        await expect(heading).toHaveText(title)
+        await expect(heading).not.toHaveClass(/sr-only/)
+        await expect(heading).toBeVisible()
       }
     })
   }

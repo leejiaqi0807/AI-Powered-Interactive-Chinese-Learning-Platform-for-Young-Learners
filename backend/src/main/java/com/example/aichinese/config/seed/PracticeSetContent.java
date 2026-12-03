@@ -1,5 +1,6 @@
 package com.example.aichinese.config.seed;
 
+import static com.example.aichinese.dto.learn.PracticeItemData.flashcard;
 import static com.example.aichinese.entity.enums.LearningStage.GUIDED;
 import static com.example.aichinese.entity.enums.LearningStage.INDEPENDENT;
 import static com.example.aichinese.entity.enums.LearningStage.SCAFFOLDED;
@@ -34,47 +35,47 @@ final class PracticeSetContent {
     private static List<SetSpec> flashcards() {
         return List.of(
                 set(PracticeType.FLASHCARDS, "Campus Words", GUIDED, 1, List.of(
-                        card("图书馆", "túshūguǎn", "library", "我在图书馆看书。", "I read at the library."),
-                        card("食堂", "shítáng", "canteen", "我们去食堂吃饭。", "We go to the canteen to eat."),
-                        card("宿舍", "sùshè", "dormitory", "我住在宿舍。", "I live in the dorm."),
-                        card("教室", "jiàoshì", "classroom", "教室在二楼。", "The classroom is on the second floor."),
-                        card("老师", "lǎoshī", "teacher", "老师好！", "Hello, teacher!"),
-                        card("同学", "tóngxué", "classmate", "他是我的同学。", "He is my classmate."))),
+                        flashcard("图书馆", "túshūguǎn", "library", "我在图书馆看书。", "I read at the library."),
+                        flashcard("食堂", "shítáng", "canteen", "我们去食堂吃饭。", "We go to the canteen to eat."),
+                        flashcard("宿舍", "sùshè", "dormitory", "我住在宿舍。", "I live in the dorm."),
+                        flashcard("教室", "jiàoshì", "classroom", "教室在二楼。", "The classroom is on the second floor."),
+                        flashcard("老师", "lǎoshī", "teacher", "老师好！", "Hello, teacher!"),
+                        flashcard("同学", "tóngxué", "classmate", "他是我的同学。", "He is my classmate."))),
                 set(PracticeType.FLASHCARDS, "Food and Drink", GUIDED, 1, List.of(
-                        card("米饭", "mǐfàn", "rice", "我要一碗米饭。", "I'd like a bowl of rice."),
-                        card("面条", "miàntiáo", "noodles", "我喜欢吃面条。", "I like noodles."),
-                        card("茶", "chá", "tea", "我喝茶。", "I drink tea."),
-                        card("咖啡", "kāfēi", "coffee", "一杯咖啡，谢谢。", "A coffee, please."),
-                        card("水", "shuǐ", "water", "我要一杯水。", "I'd like a glass of water."),
-                        card("菜单", "càidān", "menu", "请给我菜单。", "The menu, please."))),
+                        flashcard("米饭", "mǐfàn", "rice", "我要一碗米饭。", "I'd like a bowl of rice."),
+                        flashcard("面条", "miàntiáo", "noodles", "我喜欢吃面条。", "I like noodles."),
+                        flashcard("茶", "chá", "tea", "我喝茶。", "I drink tea."),
+                        flashcard("咖啡", "kāfēi", "coffee", "一杯咖啡，谢谢。", "A coffee, please."),
+                        flashcard("水", "shuǐ", "water", "我要一杯水。", "I'd like a glass of water."),
+                        flashcard("菜单", "càidān", "menu", "请给我菜单。", "The menu, please."))),
                 set(PracticeType.FLASHCARDS, "Numbers and Prices", GUIDED, 1, List.of(
-                        card("一", "yī", "one", "一个人", "one person"),
-                        card("二", "èr", "two", "二月", "February"),
-                        card("三", "sān", "three", "三本书", "three books"),
-                        card("十", "shí", "ten", "十块", "ten ringgit"),
-                        card("块", "kuài", "ringgit, dollar", "五块钱", "five ringgit"),
-                        card("多少钱", "duōshao qián", "how much (money)", "这个多少钱？", "How much is this?"))),
+                        flashcard("一", "yī", "one", "一个人", "one person"),
+                        flashcard("二", "èr", "two", "二月", "February"),
+                        flashcard("三", "sān", "three", "三本书", "three books"),
+                        flashcard("十", "shí", "ten", "十块", "ten ringgit"),
+                        flashcard("块", "kuài", "ringgit, dollar", "五块钱", "five ringgit"),
+                        flashcard("多少钱", "duōshao qián", "how much (money)", "这个多少钱？", "How much is this?"))),
                 set(PracticeType.FLASHCARDS, "Family", GUIDED, 1, List.of(
-                        card("爸爸", "bàba", "dad", "我爸爸是医生。", "My dad is a doctor."),
-                        card("妈妈", "māma", "mum", "这是我妈妈。", "This is my mum."),
-                        card("哥哥", "gēge", "older brother", "我有一个哥哥。", "I have an older brother."),
-                        card("姐姐", "jiějie", "older sister", "我姐姐在吉隆坡。", "My older sister is in Kuala Lumpur."),
-                        card("弟弟", "dìdi", "younger brother", "我弟弟十岁。", "My younger brother is ten."),
-                        card("妹妹", "mèimei", "younger sister", "妹妹喜欢猫。", "My younger sister likes cats."))),
+                        flashcard("爸爸", "bàba", "dad", "我爸爸是医生。", "My dad is a doctor."),
+                        flashcard("妈妈", "māma", "mum", "这是我妈妈。", "This is my mum."),
+                        flashcard("哥哥", "gēge", "older brother", "我有一个哥哥。", "I have an older brother."),
+                        flashcard("姐姐", "jiějie", "older sister", "我姐姐在吉隆坡。", "My older sister is in Kuala Lumpur."),
+                        flashcard("弟弟", "dìdi", "younger brother", "我弟弟十岁。", "My younger brother is ten."),
+                        flashcard("妹妹", "mèimei", "younger sister", "妹妹喜欢猫。", "My younger sister likes cats."))),
                 set(PracticeType.FLASHCARDS, "Greetings", GUIDED, 1, List.of(
-                        card("你好", "nǐ hǎo", "hello", "你好！我叫美玲。", "Hello! My name is Mei Ling."),
-                        card("谢谢", "xièxie", "thank you", "谢谢你的帮助。", "Thank you for your help."),
-                        card("再见", "zàijiàn", "goodbye", "明天见，再见！", "See you tomorrow, goodbye!"),
-                        card("对不起", "duìbuqǐ", "sorry", "对不起，我来晚了。", "Sorry, I'm late."),
-                        card("不客气", "bú kèqi", "you're welcome", "不客气！", "You're welcome!"),
-                        card("早上好", "zǎoshang hǎo", "good morning", "老师，早上好！", "Good morning, teacher!"))),
+                        flashcard("你好", "nǐ hǎo", "hello", "你好！我叫美玲。", "Hello! My name is Mei Ling."),
+                        flashcard("谢谢", "xièxie", "thank you", "谢谢你的帮助。", "Thank you for your help."),
+                        flashcard("再见", "zàijiàn", "goodbye", "明天见，再见！", "See you tomorrow, goodbye!"),
+                        flashcard("对不起", "duìbuqǐ", "sorry", "对不起，我来晚了。", "Sorry, I'm late."),
+                        flashcard("不客气", "bú kèqi", "you're welcome", "不客气！", "You're welcome!"),
+                        flashcard("早上好", "zǎoshang hǎo", "good morning", "老师，早上好！", "Good morning, teacher!"))),
                 set(PracticeType.FLASHCARDS, "Travel Words", SCAFFOLDED, 2, List.of(
-                        card("机场", "jīchǎng", "airport", "我们去机场。", "We're going to the airport."),
-                        card("飞机", "fēijī", "plane", "飞机几点起飞？", "What time does the plane take off?"),
-                        card("酒店", "jiǔdiàn", "hotel", "酒店很近。", "The hotel is close."),
-                        card("护照", "hùzhào", "passport", "我的护照在这里。", "My passport is here."),
-                        card("地铁", "dìtiě", "underground train", "我坐地铁去。", "I'm going by underground train."),
-                        card("出租车", "chūzūchē", "taxi", "我们坐出租车吧。", "Let's take a taxi."))));
+                        flashcard("机场", "jīchǎng", "airport", "我们去机场。", "We're going to the airport."),
+                        flashcard("飞机", "fēijī", "plane", "飞机几点起飞？", "What time does the plane take off?"),
+                        flashcard("酒店", "jiǔdiàn", "hotel", "酒店很近。", "The hotel is close."),
+                        flashcard("护照", "hùzhào", "passport", "我的护照在这里。", "My passport is here."),
+                        flashcard("地铁", "dìtiě", "underground train", "我坐地铁去。", "I'm going by underground train."),
+                        flashcard("出租车", "chūzūchē", "taxi", "我们坐出租车吧。", "Let's take a taxi."))));
     }
 
     private static List<SetSpec> listening() {
@@ -250,10 +251,6 @@ final class PracticeSetContent {
         List<Integer> strokes = List.of(strokesPerCharacter);
         return new SetSpec(PracticeType.TRACING, new PracticeSetRequest(title, stage, 1,
                 List.of(pair(characters, pinyin, meaning)), strokes.stream().mapToInt(Integer::intValue).sum(), strokes));
-    }
-
-    private static PracticeItemData card(String hanzi, String pinyin, String meaning, String example, String exampleMeaning) {
-        return PracticeItemData.flashcard(hanzi, pinyin, meaning, example, exampleMeaning);
     }
 
     private static PracticeItemData listen(String prompt, String audio, String explanation, int correct,

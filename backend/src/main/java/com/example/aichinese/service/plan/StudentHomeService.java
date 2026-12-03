@@ -58,8 +58,7 @@ public class StudentHomeService {
                 firstName(user.getDisplayName()),
                 xpService.today(student),
                 student.getTotalPoints() == 0 && live.catalogue().path().completedLessons() == 0,
-                live.catalogue().path().levels().stream()
-                        .flatMap(level -> level.units().stream()).anyMatch(unit -> unit.lessonCount() > 0),
+                live.catalogue().units().stream().anyMatch(unit -> unit.lessonCount() > 0),
                 aiStatus.canStartConversation(user.getId()),
                 emailConfirmationService.status(user),
                 student.getPlanSetupState(),

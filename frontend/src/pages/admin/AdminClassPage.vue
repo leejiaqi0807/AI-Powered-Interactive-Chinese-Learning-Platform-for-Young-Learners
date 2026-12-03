@@ -181,7 +181,7 @@
           :disabled="saving"
           :aria-busy="saving"
           data-testid="publish-class-confirm"
-          @click="publish"
+          @click="changeStatus('publish')"
         >
           {{ t('adminClasses.page.publish') }}
         </button>
@@ -199,7 +199,7 @@
       :busy="saving"
       :error="dialogError"
       @cancel="dialog = null"
-      @confirm="archive"
+      @confirm="changeStatus('archive')"
     />
     <ConfirmDialog
       theme="study"
@@ -568,25 +568,16 @@ async function saveDirtyDetails(id: number, isCurrent: () => boolean): Promise<b
   }
 }
 
-async function publish(): Promise<void> {
-  await run('adminClasses.publish.error', async (id, isCurrent) => {
+async function changeStatus(action: 'publish' | 'archive'): Promise<void> {
+  await run(`adminClasses.${action}.error`, async (id, isCurrent) => {
     if (!(await saveDirtyDetails(id, isCurrent))) return
-    const published = await adminClassesApi.publish(id)
+    const updated = await adminClassesApi[action](id)
     if (!isCurrent()) return
-    resource.replace(published)
+    resource.replace(updated)
     dialog.value = null
-    showToast(t('adminClasses.publish.done', { title: published.title }))
-  })
-}
-
-async function archive(): Promise<void> {
-  await run('adminClasses.archive.error', async (id, isCurrent) => {
-    if (!(await saveDirtyDetails(id, isCurrent))) return
-    const archived = await adminClassesApi.archive(id)
-    if (!isCurrent()) return
-    resource.replace(archived)
-    dialog.value = null
-    showToast(t('adminClasses.archive.done'))
+    showToast(
+      action === 'publish' ? t('adminClasses.publish.done', { title: updated.title }) : t('adminClasses.archive.done'),
+    )
   })
 }
 

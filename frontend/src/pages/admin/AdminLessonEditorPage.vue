@@ -644,15 +644,13 @@ async function reviewContent(): Promise<void> {
       const latest = await lessonEditorApi.get(base.lessonId, base.classId)
       if (!isCurrent()) return
       const local = content.value
-      const original = savedLessonContent(base)
-      const changedPhrases = JSON.stringify(lessonDraftFields(local).keyPhrases) !== JSON.stringify(original.keyPhrases)
       applyEditor(latest, false)
       if (!latest.editable) return
-      // Keep the administrator's edits, and take every field they left alone from the saved lesson.
-      content.value = {
-        title: local.title.trim() === original.title ? latest.title : local.title,
-        unitId: local.unitId === original.unitId ? latest.unitId : local.unitId,
-        keyPhrases: changedPhrases ? local.keyPhrases : savedLessonContent(latest).keyPhrases,
+      // The form now holds a detached copy of the saved lesson. Restore only fields the administrator edited.
+      if (local.title.trim() !== base.title) content.value.title = local.title
+      if (local.unitId !== base.unitId) content.value.unitId = local.unitId
+      if (JSON.stringify(lessonDraftFields(local).keyPhrases) !== JSON.stringify(base.keyPhrases)) {
+        content.value.keyPhrases = local.keyPhrases
       }
       reviewedContent.value = latest
     },

@@ -254,37 +254,23 @@ test.describe('Notifications, AI Helper, and Progress', () => {
         Object.assign(body.data, { speechCheckAvailable: true, handwritingCheckAvailable: true })
         await route.fulfill({ response, json: body })
       })
-      let photosSubmitted = 0
-      const submissions: Array<{
-        type: string | null
-        targetText: string | null
-        languagePreference: string | null
-        fileName: string | null
-      }> = []
-      const multipartField = (body: string, name: string): string | null =>
-        new RegExp(`Content-Disposition:\\s*form-data;\\s*name="${name}"\\r?\\n\\r?\\n([^\\r\\n]+)`).exec(body)?.[1] ??
-        null
-      const multipartFilename = (body: string, name: string): string | null =>
-        new RegExp(`Content-Disposition:\\s*form-data;\\s*name="${name}";\\s*filename="([^"]+)"`).exec(body)?.[1] ??
-        null
-
+      let submissions = 0
       await page.route(/\/api\/v1\/ai\/practice-checks(?:$|\?)/, async (route) => {
-        if (route.request().method() !== 'POST') return route.continue()
-        const body = route.request().postDataBuffer()?.toString('utf8') ?? ''
-        const submittedType = multipartField(body, 'type')
-        const submittedTarget = multipartField(body, 'targetText')
-        submissions.push({
-          type: submittedType,
-          targetText: submittedTarget,
-          languagePreference: multipartField(body, 'languagePreference'),
-          fileName: multipartFilename(body, 'file'),
-        })
-        const isRecording = submittedType === 'RECORDING'
+        const request = route.request()
+        if (request.method() !== 'POST') return route.continue()
+        const form = await new Response(request.postDataBuffer(), { headers: request.headers() }).formData()
+        const isRecording = ++submissions === 1
+        const type = isRecording ? 'RECORDING' : 'HANDWRITING'
+        const targetText = isRecording ? '山' : '好'
+        expect(form.get('type')).toBe(type)
+        expect(form.get('targetText')).toBe(targetText)
+        expect(form.get('languagePreference')).toBe('en')
+        expect(form.get('file')).toMatchObject({ name: isRecording ? 'voice.webm' : 'handwriting.png' })
         const check = {
           id: 999,
-          type: isRecording ? 'RECORDING' : 'HANDWRITING',
+          type,
           lessonTitle: null,
-          targetText: submittedTarget ?? (isRecording ? '山' : '好'),
+          targetText,
           checkedAt: '2026-11-18T09:00:00',
           score: 84,
           clarityScore: null,
@@ -303,7 +289,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
             : { feedback: 'The 女 component is wide.', tips: ['Make 女 narrower to leave room for 子.'] }),
         }
         const data =
-          !isRecording && ++photosSubmitted === 1
+          submissions === 2
             ? {
                 status: 'FAILED',
                 message:
@@ -345,11 +331,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       await panel.getByRole('button', { name: 'Check with SparkBot' }).click()
       await expect(result).toContainText('The 女 component is wide.')
       await expect(result).toContainText('Make 女 narrower to leave room for 子.')
-      expect(submissions).toEqual([
-        { type: 'RECORDING', targetText: '山', languagePreference: 'en', fileName: 'voice.webm' },
-        { type: 'HANDWRITING', targetText: '好', languagePreference: 'en', fileName: 'handwriting.png' },
-        { type: 'HANDWRITING', targetText: '好', languagePreference: 'en', fileName: 'handwriting.png' },
-      ])
+      expect(submissions).toBe(3)
     } finally {
       try {
         await page.unrouteAll({ behavior: 'ignoreErrors' })

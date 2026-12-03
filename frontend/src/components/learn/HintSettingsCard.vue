@@ -48,6 +48,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
+import type { ToastActionOptions } from '@/composables/useToast'
 import { accountMessages } from '@/plugins/accountMessages'
 import type { HintMode, HintTier } from '@/types/learn'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
@@ -57,7 +58,7 @@ import { restoreFocusIfDropped } from '@/utils/focus'
  * The learner's AI hints on the Account page: Automatic (after being stuck a while), Only when I ask, or Off, with what
  * the rule of their level means. A change saves straight away and says what hints do now, with Undo (S14.14, S14.15).
  */
-const emit = defineEmits<{ saved: [message: string, undo?: { label: string; run: () => void }] }>()
+const emit = defineEmits<{ saved: [message: string, undo?: ToastActionOptions] }>()
 
 /** The level of a hint rule, as the short HSK code a sentence uses ("At your level (HSK 1)"). */
 const TIER_CODES: Readonly<Record<HintTier, string>> = { HSK1: 'HSK 1', HSK2: 'HSK 2', HSK3: 'HSK 3' }

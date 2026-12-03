@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { GOAL_BONUS_XP, numberIn, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
+import { GOAL_BONUS_XP, numberIn, passRankUp, reachesDailyGoal, sidebarStatus, signInAmira } from './studentSupport'
 import { expect, expectFocusMode, expectLeaveStep, sidebar, test } from './support'
 
 test.describe('Practice', () => {
@@ -110,7 +110,7 @@ test.describe('Practice', () => {
     await page.getByRole('button', { name: 'Got it', exact: true }).click()
 
     // The first review pays the set's XP whatever the ratings, and 5 more when it reaches today's goal.
-    const earned = reward + (today < goal && today + reward >= goal ? GOAL_BONUS_XP : 0)
+    const earned = reward + (reachesDailyGoal(today, goal, reward) ? GOAL_BONUS_XP : 0)
     await passRankUp(page, xpBefore, earned)
     const result = page.getByRole('region', { name: 'Set reviewed' })
     await expect(result).toContainText('5 got it · 1 added to Mistakes')
@@ -340,7 +340,7 @@ test.describe('Practice', () => {
     }
 
     const reviewXp = 10
-    const earned = reviewXp + (today < goal && today + reviewXp >= goal ? GOAL_BONUS_XP : 0)
+    const earned = reviewXp + (reachesDailyGoal(today, goal, reviewXp) ? GOAL_BONUS_XP : 0)
     await passRankUp(page, xpBefore, earned)
     const done = page.getByTestId('review-complete')
     await expect(done.getByRole('heading', { name: 'Review complete!', level: 2 })).toBeVisible()

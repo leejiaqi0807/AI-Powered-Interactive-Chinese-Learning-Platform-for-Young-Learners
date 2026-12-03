@@ -18,6 +18,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -106,39 +109,25 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
         assertThat(springManagedLimiter.requestsPerDay()).isEqualTo(100);
     }
 
-    @Test
-    void startsANewMinuteAndANewDayOnACounterFromAnEarlierWindow() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "session-42")
+    void checksTheSessionAndResetsAnExpiredMinuteAndDay(String sessionId) {
         CurrentAccount mockAccount = mock(CurrentAccount.class);
         AiUsageQuotaCounterRepository mockQuotaRepository = mock(AiUsageQuotaCounterRepository.class);
         User user = testUser(MOCK_USER_ID);
         AiUsageQuotaCounter counter = staleCounter(user);
-        when(mockAccount.lock(MOCK_USER_ID, user.getSessionVersion(), null)).thenReturn(user);
+        when(mockAccount.lock(MOCK_USER_ID, user.getSessionVersion(), sessionId)).thenReturn(user);
         when(mockQuotaRepository.findLockedByUserId(MOCK_USER_ID)).thenReturn(Optional.of(counter));
         AiUsageLimiter limiter = new AiUsageLimiter(fixedClock(), platformClock(), GENEROUS_QUOTA, GENEROUS_QUOTA,
                 mockAccount, mockQuotaRepository);
 
-        limiter.checkProviderCallAllowed(user, null);
+        limiter.checkProviderCallAllowed(user, sessionId);
 
+        verify(mockAccount).lock(MOCK_USER_ID, user.getSessionVersion(), sessionId);
         assertThat(counter.getMinuteStartedAt()).isEqualTo(FIXED_LOCAL_DATE_TIME);
         assertThat(counter.getMinuteCount()).isEqualTo(1);
         assertThat(counter.getUsageDay()).isEqualTo(FIXED_USAGE_DAY);
-        assertThat(counter.getDayCount()).isEqualTo(1);
-    }
-
-    @Test
-    void validatesBrowserSessionWhenSessionIdIsProvided() {
-        CurrentAccount mockAccount = mock(CurrentAccount.class);
-        AiUsageQuotaCounterRepository mockQuotaRepository = mock(AiUsageQuotaCounterRepository.class);
-        User user = testUser(MOCK_USER_ID);
-        AiUsageQuotaCounter counter = staleCounter(user);
-        when(mockAccount.lock(MOCK_USER_ID, user.getSessionVersion(), "session-42")).thenReturn(user);
-        when(mockQuotaRepository.findLockedByUserId(MOCK_USER_ID)).thenReturn(Optional.of(counter));
-        AiUsageLimiter limiter = new AiUsageLimiter(fixedClock(), platformClock(), GENEROUS_QUOTA, GENEROUS_QUOTA,
-                mockAccount, mockQuotaRepository);
-
-        limiter.checkProviderCallAllowed(user, "session-42");
-
-        verify(mockAccount).lock(MOCK_USER_ID, user.getSessionVersion(), "session-42");
         assertThat(counter.getDayCount()).isEqualTo(1);
     }
 

@@ -83,8 +83,11 @@ export function installAxiosCapture(
 }
 
 /** Runs each API call in turn and checks the request it sends, written `METHOD /path`. */
-export async function expectRequests(cases: [run: () => Promise<unknown>, request: string][]): Promise<void> {
+export async function expectRequests(
+  cases: [run: () => Promise<unknown>, request: string][],
+): Promise<CapturedRequest[]> {
   const calls = installAxiosCapture()
   for (const [run] of cases) await run()
   expect(calls.map(({ method, url }) => `${method} ${url}`)).toEqual(cases.map(([, request]) => request))
+  return calls
 }

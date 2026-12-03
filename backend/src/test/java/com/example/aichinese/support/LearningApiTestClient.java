@@ -46,6 +46,7 @@ public final class LearningApiTestClient {
     public static final String USER_PASSWORD = "Password123!";
     /** The largest page the list endpoints return, whatever size is requested. */
     public static final int MAX_PAGE_SIZE = 100;
+    public static final String LEVEL_CHECK_NEXT = "/api/v1/students/level-check/next";
     public static final String PLAN = "/api/v1/students/plan";
     public static final Map<String, Object> SKIPPED_CHECK = Map.of("selfLevel", "NEW_TO_MANDARIN", "skipped", true);
     public static final String AI_CHAT_STREAM_PATH = "/api/v1/ai/chat/stream";
@@ -135,12 +136,40 @@ public final class LearningApiTestClient {
         return jsonPost("/api/v1/auth/login", null, Map.of("email", email, "password", password));
     }
 
+    public static Map<String, Object> questionHint(long questionId, JsonNode run) {
+        return Map.of("questionId", questionId, "runStartedAt", run.path("runStartedAt").asText(),
+                "runSignature", run.path("runSignature").asText());
+    }
+
+    public static Map<String, Object> practiceHint(String itemKey, JsonNode run) {
+        return Map.of("itemKey", itemKey, "runStartedAt", run.path("runStartedAt").asText(),
+                "runSignature", run.path("runSignature").asText());
+    }
+
+    public MockHttpServletRequestBuilder deleteAccountRequest(String token, String confirmEmail) throws Exception {
+        return jsonPost("/api/v1/users/me/delete", token, Map.of("confirmEmail", confirmEmail));
+    }
+
     public MockHttpServletRequestBuilder changePasswordRequest(
             String token, String currentPassword, String newPassword, String confirmPassword) throws Exception {
         return jsonPost("/api/v1/users/me/password", token, Map.of(
                 "currentPassword", currentPassword,
                 "newPassword", newPassword,
                 "confirmPassword", confirmPassword));
+    }
+
+    public JsonNode nextLevelCheck(String token, String startLevel, List<Map<String, Object>> answers, String runToken)
+            throws Exception {
+        Map<String, Object> body = new HashMap<>();
+        body.put("answers", answers);
+        if (startLevel != null) {
+            body.put("startLevel", startLevel);
+        }
+        if (runToken != null) {
+            body.put("runToken", runToken);
+        }
+        return data(mockMvc.perform(jsonPost(LEVEL_CHECK_NEXT, token, body))
+                .andExpect(status().isOk()).andReturn());
     }
 
     // Classes: admin authoring and learner access, through the production endpoints

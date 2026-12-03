@@ -15,6 +15,11 @@ const RANK_TITLES = ['Starter', 'Explorer', 'Regular', 'Committed', 'Spark Champ
 /** The bonus for reaching today's goal (RewardRules.DAILY_GOAL_BONUS_XP). */
 export const GOAL_BONUS_XP = 5
 
+/** A goal bonus is awarded only on the activity that first reaches the daily target. */
+export function reachesDailyGoal(today: number, goal: number, reward: number): boolean {
+  return today < goal && today + reward >= goal
+}
+
 export async function signInAmira(page: Page, redirect?: string): Promise<void> {
   await signIn(page, AMIRA, redirect)
   if (!redirect) await expect(page).toHaveURL(/\/student\/home$/)

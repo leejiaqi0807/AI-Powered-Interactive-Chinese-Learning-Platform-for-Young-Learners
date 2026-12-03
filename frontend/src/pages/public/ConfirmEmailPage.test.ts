@@ -46,19 +46,20 @@ async function mountPage(): Promise<VueWrapper> {
   return wrapper
 }
 
+function clearLocalSession() {
+  authStore.isAuthenticated = false
+  authStore.activeRole = null
+}
+
 beforeEach(() => {
   mocks.confirmEmail.mockReset()
   mocks.confirmSignup.mockReset()
   mocks.clearSessionInAllTabs.mockReset()
-  mocks.clearSessionInAllTabs.mockImplementation(() => {
-    authStore.isAuthenticated = false
-    authStore.activeRole = null
-  })
+  mocks.clearSessionInAllTabs.mockImplementation(clearLocalSession)
   mocks.hasLiveSession.mockReset()
   mocks.logout.mockReset()
   mocks.logout.mockImplementation(async () => {
-    authStore.isAuthenticated = false
-    authStore.activeRole = null
+    clearLocalSession()
     return true
   })
   mocks.push.mockReset()
@@ -66,8 +67,7 @@ beforeEach(() => {
   mocks.replace.mockResolvedValue(undefined)
   mocks.push.mockResolvedValue(undefined)
   mocks.currentRoute.value.meta = {}
-  authStore.activeRole = null
-  authStore.isAuthenticated = false
+  clearLocalSession()
   mocks.route.query = {}
 })
 
@@ -180,7 +180,6 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     mocks.route.query = { token: 'signup-token', kind: 'signup' }
     authStore.isAuthenticated = true
     authStore.activeRole = 'STUDENT'
-    mocks.hasLiveSession.mockResolvedValue(false)
     mocks.confirmSignup.mockResolvedValue({ email: 'new@example.com' })
 
     const wrapper = await mountPage()

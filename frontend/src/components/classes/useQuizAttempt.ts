@@ -84,7 +84,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   function typeAnswer(questionId: number, value: string): void {
     if (options.locked.value || !canPersist()) return
     options.onClearSubmitError()
-    typed.value = { ...typed.value, [questionId]: value }
+    typed.value[questionId] = value
     options.onPoke()
     clearTimeout(typingTimers.get(questionId))
     typingTimers.set(
