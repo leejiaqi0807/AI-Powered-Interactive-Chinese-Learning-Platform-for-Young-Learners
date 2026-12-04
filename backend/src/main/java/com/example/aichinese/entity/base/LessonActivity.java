@@ -28,6 +28,11 @@ public abstract class LessonActivity extends PracticeActivityContent {
     @Column(name = "lesson_position")
     private Integer lessonPosition;
 
+    public abstract LessonActivity getRevisionSource();
+
     /** Identifier of the published activity this working-copy activity was copied from; null otherwise. */
-    public abstract Long getRevisionSourceId();
+    public Long getRevisionSourceId() {
+        LessonActivity source = getRevisionSource();
+        return source == null ? null : source.entityId();
+    }
 }

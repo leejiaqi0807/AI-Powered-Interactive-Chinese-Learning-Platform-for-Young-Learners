@@ -26,6 +26,7 @@ import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.LessonKeyPhrase;
 import com.example.aichinese.entity.Quiz;
+import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.UploadedFile;
@@ -163,36 +164,42 @@ public class LessonEditorService {
         }
         Lesson current = editable.version();
         List<LessonViews.KeyPhrase> previousPhrases = content.keyPhraseViews(current.getId());
-        boolean sameContent = Objects.equals(current.getTitle(), safeTitle) && previousPhrases.equals(safePhrases);
+        boolean phrasesChanged = !previousPhrases.equals(safePhrases);
+        boolean sameContent = !phrasesChanged && Objects.equals(current.getTitle(), safeTitle);
         if (sameContent && targetUnit == null) {
             return assembler.view(editable.coursePackage(), lesson);
         }
         requireRevision(AdminClassViews.revisionOf(lesson.getModule().getId(), current.getTitle(), previousPhrases),
                 expectedRevision);
         if (sameContent) {
-            moveLesson(currentUser, editable.coursePackage(), lesson, current == lesson ? null : current, targetUnit);
+            moveLesson(currentUser, editable, targetUnit);
             return assembler.view(editable.coursePackage(), lesson);
         }
 
         EditTarget target = prepareWrite(editable);
         Lesson working = target.version();
         working.setTitle(safeTitle);
-        revisions.deleteKeyPhrases(working.getId());
+        if (phrasesChanged) {
+            replaceKeyPhrases(working, safePhrases);
+        }
+        if (targetUnit != null) {
+            moveLesson(currentUser, target, targetUnit);
+        }
+        return saved(target);
+    }
+
+    private void replaceKeyPhrases(Lesson lesson, List<LessonViews.KeyPhrase> phrases) {
+        revisions.deleteKeyPhrases(lesson.getId());
         int order = 1;
-        for (LessonViews.KeyPhrase phrase : safePhrases) {
+        for (LessonViews.KeyPhrase phrase : phrases) {
             LessonKeyPhrase saved = new LessonKeyPhrase();
-            saved.setLesson(working);
+            saved.setLesson(lesson);
             saved.setChinese(phrase.chinese());
             saved.setPinyin(phrase.pinyin());
             saved.setMeaning(phrase.meaning());
             saved.setSortOrder(order++);
             keyPhraseRepository.save(saved);
         }
-        if (targetUnit != null) {
-            moveLesson(currentUser, target.coursePackage(), target.lesson(),
-                    target.version() == target.lesson() ? null : target.version(), targetUnit);
-        }
-        return saved(target);
     }
 
     /** Validates a unit move before creating a working copy or mutating phrases. */
@@ -209,21 +216,17 @@ public class LessonEditorService {
     }
 
     /** Moving a lesson to another unit of the same class is structure: it applies at once and is audited when live. */
-    private void moveLesson(
-            SecurityUserDetails currentUser,
-            CoursePackage coursePackage,
-            Lesson lesson,
-            Lesson workingCopy,
-            LearningModule unit) {
+    private void moveLesson(SecurityUserDetails currentUser, EditTarget target, LearningModule unit) {
+        Lesson lesson = target.lesson();
         int position = content.nextLessonPosition(unit);
         lesson.setModule(unit);
         lesson.setUnitPosition(position);
         // The working copy (when there is one) always follows its lesson.
-        if (workingCopy != null) {
-            workingCopy.setModule(unit);
-            workingCopy.setUnitPosition(position);
+        if (target.version() != lesson) {
+            target.version().setModule(unit);
+            target.version().setUnitPosition(position);
         }
-        if (coursePackage.getContentStatus() == ContentStatus.PUBLISHED
+        if (target.coursePackage().getContentStatus() == ContentStatus.PUBLISHED
                 && lesson.getContentStatus() == ContentStatus.PUBLISHED) {
             access.audit(access.requireAdmin(currentUser), "ADMIN_LESSON_EDIT", lesson,
                     "Admin moved a published lesson to \"" + unit.getTitle() + "\".");
@@ -393,10 +396,11 @@ public class LessonEditorService {
         EditTarget editable = editTarget(lessonId);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         LessonRevisionDiff.QuestionContent validated = quizEditor.validateQuestion(request);
-        if (quizEditor.isUnchanged(existing, validated)) {
+        List<QuizOption> options = quizEditor.optionsOf(existing);
+        if (LessonRevisionDiff.questionContent(existing, options).equals(validated)) {
             return assembler.view(editable.coursePackage(), editable.lesson());
         }
-        requireRevision(assembler.questionRevision(existing), expectedRevision);
+        requireRevision(LessonEditorAssembler.questionRevision(existing, options), expectedRevision);
         EditTarget target = prepareWrite(editable);
         QuizQuestion toUpdate = editable.needsWorkingCopy()
                 ? quizEditor.resolveQuestionInRevision(target.version(), existing)
@@ -413,7 +417,7 @@ public class LessonEditorService {
         if (!existing.isAiDraft()) {
             return assembler.view(editable.coursePackage(), editable.lesson());
         }
-        requireRevision(assembler.questionRevision(existing), expectedRevision);
+        requireRevision(LessonEditorAssembler.questionRevision(existing, quizEditor.optionsOf(existing)), expectedRevision);
         EditTarget target = prepareWrite(editable);
         QuizQuestion toUpdate = editable.needsWorkingCopy()
                 ? quizEditor.resolveQuestionInRevision(target.version(), existing)
@@ -426,7 +430,7 @@ public class LessonEditorService {
     public AdminClassViews.LessonEditor deleteQuestion(Long lessonId, Long questionId, String expectedRevision) {
         EditTarget editable = editTarget(lessonId);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
-        requireRevision(assembler.questionRevision(existing), expectedRevision);
+        requireRevision(LessonEditorAssembler.questionRevision(existing, quizEditor.optionsOf(existing)), expectedRevision);
         EditTarget target = prepareWrite(editable);
         QuizQuestion toDelete = editable.needsWorkingCopy()
                 ? quizEditor.resolveQuestionInRevision(target.version(), existing)

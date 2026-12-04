@@ -17,7 +17,12 @@ const PAGES_PER_BATCH = 4
  */
 export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>) {
   const isUnmounted = useIsUnmounted()
-  const baseResource = useResource(async () => {
+  const {
+    data,
+    loading,
+    error,
+    reload: reloadCards,
+  } = useResource(async () => {
     const first = await loader({ page: 0, size: CATALOGUE_PAGE_SIZE })
     if (first.totalPages <= 1) return first.items
     // Publishing or archiving classes between requests can put the same class on two pages.
@@ -34,24 +39,21 @@ export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<Pag
     }
     return [...cards.values()]
   })
-  const topics = useResource(publicClassesApi.topics)
-  const resource = {
-    ...baseResource,
-    async reload(): Promise<void> {
-      await Promise.all([baseResource.reload(), topics.data.value === null ? topics.reload() : undefined])
-    },
+  const { data: topics, reload: reloadTopics } = useResource(publicClassesApi.topics)
+  async function reload(): Promise<void> {
+    await Promise.all([reloadCards(), topics.value === null ? reloadTopics() : undefined])
   }
   const theme = ref<string | null>(null)
   const page = ref(0)
 
-  const allCards = computed(() => resource.data.value ?? [])
+  const allCards = computed(() => data.value ?? [])
 
   const themes = computed(() => {
     const counts = new Map<string, number>()
     for (const card of allCards.value) {
       if (card.topicName) counts.set(card.topicName, (counts.get(card.topicName) ?? 0) + 1)
     }
-    const order = new Map((topics.data.value ?? []).map((topic, index) => [topic.name, index]))
+    const order = new Map((topics.value ?? []).map((topic, index) => [topic.name, index]))
     return [...counts.entries()]
       .sort(([a], [b]) => (order.get(a) ?? Number.MAX_SAFE_INTEGER) - (order.get(b) ?? Number.MAX_SAFE_INTEGER))
       .map(([name, count]) => ({ name, count }))
@@ -69,5 +71,5 @@ export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<Pag
     page.value = 0
   }
 
-  return { resource, allCards, themes, theme, selectTheme, page, items, totalItems, totalPages }
+  return { data, loading, error, reload, allCards, themes, theme, selectTheme, page, items, totalItems, totalPages }
 }

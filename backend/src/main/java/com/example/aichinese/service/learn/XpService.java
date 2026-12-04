@@ -254,9 +254,9 @@ public class XpService {
             LocalDate today = sessionDay;
             int goal = student.getDailyGoalXp();
             int todayXp = todayXp(student, today);
-            boolean reachedBefore = pointsTransactionRepository.existsByStudentIdAndSourceTypeAndSourceId(
-                    student.getId(), SOURCE_DAILY_GOAL, today.toEpochDay());
-            boolean goalJustReached = !reachedBefore && todayXp >= goal;
+            boolean goalJustReached = todayXp >= goal
+                    && !pointsTransactionRepository.existsByStudentIdAndSourceTypeAndSourceId(
+                            student.getId(), SOURCE_DAILY_GOAL, today.toEpochDay());
             int bonus = goalJustReached ? RewardRules.DAILY_GOAL_BONUS_XP : 0;
             int streak;
             if (goalJustReached) {

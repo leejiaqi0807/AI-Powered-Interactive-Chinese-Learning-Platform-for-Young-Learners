@@ -356,10 +356,7 @@
     grid-auto-flow: row;
   }
 
-  .plan-check.has-pairs .learn-options {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+  .plan-check.has-pairs .learn-options,
   .plan-welcome-steps {
     grid-template-columns: minmax(0, 1fr);
   }

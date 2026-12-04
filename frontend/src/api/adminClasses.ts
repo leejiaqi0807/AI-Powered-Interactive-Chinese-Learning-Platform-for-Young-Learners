@@ -91,7 +91,7 @@ export const lessonEditorApi = {
     const form = new FormData()
     form.append('title', payload.title)
     form.append('file', payload.file)
-    if (payload.durationSeconds !== null && payload.durationSeconds !== undefined) {
+    if (payload.durationSeconds != null) {
       form.append('durationSeconds', String(payload.durationSeconds))
     }
     return apiPost<LessonEditor>(`${lessonPath(lessonId)}/video`, form, {

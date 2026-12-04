@@ -38,11 +38,13 @@ describe('class initials', () => {
     expect(classInitials('Chinese Through Film')).toBe('CT')
     expect(classInitials('Basic Work Mandarin')).toBe('BW')
     expect(classInitials('  Mandarin   Foundations ')).toBe('MF')
+    expect(classInitials('𠀀语 Campus')).toBe('𠀀C')
   })
 
   it('reads a title of one word', () => {
     expect(classInitials('Pinyin')).toBe('P')
     expect(classInitials('汉字入门')).toBe('汉字')
+    expect(classInitials('𠀀字入门')).toBe('𠀀字')
     expect(classInitials('everyday mandarin')).toBe('EM')
     expect(classInitials('')).toBe('')
   })

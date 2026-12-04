@@ -10,11 +10,11 @@
       @close="requestLeave"
     />
 
-    <h1 class="sr-only">{{ lesson.data.value?.title ?? t('learn.lesson') }}</h1>
+    <h1 class="sr-only">{{ lesson?.title ?? t('learn.lesson') }}</h1>
 
     <div ref="stageRef" class="focus-stage" :class="{ 'learn-done-stage': result !== null }">
       <StatePanel
-        v-if="lesson.loading.value"
+        v-if="loading"
         heading-tag="h2"
         tone="loading"
         :title="t('learn.lessonLoading')"
@@ -22,16 +22,16 @@
         spacious
       />
       <StatePanel
-        v-else-if="lesson.error.value"
+        v-else-if="loadError"
         heading-tag="h2"
         tone="error"
         :icon="isLocked ? 'lock' : 'alert'"
         :title="t('learn.lessonUnavailable')"
-        :message="lesson.error.value"
+        :message="loadError"
         spacious
       >
         <template #actions>
-          <button v-if="canRetry" class="btn btn-secondary" type="button" @click="lesson.reload">
+          <button v-if="canRetry" class="btn btn-secondary" type="button" @click="reload">
             {{ t('common.retry') }}
           </button>
           <RouterLink class="btn btn-primary" :to="{ name: 'student-learn' }">{{ t('learn.backToPath') }}</RouterLink>
@@ -54,7 +54,7 @@
       <QuestionStage
         v-else-if="question"
         v-model="answer"
-        :context-title="lesson.data.value?.unitTitle ?? lesson.data.value?.title"
+        :context-title="lesson?.unitTitle ?? lesson?.title"
         :question="question"
         :locked="checking || check !== null"
         :check="check"
@@ -96,7 +96,7 @@
       :checking="checking"
       :skipped="check !== null && answer === null"
       :answer-line="question.answerKind === 'BUILD'"
-      :hint="isCheckpoint ? t('learn.checkpointHint', { percent: lesson.data.value?.passPercent }) : ''"
+      :hint="isCheckpoint ? t('learn.checkpointHint', { percent: lesson?.passPercent }) : ''"
       :continue-label="isLast && check && !sayPhrase ? t('common.seeResult') : ''"
       @check="submit(answer)"
       @skip="submit(null)"
@@ -182,22 +182,29 @@ const { t } = useLocalMessages({ learn: [learnSharedMessages, learnMessages] })
 const { toast, showToast } = useToast()
 
 const lessonId = computed(() => parseRecordId(route.params.lessonId))
-const lesson = useRecordById(lessonId, learnApi.lesson)
+const {
+  data: lesson,
+  loading,
+  error: loadError,
+  errorStatus,
+  errorReason,
+  reload,
+} = useRecordById(lessonId, learnApi.lesson)
 
 const leaving = ref(false)
 const stageRef = ref<HTMLElement | null>(null)
 const sayDoneButton = ref<HTMLButtonElement | null>(null)
 const isUnmounted = useIsUnmounted()
 
-const questions = computed(() => lesson.data.value?.questions ?? [])
-const isCheckpoint = computed(() => lesson.data.value?.kind === 'CHECKPOINT')
+const questions = computed(() => lesson.value?.questions ?? [])
+const isCheckpoint = computed(() => lesson.value?.kind === 'CHECKPOINT')
 const isLocked = computed(
-  () => lesson.errorStatus.value === 409 && hasServerMessage(lesson.errorReason.value, SERVER_MESSAGE.LESSON_LOCKED),
+  () => errorStatus.value === 409 && hasServerMessage(errorReason.value, SERVER_MESSAGE.LESSON_LOCKED),
 )
-const canRetry = computed(() => lesson.errorStatus.value !== 409 && lesson.errorStatus.value !== 404)
+const canRetry = computed(() => errorStatus.value !== 409 && errorStatus.value !== 404)
 
 /** The top bar's fixed column names the lesson by the part of its title before " · ". */
-const topLabel = computed(() => lesson.data.value?.title.split(' · ')[0] ?? t('learn.lesson'))
+const topLabel = computed(() => lesson.value?.title.split(' · ', 1)[0] ?? t('learn.lesson'))
 
 // Saying a phrase from the lesson: not graded; a checkpoint is a test and has no such step.
 
@@ -257,7 +264,7 @@ const {
   loadHint: (id) =>
     lessonId.value === null
       ? Promise.reject(new Error('Missing lesson id'))
-      : learnApi.hint(lessonId.value, id, lesson.data.value),
+      : learnApi.hint(lessonId.value, id, lesson.value),
 })
 
 const progress = computed(() => {

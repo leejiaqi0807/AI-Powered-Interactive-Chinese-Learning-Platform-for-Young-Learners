@@ -69,7 +69,7 @@
           class="option-row"
           :aria-checked="chosen[question.id] === option.id"
           :aria-disabled="savingOption || undefined"
-          :tabindex="optionTabIndex(option.id, optionIndex)"
+          :tabindex="optionIndex === tabStopIndex ? 0 : -1"
           :data-testid="`quiz-option-${option.id}`"
           :disabled="locked"
           @click="choose(question.id, option.id)"
@@ -439,15 +439,17 @@ async function submit(): Promise<void> {
 
 // Keyboard: 1–9 picks an answer, Arrow keys roam radio options, Enter goes on (Next, or Submit once every answer is in).
 
-function optionTabIndex(optionId: number, optionIndex: number): number {
+const tabStopIndex = computed(() => {
   const current = question.value
-  if (!current) return -1
+  if (!current) return 0
   const selected = chosen.value[current.id]
-  if (selected !== undefined && current.options.some((opt) => opt.id === selected)) {
-    return selected === optionId ? 0 : -1
-  }
-  return optionIndex === 0 ? 0 : -1
-}
+  return selected === undefined
+    ? 0
+    : Math.max(
+        0,
+        current.options.findIndex((option) => option.id === selected),
+      )
+})
 
 function onTypedEnter(event: KeyboardEvent): void {
   if (
@@ -483,13 +485,7 @@ function onOptionGroupKeydown(event: KeyboardEvent): void {
     (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button[role="radio"]'),
   )
   const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement)
-  const baseIndex =
-    activeIndex >= 0
-      ? activeIndex
-      : Math.max(
-          0,
-          current.options.findIndex((opt) => opt.id === chosen.value[current.id]),
-        )
+  const baseIndex = activeIndex >= 0 ? activeIndex : tabStopIndex.value
   const nextIndex = (baseIndex + step + current.options.length) % current.options.length
   const nextOption = current.options[nextIndex]
   buttons[nextIndex]?.focus()

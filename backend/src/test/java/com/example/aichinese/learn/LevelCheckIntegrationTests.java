@@ -208,7 +208,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     void oldDuplicateLabelsHaveOneVisibleChoiceAndGradeEitherOriginalIdWithinThatQuestion() throws Exception {
         String token = api.registerStudent(uniqueEmail("check-duplicate"));
         long questionId = next(token, List.of(), null).path("next").path("id").asLong();
-        List<LevelCheckOption> options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId);
+        List<LevelCheckOption> options = levelCheckOptionRepository.findByQuestionIds(List.of(questionId));
         options.forEach(option -> option.setCorrect(false));
         LevelCheckOption earlier = options.getFirst();
         earlier.setOptionText(" 你好　");
@@ -231,7 +231,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
 
         long otherId = questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED).stream()
                 .map(LevelCheckQuestion::getId).filter(id -> id != questionId).findFirst().orElseThrow();
-        LevelCheckOption foreign = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(otherId).getFirst();
+        LevelCheckOption foreign = levelCheckOptionRepository.findByQuestionIds(List.of(otherId)).getFirst();
         foreign.setOptionText("你好");
         String runToken = next(token, List.of(), null).path("runToken").asText();
         JsonNode feedback = next(token, List.of(levelCheckAnswer(questionId, foreign.getId())), runToken)
@@ -426,7 +426,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     }
 
     private LevelCheckOption wrongLevelCheckOption(long questionId) {
-        return levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId).stream()
+        return levelCheckOptionRepository.findByQuestionIds(List.of(questionId)).stream()
                 .filter(option -> !option.isCorrect())
                 .findFirst()
                 .orElseThrow();

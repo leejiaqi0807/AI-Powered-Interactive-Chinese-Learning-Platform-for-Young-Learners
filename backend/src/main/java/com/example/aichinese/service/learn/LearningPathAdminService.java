@@ -157,7 +157,7 @@ public class LearningPathAdminService {
             SecurityUserDetails admin, Long id, LevelCheckQuestionData.Request request, String expectedRevision) {
         LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
         validateRequest(request);
-        var options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id);
+        var options = levelCheckOptionRepository.findByQuestionIds(List.of(id));
         var current = editableFields(question, optionData(options));
         if (current.equals(request)) {
             return toQuestionDetail(question, current);
@@ -321,7 +321,7 @@ public class LearningPathAdminService {
     }
 
     private List<LevelCheckQuestionData.Option> questionOptions(LevelCheckQuestion question) {
-        return optionData(levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(question.getId()));
+        return optionData(levelCheckOptionRepository.findByQuestionIds(List.of(question.getId())));
     }
 
     private static List<LevelCheckQuestionData.Option> optionData(List<LevelCheckOption> options) {

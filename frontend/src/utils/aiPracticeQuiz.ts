@@ -27,10 +27,11 @@ export function matchesAnswer(answer: string): (option: string) => boolean {
 
 /** The editor accepts one right option. Prefer its literal text, then a text match, then a letter key such as "(C)". */
 export function draftAnswerIndex(options: readonly string[], answer: string): number {
-  if (answerKey(answer) === '') return -1
+  const key = answerKey(answer)
+  if (!key) return -1
   const literal = options.indexOf(answer)
   if (literal !== -1) return literal
-  const byText = options.findIndex(matchesAnswer(answer))
+  const byText = options.findIndex((option) => answerKey(option) === key)
   if (byText !== -1) return byText
   const letter = LETTER_KEY.exec(normalizeAnswer(answer))
   if (!letter) return -1

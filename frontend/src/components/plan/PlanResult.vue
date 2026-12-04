@@ -103,7 +103,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { planPathMessages } from '@/plugins/planPathMessages'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
-import type { LearningPlan } from '@/types/plan'
+import type { LearningPlan, PlanStep } from '@/types/plan'
 import { daysBetween, formatList, formatWeekdayDate, formatWeekdayLongDate } from '@/utils/format'
 
 import PlanDailyGoal from './PlanDailyGoal.vue'
@@ -192,11 +192,11 @@ const toLearn = computed(() => {
 
 /** What the daily time is for: Learn lessons, and the first class from its week, or optional classes after the milestone. */
 const dailyTimeFor = computed(() => {
-  const classes = props.plan.steps.filter((step) => step.kind === 'CLASS' && step.status !== 'UNAVAILABLE')
-  const firstClass = classes[0]
+  const { steps, milestone } = props.plan
+  const availableClass = (step: PlanStep) => step.kind === 'CLASS' && step.status !== 'UNAVAILABLE'
+  const firstClass = steps.find(availableClass)
   if (!firstClass) return t('plan.result.weekLearn')
-  const hasOptionalClass = classes.some((step) => !step.joined)
-  return props.plan.milestone && hasOptionalClass
+  return milestone && steps.some((step) => availableClass(step) && !step.joined)
     ? t('plan.result.weekAfterMilestone')
     : t('plan.result.weekLearnClass', { week: firstClass.weekFrom })
 })

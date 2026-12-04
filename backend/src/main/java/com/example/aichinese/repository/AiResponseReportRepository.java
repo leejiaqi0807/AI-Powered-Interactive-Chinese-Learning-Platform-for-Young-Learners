@@ -22,6 +22,8 @@ import jakarta.persistence.LockModeType;
 
 public interface AiResponseReportRepository extends JpaRepository<AiResponseReport, Long> {
 
+    boolean existsAnyBy();
+
     @Override
     @EntityGraph(attributePaths = { "studentUser", "reviewerUser" })
     @NonNull
@@ -42,7 +44,7 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
     @EntityGraph(attributePaths = { "studentUser", "reviewerUser" })
     @Query(value = """
             select report from AiResponseReport report
-            order by case when report.status = com.example.aichinese.entity.enums.AiResponseReportStatus.PENDING_REVIEW
+            order by case when report.status = PENDING_REVIEW
                           then 0 else 1 end,
                      report.createdAt desc, report.id desc
             """,

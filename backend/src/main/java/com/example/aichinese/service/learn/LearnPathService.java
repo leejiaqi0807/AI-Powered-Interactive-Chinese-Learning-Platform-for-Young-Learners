@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -64,6 +65,7 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class LearnPathService {
+    private static final Pattern EXAMPLE_HANZI = Pattern.compile("\\p{IsHan}{1,4}");
 
     private final LearnUnitRepository unitRepository;
     private final LearnUnitPhraseRepository phraseRepository;
@@ -309,7 +311,7 @@ public class LearnPathService {
         return questionRepository.findPhrasesByLessonIdOrderByPositionAscIdAsc(lessonId).stream()
                 .filter(phrase -> phrase.hanzi() != null && phrase.pinyin() != null && !phrase.pinyin().isBlank())
                 .map(phrase -> new LearnPathResponse.LessonExample(phrase.hanzi().strip(), phrase.pinyin().strip()))
-                .filter(example -> example.hanzi().matches("\\p{IsHan}{1,4}"))
+                .filter(example -> EXAMPLE_HANZI.matcher(example.hanzi()).matches())
                 .distinct()
                 .limit(2)
                 .toList();

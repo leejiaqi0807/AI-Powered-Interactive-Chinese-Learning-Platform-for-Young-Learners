@@ -1,6 +1,7 @@
 package com.example.aichinese.dto.learn;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -35,9 +36,9 @@ public record AdminPracticeSetDetail(
         return "AdminPracticeSetDetail[id=" + id + ", type=" + type + ", title=" + title
                 + ", stage=" + stage + ", hskLevel=" + hskLevel + ", xpReward=" + xpReward
                 + ", status=" + status + ", createdBy=" + redactValue(createdBy) + ", playedBy=" + playedBy
-                + ", items=" + (items == null ? 0 : items.size())
+                + ", items=" + sizeOrZero(items)
                 + ", strokeCount=" + strokeCount
-                + ", history=" + (history == null ? 0 : history.size()) + "]";
+                + ", history=" + sizeOrZero(history) + "]";
     }
 
     /** {@code action}: CREATED, UPDATED, PUBLISHED, UNPUBLISHED, ARCHIVED or RESTORED; actor null for the platform. */

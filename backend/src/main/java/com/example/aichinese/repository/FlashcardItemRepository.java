@@ -9,7 +9,5 @@ import com.example.aichinese.entity.FlashcardItem;
 
 public interface FlashcardItemRepository extends JpaRepository<FlashcardItem, Long> {
 
-    List<FlashcardItem> findByFlashcardIdOrderBySortOrderAscIdAsc(Long flashcardId);
-
     List<FlashcardItem> findByFlashcardIdInOrderBySortOrderAscIdAsc(Collection<Long> flashcardIds);
 }

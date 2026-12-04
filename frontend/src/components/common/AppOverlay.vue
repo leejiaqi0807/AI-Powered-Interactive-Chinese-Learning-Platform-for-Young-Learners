@@ -169,7 +169,7 @@ watch(
 // Retrying a failed body load unmounts the Retry button; reclaim focus inside the panel, then move to [data-autofocus] once loaded.
 watch(
   () => props.loading,
-  (isLoading, wasLoading) => {
+  (isLoading) => {
     if (!shown.value || !panel.value || panel.value.closest('[inert]')) return
     const active = document.activeElement
     if (isLoading) {
@@ -178,7 +178,7 @@ watch(
       }
       return
     }
-    if (wasLoading && (!active || active === document.body || active === panel.value || active === closeButton.value)) {
+    if (!active || active === document.body || active === panel.value || active === closeButton.value) {
       const autofocus = panel.value.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)')
       autofocus?.focus({ preventScroll: true })
     }

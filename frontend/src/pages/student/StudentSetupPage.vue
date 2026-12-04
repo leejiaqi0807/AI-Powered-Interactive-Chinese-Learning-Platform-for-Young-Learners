@@ -804,7 +804,7 @@ async function buildAgain(): Promise<void> {
     return
   }
   if (check.value) {
-    runGoalRebuild(draft.value)
+    runGoalRebuild()
   } else {
     build()
   }
@@ -813,7 +813,7 @@ async function buildAgain(): Promise<void> {
 function openGoalEditor(source: GoalDraft, { clearDeadline = false, refresh = true } = {}): void {
   editDraft.value = clearDeadline
     ? { ...source, deadline: undefined }
-    : clearExpiredDeadline({ ...source }, setupOptions.value?.today)
+    : clearExpiredDeadline(source, setupOptions.value?.today)
   editing.value = true
   if (refresh) void refreshOptions()
 }
@@ -882,19 +882,19 @@ function openEdit(): void {
 
 const goalSubmission = planGoalSubmission()
 
-function runGoalRebuild(targetDraft: GoalDraft, commitDraft?: GoalDraft): void {
-  if (!commitDraft) editDraft.value = null
-  const goal = goalInput(targetDraft)
+function runGoalRebuild(editedGoal?: GoalDraft): void {
+  const targetDraft = editedGoal ?? draft.value
+  if (!editedGoal) editDraft.value = null
   const levelCheck = currentLevelCheck()
   const language = locale.value
   void builder.run(async () => {
     try {
       const base = plan.value?.id
       const updated = await goalSubmission.send(targetDraft, language, base)
-      return { plan: updated, draft: commitDraft }
+      return { plan: updated, draft: editedGoal }
     } catch (reason) {
       if (apiErrorStatus(reason) === 409 && hasServerMessage(reason, SERVER_MESSAGE.BUILD_PLAN_FIRST)) {
-        return { plan: await planApi.build({ goal, levelCheck, language }), draft: commitDraft }
+        return { plan: await planApi.build({ goal: goalInput(targetDraft), levelCheck, language }), draft: editedGoal }
       }
       throw reason
     }
@@ -904,9 +904,8 @@ function runGoalRebuild(targetDraft: GoalDraft, commitDraft?: GoalDraft): void {
 /** "Save and rebuild": the level check result stays; the plan is rebuilt for the new goal. */
 function rebuild(): void {
   if (!canSaveEdit.value || !editDraft.value) return
-  const nextDraft = { ...editDraft.value }
   editing.value = false
-  runGoalRebuild(nextDraft, nextDraft)
+  runGoalRebuild(editDraft.value)
 }
 
 function reported(): void {

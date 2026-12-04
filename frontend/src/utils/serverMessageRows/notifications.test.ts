@@ -77,7 +77,7 @@ describe('the notification catalogue', () => {
       expect(zh, en).not.toBe(en)
     }
     const keys = NOTIFICATION_MESSAGES.map(([en]) => messageKey(en))
-    expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([])
+    expect(keys).toEqual([...new Set(keys)])
   })
 
   it('names the same placeholders in every language of every template row', () => {

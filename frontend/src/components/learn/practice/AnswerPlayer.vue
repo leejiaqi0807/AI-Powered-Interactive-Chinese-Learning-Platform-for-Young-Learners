@@ -79,7 +79,7 @@
           ref="nextButton"
           class="btn btn-primary"
           type="button"
-          :disabled="run.busy.value || completed"
+          :disabled="run.locked.value"
           :aria-busy="run.busy.value"
           :aria-describedby="`${baseId}-verdict`"
           data-testid="continue"
@@ -229,7 +229,7 @@ const question = computed<QuestionView | null>(() => {
 })
 
 function onKeydown(event: KeyboardEvent): void {
-  if (run.busy.value || completed.value) return
+  if (run.locked.value) return
   const shortcut = questionShortcut(event)
   if (shortcut === null) return
   if (shortcut === 'enter') {
@@ -294,10 +294,8 @@ async function submit(value: string | null, confidence: AnswerConfidence | null)
   if (focusStayedOrDropped(focusAtSubmit)) nextButton.value?.focus()
 }
 
-const completed = ref(false)
-
 async function next(): Promise<void> {
-  if (!check.value || run.busy.value || completed.value) return
+  if (!check.value || run.locked.value) return
   if (!isLast.value) {
     position.value += 1
     check.value = null
@@ -307,9 +305,6 @@ async function next(): Promise<void> {
     return
   }
   const result = await run.complete(answers)
-  if (result) {
-    completed.value = true
-    emit('finished', { result, tally: { ...tally } })
-  }
+  if (result) emit('finished', { result, tally: { ...tally } })
 }
 </script>

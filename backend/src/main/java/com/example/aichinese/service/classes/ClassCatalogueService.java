@@ -83,6 +83,7 @@ public class ClassCatalogueService {
         List<LearningModule> units = content.units(coursePackage);
         Map<Long, List<Lesson>> lessonsByUnit = content.lessonsByUnit(units);
         List<ClassViews.UnitPreview> result = new ArrayList<>();
+        int lessonCount = 0;
         for (LearningModule unit : units) {
             List<ClassViews.LessonPreview> lessons = lessonsByUnit.getOrDefault(unit.getId(), List.of()).stream()
                     .filter(ClassContentSupport::isLessonLive)
@@ -90,12 +91,12 @@ public class ClassCatalogueService {
                     .toList();
             if (!lessons.isEmpty()) {
                 result.add(new ClassViews.UnitPreview(unit.getId(), unit.getTitle(), lessons));
+                lessonCount += lessons.size();
             }
         }
         if (result.isEmpty()) {
             throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.CLASS_NOT_FOUND);
         }
-        int lessonCount = result.stream().mapToInt(unit -> unit.lessons().size()).sum();
         return new ClassViews.ClassPreview(card(coursePackage, lessonCount), result);
     }
 

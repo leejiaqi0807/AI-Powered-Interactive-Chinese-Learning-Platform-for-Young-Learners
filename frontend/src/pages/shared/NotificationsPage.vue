@@ -385,16 +385,16 @@ function selectFilter(value: NotificationFilter): void {
 /**
  * Shows `ids` as read (or unread again) at once, and the counts follow. The rows stay where they are, even on Unread:
  * a row read there loses its badge and button but leaves the list only when the list is read again, on another tab or
- * page (S3.18), so nothing jumps under the pointer and Undo has its row to come back to.
+ * page (S3.18), so nothing jumps under the pointer and Undo has its row to come back to. Returns whether any ID was off-page.
  */
-function showStatus(ids: readonly number[], status: NotificationStatus): void {
+function showStatus(ids: readonly number[], status: NotificationStatus): boolean {
+  const unseen = new Set(ids)
   const data = resource.data.value
   if (data) {
-    const selected = new Set(ids)
     // Patch visible rows in place without calling resource.replace(), which would cancel an in-flight page load.
     resource.data.value = {
       ...data,
-      items: data.items.map((row) => (selected.has(row.id) ? { ...row, status } : row)),
+      items: data.items.map((row) => (unseen.delete(row.id) ? { ...row, status } : row)),
     }
   }
   const readDelta = status === 'READ' ? ids.length : -ids.length
@@ -404,6 +404,7 @@ function showStatus(ids: readonly number[], status: NotificationStatus): void {
   if (unread.value) {
     unread.value = { ...unread.value, unreadCount: Math.max(0, unread.value.unreadCount - readDelta) }
   }
+  return unseen.size > 0
 }
 
 /** The list and shared unread count as the server has them now. */
@@ -425,9 +426,10 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
     for (; start < ids.length; start += UNREAD_BATCH_SIZE) {
       const restored = await notificationsApi.markUnread(ids.slice(start, start + UNREAD_BATCH_SIZE))
       if (version !== getAuthSessionVersion()) return
-      const shown = new Set(resource.data.value?.items.map((row) => row.id))
-      missing ||= (filter.value === 'READ' && restored.length > 0) || restored.some((id) => !shown.has(id))
-      if (restored.length) showStatus(restored, 'UNREAD')
+      if (restored.length) {
+        const hasUnseen = showStatus(restored, 'UNREAD')
+        missing ||= hasUnseen || filter.value === 'READ'
+      }
     }
     await (missing ? refresh() : reloadUnread())
   } catch (reason) {

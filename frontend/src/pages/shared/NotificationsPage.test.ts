@@ -43,7 +43,8 @@ function notification(id: number, overrides: Partial<NotificationResponse> = {})
 let stored: NotificationResponse[] = []
 
 function setStatus(ids: readonly number[], status: NotificationStatus): void {
-  stored = stored.map((row) => (ids.includes(row.id) ? { ...row, status } : row))
+  const selected = new Set(ids)
+  stored = stored.map((row) => (selected.has(row.id) ? { ...row, status } : row))
 }
 
 function feedPage(items: NotificationResponse[], page = 0, total = items.length, size = 20): NotificationPageResponse {

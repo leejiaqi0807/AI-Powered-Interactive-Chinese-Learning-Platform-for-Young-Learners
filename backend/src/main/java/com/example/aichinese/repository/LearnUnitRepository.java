@@ -13,6 +13,8 @@ import com.example.aichinese.entity.enums.PublishStatus;
 
 public interface LearnUnitRepository extends JpaRepository<LearnUnit, Long> {
 
+    boolean existsAnyBy();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<LearnUnit> findLockedById(Long id);
 

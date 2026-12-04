@@ -1,6 +1,5 @@
 package com.example.aichinese.service.plan;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -140,11 +139,16 @@ public class StudentHomeService {
 
     /** The shortest full sentence the lesson teaches (with its meaning), else its first word with a meaning. */
     private static HomeView.Phrase keyPhrase(List<HomeView.Phrase> phrases) {
-        return phrases.stream()
-                .filter(phrase -> isSentence(phrase.hanzi()))
-                .min(Comparator.comparingInt(phrase -> TextUtils.stripFormSpaces(phrase.hanzi()).length()))
-                .or(() -> phrases.stream().findFirst())
-                .orElse(null);
+        HomeView.Phrase best = phrases.isEmpty() ? null : phrases.getFirst();
+        int shortestSentence = Integer.MAX_VALUE;
+        for (HomeView.Phrase phrase : phrases) {
+            String text = TextUtils.stripFormSpaces(phrase.hanzi());
+            if (text.length() < shortestSentence && (text.endsWith("。") || text.endsWith("！") || text.endsWith("？"))) {
+                best = phrase;
+                shortestSentence = text.length();
+            }
+        }
+        return best;
     }
 
     /** Only a standalone word can supply a gloss for the single character on the card. */
@@ -158,11 +162,6 @@ public class StudentHomeService {
                 .filter(word -> character.equals(TextUtils.stripFormSpaces(word.hanzi())))
                 .filter(word -> firstSyllable.equalsIgnoreCase(word.pinyin()))
                 .findFirst().orElse(null);
-    }
-
-    private static boolean isSentence(String hanzi) {
-        String text = TextUtils.stripFormSpaces(hanzi);
-        return text.endsWith("。") || text.endsWith("！") || text.endsWith("？");
     }
 
     private static String firstHanzi(String text) {

@@ -1,5 +1,7 @@
 package com.example.aichinese.service.plan;
 
+import static com.example.aichinese.dto.plan.PlanRequests.GoalInput.MAX_GOAL_TEXT;
+import static com.example.aichinese.dto.plan.PlanRequests.GoalInput.MAX_REASON_TEXT;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 
@@ -67,8 +69,6 @@ public class LearningPlanService {
 
     /** How long a built plan can wait for "Start my path". */
     private static final Duration DRAFT_LIFETIME = Duration.ofDays(1);
-    private static final int MAX_REASON_TEXT = PlanRequests.GoalInput.MAX_REASON_TEXT;
-    private static final int MAX_GOAL_TEXT = PlanRequests.GoalInput.MAX_GOAL_TEXT;
 
     private final StudentLearningAccessService accessService;
     private final LearningPlanRepository planRepository;
@@ -281,7 +281,7 @@ public class LearningPlanService {
             boolean samePlacement = result.level() == current.getPlacedLevel()
                     && PlanComposer.hasBeginnerOneQuickReview(result.level(), result.knownSkills())
                             == PlanComposer.hasBeginnerOneQuickReview(
-                                    current.getPlacedLevel(), PlanCodec.skills(current.getKnownSkills()));
+                                    expected.placement().level(), expected.placement().knownSkills());
             if (result.answeredCount() == 0 || samePlacement) {
                 return new RetakeSnapshot(expected, result, null);
             }
@@ -598,14 +598,15 @@ public class LearningPlanService {
     // Inputs
 
     private PlanComposer.Goal goal(PlanRequests.GoalInput input, LocalDate today) {
-        String reasonText = AiInputSanitizer.sanitize(input.reasonText(), MAX_REASON_TEXT);
+        String reasonText = input.reason() == PlanReason.OTHER
+                ? AiInputSanitizer.sanitize(input.reasonText(), MAX_REASON_TEXT) : null;
         String ownWords = AiInputSanitizer.sanitize(input.goalText(), MAX_GOAL_TEXT);
         if (input.reason() == PlanReason.OTHER && reasonText == null && ownWords == null) {
             throw new ResponseStatusException(BAD_REQUEST, "Tell us your reason in your own words.");
         }
         LocalDate deadline = input.deadline();
         validateDeadline(deadline, today);
-        return new PlanComposer.Goal(input.reason(), input.reason() == PlanReason.OTHER ? reasonText : null,
+        return new PlanComposer.Goal(input.reason(), reasonText,
                 input.goals(), ownWords, deadline, input.pace(), input.focus());
     }
 

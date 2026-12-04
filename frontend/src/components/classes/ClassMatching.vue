@@ -198,7 +198,6 @@ function setWordButton(wordId: number, element: HTMLButtonElement | null): void 
 }
 onBeforeUnmount(() => {
   active = false
-  hintVersion++
   if (busy.value) emit('busy', false)
 })
 

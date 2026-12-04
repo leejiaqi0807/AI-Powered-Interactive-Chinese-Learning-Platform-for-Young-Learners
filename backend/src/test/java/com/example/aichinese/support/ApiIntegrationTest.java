@@ -197,7 +197,7 @@ public abstract class ApiIntegrationTest {
 
     /** The id of the right option of a level-check question. */
     protected Long rightLevelCheckOption(long questionId) {
-        return levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId).stream()
+        return levelCheckOptionRepository.findByQuestionIds(List.of(questionId)).stream()
                 .filter(LevelCheckOption::isCorrect)
                 .findFirst()
                 .orElseThrow()

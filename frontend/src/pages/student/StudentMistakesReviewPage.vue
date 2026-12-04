@@ -14,7 +14,7 @@
 
     <div class="focus-stage">
       <StatePanel
-        v-if="review.loading.value"
+        v-if="loading"
         heading-tag="h2"
         tone="loading"
         :title="t('learn.reviewLoading')"
@@ -22,13 +22,13 @@
         spacious
       />
       <StatePanel
-        v-else-if="review.error.value"
+        v-else-if="loadError"
         heading-tag="h2"
         tone="error"
         :title="t('learn.reviewError')"
-        :message="review.error.value"
+        :message="loadError"
         spacious
-        @retry="review.reload"
+        @retry="reload"
       />
       <StatePanel
         v-else-if="!questions.length"
@@ -193,12 +193,12 @@ const router = useRouter()
 const { t } = useLocalMessages({ learn: [learnSharedMessages, learnMessages] })
 const { toast, showToast } = useToast()
 
-const review = useResource(mistakesApi.review)
+const { data: review, loading, error: loadError, replace, reload } = useResource(mistakesApi.review)
 const leaving = ref(false)
 const doneHeading = ref<HTMLElement | null>(null)
 const isUnmounted = useIsUnmounted()
 
-const questions = computed(() => review.data.value?.questions ?? [])
+const questions = computed(() => review.value?.questions ?? [])
 const {
   index,
   answer,
@@ -222,12 +222,12 @@ const {
   saveResult: mistakesApi.complete,
   t,
   keysBlocked: () => leaving.value,
-  loadHint: (id) => mistakesApi.hint(id, review.data.value),
+  loadHint: (id) => mistakesApi.hint(id, review.value),
 })
 const mistakeMissing = computed(() => actionErrorStatus.value === 404)
 const progress = computed(() => {
   if (result.value) return 100
-  if (review.loading.value || review.error.value || !questions.value.length) return null
+  if (loading.value || loadError.value || !questions.value.length) return null
   return stepProgress(index.value, questions.value.length, check.value !== null)
 })
 
@@ -241,7 +241,7 @@ const allFixed = computed(() => result.value !== null && result.value.left === 0
 
 /** Where the mistake came from: a flashcard still being learned, or the lesson or set and the answer given. */
 const contextLine = computed(() => {
-  const context = review.data.value?.context[index.value]
+  const context = review.value?.context[index.value]
   if (!context) return ''
   if (context.stillLearning) return t('learn.markedStillLearning')
   const source = t(context.fromLearn ? 'learn.fromLearn' : 'learn.fromPractice', { title: context.sourceTitle })
@@ -284,8 +284,8 @@ const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => result.value?
 
 function reloadBatch(): void {
   reset()
-  review.replace(null)
-  void review.reload()
+  replace(null)
+  void reload()
 }
 
 function requestLeave(): void {

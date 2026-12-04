@@ -47,6 +47,11 @@ public final class DtoNormalization {
         return values == null ? null : values.stream().toList();
     }
 
+    /** For diagnostics, report how many list entries are present without logging their contents. */
+    public static int sizeOrZero(List<?> values) {
+        return values == null ? 0 : values.size();
+    }
+
     /** For toString(): hides a personal value but shows whether it is present. */
     public static String redactValue(String value) {
         return value == null ? "null" : REDACTED;

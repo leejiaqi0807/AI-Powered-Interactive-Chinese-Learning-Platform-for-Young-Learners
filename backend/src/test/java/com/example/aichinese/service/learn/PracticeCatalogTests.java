@@ -82,7 +82,7 @@ class PracticeCatalogTests {
                 pair(4L, "四", "sì", "four"),
                 pair(5L, "五", "wǔ", "five"),
                 pair(6L, "六", "liù", "six"));
-        when(matchingItemRepository.findInDisplayOrder(9L)).thenReturn(pairs);
+        when(matchingItemRepository.findInDisplayOrder(List.of(9L))).thenReturn(pairs);
 
         List<Item> items = catalog.content(PracticeType.MATCHING, game).items();
         List<Item> repeated = catalog.content(PracticeType.MATCHING, game).items();

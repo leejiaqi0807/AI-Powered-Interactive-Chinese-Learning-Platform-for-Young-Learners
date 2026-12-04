@@ -12,9 +12,9 @@
     <span v-if="current !== null" data-testid="plan-daily-goal-lessons">
       {{ t('plan.result.dailyGoalLessons', { count: lessons }, lessons) }}
     </span>
-    <p v-if="error || resource.error.value" class="field-error" role="alert">
-      {{ error ?? resource.error.value }}
-      <button v-if="resource.error.value" ref="retryButton" class="btn btn-link btn-sm" type="button" @click="retry">
+    <p v-if="error || loadError" class="field-error" role="alert">
+      {{ error ?? loadError }}
+      <button v-if="loadError" ref="retryButton" class="btn btn-link btn-sm" type="button" @click="retry">
         {{ t('common.retry') }}
       </button>
     </p>
@@ -46,7 +46,7 @@ const emit = defineEmits<{ saved: [message: string] }>()
 const LESSON_XP = 10
 
 const { t } = useLocalMessages({ plan: planSummaryMessages })
-const resource = useResource(xpApi.dailyGoal)
+const { data: goal, error: loadError, reload, replace } = useResource(xpApi.dailyGoal)
 const root = ref<HTMLElement | null>(null)
 const chipsRef = ref<FilterChipsHandle | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
@@ -54,7 +54,7 @@ const saving = ref(false)
 const { failure, error } = useRequestFailure()
 const isUnmounted = useIsUnmounted()
 
-const current = computed(() => resource.data.value?.dailyGoalXp ?? null)
+const current = computed(() => goal.value?.dailyGoalXp ?? null)
 const lessons = computed(() => Math.max(1, Math.round((current.value ?? 0) / LESSON_XP)))
 const options = computed<FilterChipOption<number | null>[]>(() =>
   DAILY_GOALS.map((xp) => ({ value: xp, label: t('common.dailyGoalOption', { xp }), testId: `daily-goal-${xp}` })),
@@ -62,7 +62,7 @@ const options = computed<FilterChipOption<number | null>[]>(() =>
 
 async function retry(): Promise<void> {
   const hadFocus = document.activeElement === retryButton.value
-  await resource.reload()
+  await reload()
   if (hadFocus) {
     await restoreFocusIfDropped(
       () => (current.value !== null ? () => chipsRef.value?.focusSelected() : retryButton.value),
@@ -82,7 +82,7 @@ async function choose(xp: number | null): Promise<void> {
     if (session !== getAuthSessionVersion()) return
     notifyProgressChanged()
     if (isUnmounted()) return
-    resource.replace(saved)
+    replace(saved)
     emit('saved', t('plan.result.dailyGoalSaved', { xp: saved.dailyGoalXp }))
   } catch (reason) {
     if (isUnmounted() || session !== getAuthSessionVersion()) return

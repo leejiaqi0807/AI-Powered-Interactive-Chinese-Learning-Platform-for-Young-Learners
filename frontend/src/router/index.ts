@@ -39,8 +39,6 @@ router.afterEach((to, _from, failure) => {
   reconcileClassNoticeNavigation(to.name, Boolean(failure))
   if (!failure) applyDocumentTitle(to)
 })
-router.onError(() => {
-  clearClassNotice()
-})
+router.onError(clearClassNotice)
 
 export { router }

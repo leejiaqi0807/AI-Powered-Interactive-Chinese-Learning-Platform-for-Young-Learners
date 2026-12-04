@@ -3,10 +3,8 @@ package com.example.aichinese.service;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
@@ -73,9 +71,10 @@ public class AiService {
      * The quiz editor's question types a draft may use: the editor refuses a listen-and-choose question
      * without a recording and a word-and-image one without a picture, and the AI can give neither.
      */
-    private static final Set<QuizQuestionType> DRAFT_QUESTION_TYPES = Arrays.stream(QuizQuestionType.values())
-            .filter(type -> !type.needsAudio() && !type.needsImage())
-            .collect(Collectors.toCollection(() -> EnumSet.noneOf(QuizQuestionType.class)));
+    private static final String DRAFT_QUESTION_TYPES = Arrays.stream(QuizQuestionType.values())
+            .filter(AiService::supportsDraft)
+            .map(Enum::name)
+            .collect(Collectors.joining(", "));
 
     private final CurrentAccount currentAccount;
     private final AiGateway gateway;
@@ -182,7 +181,7 @@ public class AiService {
                 + ". Number of questions: " + questionCount
                 + (draft
                         ? ". Mix these question types; questionType is exactly one of them: "
-                                + String.join(", ", DRAFT_QUESTION_TYPES.stream().map(Enum::name).toList())
+                                + DRAFT_QUESTION_TYPES
                                 + ". FILL_BLANK and REARRANGE_SENTENCE have no options; TRUE_FALSE has exactly 2"
                                 + " options; every other type has 2 to 4 options and correctAnswer is exactly one of"
                                 + " the options. Usage mode: LESSON_QUIZ_DRAFT"
@@ -222,9 +221,9 @@ public class AiService {
                     QuizQuestionType type = draft
                             ? draftQuestionType(AiJson.text(question, "questionType"))
                             : QuizQuestionType.MULTIPLE_CHOICE;
-                    List<String> options = draft && !type.isOptionBased() ? List.of() : AiJson.strings(question, "options");
+                    List<String> options = !type.isOptionBased() ? List.of() : AiJson.strings(question, "options");
                     String correctAnswer = AiJson.text(question, "correctAnswer");
-                    if (draft && !type.isOptionBased()) {
+                    if (!type.isOptionBased()) {
                         correctAnswer = TextUtils.safeTruncate(correctAnswer, 1000);
                     }
                     return new AiQuizGeneratorResponse.Question(
@@ -251,10 +250,14 @@ public class AiService {
                 .orElse(QuizQuestionType.MULTIPLE_CHOICE);
     }
 
+    private static boolean supportsDraft(QuizQuestionType type) {
+        return !type.needsAudio() && !type.needsImage();
+    }
+
     private static boolean savableDraft(AiQuizGeneratorResponse.Question question) {
         QuizQuestionType type = question.questionType();
         int maxOptions = type == QuizQuestionType.TRUE_FALSE ? 2 : MAX_DRAFT_OPTION_COUNT;
-        return DRAFT_QUESTION_TYPES.contains(type)
+        return supportsDraft(type)
                 && (!type.isOptionBased()
                         || (question.options().size() <= maxOptions
                                 && answerAmongOptions(question.options(), question.correctAnswer())));
@@ -269,6 +272,7 @@ public class AiService {
         User user = currentAccount.require(currentUser);
         String language = LanguageCodes.forRequest(request.languagePreference(), user.getPreferredLanguage());
         String topic = AiInputSanitizer.requireShort(request.topic(), "Topic is required.");
+        String translationLanguage = AiPromptBuilder.translationLanguage(language);
         String prompt = "Write a short beginner Mandarin story in JSON about an everyday young-adult situation in"
                 + " Malaysia. Topic: " + topic
                 + ". Level: " + DEFAULT_LEVEL
@@ -276,8 +280,8 @@ public class AiService {
                 + ". Usage mode: SELF_PRACTICE"
                 + ". Language preference: " + language
                 + ". Return keys: title (in Chinese), titleTranslation (in "
-                + AiPromptBuilder.translationLanguage(language) + "), lines (one object per sentence with keys"
-                + " chinese, pinyin, translation (in " + AiPromptBuilder.translationLanguage(language) + ")),"
+                + translationLanguage + "), lines (one object per sentence with keys"
+                + " chinese, pinyin, translation (in " + translationLanguage + ")),"
                 + " vocabularyList (4 to 6 key words, each with keys chineseWord,"
                 + " pinyin, englishMeaning, bahasaMelayuMeaning), comprehensionQuestions ("
                 + "exactly " + STUDENT_STORY_QUESTIONS

@@ -15,6 +15,14 @@ import com.example.aichinese.entity.QuizQuestion;
 
 public interface QuizOptionRepository extends JpaRepository<QuizOption, Long> {
 
+    /** Remove managed options before replacing them or their questions, including options loaded for revision checks. */
+    default void deleteForQuestions(Collection<QuizQuestion> questions) {
+        if (!questions.isEmpty()) {
+            deleteAll(findInDisplayOrder(questions.stream().map(QuizQuestion::getId).toList()));
+            flush();
+        }
+    }
+
     /** Options of several questions in one query, in display order. */
     @Query("""
             select o from QuizOption o where o.question.id in :questionIds

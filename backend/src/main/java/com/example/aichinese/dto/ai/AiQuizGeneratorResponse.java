@@ -1,6 +1,7 @@
 package com.example.aichinese.dto.ai;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 
 import java.util.List;
 
@@ -18,7 +19,7 @@ public record AiQuizGeneratorResponse(
     @Override
     public String toString() {
         return "AiQuizGeneratorResponse[title=" + redactLength(title)
-                + ", questions=" + (questions == null ? 0 : questions.size())
+                + ", questions=" + sizeOrZero(questions)
                 + ", status=" + status
                 + ", message=" + redactLength(message) + "]";
     }
@@ -37,7 +38,7 @@ public record AiQuizGeneratorResponse(
         public String toString() {
             return "Question[questionType=" + questionType
                     + ", questionText=" + redactLength(questionText)
-                    + ", options=" + (options == null ? 0 : options.size())
+                    + ", options=" + sizeOrZero(options)
                     + ", correctAnswer=" + redactLength(correctAnswer)
                     + ", explanation=" + redactLength(explanation) + "]";
         }

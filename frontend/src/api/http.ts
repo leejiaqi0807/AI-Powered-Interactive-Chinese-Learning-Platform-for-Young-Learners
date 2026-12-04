@@ -99,7 +99,7 @@ function jwtSubject(token: string | null): string | null {
     const binary = atob(padded)
     const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0))
     const payload = JSON.parse(new TextDecoder().decode(bytes)) as { sub?: unknown }
-    return typeof payload.sub === 'string' && payload.sub.trim() ? payload.sub.trim().toLowerCase() : null
+    return typeof payload.sub === 'string' ? payload.sub.trim().toLowerCase() || null : null
   } catch {
     return null
   }
@@ -232,7 +232,7 @@ export async function refreshAccessToken(
         accessToken = null
         return null
       }
-      if (nextSubject !== null) sessionSubject ??= nextSubject
+      sessionSubject ??= nextSubject
       accessToken = token
       return accessToken
     })

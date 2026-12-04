@@ -1,6 +1,7 @@
 package com.example.aichinese.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -48,7 +49,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 class AiControllerChatStreamTests {
 
     private static final AiService.PreparedChat PREPARED =
-            new AiService.PreparedChat(new User(), "en", "Hello", null, java.util.List.of());
+            new AiService.PreparedChat(new User(), "en", "Hello", null, List.of());
 
     private final AiService aiService = mock(AiService.class);
     private final AiChatStreamRunner streamRunner = new AiChatStreamRunner(aiService);
@@ -163,7 +164,7 @@ class AiControllerChatStreamTests {
         learner.setId(77L);
         learner.setEmail("stream-cap@example.com");
         SecurityUserDetails principal = new SecurityUserDetails(learner);
-        AiService.PreparedChat prepared = new AiService.PreparedChat(learner, "en", "Hello", null, java.util.List.of());
+        AiService.PreparedChat prepared = new AiService.PreparedChat(learner, "en", "Hello", null, List.of());
         CountDownLatch started = new CountDownLatch(3);
         CountDownLatch release = new CountDownLatch(1);
         when(aiService.completeChat(any(), any())).thenAnswer(invocation -> {
@@ -177,7 +178,7 @@ class AiControllerChatStreamTests {
                 streamRunner.stream(principal, prepared);
             }
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> streamRunner.stream(principal, prepared))
+            assertThatThrownBy(() -> streamRunner.stream(principal, prepared))
                     .isInstanceOfSatisfying(ResponseStatusException.class,
                             failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
         } finally {

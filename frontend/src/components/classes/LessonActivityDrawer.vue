@@ -127,7 +127,7 @@ import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
 import type { ActivityPayload, EditorActivity } from '@/types/adminClasses'
 import { CLASS_ACTIVITY_TYPES, type ClassActivityType, type KeyPhrase } from '@/types/classes'
 import { ACTIVITY_ICONS } from '@/utils/classes'
-import { normalizeKeyPhrases } from '@/utils/lessonEditor'
+import { normalizeKeyPhrases, sameKeyPhrases } from '@/utils/lessonEditor'
 
 /**
  * Add or edit one of a lesson's 3 fixed activities with its rows: flashcards' cards, tracing characters or matching
@@ -248,7 +248,7 @@ function reviewSaved(saved: EditorActivity): void {
   const original = props.activity
   if (!original) return
   if (title.value.trim() === original.title) title.value = saved.title
-  if (JSON.stringify(normalizeKeyPhrases(rows.value)) === JSON.stringify(normalizeKeyPhrases(savedRows(original)))) {
+  if (sameKeyPhrases(normalizeKeyPhrases(rows.value), normalizeKeyPhrases(savedRows(original)))) {
     rows.value = savedRows(saved)
   }
   emit('review', saved)

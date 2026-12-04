@@ -108,7 +108,7 @@
           ref="resultButton"
           class="btn btn-primary"
           type="button"
-          :disabled="run.busy.value || completed"
+          :disabled="run.locked.value"
           :aria-busy="run.busy.value"
           :aria-describedby="`${baseId}-verdict`"
           data-testid="continue"
@@ -156,7 +156,6 @@ const run = usePracticeRun(() => props.set, t)
 const selected = ref<string | null>(null)
 const pairs = ref(new Map<string, string>())
 const results = ref(new Map<string, boolean>())
-const completed = ref(false)
 const wordButtons = new Map<string, HTMLButtonElement>()
 const checkButton = ref<HTMLButtonElement | null>(null)
 const resultButton = ref<HTMLButtonElement | null>(null)
@@ -288,10 +287,9 @@ async function checkPairs(): Promise<void> {
 }
 
 async function finish(): Promise<void> {
-  if (!checked.value || completed.value) return
+  if (!checked.value) return
   const result = await run.complete(answers.value)
   if (!result) return
-  completed.value = true
   const recap = props.set.items.map((item) => `${item.hanzi} ${pairs.value.get(item.key)}`).join(' · ')
   emit('finished', { result, recap })
 }

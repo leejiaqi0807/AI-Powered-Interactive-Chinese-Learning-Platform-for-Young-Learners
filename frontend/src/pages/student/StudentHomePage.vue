@@ -27,10 +27,10 @@
       </button>
     </div>
 
-    <DataNotice v-if="home" :error="resource.error.value" @retry="retryLoad" />
+    <DataNotice v-if="home" :error="loadError" @retry="retryLoad" />
 
     <StatePanel
-      v-if="(resource.loading.value && !home) || redirectingToSetup"
+      v-if="(loading && !home) || redirectingToSetup"
       heading-tag="h2"
       tone="loading"
       :title="t('studentHome.loading')"
@@ -38,13 +38,13 @@
       spacious
     />
     <StatePanel
-      v-else-if="resource.error.value && !home"
+      v-else-if="loadError && !home"
       heading-tag="h2"
       tone="error"
       :title="t('studentHome.loadError')"
-      :message="resource.error.value"
+      :message="loadError"
       spacious
-      @retry="resource.reload"
+      @retry="reload"
     />
 
     <template v-else-if="home">
@@ -217,16 +217,15 @@ import { DAILY_GOALS } from '@/utils/xpLevel'
 const MOVE_DATE_DAYS = 7
 
 const { t, locale } = useLocalMessages({ studentHome: studentHomeMessages, plan: planSummaryMessages })
-const resource = useResource(planApi.home)
+const { data: home, error: loadError, loading, reload, replace } = useResource(planApi.home)
 const isUnmounted = useIsUnmounted()
 const { toast, showToast } = useToast()
 // Offline is said on the page; when the connection returns, Home reads today again before confirming recovery.
 const { online } = useOnlineStatus(async () => {
-  await resource.reload()
-  if (!isUnmounted() && online.value && !resource.error.value) showToast(t('studentHome.backOnline'))
+  await reload()
+  if (!isUnmounted() && online.value && !loadError.value) showToast(t('studentHome.backOnline'))
 })
 
-const home = resource.data
 const plan = computed(() => home.value?.plan ?? null)
 const redirectingToSetup = computed(() => home.value?.setupState === 'NOT_STARTED')
 const retrying = ref(false)
@@ -246,7 +245,7 @@ async function retryLoad(): Promise<void> {
   if (retrying.value) return
   retrying.value = true
   try {
-    await resource.reload()
+    await reload()
   } finally {
     if (!isUnmounted()) retrying.value = false
   }
@@ -423,13 +422,13 @@ async function sendAgain(): Promise<void> {
   try {
     const sent = await accountOpsApi.resendEmailConfirmation()
     if (stillActive() && home.value) {
-      resource.replace({ ...home.value, email: sent })
+      replace({ ...home.value, email: sent })
       if (sent.deliveryAvailable) showToast(t('studentHome.linkSent', { email: sent.email }))
     }
   } catch (reason) {
     if (!stillActive()) return
     if (home.value && hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED)) {
-      resource.replace({ ...home.value, email: { ...home.value.email, confirmed: true } })
+      replace({ ...home.value, email: { ...home.value.email, confirmed: true } })
     } else {
       sendFailure.value = { reason }
     }
@@ -454,9 +453,9 @@ async function setDailyGoal(xp: number): Promise<void> {
     if (!stillActive()) return
     if (home.value) {
       const today = home.value.today
-      resource.replace({ ...home.value, today: { ...today, dailyGoalXp, goalReached: today.todayXp >= dailyGoalXp } })
+      replace({ ...home.value, today: { ...today, dailyGoalXp, goalReached: today.todayXp >= dailyGoalXp } })
     }
-    await resource.reload()
+    await reload()
     if (stillActive()) showToast(t('plan.result.dailyGoalSaved', { xp: dailyGoalXp }))
   } catch (reason) {
     if (stillActive()) goalFailure.value = { reason, fallback: () => t('plan.result.dailyGoalError') }

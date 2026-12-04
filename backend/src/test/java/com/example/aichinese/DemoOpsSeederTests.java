@@ -178,7 +178,7 @@ class DemoOpsSeederTests {
                     assertThat(entry.getCreatedAt()).isEqualTo(foundations.getArchivedAt());
                 });
 
-        User admin = userRepository.findAllByRoleName(RoleName.ADMIN).get(0);
+        User admin = userRepository.findFirstByRolesNameAndDeletedAtIsNullOrderByIdAsc(RoleName.ADMIN).orElseThrow();
         User zhangYuxi = userRepository.findByEmailWithRoles(DemoPersonas.ZHANG_YUXI.email()).orElseThrow();
         List<AuditEntryResponse> recent = adminUserService
                 .get(new SecurityUserDetails(admin), zhangYuxi.getId())

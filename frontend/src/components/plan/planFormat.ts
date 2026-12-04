@@ -2,7 +2,7 @@ import type { Translate } from '@/plugins/i18n'
 /** Study time, levels and titles of the learning plan, written in the interface language. */
 import type { MandarinLevel, PracticeType } from '@/types/learn'
 import type { PlanPace, PlanPaceBand, PlanReason, PlanStatus } from '@/types/plan'
-import { formatList, formatWeekdayLongDate } from '@/utils/format'
+import { consecutiveRanges, formatList, formatWeekdayLongDate } from '@/utils/format'
 
 import { LEVEL_CODE_KEYS, PACES } from './planLabels'
 
@@ -97,15 +97,8 @@ export function levelSpan(t: Translate, placed: MandarinLevel, target: MandarinL
 
 /** A group of Learn units: contiguous runs become ranges ("Units 2–4"), gaps stay distinct ("Unit 1 and Unit 3"). */
 export function unitsWord(t: Translate, units: readonly number[], locale: string): string {
-  if (!units.length) return ''
-  const runs: [number, number][] = []
-  for (const unit of units) {
-    const last = runs[runs.length - 1]
-    if (last && unit === last[1] + 1) last[1] = unit
-    else runs.push([unit, unit])
-  }
-  const labels = runs.map(([from, to]) =>
+  const labels = consecutiveRanges(units).map(([from, to]) =>
     from === to ? t('plan.path.unitOne', { unit: from }) : t('plan.path.unitRange', { from, to }),
   )
-  return labels.length === 1 ? labels[0]! : formatList(labels, locale)
+  return formatList(labels, locale)
 }

@@ -157,7 +157,7 @@ public class XiaomeiMemoryService {
         List<String> parts = new ArrayList<>();
         XiaomeiPlanGoal goal = shareableGoal(user);
         boolean goalRemembered = goal != null && notes.stream()
-                .noneMatch(note -> matchesGoal(goal, note, user.getDisplayName()) && note.getForgottenAt() != null);
+                .noneMatch(note -> note.getForgottenAt() != null && matchesGoal(goal, note, user.getDisplayName()));
         String described = goalRemembered ? goalForPrompt(goal) : null;
         if (described != null) {
             parts.add("the goal of their learning plan is \"" + described + "\"");
@@ -195,7 +195,7 @@ public class XiaomeiMemoryService {
         boolean unsafe = text.length() > XiaomeiMemoryNote.MAX_TEXT_LENGTH
                 || !LETTER_OR_DIGIT.matcher(normalizedText).find()
                 || !text.equals(PersonalDataRedactor.redact(text))
-                || !normalizedText.equals(PersonalDataRedactor.redact(normalizedText))
+                || (!normalizedText.equals(text) && !normalizedText.equals(PersonalDataRedactor.redact(normalizedText)))
                 || CONTACT_DETAIL.matcher(normalizedText).find()
                 || contentSafetyService.containsSensitiveContent(text)
                 || namesTheLearner(normalizedText, learnerName);

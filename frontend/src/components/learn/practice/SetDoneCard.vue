@@ -111,11 +111,13 @@ const mistakesAdded = computed(() => props.tally?.mistakes ?? props.result.itemC
 
 /** "6 of 6 cards", "8 of 8 strokes", "4 of 4 paired", "5 of 5 answered": the counter of the stage, now complete. */
 const counterLabel = computed(() => {
-  const total =
-    props.result.type === 'TRACING' ? (props.set.strokeCount ?? props.result.itemCount) : props.result.itemCount
-  if (props.result.type === 'TRACING') return t('practice.strokesOf', { drawn: total, total }, total)
-  if (props.result.type === 'MATCHING') return t('practice.pairedOf', { paired: total, total })
-  if (props.result.type === 'FLASHCARDS') return t('practice.cardsOf', { count: total, total })
+  const { type, itemCount: total } = props.result
+  if (type === 'TRACING') {
+    const strokes = props.set.strokeCount ?? total
+    return t('practice.strokesOf', { drawn: strokes, total: strokes }, strokes)
+  }
+  if (type === 'MATCHING') return t('practice.pairedOf', { paired: total, total })
+  if (type === 'FLASHCARDS') return t('practice.cardsOf', { count: total, total })
   // A skipped item is not answered.
   return t('practice.answeredOf', { answered: props.tally?.answered ?? total, total })
 })
@@ -132,9 +134,10 @@ const title = computed(() => {
   const result = props.result
   if (result.type === 'FLASHCARDS') return t('practice.doneFlashcards')
   if (result.type === 'TRACING') {
+    if (!result.allCorrect) return t('practice.notFinished')
     const raw = props.set.items[0]?.hanzi ?? ''
     const characters = tracingGlyphs(raw).join('') || raw
-    return result.allCorrect ? t('practice.doneTracing', { characters }) : t('practice.notFinished')
+    return t('practice.doneTracing', { characters })
   }
   if (result.type === 'MATCHING') {
     return result.allCorrect

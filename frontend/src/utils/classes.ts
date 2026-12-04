@@ -105,16 +105,17 @@ export function isTypedQuestion(type: string): boolean {
  * shows its first letter, or the first two characters of a word without letter case (汉字 for 汉字入门).
  */
 export function classInitials(title: string): string {
-  const words = title.trim().split(/\s+/).filter(Boolean)
+  const words = title.match(/\S+/g) ?? []
   const named = words.filter((word) => !/^\p{Ll}/u.test(word))
   const picked = (named.length ? named : words).slice(0, 2)
   if (picked.length !== 1) {
-    const letters = picked.map((word) => Array.from(word)[0])
-    return letters.join('').toUpperCase()
+    return picked
+      .map(([first]) => first)
+      .join('')
+      .toUpperCase()
   }
-  const characters = Array.from(picked[0])
-  const first = characters[0]
-  return first.toLowerCase() !== first.toUpperCase() ? first.toUpperCase() : characters.slice(0, 2).join('')
+  const [first, second = ''] = picked[0]
+  return first.toLowerCase() !== first.toUpperCase() ? first.toUpperCase() : first + second
 }
 
 /** True for a safe web link the browser may open (http or https with a host, no embedded credentials or control chars). */

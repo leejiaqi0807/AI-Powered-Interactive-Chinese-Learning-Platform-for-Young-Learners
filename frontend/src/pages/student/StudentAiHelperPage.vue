@@ -57,7 +57,7 @@
         {{ t('aiHelper.goToPractice') }}
       </RouterLink>
     </div>
-    <DataNotice :error="statusResource.error.value" :on-retry="blocked ? undefined : checkAvailability" />
+    <DataNotice :error="statusError" :on-retry="blocked ? undefined : checkAvailability" />
 
     <KeepAlive>
       <component :is="TABS[tab].component" :key="tab" v-bind="tabProps" v-on="tabListeners">
@@ -118,8 +118,7 @@ const TABS = {
   voice: { component: AiVoiceTab, label: 'aiHelper.tabVoice', icon: 'audio' },
 } as const
 
-const statusResource = useResource(aiHelperApi.status)
-const status = statusResource.data
+const { data: status, error: statusError, reload: reloadStatus } = useResource(aiHelperApi.status)
 const reportRevision = ref(0)
 const tavusDeploymentId = configuredTavusDeploymentId()
 
@@ -147,7 +146,7 @@ const checkingStatus = ref(false)
 async function checkAvailability(): Promise<void> {
   if (checkingStatus.value) return
   checkingStatus.value = true
-  await statusResource.reload()
+  await reloadStatus()
   checkingStatus.value = false
   await restoreFocusIfDropped(
     () => availabilityButton.value ?? helperPage.value?.querySelector<HTMLElement>('.route-tab[aria-current="page"]'),
@@ -171,7 +170,7 @@ const tabProps = computed(() => {
  * confirmation ("Check deleted.") goes to the toast with its Undo.
  */
 const tabListeners = {
-  used: statusResource.reload,
+  used: reloadStatus,
   reported: () => {
     reportRevision.value++
     showToast(tab.value === 'ask' ? t('aiHelper.reportSentHere') : t('aiSafety.reportSent'))

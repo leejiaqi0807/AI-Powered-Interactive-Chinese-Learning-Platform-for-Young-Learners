@@ -21,16 +21,16 @@ public interface LessonProgressRepository extends JpaRepository<LessonProgress, 
      */
     String VISIBLE_OPENED_LESSON_WHERE = """
             where p.student.user.id = :userId
-              and l.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
+              and l.contentStatus = PUBLISHED
               and l.revisionOf is null
               and exists (
                   select 1 from PackageItem item
                   join ClassEnrolment e on e.coursePackage = item.coursePackage
                   where item.module = l.module
                     and e.student = p.student
-                    and (item.coursePackage.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
-                         or (item.coursePackage.contentStatus = com.example.aichinese.entity.enums.ContentStatus.ARCHIVED
-                             and item.coursePackage.statusBeforeArchive = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED))
+                    and (item.coursePackage.contentStatus = PUBLISHED
+                         or (item.coursePackage.contentStatus = ARCHIVED
+                             and item.coursePackage.statusBeforeArchive = PUBLISHED))
               )
             """;
 

@@ -1,13 +1,13 @@
 <template>
   <slot
     name="header"
-    :catalogue-count="resource.data.value?.length ?? null"
+    :catalogue-count="data?.length ?? null"
     :theme="theme"
     :options="themeOptions"
     :filter="filterByTheme"
   />
-  <StudentClassListSkeleton v-if="studentList && resource.loading.value" :label="t('classes.loading')" />
-  <ul v-else-if="resource.loading.value" class="class-catalogue-grid" aria-busy="true">
+  <StudentClassListSkeleton v-if="studentList && loading" :label="t('classes.loading')" />
+  <ul v-else-if="loading" class="class-catalogue-grid" aria-busy="true">
     <li class="sr-only" role="status">{{ t('classes.loading') }}</li>
     <li v-for="tile in 4" :key="tile" aria-hidden="true">
       <div class="class-catalogue-card is-skeleton">
@@ -18,12 +18,12 @@
     </li>
   </ul>
   <StatePanel
-    v-else-if="resource.error.value"
+    v-else-if="error"
     heading-tag="h2"
     tone="error"
     :title="t('classCatalogue.loadErrorTitle')"
-    :message="resource.error.value"
-    @retry="resource.reload"
+    :message="error"
+    @retry="reload"
   />
   <div v-else-if="!allCards.length" class="panel student-classes-empty">
     <slot name="empty">
@@ -100,9 +100,8 @@ defineSlots<{
 }>()
 
 const { t } = useLocalMessages({ classCatalogue: classCatalogueMessages, classes: classesMessages })
-const { resource, allCards, themes, theme, selectTheme, page, items, totalItems, totalPages } = useClassCatalogue(
-  (query) => props.load(query),
-)
+const { data, loading, error, reload, allCards, themes, theme, selectTheme, page, items, totalItems, totalPages } =
+  useClassCatalogue((query) => props.load(query))
 const headingId = useId()
 const themeChips = useTemplateRef<FilterChipsHandle>('themeChips')
 const themeOptions = computed(() => [
@@ -120,9 +119,9 @@ function updateAddress(): void {
 
 // Resolve old links against the loaded catalogue, including a page or theme that no longer exists.
 const restoreCatalogueQuery = watch(
-  [() => route.query, resource.data],
+  [() => route.query, data],
   () => {
-    if (route.path !== listPath || !resource.data.value) return
+    if (route.path !== listPath || !data.value) return
     selectTheme(themes.value.find(({ name }) => name === route.query.theme)?.name ?? null)
     page.value = Math.min(pageFromQuery(route.query.page), Math.max(0, totalPages.value - 1))
     if (route.query.theme !== listQuery.value.theme || route.query.page !== listQuery.value.page) updateAddress()

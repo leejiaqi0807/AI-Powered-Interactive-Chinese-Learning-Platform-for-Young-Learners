@@ -56,7 +56,7 @@
     <template v-else>
       <h1 class="sr-only">{{ t('classes.lessonQuiz') }}</h1>
       <StatePanel
-        v-if="resource.loading.value"
+        v-if="loading"
         heading-tag="h2"
         tone="loading"
         spacious
@@ -66,10 +66,10 @@
       <ClassLoadError
         v-else
         :title="t('classPlayer.quiz.loadErrorTitle')"
-        :message="resource.error.value"
+        :message="error"
         :back-to="{ name: 'student-classes' }"
         :back-label="t('nav.classes')"
-        :on-retry="attemptId !== null ? resource.reload : undefined"
+        :on-retry="attemptId !== null ? reload : undefined"
       />
     </template>
   </div>
@@ -102,8 +102,7 @@ const { t } = useLocalMessages({ classPlayer: classPlayerMessages, classes: clas
 const route = useRoute()
 
 const attemptId = computed(() => parseRecordId(route.params.attemptId))
-const resource = useRecordById(attemptId, studentClassesApi.quizResult)
-const result = resource.data
+const { data: result, loading, error, reload } = useRecordById(attemptId, studentClassesApi.quizResult)
 usePageRedirect(() => {
   const loaded = result.value
   if (!loaded || loaded.attemptId !== attemptId.value || loaded.quiz.id === parseRecordId(route.params.quizId)) {

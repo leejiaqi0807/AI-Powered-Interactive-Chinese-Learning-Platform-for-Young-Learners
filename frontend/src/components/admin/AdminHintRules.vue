@@ -5,14 +5,8 @@
       <p class="admin-meta">{{ t('adminAi.hintsIntro') }}</p>
     </div>
 
-    <StatePanel v-if="resource.loading.value" tone="loading" :title="t('common.loadingTitle')" />
-    <StatePanel
-      v-else-if="resource.error.value"
-      tone="error"
-      :title="t('adminAi.hintsLoadFailed')"
-      :message="resource.error.value"
-      @retry="resource.reload"
-    />
+    <StatePanel v-if="loading" tone="loading" :title="t('common.loadingTitle')" />
+    <StatePanel v-else-if="error" tone="error" :title="t('adminAi.hintsLoadFailed')" :message="error" @retry="reload" />
 
     <form v-else class="admin-detail" novalidate @submit.prevent="save">
       <div ref="tableRegionRef" class="data-table-wrap" role="region" :aria-labelledby="`${baseId}-title`" tabindex="0">
@@ -86,7 +80,7 @@
       </footer>
       <DataNotice v-if="conflict" :error="t('adminAi.editConflict')">
         <template #actions>
-          <button type="button" class="btn btn-secondary btn-sm" @click="resource.reload">
+          <button type="button" class="btn btn-secondary btn-sm" @click="reload">
             {{ t('adminAi.loadSaved') }}
           </button>
         </template>
@@ -136,10 +130,10 @@ const tierLabels = computed<Record<HintTier, string>>(() => ({
 }))
 const baseId = useId()
 
-const resource = useResource(adminAiApi.hintPolicy)
+const { data: savedPolicy, loading, error, reload, replace } = useResource(adminAiApi.hintPolicy)
 // Existing rules can use any whole number from 5 to 120 seconds.
 const delayOptions = computed(() => {
-  const saved = resource.data.value?.levels.map((level) => level.delaySeconds) ?? []
+  const saved = savedPolicy.value?.levels.map((level) => level.delaySeconds) ?? []
   return [...new Set([...SUGGESTED_DELAYS, ...saved])].sort((a, b) => a - b)
 })
 const rows = ref<EditableHintRule[]>([])
@@ -152,14 +146,14 @@ const tableRegionRef = ref<HTMLElement | null>(null)
 const saveButtonRef = ref<HTMLButtonElement | null>(null)
 const isUnmounted = useIsUnmounted()
 
-watch(resource.data, (policy) => {
+watch(savedPolicy, (policy) => {
   if (!policy) return
   conflict.value = false
   rows.value = policy.levels.map((level) => ({ ...level }))
 })
 
 const changed = computed(() => {
-  const savedByTier = new Map((resource.data.value?.levels ?? []).map((level) => [level.tier, level]))
+  const savedByTier = new Map((savedPolicy.value?.levels ?? []).map((level) => [level.tier, level]))
   return rows.value.some((row) => {
     const before = savedByTier.get(row.tier)
     return !before || row.delaySeconds !== before.delaySeconds || row.perSet !== before.perSet
@@ -167,7 +161,7 @@ const changed = computed(() => {
 })
 
 async function save(): Promise<void> {
-  const original = resource.data.value
+  const original = savedPolicy.value
   if (!original || saving.value || conflict.value || !changed.value) return
   const sessionVersion = getAuthSessionVersion()
   saving.value = true
@@ -175,7 +169,7 @@ async function save(): Promise<void> {
   try {
     const saved = await adminAiApi.saveHintPolicy(rows.value, original.revision)
     if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
-    resource.replace(saved)
+    replace(saved)
     emit('saved', t('adminAi.hintsSaved'))
   } catch (reason) {
     if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return

@@ -404,7 +404,7 @@ watch(page, (current, previous) => {
   const skipped = current === selfSyncedPage
   selfSyncedPage = null
   if (!current || skipped) return
-  if (previous?.id !== current.id || (previous != null && detailsSnapshot.value === detailsSnapshotOf(previous))) {
+  if (previous?.id !== current.id || detailsSnapshot.value === detailsSnapshotOf(previous)) {
     fillDetails(current)
   }
 })
@@ -537,9 +537,14 @@ async function saveDetails(): Promise<void> {
 /** What the publish dialog confirms (the format of a lesson's publish checklist, A3.33). */
 const publishChecklist = computed(() => {
   const units = page.value?.units ?? []
-  const lessons = units.flatMap((unit) => unit.lessons)
-  const published = lessons.filter((lesson) => lesson.status === 'PUBLISHED').length
-  const drafts = lessons.filter((lesson) => lesson.status === 'DRAFT').length
+  let published = 0
+  let drafts = 0
+  for (const unit of units) {
+    for (const lesson of unit.lessons) {
+      if (lesson.status === 'PUBLISHED') published++
+      else if (lesson.status === 'DRAFT') drafts++
+    }
+  }
   return [
     { label: t('adminClasses.publish.units', units.length), ready: true },
     { label: t('adminClasses.publish.lessons', published), ready: true },

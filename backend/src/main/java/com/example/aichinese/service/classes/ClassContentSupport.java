@@ -90,7 +90,8 @@ public class ClassContentSupport {
 
     /** The class's units in order. */
     public List<LearningModule> units(CoursePackage coursePackage) {
-        return unitsByClass(List.of(coursePackage)).getOrDefault(coursePackage.getId(), List.of());
+        return packageItemRepository.findUnitsInOrder(List.of(coursePackage.getId())).stream()
+                .map(ClassUnit::unit).toList();
     }
 
     long countCatalogueLessons(Long classId) {
@@ -118,7 +119,7 @@ public class ClassContentSupport {
         Map<Long, List<Lesson>> result = new LinkedHashMap<>();
         units.forEach(unit -> result.put(unit.getId(), new ArrayList<>()));
         for (Lesson lesson : lessonRepository.findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscCreatedAtAscIdAsc(
-                units.stream().map(LearningModule::getId).toList())) {
+                result.keySet())) {
             result.get(lesson.getModule().getId()).add(lesson);
         }
         return result;
@@ -205,7 +206,7 @@ public class ClassContentSupport {
 
     /** Every activity of the lesson, in lesson order. */
     public List<LessonActivity> activities(Long lessonId) {
-        return activitiesByLesson(List.of(lessonId)).getOrDefault(lessonId, List.of());
+        return orderedActivities(List.of(lessonId));
     }
 
     /** Activities of a single type for one lesson, avoiding scanning all three activity tables. */
@@ -223,12 +224,17 @@ public class ClassContentSupport {
         if (lessonIds.isEmpty()) {
             return Map.of();
         }
+        return orderedActivities(lessonIds).stream()
+                .collect(Collectors.groupingBy(activity -> activity.getLesson().getId()));
+    }
+
+    private List<LessonActivity> orderedActivities(Collection<Long> lessonIds) {
         List<LessonActivity> all = new ArrayList<>();
         all.addAll(flashcardRepository.findByLessonIdIn(lessonIds));
         all.addAll(tracingExerciseRepository.findByLessonIdIn(lessonIds));
         all.addAll(matchingGameRepository.findByLessonIdIn(lessonIds));
         all.sort(ACTIVITY_ORDER);
-        return all.stream().collect(Collectors.groupingBy(activity -> activity.getLesson().getId()));
+        return all;
     }
 
     public Optional<? extends LessonActivity> findActivity(ClassActivityType type, Long id) {
@@ -240,12 +246,12 @@ public class ClassContentSupport {
     }
 
     public List<MatchingGameItem> matchingItems(Long gameId) {
-        return matchingGameItemRepository.findInDisplayOrder(gameId);
+        return matchingGameItemRepository.findInDisplayOrder(List.of(gameId));
     }
 
     /** The cards of a lesson's Flashcards activity, in order. */
     public List<FlashcardItem> flashcardItems(Long flashcardId) {
-        return flashcardItemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(flashcardId);
+        return flashcardItemRepository.findByFlashcardIdInOrderBySortOrderAscIdAsc(List.of(flashcardId));
     }
 
     /** The cards of a Flashcards activity as the editor, the preview and the learner see them (and a revision compares). */

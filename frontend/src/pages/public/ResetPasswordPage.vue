@@ -342,13 +342,12 @@ async function submit(): Promise<void> {
   }
   submitting.value = true
   const sessionVersion = getAuthSessionVersion()
-  const request = { token, password: password.value, confirmPassword: confirmPassword.value }
   const target = showUnconfirmed.value
     ? { name: 'auth' }
     : { name: 'auth', query: isInvite ? { invite: 'done' } : { reset: 'done' } }
   try {
-    let justReset = false
     if (writePassword) {
+      const request = { token, password: password.value, confirmPassword: confirmPassword.value }
       if (isInvite) {
         // The new admin account takes the language of this page, as a sign-up does: its sign-in and e-mails use it.
         await authApi.acceptAdminInvite({
@@ -358,12 +357,11 @@ async function submit(): Promise<void> {
         })
       } else {
         await authApi.resetPassword(request)
-        justReset = true
       }
       mutationCompleted.value = true
     }
     if (sessionVersion !== getAuthSessionVersion()) return
-    if (justReset && auth.currentUser?.email.toLowerCase() === linkEmail.value.toLowerCase()) {
+    if (writePassword && !isInvite && auth.currentUser?.email.toLowerCase() === linkEmail.value.toLowerCase()) {
       // The server revoked this account's sessions with the password reset.
       auth.clearSessionInAllTabs()
     } else if (isUnmounted()) {

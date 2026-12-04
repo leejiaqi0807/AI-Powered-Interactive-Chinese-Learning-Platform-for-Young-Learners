@@ -1,4 +1,4 @@
-import { onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { practiceApi } from '@/api/learn'
@@ -17,6 +17,8 @@ export function usePracticeRun(set: () => PracticeSet, t: (key: string) => strin
   const checking = retryableSubmission()
   const finishing = retryableSubmission()
   const busy = ref(false)
+  const completed = ref(false)
+  const locked = computed(() => busy.value || completed.value)
   const { failure, error } = useRequestFailure((reason) =>
     isWriteOutcomeUnknown(reason) ? t('practice.saveUnconfirmed') : resolveApiError(reason, t('practice.saveFailed')),
   )
@@ -30,7 +32,7 @@ export function usePracticeRun(set: () => PracticeSet, t: (key: string) => strin
   }
 
   async function run<T>(call: () => Promise<T>): Promise<T | null> {
-    if (busy.value || !active) return null
+    if (locked.value || !active) return null
     busy.value = true
     clearError()
     try {
@@ -64,10 +66,11 @@ export function usePracticeRun(set: () => PracticeSet, t: (key: string) => strin
       const result = await finishing.send([current.type, current.id, answers, strokeCount], (id) =>
         practiceApi.complete(current.type, current.id, answers, strokeCount, id),
       )
+      if (active) completed.value = true
       if (session === getAuthSessionVersion()) notifyProgressChanged()
       return result
     })
   }
 
-  return { busy, error, clearError, run, check, complete }
+  return { busy, locked, error, clearError, run, check, complete }
 }

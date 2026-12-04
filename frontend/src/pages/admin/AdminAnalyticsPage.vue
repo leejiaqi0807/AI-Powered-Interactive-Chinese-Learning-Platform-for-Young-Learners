@@ -4,7 +4,7 @@
       <template #actions>
         <SegmentedControl
           :model-value="data?.days ?? requestedDays"
-          :disabled="changingPeriod || analytics.loading.value"
+          :disabled="changingPeriod || loading"
           :label="t('adminInsights.periodLabel')"
           :options="periodOptions"
           @update:model-value="selectPeriod"
@@ -23,14 +23,10 @@
     </WorkspaceHeading>
 
     <!-- A period that could not be loaded: the numbers of the one before stay, and the control says which. -->
-    <DataNotice
-      :error="data ? analytics.error.value : null"
-      :error-title="t('adminInsights.loadError')"
-      @retry="retryPeriod"
-    />
+    <DataNotice :error="data ? error : null" :error-title="t('adminInsights.loadError')" @retry="retryPeriod" />
 
     <StatePanel
-      v-if="!data && analytics.loading.value"
+      v-if="!data && loading"
       heading-tag="h2"
       tone="loading"
       spacious
@@ -43,7 +39,7 @@
       tone="error"
       spacious
       :title="t('adminInsights.loadError')"
-      :message="analytics.error.value"
+      :message="error"
       @retry="retryPeriod"
     />
     <template v-else>
@@ -207,8 +203,7 @@ const changingPeriod = ref(false)
 const isUnmounted = useIsUnmounted()
 const pageActive = usePageActive()
 let loadSequence = 0
-const analytics = useResource(() => adminOverviewApi.analytics(requestedDays.value))
-const data = analytics.data
+const { data, loading, error, reload, replace } = useResource(() => adminOverviewApi.analytics(requestedDays.value))
 
 watch(
   () => route.query.days,
@@ -216,13 +211,13 @@ watch(
     if (route.name !== 'admin-analytics') return
     const next = periodFromQuery(raw)
     if (changingPeriod.value && requestedDays.value === next) return
-    if (next !== data.value?.days || analytics.error.value !== null) {
+    if (next !== data.value?.days || error.value !== null) {
       void loadPeriod(next, { syncAddress: false })
     } else if (changingPeriod.value) {
       loadSequence += 1
       requestedDays.value = next
       changingPeriod.value = false
-      analytics.replace(data.value)
+      replace(data.value)
     }
   },
 )
@@ -241,13 +236,13 @@ async function loadPeriod(period: Period, { syncAddress = true } = {}): Promise<
   requestedDays.value = period
   changingPeriod.value = true
   try {
-    await analytics.reload()
+    await reload()
     if (
       sequence === loadSequence &&
       !isUnmounted() &&
       pageActive.value &&
       syncAddress &&
-      analytics.error.value === null &&
+      error.value === null &&
       data.value?.days === period
     ) {
       void router.replace({ query: { ...route.query, days: period === 30 ? '30' : undefined } }).catch(() => undefined)
@@ -266,13 +261,13 @@ async function loadPeriod(period: Period, { syncAddress = true } = {}): Promise<
 }
 
 function selectPeriod(period: Period): void {
-  if (changingPeriod.value || analytics.loading.value) return
-  if (data.value?.days === period && analytics.error.value === null) return
+  if (changingPeriod.value || loading.value) return
+  if (data.value?.days === period && error.value === null) return
   void loadPeriod(period)
 }
 
 function retryPeriod(): void {
-  if (changingPeriod.value || analytics.loading.value) return
+  if (changingPeriod.value || loading.value) return
   void loadPeriod(requestedDays.value)
 }
 

@@ -2,10 +2,10 @@
   <div class="page-stack workspace-page studio-overview">
     <WorkspaceHeading :title="t('nav.dashboard')" icon="dashboard" />
 
-    <p v-if="dashboard.loading.value" class="sr-only" role="status">{{ t('adminHome.loading') }}</p>
+    <p v-if="loading" class="sr-only" role="status">{{ t('adminHome.loading') }}</p>
     <!-- Loading: the cards' outline with placeholder lines (A1.06); the sidebar and header stay usable. -->
     <section
-      v-if="dashboard.loading.value"
+      v-if="loading"
       class="admin-home"
       aria-busy="true"
       :aria-label="t('adminHome.loading')"
@@ -30,8 +30,8 @@
       tone="error"
       spacious
       :title="t('adminHome.loadError')"
-      :message="dashboard.error.value"
-      @retry="dashboard.reload"
+      :message="error"
+      @retry="reload"
     />
     <section v-else class="admin-home" aria-labelledby="admin-home-attention-title">
       <h2 id="admin-home-attention-title" class="section-title">
@@ -58,7 +58,7 @@
             }}</span>
           </header>
           <ul v-if="queue.items.length" class="row-list">
-            <li v-for="item in queue.items" :key="item.key">
+            <li v-for="item in queue.items" :key="item.id">
               <RouterLink class="admin-home-row" :to="item.to">
                 <span class="row-list-copy">
                   <span class="row-list-title admin-home-row-title" :title="item.title">{{ item.title }}</span>
@@ -99,7 +99,7 @@ import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
 interface QueueItem {
-  key: string
+  id: number
   title: string
   meta: string
   to: RouteLocationRaw
@@ -117,8 +117,7 @@ interface Queue {
 
 const { t } = useLocalMessages({ adminHome: adminDashboardMessages })
 
-const dashboard = useResource(adminOverviewApi.dashboard)
-const data = dashboard.data
+const { data, loading, error, reload } = useResource(adminOverviewApi.dashboard)
 
 /** A quick look (A1.01): the server sends the first two items of each queue; its page has the rest. */
 const queues = computed<Queue[]>(() => {
@@ -133,7 +132,7 @@ const queues = computed<Queue[]>(() => {
       empty: t('adminHome.noClassDrafts'),
       to: { name: 'admin-classes', query: { type: 'CLASS', status: 'DRAFT' } },
       items: value.classDrafts.items.map((draft) => ({
-        key: `class-${draft.id}`,
+        id: draft.id,
         title: draft.title,
         meta: t(
           'adminHome.classDraftMeta',
@@ -151,7 +150,7 @@ const queues = computed<Queue[]>(() => {
       empty: t('adminHome.nothingWaiting'),
       to: { name: 'admin-ai-reports' },
       items: value.aiReports.items.map((report) => ({
-        key: `report-${report.id}`,
+        id: report.id,
         title: t(reportReasonKey(report.reason)),
         meta: t('adminHome.reportMeta', { student: report.studentName, date: formatShortDate(report.reportedAt) }),
         to: { name: 'admin-ai-reports', query: { report: report.id } },
@@ -165,7 +164,7 @@ const queues = computed<Queue[]>(() => {
       empty: t('adminHome.nothingWaiting'),
       to: { name: 'admin-support' },
       items: value.support.items.map((request) => ({
-        key: `support-${request.id}`,
+        id: request.id,
         title: request.subject,
         meta: t('adminHome.supportMeta', {
           requester:

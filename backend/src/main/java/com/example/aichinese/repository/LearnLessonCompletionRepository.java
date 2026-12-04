@@ -40,7 +40,7 @@ public interface LearnLessonCompletionRepository extends JpaRepository<LearnLess
             @Param("studentId") Long studentId,
             @Param("lessonId") Long lessonId);
 
-    long countByStudentId(Long studentId);
+    boolean existsByStudentId(Long studentId);
 
     /** Finished stops of the given kinds (the lessons and reviews, for the lesson badges). */
     @Query("select count(c) from LearnLessonCompletion c where c.student.id = :studentId and c.lesson.lessonKind in :kinds")

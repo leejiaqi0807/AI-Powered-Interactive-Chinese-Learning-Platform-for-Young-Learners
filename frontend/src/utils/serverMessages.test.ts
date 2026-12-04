@@ -202,7 +202,7 @@ describe('request messages and catalogue consistency (FRLANG02)', () => {
       expect(placeholderNames(en), `${en} belongs in notificationMessages`).toEqual([])
     }
     const keys = MESSAGE_ROWS.map(([en]) => messageKey(en))
-    expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([])
+    expect(keys).toEqual([...new Set(keys)])
   })
 })
 

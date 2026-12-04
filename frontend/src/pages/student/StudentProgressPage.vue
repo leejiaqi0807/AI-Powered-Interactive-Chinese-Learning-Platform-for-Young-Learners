@@ -8,19 +8,19 @@
         <section class="panel progress-skills" aria-labelledby="progress-skills-title" data-testid="skills">
           <h2 id="progress-skills-title">{{ t('progress.skills') }}</h2>
           <StatePanel
-            v-if="skills.loading.value"
+            v-if="loadingSkills"
             tone="loading"
             spacious
             :title="t('common.loadingTitle')"
             :message="t('common.loadingMessage')"
           />
           <StatePanel
-            v-else-if="skills.error.value"
+            v-else-if="skillsError"
             tone="error"
             spacious
             :title="t('common.errorTitle')"
-            :message="skills.error.value"
-            @retry="skills.reload"
+            :message="skillsError"
+            @retry="reloadSkills"
           />
           <template v-else>
             <div class="progress-skill-head" aria-hidden="true">
@@ -106,7 +106,7 @@
 
       <div class="progress-column">
         <StatePanel
-          v-if="overview.loading.value && !data"
+          v-if="loadingOverview && !data"
           heading-tag="h2"
           tone="loading"
           spacious
@@ -114,13 +114,13 @@
           :message="t('common.loadingMessage')"
         />
         <StatePanel
-          v-else-if="overview.error.value && !data"
+          v-else-if="overviewError && !data"
           heading-tag="h2"
           tone="error"
           spacious
           :title="t('common.errorTitle')"
-          :message="overview.error.value"
-          @retry="overview.reload"
+          :message="overviewError"
+          @retry="reloadOverview"
         />
         <template v-else-if="data">
           <section class="panel progress-level" aria-labelledby="progress-level-title" data-testid="xp-level">
@@ -172,7 +172,7 @@
             :aria-busy="pendingMonth !== null || undefined"
             data-testid="streak"
           >
-            <DataNotice :error="overview.error.value" @retry="retryMonth" />
+            <DataNotice :error="overviewError" @retry="retryMonth" />
             <div class="progress-card-head">
               <h2 id="progress-streak-title">{{ t('progress.studyStreak') }}</h2>
               <strong class="progress-streak-count"
@@ -284,14 +284,23 @@ const { t } = useLocalMessages({ progress: progressMessages, learn: learnBadgeMe
 
 const month = ref<string | null>(null)
 const pendingMonth = ref<string | null>(null)
-const overview = useResource(() => xpApi.progress(month.value))
-const skills = useResource(xpApi.progressSkills)
-const data = overview.data
+const {
+  data,
+  loading: loadingOverview,
+  error: overviewError,
+  reload: reloadOverview,
+} = useResource(() => xpApi.progress(month.value))
+const {
+  data: skills,
+  loading: loadingSkills,
+  error: skillsError,
+  reload: reloadSkills,
+} = useResource(xpApi.progressSkills)
 
-const weakest = computed(() => skills.data.value?.weakest ?? null)
+const weakest = computed(() => skills.value?.weakest ?? null)
 
 const skillRows = computed(() =>
-  (skills.data.value?.skills ?? []).map(({ skill, percent, weeklyChange }) => ({
+  (skills.value?.skills ?? []).map(({ skill, percent, weeklyChange }) => ({
     skill,
     label: t(SKILLS[skill].label),
     percent,
@@ -332,7 +341,7 @@ async function reloadMonth(target: string): Promise<void> {
   const request = ++monthRequest
   pendingMonth.value = target
   try {
-    await overview.reload()
+    await reloadOverview()
   } finally {
     if (request === monthRequest) pendingMonth.value = null
   }
@@ -340,7 +349,7 @@ async function reloadMonth(target: string): Promise<void> {
 
 async function showMonth(next: string): Promise<void> {
   if (next === pendingMonth.value) return
-  if (next === data.value?.calendar.month && !overview.error.value && pendingMonth.value === null) return
+  if (next === data.value?.calendar.month && !overviewError.value && pendingMonth.value === null) return
   month.value = next
   await reloadMonth(next)
 }

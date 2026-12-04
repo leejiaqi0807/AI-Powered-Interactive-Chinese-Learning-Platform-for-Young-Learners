@@ -1,25 +1,19 @@
 <template>
   <section
     class="panel plan-strip"
-    :aria-labelledby="resource.loading.value || resource.error.value ? undefined : 'plan-strip-title'"
+    :aria-labelledby="loading || error ? undefined : 'plan-strip-title'"
     data-testid="plan-card"
   >
     <StatePanel
-      v-if="resource.loading.value"
+      v-if="loading"
       heading-tag="h2"
       tone="loading"
       :title="t('plan.page.loading')"
       :message="t('plan.page.loadingHint')"
     />
-    <StatePanel
-      v-else-if="resource.error.value"
-      heading-tag="h2"
-      tone="error"
-      :title="t('plan.page.loadError')"
-      :message="resource.error.value"
-    >
+    <StatePanel v-else-if="error" heading-tag="h2" tone="error" :title="t('plan.page.loadError')" :message="error">
       <template #actions>
-        <button class="btn btn-secondary btn-sm" type="button" @click="resource.reload">
+        <button class="btn btn-secondary btn-sm" type="button" @click="reload">
           {{ t('common.retry') }}
         </button>
       </template>
@@ -74,9 +68,9 @@ import { goalTitle, levelSpan, planExpired, planWhenLine } from './planFormat'
  * from the level check, plan progress and the way to the plan; or "Build your learning plan".
  */
 const { t, locale } = useLocalMessages({ plan: planSummaryMessages })
-const resource = useResource(planApi.overview)
+const { data, loading, error, reload } = useResource(planApi.overview)
 
-const summary = computed(() => resource.data.value?.plan ?? null)
+const summary = computed(() => data.value?.plan ?? null)
 
 const ended = computed(() => {
   const value = summary.value

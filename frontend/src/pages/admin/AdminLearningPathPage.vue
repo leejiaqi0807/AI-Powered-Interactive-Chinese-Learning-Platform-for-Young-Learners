@@ -3,14 +3,14 @@
     <WorkspaceHeading :title="t('nav.learningPath')" icon="route" />
     <AdminContentTabs skip="units" />
     <nav class="section-shortcuts" :aria-label="t('nav.learningPath')">
-      <a v-if="path.data.value" href="#learning-path-title"
+      <a v-if="path" href="#learning-path-title"
         ><IconGlyph name="route" :size="16" />{{ t('adminLearning.unitsTitle') }}</a
       >
       <a href="#level-check-title"><IconGlyph name="quiz" :size="16" />{{ t('adminLearning.levelCheckTitle') }}</a>
     </nav>
 
     <StatePanel
-      v-if="path.loading.value"
+      v-if="pathLoading"
       heading-tag="h2"
       tone="loading"
       spacious
@@ -18,25 +18,25 @@
       :message="t('common.loadingMessage')"
     />
     <StatePanel
-      v-else-if="path.error.value"
+      v-else-if="pathError"
       heading-tag="h2"
       tone="error"
       spacious
       :title="t('common.errorTitle')"
-      :message="path.error.value"
-      @retry="path.reload"
+      :message="pathError"
+      @retry="reloadPath"
     />
-    <section v-else-if="path.data.value" class="panel admin-path" aria-labelledby="learning-path-title">
+    <section v-else-if="path" class="panel admin-path" aria-labelledby="learning-path-title">
       <h2 id="learning-path-title" class="card-title">{{ t('adminLearning.unitsTitle') }}</h2>
       <StatePanel
-        v-if="!path.data.value.levels.length"
+        v-if="!path.levels.length"
         tone="empty"
         icon="route"
         :title="t('adminLearning.noUnits')"
         :message="t('adminLearning.noUnitsHint')"
       />
       <section
-        v-for="level in path.data.value.levels"
+        v-for="level in path.levels"
         :key="level.level"
         class="admin-path-level"
         :aria-labelledby="`learning-path-level-${level.level}`"
@@ -255,9 +255,9 @@ const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, ad
 const { toast, toastAction, showToast, hideToast } = useToast()
 const isUnmounted = useIsUnmounted()
 
-const path = useResource(adminLearningApi.path)
+const { data: path, loading: pathLoading, error: pathError, reload: reloadPath } = useResource(adminLearningApi.path)
 watch(
-  path.data,
+  path,
   (loaded) => {
     if (loaded) syncContentCount('units', loaded.unitCount)
   },
@@ -285,7 +285,7 @@ function openUnit(id: number): void {
 
 function onUnitChanged(message: string): void {
   showToast(message)
-  void path.reload()
+  void reloadPath()
 }
 
 // One level check question, in a drawer (a null id is a new question)

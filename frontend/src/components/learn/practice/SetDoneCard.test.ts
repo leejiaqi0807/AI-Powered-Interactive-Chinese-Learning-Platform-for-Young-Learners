@@ -38,6 +38,19 @@ describe('SetDoneCard (a finished set)', () => {
     expect(wrapper.get('[data-testid="next-set"]').text()).toBe('Next set: Food cards')
   })
 
+  it('uses the tracing stroke count when provided and falls back to the item count for older sets', async () => {
+    const result = practiceResult({ type: 'TRACING', itemCount: 1, correctCount: 1 })
+    const wrapper = mountCard(result, null)
+    const set = flashcardSet({ type: 'TRACING', strokeCount: 8 })
+    await wrapper.setProps({ set })
+    expect(wrapper.get('.practice-counter').text()).toBe('8 of 8 strokes')
+    expect(wrapper.get('.practice-done-title').text()).toBe('你好 complete')
+
+    await wrapper.setProps({ set: { ...set, strokeCount: null }, result: { ...result, allCorrect: false } })
+    expect(wrapper.get('.practice-counter').text()).toBe('1 of 1 stroke')
+    expect(wrapper.get('.practice-done-title').text()).toBe('Not finished yet')
+  })
+
   it('does not count an item skipped because its audio did not play, and keeps the XP for every item right', () => {
     const result = practiceResult({
       type: 'LISTENING',

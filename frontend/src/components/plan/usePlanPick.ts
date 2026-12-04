@@ -18,7 +18,8 @@ export function optionalClassSteps(plan: LearningPlan): PlanStep[] {
 
 /** Those classes in the order they come: a picked one takes the first place. */
 export function optionalClassesInOrder(plan: LearningPlan, picked: number | null): PlanStep[] {
-  return optionalClassSteps(plan).sort((a, b) => Number(b.refId === picked) - Number(a.refId === picked))
+  const options = optionalClassSteps(plan)
+  return picked === null ? options : options.sort((a, b) => Number(b.refId === picked) - Number(a.refId === picked))
 }
 
 /**
@@ -53,8 +54,6 @@ export function usePlanPick(plan: Ref<LearningPlan | null>, unconfirmedMessage: 
 
   onScopeDispose(() => {
     active = false
-    latest += 1
-    planEpoch += 1
   })
 
   watch(
@@ -72,7 +71,8 @@ export function usePlanPick(plan: Ref<LearningPlan | null>, unconfirmedMessage: 
   /** Only a class of this plan, and only when there is a choice to make. */
   const picked = computed<number | null>(() => {
     const value = pending.value === undefined ? (plan.value?.pickedClassId ?? null) : pending.value
-    const options = plan.value ? optionalClassSteps(plan.value) : []
+    if (value === null || !plan.value) return null
+    const options = optionalClassSteps(plan.value)
     return options.length > 1 && options.some((step) => step.refId === value) ? value : null
   })
 

@@ -410,9 +410,6 @@
 .studio-analytics .admin-insights-grid > section {
   border-top: 3px solid var(--workspace-marker);
 }
-.studio-analytics .admin-insights-grid > section:has(.admin-shares) {
-  border-top-color: var(--workspace-marker);
-}
 .studio-settings .panel:has(input),
 .studio-settings .panel:has(textarea) {
   border-top: 3px solid var(--workspace-marker);

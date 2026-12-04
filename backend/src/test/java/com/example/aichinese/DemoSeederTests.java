@@ -120,10 +120,14 @@ class DemoSeederTests {
 
     /** Seeded roles and learner accounts match the five demo personas. */
     @Test
+    @Transactional
     void seedsOnlyLearnerAndAdminRolesWithTheFiveDemoLearners() {
         assertThat(roleRepository.findAll()).extracting(Role::getName)
                 .containsExactlyInAnyOrder(RoleName.STUDENT, RoleName.ADMIN);
-        assertThat(userRepository.findAllByRoleName(RoleName.STUDENT)).extracting(User::getEmail)
+        assertThat(userRepository.findAll())
+                .filteredOn(user -> user.getDeletedAt() == null && user.getRoles().stream()
+                        .anyMatch(role -> role.getName() == RoleName.STUDENT))
+                .extracting(User::getEmail)
                 .containsExactlyInAnyOrder(DemoPersonas.STUDENT.email(), DemoPersonas.CHEN_HAO.email(),
                         DemoPersonas.ZHANG_YI.email(), DemoPersonas.NUR_AISYAH.email(), DemoPersonas.ZHANG_YUXI.email());
     }

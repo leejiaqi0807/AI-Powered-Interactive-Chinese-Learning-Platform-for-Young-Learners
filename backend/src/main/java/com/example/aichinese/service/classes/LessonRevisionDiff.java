@@ -153,7 +153,7 @@ class LessonRevisionDiff {
         }
         List<QuizQuestion> all = Stream.concat(first.stream(), second.stream()).toList();
         Map<Long, List<QuizOption>> options = quizOptionRepository.findForQuestions(all);
-        return questionContents(first, options).equals(questionContents(second, options));
+        return sameQuestionContents(first, second, options);
     }
 
     private static List<Long> lessonAndRevisionIds(List<Lesson> revisions) {
@@ -220,7 +220,7 @@ class LessonRevisionDiff {
                 }
             }
         }
-        if (needingItemCheck.isEmpty() || (flashcardIds.isEmpty() && matchingGameIds.isEmpty())) {
+        if (itemPairsByRevision.isEmpty()) {
             return needingItemCheck;
         }
         Map<Long, List<LessonViews.KeyPhrase>> cardsByFlashcard = content.cardViewsByFlashcard(flashcardIds);
@@ -298,8 +298,7 @@ class LessonRevisionDiff {
                 List<QuizQuestion> published = questionsByQuiz.getOrDefault(pair.source().getId(), List.of());
                 List<QuizQuestion> revised = questionsByQuiz.getOrDefault(pair.copy().getId(), List.of());
                 if (published.size() != revised.size()
-                        || !questionContents(published, optionsByQuestion)
-                                .equals(questionContents(revised, optionsByQuestion))) {
+                        || !sameQuestionContents(published, revised, optionsByQuestion)) {
                     changed.add(entry.getKey());
                     break;
                 }
@@ -326,12 +325,17 @@ class LessonRevisionDiff {
                         .toList());
     }
 
-    private static List<QuestionContent> questionContents(
-            List<QuizQuestion> questions, Map<Long, List<QuizOption>> options) {
-        List<QuestionContent> contents = new ArrayList<>(questions.size());
-        for (QuizQuestion question : questions) {
-            contents.add(questionContent(question, options.getOrDefault(question.getId(), List.of())));
+    /** Compare equal-length lists in display order, stopping at the first changed question. */
+    private static boolean sameQuestionContents(
+            List<QuizQuestion> first, List<QuizQuestion> second, Map<Long, List<QuizOption>> options) {
+        for (int i = 0; i < first.size(); i++) {
+            QuizQuestion left = first.get(i);
+            QuizQuestion right = second.get(i);
+            if (!questionContent(left, options.getOrDefault(left.getId(), List.of()))
+                    .equals(questionContent(right, options.getOrDefault(right.getId(), List.of())))) {
+                return false;
+            }
         }
-        return contents;
+        return true;
     }
 }

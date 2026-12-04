@@ -157,8 +157,8 @@ class LessonEditorAssembler {
         return new AdminClassViews.Quiz(quiz.getId(), quiz.isHintsAllowed(), locked, questionViews);
     }
 
-    String questionRevision(QuizQuestion question) {
-        return questionView(question, 0, quizOptionRepository.findInDisplayOrder(List.of(question.getId()))).revision();
+    static String questionRevision(QuizQuestion question, List<QuizOption> options) {
+        return questionView(question, 0, options).revision();
     }
 
     private static AdminClassViews.Question questionView(QuizQuestion question, int number, List<QuizOption> options) {

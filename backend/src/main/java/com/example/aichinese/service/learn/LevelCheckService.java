@@ -376,7 +376,7 @@ public class LevelCheckService {
     private LevelCheckNextResponse.Question toQuestion(LevelCheckQuestion question) {
         // Older questions may repeat a label. Keep its position and send the gradable ID for that label.
         Map<String, LevelCheckOption> byLabel = new LinkedHashMap<>();
-        for (LevelCheckOption option : optionRepository.findByQuestionIdOrderByPositionAscIdAsc(question.getId())) {
+        for (LevelCheckOption option : optionRepository.findByQuestionIds(List.of(question.getId()))) {
             byLabel.merge(TextUtils.stripFormSpaces(option.getOptionText()), option,
                     (first, duplicate) -> duplicate.isCorrect() ? duplicate : first);
         }

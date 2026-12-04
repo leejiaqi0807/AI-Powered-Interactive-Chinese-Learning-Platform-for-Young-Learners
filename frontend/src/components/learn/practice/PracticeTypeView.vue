@@ -1,16 +1,16 @@
 <template>
   <div class="practice-workspace" :data-practice="type">
     <PracticeSetList
-      v-if="setList.length || sets.loading.value"
+      v-if="setList.length || setsLoading"
       :sets="setList"
       :selected-id="selectedId"
-      :loading="sets.loading.value && !setList.length"
+      :loading="loadingFirstList"
       :type="type"
     />
 
     <section class="practice-stage" :aria-label="selected?.title">
       <StatePanel
-        v-if="sets.loading.value && !setList.length"
+        v-if="loadingFirstList"
         class="practice-stage-state"
         heading-tag="h2"
         tone="loading"
@@ -19,13 +19,13 @@
       />
       <!-- Only without a list: a list read again after a finished set keeps the last one, its result and run. -->
       <StatePanel
-        v-else-if="sets.error.value && !setList.length"
+        v-else-if="setsError && !setList.length"
         class="practice-stage-state"
         heading-tag="h2"
         tone="error"
         :title="t('practice.setsError')"
-        :message="sets.error.value"
-        @retry="sets.reload"
+        :message="setsError"
+        @retry="reloadSets"
       />
       <StatePanel
         v-else-if="!selected"
@@ -46,15 +46,15 @@
 
       <template v-else>
         <StatePanel
-          v-if="detail.error.value"
+          v-if="detailError"
           class="practice-stage-state"
           tone="error"
           :title="t('practice.setError')"
-          :message="detail.error.value"
+          :message="detailError"
           @retry="retryDetail"
         />
         <StatePanel
-          v-else-if="(!completion && detail.loading.value) || detail.data.value?.id !== selected.id"
+          v-else-if="(!completion && detailLoading) || detail?.id !== selected.id"
           class="practice-stage-state"
           tone="loading"
           :title="t('practice.setLoading')"
@@ -63,7 +63,7 @@
         <SetDoneCard
           v-else-if="completion"
           v-bind="completion"
-          :set="detail.data.value"
+          :set="detail"
           :summary="selected"
           :busy="restarting"
           @again="practiseAgain"
@@ -72,8 +72,8 @@
         <component
           :is="PLAYERS[type]"
           v-else
-          :key="`${detail.data.value.id}-${detail.data.value.runSignature ?? ''}`"
-          :set="detail.data.value"
+          :key="`${detail.id}-${detail.runSignature ?? ''}`"
+          :set="detail"
           :summary="selected"
           @finished="onFinished"
         />
@@ -132,9 +132,15 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useLocalMessages({ practice: practiceMessages })
 
-const sets = useResource(() => practiceApi.sets(props.type))
-const setList = computed(() => sets.data.value ?? [])
+const {
+  data: availableSets,
+  loading: setsLoading,
+  error: setsError,
+  reload: reloadSets,
+} = useResource(() => practiceApi.sets(props.type))
+const setList = computed(() => availableSets.value ?? [])
 
+const loadingFirstList = computed(() => setsLoading.value && !setList.value.length)
 const hasSetLink = computed(() => route.query.set !== undefined)
 const defaultSet = computed(() => setList.value.find((item) => !item.done) ?? setList.value[0] ?? null)
 const selected = computed<PracticeSetSummary | null>(() => {
@@ -144,7 +150,12 @@ const selected = computed<PracticeSetSummary | null>(() => {
 })
 
 const selectedId = computed(() => selected.value?.id ?? null)
-const detail = useRecordById(selectedId, (id) => practiceApi.set(props.type, id))
+const {
+  data: detail,
+  loading: detailLoading,
+  error: detailError,
+  reload: reloadDetail,
+} = useRecordById(selectedId, (id) => practiceApi.set(props.type, id))
 
 const completion = shallowRef<PracticeCompletion | null>(null)
 const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => completion.value?.result.xp ?? null)
@@ -171,7 +182,7 @@ async function onFinished(done: PracticeCompletion): Promise<void> {
   }
   if (selectedId.value !== finishedId) return
   completion.value = done
-  void sets.reload()
+  void reloadSets()
 }
 
 /**
@@ -184,17 +195,17 @@ async function practiseAgain(): Promise<void> {
   const version = ++restartVersion
   dismissRankUp()
   restarting.value = true
-  await detail.reload()
+  await reloadDetail()
   if (version !== restartVersion) return
   restarting.value = false
   // A failed read shows its panel (Try again comes back here); another set opened meanwhile has its own run.
-  if (selectedId.value !== setId || detail.error.value) return
+  if (selectedId.value !== setId || detailError.value) return
   completion.value = null
 }
 
 /** Try again after a failed read: a failed Practise again tries that again, so its run still starts on a fresh copy. */
 function retryDetail(): void {
   if (completion.value) void practiseAgain()
-  else void detail.reload()
+  else void reloadDetail()
 }
 </script>

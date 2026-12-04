@@ -105,7 +105,7 @@ const goal = computed<Goal>(() => {
       if (!current) continue
       const remaining = current.lessonCount - current.completedCount
       if (!(remaining > 0)) break
-      const nextLockedInLevel = level.units.slice(index + 1).find((unit) => unit.state === 'LOCKED')
+      const nextLockedInLevel = level.units.find((unit, i) => i > index && unit.state === 'LOCKED')
       if (nextLockedInLevel) {
         return { kind: 'lessons', title: nextLockedInLevel.title, unit: nextLockedInLevel, remaining }
       }
@@ -113,12 +113,11 @@ const goal = computed<Goal>(() => {
         return { kind: 'lessons', title: t('learn.reachCheckpoint'), remaining }
       }
       // Fall through to the next locked unit on a later level, or finishing the path when later stops are already open.
-      const nextLockedUnit = levels
-        .slice(levelIndex + 1)
-        .flatMap((later) => later.units)
-        .find((unit) => unit.state === 'LOCKED')
-      const title = nextLockedUnit?.title ?? t('learn.finishPath')
-      return { kind: 'lessons', title, remaining, unit: nextLockedUnit }
+      for (let i = levelIndex + 1; i < levels.length; i++) {
+        const unit = levels[i].units.find((candidate) => candidate.state === 'LOCKED')
+        if (unit) return { kind: 'lessons', title: unit.title, remaining, unit }
+      }
+      return { kind: 'lessons', title: t('learn.finishPath'), remaining }
     }
   }
   for (const level of levels) {

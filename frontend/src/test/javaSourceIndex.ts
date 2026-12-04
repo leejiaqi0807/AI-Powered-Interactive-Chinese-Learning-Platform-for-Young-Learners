@@ -177,9 +177,10 @@ export function lastWord(tokens: JavaToken[], from: number, to: number): string 
 }
 
 function lastWordIndex(tokens: JavaToken[], from: number, to: number): number {
-  let last = -1
-  for (let k = from; k < to; k++) if (tokens[k].kind === 'word') last = k
-  return last
+  for (let k = to - 1; k >= from; k--) {
+    if (tokens[k].kind === 'word') return k
+  }
+  return -1
 }
 
 /** Simple type name immediately before the variable or parameter at `nameIndex`, or null when none applies. */

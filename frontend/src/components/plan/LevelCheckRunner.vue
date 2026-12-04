@@ -137,8 +137,9 @@ const eyebrow = computed(() => {
 /** Single characters sit on four tiles, short Chinese answers in two columns, everything else in rows. */
 const layoutClass = computed(() => {
   const options = current.value?.next?.options ?? []
-  if (!options.length || !options.every((option) => /^\p{Script=Han}+$/u.test(option.text))) return undefined
-  return options.every((option) => [...option.text].length === 1) ? 'has-tiles' : 'has-pairs'
+  if (!options.length) return undefined
+  if (options.every((option) => /^\p{Script=Han}$/u.test(option.text))) return 'has-tiles'
+  return options.every((option) => /^\p{Script=Han}+$/u.test(option.text)) ? 'has-pairs' : undefined
 })
 
 const selectedOptionId = computed(

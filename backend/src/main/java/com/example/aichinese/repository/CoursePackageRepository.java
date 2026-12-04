@@ -22,11 +22,13 @@ import jakarta.persistence.LockModeType;
 
 public interface CoursePackageRepository extends JpaRepository<CoursePackage, Long> {
 
+    boolean existsAnyBy();
+
     String CATALOGUE_LIVE_LESSONS = """
              join PackageItem item on item.coursePackage = p
              join Lesson lesson on lesson.module = item.module
-             where p.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
-               and lesson.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
+             where p.contentStatus = PUBLISHED
+               and lesson.contentStatus = PUBLISHED
                and lesson.revisionOf is null
             """;
     String CATALOGUE_BASE = " from CoursePackage p " + CATALOGUE_LIVE_LESSONS;
@@ -83,14 +85,14 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
     boolean existsInCatalogue(@Param("classId") Long classId);
 
     /** Page the class ids first so the dashboard only aggregates lessons of the two drafts it shows. */
-    @Query("select p.id from CoursePackage p where p.contentStatus = com.example.aichinese.entity.enums.ContentStatus.DRAFT"
+    @Query("select p.id from CoursePackage p where p.contentStatus = DRAFT"
             + " order by p.createdAt desc, p.id desc")
     Page<Long> findNewestDraftIds(Pageable pageable);
 
     @Query("""
             select new com.example.aichinese.dto.admin.AdminDashboardResponse$ClassDraft(
                 p.id, p.title,
-                cast(count(lesson.id) filter (where lesson.contentStatus <> com.example.aichinese.entity.enums.ContentStatus.ARCHIVED) as integer),
+                cast(count(lesson.id) filter (where lesson.contentStatus <> ARCHIVED) as integer),
                 greatest(p.updatedAt, coalesce(max(lesson.updatedAt), p.updatedAt)))
             from CoursePackage p
             left join PackageItem item on item.coursePackage = p

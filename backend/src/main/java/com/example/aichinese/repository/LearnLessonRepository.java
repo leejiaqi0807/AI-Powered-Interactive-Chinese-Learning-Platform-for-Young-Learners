@@ -22,10 +22,10 @@ public interface LearnLessonRepository extends JpaRepository<LearnLesson, Long> 
     @Query("""
             select l.unit.id as id,
                    count(l) as total,
-                   sum(case when l.lessonKind = com.example.aichinese.entity.enums.LearnLessonKind.BONUS
+                   sum(case when l.lessonKind = BONUS
                             then 1 else 0 end) as bonus
             from LearnLesson l
-            where l.lessonKind <> com.example.aichinese.entity.enums.LearnLessonKind.CHECKPOINT
+            where l.lessonKind <> CHECKPOINT
             group by l.unit.id
             """)
     List<UnitLessonCounts> countLessonsPerUnit();

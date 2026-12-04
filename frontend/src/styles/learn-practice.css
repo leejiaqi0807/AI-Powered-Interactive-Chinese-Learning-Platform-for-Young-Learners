@@ -10,7 +10,6 @@
 .practice-page-head,
 .practice-goal-label,
 .practice-stage-heading,
-.practice-position,
 .practice-stage-meta,
 .practice-segments {
   display: flex;
@@ -136,6 +135,7 @@
 }
 .practice-position {
   display: grid;
+  align-items: center;
   justify-items: end;
   min-width: 0;
   max-width: 50%;

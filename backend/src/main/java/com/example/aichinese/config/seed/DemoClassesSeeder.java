@@ -90,10 +90,10 @@ public class DemoClassesSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        if (classes.count() > 0) {
+        if (classes.existsAnyBy()) {
             return;
         }
-        User author = users.findAllByRoleName(RoleName.ADMIN).stream().findFirst().orElse(null);
+        User author = users.findFirstByRolesNameAndDeletedAtIsNullOrderByIdAsc(RoleName.ADMIN).orElse(null);
 
         // The class Amira works through: published 8 weeks ago.
         CoursePackage campusLife = createClass("Mandarin for Campus Life",

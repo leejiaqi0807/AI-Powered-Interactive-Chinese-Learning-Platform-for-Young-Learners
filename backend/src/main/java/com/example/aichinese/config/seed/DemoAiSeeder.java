@@ -53,13 +53,13 @@ public class DemoAiSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         User amira = userRepository.findByEmailWithRoles(DemoPersonas.STUDENT.email()).orElse(null);
-        if (amira == null || reportRepository.count() > 0) {
+        if (amira == null || reportRepository.existsAnyBy()) {
             return;
         }
         User chenHao = persona(DemoPersonas.CHEN_HAO);
         User nurAisyah = persona(DemoPersonas.NUR_AISYAH);
         User zhangYi = persona(DemoPersonas.ZHANG_YI);
-        User admin = userRepository.findAllByRoleName(RoleName.ADMIN).stream().findFirst().orElse(null);
+        User admin = userRepository.findFirstByRolesNameAndDeletedAtIsNullOrderByIdAsc(RoleName.ADMIN).orElse(null);
 
         report(amira, AiResponseReportReason.INCORRECT_CONTENT, clock.daysAgo(2, 12, 0),
                 "How do I introduce myself in Mandarin?",

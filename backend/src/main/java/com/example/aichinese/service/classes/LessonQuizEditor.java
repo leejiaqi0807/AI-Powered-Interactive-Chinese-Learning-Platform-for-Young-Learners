@@ -101,12 +101,8 @@ class LessonQuizEditor {
                         "This question could not be matched to the working copy. Select the question again."));
     }
 
-    boolean isUnchanged(QuizQuestion existing, LessonRevisionDiff.QuestionContent validated) {
-        if (existing.isAiDraft()) {
-            return false;
-        }
-        List<QuizOption> existingOptions = quizOptionRepository.findInDisplayOrder(List.of(existing.getId()));
-        return LessonRevisionDiff.questionContent(existing, existingOptions).equals(validated);
+    List<QuizOption> optionsOf(QuizQuestion question) {
+        return quizOptionRepository.findInDisplayOrder(List.of(question.getId()));
     }
 
     void addQuestion(Quiz quiz, QuizQuestionRequest request, LessonRevisionDiff.QuestionContent validated) {
@@ -129,7 +125,7 @@ class LessonQuizEditor {
     }
 
     void deleteQuestion(QuizQuestion question) {
-        deleteOptions(question);
+        quizOptionRepository.deleteForQuestions(List.of(question));
         quizQuestionRepository.delete(question);
         quizQuestionRepository.flush();
     }
@@ -220,17 +216,11 @@ class LessonQuizEditor {
         }
         QuizQuestion saved = quizQuestionRepository.save(question);
         if (!isNew) {
-            deleteOptions(saved);
+            quizOptionRepository.deleteForQuestions(List.of(saved));
         }
         if (!options.isEmpty()) {
             quizOptionRepository.saveAll(options);
         }
-    }
-
-    private void deleteOptions(QuizQuestion question) {
-        quizOptionRepository.deleteAll(quizOptionRepository.findInDisplayOrder(List.of(question.getId())));
-        // Delete the options before the question or before inserting its replacement options.
-        quizOptionRepository.flush();
     }
 
     private static String correctOptionText(QuizQuestionType type, List<LessonRevisionDiff.OptionContent> options) {

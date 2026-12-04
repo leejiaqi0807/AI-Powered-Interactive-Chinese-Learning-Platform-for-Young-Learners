@@ -92,8 +92,8 @@ onMounted(() => {
 
 watch(
   () => props.starting,
-  (starting, wasStarting) => {
-    if (wasStarting && !starting) void restoreFocusIfDropped(() => retakeButton.value)
+  (starting) => {
+    if (!starting) void restoreFocusIfDropped(() => retakeButton.value)
   },
 )
 

@@ -16,19 +16,19 @@
     </header>
 
     <StatePanel
-      v-if="resource.loading.value"
+      v-if="loading"
       heading-tag="h2"
       tone="loading"
       :title="t('plan.page.loading')"
       :message="t('plan.page.loadingHint')"
     />
     <StatePanel
-      v-else-if="resource.error.value && !data"
+      v-else-if="loadError && !data"
       heading-tag="h2"
       tone="error"
       :title="t('plan.page.loadError')"
-      :message="resource.error.value"
-      @retry="resource.reload"
+      :message="loadError"
+      @retry="reload"
     />
     <StatePanel
       v-else-if="!data"
@@ -279,10 +279,9 @@ const route = useRoute()
 const router = useRouter()
 const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] })
 const { toast, showToast } = useToast()
-const resource = useResource(planApi.plan)
+const { data, loading, error: loadError, reload, replace } = useResource(planApi.plan)
 const options = usePlanOptions(route.query.edit === 'goal')
 
-const data = resource.data
 const effectiveToday = computed(() => {
   const planToday = data.value?.today ?? ''
   const optionsToday = options.data.value?.today ?? ''
@@ -308,9 +307,7 @@ const { picked, togglePick, pickError, whenSaved } = usePlanPick(data, () => t('
 const isUnmounted = useIsUnmounted()
 
 /** The drawer opens on the plan's own goal: there is nothing to rebuild until the learner changes it (S12.11). */
-const baselineDraft = computed(() =>
-  data.value ? draftFromPlan({ ...data.value, today: effectiveToday.value }) : null,
-)
+const baselineDraft = computed(() => (data.value ? draftFromPlan(data.value, effectiveToday.value) : null))
 const goalChanged = computed(() => (baselineDraft.value ? !sameGoal(draft.value, baselineDraft.value) : false))
 const otherGoalMissing = computed(
   () => draft.value.reason === 'OTHER' && !draft.value.reasonText.trim() && !draft.value.goalText.trim(),
@@ -394,15 +391,15 @@ const tasks = computed<
 const goalSubmission = planGoalSubmission()
 
 function openUpdate(): void {
-  if (!data.value) return
+  if (!baselineDraft.value) return
   goalSubmission.reset()
   unconfirmed.value = false
-  draft.value = draftFromPlan({ ...data.value, today: effectiveToday.value })
+  draft.value = baselineDraft.value
   actionFailure.value = null
   updating.value = true
   if (!options.data.value) {
     if (!options.loading.value) void options.reload()
-  } else if (data.value.today > options.data.value.today) {
+  } else if (effectiveToday.value > options.data.value.today) {
     void options.refresh()
   }
 }
@@ -427,8 +424,8 @@ async function discardChanges(): Promise<void> {
   await nextTick()
   updating.value = false
   if (unconfirmed.value && !isUnmounted()) {
-    resource.replace(null)
-    await resource.reload()
+    replace(null)
+    await reload()
   }
 }
 
@@ -446,7 +443,7 @@ async function rebuild(): Promise<void> {
     if (!stillCurrent()) return
     const updated = await goalSubmission.send(target, language, base)
     if (!stillCurrent()) return
-    resource.replace(updated)
+    replace(updated)
     updating.value = false
     showToast(t('plan.page.updated'))
   } catch (reason) {
@@ -456,7 +453,7 @@ async function rebuild(): Promise<void> {
       const latest = await planApi.plan().catch(() => undefined)
       if (!stillCurrent()) return
       if (latest !== undefined && latest?.id !== base) {
-        resource.replace(latest)
+        replace(latest)
         updating.value = false
         const goalMatches = latest && sameGoal(target, draftFromPlan(latest))
         showToast(t(goalMatches ? 'plan.page.updated' : 'plan.page.planReloaded'))

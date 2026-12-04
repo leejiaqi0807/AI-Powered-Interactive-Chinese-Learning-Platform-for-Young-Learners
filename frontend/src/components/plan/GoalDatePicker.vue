@@ -172,7 +172,7 @@ function monthStart(index: number): Date {
 }
 
 const todayMonth = computed(() => monthIndex(props.today))
-const lastMonth = computed(() => monthIndex(latest.value))
+const lastWindowStart = computed(() => windowFor(latest.value))
 const pending = ref(props.value !== null && isPickable(props.value) ? props.value : null)
 const focusDay = ref(pending.value ?? earliest.value)
 /** The first month shown, as a count of months (year × 12 + month). */
@@ -196,9 +196,7 @@ watch(
     if (pending.value !== null && !isPickable(pending.value)) pending.value = null
     if (focusDay.value < earliest.value) focusDay.value = earliest.value
     else if (focusDay.value > latest.value) focusDay.value = latest.value
-    const maxStart = Math.max(todayMonth.value, lastMonth.value - (MONTHS_SHOWN - 1))
-    if (firstMonth.value < todayMonth.value) firstMonth.value = todayMonth.value
-    else if (firstMonth.value > maxStart) firstMonth.value = maxStart
+    firstMonth.value = Math.max(todayMonth.value, Math.min(firstMonth.value, lastWindowStart.value))
     clampFocusToWindow()
     if (
       activeDay &&
@@ -215,7 +213,7 @@ watch(firstMonth, () => {
 })
 
 const canGoBack = computed(() => firstMonth.value > todayMonth.value)
-const canGoForward = computed(() => firstMonth.value + MONTHS_SHOWN - 1 < lastMonth.value)
+const canGoForward = computed(() => firstMonth.value < lastWindowStart.value)
 
 /** The window that shows `day`: from today's month while it fits, else ending with the month of `day`. */
 function windowFor(day: string): number {

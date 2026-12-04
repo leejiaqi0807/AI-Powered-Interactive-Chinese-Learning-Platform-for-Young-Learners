@@ -138,7 +138,7 @@ class DemoAiSeederTests {
         UserRepository users = mock(UserRepository.class);
         when(users.findByEmailWithRoles(anyString())).thenAnswer(invocation ->
                 Optional.of(persona(invocation.getArgument(0))));
-        when(users.findAllByRoleName(RoleName.ADMIN)).thenReturn(List.of());
+        when(users.findFirstByRolesNameAndDeletedAtIsNullOrderByIdAsc(RoleName.ADMIN)).thenReturn(Optional.empty());
         return new DemoAiSeeder(users, reports, mock(LessonRepository.class), entityManager, demoClock);
     }
 

@@ -34,7 +34,7 @@ import {
 } from './serverMessageRows/plan'
 import type { MessageRow } from './serverMessageRows/types'
 
-type TranslatedLocale = Exclude<AppLanguage, 'en'>
+export const MESSAGE_COLUMN = { ms: 1, 'zh-CN': 2 } as const satisfies Record<Exclude<AppLanguage, 'en'>, number>
 
 /**
  * Canonical English backend refusal messages matched by UI control flow via `hasServerMessage(...)`.
@@ -246,7 +246,7 @@ export function messageKey(message: string): string {
   return collapseWhitespace(message).toLowerCase().replace(/[.]$/, '')
 }
 
-let fixedMessages: Map<string, Readonly<Record<TranslatedLocale, string>>> | null = null
+let fixedMessages: Map<string, MessageRow> | null = null
 
 /** Shows a known backend request/error message in the interface language; unknown text is returned unchanged. */
 export function localizeServerMessage(message: string, locale: string = documentLanguage()): string {
@@ -255,10 +255,10 @@ export function localizeServerMessage(message: string, locale: string = document
   if (!fixedMessages) {
     fixedMessages = new Map()
     for (const row of MESSAGE_ROWS) {
-      fixedMessages.set(messageKey(row[0]), { ms: row[1], 'zh-CN': row[2] })
+      fixedMessages.set(messageKey(row[0]), row)
     }
   }
-  return fixedMessages.get(messageKey(message))?.[language] ?? message
+  return fixedMessages.get(messageKey(message))?.[MESSAGE_COLUMN[language]] ?? message
 }
 
 const MAX_USER_MESSAGE_LENGTH = 280

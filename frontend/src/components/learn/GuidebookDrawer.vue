@@ -4,28 +4,22 @@
     variant="drawer"
     :title="t('learn.guidebookTitle', { number: unit.number })"
     :subtitle="t('learn.guidebookSubtitle', { title: unit.title, titleZh: unit.titleZh })"
-    :loading="guide.loading.value"
+    :loading="loading"
     test-id="guidebook"
     @close="emit('close')"
   >
     <StatePanel
-      v-if="guide.loading.value"
+      v-if="loading"
       tone="loading"
       :title="t('learn.guidebookLoading')"
       :message="t('learn.guidebookLoadingHint')"
     />
-    <StatePanel
-      v-else-if="guide.error.value"
-      tone="error"
-      :title="t('learn.guidebookError')"
-      :message="guide.error.value"
-      @retry="guide.reload"
-    />
-    <template v-else-if="guide.data.value">
-      <template v-if="guide.data.value.phrases.length">
+    <StatePanel v-else-if="error" tone="error" :title="t('learn.guidebookError')" :message="error" @retry="reload" />
+    <template v-else-if="guide">
+      <template v-if="guide.phrases.length">
         <h3 class="learn-guide-heading"><IconGlyph name="learn" :size="17" />{{ t('learn.keyPhrases') }}</h3>
         <ul class="row-list learn-guide-phrases">
-          <li v-for="(phrase, index) in guide.data.value.phrases" :key="`${index}-${phrase.hanzi}`">
+          <li v-for="(phrase, index) in guide.phrases" :key="`${index}-${phrase.hanzi}`">
             <span class="row-list-copy">
               <strong class="learn-guide-phrase" lang="zh-CN">{{ phrase.hanzi }}</strong>
               <span class="row-list-meta"
@@ -37,14 +31,14 @@
           </li>
         </ul>
       </template>
-      <template v-if="guide.data.value.tips.length">
+      <template v-if="guide.tips.length">
         <h3 class="learn-guide-heading"><IconGlyph name="info" :size="17" />{{ t('learn.tips') }}</h3>
         <ul class="learn-guide-tips">
-          <li v-for="(tip, index) in guide.data.value.tips" :key="index"><CjkText :text="tip" /></li>
+          <li v-for="(tip, index) in guide.tips" :key="index"><CjkText :text="tip" /></li>
         </ul>
       </template>
       <StatePanel
-        v-if="!guide.data.value.phrases.length && !guide.data.value.tips.length"
+        v-if="!guide.phrases.length && !guide.tips.length"
         tone="empty"
         icon="learn"
         :title="t('learn.guidebookEmpty')"
@@ -87,5 +81,5 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ learn: learnMessages })
 
-const guide = useResource(() => learnApi.guidebook(props.unit.id))
+const { data: guide, loading, error, reload } = useResource(() => learnApi.guidebook(props.unit.id))
 </script>

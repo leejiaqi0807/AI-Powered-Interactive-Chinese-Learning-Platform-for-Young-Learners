@@ -61,11 +61,12 @@ const router = useRouter()
 
 const normalizePath = (path: string): string => path.replace(/\/+$/, '') || '/'
 
-const resolvedTabs = computed(() =>
-  props.tabs.map((tab) => {
+const resolvedTabs = computed(() => {
+  const currentPath = normalizePath(route.path)
+  return props.tabs.map((tab) => {
     const resolved = router.resolve(tab.to)
-    const isCurrent = normalizePath(resolved.path) === normalizePath(route.path)
+    const isCurrent = normalizePath(resolved.path) === currentPath
     return { ...tab, key: resolved.fullPath, isCurrent, isDisabled: Boolean(props.disabled && !isCurrent) }
-  }),
-)
+  })
+})
 </script>

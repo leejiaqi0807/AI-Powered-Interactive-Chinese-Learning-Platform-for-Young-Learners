@@ -98,12 +98,12 @@ public class DemoOpsSeeder implements CommandLineRunner {
         }
         seedReminderWatermarks();
 
-        User admin = userRepository.findAllByRoleName(RoleName.ADMIN).stream().findFirst().orElse(null);
+        User admin = userRepository.findFirstByRolesNameAndDeletedAtIsNullOrderByIdAsc(RoleName.ADMIN).orElse(null);
         if (admin == null) {
             log.warn("No default admin account found in demo profile; skipping demo support requests, AI report notices, and audit log.");
             return;
         }
-        if (supportRequestRepository.count() > 0) {
+        if (supportRequestRepository.existsAnyBy()) {
             return;
         }
         User deactivated = userRepository.findByEmailWithRoles(DemoPersonas.ZHANG_YUXI.email()).orElseThrow();

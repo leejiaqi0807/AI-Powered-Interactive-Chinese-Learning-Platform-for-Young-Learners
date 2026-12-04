@@ -754,10 +754,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         // Ten days past the last plan week: the current 7-day week began 3 days ago, not when the last plan week did.
         saved.setStartsOn(clock.today().minusDays(saved.getTotalWeeks() * 7L + 10));
         planRepository.save(saved);
-        List<LearnLesson> lessons = learnLessonRepository.findAll().stream()
-                .filter(lesson -> lesson.getLessonKind() == LearnLessonKind.LESSON)
-                .limit(2)
-                .toList();
+        List<LearnLesson> lessons = firstStopsOfKind(LearnLessonKind.LESSON, 2);
         StudentProfile student = studentProfile(email);
         LocalDateTime now = LocalDateTime.now();
         completionRepository.saveAll(List.of(
@@ -782,8 +779,8 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         LearningPlan saved = activePlan(email);
         saved.setStartsOn(clock.today().minusDays(3));
         planRepository.save(saved);
-        LearnLesson lesson = firstStopOfKind(LearnLessonKind.LESSON);
-        LearnLesson chest = firstStopOfKind(LearnLessonKind.BONUS);
+        LearnLesson lesson = firstStopsOfKind(LearnLessonKind.LESSON, 1).getFirst();
+        LearnLesson chest = firstStopsOfKind(LearnLessonKind.BONUS, 1).getFirst();
         StudentProfile student = studentProfile(email);
         LocalDateTime now = LocalDateTime.now();
         completionRepository.saveAll(List.of(
@@ -1054,11 +1051,11 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         return step;
     }
 
-    private LearnLesson firstStopOfKind(LearnLessonKind kind) {
-        return learnLessonRepository.findAll().stream()
-                .filter(stop -> stop.getLessonKind() == kind)
-                .findFirst()
-                .orElseThrow();
+    private List<LearnLesson> firstStopsOfKind(LearnLessonKind kind, int limit) {
+        return entityManager.createQuery("select l from LearnLesson l where l.lessonKind = :kind order by l.id", LearnLesson.class)
+                .setParameter("kind", kind)
+                .setMaxResults(limit)
+                .getResultList();
     }
 
     private static List<Long> learnNextTasks(JsonNode plan) {

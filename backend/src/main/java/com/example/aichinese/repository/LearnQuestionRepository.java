@@ -21,7 +21,7 @@ public interface LearnQuestionRepository extends JpaRepository<LearnQuestion, Lo
     /** The student path shows how many questions each level checkpoint asks. */
     @Query("""
             select q.lesson.id as id, count(q) as total from LearnQuestion q
-            where q.lesson.lessonKind = com.example.aichinese.entity.enums.LearnLessonKind.CHECKPOINT
+            where q.lesson.lessonKind = CHECKPOINT
             group by q.lesson.id
             """)
     List<IdCountProjection> countPerCheckpoint();

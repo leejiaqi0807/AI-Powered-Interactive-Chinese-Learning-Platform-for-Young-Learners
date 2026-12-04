@@ -1,6 +1,7 @@
 package com.example.aichinese.dto.ai;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -43,7 +44,7 @@ public final class PracticeCheckResponses {
                     + ", score=" + score
                     + ", headline=" + redactLength(headline)
                     + ", feedback=" + redactLength(feedback)
-                    + ", tips=" + (tips == null ? 0 : tips.size())
+                    + ", tips=" + sizeOrZero(tips)
                     + ", checkedAt=" + checkedAt + "]";
         }
     }

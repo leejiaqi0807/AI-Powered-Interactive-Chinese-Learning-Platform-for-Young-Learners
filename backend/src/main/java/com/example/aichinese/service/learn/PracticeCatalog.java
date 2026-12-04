@@ -1,5 +1,8 @@
 package com.example.aichinese.service.learn;
 
+import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_STROKES_PER_CHARACTER;
+import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TOTAL_STROKES;
+import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TRACING_CHARACTERS;
 import static com.example.aichinese.util.TextUtils.isBlankOrSpaces;
 import static com.example.aichinese.util.TextUtils.isSpace;
 import static com.example.aichinese.util.TextUtils.trimToNull;
@@ -62,12 +65,8 @@ import jakarta.validation.Validator;
 @Component
 public class PracticeCatalog {
 
-    private static final String ITEM_REQUIRED = "Add at least one item to this set.";
     /** Max distractor meanings included alongside the right meaning in Mistakes review choice questions. */
     private static final int CHOICE_DECOYS = 3;
-    private static final int MAX_TRACING_CHARACTERS = PracticeSetRequest.MAX_TRACING_CHARACTERS;
-    private static final int MAX_STROKES_PER_CHARACTER = PracticeSetRequest.MAX_STROKES_PER_CHARACTER;
-    private static final int MAX_TOTAL_STROKES = PracticeSetRequest.MAX_TOTAL_STROKES;
 
     private final EntityManager entityManager;
     private final Validator validator;
@@ -97,6 +96,12 @@ public class PracticeCatalog {
     public record SetContent(List<Item> items, Integer strokeCount, List<Integer> characterStrokes) {
         List<PracticeItemData> editableItems() {
             return items.stream().map(Item::data).toList();
+        }
+    }
+
+    private static void requireItems(PracticeSetRequest request) {
+        if (request.items().isEmpty()) {
+            throw new ResponseStatusException(BAD_REQUEST, "Add at least one item to this set.");
         }
     }
 
@@ -295,15 +300,14 @@ public class PracticeCatalog {
 
         @Override
         void validate(PracticeSetRequest request) {
-            if (request.items().isEmpty()) {
-                throw new ResponseStatusException(BAD_REQUEST, ITEM_REQUIRED);
-            }
+            requireItems(request);
             if (!request.items().stream().allMatch(PracticeCatalog::hasWordAndMeaning)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Every card needs Chinese and a meaning.");
             }
             long distinctMeanings = request.items().stream()
                     .map(card -> LearnAnswers.normalize(card.meaning()))
                     .distinct()
+                    .limit(2)
                     .count();
             if (distinctMeanings < 2) {
                 throw new ResponseStatusException(BAD_REQUEST, "Add at least 2 cards with different meanings.");
@@ -317,7 +321,7 @@ public class PracticeCatalog {
 
         @Override
         List<Item> items(Flashcard entity) {
-            return itemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(entity.getId()).stream()
+            return itemRepository.findByFlashcardIdInOrderBySortOrderAscIdAsc(List.of(entity.getId())).stream()
                     .map(card -> new Item(String.valueOf(card.getId()), PracticeItemData.flashcard(card.getHanzi(),
                             card.getPinyin(), card.getMeaning(), card.getExample(), card.getExampleMeaning()), null))
                     .toList();
@@ -326,7 +330,7 @@ public class PracticeCatalog {
         @Override
         void writeChildren(Flashcard saved, PracticeSetRequest request, boolean isNew) {
             List<FlashcardItem> existing = isNew ? List.of()
-                    : itemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(saved.getId());
+                    : itemRepository.findByFlashcardIdInOrderBySortOrderAscIdAsc(List.of(saved.getId()));
             ChildRows.writeByPosition(existing,
                     request.items(), FlashcardItem::new, itemRepository, (card, position, data) -> {
                         card.setFlashcard(saved);
@@ -353,9 +357,7 @@ public class PracticeCatalog {
 
         @Override
         void validate(PracticeSetRequest request) {
-            if (request.items().isEmpty()) {
-                throw new ResponseStatusException(BAD_REQUEST, ITEM_REQUIRED);
-            }
+            requireItems(request);
             if (request.items().stream().anyMatch(question -> isBlankOrSpaces(question.audioText()))) {
                 throw new ResponseStatusException(BAD_REQUEST,
                         "Every listening question needs the Chinese that is read aloud.");
@@ -544,9 +546,7 @@ public class PracticeCatalog {
 
         @Override
         void validate(PracticeSetRequest request) {
-            if (request.items().isEmpty()) {
-                throw new ResponseStatusException(BAD_REQUEST, ITEM_REQUIRED);
-            }
+            requireItems(request);
             boolean complete = request.items().stream()
                     .allMatch(sentence -> hasSentenceAndMeaning(sentence) && LearnAnswers.tiles(sentence.hanzi()).size() >= 2);
             if (!complete) {
@@ -644,7 +644,7 @@ public class PracticeCatalog {
 
         @Override
         List<Item> items(MatchingGame entity) {
-            List<MatchingGameItem> pairs = itemRepository.findInDisplayOrder(entity.getId());
+            List<MatchingGameItem> pairs = itemRepository.findInDisplayOrder(List.of(entity.getId()));
             return pairs.stream()
                     .map(pair -> {
                         PracticeItemData data = PracticeItemData.word(pair.getLeftText(), pair.getPinyin(), pair.getRightText());
@@ -660,7 +660,7 @@ public class PracticeCatalog {
 
         @Override
         void writeChildren(MatchingGame saved, PracticeSetRequest request, boolean isNew) {
-            List<MatchingGameItem> existing = isNew ? List.of() : itemRepository.findInDisplayOrder(saved.getId());
+            List<MatchingGameItem> existing = isNew ? List.of() : itemRepository.findInDisplayOrder(List.of(saved.getId()));
             ChildRows.writeByPosition(existing,
                     request.items(), MatchingGameItem::new, itemRepository, (pair, position, data) -> {
                         pair.setMatchingGame(saved);
@@ -685,9 +685,7 @@ public class PracticeCatalog {
 
         @Override
         void validate(PracticeSetRequest request) {
-            if (request.items().isEmpty()) {
-                throw new ResponseStatusException(BAD_REQUEST, ITEM_REQUIRED);
-            }
+            requireItems(request);
             if (request.items().stream().anyMatch(Typing::missingWord)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Every word needs Chinese, pinyin and a meaning.");
             }

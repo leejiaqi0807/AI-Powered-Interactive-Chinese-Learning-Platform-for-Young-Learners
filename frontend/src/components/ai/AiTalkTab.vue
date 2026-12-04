@@ -68,13 +68,13 @@
         </div>
         <p class="ai-talk-name">
           <span class="ai-talk-name-text"><span lang="zh-CN">小美</span> Xiaomei</span>
-          <AiResultLabel v-if="currentEntry.ai" class="is-sm" />
+          <AiResultLabel v-if="latest.xiaomei.ai" class="is-sm" />
         </p>
       </div>
 
       <div class="ai-talk-middle">
         <div v-if="listening" class="ai-talk-script" data-testid="ai-talk-listening">
-          <p class="ai-talk-line hanzi is-faded" lang="zh-CN">{{ currentEntry.chinese }}</p>
+          <p class="ai-talk-line hanzi is-faded" lang="zh-CN">{{ latest.xiaomei.chinese }}</p>
           <p class="page-eyebrow">{{ t('aiHelper.youTimer', { time: formatClock(listenSeconds) }) }}</p>
           <p class="ai-talk-heard hanzi" :lang="speech.heard.value ? 'zh-CN' : undefined">
             {{ speech.heard.value || t('aiHelper.speakNow') }}
@@ -83,22 +83,22 @@
         </div>
         <div v-else class="ai-talk-script">
           <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ liveReplyAnnouncement }}</div>
-          <p v-if="lastReply?.natural && !liveCall" class="ai-talk-tip" data-testid="ai-talk-tip">
+          <p v-if="latest.student?.natural && !liveCall" class="ai-talk-tip" data-testid="ai-talk-tip">
             <span class="page-eyebrow">{{ t('aiHelper.tip') }}</span>
             <span>
-              {{ t('aiHelper.moreNatural') }} <strong lang="zh-CN">{{ lastReply.natural }}</strong>
-              <template v-if="lastReply.tip"> {{ lastReply.tip }}</template>
+              {{ t('aiHelper.moreNatural') }} <strong lang="zh-CN">{{ latest.student.natural }}</strong>
+              <template v-if="latest.student.tip"> {{ latest.student.tip }}</template>
             </span>
           </p>
           <p v-if="thinking" class="ai-dots ai-talk-typing" aria-hidden="true"><span /><span /><span /></p>
           <template v-else>
-            <p class="ai-talk-line hanzi" lang="zh-CN" data-testid="ai-talk-line">{{ currentEntry.chinese }}</p>
+            <p class="ai-talk-line hanzi" lang="zh-CN" data-testid="ai-talk-line">{{ latest.xiaomei.chinese }}</p>
             <div
-              v-if="(showPinyin && currentEntry.pinyin) || (showTranslation && currentTranslation)"
+              v-if="(showPinyin && latest.xiaomei.pinyin) || (showTranslation && currentTranslation)"
               class="ai-talk-gloss"
             >
-              <p v-if="showPinyin && currentEntry.pinyin" :id="`${baseId}-pinyin`" lang="zh-Latn">
-                {{ currentEntry.pinyin }}
+              <p v-if="showPinyin && latest.xiaomei.pinyin" :id="`${baseId}-pinyin`" lang="zh-Latn">
+                {{ latest.xiaomei.pinyin }}
               </p>
               <p v-if="showTranslation && currentTranslation" :id="`${baseId}-translation`">
                 {{ currentTranslation }}
@@ -117,12 +117,12 @@
             class="btn btn-ghost btn-sm"
             type="button"
             :disabled="thinking"
-            @click="speech.speak(currentEntry.chinese, slow)"
+            @click="speech.speak(latest.xiaomei.chinese, slow)"
           >
             <IconGlyph name="audio" :size="16" />{{ t('aiHelper.listen') }}
           </button>
           <button
-            v-if="currentEntry.pinyin"
+            v-if="latest.xiaomei.pinyin"
             class="btn btn-ghost btn-sm"
             type="button"
             :disabled="thinking"
@@ -144,7 +144,7 @@
             <IconGlyph name="language" :size="16" />{{ t('aiHelper.translationLabel') }}
           </button>
           <button
-            v-if="currentEntry.ai && !currentEntry.reported"
+            v-if="latest.xiaomei.ai && !latest.xiaomei.reported"
             class="btn btn-ghost btn-sm"
             type="button"
             :disabled="thinking"
@@ -153,7 +153,7 @@
             <IconGlyph name="flag" :size="16" />
             {{ t('aiSafety.report') }}
           </button>
-          <span v-else-if="currentEntry.reported" class="ai-reported">
+          <span v-else-if="latest.xiaomei.reported" class="ai-reported">
             <IconGlyph name="status" :size="14" />
             {{ t('aiSafety.reported') }}
           </span>
@@ -177,7 +177,7 @@
             </button>
           </form>
           <div v-else class="ai-talk-dock ai-talk-voice-dock" :class="{ 'is-listening': listening }">
-            <button v-if="listening" class="btn btn-secondary is-start" type="button" @click="cancelVoiceReply">
+            <button v-if="listening" class="btn btn-secondary" type="button" @click="cancelVoiceReply">
               {{ t('common.cancel') }}
             </button>
             <button
@@ -283,7 +283,7 @@
           {{
             canEnd
               ? t('aiHelper.repliesDoneHint')
-              : studentEntries.length
+              : latest.replies
                 ? t('aiHelper.oneMoreReply')
                 : t('aiHelper.replyTwiceHint')
           }}
@@ -453,19 +453,29 @@ const hasMicMode = computed(() => hasLiveVideo.value || speech.canListen)
 const typing = computed(() => typedMode.value || !hasMicMode.value)
 
 const currentScenario = computed(() => XIAOMEI_SCENARIOS.find((option) => option.key === scenario.value)!)
-const studentEntries = computed(() => entries.value.filter((entry) => entry.speaker === 'STUDENT'))
-const canEnd = computed(() => studentEntries.value.length >= REPLIES_FOR_SUMMARY)
-const currentEntry = computed(() => entries.value.filter((entry) => entry.speaker === 'XIAOMEI').at(-1)!)
+const latest = computed(() => {
+  let xiaomei = entries.value[0]! // Every scenario starts with Xiaomei's greeting.
+  let student: TalkEntry | undefined
+  let replies = 0
+  for (const entry of entries.value) {
+    if (entry.speaker === 'XIAOMEI') xiaomei = entry
+    else {
+      student = entry
+      replies++
+    }
+  }
+  return { xiaomei, student, replies }
+})
+const canEnd = computed(() => latest.value.replies >= REPLIES_FOR_SUMMARY)
 const currentTranslation = computed(() =>
-  currentEntry.value.ai ? currentEntry.value.translation : t(currentScenario.value.opener.translationKey),
+  latest.value.xiaomei.ai ? latest.value.xiaomei.translation : t(currentScenario.value.opener.translationKey),
 )
-const lastReply = computed(() => studentEntries.value.at(-1))
 const liveReplyAnnouncement = computed(() => {
-  if (thinking.value || liveCall.value || !currentEntry.value.ai) return ''
-  const parts = [currentEntry.value.chinese]
-  if (lastReply.value?.natural) {
-    parts.push(`${t('aiHelper.moreNatural')} ${lastReply.value.natural}`)
-    if (lastReply.value.tip) parts.push(lastReply.value.tip)
+  if (thinking.value || liveCall.value || !latest.value.xiaomei.ai) return ''
+  const parts = [latest.value.xiaomei.chinese]
+  if (latest.value.student?.natural) {
+    parts.push(`${t('aiHelper.moreNatural')} ${latest.value.student.natural}`)
+    if (latest.value.student.tip) parts.push(latest.value.student.tip)
   }
   return parts.join(' ')
 })
@@ -489,7 +499,7 @@ async function openLiveVideo(): Promise<void> {
   if (!deploymentId) return
   stopAudio()
   error.value = null
-  const earlier = studentEntries.value.length ? xiaomeiTurns(entries.value) : []
+  const earlier = latest.value.replies ? xiaomeiTurns(entries.value) : []
   const situation = t(currentScenario.value.labelKey)
   const context = `The learner is practising beginner Mandarin in this scenario: ${situation}. Keep the role-play going in short, simple Mandarin.`
   liveCall.value = {
@@ -625,7 +635,7 @@ restart(scenario.value)
 function chooseScenario(key: XiaomeiScenario): void {
   if (key === scenario.value) return
   speech.cancelListening()
-  if (studentEntries.value.length) pendingScenario.value = key
+  if (latest.value.replies) pendingScenario.value = key
   else restart(key)
 }
 
@@ -700,7 +710,7 @@ function toggleVoice(): void {
 }
 
 function reportLine(): void {
-  reportTarget.value = buildLineReportTarget(entries.value, currentEntry.value, t('aiHelper.you'))
+  reportTarget.value = buildLineReportTarget(entries.value, latest.value.xiaomei, t('aiHelper.you'))
 }
 
 function reportSummary(): void {

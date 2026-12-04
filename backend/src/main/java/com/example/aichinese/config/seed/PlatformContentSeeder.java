@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.aichinese.config.seed.LearnPathContent.LessonSpec;
 import com.example.aichinese.config.seed.LearnPathContent.UnitSpec;
 import com.example.aichinese.dto.learn.LevelCheckQuestionData;
+import com.example.aichinese.dto.learn.PracticeSetRequest;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnQuestion;
 import com.example.aichinese.entity.LearnUnit;
@@ -57,10 +58,10 @@ public class PlatformContentSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         systemSettings.lockForSeeding();
-        if (unitRepository.count() == 0) {
+        if (!unitRepository.existsAnyBy()) {
             seedLearnPath();
         }
-        if (levelCheckQuestionRepository.count() == 0) {
+        if (!levelCheckQuestionRepository.existsAnyBy()) {
             seedLevelCheck();
         }
         seedMissingPracticeSets();
@@ -161,7 +162,7 @@ public class PlatformContentSeeder implements CommandLineRunner {
     private void seedMissingPracticeSets() {
         Set<PracticeType> missingTypes = EnumSet.noneOf(PracticeType.class);
         for (PracticeType type : PracticeType.values()) {
-            if (practiceSetDirectory.countPlatformSets(type) == 0) {
+            if (!practiceSetDirectory.hasPlatformSets(type)) {
                 missingTypes.add(type);
             }
         }
@@ -169,13 +170,12 @@ public class PlatformContentSeeder implements CommandLineRunner {
             return;
         }
         int seeded = 0;
-        for (PracticeSetContent.SetSpec spec : PracticeSetContent.sets()) {
-            if (!missingTypes.contains(spec.type())) {
-                continue;
+        for (PracticeType type : missingTypes) {
+            for (PracticeSetRequest request : PracticeSetContent.sets(type)) {
+                PracticeActivityContent set = practiceCatalog.create(type, request, null);
+                set.setContentStatus(ContentStatus.PUBLISHED);
+                seeded++;
             }
-            PracticeActivityContent set = practiceCatalog.create(spec.type(), spec.request(), null);
-            set.setContentStatus(ContentStatus.PUBLISHED);
-            seeded++;
         }
         log.info("Seeded the Practice library: {} sets across {}.", seeded, missingTypes);
     }

@@ -89,7 +89,7 @@ public class ClassAuthoringService {
         coursePackage.setContentStatus(ContentStatus.DRAFT);
         CoursePackage saved = coursePackageRepository.save(coursePackage);
         access.audit(admin, ACTION_CLASS_CREATE, saved, "Admin created a class as a draft.");
-        return page(saved);
+        return page(saved, List.of(), Map.of());
     }
 
     @Transactional(readOnly = true)
@@ -182,7 +182,9 @@ public class ClassAuthoringService {
         if (!currentRevision.equals(expectedRevision)) {
             throw new ResponseStatusException(CONFLICT, "This draft class changed. Review the class before deleting it.");
         }
-        List<LearningModule> exclusiveUnits = learningModuleRepository.findAllById(exclusiveUnitIds);
+        List<LearningModule> exclusiveUnits = units.stream()
+                .filter(unit -> exclusiveUnitIds.contains(unit.getId()))
+                .toList();
         List<Lesson> lessons = content.lessonsByUnit(exclusiveUnits).values().stream().flatMap(List::stream).toList();
         if (!lessons.isEmpty()) {
             List<Lesson> workingCopies = lessonRepository.findByRevisionOfIdIn(

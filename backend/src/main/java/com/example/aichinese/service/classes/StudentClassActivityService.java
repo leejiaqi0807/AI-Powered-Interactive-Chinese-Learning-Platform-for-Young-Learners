@@ -27,6 +27,7 @@ import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ClassActivityType;
 import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.repository.ClassActivityCompletionRepository;
+import com.example.aichinese.repository.MatchingGameItemRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.learn.HintPolicyService;
@@ -52,6 +53,7 @@ public class StudentClassActivityService {
     private final ClassContentSupport content;
     private final ClassProgressService progress;
     private final ClassActivityCompletionRepository completionRepository;
+    private final MatchingGameItemRepository matchingItems;
     private final HintPolicyService hintPolicyService;
     private final EntityManager entityManager;
 
@@ -191,11 +193,9 @@ public class StudentClassActivityService {
             throw new ResponseStatusException(BAD_REQUEST, "Hints are not available in this activity.");
         }
         hintPolicyService.requireHintsOn(open.student());
-        return content.matchingItems(activityId).stream()
-                .filter(item -> item.getId().equals(wordId))
-                .findFirst()
-                .map(item -> new LessonViews.MatchHint(item.getId(), item.getRightText()))
+        String meaning = matchingItems.findMeaning(activityId, wordId)
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Pair the words of this activity only."));
+        return new LessonViews.MatchHint(wordId, meaning);
     }
 
     /** The lesson's "Allow SparkBot hints": the setting of its published quiz (off without one). */

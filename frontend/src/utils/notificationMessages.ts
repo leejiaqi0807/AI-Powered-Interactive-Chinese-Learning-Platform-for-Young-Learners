@@ -8,9 +8,8 @@ import type { AppLanguage } from '@/types/api'
 
 import { NOTIFICATION_MESSAGES } from './serverMessageRows/notifications'
 import type { MessageRow } from './serverMessageRows/types'
-import { collapseWhitespace, messageKey } from './serverMessages'
+import { collapseWhitespace, MESSAGE_COLUMN, messageKey } from './serverMessages'
 
-type TranslatedLocale = Exclude<AppLanguage, 'en'>
 type MessageLocalizer = (message: string, locale: AppLanguage) => string
 
 /** A placeholder of a template row: `{title}`. */
@@ -30,7 +29,7 @@ type Template = {
   pattern: RegExp
   /** The placeholder of each capture group, in the order of the English text. */
   names: string[]
-  translations: Readonly<Record<TranslatedLocale, string>>
+  row: MessageRow
   /** Characters of fixed text: of two templates that fit one message, the one with more wins. */
   fixedLength: number
 }
@@ -40,8 +39,8 @@ type Template = {
  * allows, so it never takes in the fixed words after it. After fixed text at the end a full stop is optional, as for a
  * fixed message; after a value at the end it belongs to the value.
  */
-function compileTemplate([en, ms, zh]: MessageRow): Template | null {
-  const english = collapseWhitespace(en)
+function compileTemplate(row: MessageRow): Template | null {
+  const english = collapseWhitespace(row[0])
   const names: string[] = []
   let fixedLength = english.length
   let source = ''
@@ -58,7 +57,7 @@ function compileTemplate([en, ms, zh]: MessageRow): Template | null {
   return {
     pattern: new RegExp(`^${source}$`, 'i'),
     names,
-    translations: { ms, 'zh-CN': zh },
+    row,
     fixedLength,
   }
 }
@@ -66,18 +65,18 @@ function compileTemplate([en, ms, zh]: MessageRow): Template | null {
 /** Lazy fixed + template matcher; exported so matching rules can be unit-tested on custom rows. */
 export function createNotificationMessageLocalizer(rows: readonly MessageRow[]): MessageLocalizer {
   let compiled: {
-    fixed: Map<string, Readonly<Record<TranslatedLocale, string>>>
+    fixed: Map<string, MessageRow>
     templates: Template[]
   } | null = null
 
   function ensureCompiled() {
     if (compiled) return compiled
-    const fixed = new Map<string, Readonly<Record<TranslatedLocale, string>>>()
+    const fixed = new Map<string, MessageRow>()
     const templates: Template[] = []
     for (const row of rows) {
       const template = compileTemplate(row)
       if (template) templates.push(template)
-      else fixed.set(messageKey(row[0]), { ms: row[1], 'zh-CN': row[2] })
+      else fixed.set(messageKey(row[0]), row)
     }
     // A stable sort: of two templates with as much fixed text, the earlier row wins.
     templates.sort((a, b) => b.fixedLength - a.fixedLength)
@@ -89,13 +88,13 @@ export function createNotificationMessageLocalizer(rows: readonly MessageRow[]):
     if (locale === 'en') return message
     const { fixed, templates } = ensureCompiled()
     const row = fixed.get(messageKey(message))
-    if (row) return row[locale]
+    if (row) return row[MESSAGE_COLUMN[locale]]
     const trimmed = message.trim()
     for (const template of templates) {
       const match = template.pattern.exec(trimmed)
       if (!match || match.slice(1).some((value) => !value.trim())) continue
       const values = new Map(template.names.map((name, index) => [name, match[index + 1]]))
-      return template.translations[locale].replace(PLACEHOLDER, (_, name: string) => values.get(name) ?? '')
+      return template.row[MESSAGE_COLUMN[locale]].replace(PLACEHOLDER, (_, name: string) => values.get(name) ?? '')
     }
     return message
   }

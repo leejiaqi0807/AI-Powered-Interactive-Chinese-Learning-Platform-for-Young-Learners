@@ -70,7 +70,11 @@ const HTTP_STATUS: Readonly<Record<string, number>> = {
 
 /** Distinct parameter indices referenced by a message template, in appearance order. */
 function paramSlots(parts: MessageParts): number[] {
-  return [...new Set(parts.flatMap((part) => ('param' in part ? [part.param] : [])))]
+  const slots = new Set<number>()
+  for (const part of parts) {
+    if ('param' in part) slots.add(part.param)
+  }
+  return [...slots]
 }
 
 function isAllLiterals(parts: MessageParts): parts is Array<{ lit: string }> {
@@ -569,7 +573,7 @@ export class BackendMessageExtractor {
           example: example && isAllLiterals(alt),
         })
       }
-      if ((paramSlots(alt).length > 0 || 'param' in status) && method) {
+      if (method && ('param' in status || alt.some((part) => 'param' in part))) {
         this.addCallSink(state.sinks, file, method, {
           status,
           template: alt,
@@ -607,7 +611,7 @@ export class BackendMessageExtractor {
     const choices = slots.map((slot) => this.evaluate(file, ...args[slot], method))
     for (const { parts, substitutedLiteral } of substituteSlots(sink.template, slots, choices)) {
       const nextExample = sink.example || substitutedLiteral
-      if (paramSlots(parts).length > 0) {
+      if (parts.some((part) => 'param' in part)) {
         enqueue(parts, nextExample)
         if (nextExample && 'param' in status && !sink.example) enqueue(asHoles(sink.template), false)
       } else if (isAllLiterals(parts)) {

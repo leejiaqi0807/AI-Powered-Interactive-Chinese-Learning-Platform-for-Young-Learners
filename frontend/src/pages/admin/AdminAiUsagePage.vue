@@ -5,19 +5,19 @@
     <DataNotice :error="exportError" />
 
     <StatePanel
-      v-if="summaryResource.loading.value"
+      v-if="summaryLoading"
       heading-tag="h2"
       tone="loading"
       :title="t('adminAi.usageLoading')"
       :message="t('adminAi.usageLoadingHint')"
     />
     <StatePanel
-      v-else-if="summaryResource.error.value"
+      v-else-if="summaryError"
       heading-tag="h2"
       tone="error"
       :title="t('adminAi.usageError')"
-      :message="summaryResource.error.value"
-      @retry="summaryResource.reload"
+      :message="summaryError"
+      @retry="reloadSummary"
     />
     <dl v-else-if="summary" class="admin-ai-totals" :aria-label="t('adminAi.totalsLabel')">
       <div
@@ -238,8 +238,12 @@ function isRole(role: string | null): role is UserRole {
 }
 const baseId = useId()
 
-const summaryResource = useResource(adminAiApi.usageSummary)
-const summary = summaryResource.data
+const {
+  data: summary,
+  loading: summaryLoading,
+  error: summaryError,
+  reload: reloadSummary,
+} = useResource(adminAiApi.usageSummary)
 const featureType = ref<(typeof AI_USAGE_FEATURES)[number] | ''>(
   queryOption(route.query.feature, AI_USAGE_FEATURES) ?? '',
 )

@@ -151,8 +151,7 @@ const run = usePracticeRun(() => props.set, t)
 
 const index = ref(0)
 const flipped = ref(false)
-const completed = ref(false)
-const locked = computed(() => run.busy.value || completed.value)
+const locked = run.locked
 const ratings = new Map<string, FlashcardRating>()
 /** The rating being sent with the finished set (its button shows it is busy). */
 const rated = ref<FlashcardRating | null>(null)
@@ -209,9 +208,6 @@ async function finish(): Promise<void> {
   const answers = Array.from(ratings, ([itemKey, answer]) => ({ itemKey, answer }))
   const result = await run.complete(answers)
   rated.value = null
-  if (result) {
-    completed.value = true
-    emit('finished', { result })
-  }
+  if (result) emit('finished', { result })
 }
 </script>

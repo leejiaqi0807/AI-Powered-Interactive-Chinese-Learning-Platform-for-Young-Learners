@@ -393,14 +393,6 @@
   justify-content: flex-end;
 }
 
-.ai-talk-voice-dock .btn {
-  justify-self: start;
-}
-
-.ai-talk-voice-dock .btn.is-start {
-  justify-self: end;
-}
-
 .ai-talk-dock .btn,
 .ai-talk-dock .input {
   border-radius: 9px;

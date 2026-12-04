@@ -112,9 +112,9 @@ class DemoLearnSeederTests {
         assertThat(progress.level()).isEqualTo(3);
         assertThat(progress.badges()).filteredOn(ProgressOverviewResponse.BadgeView::earned).hasSize(5);
 
-        long completions = completionRepository.countByStudentId(amira.getId());
+        var completedLessons = completionRepository.findCompletedLessonIds(amira.getId());
         demoLearnSeeder.run();
-        assertThat(completionRepository.countByStudentId(amira.getId())).isEqualTo(completions);
+        assertThat(completionRepository.findCompletedLessonIds(amira.getId())).containsExactlyInAnyOrderElementsOf(completedLessons);
         assertThat(xpService.today(student(DemoPersonas.NUR_AISYAH)).todayXp()).isZero();
     }
 

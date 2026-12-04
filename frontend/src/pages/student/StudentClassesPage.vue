@@ -2,20 +2,17 @@
   <div class="page-stack student-classes-page">
     <StudentClassesTabs :joined-count="overview?.classes.length" :catalogue-count="overview?.moreClassCount" />
     <AppToast :message="toast" :action="toastAction" />
-    <DataNotice
-      :error="undoError ?? (overview ? resource.error.value : null)"
-      :on-retry="resource.error.value ? resource.reload : undefined"
-    />
+    <DataNotice :error="undoError ?? (overview ? error : null)" :on-retry="error ? reload : undefined" />
 
-    <StudentClassListSkeleton v-if="resource.loading.value && !overview" :label="t('classes.loading')" />
+    <StudentClassListSkeleton v-if="loading && !overview" :label="t('classes.loading')" />
 
     <StatePanel
-      v-else-if="resource.error.value && !overview"
+      v-else-if="error && !overview"
       heading-tag="h2"
       tone="error"
       :title="t('studentClasses.mine.loadErrorTitle')"
-      :message="resource.error.value"
-      @retry="resource.reload"
+      :message="error"
+      @retry="reload"
     />
 
     <template v-else-if="overview">
@@ -142,21 +139,21 @@ const { t } = useLocalMessages({
 const router = useRouter()
 const pageActive = usePageActive()
 
-const resource = useResource(studentClassesApi.myClasses)
-const overview = resource.data
+const { data: overview, error, loading, reload } = useResource(studentClassesApi.myClasses)
 // Give the first unfinished class with activity the larger card. Keep the other classes in server order.
 const classes = computed(() => {
   const joined = overview.value?.classes ?? []
-  const available = joined.filter((entry) => !entry.archived && entry.nextStep)
-  const featured = available.find((entry) => !isNotStarted(entry)) ?? available[0]
-  return featured ? [featured, ...joined.filter((entry) => entry !== featured)] : joined
+  const canContinue = (entry: MyClassCard) => !entry.archived && Boolean(entry.nextStep)
+  const featured = joined.find((entry) => canContinue(entry) && !isNotStarted(entry)) ?? joined.find(canContinue)
+  if (!featured || featured === joined[0]) return joined
+  return [featured, ...joined.filter((entry) => entry !== featured)]
 })
 const undoFailure = shallowRef<'unconfirmed' | { reason: unknown; title: string } | null>(null)
 const undoError = computed(() => {
   const failure = undoFailure.value
   if (!failure) return null
   if (failure === 'unconfirmed') {
-    return overview.value && resource.error.value ? t('studentClasses.membershipUnconfirmed') : null
+    return overview.value && error.value ? t('studentClasses.membershipUnconfirmed') : null
   }
   return resolveApiError(failure.reason, t('studentClasses.mine.undoError', { title: failure.title }))
 })
@@ -179,9 +176,9 @@ async function undoJoin(classId: number, fallbackTitle?: string): Promise<void> 
     await studentClassesApi.leave(classId)
   } catch (reason) {
     if (!isCurrent()) return
-    await resource.reload()
+    await reload()
     if (!isCurrent()) return
-    if (resource.error.value || !overview.value) {
+    if (error.value || !overview.value) {
       undoFailure.value = 'unconfirmed'
       return
     }
@@ -195,7 +192,7 @@ async function undoJoin(classId: number, fallbackTitle?: string): Promise<void> 
   if (!isCurrent() || !pageActive.value) return
   await router.push({ name: 'student-classes-find' }).catch(() => undefined)
   if (isCurrent() && router.currentRoute.value.name === 'student-classes') {
-    await resource.reload()
+    await reload()
   }
 }
 

@@ -173,8 +173,8 @@ function focus(): void {
 // Restores keyboard focus into the detail panel if disabling/swapping Reactivate or Deactivate dropped focus to body.
 watch(
   () => props.saving,
-  (saving, wasSaving) => {
-    if (saving || !wasSaving || !panelRef.value) return
+  (saving) => {
+    if (saving || !panelRef.value) return
     void restoreFocusIfDropped(
       () => (actionButtonRef.value && !actionButtonRef.value.disabled ? actionButtonRef.value : focus),
       () => Boolean(panelRef.value),

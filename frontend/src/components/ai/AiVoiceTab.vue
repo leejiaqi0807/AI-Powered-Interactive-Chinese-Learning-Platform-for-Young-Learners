@@ -34,13 +34,13 @@
               <option :value="null">{{ t('aiHelper.noLesson') }}</option>
               <option v-for="lesson in lessons" :key="lesson.id" :value="lesson.id">{{ lesson.title }}</option>
             </select>
-            <p v-if="lessonsResource.error.value" class="field-error" role="alert">
-              {{ lessonsResource.error.value }}
-              <button class="btn btn-link btn-sm" type="button" @click="lessonsResource.reload">
+            <p v-if="lessonsError" class="field-error" role="alert">
+              {{ lessonsError }}
+              <button class="btn btn-link btn-sm" type="button" @click="reloadLessons">
                 {{ t('common.retry') }}
               </button>
             </p>
-            <p v-else-if="!lessonsResource.loading.value && !lessons.length" class="field-hint">
+            <p v-else-if="!loadingLessons && !lessons?.length" class="field-hint">
               {{ t('aiHelper.noLessonsHint') }}
             </p>
           </div>
@@ -257,7 +257,7 @@ import type { ToastActionOptions, ToastMessage } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import { appLocale } from '@/plugins/i18n'
-import type { AiHelperStatus, PracticeCheckLesson, PracticeCheckType } from '@/types/ai'
+import type { AiHelperStatus, PracticeCheckType } from '@/types/ai'
 import { resolveApiError } from '@/utils/apiError'
 import { formatClock, formatFileSize } from '@/utils/format'
 import { retryableSubmission } from '@/utils/retryableSubmission'
@@ -290,22 +290,7 @@ const mic = useMicPermission(startRecording)
 
 const MAX_PRACTICE_TARGET_LENGTH = 100
 
-const CHECK_MODE: Readonly<
-  Record<
-    PracticeCheckType,
-    {
-      placeholder: string
-      hintKey: string
-      chooseLabelKey: string
-      uploadKind: 'audio' | 'image'
-      formatsKey: string
-      fileHintKey: string
-      wrongTypeKey: string
-      unavailableKey: string
-      submitKey: string
-    }
-  >
-> = {
+const CHECK_MODE = {
   RECORDING: {
     placeholder: '谢谢',
     hintKey: 'aiHelper.targetHintRecording',
@@ -328,7 +313,7 @@ const CHECK_MODE: Readonly<
     unavailableKey: 'aiHelper.handwritingUnavailable',
     submitKey: 'aiHelper.checkWithSparkbot',
   },
-}
+} as const
 
 const type = ref<PracticeCheckType>('RECORDING')
 const mode = computed(() => CHECK_MODE[type.value])
@@ -353,8 +338,12 @@ const reportedIds = reactive(new Set<number>())
 const resultView = ref<InstanceType<typeof AiVoiceResult> | null>(null)
 const historyRef = ref<InstanceType<typeof AiPracticeCheckHistory> | null>(null)
 
-const lessonsResource = useResource(aiHelperApi.practiceCheckLessons)
-const lessons = computed<PracticeCheckLesson[]>(() => lessonsResource.data.value ?? [])
+const {
+  data: lessons,
+  error: lessonsError,
+  loading: loadingLessons,
+  reload: reloadLessons,
+} = useResource(aiHelperApi.practiceCheckLessons)
 
 const typeAvailable = computed(() =>
   type.value === 'RECORDING'
@@ -364,7 +353,7 @@ const typeAvailable = computed(() =>
 const locked = computed(() => checking.value || recorder.isBusy.value)
 
 const phraseChips = computed(() => {
-  const lesson = lessons.value.find((item) => item.id === lessonId.value)
+  const lesson = lessons.value?.find((item) => item.id === lessonId.value)
   if (!lesson) return null
   const texts = lesson.phrases.map((phrase) => phrase.chinese.trim()).filter(Boolean)
   if (!texts.length) return null
@@ -408,7 +397,6 @@ const recordingError = computed(() =>
     ? formatUploadIssue(recorder.recording.value)
     : null,
 )
-const fileError = computed(() => chosenFileError.value ?? recordingError.value)
 const canCheck = computed(
   () =>
     !props.blocked &&
@@ -416,7 +404,8 @@ const canCheck = computed(
     !locked.value &&
     !!target.value.trim() &&
     !!upload.value &&
-    !fileError.value,
+    !chosenFileError.value &&
+    !recordingError.value,
 )
 
 watch(recorder.previewUrl, () => {

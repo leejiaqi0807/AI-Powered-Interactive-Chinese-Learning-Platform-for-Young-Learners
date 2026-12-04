@@ -87,13 +87,18 @@ public class ClassQuizService {
         }
         QuizAttempt attempt = attemptRepository
                 .findFirstByStudentIdAndQuizIdAndSubmittedFalseOrderByIdDesc(student.getId(), quizId)
-                .orElseGet(() -> {
-                    QuizAttempt created = new QuizAttempt();
-                    created.setQuiz(quiz);
-                    created.setStudent(student);
-                    return attemptRepository.save(created);
-                });
-        return session(found, quiz, attempt, questions);
+                .orElse(null);
+        List<LessonViews.SavedAnswer> savedAnswers = List.of();
+        if (attempt == null) {
+            attempt = new QuizAttempt();
+            attempt.setQuiz(quiz);
+            attempt.setStudent(student);
+            attempt = attemptRepository.save(attempt);
+        } else {
+            savedAnswers = answerRepository.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attempt.getId()).stream()
+                    .map(ClassQuizService::savedAnswer).toList();
+        }
+        return session(found, quiz, attempt, questions, savedAnswers);
     }
 
     /** Saves (or replaces) the answer to one question of the open attempt. */
@@ -280,7 +285,8 @@ public class ClassQuizService {
     }
 
     private LessonViews.QuizSession session(
-            ClassAccessService.StudentLesson found, Quiz quiz, QuizAttempt attempt, List<QuizQuestion> questions) {
+            ClassAccessService.StudentLesson found, Quiz quiz, QuizAttempt attempt, List<QuizQuestion> questions,
+            List<LessonViews.SavedAnswer> savedAnswers) {
         Map<Long, List<QuizOption>> options = optionRepository.findForQuestions(questions);
         boolean hints = quiz.isHintsAllowed();
         return new LessonViews.QuizSession(
@@ -297,8 +303,7 @@ public class ClassQuizService {
                                 .map(option -> new LessonViews.QuizOption(option.getId(), option.getOptionText()))
                                 .toList()))
                         .toList(),
-                answerRepository.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attempt.getId()).stream()
-                        .map(ClassQuizService::savedAnswer).toList());
+                savedAnswers);
     }
 
     private LessonViews.QuizResult result(

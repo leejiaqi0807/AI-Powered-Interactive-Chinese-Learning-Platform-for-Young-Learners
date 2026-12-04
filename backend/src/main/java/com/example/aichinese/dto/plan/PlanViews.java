@@ -101,9 +101,9 @@ public final class PlanViews {
         @Override
         public String toString() {
             return "Plan[aiAssisted=" + aiAssisted + ", goal=" + goal + ", level=" + level + ", weeks=" + weeks
-                    + ", progress=" + progress + ", pace=" + pace + ", steps=" + (steps == null ? 0 : steps.size())
-                    + ", outcomes=" + (outcomes == null ? 0 : outcomes.size()) + ", milestone=" + milestone
-                    + ", thisWeek=" + (thisWeek == null ? 0 : thisWeek.size()) + ", kept=" + kept + ", today=" + today
+                    + ", progress=" + progress + ", pace=" + pace + ", steps=" + DtoNormalization.sizeOrZero(steps)
+                    + ", outcomes=" + DtoNormalization.sizeOrZero(outcomes) + ", milestone=" + milestone
+                    + ", thisWeek=" + DtoNormalization.sizeOrZero(thisWeek) + ", kept=" + kept + ", today=" + today
                     + ", pickedClassId=" + pickedClassId + "]";
         }
     }
@@ -135,7 +135,7 @@ public final class PlanViews {
                     + ", ownWords=" + DtoNormalization.redactLength(ownWords)
                     + ", deadline=" + deadline
                     + ", focus=" + focus
-                    + ", workOn=" + (workOn == null ? 0 : workOn.size()) + "]";
+                    + ", workOn=" + DtoNormalization.sizeOrZero(workOn) + "]";
         }
     }
 

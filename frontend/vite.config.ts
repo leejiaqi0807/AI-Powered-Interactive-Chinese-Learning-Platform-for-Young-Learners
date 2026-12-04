@@ -4,9 +4,18 @@ import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, import.meta.dirname, 'VITE_')
   return {
+    define: {
+      // The app uses the Composition API and imports I18nT where it renders translated markup.
+      __VUE_I18N_LEGACY_API__: false,
+      __VUE_I18N_FULL_INSTALL__: false,
+      // Fold blank deployment IDs at build time so the optional video SDK drops out of the bundle.
+      ...(command === 'build' && {
+        'import.meta.env.VITE_TAVUS_DEPLOYMENT_ID': JSON.stringify(env.VITE_TAVUS_DEPLOYMENT_ID?.trim() ?? ''),
+      }),
+    },
     plugins: [vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'tavus-embed' } } })],
     test: {
       environment: 'jsdom',

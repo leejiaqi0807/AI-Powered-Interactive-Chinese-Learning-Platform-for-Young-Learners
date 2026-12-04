@@ -25,8 +25,8 @@
       </div>
 
       <DataNotice
-        :error="(!leaveOpen && membershipError) || resource.error.value"
-        :on-retry="membershipError ? undefined : resource.reload"
+        :error="(!leaveOpen && membershipError) || loadError"
+        :on-retry="membershipError ? undefined : reload"
       />
 
       <header class="class-detail-hero" :style="classCoverStyle(page.summary.title)">
@@ -212,7 +212,7 @@
     <template v-else>
       <h1 class="sr-only">{{ t('nav.classes') }}</h1>
       <StatePanel
-        v-if="resource.loading.value"
+        v-if="loading"
         heading-tag="h2"
         tone="loading"
         spacious
@@ -220,12 +220,12 @@
         :message="t('studentClasses.classPage.loading')"
       />
       <ClassLoadError
-        v-else-if="resource.error.value"
+        v-else-if="loadError"
         :title="t('classes.classLoadError')"
-        :message="membershipCheckFailed ? t('studentClasses.membershipUnconfirmed') : resource.error.value"
+        :message="membershipCheckFailed ? t('studentClasses.membershipUnconfirmed') : loadError"
         :back-to="{ name: 'student-classes' }"
         :back-label="t('studentClasses.classPage.backToClasses')"
-        @retry="resource.reload"
+        @retry="reload"
       />
     </template>
   </div>
@@ -276,8 +276,7 @@ let pageVersion = 0
 onBeforeUnmount(() => pageVersion++)
 
 const classId = computed(() => (route.name === 'student-class' ? parseRecordId(route.params.classId) : null))
-const resource = useRecordById(classId, studentClassesApi.classPage)
-const page = resource.data
+const { data: page, loading, error: loadError, reload } = useRecordById(classId, studentClassesApi.classPage)
 
 // Another class in this same page (Back or Forward): nothing of the last one stays.
 watch(classId, () => {
@@ -321,10 +320,14 @@ const archivedBanner = computed(() => {
 })
 
 const nextNotStarted = computed(() => {
-  const next = page.value?.nextStep
-  if (!next) return false
-  const row = page.value?.units.flatMap((unit) => unit.lessons).find((lesson) => lesson.id === next.lessonId)
-  return row ? row.status === 'NOT_STARTED' : next.stepsDone === 0
+  const current = page.value
+  if (!current?.nextStep) return false
+  const next = current.nextStep
+  for (const unit of current.units) {
+    const row = unit.lessons.find((lesson) => lesson.id === next.lessonId)
+    if (row) return row.status === 'NOT_STARTED'
+  }
+  return next.stepsDone === 0
 })
 
 function closeLeave(): void {
@@ -336,8 +339,8 @@ async function returnToMyClasses(isCurrent: () => boolean): Promise<void> {
   await router.push({ name: 'student-classes' }).catch(() => undefined)
   if (isCurrent() && router.currentRoute.value.name === 'student-class') {
     clearClassNotice()
-    await resource.reload()
-    if (isCurrent() && resource.error.value) page.value = null
+    await reload()
+    if (isCurrent() && loadError.value) page.value = null
   }
 }
 
@@ -358,9 +361,9 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
       await studentClassesApi[action](id)
     } catch (reason) {
       if (!isCurrent()) return
-      await resource.reload()
+      await reload()
       if (!isCurrent()) return
-      if (resource.error.value || !page.value) {
+      if (loadError.value || !page.value) {
         membershipCheckFailed.value = true
         closeLeave()
         page.value = null

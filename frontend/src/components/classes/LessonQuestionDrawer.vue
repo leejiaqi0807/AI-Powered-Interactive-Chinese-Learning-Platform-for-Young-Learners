@@ -349,11 +349,17 @@ function removeOption(index: number, event: MouseEvent): void {
 
 function answersUnchanged(original: EditorQuestion): boolean {
   if (isTypedQuestion(type.value)) return correctAnswerText.value.trim() === (original.correctAnswerText ?? '')
-  const options = activeDraft.value.options
-    .filter((option) => option.text.trim() || requiresAnswerText(option))
-    .map((option) => [option.text.trim(), option === activeDraft.value.right, option.feedback.trim() || null])
-  const previous = original.options.map((option) => [option.text, option.correct, option.feedback])
-  return JSON.stringify(options) === JSON.stringify(previous)
+  const { options, right } = activeDraft.value
+  const filled = options.filter((option) => option.text.trim() || requiresAnswerText(option))
+  if (filled.length !== original.options.length) return false
+  return original.options.every((saved, index) => {
+    const draft = filled[index]
+    return (
+      draft.text.trim() === saved.text &&
+      (draft === right) === saved.correct &&
+      (draft.feedback.trim() || null) === (saved.feedback ?? null)
+    )
+  })
 }
 
 function reviewAnswers(original: EditorQuestion, saved: EditorQuestion): void {

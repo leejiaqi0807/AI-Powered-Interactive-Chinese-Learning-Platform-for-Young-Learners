@@ -2228,10 +2228,6 @@ html:has(.auth-access) {
 
 /* In a magnified or split window the masthead can occupy three rows. Let it scroll with the page. */
 @media (max-width: 38rem) {
-  .landing-lead {
-    text-wrap: balance;
-  }
-
   .public-footer-inner {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -2426,7 +2422,6 @@ html:has(.auth-access) {
   scroll-margin-top: var(--space-3);
 }
 .public-doc .legal-section + .legal-section {
-  padding-top: var(--space-6);
   margin-top: var(--space-3);
 }
 .public-doc .legal-note {
@@ -2539,14 +2534,6 @@ html:has(.auth-access) {
   text-underline-offset: 7px;
   text-decoration-color: var(--text-brand);
 }
-.landing .landing-step-copy {
-  line-height: 1.6;
-  text-wrap: pretty;
-}
-.landing .landing-section-lead,
-.landing .landing-lead {
-  text-wrap: pretty;
-}
 
 .auth-access .auth-word-gloss {
   width: fit-content;
@@ -2572,7 +2559,7 @@ html:has(.auth-access) {
   line-height: 1.28;
   text-wrap: balance;
 }
+.landing .landing-step-copy,
 .landing .landing-how-item > p {
   line-height: 1.6;
-  text-wrap: pretty;
 }

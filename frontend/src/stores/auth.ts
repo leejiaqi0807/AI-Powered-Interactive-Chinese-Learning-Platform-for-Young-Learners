@@ -101,7 +101,7 @@ export const useAuthStore = defineStore('auth', () => {
     bootstrapped = true
   }
 
-  async function restoreSession(): Promise<void> {
+  function restoreSession(): Promise<void> {
     // Concurrent navigations or maintenance retries share one refresh and one /auth/me hydration.
     if (!restoreInFlight) {
       const pending = runRestore().finally(() => {

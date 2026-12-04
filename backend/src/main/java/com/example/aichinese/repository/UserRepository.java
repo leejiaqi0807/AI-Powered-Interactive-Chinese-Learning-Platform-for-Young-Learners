@@ -89,16 +89,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("active") Boolean active,
             Pageable pageable);
 
-    @EntityGraph(attributePaths = { "roles" })
-    @Query("select distinct u from User u join u.roles r where r.name = :roleName and u.deletedAt is null order by u.id asc")
-    List<User> findAllByRoleName(@Param("roleName") RoleName roleName);
+    Optional<User> findFirstByRolesNameAndDeletedAtIsNullOrderByIdAsc(RoleName roleName);
 
     @Query("select u.id from User u join u.roles r where r.name = :roleName and u.active = true and u.deletedAt is null")
     List<Long> findActiveIdsByRoleName(@Param("roleName") RoleName roleName);
 
     @Query("""
             select distinct u from User u join u.roles r
-            where r.name = com.example.aichinese.entity.enums.RoleName.ADMIN
+            where r.name = ADMIN
               and u.active = true and u.deletedAt is null and u.notifyReviewQueues = true
             """)
     List<User> findActiveDigestAdmins();

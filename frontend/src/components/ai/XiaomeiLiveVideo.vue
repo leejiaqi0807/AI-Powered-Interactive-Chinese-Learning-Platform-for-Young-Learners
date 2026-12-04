@@ -94,6 +94,11 @@ function onProtocolMessage(event: Event): void {
 }
 
 onMounted(async () => {
+  // An unconfigured production build can omit the optional SDK entirely.
+  if (import.meta.env.PROD && !import.meta.env.VITE_TAVUS_DEPLOYMENT_ID) {
+    emit('failed')
+    return
+  }
   try {
     await import('@tavus/embed')
     if (active) loaded.value = true

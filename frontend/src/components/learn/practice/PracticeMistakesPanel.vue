@@ -1,7 +1,7 @@
 <template>
   <section class="practice-stage practice-mistakes" :aria-labelledby="counts.all > 0 ? titleId : undefined">
     <StatePanel
-      v-if="mistakes.loading.value && !mistakes.data.value"
+      v-if="loading && !mistakes"
       class="practice-stage-state"
       heading-tag="h2"
       tone="loading"
@@ -9,13 +9,13 @@
       :message="t('practice.mistakesLoadingHint')"
     />
     <StatePanel
-      v-else-if="mistakes.error.value && !mistakes.data.value"
+      v-else-if="error && !mistakes"
       class="practice-stage-state"
       heading-tag="h2"
       tone="error"
       :title="t('practice.mistakesError')"
-      :message="mistakes.error.value"
-      @retry="mistakes.reload"
+      :message="error"
+      @retry="reload"
     />
 
     <template v-else-if="counts.all === 0">
@@ -57,14 +57,14 @@
       />
 
       <StatePanel
-        v-if="mistakes.error.value"
+        v-if="error"
         class="practice-stage-state"
         tone="error"
         :title="t('practice.mistakesError')"
-        :message="mistakes.error.value"
-        @retry="mistakes.reload"
+        :message="error"
+        @retry="reload"
       />
-      <p v-else-if="mistakes.loading.value || changingSource" class="type-caption" role="status">
+      <p v-else-if="loading || changingSource" class="type-caption" role="status">
         {{ t('practice.mistakesLoading') }}
       </p>
       <template v-else>
@@ -140,19 +140,24 @@ const { t } = useLocalMessages({ practice: practiceMessages })
 const titleId = useId()
 
 const source = ref<MistakeSource | null>(null)
-const mistakes = useResource(async () => {
+const {
+  data: mistakes,
+  loading,
+  error,
+  reload,
+} = useResource(async () => {
   const requestedSource = source.value
   return { ...(await mistakesApi.list(requestedSource, VISIBLE_ROWS)), source: requestedSource }
 })
 
-const changingSource = computed(() => mistakes.data.value?.source !== source.value)
-const rows = computed(() => mistakes.data.value?.page.items ?? [])
-const moreCount = computed(() => Math.max(0, (mistakes.data.value?.page.totalItems ?? 0) - rows.value.length))
+const changingSource = computed(() => mistakes.value?.source !== source.value)
+const rows = computed(() => mistakes.value?.page.items ?? [])
+const moreCount = computed(() => Math.max(0, (mistakes.value?.page.totalItems ?? 0) - rows.value.length))
 
 const counts = computed(() => ({
-  all: mistakes.data.value?.all ?? 0,
-  learn: mistakes.data.value?.learn ?? 0,
-  practice: mistakes.data.value?.practice ?? 0,
+  all: mistakes.value?.all ?? 0,
+  learn: mistakes.value?.learn ?? 0,
+  practice: mistakes.value?.practice ?? 0,
 }))
 
 /** The next review covers the whole waiting list or the first batch. */
@@ -179,7 +184,7 @@ const filters = computed(() => [
 function setSource(value: MistakeSource | null): void {
   if (value === source.value) return
   source.value = value
-  void mistakes.reload()
+  void reload()
 }
 
 function questionOf(row: MistakeRow): string {

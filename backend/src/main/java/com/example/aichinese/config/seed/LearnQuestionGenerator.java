@@ -1,6 +1,7 @@
 package com.example.aichinese.config.seed;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -427,10 +428,10 @@ final class LearnQuestionGenerator {
             if (unique.size() < DISTRACTORS) {
                 throw new IllegalStateException("Not enough distinct distractors for answer: " + answer);
             }
-            return placed(answer, List.copyOf(unique.values()));
+            return placed(answer, unique.values());
         }
 
-        private <T> List<T> placed(T answer, List<T> distractors) {
+        private <T> List<T> placed(T answer, Collection<T> distractors) {
             List<T> options = new ArrayList<>(distractors);
             options.add(Math.floorMod(seed++, options.size() + 1), answer);
             return options;

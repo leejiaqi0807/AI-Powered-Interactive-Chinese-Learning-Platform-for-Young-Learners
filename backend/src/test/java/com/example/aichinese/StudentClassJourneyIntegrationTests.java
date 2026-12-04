@@ -344,7 +344,13 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         assertStepsDone(studentToken, lessonId, 2);
         mockMvc.perform(api.jsonPost(matchingPath + "/hint", studentToken, Map.of("wordId", goodbyeId)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.wordId").value(goodbyeId))
                 .andExpect(jsonPath("$.data.meaning").value("goodbye"));
+        long otherWord = jdbc.queryForObject("select min(id) from matching_game_items where matching_game_id <> ?",
+                Long.class, matchingId);
+        mockMvc.perform(api.jsonPost(matchingPath + "/hint", studentToken, Map.of("wordId", otherWord)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Pair the words of this activity only."));
         mockMvc.perform(api.jsonPost(matchingPath + "/check", studentToken, Map.of("pairs", List.of(
                         Map.of("wordId", helloId, "meaning", "goodbye"), Map.of("wordId", goodbyeId, "meaning", "hello")))))
                 .andExpect(status().isOk())

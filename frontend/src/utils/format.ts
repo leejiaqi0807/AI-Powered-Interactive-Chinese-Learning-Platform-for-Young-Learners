@@ -87,8 +87,20 @@ export function formatBadgeCount(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
 
+/** Groups consecutive numbers in the order supplied, e.g. 1, 3, 4 becomes [1, 1], [3, 4]. */
+export function consecutiveRanges(numbers: readonly number[]): [from: number, to: number][] {
+  const ranges: [number, number][] = []
+  for (const number of numbers) {
+    const last = ranges.at(-1)
+    if (last && number === last[1] + 1) last[1] = number
+    else ranges.push([number, number])
+  }
+  return ranges
+}
+
 /** Joins items with the conjunction and punctuation of the interface language. */
 export function formatList(items: readonly string[], locale: string): string {
+  if (items.length < 2) return items[0] ?? ''
   const displayLocale = getDisplayLocale(locale)
   const formatter = cached(
     listFormats,
@@ -199,13 +211,12 @@ export function createDateFormatter(options: Intl.DateTimeFormatOptions, locale?
       options.timeZoneName !== undefined ||
       options.era !== undefined
     if (useNative) {
-      const nativeFormatter = new Intl.DateTimeFormat(displayLocale, options)
-      return (date) => nativeFormatter.format(date)
+      return new Intl.DateTimeFormat(displayLocale, options).format
     }
 
     const hasTime = options.hour !== undefined || options.minute !== undefined
     const formatter = new Intl.DateTimeFormat(displayLocale, hasTime ? { ...options, hour12: true } : options)
-    return (date) => formatEnglishDate(date, formatter, hasTime)
+    return (date: Date) => formatEnglishDate(date, formatter, hasTime)
   })
 }
 

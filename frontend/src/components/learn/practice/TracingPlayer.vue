@@ -121,8 +121,7 @@ const glyphs = computed(() => tracingGlyphs(item.value.hanzi!))
 const characters = computed(() => glyphs.value.join(''))
 const required = computed(() => props.set.strokeCount!)
 const strokes = ref<StrokePoint[][]>([])
-const completed = ref(false)
-const locked = computed(() => run.busy.value || completed.value)
+const locked = run.locked
 
 // Keep multi-character sets (3–10 glyphs) at a usable writing size by scrolling horizontally instead of shrinking cells.
 const padFrameStyle = computed(() =>
@@ -193,7 +192,6 @@ async function finish(): Promise<void> {
   if (!ready.value || locked.value) return
   const result = await run.complete([], strokes.value.length)
   if (!result) return
-  completed.value = true
   const recap = [item.value.pinyin, item.value.meaning].filter(Boolean).join(' · ')
   emit('finished', { result, recap })
 }

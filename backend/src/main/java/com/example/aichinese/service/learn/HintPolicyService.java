@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.LongFunction;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -194,8 +193,7 @@ public class HintPolicyService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HintDto.Step hintInRun(StudentProfile student, String scope, String itemRef, Run run,
             List<HintDto.Step> ladder, LongFunction<LocalDateTime> dedupeAfterLookup) {
-        return serveInRun(student, scope, itemRef, run, ladder, null, dedupeAfterLookup,
-                () -> new ResponseStatusException(BAD_REQUEST, "There are no hints left in this set."));
+        return serveInRun(student, scope, itemRef, run, ladder, false, dedupeAfterLookup);
     }
 
     /**
@@ -206,7 +204,7 @@ public class HintPolicyService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HintDto.Step pairInRun(StudentProfile student, String scope, String itemRef, Run run,
             List<HintDto.Step> pair) {
-        return serveInRun(student, scope, itemRef, run, pair, 1, null, HintPolicyService::noFurtherHint);
+        return serveInRun(student, scope, itemRef, run, pair, true, null);
     }
 
     private HintDto.Step serveInRun(
@@ -215,24 +213,24 @@ public class HintPolicyService {
             String itemRef,
             Run run,
             List<HintDto.Step> ladder,
-            Integer fixedLimitAndDepth,
-            LongFunction<LocalDateTime> dedupeAfterLookup,
-            Supplier<ResponseStatusException> onLimitExceeded) {
+            boolean matchingBoard,
+            LongFunction<LocalDateTime> dedupeAfterLookup) {
         String runId = runSigner.requireId(student.getId(), scope, run.startedAt(), run.signature());
         StudentProfile locked = accessService.lockProfile(student);
         requireHintsOn(locked);
         int limit;
         int depth;
-        if (fixedLimitAndDepth != null) {
-            limit = fixedLimitAndDepth;
-            depth = fixedLimitAndDepth;
+        if (matchingBoard) {
+            limit = 1;
+            depth = 1;
         } else {
             HintPolicyDto.Level level = levelOf(locked);
             limit = level.perSet();
             depth = HINT_DEPTH.get(level.tier());
         }
         if (limit > 0 && allowanceUsed(locked.getId(), scope, itemRef, runId, run.startedAt(), limit)) {
-            throw onLimitExceeded.get();
+            throw matchingBoard ? noFurtherHint()
+                    : new ResponseStatusException(BAD_REQUEST, "There are no hints left in this set.");
         }
         HintDto.Step given = HintBuilder.single(ladder, depth);
         if (given == null) {

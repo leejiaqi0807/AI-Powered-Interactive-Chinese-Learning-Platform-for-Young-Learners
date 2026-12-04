@@ -341,7 +341,9 @@ import {
   lessonDraftFields,
   lessonPublishBlocker,
   lessonQuiz,
+  normalizeKeyPhrases,
   questionPayload,
+  sameKeyPhrases,
   savedLessonContent,
   type LessonMissingPart,
 } from '@/utils/lessonEditor'
@@ -607,11 +609,11 @@ async function runPageAction(
 async function persistContent(
   id: number,
   isCurrent: () => boolean,
-  submittedSnapshot = formSnapshot.value,
+  submittedSnapshot: string,
   reviewedLessonRevision?: string,
 ): Promise<boolean> {
-  const submittedDraft = draft.value
-  const payload = { ...submittedDraft, unitId: content.value.unitId }
+  const submittedDraftJson = draftJson.value
+  const payload = { ...draft.value, unitId: content.value.unitId }
   let next: LessonEditor
   try {
     if (!contentBase.value) return false
@@ -626,7 +628,7 @@ async function persistContent(
     const saved = await lessonEditorApi.get(id, classId.value ?? undefined).catch(() => null)
     if (!isCurrent()) return false
     if (!saved || !saved.editable || saved.lessonId !== id || saved.unitId !== payload.unitId) throw reason
-    if (JSON.stringify(lessonDraftFields(saved)) !== JSON.stringify(submittedDraft)) throw reason
+    if (JSON.stringify(lessonDraftFields(saved)) !== submittedDraftJson) throw reason
     next = saved
   }
   if (!isCurrent()) return false
@@ -649,7 +651,7 @@ async function reviewContent(): Promise<void> {
       // The form now holds a detached copy of the saved lesson. Restore only fields the administrator edited.
       if (local.title.trim() !== base.title) content.value.title = local.title
       if (local.unitId !== base.unitId) content.value.unitId = local.unitId
-      if (JSON.stringify(lessonDraftFields(local).keyPhrases) !== JSON.stringify(base.keyPhrases)) {
+      if (!sameKeyPhrases(normalizeKeyPhrases(local.keyPhrases), base.keyPhrases)) {
         content.value.keyPhrases = local.keyPhrases
       }
       reviewedContent.value = latest

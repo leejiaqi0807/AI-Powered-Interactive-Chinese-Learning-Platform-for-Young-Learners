@@ -3,33 +3,35 @@
     <WorkspaceHeading :title="t('adminAi.settingsTitle')" icon="settings" />
     <AdminAiTabs />
     <nav class="section-shortcuts" :aria-label="t('adminAi.settingsTitle')">
-      <a v-if="settingsResource.data.value" :href="'#' + baseId + '-notice'">{{ t('adminAi.noticeText') }}</a>
-      <a v-if="settingsResource.data.value" :href="'#' + baseId + '-safety-title'">{{ t('adminAi.safety') }}</a>
-      <a v-if="settingsResource.data.value" :href="'#' + baseId + '-limits-title'">{{ t('adminAi.limits') }}</a>
+      <template v-if="settings">
+        <a :href="'#' + baseId + '-notice'">{{ t('adminAi.noticeText') }}</a>
+        <a :href="'#' + baseId + '-safety-title'">{{ t('adminAi.safety') }}</a>
+        <a :href="'#' + baseId + '-limits-title'">{{ t('adminAi.limits') }}</a>
+      </template>
       <a href="#admin-hint-rules">{{ t('adminAi.hintsTitle') }}</a>
     </nav>
     <DataNotice :error="conflict ? t('adminAi.editConflict') : actionError">
       <template v-if="conflict" #actions>
-        <button type="button" class="btn btn-secondary btn-sm" @click="settingsResource.reload">
+        <button type="button" class="btn btn-secondary btn-sm" @click="reload">
           {{ t('adminAi.loadSaved') }}
         </button>
       </template>
     </DataNotice>
 
     <StatePanel
-      v-if="settingsResource.loading.value"
+      v-if="loading"
       heading-tag="h2"
       tone="loading"
       :title="t('adminAi.settingsLoading')"
       :message="t('adminAi.settingsLoadingHint')"
     />
     <StatePanel
-      v-else-if="settingsResource.error.value"
+      v-else-if="loadError"
       heading-tag="h2"
       tone="error"
       :title="t('adminAi.settingsError')"
-      :message="settingsResource.error.value"
-      @retry="settingsResource.reload"
+      :message="loadError"
+      @retry="reload"
     />
 
     <form
@@ -201,8 +203,7 @@ const { failure: actionFailure, error: actionError } = useRequestFailure((reason
 const conflict = ref(false)
 const { toast, showToast } = useToast()
 
-const settingsResource = useResource(adminAiApi.settings)
-const settings = settingsResource.data
+const { data: settings, loading, error: loadError, reload, replace } = useResource(adminAiApi.settings)
 // Both forms write the same audit history. Refreshing it must preserve the editable snapshot and its revision.
 const history = useResource(adminAiApi.settings, false)
 const lastChange = history.data
@@ -258,7 +259,7 @@ async function save(): Promise<void> {
       original.revision,
     )
     if (isStale()) return
-    settingsResource.replace(updated)
+    replace(updated)
     showToast(t('adminAi.saved'))
   } catch (reason) {
     if (isStale()) return

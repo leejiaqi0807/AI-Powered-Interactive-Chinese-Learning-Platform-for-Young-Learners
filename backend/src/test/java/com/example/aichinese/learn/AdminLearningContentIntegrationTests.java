@@ -399,14 +399,14 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             question.put("audioText", "  你好  ");
             // The answers keep their option rows (and ids) by position: a student part-way through a level check keeps
             // the answers already given when a question is corrected.
-            List<Long> optionIds = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id).stream()
+            List<Long> optionIds = levelCheckOptionRepository.findByQuestionIds(List.of(id)).stream()
                     .map(LevelCheckOption::getId)
                     .toList();
             mockMvc.perform(api.jsonPut(QUESTION_BANK + "/" + id, admin, question))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
                     .andExpect(jsonPath("$.data.audioText").value("你好"));
-            assertThat(levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id))
+            assertThat(levelCheckOptionRepository.findByQuestionIds(List.of(id)))
                     .extracting(LevelCheckOption::getId)
                     .containsExactlyElementsOf(optionIds);
 
@@ -418,12 +418,12 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.options[0].text").value("Hello!"))
                     .andExpect(jsonPath("$.data.options.length()").value(3));
-            List<LevelCheckOption> grown = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id);
+            List<LevelCheckOption> grown = levelCheckOptionRepository.findByQuestionIds(List.of(id));
             assertThat(grown.subList(0, 2)).extracting(LevelCheckOption::getId).containsExactlyElementsOf(optionIds);
             question.put("options", List.of(Map.of("text", "Hello", "correct", true), Map.of("text", "Hi", "correct", false)));
             mockMvc.perform(api.jsonPut(QUESTION_BANK + "/" + id, admin, question))
                     .andExpect(jsonPath("$.data.options.length()").value(2));
-            assertThat(levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id))
+            assertThat(levelCheckOptionRepository.findByQuestionIds(List.of(id)))
                     .extracting(LevelCheckOption::getId)
                     .containsExactlyElementsOf(optionIds);
 

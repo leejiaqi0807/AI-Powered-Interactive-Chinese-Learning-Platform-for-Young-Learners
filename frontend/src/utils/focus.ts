@@ -18,10 +18,8 @@ export async function restoreFocusIfDropped(
   options?: FocusOptions,
 ): Promise<void> {
   await nextTick()
-  if (!isValid()) return
-  if (focusStayedOrDropped(null)) {
-    const resolved = target()
-    if (typeof resolved === 'function') resolved()
-    else resolved?.focus(options)
-  }
+  if (!isValid() || !focusStayedOrDropped(null)) return
+  const resolved = target()
+  if (typeof resolved === 'function') resolved()
+  else resolved?.focus(options)
 }

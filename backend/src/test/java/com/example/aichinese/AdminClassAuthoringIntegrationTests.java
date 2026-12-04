@@ -660,6 +660,23 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void renamingADraftLessonKeepsItsExistingKeyPhrase() throws Exception {
+        String admin = api.adminToken();
+        long classId = api.draftClass(admin, "Rename lesson " + uniqueSuffix());
+        long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit"), "Greetings");
+        String path = ADMIN + "/lessons/" + lessonId + "/content";
+        mockMvc.perform(api.editLesson(path, admin, content("Greetings"))).andExpect(status().isOk());
+        String phraseId = "select id from lesson_key_phrases where lesson_id = ?";
+        Long original = jdbc.queryForObject(phraseId, Long.class, lessonId);
+
+        mockMvc.perform(api.editLesson(path, admin, content("Introductions")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Introductions"))
+                .andExpect(jsonPath("$.data.keyPhrases[0].chinese").value("你好"));
+        assertThat(jdbc.queryForObject(phraseId, Long.class, lessonId)).isEqualTo(original);
+    }
+
+    @Test
     void independentEditorSnapshotsProtectTheExactPartBeingReplaced() throws Exception {
         String admin = api.adminToken();
         PublishedClass course = api.publishedClass(admin, "Two editors " + uniqueSuffix(), "Original");

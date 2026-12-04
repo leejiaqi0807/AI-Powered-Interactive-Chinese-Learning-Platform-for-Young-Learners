@@ -89,7 +89,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         Optional<StudentProfile> amira = student(DemoPersonas.STUDENT);
-        if (amira.isEmpty() || lessonCompletionRepository.countByStudentId(amira.get().getId()) > 0) {
+        if (amira.isEmpty() || lessonCompletionRepository.existsByStudentId(amira.get().getId())) {
             return;
         }
         SeedCatalog catalog = loadCatalog();

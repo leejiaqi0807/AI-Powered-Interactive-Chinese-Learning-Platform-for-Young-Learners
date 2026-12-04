@@ -20,6 +20,8 @@ import jakarta.persistence.LockModeType;
 
 public interface SupportRequestRepository extends JpaRepository<SupportRequest, Long> {
 
+    boolean existsAnyBy();
+
     /**
      * What deleting a verified account removes: its own requests and the ones sent from its address through the public
      * Help page. The indexed comparison finds candidates, then the lowercase binary comparison checks the exact
@@ -68,7 +70,7 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
     /** Bounded keyset slice of answered requests past their auto-close deadline, in ascending id order. */
     @Query("""
             select r.id from SupportRequest r
-            where r.status = com.example.aichinese.entity.enums.SupportRequestStatus.ANSWERED
+            where r.status = ANSWERED
               and r.closesAt <= :now
               and r.id > :afterId
             order by r.id asc
@@ -85,7 +87,7 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
     @Query("""
             select r.id from SupportRequest r
             where r.id in :ids
-              and r.status = com.example.aichinese.entity.enums.SupportRequestStatus.ANSWERED
+              and r.status = ANSWERED
               and r.closesAt <= :now
             order by r.id asc
             """)
@@ -99,9 +101,9 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update SupportRequest r
-            set r.status = com.example.aichinese.entity.enums.SupportRequestStatus.SOLVED,
+            set r.status = SOLVED,
                 r.solvedAt = r.closesAt,
-                r.closedBy = com.example.aichinese.entity.enums.SupportClosedBy.AUTO,
+                r.closedBy = AUTO,
                 r.closesAt = null,
                 r.updatedAt = :now
             where r.id in :ids

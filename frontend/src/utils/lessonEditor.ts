@@ -37,6 +37,16 @@ export function normalizeKeyPhrases(phrases: readonly KeyPhrase[]): KeyPhrase[] 
     .filter((phrase) => phrase.chinese || phrase.pinyin || phrase.meaning)
 }
 
+export function sameKeyPhrases(left: readonly KeyPhrase[], right: readonly KeyPhrase[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((phrase, index) => {
+      const other = right[index]!
+      return phrase.chinese === other.chinese && phrase.pinyin === other.pinyin && phrase.meaning === other.meaning
+    })
+  )
+}
+
 export function savedLessonContent(lesson: LessonEditor): LessonContentPayload {
   return {
     title: lesson.title,

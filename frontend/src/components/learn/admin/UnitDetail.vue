@@ -2,26 +2,20 @@
   <AppOverlay
     theme="path"
     variant="drawer"
-    :title="unitTitle || t(detail.error.value ? 'adminLearning.unitError' : 'adminLearning.unitLoading')"
+    :title="unitTitle || t(error ? 'adminLearning.unitError' : 'adminLearning.unitLoading')"
     :subtitle="unitMeta"
-    :loading="detail.loading.value"
+    :loading="loading"
     :busy="busy"
     test-id="unit-detail"
     @close="emit('close')"
   >
     <StatePanel
-      v-if="detail.loading.value"
+      v-if="loading"
       tone="loading"
       :title="t('adminLearning.unitLoading')"
       :message="t('adminLearning.unitLoadingHint')"
     />
-    <StatePanel
-      v-else-if="detail.error.value"
-      tone="error"
-      :title="t('adminLearning.unitError')"
-      :message="detail.error.value"
-      @retry="detail.reload"
-    />
+    <StatePanel v-else-if="error" tone="error" :title="t('adminLearning.unitError')" :message="error" @retry="reload" />
     <section v-else-if="unit" class="admin-section" :aria-labelledby="`${baseId}-lessons`">
       <h3 :id="`${baseId}-lessons`" class="admin-section-title">{{ t('adminLearning.lessons') }}</h3>
       <ol class="row-list unit-stop-list">
@@ -117,12 +111,12 @@ const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, ad
 const baseId = useId()
 const isUnmounted = useIsUnmounted()
 
-const detail = useResource(() => adminLearningApi.unit(props.unitId))
+const { data: detail, loading, error, reload, replace } = useResource(() => adminLearningApi.unit(props.unitId))
 const busy = ref(false)
 const confirming = ref(false)
 const actionError = ref<string | null>(null)
 
-const unit = computed(() => detail.data.value?.unit ?? null)
+const unit = computed(() => detail.value?.unit ?? null)
 const published = computed(() => unit.value?.status === 'PUBLISHED')
 
 const unitTitle = computed(() => {
@@ -141,7 +135,7 @@ const KIND_KEYS: Readonly<Record<Exclude<LessonKind, 'BONUS'>, string>> = {
 /** The stops as learners meet them: numbered lessons/reviews; bonus chests (star) and checkpoints (trophy) are unnumbered. */
 const stops = computed(() => {
   let number = 0
-  return (detail.data.value?.lessons ?? []).map((stop) => {
+  return (detail.value?.lessons ?? []).map((stop) => {
     if (stop.kind === 'BONUS') {
       return {
         id: stop.id,
@@ -170,7 +164,7 @@ async function changeStatus(publish: boolean): Promise<void> {
   try {
     const updated = await adminLearningApi.setUnitPublished(props.unitId, publish)
     if (isUnmounted()) return
-    detail.replace(updated)
+    replace(updated)
     const title = unitTitle.value
     emit('changed', t(publish ? 'adminLearning.unitPublished' : 'adminLearning.unitUnpublished', { title }))
   } catch (reason) {

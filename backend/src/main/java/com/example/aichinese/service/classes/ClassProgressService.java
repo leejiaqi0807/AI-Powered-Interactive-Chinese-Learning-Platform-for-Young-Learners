@@ -48,7 +48,7 @@ public class ClassProgressService {
      * One lesson's progress for one student: its steps are its live {@code activities} and {@code quizzes}.
      *
      * @param completedActivityKeys activities of this lesson that the student finished
-     * @param submittedByQuiz the student's submitted attempts grouped by quiz, newest first in each group
+     * @param submittedByQuiz nonempty groups of the student's submitted attempts on this lesson's live quizzes, newest first
      * @param videoProgress the student's progress on {@code video}; null until they start it
      */
     public record LessonState(
@@ -80,7 +80,7 @@ public class ClassProgressService {
         }
 
         public int stepsDone() {
-            return activitiesDone() + (int) quizzes.stream().filter(quiz -> !attemptsFor(quiz).isEmpty()).count();
+            return activitiesDone() + submittedByQuiz.size();
         }
 
         public boolean completed() {
@@ -89,8 +89,7 @@ public class ClassProgressService {
 
         /** An activity finished, a live quiz started, or the video begun (which is not a step). */
         public boolean started() {
-            return videoProgress != null || !openQuizIds.isEmpty()
-                    || quizzes.stream().anyMatch(quiz -> !attemptsFor(quiz).isEmpty())
+            return videoProgress != null || !openQuizIds.isEmpty() || !submittedByQuiz.isEmpty()
                     || activities.stream().anyMatch(this::finished);
         }
 

@@ -166,10 +166,9 @@ public class PracticeSetDirectory {
                 """.formatted(type.name()) + source.where("a.content_status = 'PUBLISHED'");
     }
 
-    /** How many platform Practice library sets currently exist for {@code type}. */
-    public long countPlatformSets(PracticeType type) {
+    public boolean hasPlatformSets(PracticeType type) {
         Source source = source(type);
-        return jdbc.sql("select count(*)" + source.from() + source.where()).query(Long.class).single();
+        return jdbc.sql("select exists(select 1" + source.from() + source.where() + ")").query(Boolean.class).single();
     }
 
     public PageResponse<AdminPracticeSetRow> adminSets(

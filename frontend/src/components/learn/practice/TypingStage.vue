@@ -122,15 +122,8 @@ watch([() => props.setId, () => props.itemKey], clearLookup)
 
 watch(
   () => props.locked,
-  (locked, wasLocked) => {
-    if (
-      wasLocked &&
-      !locked &&
-      typed.value.trim() &&
-      !candidates.value.length &&
-      !noMatch.value &&
-      !candidateError.value
-    ) {
+  (locked) => {
+    if (!locked && typed.value.trim() && !candidates.value.length && !noMatch.value && !candidateError.value) {
       void loadCandidates()
     }
   },

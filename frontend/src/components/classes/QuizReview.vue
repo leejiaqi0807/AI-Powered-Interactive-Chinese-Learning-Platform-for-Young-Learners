@@ -52,7 +52,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { QuizResult } from '@/types/classes'
-import { formatList } from '@/utils/format'
+import { consecutiveRanges, formatList } from '@/utils/format'
 
 /**
  * The review of a lesson quiz attempt, under its result in focus mode and on an earlier attempt's page. Every wrong
@@ -73,14 +73,7 @@ const correctSummary = computed(() => {
     .map((question) => question.number)
     .sort((a, b) => a - b)
   if (!numbers.length) return ''
-  const runs: string[] = []
-  let start = numbers[0]!
-  numbers.forEach((number, position) => {
-    const next = numbers[position + 1]
-    if (next === number + 1) return
-    runs.push(start === number ? String(number) : `${start}–${number}`)
-    if (next !== undefined) start = next
-  })
+  const runs = consecutiveRanges(numbers).map(([from, to]) => (from === to ? String(from) : `${from}–${to}`))
   return t('classPlayer.result.correctSummary', { numbers: formatList(runs, locale.value) }, numbers.length)
 })
 

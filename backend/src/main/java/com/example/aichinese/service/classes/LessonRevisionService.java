@@ -378,19 +378,9 @@ public class LessonRevisionService {
     }
 
     private void deleteQuestions(List<QuizQuestion> questions) {
-        deleteOptions(questions);
+        quizOptionRepository.deleteForQuestions(questions);
         quizQuestionRepository.deleteAll(questions);
         quizQuestionRepository.flush();
-    }
-
-    private void deleteOptions(List<QuizQuestion> questions) {
-        if (questions.isEmpty()) {
-            return;
-        }
-        quizOptionRepository.deleteAll(quizOptionRepository.findInDisplayOrder(
-                questions.stream().map(QuizQuestion::getId).toList()));
-        // Delete the options before deleting the questions.
-        quizOptionRepository.flush();
     }
 
     void deleteKeyPhrases(Long lessonId) {

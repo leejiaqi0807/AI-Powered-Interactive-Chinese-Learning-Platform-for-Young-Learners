@@ -59,10 +59,7 @@
   width: 8rem;
 }
 
-.admin-questions-col-difficulty {
-  width: 7rem;
-}
-
+.admin-questions-col-difficulty,
 .admin-questions-col-level {
   width: 7rem;
 }

@@ -22,6 +22,9 @@ final class DemoClassContent {
     }
 
     record Word(String chinese, String pinyin, String meaning) {
+        String explanation() {
+            return chinese + " (" + pinyin + ") means “" + meaning + "”.";
+        }
     }
 
     /** The situation question: what the student is in, and which key phrase is the one clearly best reply. */
@@ -594,19 +597,19 @@ final class DemoClassContent {
         List<Word> phrases = spec.phrases();
         Word reply = phrases.get(spec.situation().reply());
         List<Word> sentences = phrases.stream().filter(phrase -> !phrase.equals(reply)).toList();
-        Word sentence = sentences.get(0);
-        Word heard = sentences.get(sentences.size() - 1);
+        Word sentence = sentences.getFirst();
+        Word heard = sentences.getLast();
         List<Word> words = spec.words();
         return List.of(
                 wordMeaning(words, words.get(0), 3, "Say it aloud: " + words.get(0).pinyin() + "."),
                 wordMeaning(words, words.get(1), 2, null),
                 new Question(MULTIPLE_CHOICE, spec.situation().prompt(), phraseOptions(phrases, reply, 1),
-                        reply.chinese() + " (" + reply.pinyin() + ") means “" + reply.meaning() + "”.",
+                        reply.explanation(),
                         spec.situation().hint(), null),
                 new Question(MULTIPLE_CHOICE, "What does " + sentence.chinese() + " (" + sentence.pinyin() + ") mean?",
                         rotate(pickUpToFour(phrases, sentence).stream()
                                 .map(phrase -> new Option(phrase.meaning(), phrase.equals(sentence))).toList(), 2),
-                        sentence.chinese() + " (" + sentence.pinyin() + ") means “" + sentence.meaning() + "”.", null, null),
+                        sentence.explanation(), null, null),
                 new Question(LISTEN_CHOOSE, "Listen and choose: which phrase did you hear?",
                         phraseOptions(phrases, heard, 2),
                         "You heard " + heard.chinese() + " (" + heard.pinyin() + "): “" + heard.meaning() + "”.",
@@ -616,7 +619,7 @@ final class DemoClassContent {
     private static Question wordMeaning(List<Word> words, Word word, int rotateBy, String hint) {
         return new Question(MULTIPLE_CHOICE, "What does " + word.chinese() + " mean?",
                 rotate(words.stream().map(other -> new Option(other.meaning(), other.equals(word))).toList(), rotateBy),
-                word.chinese() + " (" + word.pinyin() + ") means “" + word.meaning() + "”.", hint, null);
+                word.explanation(), hint, null);
     }
 
     private static List<Option> phraseOptions(List<Word> phrases, Word answer, int rotateBy) {

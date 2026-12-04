@@ -19,6 +19,8 @@ import com.example.aichinese.entity.enums.PublishStatus;
 
 public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQuestion, Long> {
 
+    boolean existsAnyBy();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<LevelCheckQuestion> findLockedById(Long id);
 
@@ -29,7 +31,7 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
     /** Includes earlier questions even if they were unpublished during the learner's run. */
     @Query("""
             select q from LevelCheckQuestion q
-            where q.publishStatus = com.example.aichinese.entity.enums.PublishStatus.PUBLISHED or q.id in :answeredIds
+            where q.publishStatus = PUBLISHED or q.id in :answeredIds
             order by q.id asc
             """)
     List<LevelCheckQuestion> findPublishedOrAnswered(@Param("answeredIds") Set<Long> answeredIds);
@@ -38,8 +40,8 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
     @Query(value = """
             select q from LevelCheckQuestion q
             order by q.mandarinLevel asc,
-                     case when q.difficulty = com.example.aichinese.entity.enums.LevelCheckDifficulty.EASY then 0
-                          when q.difficulty = com.example.aichinese.entity.enums.LevelCheckDifficulty.MEDIUM then 1
+                     case when q.difficulty = EASY then 0
+                          when q.difficulty = MEDIUM then 1
                           else 2 end,
                      q.id asc
             """,

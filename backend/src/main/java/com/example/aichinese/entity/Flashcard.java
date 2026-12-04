@@ -27,9 +27,4 @@ public class Flashcard extends LessonActivity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "revision_source_id", foreignKey = @ForeignKey(name = "fk_flashcards_revision_source"))
     private Flashcard revisionSource;
-
-    @Override
-    public Long getRevisionSourceId() {
-        return revisionSource == null ? null : revisionSource.entityId();
-    }
 }
