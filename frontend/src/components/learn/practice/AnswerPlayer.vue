@@ -171,7 +171,6 @@ const audioFailed = ref(false)
 const nextButton = useTemplateRef<HTMLButtonElement>('nextButton')
 const typingStage = useTemplateRef<InstanceType<typeof TypingStage>>('typingStage')
 const locked = computed(() => check.value !== null || run.busy.value)
-const answerDisabled = computed(() => answer.value === null || run.busy.value || hint.loading.value)
 const comesBack = computed(() => check.value?.correct === true && given.value?.confidence === 'GUESS' && !isAgain.value)
 const hint = useStuckHint({
   itemKey: computed(() => (item.value ? position.value + ':' + item.value.key : null)),
@@ -179,6 +178,7 @@ const hint = useStuckHint({
   open: computed(() => !locked.value && item.value !== null),
   load: () => practiceApi.hint(props.set.type, props.set.id, item.value?.key ?? '', props.set),
 })
+const answerDisabled = computed(() => answer.value === null || run.busy.value || hint.loading.value)
 
 watch(answer, hint.poke)
 

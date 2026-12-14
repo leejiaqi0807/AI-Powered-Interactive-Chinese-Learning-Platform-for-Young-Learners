@@ -212,7 +212,6 @@ import '@/styles/plan.css'
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
@@ -251,6 +250,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { planPathMessages } from '@/plugins/planPathMessages'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
@@ -301,6 +301,7 @@ const draft = ref<GoalDraft>(emptyDraft())
 
 const { picked, togglePick, pickError, whenSaved } = usePlanPick(data, () => t('plan.path.pickError'))
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 /** The drawer opens on the plan's own goal: there is nothing to rebuild until the learner changes it (S12.11). */
 const baselineDraft = computed(() =>
@@ -432,25 +433,24 @@ async function rebuild(): Promise<void> {
   if (rebuilding.value || !canRebuild.value) return
   rebuilding.value = true
   actionFailure.value = null
-  const session = getAuthSessionVersion()
-  const stillCurrent = () => !isUnmounted() && session === getAuthSessionVersion()
+  const isStale = guardRequest()
   const target = draft.value
   const base = data.value?.id
   const language = locale.value
   try {
     await whenSaved()
-    if (!stillCurrent()) return
+    if (isStale()) return
     const updated = await goalSubmission.send(target, language, base)
-    if (!stillCurrent()) return
+    if (isStale()) return
     resource.replace(updated)
     updating.value = false
     showToast(t('plan.page.updated'))
   } catch (reason) {
-    if (!stillCurrent()) return
+    if (isStale()) return
     unconfirmed.value ||= isWriteOutcomeUnknown(reason) || hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)
     if (unconfirmed.value) {
       const latest = await planApi.plan().catch(() => undefined)
-      if (!stillCurrent()) return
+      if (isStale()) return
       if (latest !== undefined && latest?.id !== base) {
         resource.replace(latest)
         updating.value = false
@@ -464,7 +464,7 @@ async function rebuild(): Promise<void> {
     await nextTick()
     errorNotice.value?.focus()
   } finally {
-    if (stillCurrent()) rebuilding.value = false
+    if (!isStale()) rebuilding.value = false
   }
 }
 

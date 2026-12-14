@@ -184,6 +184,7 @@ import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { mistakesReview, practiceSetRoute } from '@/config/practiceActivities'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
@@ -207,6 +208,7 @@ const MOVE_DATE_DAYS = 7
 const { t, locale } = useLocalMessages({ studentHome: studentHomeMessages, plan: planSummaryMessages })
 const resource = useResource(planApi.home)
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 const { toast, showToast } = useToast()
 // Xiaomei is offered when she can reply in text or the server names a live video deployment.
 const { liveVideoDeploymentId } = usePublicPlatformSettings()
@@ -218,6 +220,9 @@ const { online } = useOnlineStatus(async () => {
 
 const home = resource.data
 const plan = computed(() => home.value?.plan ?? null)
+const xiaomeiAvailable = computed(() =>
+  Boolean(home.value && canTalkWithXiaomei(home.value.textConversationAvailable, liveVideoDeploymentId.value)),
+)
 const redirectingToSetup = computed(() => home.value?.setupState === 'NOT_STARTED')
 const retrying = ref(false)
 const sending = ref(false)
@@ -348,7 +353,7 @@ const todayItems = computed<TimelineItem[]>(() => {
         action: { label: t('studentHome.practise'), to: practiceSetRoute(practice.type, practice.setId) },
       })
     }
-    if (canTalkWithXiaomei(value.textConversationAvailable, liveVideoDeploymentId.value)) items.push(xiaomeiItem(true))
+    if (xiaomeiAvailable.value) items.push(xiaomeiItem(true))
     const optional = summary.optionalClass
     if (optional) {
       items.push({
@@ -377,7 +382,7 @@ const todayItems = computed<TimelineItem[]>(() => {
         action: { label: t('studentHome.startReview'), to: { name: 'student-practice-review' } },
       })
     }
-    if (canTalkWithXiaomei(value.textConversationAvailable, liveVideoDeploymentId.value)) items.push(xiaomeiItem(false))
+    if (xiaomeiAvailable.value) items.push(xiaomeiItem(false))
   }
   if (!items.length) items.push(practiceItem())
   return items
@@ -404,25 +409,22 @@ const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
     meta: t('studentHome.joinClassMeta'),
     action: { label: t('studentHome.findClass'), to: { name: 'student-classes-find' } },
   },
-  ...(home.value && canTalkWithXiaomei(home.value.textConversationAvailable, liveVideoDeploymentId.value)
-    ? [xiaomeiItem(true)]
-    : []),
+  ...(xiaomeiAvailable.value ? [xiaomeiItem(true)] : []),
 ])
 
 async function sendAgain(): Promise<void> {
   if (sending.value) return
-  const session = getAuthSessionVersion()
-  const stillActive = () => !isUnmounted() && session === getAuthSessionVersion()
+  const isStale = guardRequest()
   sending.value = true
   sendFailure.value = null
   try {
     const sent = await accountOpsApi.resendEmailConfirmation()
-    if (stillActive() && home.value) {
+    if (!isStale() && home.value) {
       resource.replace({ ...home.value, email: sent })
       if (sent.deliveryAvailable) showToast(t('studentHome.linkSent', { email: sent.email }))
     }
   } catch (reason) {
-    if (!stillActive()) return
+    if (isStale()) return
     if (home.value && hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED)) {
       resource.replace({ ...home.value, email: { ...home.value.email, confirmed: true } })
     } else {

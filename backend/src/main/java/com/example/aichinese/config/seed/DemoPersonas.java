@@ -2,6 +2,10 @@ package com.example.aichinese.config.seed;
 
 import java.util.List;
 
+import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.RoleName;
+import com.example.aichinese.repository.UserRepository;
+
 /**
  * The accounts of the demo profile (the same people as in the low-fidelity prototype). Module seeders that run after
  * {@link DemoContentSeeder} look accounts up by these e-mails. Every learner shares {@code DEMO_STUDENT_PASSWORD}; the
@@ -23,6 +27,11 @@ public final class DemoPersonas {
     public static final List<Persona> OTHER_STUDENTS = List.of(CHEN_HAO, ZHANG_YI, NUR_AISYAH);
 
     private DemoPersonas() {
+    }
+
+    /** The default admin, who made the demo classes; null when no default admin is configured. */
+    static User defaultAdmin(UserRepository userRepository) {
+        return userRepository.findAllByRoleName(RoleName.ADMIN).stream().findFirst().orElse(null);
     }
 
     public record Persona(String email, String displayName) {

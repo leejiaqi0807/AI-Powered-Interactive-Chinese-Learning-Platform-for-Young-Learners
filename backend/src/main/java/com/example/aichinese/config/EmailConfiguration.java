@@ -62,7 +62,6 @@ public class EmailConfiguration {
                 .bind("spring.mail.properties", Bindable.mapOf(String.class, String.class))
                 .orElse(Map.of());
         String keyPrefix = "mail." + protocol;
-        String propertyPrefix = "spring.mail.properties." + keyPrefix;
 
         String host = environment.getProperty("spring.mail.host");
         requireText("spring.mail.host", host);
@@ -91,6 +90,14 @@ public class EmailConfiguration {
                     "app.email.from must be configured when the prod profile is active without an SMTP username.");
         }
         validateInternetAddress(resolvedFrom);
+        requireVerifiedTls(mailProperties, protocol, keyPrefix);
+    }
+
+    /**
+     * The production transport: implicit TLS (smtps) or required STARTTLS, with the server's identity checked and
+     * no setting that skips the certificate checks.
+     */
+    private static void requireVerifiedTls(Map<String, String> mailProperties, String protocol, String keyPrefix) {
         boolean encryptedTransport;
         boolean checkServerIdentity;
         if ("smtps".equals(protocol)) {
@@ -111,6 +118,7 @@ public class EmailConfiguration {
         // Jakarta Mail trusts '*' (every host) or each host listed in ssl.trust without validating its certificate
         // chain, and a socket factory replaces the certificate checks altogether: either would leave at most the
         // host-name check.
+        String propertyPrefix = "spring.mail.properties." + keyPrefix;
         if (StringUtils.hasText(mailProperties.get(keyPrefix + ".ssl.trust"))) {
             throw new IllegalStateException(
                     propertyPrefix + ".ssl.trust must not be set when the prod profile is active.");

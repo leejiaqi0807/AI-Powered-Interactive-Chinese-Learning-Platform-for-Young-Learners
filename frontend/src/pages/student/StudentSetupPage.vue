@@ -282,7 +282,7 @@ import { planApi } from '@/api/plan'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import IconGlyph from '@/components/common/IconGlyph.vue'
+import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
@@ -308,11 +308,12 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { usePageActive, usePageRedirect } from '@/composables/usePageNavigation'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { planPathMessages } from '@/plugins/planPathMessages'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
-import type { LevelCheckAnswer, LevelCheckStep } from '@/types/learn'
+import type { LevelCheckAnswer, LevelCheckResult } from '@/types/learn'
 import type { LearningPlan, PlanOptions, PlanSelfLevel } from '@/types/plan'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
@@ -344,7 +345,7 @@ interface FooterAction {
   label: string
   run: () => void
   disabled?: boolean
-  icon?: string
+  icon?: IconName
 }
 
 /** The steps that ask for part of the goal. */
@@ -398,7 +399,7 @@ const checkQuestion = ref<{ answered: number; max: number } | null>(null)
 /** The finished level check; null when it was skipped. */
 const check = ref<{
   answers: LevelCheckAnswer[]
-  result: NonNullable<LevelCheckStep['result']>
+  result: LevelCheckResult
   runToken: string | null
 } | null>(null)
 const plan = ref<LearningPlan | null>(null)
@@ -418,6 +419,7 @@ const canSaveEdit = computed(
     !sameGoal(editDraft.value, draft.value),
 )
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 watch(
   step,
@@ -727,21 +729,14 @@ function startErrorAction(reason: unknown): 'rebuild' | 'pickDate' | null {
 async function buildAgain(): Promise<void> {
   if (pendingAction.value !== null || finished.value || step.value !== 'path') return
   pendingAction.value = 'rebuild'
-  const session = getAuthSessionVersion()
+  const isStale = guardRequest()
   let fresh: PlanOptions | null
   try {
     fresh = await refreshOptions()
   } finally {
     if (!isUnmounted() && pendingAction.value === 'rebuild') pendingAction.value = null
   }
-  if (
-    isUnmounted() ||
-    session !== getAuthSessionVersion() ||
-    leaving.value ||
-    pendingAction.value !== null ||
-    finished.value ||
-    step.value !== 'path'
-  ) {
+  if (isStale() || leaving.value || pendingAction.value !== null || finished.value || step.value !== 'path') {
     return
   }
   const today = fresh?.today ?? setupOptions.value?.today
@@ -796,11 +791,7 @@ function checkProgress(answered: number, max: number): void {
   checkQuestion.value = { answered, max }
 }
 
-function checkFinished(
-  answers: LevelCheckAnswer[],
-  result: NonNullable<LevelCheckStep['result']>,
-  runToken: string | null,
-): void {
+function checkFinished(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null): void {
   check.value = { answers, result, runToken }
   step.value = 'checkDone'
 }

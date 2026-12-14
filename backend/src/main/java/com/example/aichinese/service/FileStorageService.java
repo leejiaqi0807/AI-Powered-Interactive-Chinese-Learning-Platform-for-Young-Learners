@@ -6,12 +6,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
-import java.nio.file.Path;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -69,6 +69,9 @@ public class FileStorageService {
                     UploadStorageSupport.FileSignature.JPEG),
             "Unsupported image file type. Allowed types are PNG, JPG, and JPEG.",
             "Uploaded image content does not match the declared PNG/JPG/JPEG type.");
+
+    /** Upload rows removed per bulk delete. */
+    private static final int DELETE_BATCH_SIZE = 500;
 
     private final UploadedFileRepository uploadedFileRepository;
     private final UploadProperties uploadProperties;
@@ -159,8 +162,6 @@ public class FileStorageService {
     public StoredFileDownload loadSupportScreenshot(UploadedFile uploadedFile) {
         return UploadStorageSupport.loadManagedFile(supportDirectory(), uploadedFile, "Requested file could not be found.");
     }
-
-    private static final int DELETE_BATCH_SIZE = 500;
 
     /** Removes a batch of support screenshots in bounded DB deletes, detaches them, and schedules disk cleanup after commit. */
     @Transactional

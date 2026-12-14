@@ -312,13 +312,13 @@ import { computed, nextTick, reactive, ref, shallowRef, useId, watch } from 'vue
 import { I18nT } from 'vue-i18n'
 
 import { adminAiApi } from '@/api/ai'
-import { getAuthSessionVersion } from '@/api/http'
 import DataNotice from '@/components/common/DataNotice.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminAiMessages, adminAiProviderLabel } from '@/plugins/adminAiMessages'
 import { appLocale } from '@/plugins/i18n'
 import {
@@ -371,6 +371,7 @@ const DEFAULT_ANTHROPIC_EFFORT = 'low'
 const SECRET_PATTERN = /^[\x21-\x7E]{1,400}$/
 const MODEL_PATTERN = /^[\x21-\x7E]{1,120}$/
 const DEPLOYMENT_PATTERN = /^[A-Za-z0-9_-]{1,100}$/
+const APP_ID_PATTERN = /^\d{1,20}$/
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 type FieldName =
@@ -403,6 +404,7 @@ const formRef = ref<HTMLFormElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const testButton = ref<HTMLButtonElement | null>(null)
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 function draftFrom(config: AdminAiFeatureConfig): Draft {
   return {
@@ -548,7 +550,7 @@ const issues = computed<Partial<Record<FieldName, string>>>(() => {
   if (draft.source !== 'CUSTOM') return {}
   const found: Partial<Record<FieldName, string>> = {}
   const kind = props.config.kind
-  if (kind === 'TEXT' || kind === 'IMAGE') {
+  if (textLike.value) {
     if (!providerOptions.value.includes(draft.provider)) found.provider = t('adminAi.providers.providerRequired')
     const url = draft.apiBaseUrl.trim()
     if (url && !isAllowedBaseUrl(url)) found.apiBaseUrl = t('adminAi.providers.baseUrlInvalid')
@@ -567,7 +569,7 @@ const issues = computed<Partial<Record<FieldName, string>>>(() => {
     else if (!secret && secretKeyNeeded.value) {
       found.secretKey = props.config.secretKeySet ? secretKeyHint.value : t('adminAi.providers.secretKeyRequired')
     }
-    if (!/^\d{1,20}$/.test(draft.appId.trim())) found.appId = t('adminAi.providers.appIdInvalid')
+    if (!APP_ID_PATTERN.test(draft.appId.trim())) found.appId = t('adminAi.providers.appIdInvalid')
   } else {
     const deployment = draft.deploymentId.trim()
     if (!deployment) found.deploymentId = t('adminAi.providers.deploymentRequired')
@@ -665,25 +667,25 @@ const unplacedError = computed(() => {
   return unplacedErrors.value.map((message) => localizeServerMessage(message)).join(' ') || null
 })
 
-const blank = (value: string) => value.trim() || null
+const trimmedOrNull = (value: string) => value.trim() || null
 
 /** The PUT body: fields of the feature's kind (saved values when not custom), every other field null. */
 function payload(): AdminAiFeatureUpdate {
   const custom = draft.source === 'CUSTOM'
   const base = custom ? draft : draftFrom(props.config)
   const kind = props.config.kind
-  const text = kind === 'TEXT' || kind === 'IMAGE'
+  const text = textLike.value
   return {
     source: draft.source,
-    provider: text ? blank(base.provider) : null,
-    apiBaseUrl: text ? blank(base.apiBaseUrl) : null,
-    modelName: text ? blank(base.modelName) : null,
-    effort: text && base.provider === 'anthropic' ? blank(base.effort) : null,
-    apiKey: text && custom ? blank(draft.apiKey) : null,
-    secretId: kind === 'SPEECH' ? blank(base.secretId) : null,
-    secretKey: kind === 'SPEECH' && custom ? blank(draft.secretKey) : null,
-    appId: kind === 'SPEECH' ? blank(base.appId) : null,
-    deploymentId: kind === 'VIDEO' ? blank(base.deploymentId) : null,
+    provider: text ? trimmedOrNull(base.provider) : null,
+    apiBaseUrl: text ? trimmedOrNull(base.apiBaseUrl) : null,
+    modelName: text ? trimmedOrNull(base.modelName) : null,
+    effort: text && base.provider === 'anthropic' ? trimmedOrNull(base.effort) : null,
+    apiKey: text && custom ? trimmedOrNull(draft.apiKey) : null,
+    secretId: kind === 'SPEECH' ? trimmedOrNull(base.secretId) : null,
+    secretKey: kind === 'SPEECH' && custom ? trimmedOrNull(draft.secretKey) : null,
+    appId: kind === 'SPEECH' ? trimmedOrNull(base.appId) : null,
+    deploymentId: kind === 'VIDEO' ? trimmedOrNull(base.deploymentId) : null,
   }
 }
 
@@ -756,8 +758,7 @@ async function save(): Promise<void> {
     focusField(invalid)
     return
   }
-  const authSession = getAuthSessionVersion()
-  const isStale = () => isUnmounted() || authSession !== getAuthSessionVersion()
+  const isStale = guardRequest()
   const sent = { ...draft }
   const submitted = JSON.stringify(sent)
   const feature = props.config.feature
@@ -828,8 +829,7 @@ const testDetail = computed(() => {
 
 async function runTest(): Promise<void> {
   if (testing.value) return
-  const authSession = getAuthSessionVersion()
-  const isStale = () => isUnmounted() || authSession !== getAuthSessionVersion()
+  const isStale = guardRequest()
   testing.value = true
   testOutcome.value = null
   testFailure.value = null

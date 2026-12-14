@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { checkChoice, deferred } from '@/test/helpers'
 import { checkDone, checkStep } from '@/test/planFixtures'
-import type { LevelCheckStep } from '@/types/learn'
+import type { LevelCheckResult, LevelCheckStep } from '@/types/learn'
 
 const api = vi.hoisted(() => ({ next: vi.fn() }))
 
@@ -193,11 +193,7 @@ describe('LevelCheckRunner', () => {
     await wrapper.get('[data-testid="continue"]').trigger('click')
     await flushPromises()
 
-    const [answers, result, runToken] = wrapper.emitted('finished')![0] as [
-      unknown,
-      LevelCheckStep['result'],
-      string | null,
-    ]
+    const [answers, result, runToken] = wrapper.emitted('finished')![0] as [unknown, LevelCheckResult, string | null]
     expect(answers).toEqual([{ questionId: 1, optionId: 12 }])
     expect(result).toMatchObject({ level: 'BEGINNER_1' })
     expect(runToken).toBeNull()

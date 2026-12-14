@@ -128,6 +128,8 @@ import { firstQueryText, withoutQueryKeys } from '@/utils/routeQuery'
  * Opens an e-mailed confirmation link: a changed address (Account; the server signs the account out everywhere) or,
  * with `kind=signup`, a new account's address (nothing else changes and learning goes on).
  */
+
+/** The sign-in page after a changed address, with its "e-mail changed" notice. */
 const EMAIL_CHANGED_AUTH_ROUTE: RouteLocationRaw = { name: 'auth', query: { email: 'changed' } }
 
 const route = useRoute()

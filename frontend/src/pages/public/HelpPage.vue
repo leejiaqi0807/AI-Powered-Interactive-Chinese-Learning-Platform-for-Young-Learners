@@ -211,7 +211,7 @@ import { appLocale } from '@/plugins/i18n'
 import type { SupportTopic, VisitorSupportMessage } from '@/types/ops'
 import { isNetworkError, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { isValidEmail } from '@/utils/email'
-import { restoreFocusIfDropped } from '@/utils/focus'
+import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { queryOption } from '@/utils/routeQuery'
 import { truncateText } from '@/utils/truncateText'
@@ -429,7 +429,7 @@ async function submit(): Promise<void> {
     // the contact card or dropped to body (never steal focus if the visitor moved elsewhere while sending).
     await nextTick()
     const active = document.activeElement
-    if (!active || active === document.body || !active.isConnected || contactSection.value?.contains(active)) {
+    if (focusStayedOrDropped(null) || (active && contactSection.value?.contains(active))) {
       sendAnotherButton.value?.focus()
     }
     return

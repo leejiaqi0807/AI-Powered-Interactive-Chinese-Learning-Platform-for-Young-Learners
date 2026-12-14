@@ -62,12 +62,21 @@ let capturedPointer: number | null = null
 let windowPointerFallback = false
 let lastCommittedStrokes: StrokePoint[][] | null = null
 let disposed = false
-let cursor: StrokePoint = { x: props.cellSize / 2, y: props.cellSize / 2 }
+let cursor: StrokePoint = cellCentre(0)
 let showCursor = false
 let context: CanvasRenderingContext2D | null = null
 let palette = { ink: '', guide: '', model: '', font: '', cursor: '', paper: '' }
 const forcedColorsQuery = typeof window !== 'undefined' ? window.matchMedia?.('(forced-colors: active)') : undefined
 let forcedColors = false
+
+/** The middle of a cell: where the keyboard cursor starts, and lands on Page Up / Page Down. */
+function cellCentre(cell: number): StrokePoint {
+  return { x: cell * props.cellSize + props.cellSize / 2, y: props.cellSize / 2 }
+}
+
+function clampCell(cell: number): number {
+  return Math.min(glyphs.value.length - 1, Math.max(0, cell))
+}
 
 function setup(): void {
   const element = canvas.value
@@ -296,10 +305,9 @@ function onKeydown(event: KeyboardEvent): void {
   }
   if (!current && glyphs.value.length > 1 && (event.key === 'PageDown' || event.key === 'PageUp')) {
     event.preventDefault()
-    const currentCell = Math.min(glyphs.value.length - 1, Math.max(0, Math.floor(cursor.x / props.cellSize)))
-    const nextCell = Math.min(glyphs.value.length - 1, Math.max(0, currentCell + (event.key === 'PageDown' ? 1 : -1)))
+    const currentCell = clampCell(Math.floor(cursor.x / props.cellSize))
     showCursor = true
-    cursor = { x: nextCell * props.cellSize + props.cellSize / 2, y: props.cellSize / 2 }
+    cursor = cellCentre(clampCell(currentCell + (event.key === 'PageDown' ? 1 : -1)))
     redraw()
     scrollCursorIntoView()
     return
@@ -330,7 +338,7 @@ onBeforeUnmount(() => {
 })
 watch([() => props.characters, () => props.cellSize], () => {
   cancelStroke()
-  cursor = { x: props.cellSize / 2, y: props.cellSize / 2 }
+  cursor = cellCentre(0)
   setup()
 })
 watch(

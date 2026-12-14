@@ -27,6 +27,8 @@ public class LearnerNotifications {
 
     /** "New in Practice" goes to the learners who earned XP in this many days, today included. */
     private static final int ACTIVE_DAYS = 30;
+    /** The mistakes reminder's time estimate: a waiting mistake takes about half a minute to fix. */
+    private static final int MISTAKES_PER_MINUTE = 2;
     private static final String RANK_TARGET = "RANK";
     private static final String LESSON_TARGET = "LESSON";
     private static final String PROGRESS_PATH = "/student/progress";
@@ -68,7 +70,7 @@ public class LearnerNotifications {
     }
 
     public static Notification mistakesToReviewDraft(long waiting) {
-        long minutes = Math.ceilDiv(waiting, 2);
+        long minutes = Math.ceilDiv(waiting, MISTAKES_PER_MINUTE);
         return NotificationService.draft(NotificationType.MISTAKES_TO_REVIEW,
                 "Mistakes to review",
                 "You have " + waiting + " mistakes saved. Fixing them takes about " + minutes + " minutes.",

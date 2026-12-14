@@ -206,26 +206,33 @@ public class AccountDeletionService {
      * with other users' notifications, avoiding AB-BA deadlocks with concurrent bulk read/unread marks.
      */
     private void deleteNotificationsInOrder(Long userId, List<Long> requestIds, List<Long> reportIds) {
+        deleteOwnNotifications(userId);
+        deleteNotificationsAbout(requestIds, reportIds);
+    }
+
+    /** The account's own notifications, in ascending primary-key slices. */
+    private void deleteOwnNotifications(Long userId) {
         long afterId = 0L;
         Pageable slice = PageRequest.of(0, NOTIFICATION_DELETE_BATCH_SIZE);
         while (true) {
             List<Long> ownBatch = notificationRepository.findIdsByUserIdAfter(userId, afterId, slice);
             if (ownBatch.isEmpty()) {
-                break;
+                return;
             }
-            List<Long> locked = notificationRepository.lockIdsInOrder(ownBatch);
-            if (!locked.isEmpty()) {
-                notificationRepository.deleteByIdIn(locked);
-            }
+            deleteLocked(ownBatch);
             if (ownBatch.size() < NOTIFICATION_DELETE_BATCH_SIZE) {
-                break;
+                return;
             }
             long nextAfterId = ownBatch.getLast();
             if (nextAfterId <= afterId) {
-                break;
+                return;
             }
             afterId = nextAfterId;
         }
+    }
+
+    /** Admin notifications about the account's support requests or AI reports, in ascending primary-key order. */
+    private void deleteNotificationsAbout(List<Long> requestIds, List<Long> reportIds) {
         TreeSet<Long> targetNotificationIds = new TreeSet<>();
         if (!requestIds.isEmpty()) {
             targetNotificationIds.addAll(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, requestIds));
@@ -238,11 +245,15 @@ public class AccountDeletionService {
         }
         List<Long> ordered = new ArrayList<>(targetNotificationIds);
         for (int start = 0; start < ordered.size(); start += NOTIFICATION_DELETE_BATCH_SIZE) {
-            List<Long> batch = ordered.subList(start, Math.min(start + NOTIFICATION_DELETE_BATCH_SIZE, ordered.size()));
-            List<Long> locked = notificationRepository.lockIdsInOrder(batch);
-            if (!locked.isEmpty()) {
-                notificationRepository.deleteByIdIn(locked);
-            }
+            deleteLocked(ordered.subList(start, Math.min(start + NOTIFICATION_DELETE_BATCH_SIZE, ordered.size())));
+        }
+    }
+
+    /** Locks the notifications that still exist of {@code ids} in ascending order, then deletes them. */
+    private void deleteLocked(List<Long> ids) {
+        List<Long> locked = notificationRepository.lockIdsInOrder(ids);
+        if (!locked.isEmpty()) {
+            notificationRepository.deleteByIdIn(locked);
         }
     }
 

@@ -56,6 +56,7 @@ class PlanViewAssembler {
 
     /** Progress may trail the time passed by this many points and still be "on track". */
     private static final int ON_TRACK_TOLERANCE = 10;
+    /** This week's to-dos list at most this many of the lessons done in the plan week. */
     private static final int DONE_TASKS = 2;
 
     private final LearningPlanStepRepository stepRepository;

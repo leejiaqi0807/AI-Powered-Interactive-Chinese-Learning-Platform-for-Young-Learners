@@ -92,16 +92,7 @@ public class XiaomeiMemoryService {
         if (facts == null || facts.isEmpty()) {
             return remembered(notes);
         }
-        Set<String> known = new HashSet<>();
-        for (XiaomeiMemoryNote note : notes) {
-            String knownText = note.isPlanGoal()
-                    ? goalForPrompt(note.getText(), note.getPlanReason())
-                    : note.getText();
-            String normalizedKey = key(knownText);
-            if (normalizedKey != null) {
-                known.add(normalizedKey);
-            }
-        }
+        Set<String> known = knownKeys(notes);
         List<XiaomeiMemoryNote> added = new ArrayList<>();
         for (String fact : facts) {
             if (added.size() == MAX_FACTS_PER_CHAT) {
@@ -312,6 +303,21 @@ public class XiaomeiMemoryService {
                 .sorted(Comparator.comparing((XiaomeiMemoryNote note) -> !note.isPlanGoal()))
                 .map(note -> new XiaomeiResponses.MemoryNote(note.getId(), note.getText(), note.getPlanReason()))
                 .toList();
+    }
+
+    /** The {@link #key} of every note, remembered or forgotten; the plan's goal as Xiaomei is told it. */
+    private static Set<String> knownKeys(List<XiaomeiMemoryNote> notes) {
+        Set<String> known = new HashSet<>();
+        for (XiaomeiMemoryNote note : notes) {
+            String knownText = note.isPlanGoal()
+                    ? goalForPrompt(note.getText(), note.getPlanReason())
+                    : note.getText();
+            String normalizedKey = key(knownText);
+            if (normalizedKey != null) {
+                known.add(normalizedKey);
+            }
+        }
+        return known;
     }
 
     /** Two notes are the same note whatever their case, compatibility form, spacing and final full stop. */

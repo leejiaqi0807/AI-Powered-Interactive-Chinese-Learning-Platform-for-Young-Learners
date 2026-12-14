@@ -42,7 +42,6 @@ import com.example.aichinese.entity.VideoProgress;
 import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.RecordedVideoSourceType;
-import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
@@ -93,7 +92,7 @@ public class DemoClassesSeeder implements CommandLineRunner {
         if (classes.count() > 0) {
             return;
         }
-        User author = users.findAllByRoleName(RoleName.ADMIN).stream().findFirst().orElse(null);
+        User author = DemoPersonas.defaultAdmin(users);
 
         // The class Amira works through: published 8 weeks ago.
         CoursePackage campusLife = createClass("Mandarin for Campus Life",

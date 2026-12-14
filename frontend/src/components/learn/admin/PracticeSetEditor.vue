@@ -201,7 +201,7 @@
           ref="addItemButton"
           class="btn btn-secondary btn-sm"
           type="button"
-          :disabled="form.items.length >= 30"
+          :disabled="form.items.length >= MAX_ITEMS"
           @click="addItem"
         >
           <IconGlyph name="plus" :size="14" />
@@ -269,6 +269,9 @@ const props = defineProps<{
   saveSet: typeof adminLearningApi.savePracticeSet
 }>()
 const emit = defineEmits<{ close: []; inspect: []; saved: [set: AdminPracticeSetDetail] }>()
+
+/** A set has at most 30 items (the server's rule): Add stops there. */
+const MAX_ITEMS = 30
 
 const { t, locale } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
 const serverRule = (message: string) => localizeServerMessage(message, locale.value)

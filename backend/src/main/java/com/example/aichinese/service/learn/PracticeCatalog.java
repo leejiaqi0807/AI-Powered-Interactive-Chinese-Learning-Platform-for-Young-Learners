@@ -95,10 +95,6 @@ public class PracticeCatalog {
         }
     }
 
-    private static boolean hasWordAndMeaning(PracticeItemDto item) {
-        return !isBlankOrSpaces(item.hanzi()) && !LearnAnswers.normalize(item.meaning()).isEmpty();
-    }
-
     /** {@code gradable} is null for items that are not graded (flashcards and tracing). */
     public record Item(String key, PracticeItemDto data, GradableItem gradable) {
     }
@@ -265,7 +261,7 @@ public class PracticeCatalog {
             if (request.items().isEmpty()) {
                 throw new ResponseStatusException(BAD_REQUEST, ITEM_REQUIRED);
             }
-            if (!request.items().stream().allMatch(PracticeCatalog::hasWordAndMeaning)) {
+            if (!request.items().stream().allMatch(Flashcards::hasWordAndMeaning)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Every card needs Chinese and a meaning.");
             }
             long distinctMeanings = request.items().stream()
@@ -275,6 +271,10 @@ public class PracticeCatalog {
             if (distinctMeanings < 2) {
                 throw new ResponseStatusException(BAD_REQUEST, "Add at least 2 cards with different meanings.");
             }
+        }
+
+        private static boolean hasWordAndMeaning(PracticeItemDto card) {
+            return !isBlankOrSpaces(card.hanzi()) && !LearnAnswers.normalize(card.meaning()).isEmpty();
         }
 
         @Override

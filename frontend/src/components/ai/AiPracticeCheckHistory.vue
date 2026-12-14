@@ -125,7 +125,6 @@
 import { computed, ref, useId, watch } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
-import { getAuthSessionVersion } from '@/api/http'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
@@ -134,6 +133,7 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource, useServerPage } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastMessage } from '@/composables/useToast'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import type { PracticeCheck } from '@/types/ai'
@@ -158,6 +158,7 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })
 const baseId = useId()
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 const checksPage = ref(0)
 const openCheck = ref<PracticeCheck | null>(null)
@@ -189,13 +190,13 @@ defineExpose({ showNewest })
 
 async function deleteCheck(check: PracticeCheck): Promise<void> {
   if (deleting.value) return
-  const sessionVersion = getAuthSessionVersion()
-  const undo = { label: t('common.undo'), run: () => void restoreCheck(check, sessionVersion) }
+  const isStale = guardRequest()
+  const undo = { label: t('common.undo'), run: () => void restoreCheck(check, isStale) }
   deleting.value = true
   detailError.value = null
   try {
     await aiHelperApi.deletePracticeCheck(check.id)
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    if (isStale()) return
     const loaded = checksResource.data.value
     const remaining = loaded ? loaded.items.filter((item) => item.id !== check.id) : []
     const steppingBack = remaining.length === 0 && checksPage.value > 0
@@ -213,7 +214,7 @@ async function deleteCheck(check: PracticeCheck): Promise<void> {
     goToPage(nextPage)
     emit('toast', t('aiHelper.checkDeleted'), undo)
   } catch (reason) {
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    if (isStale()) return
     if (isWriteOutcomeUnknown(reason)) {
       openCheck.value = null
       void checksResource.reload()
@@ -226,28 +227,27 @@ async function deleteCheck(check: PracticeCheck): Promise<void> {
   }
 }
 
-async function restoreCheck(check: PracticeCheck, sessionVersion: number): Promise<void> {
-  const stillActive = () => !isUnmounted() && sessionVersion === getAuthSessionVersion()
-  if (!stillActive()) return
+async function restoreCheck(check: PracticeCheck, isStale: () => boolean): Promise<void> {
+  if (isStale()) return
   try {
     await aiHelperApi.restorePracticeCheck(check.id)
-    if (stillActive()) void checksResource.reload()
+    if (!isStale()) void checksResource.reload()
   } catch (reason) {
-    if (!stillActive()) return
+    if (isStale()) return
     if (!isWriteOutcomeUnknown(reason)) {
       emit('toast', { text: resolveApiError(reason, t('aiHelper.restoreCheckError')), tone: 'error' })
       return
     }
 
     await checksResource.reload()
-    if (!stillActive()) return
+    if (isStale()) return
     if (!checksResource.error.value && checks.value.some((item) => item.id === check.id)) return
     emit(
       'toast',
       { text: t('aiHelper.checkRestoreUnconfirmed'), tone: 'info' },
       {
         label: t('common.retry'),
-        run: () => void restoreCheck(check, sessionVersion),
+        run: () => void restoreCheck(check, isStale),
       },
     )
   }

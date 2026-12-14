@@ -151,7 +151,6 @@ import { computed, reactive, ref, toRef, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { adminAiApi } from '@/api/ai'
-import { getAuthSessionVersion } from '@/api/http'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
 import AdminHintRules from '@/components/admin/AdminHintRules.vue'
 import AppToast from '@/components/common/AppToast.vue'
@@ -159,9 +158,9 @@ import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { normalizeEditableAiNotice } from '@/plugins/aiSafetyMessages'
@@ -199,7 +198,7 @@ const form = reactive<AdminAiSettingsUpdate>({ aiNoticeText: '', sensitiveWordFi
 const noticeField = ref<HTMLTextAreaElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const saving = ref(false)
-const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 const { error: noticeError, validate: validateNotice } = useFieldCheck(toRef(form, 'aiNoticeText'), (text) =>
   text.trim() ? null : t('adminAi.noticeRequired'),
 )
@@ -236,8 +235,7 @@ async function save(): Promise<void> {
     noticeField.value?.focus()
     return
   }
-  const authSession = getAuthSessionVersion()
-  const isStale = () => isUnmounted() || authSession !== getAuthSessionVersion()
+  const isStale = guardRequest()
   const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
   saving.value = true
   actionFailure.value = null

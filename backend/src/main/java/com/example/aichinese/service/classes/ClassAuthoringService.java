@@ -121,7 +121,7 @@ public class ClassAuthoringService {
         }
         List<LearningModule> units = content.units(coursePackage);
         Map<Long, List<Lesson>> lessonsByUnit = content.lessonsByUnit(units);
-        if (!canPublish(coursePackage, lessonsByUnit.values().stream().flatMap(List::stream).toList())) {
+        if (!canPublish(coursePackage, ClassContentSupport.allLessons(lessonsByUnit))) {
             throw new ResponseStatusException(BAD_REQUEST, "To publish a class, give it 2 units with 4 to 6 published lessons.");
         }
         coursePackage.setContentStatus(ContentStatus.PUBLISHED);
@@ -172,7 +172,7 @@ public class ClassAuthoringService {
             throw new ResponseStatusException(CONFLICT, "Only a draft class can be deleted.");
         }
         List<LearningModule> units = content.units(coursePackage);
-        List<Lesson> lessons = content.lessonsByUnit(units).values().stream().flatMap(List::stream).toList();
+        List<Lesson> lessons = ClassContentSupport.allLessons(content.lessonsByUnit(units));
         if (!lessons.isEmpty()) {
             List<Lesson> workingCopies = lessonRepository.findByRevisionOfIdIn(
                     lessons.stream().map(Lesson::getId).toList());
@@ -276,7 +276,7 @@ public class ClassAuthoringService {
 
     private AdminClassResponses.ClassPage page(
             CoursePackage coursePackage, List<LearningModule> units, Map<Long, List<Lesson>> lessonsByUnit) {
-        List<Lesson> lessons = lessonsByUnit.values().stream().flatMap(List::stream).toList();
+        List<Lesson> lessons = ClassContentSupport.allLessons(lessonsByUnit);
         // As in the lesson editor: a working copy counts only while it differs in something learners would see (edits to
         // questions that learners have since locked can no longer be published).
         List<Lesson> workingCopies = lessons.isEmpty() ? List.of()

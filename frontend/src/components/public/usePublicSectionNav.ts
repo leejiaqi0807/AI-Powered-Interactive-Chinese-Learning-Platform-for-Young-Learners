@@ -1,6 +1,8 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
+/** Scroll events this soon after a pinned link (or after each other) are still the link's own scroll settling. */
+const SCROLL_SETTLE_MS = 150
 
 function isEditableTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]'))
@@ -29,7 +31,7 @@ export function usePublicSectionNav(
     clearSettleTimer()
     settleTimer = window.setTimeout(() => {
       settleTimer = null
-    }, 150)
+    }, SCROLL_SETTLE_MS)
   }
 
   function pinSection(id: string): void {

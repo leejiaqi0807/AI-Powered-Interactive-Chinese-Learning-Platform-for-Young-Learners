@@ -31,6 +31,9 @@ import com.example.aichinese.service.learn.LearnClock;
 @Component
 public class AiUsageLimiter {
 
+    /** The answer to too many requests at once; the chat stream gives the same answer for too many open streams. */
+    static final String MINUTE_LIMIT_MESSAGE = "AI request limit reached. Please wait a minute before trying again.";
+
     private final Clock clock;
     private final LearnClock learnClock;
     private final int requestsPerMinute;
@@ -115,8 +118,7 @@ public class AiUsageLimiter {
                     "Daily AI request limit reached.");
         }
         if (counter.getMinuteCount() >= requestsPerMinute) {
-            throw new ResponseStatusException(TOO_MANY_REQUESTS,
-                    "AI request limit reached. Please wait a minute before trying again.");
+            throw new ResponseStatusException(TOO_MANY_REQUESTS, MINUTE_LIMIT_MESSAGE);
         }
     }
 

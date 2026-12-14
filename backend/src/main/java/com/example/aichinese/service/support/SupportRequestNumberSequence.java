@@ -29,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 public class SupportRequestNumberSequence implements CommandLineRunner {
 
     private static final int COUNTER_ROW_ID = 1;
+    private static final long FIRST_NUMBER = 1000;
 
     private final SupportRequestRepository requestRepository;
     private final EntityManager entityManager;
@@ -38,9 +39,12 @@ public class SupportRequestNumberSequence implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         entityManager.createNativeQuery("""
-                insert into support_request_numbers (id, next_number) values (1, 1000)
+                insert into support_request_numbers (id, next_number) values (:id, :firstNumber)
                 on duplicate key update id = id
-                """).executeUpdate();
+                """)
+                .setParameter("id", COUNTER_ROW_ID)
+                .setParameter("firstNumber", FIRST_NUMBER)
+                .executeUpdate();
         SupportRequestNumber counter = lockedCounter();
         counter.setNextNumber(Math.max(counter.getNextNumber(), (long) requestRepository.findHighestNumber() + 1));
     }

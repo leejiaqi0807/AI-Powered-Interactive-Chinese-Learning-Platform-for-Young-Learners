@@ -69,6 +69,8 @@ public class AiPracticeCheckService {
     private static final int MAX_TIP_LENGTH = 300;
     private static final int MAX_LINKABLE_LESSONS = 50;
     private static final int MAX_PHRASES_PER_LESSON = 8;
+    /** How long a retry of a check whose AI call may still be running is told to wait instead of calling again. */
+    private static final Duration CHECK_IN_PROGRESS_WINDOW = Duration.ofMinutes(10);
 
     private final CurrentAccount currentAccount;
     private final AiGateway gateway;
@@ -76,9 +78,8 @@ public class AiPracticeCheckService {
     private final AiPracticeCheckRepository checkRepository;
     private final LessonProgressRepository lessonProgressRepository;
     private final LessonKeyPhraseRepository keyPhraseRepository;
-    /** The lesson of a check is read in a short transaction of its own: the AI call runs outside any transaction. */
+    /** Short transactions before and after the AI call, which runs outside any transaction. */
     private final TransactionRunner transactions;
-
     private final OperationReceipts receipts;
 
     /** A successful receipt holds only a reference. An unsuccessful one can replay its original user-facing reason. */
@@ -109,7 +110,7 @@ public class AiPracticeCheckService {
             var preparation = transactions.writeReadCommitted(() -> {
                 currentAccount.lock(currentUser);
                 var claim = receipts.prepareExternal(operationId, user.getId(), input, ScoreReceipt.class,
-                        Duration.ofMinutes(10), "This practice check is in progress. Please try again shortly.");
+                        CHECK_IN_PROGRESS_WINDOW, "This practice check is in progress. Please try again shortly.");
                 if (claim.callProvider() && lessonId != null) {
                     requireLinkableLesson(user.getId(), lessonId);
                 }

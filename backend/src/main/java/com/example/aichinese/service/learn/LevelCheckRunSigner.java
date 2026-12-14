@@ -30,6 +30,8 @@ class LevelCheckRunSigner {
     private static final String KEY_PURPOSE = "MandarinSpark level check run v1";
     private static final String VERSION = "v1";
     static final Duration RUN_TTL = Duration.ofHours(24);
+    /** How far in the future a token's issue time may be (clock skew between servers). */
+    private static final long MAX_CLOCK_SKEW_SECONDS = 60;
     private static final int MAX_TOKEN_LENGTH = com.example.aichinese.dto.learn.LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH;
 
     private final HmacSigner signer;
@@ -102,7 +104,7 @@ class LevelCheckRunSigner {
             }
             long issuedAt = Long.parseLong(fields[6]);
             long now = clock.now().getEpochSecond();
-            if (issuedAt > now + 60 || now - issuedAt > RUN_TTL.toSeconds()) {
+            if (issuedAt > now + MAX_CLOCK_SKEW_SECONDS || now - issuedAt > RUN_TTL.toSeconds()) {
                 throw restart();
             }
             List<Answer> answered = parseAnswers(fields[3]);

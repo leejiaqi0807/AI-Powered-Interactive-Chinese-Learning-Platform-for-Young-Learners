@@ -1,10 +1,9 @@
-import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
 import type { AppLanguage } from '@/types/api'
 import { retryableSubmission } from '@/utils/retryableSubmission'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useRequestFailure } from '@/composables/useResource'
-import type { LearningPlan } from '@/types/plan'
+import { useStaleGuard } from '@/composables/useStaleGuard'
+import type { GoalInput, LearningPlan } from '@/types/plan'
 import { resolveApiError } from '@/utils/apiError'
 
 import { goalInput, goalSignature, type GoalDraft } from './goalDraft'
@@ -12,7 +11,7 @@ import { goalInput, goalSignature, type GoalDraft } from './goalDraft'
 /** A retry keeps the exact goal and generation language whose receipt the server recorded. */
 export function planGoalSubmission() {
   const submission = retryableSubmission()
-  let request: { id: string; goal: ReturnType<typeof goalInput>; language: AppLanguage } | undefined
+  let request: { id: string; goal: GoalInput; language: AppLanguage } | undefined
   return {
     reset: submission.reset,
     send(draft: GoalDraft, language: AppLanguage, base?: number) {
@@ -42,7 +41,7 @@ interface PlanBuilderOptions {
  * Keeps build results scoped to the active learner and lets a skip wait for the pending draft write.
  */
 export function usePlanBuilder(options: PlanBuilderOptions) {
-  const isUnmounted = useIsUnmounted()
+  const guardRequest = useStaleGuard()
   const {
     failure,
     error: buildError,
@@ -59,8 +58,8 @@ export function usePlanBuilder(options: PlanBuilderOptions) {
     failure.value = null
     options.onStart()
 
-    const session = getAuthSessionVersion()
-    const stillBuilding = () => !isUnmounted() && options.isBuilding() && session === getAuthSessionVersion()
+    const isStale = guardRequest()
+    const stillBuilding = () => !isStale() && options.isBuilding()
 
     try {
       pendingBuild = options.beforeRequest().then(() => (stillBuilding() ? request() : null))

@@ -69,6 +69,10 @@ public class AiService {
     private static final int MIN_STORY_ITEMS = 4;
     private static final int MAX_STORY_ITEMS = 6;
     private static final String DEFAULT_LEVEL = "Beginner (HSK 1-2)";
+    private static final String CHAT_SESSION_NOT_FOUND = "AI chat session was not found.";
+    /** Caps of a quiz question's free text (question, answer, explanation) and of its pinyin and translation. */
+    private static final int MAX_QUESTION_TEXT_LENGTH = 1000;
+    private static final int MAX_QUESTION_GLOSS_LENGTH = 400;
     /**
      * The quiz editor's question types a draft may use: the editor refuses a listen-and-choose question
      * without a recording and a word-and-image one without a picture, and the AI can give neither.
@@ -105,7 +109,7 @@ public class AiService {
             return new PreparedChat(user, language, message, null, List.of());
         }
         AiChatSession session = aiChatSessionRepository.findByIdAndUserId(request.sessionId(), user.getId())
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "AI chat session was not found."));
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, CHAT_SESSION_NOT_FOUND));
         return new PreparedChat(user, language, message, session.getId(), chatHistory(session));
     }
 
@@ -133,7 +137,7 @@ public class AiService {
             User current = currentAccount.lock(currentUser);
             AiChatSession activeSession = prepared.sessionId() == null ? newChatSession(current)
                     : aiChatSessionRepository.findLockedByIdAndUserId(prepared.sessionId(), current.getId())
-                            .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "AI chat session was not found."));
+                            .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, CHAT_SESSION_NOT_FOUND));
             saveChatMessage(activeSession, AiChatSenderRole.USER, prepared.message());
             AiChatMessage answer = saveChatMessage(activeSession, AiChatSenderRole.ASSISTANT, answerText);
             return new AiChatResponse(activeSession.getId(), answer.getId(), answerText, result.status());
@@ -225,13 +229,13 @@ public class AiService {
                     boolean typedAnswer = draft && !type.isOptionBased();
                     String correctAnswer = AiJson.text(question, "correctAnswer");
                     return new AiQuizGeneratorResponse.Question(
-                            TextUtils.safeTruncate(AiJson.text(question, "questionText"), 1000),
+                            TextUtils.safeTruncate(AiJson.text(question, "questionText"), MAX_QUESTION_TEXT_LENGTH),
                             type,
                             typedAnswer ? List.of() : AiJson.strings(question, "options"),
-                            typedAnswer ? TextUtils.safeTruncate(correctAnswer, 1000) : correctAnswer,
-                            TextUtils.safeTruncate(AiJson.text(question, "explanation"), 1000),
-                            TextUtils.safeTruncate(AiJson.text(question, "pinyin"), 400),
-                            TextUtils.safeTruncate(AiJson.text(question, "translation"), 400));
+                            typedAnswer ? TextUtils.safeTruncate(correctAnswer, MAX_QUESTION_TEXT_LENGTH) : correctAnswer,
+                            TextUtils.safeTruncate(AiJson.text(question, "explanation"), MAX_QUESTION_TEXT_LENGTH),
+                            TextUtils.safeTruncate(AiJson.text(question, "pinyin"), MAX_QUESTION_GLOSS_LENGTH),
+                            TextUtils.safeTruncate(AiJson.text(question, "translation"), MAX_QUESTION_GLOSS_LENGTH));
                 })
                 .stream()
                 .filter(question -> question.questionText() != null && question.correctAnswer() != null)

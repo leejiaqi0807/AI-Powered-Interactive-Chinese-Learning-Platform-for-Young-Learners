@@ -98,7 +98,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import IconGlyph from '@/components/common/IconGlyph.vue'
+import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { planPathMessages } from '@/plugins/planPathMessages'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
@@ -202,7 +202,7 @@ const dailyTimeFor = computed(() => {
 })
 
 const week = computed(() => {
-  const rows = [
+  const rows: { key: string; icon: IconName; title: string; meta: string }[] = [
     { key: 'pace', icon: 'clock', title: paceDaily(t, props.plan.pace), meta: dailyTimeFor.value },
     { key: 'dailyGoal', icon: 'target', title: t('common.dailyGoal'), meta: '' },
   ]

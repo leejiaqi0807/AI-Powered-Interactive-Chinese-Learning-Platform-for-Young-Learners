@@ -178,12 +178,13 @@ import '@/styles/ops-admin.css'
 type Period = AdminAnalyticsResponse['days']
 
 const PERIODS: readonly Period[] = [7, 30]
-const CONTENT_STATUSES: readonly (readonly [ContentStatus, string])[] = [
+/** Each status with its label key, in the order its share is listed (and exported). */
+const CONTENT_STATUS_LABELS: readonly (readonly [ContentStatus, string])[] = [
   ['PUBLISHED', 'adminInsights.statusPublished'],
   ['DRAFT', 'adminInsights.statusDraft'],
   ['ARCHIVED', 'adminInsights.statusArchived'],
 ]
-const AI_STATUSES: readonly (readonly [AiResultStatus, string])[] = [
+const AI_STATUS_LABELS: readonly (readonly [AiResultStatus, string])[] = [
   ['SUCCESS', 'adminInsights.aiSuccess'],
   ['UNAVAILABLE', 'adminInsights.aiUnavailable'],
   ['FAILED', 'adminInsights.aiFailed'],
@@ -317,8 +318,8 @@ function sharesByStatus<S extends string>(statuses: readonly (readonly [S, strin
 
 const shareSections = computed(() => {
   if (!data.value) return []
-  const content = sharesByStatus(CONTENT_STATUSES, data.value.contentByStatus)
-  const ai = sharesByStatus(AI_STATUSES, data.value.aiRequestsByStatus)
+  const content = sharesByStatus(CONTENT_STATUS_LABELS, data.value.contentByStatus)
+  const ai = sharesByStatus(AI_STATUS_LABELS, data.value.aiRequestsByStatus)
   return [
     {
       id: 'admin-insights-content',

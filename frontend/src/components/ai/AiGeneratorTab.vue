@@ -110,12 +110,12 @@
 import { computed, nextTick, ref, shallowRef, useId } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
-import { getAuthSessionVersion } from '@/api/http'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { aiGeneratorMessages } from '@/plugins/aiGeneratorMessages'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { appLocale } from '@/plugins/i18n'
@@ -185,6 +185,7 @@ const reportTarget = ref<AiReportTarget | null>(null)
 const resultEl = ref<HTMLElement | null>(null)
 const storyResultRef = ref<InstanceType<typeof AiStoryResult> | null>(null)
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 const topicOptions = computed(() =>
   (isQuiz.value ? QUIZ_TOPICS : STORY_TOPICS).map((key) => {
@@ -217,8 +218,7 @@ const questions = computed<ChoiceQuestion[]>(() => {
 async function make(): Promise<void> {
   const cleanTopic = topic.value.trim()
   if (!cleanTopic || locked.value) return
-  const sessionVersion = getAuthSessionVersion()
-  const stillActive = () => !isUnmounted() && sessionVersion === getAuthSessionVersion()
+  const isStale = guardRequest()
   storyResultRef.value?.stopReading()
   error.value = null
   making.value = true
@@ -227,7 +227,7 @@ async function make(): Promise<void> {
     const result = isQuiz.value
       ? await aiHelperApi.quiz({ ...request, numberOfQuestions: count.value })
       : await aiHelperApi.story(request)
-    if (!stillActive()) return
+    if (isStale()) return
     if (result.status !== 'SUCCESS' || !('questions' in result ? result.questions.length : result.lines.length)) {
       const fallback = t(result.status === 'UNAVAILABLE' ? 'aiHelper.sparkbotUnavailableShort' : errorKey.value)
       error.value = serverMessageOr(result.message, fallback)
@@ -236,14 +236,14 @@ async function make(): Promise<void> {
     generation.value = { topic: cleanTopic, result }
     reported.value = false
   } catch (reason) {
-    if (stillActive()) error.value = resolveApiError(reason, t(errorKey.value))
+    if (!isStale()) error.value = resolveApiError(reason, t(errorKey.value))
     return
   } finally {
     if (!isUnmounted()) making.value = false
-    if (stillActive()) emit('used')
+    if (!isStale()) emit('used')
   }
   await nextTick()
-  if (stillActive()) revealResult(resultEl.value)
+  if (!isStale()) revealResult(resultEl.value)
 }
 
 function report(): void {

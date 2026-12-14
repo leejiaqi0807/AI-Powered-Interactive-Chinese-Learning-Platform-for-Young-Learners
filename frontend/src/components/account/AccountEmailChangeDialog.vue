@@ -67,7 +67,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -75,6 +74,7 @@ import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { accountMessages } from '@/plugins/accountMessages'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { isValidEmail } from '@/utils/email'
@@ -89,6 +89,7 @@ const emit = defineEmits<{ close: []; requested: [pendingEmail: string] }>()
 const { t } = useLocalMessages({ account: accountMessages })
 
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 const sending = ref(false)
 const error = ref<string | null>(null)
@@ -121,7 +122,7 @@ async function submit(): Promise<void> {
     errorTarget.value = 'password'
     return
   }
-  const version = getAuthSessionVersion()
+  const isStale = guardRequest()
   const requestedEmail = normalizedEmail.value
   sending.value = true
   error.value = null
@@ -131,13 +132,13 @@ async function submit(): Promise<void> {
       newEmail: requestedEmail,
       currentPassword: form.password,
     })
-    if (isUnmounted() || version !== getAuthSessionVersion()) return
+    if (isStale()) return
     emit('requested', result.pendingEmail)
   } catch (reason) {
-    if (isUnmounted() || version !== getAuthSessionVersion()) return
+    if (isStale()) return
     if (isWriteOutcomeUnknown(reason)) {
       const latest = await accountOpsApi.settings().catch(() => null)
-      if (isUnmounted() || version !== getAuthSessionVersion()) return
+      if (isStale()) return
       if (latest?.pendingEmail === requestedEmail) emit('requested', requestedEmail)
       else error.value = t('account.emailRequestUnconfirmed', { email: requestedEmail })
     } else {

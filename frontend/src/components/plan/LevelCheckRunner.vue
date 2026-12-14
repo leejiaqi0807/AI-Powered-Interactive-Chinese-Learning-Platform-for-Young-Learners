@@ -62,7 +62,14 @@ import QuestionStage from '@/components/learn/QuestionStage.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
-import type { AnswerCheck, LevelCheckAnswer, LevelCheckStep, MandarinLevel, QuestionView } from '@/types/learn'
+import type {
+  AnswerCheck,
+  LevelCheckAnswer,
+  LevelCheckResult,
+  LevelCheckStep,
+  MandarinLevel,
+  QuestionView,
+} from '@/types/learn'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { questionShortcut } from '@/utils/questionShortcut'
@@ -83,7 +90,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** The question on screen: how many are answered and the most there can be, for the page's progress bar. */
   progress: [answered: number, max: number]
-  finished: [answers: LevelCheckAnswer[], result: NonNullable<LevelCheckStep['result']>, runToken: string | null]
+  finished: [answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null]
 }>()
 
 const { t } = useLocalMessages({ plan: planSetupMessages })

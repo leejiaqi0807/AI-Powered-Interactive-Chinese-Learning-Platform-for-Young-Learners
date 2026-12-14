@@ -66,10 +66,10 @@ import { ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { aiHelperApi } from '@/api/ai'
-import { getAuthSessionVersion } from '@/api/http'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { AiReportAttachment } from '@/types/ai'
 import type { AiResponseReportReason } from '@/types/api'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -94,19 +94,20 @@ const note = ref('')
 const sending = ref(false)
 const error = ref<string | null>(null)
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 const submission = retryableSubmission()
 
 async function send(): Promise<void> {
   if (sending.value) return
-  const sessionVersion = getAuthSessionVersion()
+  const isStale = guardRequest()
   sending.value = true
   error.value = null
   try {
     const payload = { ...props.payload, reasonCategory: reason.value, description: note.value.trim() || undefined }
     await submission.send(payload, (operationId) => aiHelperApi.report(payload, operationId))
-    if (!isUnmounted() && sessionVersion === getAuthSessionVersion()) emit('sent')
+    if (!isStale()) emit('sent')
   } catch (reasonForFailure) {
-    if (!isUnmounted() && sessionVersion === getAuthSessionVersion()) {
+    if (!isStale()) {
       error.value = isWriteOutcomeUnknown(reasonForFailure)
         ? t('aiSafety.reportError')
         : resolveApiError(reasonForFailure)

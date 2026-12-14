@@ -2,6 +2,7 @@ package com.example.aichinese.service.learn;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -51,6 +52,8 @@ public class LevelCheckService {
     private static final List<LevelCheckDifficulty> DIFFICULTY_ORDER =
             List.of(LevelCheckDifficulty.EASY, LevelCheckDifficulty.MEDIUM, LevelCheckDifficulty.HARD);
     private static final int TOP_TIER = 5;
+    /** A run's step count is kept a little longer than its tokens stay valid ({@link LevelCheckRunSigner#RUN_TTL}). */
+    private static final Duration RUN_COUNT_RETENTION = LevelCheckRunSigner.RUN_TTL.plusMinutes(2);
 
     private final LevelCheckQuestionRepository questionRepository;
     private final LevelCheckOptionRepository optionRepository;
@@ -79,29 +82,7 @@ public class LevelCheckService {
         MandarinLevel startLevel = normalizedStartLevel(request.startLevel());
         List<LevelCheckNextRequest.Answer> answers = request.answers();
         if (answers.isEmpty()) {
-            runCounts.deleteExpiredRunCounts(LevelCheckRunSigner.RUN_TTL.plusMinutes(2).toSeconds());
-            List<LevelCheckQuestion> published =
-                    questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED);
-            int maxQuestions = countDistinctSkills(published);
-            boolean done = maxQuestions == 0;
-            // With nothing published there is nothing to pick.
-            Optional<LevelCheckQuestion> first =
-                    pick(published, EnumSet.noneOf(LevelCheckSkill.class), startTier(startLevel));
-            String runToken = runSigner.sign(
-                    studentId,
-                    startLevel,
-                    runSigner.newRunId(),
-                    List.of(),
-                    first.map(LevelCheckQuestion::getId).orElse(null),
-                    done);
-            return new LevelCheckNextResponse(
-                    null,
-                    first.map(this::toQuestion).orElse(null),
-                    done,
-                    done ? placement(List.of(), startLevel).toResult() : null,
-                    0,
-                    maxQuestions,
-                    runToken);
+            return firstStep(studentId, startLevel);
         }
 
         LevelCheckRunSigner.RunState state = runSigner.verify(studentId, startLevel, request.runToken());
@@ -132,6 +113,33 @@ public class LevelCheckService {
                 graded.size(),
                 replay.maxQuestions(),
                 nextToken);
+    }
+
+    /** A new run: its first question (none when nothing is published, and the check is then done at once). */
+    private LevelCheckNextResponse firstStep(Long studentId, MandarinLevel startLevel) {
+        runCounts.deleteExpiredRunCounts(RUN_COUNT_RETENTION.toSeconds());
+        List<LevelCheckQuestion> published =
+                questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED);
+        int maxQuestions = countDistinctSkills(published);
+        boolean done = maxQuestions == 0;
+        // With nothing published there is nothing to pick.
+        Optional<LevelCheckQuestion> first =
+                pick(published, EnumSet.noneOf(LevelCheckSkill.class), startTier(startLevel));
+        String runToken = runSigner.sign(
+                studentId,
+                startLevel,
+                runSigner.newRunId(),
+                List.of(),
+                first.map(LevelCheckQuestion::getId).orElse(null),
+                done);
+        return new LevelCheckNextResponse(
+                null,
+                first.map(this::toQuestion).orElse(null),
+                done,
+                done ? placement(List.of(), startLevel).toResult() : null,
+                0,
+                maxQuestions,
+                runToken);
     }
 
     /**

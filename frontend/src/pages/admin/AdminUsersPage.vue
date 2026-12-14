@@ -186,7 +186,6 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { adminUsersApi } from '@/api/ops'
 import AdminInviteDialog from '@/components/admin/AdminInviteDialog.vue'
 import AdminPendingInvitesStrip from '@/components/admin/AdminPendingInvitesStrip.vue'
@@ -205,6 +204,7 @@ import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageFilters, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { USER_ROLES, type UserRole } from '@/types/api'
@@ -341,6 +341,7 @@ const { failure: accessFailure, error: accessError } = useRequestFailure()
 const pendingAccess = reactive(new Set<number>())
 const saving = computed(() => selectedId.value !== null && pendingAccess.has(selectedId.value))
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 watch(selectedId, () => {
   deactivateOpen.value = false
@@ -367,10 +368,10 @@ async function changeAccess(
 ): Promise<boolean> {
   const targetId = user.id
   pendingAccess.add(targetId)
-  const sessionVersion = getAuthSessionVersion()
+  const isStale = guardRequest()
   try {
     const updatedUser = await change()
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return false
+    if (isStale()) return false
     void users.reload()
     const stillSelected = selectedId.value === updatedUser.id
     if (stillSelected) {
@@ -381,7 +382,7 @@ async function changeAccess(
     }
     return stillSelected
   } catch (failure) {
-    if (!isUnmounted() && sessionVersion === getAuthSessionVersion() && selectedId.value === targetId) {
+    if (!isStale() && selectedId.value === targetId) {
       const target = action === 'deactivate' && deactivateOpen.value ? dialogFailure : accessFailure
       target.value = {
         reason: failure,
