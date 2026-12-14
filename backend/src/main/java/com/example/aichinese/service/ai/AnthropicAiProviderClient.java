@@ -47,7 +47,7 @@ public class AnthropicAiProviderClient implements AiProviderClient {
     static final int THINKING_HEADROOM_TOKENS = 4096;
 
     /** The models that accept server-side refusal fallbacks; others are sent without them. */
-    static final Set<String> FALLBACK_MODELS = Set.of(
+    private static final Set<String> FALLBACK_MODELS = Set.of(
             "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5");
 
     static final String JSON_INSTRUCTION =
@@ -57,7 +57,7 @@ public class AnthropicAiProviderClient implements AiProviderClient {
     static final String CONVERSATION_START = "(Conversation start.)";
 
     /** The most SDK clients kept: one per feature with its own key, plus room for keys being replaced. */
-    static final int MAX_CLIENTS = 16;
+    private static final int MAX_CLIENTS = 16;
 
     private static final String ROLE_ASSISTANT = "assistant";
     private static final String CODE_FENCE = "```";

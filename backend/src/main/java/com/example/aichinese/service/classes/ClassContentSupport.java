@@ -176,15 +176,13 @@ public class ClassContentSupport {
         return activitiesByLesson(List.of(lessonId)).getOrDefault(lessonId, List.of());
     }
 
-    /** Activities of a single type for one lesson, avoiding scanning all three activity tables. */
+    /** The lesson's activities of one type (a lesson has at most one per type), reading only that type's table. */
     List<LessonActivity> activities(Long lessonId, ClassActivityType type) {
-        List<LessonActivity> matching = new ArrayList<>(switch (type) {
+        return List.copyOf(switch (type) {
             case FLASHCARDS -> flashcardRepository.findByLessonIdIn(List.of(lessonId));
             case TRACING -> tracingExerciseRepository.findByLessonIdIn(List.of(lessonId));
             case MATCHING -> matchingGameRepository.findByLessonIdIn(List.of(lessonId));
         });
-        matching.sort(ACTIVITY_ORDER);
-        return matching;
     }
 
     public Map<Long, List<LessonActivity>> activitiesByLesson(Collection<Long> lessonIds) {

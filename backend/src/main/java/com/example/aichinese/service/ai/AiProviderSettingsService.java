@@ -52,12 +52,12 @@ public class AiProviderSettingsService {
     public static final String APPLY_ALL_ACTION = "ADMIN_AI_PROVIDER_APPLY_ALL";
     public static final String TARGET_TYPE = "AI_FEATURE";
     /** The system_settings row every AI provider save locks first, so concurrent saves (and first inserts) queue. */
-    static final String WRITE_LOCK_KEY = "ai_provider_settings_lock";
-    static final String TEST_PROMPT = "Reply with OK.";
-    static final String STALE_REVISION_MESSAGE =
+    private static final String WRITE_LOCK_KEY = "ai_provider_settings_lock";
+    private static final String TEST_PROMPT = "Reply with OK.";
+    private static final String STALE_REVISION_MESSAGE =
             "These AI provider settings changed while you were editing. Reload the page to see the saved values.";
-    static final String TEST_ANSWERED_MESSAGE = "The provider answered. The connection works.";
-    static final String TEST_NO_ANSWER_MESSAGE = "The provider did not answer.";
+    private static final String TEST_ANSWERED_MESSAGE = "The provider answered. The connection works.";
+    private static final String TEST_NO_ANSWER_MESSAGE = "The provider did not answer.";
 
     private static final String NOT_FOR_THIS_FEATURE = "This setting does not apply to this feature.";
     private static final String HINT_PREFIX = "…";

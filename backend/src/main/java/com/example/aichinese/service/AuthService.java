@@ -384,7 +384,7 @@ public class AuthService {
         String limiterKey = user.getEmail();
         requireNotLockedOut(limiterKey, clientIp);
         String checkedHash = user.getPasswordHash();
-        if (checkedHash == null || !passwordEncoder.matches(currentPassword, checkedHash)) {
+        if (!passwordEncoder.matches(currentPassword, checkedHash)) {
             recordLoginFailure(limiterKey, clientIp);
             throw new ResponseStatusException(BAD_REQUEST, "Current password is incorrect.");
         }

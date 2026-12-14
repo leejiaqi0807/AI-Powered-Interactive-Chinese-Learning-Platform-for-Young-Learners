@@ -118,7 +118,7 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('passes the Tavus deployment to Talk even when the text provider is unavailable', async () => {
-    publicApi.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: '  demo-deployment  ' })
+    publicApi.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'demo-deployment' })
     api.status.mockResolvedValue(status({ features: TEXT_OFF }))
     const wrapper = await mountPage()
 

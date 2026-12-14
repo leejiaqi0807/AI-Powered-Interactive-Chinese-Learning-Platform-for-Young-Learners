@@ -90,7 +90,8 @@ class DemoLearnSeederTests {
     @Test
     void amiraIsInUnitOneWithASevenDayStreakAndSixMistakesWaiting() {
         StudentProfile amira = student(DemoPersonas.STUDENT);
-        SecurityUserDetails amiraPrincipal = principal(DemoPersonas.STUDENT);
+        SecurityUserDetails amiraPrincipal =
+                TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.STUDENT);
 
         LearnPathResponse path = learnPathService.path(amira);
         assertThat(path.completedLessons()).isEqualTo(2);
@@ -125,7 +126,8 @@ class DemoLearnSeederTests {
 
     @Test
     void amiraHasASpreadOfSkillsWithListeningTheWeakest() {
-        SkillProgressResponse skills = skillProgressService.skills(principal(DemoPersonas.STUDENT));
+        SkillProgressResponse skills = skillProgressService.skills(
+                TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.STUDENT));
         assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::skill).containsExactly(
                 SkillProgressResponse.Skill.VOCABULARY, SkillProgressResponse.Skill.LISTENING,
                 SkillProgressResponse.Skill.CHARACTERS, SkillProgressResponse.Skill.SENTENCES);
@@ -136,7 +138,8 @@ class DemoLearnSeederTests {
         assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::weeklyChange).containsExactly(31, 9, 33, 16);
         assertThat(skills.weakest()).isEqualTo(SkillProgressResponse.Skill.LISTENING);
 
-        SkillProgressResponse nobody = skillProgressService.skills(principal(DemoPersonas.NUR_AISYAH));
+        SkillProgressResponse nobody = skillProgressService.skills(
+                TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.NUR_AISYAH));
         assertThat(nobody.weakest()).isNull();
         assertThat(nobody.skills()).allSatisfy(row -> {
             assertThat(row.percent()).isZero();
@@ -214,7 +217,8 @@ class DemoLearnSeederTests {
                 .flatMap(level -> level.units().stream())
                 .anyMatch(unit -> unit.state() == UnitState.DONE);
         assertThat(total).as(persona.email()).isEqualTo(student.getTotalPoints());
-        for (ProgressOverviewResponse.BadgeView badge : progressOverviewService.overview(principal(persona), null).badges()) {
+        SecurityUserDetails principal = TestPrincipals.signedIn(refreshTokenService, userRepository, persona);
+        for (ProgressOverviewResponse.BadgeView badge : progressOverviewService.overview(principal, null).badges()) {
             switch (badge.key()) {
                 case XP_STARTER, XP_300 -> assertThat(badge.earned() ? clock.dayOf(badge.earnedAt()) : null)
                         .as(persona.email() + " " + badge.key())
@@ -243,10 +247,5 @@ class DemoLearnSeederTests {
 
     private StudentProfile student(DemoPersonas.Persona persona) {
         return studentProfileRepository.findByUserEmail(persona.email()).orElseThrow();
-    }
-
-    private SecurityUserDetails principal(DemoPersonas.Persona persona) {
-        return TestPrincipals.signedIn(refreshTokenService,
-                userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
     }
 }

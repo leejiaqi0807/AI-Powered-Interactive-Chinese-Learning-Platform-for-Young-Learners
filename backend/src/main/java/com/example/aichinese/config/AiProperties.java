@@ -59,7 +59,7 @@ public class AiProperties {
     public static final Pattern DEPLOYMENT_ID = Pattern.compile("[A-Za-z0-9_-]{1,100}");
 
     /** The longest API key or secret accepted (printable ASCII without spaces). */
-    public static final int MAX_SECRET_LENGTH = 400;
+    private static final int MAX_SECRET_LENGTH = 400;
 
     /**
      * The model used while {@code app.ai.model-name} is empty, for the providers that have one: GPT-5.6 Luna (the

@@ -21,7 +21,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "drag_drop_items", indexes = {
-        @Index(name = "idx_drag_drop_items_activity_order", columnList = "drag_drop_activity_id,sort_order,created_at")
+        @Index(name = "idx_drag_drop_items_activity_order", columnList = "drag_drop_activity_id,sort_order")
 })
 public class DragDropItem extends BaseEntity {
 

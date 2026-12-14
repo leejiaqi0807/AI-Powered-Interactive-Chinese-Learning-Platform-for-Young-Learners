@@ -17,7 +17,7 @@ public interface MatchingGameItemRepository extends JpaRepository<MatchingGameIt
 
     @Query("""
             select i from MatchingGameItem i where i.matchingGame.id in :gameIds
-            order by i.sortOrder, i.createdAt, i.id
+            order by i.sortOrder, i.id
             """)
     List<MatchingGameItem> findInDisplayOrder(@Param("gameIds") Collection<Long> gameIds);
 }

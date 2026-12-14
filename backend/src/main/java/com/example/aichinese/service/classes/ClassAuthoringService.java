@@ -26,7 +26,6 @@ import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.PackageItem;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.LearningModuleRepository;
@@ -73,7 +72,6 @@ public class ClassAuthoringService {
     private final LearningModuleRepository learningModuleRepository;
     private final PackageItemRepository packageItemRepository;
     private final LessonRepository lessonRepository;
-    private final ClassEnrolmentRepository enrolmentRepository;
     private final ContentSafetyService contentSafetyService;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -170,7 +168,7 @@ public class ClassAuthoringService {
     public void deleteClass(SecurityUserDetails currentUser, Long classId) {
         User admin = access.requireAdmin(currentUser);
         CoursePackage coursePackage = access.lockClass(classId);
-        if (!canDelete(coursePackage)) {
+        if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only a draft class can be deleted.");
         }
         List<LearningModule> units = content.units(coursePackage);
@@ -325,12 +323,6 @@ public class ClassAuthoringService {
         return units == UNITS_PER_CLASS
                 && published.size() >= MIN_LESSONS_TO_PUBLISH
                 && published.size() <= MAX_LESSONS_TO_PUBLISH;
-    }
-
-    /** A draft class: it was never published (a class is never unpublished), so no learner saw or joined it. */
-    private boolean canDelete(CoursePackage coursePackage) {
-        return coursePackage.getContentStatus() == ContentStatus.DRAFT
-                && !enrolmentRepository.existsByCoursePackageId(coursePackage.getId());
     }
 
     private String detailsRevision(CoursePackage coursePackage) {

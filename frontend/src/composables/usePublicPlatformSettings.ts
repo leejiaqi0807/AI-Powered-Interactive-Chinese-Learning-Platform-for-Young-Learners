@@ -12,10 +12,7 @@ import { formatList } from '@/utils/format'
  * Anthropic's Claude API, and any other a text-only Chat Completions provider. Handwriting photos go only to the
  * handwriting check's provider (`handwritingProvider`). Pronunciation uses a separately configured speech service.
  */
-export type PublicAiProviders = { kind: 'unknown' } | { kind: 'off' } | { kind: 'on'; providers: string[] }
-
-/** Providers that can read a handwriting photo. */
-const PHOTO_PROVIDERS = new Set(['openai', 'anthropic'])
+type PublicAiProviders = { kind: 'unknown' } | { kind: 'off' } | { kind: 'on'; providers: string[] }
 
 /**
  * Xiaomei offers a typed exchange or a live call (when the server names a live video deployment: the composable's
@@ -53,19 +50,14 @@ export function usePublicPlatformSettings() {
   const aiProviders = computed<PublicAiProviders>(() => {
     const loaded = settings.value
     if (!loaded) return { kind: 'unknown' }
-    const providers = [
-      ...new Set((loaded.aiProviders ?? []).map((provider) => provider.trim().toLowerCase()).filter(Boolean)),
-    ].sort()
-    return providers.length ? { kind: 'on', providers } : { kind: 'off' }
+    // The server sends each provider once, sorted.
+    return loaded.aiProviders.length ? { kind: 'on', providers: loaded.aiProviders } : { kind: 'off' }
   })
 
-  const liveVideoDeploymentId = computed(() => settings.value?.liveVideoDeploymentId?.trim() || null)
+  const liveVideoDeploymentId = computed(() => settings.value?.liveVideoDeploymentId ?? null)
 
   /** Where handwriting photos go while the handwriting check works (only a provider that reads photos), else null. */
-  const handwritingProvider = computed(() => {
-    const provider = settings.value?.handwritingProvider?.trim().toLowerCase()
-    return provider && PHOTO_PROVIDERS.has(provider) ? provider : null
-  })
+  const handwritingProvider = computed(() => settings.value?.handwritingProvider ?? null)
 
   /** False only once the server says pronunciation checks are unavailable. */
   const pronunciationMayRun = computed(() => settings.value?.pronunciationAvailable !== false)

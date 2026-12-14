@@ -44,8 +44,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class DemoAiSeeder implements CommandLineRunner {
 
-    private static final String PRONUNCIATION_HEADLINE = AiPracticeCheckService.PRONUNCIATION_HEADLINE;
-
     private final UserRepository userRepository;
     private final AiResponseReportRepository reportRepository;
     private final LessonRepository lessonRepository;
@@ -109,12 +107,12 @@ public class DemoAiSeeder implements CommandLineRunner {
                 new PronunciationFeedback(86, 84, 100,
                         List.of(),
                         List.of(new ToneComparison("你", 3, 3), new ToneComparison("好", 3, 3))),
-                clock.daysAgo(0, 11, 0), PRONUNCIATION_HEADLINE, null, List.of());
+                clock.daysAgo(0, 11, 0), AiPracticeCheckService.PRONUNCIATION_HEADLINE, null, List.of());
         check(amira, meetingClassmates, PracticeCheckType.RECORDING, "谢谢你", 76,
                 new PronunciationFeedback(74, 80, 100,
                         List.of(new Issue("谢", IssueKind.TONE_MISMATCH, 4, 2)),
                         List.of(new ToneComparison("谢", 4, 2), new ToneComparison("你", 3, 3))),
-                clock.daysAgo(3, 18, 0), PRONUNCIATION_HEADLINE, null, List.of());
+                clock.daysAgo(3, 18, 0), AiPracticeCheckService.PRONUNCIATION_HEADLINE, null, List.of());
         check(amira, meetingClassmates, PracticeCheckType.HANDWRITING, "好", 88, null, clock.daysAgo(4, 15, 30),
                 "Neat and balanced",
                 "The two parts 女 and 子 are both visible. Keep 女 a little narrower.",

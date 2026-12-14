@@ -1,6 +1,8 @@
 package com.example.aichinese.support;
 
+import com.example.aichinese.config.seed.DemoPersonas;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.RefreshTokenService;
 
@@ -16,5 +18,11 @@ public final class TestPrincipals {
     /** The account signed in on a new browser session ("Keep me signed in"). */
     public static SecurityUserDetails signedIn(RefreshTokenService sessions, User account) {
         return new SecurityUserDetails(account).withSession(true, sessions.issue(account, true).sessionId());
+    }
+
+    /** A seeded demo persona signed in on a new browser session. */
+    public static SecurityUserDetails signedIn(RefreshTokenService sessions, UserRepository users,
+            DemoPersonas.Persona persona) {
+        return signedIn(sessions, users.findByEmailWithRoles(persona.email()).orElseThrow());
     }
 }

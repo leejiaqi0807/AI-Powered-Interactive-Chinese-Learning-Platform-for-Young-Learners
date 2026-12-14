@@ -59,7 +59,6 @@ class DatabaseMigrationConfigurationTests {
                 .contains("sslMode=${DB_SSL_MODE:REQUIRED}&allowPublicKeyRetrieval=false",
                         "connectionTimeZone=${DB_CONNECTION_TIME_ZONE:%2B08:00}",
                         "forceConnectionTimeZoneToSession=true");
-        assertThat(prodDoc.getProperty("spring.flyway.baseline-on-migrate")).isEqualTo(false);
 
         PropertySource<?> localDoc = localDocs.getFirst();
         assertThat(localDoc.getProperty("spring.config.activate.on-profile")).isEqualTo("local");

@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -139,7 +140,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         build();
         clearInvocations(advisor);
         var edit = new PlanRequests.UpdateGoalRequest(goal(LATEST, PlanPace.UNDER_30_MIN), "en",
-                current().getId(), java.util.UUID.randomUUID());
+                current().getId(), UUID.randomUUID());
         duringDraft(() -> service.updateGoal(principal, edit),
                 () -> assertHttpError(() -> service.updateGoal(principal, edit), 409));
         long saved = current().getId();

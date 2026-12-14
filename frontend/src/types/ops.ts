@@ -40,7 +40,7 @@ export const SUPPORT_STATUSES = ['OPEN', 'ANSWERED', 'SOLVED'] as const
 export type SupportStatus = (typeof SUPPORT_STATUSES)[number]
 export type SupportTopic = 'ACCOUNT' | 'CLASSES' | 'LEARNING' | 'AI_HELPER' | 'SAFETY' | 'OTHER'
 /** A signed-in learner or a visitor of the Help page. */
-export type SupportRequesterRole = 'STUDENT' | 'VISITOR'
+type SupportRequesterRole = 'STUDENT' | 'VISITOR'
 
 export interface SupportRequestSummary {
   id: number

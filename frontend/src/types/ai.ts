@@ -266,10 +266,13 @@ export type AiProviderSource = 'DEFAULT' | 'CUSTOM' | 'OFF'
 
 export const AI_TEXT_PROVIDERS = ['openai', 'anthropic', 'deepseek', 'openai-compatible'] as const
 
+/** The text providers that can also read a handwriting photo. */
+export const AI_PHOTO_PROVIDERS = ['openai', 'anthropic'] as const
+
 export const AI_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 /** Why a feature does not work now (null when it does). */
-export type AiProviderProblem =
+type AiProviderProblem =
   | 'MASTER_SWITCH_OFF'
   | 'OFF'
   | 'NOT_CONFIGURED'
@@ -280,7 +283,7 @@ export type AiProviderProblem =
   | 'NO_IMAGE_SUPPORT'
   | 'MISSING_CREDENTIALS'
 
-export interface AdminAiFeatureStatus {
+interface AdminAiFeatureStatus {
   available: boolean
   /** The provider and model requests really go to, when the feature has one. */
   provider: string | null
