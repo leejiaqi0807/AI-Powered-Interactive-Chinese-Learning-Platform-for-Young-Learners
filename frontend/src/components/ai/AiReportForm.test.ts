@@ -21,7 +21,7 @@ async function mountForm() {
     },
     slots: {
       default:
-        '<option value="INCORRECT_CONTENT">Incorrect</option>' + '<option value="UNCLEAR_EXPLANATION">Unclear</option>',
+        '<option value="INCORRECT_CONTENT">Incorrect</option><option value="UNCLEAR_EXPLANATION">Unclear</option>',
     },
   })
   await flushPromises()

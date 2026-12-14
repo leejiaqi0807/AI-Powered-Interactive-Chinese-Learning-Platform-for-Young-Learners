@@ -4,17 +4,9 @@ import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.Base64;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 
-import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.dto.learn.HintDto;
 import com.example.aichinese.dto.learn.LessonPlayResponse;
 import com.example.aichinese.dto.learn.PracticeSetResponse;
@@ -54,9 +45,6 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    @Autowired
-    private SecurityProperties security;
-
     @AutoClose
     private HintRules rules;
     private StudentProfile student;
@@ -83,36 +71,6 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
                 () -> learnPathService.hint(principal, lesson.getId(), request.apply(questions.get(1))));
 
         assertThat(hintedItems("LESSON#" + lesson.getId() + "#%")).isEqualTo(1);
-    }
-
-    @Test
-    void aHintDeliveredBeforeTheUpgradeStillCountsInTheOpenLesson() throws Exception {
-        LearnLesson lesson = learnLesson("The four tones · 声调");
-        List<LearnQuestion> questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId());
-        LocalDateTime opened = LocalDateTime.now().minusMinutes(1).withNano(0);
-        String scope = "LESSON#" + lesson.getId() + "#";
-        jdbc.update("""
-                insert into served_hints (student_id, item_ref, step, created_at, updated_at)
-                values (?, ?, 1, ?, ?)
-                """, student.getId(), "LESSON#" + lesson.getId() + "#" + questions.getFirst().getId(),
-                Timestamp.valueOf(opened), Timestamp.valueOf(opened));
-
-        var second = new HintDto.QuestionRequest(questions.get(1).getId(), opened, preUpgradeSignature(scope, opened));
-        assertHttpError(() -> learnPathService.hint(principal, lesson.getId(), second),
-                400, "There are no hints left in this set.");
-        LessonPlayResponse next = learnPathService.lesson(principal, lesson.getId());
-        assertThat(learnPathService.hint(principal, lesson.getId(), new HintDto.QuestionRequest(
-                questions.get(1).getId(), next.runStartedAt(), next.runSignature()))).isNotNull();
-    }
-
-    /** Produce the legacy dotless wire format shipped prior to schema consolidation for the test learner and lesson. */
-    private String preUpgradeSignature(String scope, LocalDateTime start) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(security.secret().getBytes(StandardCharsets.UTF_8), mac.getAlgorithm()));
-        byte[] key = mac.doFinal("MandarinSpark hint run v1".getBytes(StandardCharsets.UTF_8));
-        mac.init(new SecretKeySpec(key, mac.getAlgorithm()));
-        String payload = student.getId() + "\n" + scope + "\n" + start.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
     }
 
     @Test

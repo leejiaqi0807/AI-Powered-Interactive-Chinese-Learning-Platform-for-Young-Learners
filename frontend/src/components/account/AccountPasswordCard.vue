@@ -67,13 +67,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { accountMessages } from '@/plugins/accountMessages'
 import { useAuthStore } from '@/stores/auth'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -102,16 +103,14 @@ const isUnmounted = useIsUnmounted()
 
 const password = reactive<PasswordChangeForm>({ currentPassword: '', newPassword: '', confirmPassword: '' })
 const passwordErrors = ref<PasswordChangeErrors>({})
-const passwordFailure = shallowRef<{ reason: unknown } | null>(null)
+const { failure: passwordFailure, error: passwordError } = useRequestFailure((reason) =>
+  isWriteOutcomeUnknown(reason)
+    ? t('account.passwordUnconfirmed')
+    : resolveApiError(reason, t('account.passwordError')),
+)
 const outcomeUnknown = computed(
   () => passwordFailure.value !== null && isWriteOutcomeUnknown(passwordFailure.value.reason),
 )
-const passwordError = computed(() => {
-  if (!passwordFailure.value) return null
-  return outcomeUnknown.value
-    ? t('account.passwordUnconfirmed')
-    : resolveApiError(passwordFailure.value.reason, t('account.passwordError'))
-})
 const showPasswords = ref(false)
 const changingPassword = ref(false)
 const signInButton = ref<HTMLButtonElement | null>(null)

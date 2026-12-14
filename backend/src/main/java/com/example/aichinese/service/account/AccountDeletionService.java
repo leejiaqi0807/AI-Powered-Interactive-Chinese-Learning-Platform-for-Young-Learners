@@ -56,7 +56,7 @@ import lombok.RequiredArgsConstructor;
  * notifications, support requests with their screenshots (plus unlinked public Help-page support requests and
  * unaccepted admin invites for that address when the account's e-mail is verified), pending e-mail changes and
  * confirmation links, SparkBot chat transcripts and practice checks, the learning goal in the learner's own words (and
- * what SparkBot wrote from it), what Xiaomei remembered about the learner and a school name an earlier version stored.
+ * what SparkBot wrote from it) and what Xiaomei remembered about the learner.
  * Other people stop seeing the name too (the Privacy notice and the delete dialog promise it): the notifications admins
  * got about the account's AI reports and support requests are deleted, and the audit entries keep what happened but
  * lose the account's e-mail and name and the subjects of its support requests. Learning-plan AI reports are deleted,
@@ -90,7 +90,6 @@ public class AccountDeletionService {
     private final AiResponseReportRepository aiResponseReportRepository;
     private final AdminInviteRepository adminInviteRepository;
     private final XiaomeiMemoryNoteRepository xiaomeiMemoryNoteRepository;
-    private final RetainedSchoolNames retainedSchoolNames;
     private final CurrentAccount currentAccount;
     private final OperationReceiptRepository operationReceiptRepository;
     /** Lazily initialized per-process random unrecoverable hash so deletion never burns BCrypt CPU under row locks. */
@@ -135,7 +134,6 @@ public class AccountDeletionService {
         aiPracticeCheckRepository.deleteByStudentUserId(userId);
         aiChatMessageRepository.deleteBySessionUserId(userId);
         aiChatSessionRepository.deleteByUserId(userId);
-        retainedSchoolNames.clear(userId);
         LocalDateTime now = LocalDateTime.now();
         passwordResetTokenRepository.retireOpenTokensForUser(userId, now);
         anonymiseAuditTrail(userId, email, emailVerified);

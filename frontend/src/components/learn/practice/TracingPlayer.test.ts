@@ -158,13 +158,9 @@ describe('TracingPlayer', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe(
       'We couldn’t confirm your practice was saved. Try the same action again.',
     )
-    try {
-      setLocale('zh-CN')
-      await wrapper.vm.$nextTick()
-      expect(wrapper.get('[role="alert"]').text()).toBe('暂时无法确认练习是否已保存。请重试刚才的操作。')
-    } finally {
-      setLocale('en')
-    }
+    setLocale('zh-CN')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[role="alert"]').text()).toBe('暂时无法确认练习是否已保存。请重试刚才的操作。')
     expect(wrapper.emitted('finished')).toBeUndefined()
 
     await wrapper.get('[data-testid="tracing-done"]').trigger('click')

@@ -30,7 +30,6 @@ describe('learning plan API wrappers', () => {
     await planApi.pickClass(null)
     await planApi.skip()
 
-    expect(calls).toHaveLength(8)
     expect(calls).toMatchObject([
       { method: 'GET', url: '/students/home', params: undefined, data: undefined },
       { method: 'GET', url: '/students/plan/options', params: undefined, data: undefined },
@@ -67,7 +66,6 @@ describe('learning plan API wrappers', () => {
     await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN')
     await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN', 'signed-retake-token')
 
-    expect(calls).toHaveLength(4)
     expect(calls).toMatchObject([
       {
         method: 'POST',

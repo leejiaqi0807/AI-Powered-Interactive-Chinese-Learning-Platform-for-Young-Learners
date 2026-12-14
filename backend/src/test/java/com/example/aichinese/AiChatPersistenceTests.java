@@ -72,7 +72,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         String email = uniqueEmail("chat-persistence");
         api.registerStudentAccount(email);
         student = user(email);
-        principal = new SecurityUserDetails(student);
+        principal = signedIn(student);
         gateway = mock(AiGateway.class);
         messageWrites = mock(AiChatMessageRepository.class, delegatesTo(messages));
         service = new AiService(
@@ -87,7 +87,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void failedAnswerWriteDoesNotLeaveAnOrphanQuestionOrNewSession(boolean existingSession) {
-        AiChatSession session = existingSession ? newSession() : null;
+        Long sessionId = existingSession ? newSession().getId() : null;
         long sessionCount = sessions.count();
         long messageCount = messages.count();
         doAnswer(invocation -> {
@@ -99,7 +99,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         }).when(messageWrites).save(any(AiChatMessage.class));
 
         assertThatThrownBy(() -> completeTurn(
-                new AiChatRequest("How do I say hello?", "en", session == null ? null : session.getId())))
+                new AiChatRequest("How do I say hello?", "en", sessionId)))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Simulated answer write failure");
 
         assertThat(messages.count()).as("failed turns retain no question").isEqualTo(messageCount);
@@ -110,7 +110,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void anAnswerArrivingAfterTheStreamClosedIsNotStored(boolean existingSession) throws Exception {
-        AiChatSession session = existingSession ? newSession() : null;
+        Long sessionId = existingSession ? newSession().getId() : null;
         long sessionCount = sessions.count();
         long messageCount = messages.count();
         when(gateway.execute(any())).thenAnswer(invocation -> {
@@ -121,7 +121,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         var worker = Executors.newSingleThreadExecutor();
         try {
             var turn = worker.submit(() -> completeTurn(
-                    new AiChatRequest("How do I say hello?", "en", session == null ? null : session.getId())));
+                    new AiChatRequest("How do I say hello?", "en", sessionId)));
             assertThatThrownBy(() -> turn.get(5, TimeUnit.SECONDS))
                     .hasCauseInstanceOf(IllegalStateException.class);
         } finally {

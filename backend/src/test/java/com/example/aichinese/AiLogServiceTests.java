@@ -1,7 +1,7 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,7 +18,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.PlatformProperties;
 import com.example.aichinese.dto.ai.AdminAiUsageSummaryResponse;
@@ -42,6 +41,8 @@ import com.example.aichinese.service.learn.LearnClock;
  */
 class AiLogServiceTests {
 
+    private static final String SESSION_ID = "session-1";
+
     private final AiUsageLogRepository aiUsageLogRepository = mock(AiUsageLogRepository.class);
     private final CurrentAccount currentAccount = mock(CurrentAccount.class);
     private final LearnClock clock = new LearnClock(new PlatformProperties("Asia/Singapore"));
@@ -52,10 +53,10 @@ class AiLogServiceTests {
     void usageLogWritesLengthsInTheExistingMetadataFormat() {
         when(aiUsageLogRepository.save(any(AiUsageLog.class))).thenAnswer(returnsFirstArg());
         User student = user(10L, RoleName.STUDENT);
-        when(currentAccount.lock(student.getId(), student.getSessionVersion(), null)).thenReturn(student);
+        when(currentAccount.lock(student.getId(), student.getSessionVersion(), SESSION_ID)).thenReturn(student);
 
         AiUsageLog saved = aiLogService.logUsage(new AiLogService.UsageEntry(
-                student, null, AiFeatureKey.XIAOMEI_CONVERSATION, "en", AiRequestStatus.SUCCESS,
+                student, SESSION_ID, AiFeatureKey.XIAOMEI_CONVERSATION, "en", AiRequestStatus.SUCCESS,
                 "openai", "gpt-5.6-luna", 7,
                 42, 57, null));
 
@@ -97,14 +98,10 @@ class AiLogServiceTests {
         assertThat(filter.role()).isEqualTo(RoleName.STUDENT);
         assertThat(AiLogService.UsageFilter.parse("quiz_draft", null, "admin").role()).isEqualTo(RoleName.ADMIN);
         assertThat(AiLogService.UsageFilter.parse("ALL", "", null).feature()).isNull();
-        assertThatThrownBy(() -> AiLogService.UsageFilter.parse(null, null, "TEACHER"))
-                .hasMessageContaining("Invalid user role filter.");
-
-        assertThatThrownBy(() -> AiLogService.UsageFilter.parse("VOCABULARY_HELPER", null, null))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Invalid AI feature filter.");
-        assertThatThrownBy(() -> AiLogService.UsageFilter.parse(null, "LATE", null))
-                .hasMessageContaining("Invalid AI result filter.");
+        assertHttpError(() -> AiLogService.UsageFilter.parse(null, null, "VISITOR"), 400, "Invalid user role filter.");
+        assertHttpError(() -> AiLogService.UsageFilter.parse("VOCABULARY_HELPER", null, null), 400,
+                "Invalid AI feature filter.");
+        assertHttpError(() -> AiLogService.UsageFilter.parse(null, "LATE", null), 400, "Invalid AI result filter.");
     }
 
     /** The log pages in the export's order: newest first, the id deciding between rows of the same time. */
@@ -115,7 +112,8 @@ class AiLogServiceTests {
 
         AiLogService.UsageFilter all = AiLogService.UsageFilter.parse(null, null, null);
         aiLogService.getUsageLogs(all, 1, 20);
-        aiLogService.exportUsageLogsCsv(new SecurityUserDetails(user(1L, RoleName.ADMIN)), all);
+        var admin = new SecurityUserDetails(user(1L, RoleName.ADMIN)).withSession(true, SESSION_ID);
+        aiLogService.exportUsageLogsCsv(admin, all);
 
         ArgumentCaptor<Pageable> pages = ArgumentCaptor.forClass(Pageable.class);
         verify(aiUsageLogRepository).findAdminPage(isNull(), isNull(), isNull(), pages.capture());

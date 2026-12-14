@@ -37,9 +37,11 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.PracticeCheckType;
+import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.repository.AiPracticeCheckRepository;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
+import com.example.aichinese.service.AiPracticeCheckService;
 import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.TestUploadFixtures;
@@ -116,9 +118,13 @@ class AiIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet("/api/v1/ai/status", studentToken))
                 .andExpect(status().isOk())
                 .andExpect(noStore())
-                .andExpect(jsonPath("$.data.available").value(false))
-                .andExpect(jsonPath("$.data.speechCheckAvailable").value(false))
-                .andExpect(jsonPath("$.data.handwritingCheckAvailable").value(false))
+                .andExpect(jsonPath("$.data.features.CHAT_TUTOR").value(false))
+                .andExpect(jsonPath("$.data.features.XIAOMEI_CONVERSATION").value(false))
+                .andExpect(jsonPath("$.data.features.QUIZ_GENERATOR").value(false))
+                .andExpect(jsonPath("$.data.features.STORY_GENERATOR").value(false))
+                .andExpect(jsonPath("$.data.features.PRONUNCIATION_CHECK").value(false))
+                .andExpect(jsonPath("$.data.features.HANDWRITING_CHECK").value(false))
+                .andExpect(jsonPath("$.data.features.LEARNING_PLAN").doesNotExist())
                 .andExpect(jsonPath("$.data.audioUploadMaxBytes").value(1024))
                 .andExpect(jsonPath("$.data.imageUploadMaxBytes").value(2048))
                 .andExpect(jsonPath("$.data.usedToday").value(0))
@@ -238,7 +244,8 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].id").value(check.getId()))
                 .andExpect(jsonPath("$.data.items[0].type").value("RECORDING"))
-                .andExpect(jsonPath("$.data.items[0].tips[1]").value("谢 xie - the second one is light."))
+                .andExpect(jsonPath("$.data.items[0].pronunciation.accuracy").value(85))
+                .andExpect(jsonPath("$.data.items[0].tips").isEmpty())
                 .andExpect(jsonPath("$.data.items[0].fileName").doesNotExist());
         mockMvc.perform(api.authGet(CHECKS_PATH, otherToken))
                 .andExpect(jsonPath("$.data.items").isEmpty());
@@ -374,7 +381,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
                         && notification.getMessage().contains("Ask SparkBot › My reports"));
         assertThat(auditEntriesAbout("AI_RESPONSE_REPORT", reportId))
                 .extracting(log -> log.getActionType())
-                // The decision names itself (A5.08): resolved, not the one "reviewed" of the entries before.
+                // The decision names itself (A5.08): resolved or dismissed.
                 .containsExactlyInAnyOrder("AI_RESPONSE_REPORT_CREATE", "AI_RESPONSE_REPORT_RESOLVED");
         Long nextReport = api.id(mockMvc.perform(api.jsonPost(
                         REPORTS_PATH + "?operationId=" + java.util.UUID.randomUUID(), studentToken, report))
@@ -399,11 +406,17 @@ class AiIntegrationTests extends ApiIntegrationTest {
                         "description", "I said xiè with a falling tone.")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.promptSnapshot").value("Recording · 谢谢"))
-                .andExpect(jsonPath("$.data.aiResponseSnapshot", containsString("78 / 100 · Good start")))
-                .andExpect(jsonPath("$.data.aiResponseSnapshot", containsString("Tones - · Clarity 85 · Pace 80")))
+                .andExpect(jsonPath("$.data.aiResponseSnapshot").value("78 / 100 · Pronunciation check complete.\n"
+                        + "Accuracy 85 · Fluency 80 · Completeness 100\n谢 · Expected tone 4, detected tone 2"));
+        AiPracticeCheck handwriting = savedHandwritingCheck(user(ownerEmail), "The strokes of 谢 are clear.");
+        mockMvc.perform(api.jsonPost(REPORTS_PATH, ownerToken, Map.of(
+                        "featureKey", "PRACTICE_CHECK", "reasonCategory", "SCORE_SEEMS_WRONG",
+                        "practiceCheckId", handwriting.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.promptSnapshot").value("Handwriting · 谢谢"))
                 // The tips as the student sees them: the blank stored line is no tip.
-                .andExpect(jsonPath("$.data.aiResponseSnapshot",
-                        endsWith("\n- 谢 xiè - start high and drop fast.\n- 谢 xie - the second one is light.")));
+                .andExpect(jsonPath("$.data.aiResponseSnapshot", endsWith(
+                        "\nThe strokes of 谢 are clear.\n- Write 讠 narrower.\n- Keep the two 射 parts level.")));
 
         mockMvc.perform(api.jsonPost(REPORTS_PATH, ownerToken, Map.of(
                         "featureKey", "CHAT_TUTOR", "reasonCategory", "OTHER", "chatMessageId", 987654321L)))
@@ -525,24 +538,12 @@ class AiIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void usageLogPageRetainsRecordsWithoutAnAssociatedUser() throws Exception {
-        AiUsageLog historical = savedUnattributedUsage();
-        try {
-            mockMvc.perform(api.authGet("/api/v1/admin/ai/usage-logs?featureType=LEARNING_PLAN&status=FAILED",
-                            api.adminToken()))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.items[?(@.id == " + historical.getId() + ")].userName").value(""))
-                    .andExpect(jsonPath("$.data.items[?(@.id == " + historical.getId() + ")].errorSummary")
-                            .value("Historical request without an associated user"));
-        } finally {
-            aiUsageLogRepository.delete(historical);
-        }
-    }
-
-    @Test
-    void usageLogExportAndPagesKeepUnattributedRowsInTheSameOrderWhenTimesMatch() throws Exception {
-        AiUsageLog first = savedUnattributedUsage();
-        AiUsageLog second = savedUnattributedUsage();
+    void usageLogExportAndPagesKeepRowsInTheSameOrderWhenTimesMatch() throws Exception {
+        String email = uniqueEmail("ai-usage-order");
+        api.registerStudent(email);
+        User student = user(email);
+        AiUsageLog first = savedUsage(student);
+        AiUsageLog second = savedUsage(student);
         try {
             jdbc.update("""
                     update ai_usage_logs a join ai_usage_logs b on b.id = ?
@@ -561,19 +562,21 @@ class AiIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andReturn();
             assertThat(csv.getResponse().getContentAsString(StandardCharsets.UTF_8))
-                    .containsSubsequence(",,STUDENT,LEARNING_PLAN,FAILED,Historical request without an associated user",
-                            ",,STUDENT,LEARNING_PLAN,FAILED,Earlier row at the same time");
+                    .containsSubsequence(
+                            "," + student.getDisplayName() + ",STUDENT,LEARNING_PLAN,FAILED,Plan request failed",
+                            "," + student.getDisplayName() + ",STUDENT,LEARNING_PLAN,FAILED,Earlier row at the same time");
         } finally {
             aiUsageLogRepository.deleteAllById(List.of(first.getId(), second.getId()));
         }
     }
 
-    private AiUsageLog savedUnattributedUsage() {
+    private AiUsageLog savedUsage(User student) {
         AiUsageLog log = new AiUsageLog();
+        log.setUser(student);
         log.setFeatureKey(AiFeatureKey.LEARNING_PLAN);
         log.setUserRole("STUDENT");
         log.setStatus(AiRequestStatus.FAILED);
-        log.setErrorSummary("Historical request without an associated user");
+        log.setErrorSummary("Plan request failed");
         return aiUsageLogRepository.save(log);
     }
 
@@ -585,10 +588,10 @@ class AiIntegrationTests extends ApiIntegrationTest {
         String revision = api.data(mockMvc.perform(api.authGet(path, adminToken))
                 .andExpect(status().isOk()).andReturn()).required("revision").asText();
         try {
-            mockMvc.perform(api.jsonPut("/api/v1/admin/ai/settings", adminToken, Map.of(
+            mockMvc.perform(api.jsonPut(path, adminToken, Map.of(
                             "aiNoticeText", "x".repeat(201), "sensitiveWordFilter", true, "aiSafetyCheck", true)))
                     .andExpect(status().isBadRequest());
-            mockMvc.perform(api.jsonPut("/api/v1/admin/ai/settings", adminToken, Map.of(
+            mockMvc.perform(api.jsonPut(path, adminToken, Map.of(
                             "aiNoticeText", "SparkBot can be wrong. Double-check important answers.",
                             "sensitiveWordFilter", true,
                             "aiSafetyCheck", false)).param("expectedRevision", revision))
@@ -601,7 +604,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.lastChangedBy").isString());
             Long auditCount = jdbc.queryForObject("select count(*) from audit_logs where action_type = ?", Long.class,
                     PlatformSettingsService.SETTINGS_UPDATED_ACTION);
-            mockMvc.perform(api.jsonPut("/api/v1/admin/ai/settings", adminToken, Map.of(
+            mockMvc.perform(api.jsonPut(path, adminToken, Map.of(
                             "aiNoticeText", "  SparkBot can be wrong. Double-check important answers.  ",
                             "sensitiveWordFilter", true, "aiSafetyCheck", false)).param("expectedRevision", revision))
                     .andExpect(status().isOk());
@@ -611,7 +614,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.jsonPut(path, adminToken, otherEdit)).andExpect(status().isConflict());
             assertThat(jdbc.queryForObject("select count(*) from audit_logs where action_type = ?", Long.class,
                     PlatformSettingsService.SETTINGS_UPDATED_ACTION)).isEqualTo(auditCount);
-            mockMvc.perform(api.authGet("/api/v1/admin/ai/settings", adminToken))
+            mockMvc.perform(api.authGet(path, adminToken))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.aiNoticeText").value("SparkBot can be wrong. Double-check important answers."))
                     .andExpect(jsonPath("$.data.sensitiveWordFilter").value(true))
@@ -622,13 +625,13 @@ class AiIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.lastChangedBy").isString());
             mockMvc.perform(api.authGet("/api/v1/ai/status", studentToken))
                     .andExpect(jsonPath("$.data.aiNotice").value("SparkBot can be wrong. Double-check important answers."));
-            mockMvc.perform(api.authGet("/api/v1/admin/ai/settings", studentToken)).andExpect(status().isForbidden());
-            mockMvc.perform(get("/api/v1/admin/ai/settings")).andExpect(status().isUnauthorized());
+            mockMvc.perform(api.authGet(path, studentToken)).andExpect(status().isForbidden());
+            mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
         } finally {
             // Restore the defaults so other tests sharing this context see the enforced AI safety check.
             String latest = api.data(mockMvc.perform(api.authGet(path, adminToken)).andExpect(status().isOk()).andReturn())
                     .required("revision").asText();
-            mockMvc.perform(api.jsonPut("/api/v1/admin/ai/settings", adminToken, Map.of(
+            mockMvc.perform(api.jsonPut(path, adminToken, Map.of(
                             "aiNoticeText", PlatformSettingsService.DEFAULT_AI_DISCLAIMER_TEXT,
                             "sensitiveWordFilter", true,
                             "aiSafetyCheck", true)).param("expectedRevision", latest))
@@ -660,7 +663,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
     void reportsRedactTheSavedPracticeResultWhenCopyingIt() throws Exception {
         String email = uniqueEmail("report-saved-result");
         String token = api.registerStudent(email);
-        AiPracticeCheck check = savedCheck(user(email), "Read the example from mei@school.");
+        AiPracticeCheck check = savedHandwritingCheck(user(email), "Read the example from mei@school.");
 
         Long id = api.id(mockMvc.perform(api.jsonPost(REPORTS_PATH, token, Map.of(
                         "featureKey", "PRACTICE_CHECK", "reasonCategory", "OTHER", "practiceCheckId", check.getId())))
@@ -671,44 +674,30 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 .contains("Read the example from [EMAIL].").doesNotContain("mei@school");
     }
 
-    @Test
-    void reportsProtectHistoricalSnapshotsForLearnersAndReviewers() throws Exception {
-        String email = uniqueEmail("report-archive");
-        String student = api.registerStudent(email);
-        Long id = api.id(mockMvc.perform(api.jsonPost(REPORTS_PATH, student, Map.of(
-                        "featureKey", "HINT", "reasonCategory", "OTHER", "aiResponseSnapshot", "Original answer")))
-                .andExpect(status().isOk()).andReturn());
-        jdbc.update("UPDATE ai_response_reports SET description = ?, prompt_snapshot = ?, ai_response_snapshot = ? WHERE id = ?",
-                "Contact: mei@school", "Mail mei@school.", "Write to mei@school.", id);
-
-        mockMvc.perform(api.authGet(ADMIN_REPORTS_PATH + "/" + id, api.adminToken()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.studentEmail").value(email))
-                .andExpect(jsonPath("$.data.description").value("Contact: [EMAIL]"))
-                .andExpect(jsonPath("$.data.promptSnapshot").value("Mail [EMAIL]."))
-                .andExpect(jsonPath("$.data.aiResponseSnapshot").value("Write to [EMAIL]."));
-        mockMvc.perform(api.authGet(REPORTS_PATH, student))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[0].promptSnapshot").value("Mail [EMAIL]."))
-                .andExpect(jsonPath("$.data.items[0].aiResponseSnapshot").value("Write to [EMAIL]."));
-    }
-
+    /** A recording as a check saves it: the score and measurements, without written feedback or tips. */
     private AiPracticeCheck savedCheck(User student) {
-        return savedCheck(student, "谢 stayed flat.");
-    }
-
-    private AiPracticeCheck savedCheck(User student, String feedback) {
         AiPracticeCheck check = new AiPracticeCheck();
         check.setStudentUser(student);
         check.setCheckType(PracticeCheckType.RECORDING);
         check.setTargetText("谢谢");
         check.setScore(78);
-        check.setClarityScore(85);
-        check.setPaceScore(80);
-        check.setHeadline("Good start - tone 4 needs work");
+        check.setPronunciation(new PronunciationFeedback(85, 80, 100,
+                List.of(new PronunciationFeedback.Issue("谢", PronunciationFeedback.IssueKind.TONE_MISMATCH, 4, 2)),
+                List.of(new PronunciationFeedback.ToneComparison("谢", 4, 2))));
+        check.setHeadline(AiPracticeCheckService.PRONUNCIATION_HEADLINE);
+        return practiceCheckRepository.save(check);
+    }
+
+    private AiPracticeCheck savedHandwritingCheck(User student, String feedback) {
+        AiPracticeCheck check = new AiPracticeCheck();
+        check.setStudentUser(student);
+        check.setCheckType(PracticeCheckType.HANDWRITING);
+        check.setTargetText("谢谢");
+        check.setScore(82);
+        check.setHeadline("Neat strokes");
         check.setFeedback(feedback);
         // One tip a line, with a blank line between them.
-        check.setTips("谢 xiè - start high and drop fast.\n\n谢 xie - the second one is light.");
+        check.setTips("Write 讠 narrower.\n\nKeep the two 射 parts level.");
         return practiceCheckRepository.save(check);
     }
 

@@ -57,6 +57,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { nextPracticeType, PRACTICE_ACTIVITIES, practiceSetRoute } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeResult, PracticeSet } from '@/types/learn'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { tracingGlyphs } from '@/utils/tracing'
 
 import type { RunTally } from './practiceTypes'
@@ -89,9 +90,7 @@ const titleId = useId()
 const heading = ref<HTMLHeadingElement | null>(null)
 
 onMounted(() => {
-  if (!document.activeElement || document.activeElement === document.body) {
-    heading.value?.focus({ preventScroll: true })
-  }
+  if (focusStayedOrDropped(null)) heading.value?.focus({ preventScroll: true })
 })
 
 /** Every item right; a reviewed flashcard set is complete whatever the ratings (cards still learned go to Mistakes). */
@@ -103,11 +102,13 @@ const mistakesAdded = computed(() => props.tally?.mistakes ?? props.result.itemC
 
 /** "6 of 6 cards", "8 of 8 strokes", "4 of 4 paired", "5 of 5 answered": the counter of the stage, now complete. */
 const counterLabel = computed(() => {
-  const total =
-    props.result.type === 'TRACING' ? (props.set.strokeCount ?? props.result.itemCount) : props.result.itemCount
-  if (props.result.type === 'TRACING') return t('practice.strokesOf', { drawn: total, total }, total)
-  if (props.result.type === 'MATCHING') return t('practice.pairedOf', { paired: total, total })
-  if (props.result.type === 'FLASHCARDS') return t('practice.cardsOf', { count: total, total })
+  const { type, itemCount: total } = props.result
+  if (type === 'TRACING') {
+    const strokes = props.set.strokeCount ?? total
+    return t('practice.strokesOf', { drawn: strokes, total: strokes }, strokes)
+  }
+  if (type === 'MATCHING') return t('practice.pairedOf', { paired: total, total })
+  if (type === 'FLASHCARDS') return t('practice.cardsOf', { count: total, total })
   // A skipped item is not answered.
   return t('practice.answeredOf', { answered: props.tally?.answered ?? total, total })
 })

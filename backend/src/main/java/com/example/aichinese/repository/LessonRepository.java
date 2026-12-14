@@ -26,7 +26,7 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
     List<StatusCountProjection> groupByContentStatus();
 
     /** The lessons of the given units (no working copies), in unit order. */
-    List<Lesson> findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscCreatedAtAscIdAsc(Collection<Long> moduleIds);
+    List<Lesson> findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(Collection<Long> moduleIds);
 
     @Query("select coalesce(max(l.unitPosition), 0) from Lesson l where l.module.id = :unitId and l.revisionOf is null")
     int lastPositionInUnit(@Param("unitId") Long unitId);
@@ -45,12 +45,11 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
     @EntityGraph(attributePaths = "revisionOf")
     List<Lesson> findByRevisionOfIdIn(Collection<Long> lessonIds);
 
-    /** Scalar owner class id(s) of a non-revision lesson, avoiding loading managed entities before taking the class lock. */
+    /** Scalar class id of a non-revision lesson, avoiding loading managed entities before taking the class lock. */
     @Query("""
-            select distinct item.coursePackage.id from Lesson lesson
+            select item.coursePackage.id from Lesson lesson
             join PackageItem item on item.module = lesson.module
             where lesson.id = :lessonId and lesson.revisionOf is null
-            order by item.coursePackage.id
             """)
-    List<Long> findClassIdsOfLesson(@Param("lessonId") Long lessonId);
+    Optional<Long> findClassIdOfLesson(@Param("lessonId") Long lessonId);
 }

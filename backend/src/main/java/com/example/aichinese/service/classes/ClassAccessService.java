@@ -3,9 +3,6 @@ package com.example.aichinese.service.classes;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-import java.util.Comparator;
-import java.util.List;
-import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,13 +35,9 @@ public class ClassAccessService {
     private final ClassEnrolmentRepository enrolmentRepository;
     private final ClassContentSupport content;
 
-    private static boolean isOrWasPublished(ContentStatus current, ContentStatus beforeArchive) {
-        return current == ContentStatus.PUBLISHED
-                || (current == ContentStatus.ARCHIVED && beforeArchive == ContentStatus.PUBLISHED);
-    }
-
+    /** A published class, or an archived one (only a published class is archived); never a draft. */
     private static boolean isOpenToJoinedStudents(CoursePackage coursePackage) {
-        return isOrWasPublished(coursePackage.getContentStatus(), coursePackage.getStatusBeforeArchive());
+        return coursePackage.getContentStatus() != ContentStatus.DRAFT;
     }
 
     EnrolmentState lockForJoin(StudentProfile student, Long classId) {
@@ -84,23 +77,11 @@ public class ClassAccessService {
         Lesson lesson = lessonRepository.findById(lessonId)
                 .filter(ClassAccessService::isVisibleToJoinedStudents)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND));
-        List<CoursePackage> parents = content.classesOfLesson(lesson);
-        if (parents.isEmpty()) {
-            throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND);
+        CoursePackage coursePackage = content.requireClassOfLesson(lesson);
+        if (hasJoined(student, coursePackage)) {
+            return new StudentLesson(coursePackage, lesson);
         }
-        List<Long> classIds = parents.stream().map(CoursePackage::getId).toList();
-        Set<Long> joinedIds = enrolmentRepository.findJoinedClassIds(student.getId(), classIds);
-        // Older units can belong to several classes. A joined, published class still permits learning.
-        CoursePackage joined = parents.stream()
-                .filter(ClassAccessService::isOpenToJoinedStudents)
-                .filter(course -> joinedIds.contains(course.getId()))
-                .min(Comparator.comparing(course -> course.getContentStatus() != ContentStatus.PUBLISHED))
-                .orElse(null);
-        if (joined != null) {
-            return new StudentLesson(joined, lesson);
-        }
-        if (ClassContentSupport.isLessonLive(lesson)
-                && parents.stream().anyMatch(course -> course.getContentStatus() == ContentStatus.PUBLISHED)) {
+        if (ClassContentSupport.isLessonLive(lesson) && coursePackage.getContentStatus() == ContentStatus.PUBLISHED) {
             throw new ResponseStatusException(CONFLICT, "Join this class to open its lessons.");
         }
         throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND);
@@ -111,7 +92,9 @@ public class ClassAccessService {
      * available). Never a draft or a working copy.
      */
     static boolean isVisibleToJoinedStudents(Lesson lesson) {
-        return lesson.getRevisionOf() == null && isOrWasPublished(lesson.getContentStatus(), lesson.getStatusBeforeArchive());
+        return lesson.getRevisionOf() == null && (lesson.getContentStatus() == ContentStatus.PUBLISHED
+                || (lesson.getContentStatus() == ContentStatus.ARCHIVED
+                        && lesson.getStatusBeforeArchive() == ContentStatus.PUBLISHED));
     }
 
     /**

@@ -44,6 +44,6 @@ public record PageResponse<T>(
 
     @JsonProperty("totalPages")
     public long totalPages() {
-        return totalItems == 0L ? 0 : (totalItems - 1L) / size + 1L;
+        return Math.ceilDiv(totalItems, size);
     }
 }

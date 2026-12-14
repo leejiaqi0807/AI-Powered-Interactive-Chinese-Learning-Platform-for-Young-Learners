@@ -42,7 +42,7 @@
             :class="word && tileClass(word.key)"
             type="button"
             :disabled="locked || selected === null"
-            :aria-label="meaningLabel(meaning, word?.key, word?.hanzi)"
+            :aria-label="meaningLabel(meaning, word)"
             :data-testid="`meaning-${meaning}`"
             @click="pairWith(meaning)"
           >
@@ -228,11 +228,11 @@ function tileClass(key: string, isSelected = false): string | undefined {
   return pairs.value.has(key) ? 'is-paired' : undefined
 }
 
-function meaningLabel(meaning: string, wordKey?: string, wordHanzi?: string | null): string {
-  if (!wordKey || !wordHanzi) return meaning
-  const base = t('practice.pairedWith', { meaning, word: wordHanzi })
+function meaningLabel(meaning: string, word: PracticeSet['items'][number] | undefined): string {
+  if (!word?.hanzi) return meaning
+  const base = t('practice.pairedWith', { meaning, word: word.hanzi })
   if (!checked.value) return base
-  return `${base} — ${t(results.value.get(wordKey) ? 'practice.rightPair' : 'practice.wrongPair')}`
+  return `${base} — ${t(results.value.get(word.key) ? 'practice.rightPair' : 'practice.wrongPair')}`
 }
 
 const answers = computed(() =>

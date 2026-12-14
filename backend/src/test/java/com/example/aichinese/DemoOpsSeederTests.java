@@ -26,17 +26,20 @@ import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.NotificationStatus;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.RoleName;
+import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.NotificationRepository;
+import com.example.aichinese.repository.SupportMessageRepository;
 import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.repository.UserRepository;
-import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.support.DemoProfileTest;
+import com.example.aichinese.support.TestPrincipals;
 
 /** The ops demo data: the prototype's support requests, the admins' notifications, a deactivated learner, the audit log. */
 @DemoProfileTest
@@ -47,6 +50,9 @@ class DemoOpsSeederTests {
 
     @Autowired
     private SupportRequestRepository supportRequestRepository;
+
+    @Autowired
+    private SupportMessageRepository supportMessageRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -65,6 +71,9 @@ class DemoOpsSeederTests {
 
     @Autowired
     private AdminUserService adminUserService;
+
+    @Autowired
+    private RefreshTokenService refreshTokenService;
 
     @Test
     @Transactional
@@ -105,10 +114,18 @@ class DemoOpsSeederTests {
         });
     }
 
+    /** Support's replies were sent (the transport accepted them); a requester's message has no delivery. */
+    @Test
+    @Transactional
+    void supportRepliesRecordTheirDelivery() {
+        assertThat(supportMessageRepository.findAll()).isNotEmpty().allSatisfy(message -> assertThat(
+                message.getDeliveryStatus()).isEqualTo(message.isFromSupport() ? SupportDeliveryStatus.ACCEPTED : null));
+    }
+
     /**
      * The seeded notifications read like the ones the real flows send: the same wording and link, a target that exists,
-     * and the time of what they report. Only the kinds the product still sends: support replies reach learners by
-     * e-mail, not as notifications.
+     * and the time of what they report. Only the kinds the product sends: support replies reach learners by e-mail,
+     * not as notifications.
      */
     @Test
     @Transactional
@@ -162,7 +179,6 @@ class DemoOpsSeederTests {
     @Transactional
     void theAuditLogTellsOfTheSeededEvents() {
         List<AuditLog> entries = auditLogRepository.findAll();
-        assertThat(entries).extracting(AuditLog::getActionType).noneMatch(action -> action.contains("TEACHER"));
         List<CoursePackage> classes = coursePackageRepository.findAll();
         assertThat(entries).filteredOn(entry -> "ADMIN_CLASS_CREATE".equals(entry.getActionType())).hasSize(classes.size());
         assertThat(entries).filteredOn(entry -> "ADMIN_CLASS_PUBLISH".equals(entry.getActionType()))
@@ -181,7 +197,7 @@ class DemoOpsSeederTests {
         User admin = userRepository.findAllByRoleName(RoleName.ADMIN).get(0);
         User zhangYuxi = userRepository.findByEmailWithRoles(DemoPersonas.ZHANG_YUXI.email()).orElseThrow();
         List<AuditEntryResponse> recent = adminUserService
-                .get(new SecurityUserDetails(admin), zhangYuxi.getId())
+                .get(TestPrincipals.signedIn(refreshTokenService, admin), zhangYuxi.getId())
                 .recentAudit();
         assertThat(recent).extracting(AuditEntryResponse::actionType)
                 .containsExactly("ADMIN_USER_DEACTIVATE", "ACCOUNT_CREATED");

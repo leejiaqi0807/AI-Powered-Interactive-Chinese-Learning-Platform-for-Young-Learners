@@ -15,8 +15,6 @@ public class PublicAuthRequestLimiter {
 
     static final Duration WINDOW = Duration.ofMinutes(15);
     private static final int MAX_TRACKED_REQUEST_RECORDS = 10_000;
-    private static final int MAX_SUBJECT_KEY_LENGTH = 320;
-    private static final int MAX_IP_KEY_LENGTH = 64;
 
     /** Refresh requests get three times the registration allowance per IP (see {@link #checkRefreshAllowed}). */
     private static final int REFRESH_REQUESTS_PER_REGISTER_REQUEST = 3;
@@ -117,6 +115,11 @@ public class PublicAuthRequestLimiter {
         checkUser("AI_REPORT", userId, maxForgotPasswordRequests);
     }
 
+    /** An admin's "Test connection" on the AI providers page (each one is a paid provider call): bounded per account. */
+    public void checkAiConnectionTestAllowed(Long userId) {
+        checkUser("AI_CONNECTION_TEST", userId, maxForgotPasswordRequests);
+    }
+
     int trackedRequestCount() {
         return Math.toIntExact(requests.cleanUpAndEstimatedSize());
     }
@@ -126,7 +129,7 @@ public class PublicAuthRequestLimiter {
      * address does not burn a legitimate caller's shared-IP budget.
      */
     private void checkIpAndEmail(String action, String email, String clientIp, int maxRequests) {
-        String emailKey = action + "_EMAIL|" + FixedWindowCounter.normalizeKeyPart(email, MAX_SUBJECT_KEY_LENGTH, true);
+        String emailKey = action + "_EMAIL|" + FixedWindowCounter.emailKeyPart(email);
         if (requests.isExhausted(emailKey, maxRequests)) {
             throw tooManyRequests();
         }
@@ -135,7 +138,7 @@ public class PublicAuthRequestLimiter {
     }
 
     private void checkIp(String action, String clientIp, int maxRequests) {
-        checkBucket(action + "_IP|" + FixedWindowCounter.normalizeKeyPart(clientIp, MAX_IP_KEY_LENGTH, false), maxRequests);
+        checkBucket(action + "_IP|" + FixedWindowCounter.ipKeyPart(clientIp), maxRequests);
     }
 
     private void checkUser(String action, Long userId, int maxRequests) {

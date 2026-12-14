@@ -19,7 +19,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 
 import com.example.aichinese.config.AiProperties;
+import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.service.ai.AiAvailabilityService;
+import com.example.aichinese.service.ai.AiFeatureProblem;
+import com.example.aichinese.service.ai.AiRoute;
+import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.service.ai.AiProviderPrompt;
 import com.example.aichinese.service.ai.AiProviderResult;
 import com.example.aichinese.service.ai.OpenAiResponsesAiProviderClient;
@@ -60,7 +64,7 @@ class OpenAiResponsesAiProviderClientTests {
             sentBody.set(requestBody(exchange));
             respondJson(exchange, COMPLETED_RESPONSE);
         })) {
-            AiProviderResult result = client(properties(server)).generateText(prompt(expectJson));
+            AiProviderResult result = generate(properties(server), prompt(expectJson));
 
             assertThat(result.success()).isTrue();
             assertThat(result.text()).isEqualTo("你好 (nǐ hǎo) means hello.");
@@ -98,7 +102,7 @@ class OpenAiResponsesAiProviderClientTests {
     void unfinishedProviderResponseIsAControlledFailure(boolean expectJson, String response, String errorSummary)
             throws Exception {
         try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, response))) {
-            AiProviderResult result = client(properties(server)).generateText(prompt(expectJson));
+            AiProviderResult result = generate(properties(server), prompt(expectJson));
 
             assertThat(result.success()).isFalse();
             assertThat(result.errorSummary()).isEqualTo(errorSummary);
@@ -121,7 +125,7 @@ class OpenAiResponsesAiProviderClientTests {
             properties.setTimeoutSeconds(1);
             long started = System.nanoTime();
 
-            AiProviderResult result = client(properties).generateText(prompt(false));
+            AiProviderResult result = generate(properties, prompt(false));
 
             long elapsedMillis = (System.nanoTime() - started) / 1_000_000L;
             assertThat(result.success()).isFalse();
@@ -166,7 +170,7 @@ class OpenAiResponsesAiProviderClientTests {
             properties.setTimeoutSeconds(1);
             long started = System.nanoTime();
 
-            AiProviderResult result = client(properties).generateText(prompt(false));
+            AiProviderResult result = generate(properties, prompt(false));
 
             long elapsedMillis = (System.nanoTime() - started) / 1_000_000L;
             assertThat(result.success()).isFalse();
@@ -190,7 +194,7 @@ class OpenAiResponsesAiProviderClientTests {
             AiProperties properties = properties(server);
             properties.setTimeoutSeconds(3);
 
-            AiProviderResult result = client(properties).generateText(prompt(true));
+            AiProviderResult result = generate(properties, prompt(true));
 
             assertThat(calls.get()).as("calls to the provider stub").isEqualTo(1);
             assertThat(result.success()).isFalse();
@@ -216,7 +220,7 @@ class OpenAiResponsesAiProviderClientTests {
                     List.of(),
                     new AiProviderPrompt.AiImageInput(imageBytes, "image/png"));
 
-            AiProviderResult result = client(properties(server)).generateText(prompt);
+            AiProviderResult result = generate(properties(server), prompt);
 
             assertThat(result.success()).isTrue();
             String expectedDataUrl = "data:image/png;base64," + Base64.getEncoder().encodeToString(imageBytes);
@@ -248,17 +252,38 @@ class OpenAiResponsesAiProviderClientTests {
         AiProperties disabledOpenAi = new AiProperties();
         disabledOpenAi.setApiKey(API_KEY);
 
-        AiAvailabilityService.Availability openAiAvailability = new AiAvailabilityService(openAi).getAvailability();
-        AiAvailabilityService.Availability deepseekAvailability = new AiAvailabilityService(deepseek).getAvailability();
-        AiAvailabilityService.Availability disabledAvailability = new AiAvailabilityService(disabledOpenAi).getAvailability();
+        AiAvailabilityService openAiSettings = AiTestSupport.availability(openAi);
+        AiAvailabilityService deepseekSettings = AiTestSupport.availability(deepseek);
+        AiRoute openAiAvailability = openAiSettings.resolve(AiFeature.CHAT_TUTOR);
 
         assertThat(openAiAvailability.available()).isTrue();
-        assertThat(openAiAvailability.imageAnalysisAvailable()).isTrue();
+        assertThat(openAiSettings.resolve(AiFeature.HANDWRITING_CHECK).available()).isTrue();
         // SDD T26: what the server knows about availability never carries the API key.
         assertThat(openAiAvailability.toString()).doesNotContain(API_KEY);
-        assertThat(deepseekAvailability.available()).isTrue();
-        assertThat(deepseekAvailability.imageAnalysisAvailable()).isFalse();
-        assertThat(disabledAvailability.imageAnalysisAvailable()).isFalse();
+        assertThat(openAiAvailability.text().toString()).doesNotContain(API_KEY);
+        assertThat(deepseekSettings.resolve(AiFeature.CHAT_TUTOR).available()).isTrue();
+        assertThat(deepseekSettings.resolve(AiFeature.HANDWRITING_CHECK).problem())
+                .isEqualTo(AiFeatureProblem.NO_IMAGE_SUPPORT);
+        assertThat(AiTestSupport.availability(disabledOpenAi).resolve(AiFeature.HANDWRITING_CHECK).problem())
+                .isEqualTo(AiFeatureProblem.MASTER_SWITCH_OFF);
+    }
+
+    /** A blank model name means the provider's default model; providers without one get none. */
+    @Test
+    void modelNameDefaultsFollowTheProvider() {
+        AiProperties anthropic = new AiProperties();
+        anthropic.setProvider("anthropic");
+        anthropic.setModelName("  ");
+        assertThat(anthropic.getModelName()).isEqualTo("claude-opus-5-5");
+
+        AiProperties deepseek = new AiProperties();
+        deepseek.setProvider("deepseek");
+        assertThat(deepseek.getModelName()).isNull();
+
+        AiProperties configured = new AiProperties();
+        configured.setProvider("anthropic");
+        configured.setModelName(" claude-sonnet-5-5 ");
+        assertThat(configured.getModelName()).isEqualTo("claude-sonnet-5-5");
     }
 
     @Test
@@ -279,7 +304,7 @@ class OpenAiResponsesAiProviderClientTests {
         try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, """
                 {"status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"Not allowed"}]}],"usage":{"total_tokens":12}}
                 """))) {
-            AiProviderResult result = client(properties(server)).generateText(prompt(false));
+            AiProviderResult result = generate(properties(server), prompt(false));
 
             assertThat(result.success()).isFalse();
             assertThat(result.errorSummary()).isEqualTo("Provider response was filtered.");
@@ -289,6 +314,10 @@ class OpenAiResponsesAiProviderClientTests {
 
     private OpenAiResponsesAiProviderClient client(AiProperties properties) {
         return new OpenAiResponsesAiProviderClient(properties, restTemplateBuilder);
+    }
+
+    private AiProviderResult generate(AiProperties properties, AiProviderPrompt prompt) {
+        return client(properties).generateText(AiTestSupport.target(properties), prompt);
     }
 
     private static AiProperties properties(StubHttpServer server) {

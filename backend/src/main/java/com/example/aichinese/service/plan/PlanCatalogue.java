@@ -11,7 +11,7 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.aichinese.dto.classes.ClassViews;
+import com.example.aichinese.dto.classes.ClassResponses;
 import com.example.aichinese.dto.learn.LearnPathResponse;
 import com.example.aichinese.dto.learn.StopState;
 import com.example.aichinese.dto.learn.UnitState;
@@ -88,7 +88,7 @@ public class PlanCatalogue {
         return catalogue(student, classCatalogueService.cardsFor(optionalClassIds), Set.of());
     }
 
-    private Catalogue catalogue(StudentProfile student, List<ClassViews.ClassCard> cards, Set<Long> joined) {
+    private Catalogue catalogue(StudentProfile student, List<ClassResponses.ClassCard> cards, Set<Long> joined) {
         LearnPathResponse path = learnPathService.path(student);
         return new Catalogue(units(path), classes(cards, joined), path);
     }
@@ -113,7 +113,7 @@ public class PlanCatalogue {
         return units;
     }
 
-    private static List<ClassOption> classes(List<ClassViews.ClassCard> cards, Set<Long> joined) {
+    private static List<ClassOption> classes(List<ClassResponses.ClassCard> cards, Set<Long> joined) {
         return cards.stream()
                 .map(card -> new ClassOption(card.id(), card.title(), card.description(),
                         card.topicName(), card.bestAfterUnit(), joined.contains(card.id()),

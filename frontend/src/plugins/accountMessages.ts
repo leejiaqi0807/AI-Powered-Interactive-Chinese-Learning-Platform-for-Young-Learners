@@ -257,7 +257,7 @@ export const accountMessages = {
     off: '关',
     dailySummaryTitle: '每日汇总',
     deliveryPaused: '邮件发送已暂停',
-    dailySummaryPaused: '邮件发送已暂停。恢复后会按你保存的偏好发送摘要。',
+    dailySummaryPaused: '邮件发送已暂停。恢复后会按你保存的偏好发送每日汇总。',
     dailySummaryHint: '有 AI 举报或支持请求待处理时，每天发送一封邮件。',
     securityTitle: '账号与安全',
     securityHint: '邮箱确认和密码重置链接。',

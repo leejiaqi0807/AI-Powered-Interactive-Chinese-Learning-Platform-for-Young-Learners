@@ -3,17 +3,8 @@
     :open="open"
     variant="drawer"
     :loading="!entry && !error"
-    :title="
-      entry ? auditActionLabel(t, entry.actionType) : t(error ? 'adminAudit.entryError' : 'adminAudit.entryLoading')
-    "
-    :subtitle="
-      entry
-        ? t('adminAudit.entryMeta', {
-            category: auditCategoryLabel(t, entry.category),
-            date: formatDateTime(entry.createdAt),
-          })
-        : ''
-    "
+    :title="title"
+    :subtitle="subtitle"
     test-id="admin-audit-drawer"
     @close="emit('close')"
   >
@@ -90,6 +81,21 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; retry: [] }>()
 
 const { t } = useLocalMessages({ adminAudit: adminAuditMessages, auditActions: auditActionMessages })
+
+/** The entry's action; while there is no entry, whether it is still loading or could not be loaded. */
+const title = computed(() => {
+  if (props.entry) return auditActionLabel(t, props.entry.actionType)
+  return t(props.error ? 'adminAudit.entryError' : 'adminAudit.entryLoading')
+})
+
+const subtitle = computed(() =>
+  props.entry
+    ? t('adminAudit.entryMeta', {
+        category: auditCategoryLabel(t, props.entry.category),
+        date: formatDateTime(props.entry.createdAt),
+      })
+    : '',
+)
 
 const whatHappened = computed(() => {
   const current = props.entry

@@ -13,7 +13,7 @@ import java.util.List;
  * review's allowance.
  */
 public record MistakeReviewResponse(
-        List<QuestionView> questions,
+        List<QuestionResponse> questions,
         List<ReviewContext> context,
         LocalDateTime runStartedAt,
         String runSignature) {

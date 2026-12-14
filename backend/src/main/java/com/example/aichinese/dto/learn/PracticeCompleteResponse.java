@@ -14,7 +14,7 @@ public record PracticeCompleteResponse(
         int itemCount,
         boolean allCorrect,
         NextSet nextSet,
-        XpResult xp) {
+        XpResultResponse xp) {
 
     public record NextSet(Long id, String title) {
     }

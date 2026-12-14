@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
-import com.example.aichinese.dto.classes.AdminClassViews.ContentRow;
+import com.example.aichinese.dto.classes.AdminClassResponses.ContentRow;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.util.PaginationUtils;

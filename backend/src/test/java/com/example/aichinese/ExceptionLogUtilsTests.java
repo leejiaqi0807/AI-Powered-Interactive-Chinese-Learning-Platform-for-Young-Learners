@@ -12,7 +12,8 @@ class ExceptionLogUtilsTests {
 
     @Test
     void safeSummaryRedactsSensitiveValuesAndCollapsesLayoutControl() {
-        RuntimeException exception = new RuntimeException(sensitiveMessage());
+        RuntimeException exception = new RuntimeException(
+                "password=secret123\nAuthorization: Bearer abc.def token:reset-token ‮" + "x".repeat(300));
 
         String summary = ExceptionLogUtils.safeSummary(exception);
 
@@ -27,9 +28,5 @@ class ExceptionLogUtilsTests {
     void safeSummaryFallsBackToExceptionTypeWhenMessageIsBlank() {
         assertThat(ExceptionLogUtils.safeSummary(new IllegalStateException("  ")))
                 .isEqualTo("IllegalStateException");
-    }
-
-    private static String sensitiveMessage() {
-        return "password=secret123\nAuthorization: Bearer abc.def token:reset-token \u202E" + "x".repeat(300);
     }
 }

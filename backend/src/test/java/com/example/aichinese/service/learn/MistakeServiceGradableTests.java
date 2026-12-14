@@ -6,31 +6,23 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.LearningMistake;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
 
-/** A waiting mistake is reviewed from its snapshot; an old typing snapshot must not give its answer away. */
+/** A waiting mistake is reviewed from its snapshot. */
 class MistakeServiceGradableTests {
 
-    private static final List<ChoiceOption> WITH_PINYIN =
-            List.of(new ChoiceOption("谢谢", "xièxie"), new ChoiceOption("写写", null), new ChoiceOption("歇歇", null));
+    private static final List<ChoiceOptionDto> WITH_PINYIN =
+            List.of(new ChoiceOptionDto("谢谢", "xièxie"), new ChoiceOptionDto("写写", null), new ChoiceOptionDto("歇歇", null));
 
     @Test
-    void aTypingMistakeSavedWhenCandidatesHadPinyinIsReviewedWithoutIt() {
-        GradableItem item = MistakeService.gradable(mistake("TYPING#7#0"));
-
-        assertThat(item.options()).extracting(ChoiceOption::text).containsExactly("谢谢", "写写", "歇歇");
-        assertThat(item.options()).allMatch(option -> option.pinyin() == null);
-        assertThat(item.isCorrect("谢谢")).isTrue();
-    }
-
-    @Test
-    void otherMistakesKeepTheirOptionsAsSaved() {
+    void aMistakeKeepsItsOptionsAsSaved() {
         GradableItem item = MistakeService.gradable(mistake("LISTENING#7#0"));
 
         assertThat(item.options()).containsExactlyElementsOf(WITH_PINYIN);
+        assertThat(item.isCorrect("谢谢")).isTrue();
     }
 
     private static LearningMistake mistake(String itemRef) {

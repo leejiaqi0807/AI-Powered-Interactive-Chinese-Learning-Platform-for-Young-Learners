@@ -22,7 +22,7 @@ const SUMMARY: AdminAiUsageSummary = {
   byFeature: [
     { featureKey: 'CHAT_TUTOR', requests: 580 },
     { featureKey: 'QUIZ_DRAFT', requests: 76 },
-    { featureKey: 'HINT', requests: 42 },
+    { featureKey: 'LEARNING_PLAN', requests: 42 },
   ],
 }
 
@@ -49,7 +49,7 @@ const ROWS = [
     status: 'FAILED',
     errorSummary: 'The provider timed out.',
   }),
-  logRow({ id: 3, userName: 'Daniel Tan', featureKey: 'HINT', status: 'UNAVAILABLE' }),
+  logRow({ id: 3, userName: 'Daniel Tan', featureKey: 'STORY_GENERATOR', status: 'UNAVAILABLE' }),
 ]
 
 const NO_FILTERS = { featureType: '', status: '', userRole: '' }
@@ -84,14 +84,14 @@ describe('AdminAiUsagePage', () => {
     expect(wrapper.text().match(/1,284/g)).toHaveLength(1)
   })
 
-  it('names every provider-backed feature in the filter and shows shares including any legacy rows', async () => {
+  it('names every provider-backed feature in the filter and shows the share of each', async () => {
     const wrapper = await mountPage()
 
     const shares = wrapper.findAll('.admin-shares li').map((row) => row.text())
     expect(shares).toEqual([
       expect.stringMatching(/^Ask SparkBot\s*580 · 45\.2%$/),
       expect.stringMatching(/^Quiz drafts\s*76 · 5\.9%$/),
-      expect.stringMatching(/^Hints\s*42 · 3\.3%$/),
+      expect.stringMatching(/^Learning plans\s*42 · 3\.3%$/),
     ])
     const features = wrapper
       .findAll('select')[0]!
@@ -116,7 +116,7 @@ describe('AdminAiUsagePage', () => {
     const rows = wrapper.findAll('.admin-ai-log tbody tr')
     expect(cellsOf(rows[0]!)).toEqual(['18 May, 1:42 PM', 'Amira Hassan', 'Learner', 'Ask SparkBot', 'Successful'])
     expect(cellsOf(rows[1]!)).toEqual(['18 May, 1:42 PM', 'Olivia Tan', 'Admin', 'Quiz drafts', 'Failed'])
-    expect(cellsOf(rows[2]!).slice(2)).toEqual(['Learner', 'Hints', 'Unavailable'])
+    expect(cellsOf(rows[2]!).slice(2)).toEqual(['Learner', 'Story', 'Unavailable'])
     // What went wrong is also expandable via keyboard/screen-reader button beside the result pill.
     expect(rows[1]!.findAll('td')[4]!.attributes('title')).toBe('The provider timed out.')
     await wrapper.get('[data-testid="admin-ai-error-toggle-2"]').trigger('click')
@@ -152,20 +152,6 @@ describe('AdminAiUsagePage', () => {
       0,
       10,
     )
-  })
-
-  it('names no role for a request an account made before teachers were removed', async () => {
-    api.usageLogs.mockResolvedValue(
-      pageOf([logRow({ id: 9, userRole: 'TEACHER' }), logRow({ id: 10, userRole: null })]),
-    )
-    const wrapper = await mountPage()
-
-    for (const row of wrapper.findAll('.admin-ai-log tbody tr')) {
-      const role = row.findAll('td')[2]!
-      expect(role.text()).toBe('—')
-      expect(role.find('.tag').exists()).toBe(false)
-    }
-    expect(wrapper.text()).not.toMatch(/teacher/i)
   })
 
   it('pages the log as "Page 1 of 3" and hides the bar when one page holds every request', async () => {
@@ -256,7 +242,7 @@ describe('AdminAiUsagePage', () => {
       .findAll('option')
       .map((option) => option.text())
     expect(roles).toEqual(['全部角色', '学习者', '管理员'])
-    expect(cellsOf(wrapper.findAll('.admin-ai-log tbody tr')[2]!).slice(2, 4)).toEqual(['学习者', '提示'])
+    expect(cellsOf(wrapper.findAll('.admin-ai-log tbody tr')[2]!).slice(2, 4)).toEqual(['学习者', '故事'])
     i18n.global.locale.value = 'ms'
     await flushPromises()
     expect(wrapper.findAll('select')[2]!.findAll('option')[1]!.text()).toBe('Pelajar')

@@ -17,13 +17,9 @@ function cached<T>(cache: Map<string, T>, key: string, create: () => T): T {
   return built
 }
 
-function getNumberFormat(
-  locale: string | undefined,
-  keySuffix = '',
-  options?: Intl.NumberFormatOptions,
-): Intl.NumberFormat {
+function getNumberFormat(locale: string | undefined, options?: Intl.NumberFormatOptions): Intl.NumberFormat {
   const displayLocale = getDisplayLocale(locale)
-  const key = keySuffix ? `${displayLocale}:${keySuffix}` : displayLocale
+  const key = `${displayLocale}:${JSON.stringify(options)}`
   return cached(numberFormats, key, () => new Intl.NumberFormat(displayLocale, options))
 }
 
@@ -72,10 +68,9 @@ export function stepProgress(index: number, total: number, checked: boolean): nu
 /** "80%", or "33.3%" with `digits: 1` (Intl, so the sign follows the interface language). */
 export function formatPercent(value: number | null | undefined, options: PercentOptions = {}, locale?: string): string {
   const digits = options.digits ?? 0
-  return getNumberFormat(locale, `pct:${digits}`, {
-    style: 'percent',
-    maximumFractionDigits: digits,
-  }).format(clampPercent(value, options) / 100)
+  return getNumberFormat(locale, { style: 'percent', maximumFractionDigits: digits }).format(
+    clampPercent(value, options) / 100,
+  )
 }
 
 export function formatNumber(value: number | null | undefined, locale?: string): string {
@@ -87,13 +82,17 @@ export function formatBadgeCount(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
 
-/** Joins items with the conjunction and punctuation of the interface language. */
-export function formatList(items: readonly string[], locale: string): string {
+/** Joins items with the conjunction ("and"), or the disjunction ("or"), and punctuation of the interface language. */
+export function formatList(
+  items: readonly string[],
+  locale: string,
+  type: 'conjunction' | 'disjunction' = 'conjunction',
+): string {
   const displayLocale = getDisplayLocale(locale)
   const formatter = cached(
     listFormats,
-    displayLocale,
-    () => new Intl.ListFormat(displayLocale, { style: 'long', type: 'conjunction' }),
+    `${displayLocale}|${type}`,
+    () => new Intl.ListFormat(displayLocale, { style: 'long', type }),
   )
   return formatter.format(items)
 }
@@ -115,7 +114,7 @@ export function formatFileSize(bytes: number | null | undefined, locale?: string
     unit += 1
   }
   const digits = unit === 0 || value >= 10 ? 0 : 1
-  return `${getNumberFormat(locale, `dec:${digits}`, { maximumFractionDigits: digits }).format(value)} ${units[unit]}`
+  return `${getNumberFormat(locale, { maximumFractionDigits: digits }).format(value)} ${units[unit]}`
 }
 
 // Dates and times
@@ -156,16 +155,6 @@ const WEEKDAY_LONG_DATE: Intl.DateTimeFormatOptions = { weekday: 'short', ...LON
 const DATE_TIME: Intl.DateTimeFormatOptions = { ...SHORT_DATE, ...TIME }
 const FULL_DATE_TIME: Intl.DateTimeFormatOptions = { ...LONG_DATE, ...TIME }
 
-/** Fast cache keys for the hoisted presets so common formatting calls avoid JSON.stringify. */
-const DATE_PRESET_KEYS = new WeakMap<Intl.DateTimeFormatOptions, string>([
-  [LONG_DATE, 'long'],
-  [SHORT_DATE, 'short'],
-  [WEEKDAY_DATE, 'weekday'],
-  [WEEKDAY_LONG_DATE, 'weekday-long'],
-  [DATE_TIME, 'datetime'],
-  [FULL_DATE_TIME, 'full-datetime'],
-])
-
 const ENGLISH_DATE_PARTS = ['weekday', 'day', 'month', 'year'] as const
 
 /**
@@ -187,7 +176,7 @@ function formatEnglishDate(date: Date, formatter: Intl.DateTimeFormat, hasTime: 
 /** Creates a formatter for several dates that share the same shape and interface language. */
 export function createDateFormatter(options: Intl.DateTimeFormatOptions, locale?: string): (date: Date) => string {
   const displayLocale = getDisplayLocale(locale)
-  const key = `${displayLocale}:${DATE_PRESET_KEYS.get(options) ?? JSON.stringify(options)}`
+  const key = `${displayLocale}:${JSON.stringify(options)}`
   return cached(dateFormats, key, () => {
     const useNative =
       displayLocale !== DISPLAY_LOCALES.en ||

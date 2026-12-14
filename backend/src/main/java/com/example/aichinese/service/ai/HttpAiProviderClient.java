@@ -3,14 +3,8 @@ package com.example.aichinese.service.ai;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-
-import jakarta.annotation.PreDestroy;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,16 +24,14 @@ import org.springframework.web.client.RestTemplate;
 import com.example.aichinese.config.AiProperties;
 
 /**
- * The HTTP call shared by the OpenAI-style provider clients: the configuration check, one bearer-authenticated
- * JSON POST to the configured base URL plus {@code path} within the configured AI timeout, and a controlled failure
+ * The HTTP call shared by the OpenAI-style provider clients: the settings check, one bearer-authenticated JSON POST to
+ * the request's base URL plus {@code path} within the configured AI timeout, and a controlled failure
  * result instead of an exception for anything that goes wrong. Subclasses build the request body and find the reply
- * text in the response body ({@link #textResult}).
+ * text in the response body ({@link AiProviderCalls#textResult}).
  */
 abstract class HttpAiProviderClient implements AiProviderClient {
 
     private static final String EMPTY_BODY_ERROR = "Provider returned an empty response body.";
-    static final String FILTERED_ERROR = "Provider response was filtered.";
-    static final String INCOMPLETE_ERROR = "Provider response was incomplete.";
 
     private static final ParameterizedTypeReference<Map<String, Object>> JSON_OBJECT =
             new ParameterizedTypeReference<>() {
@@ -78,7 +70,7 @@ abstract class HttpAiProviderClient implements AiProviderClient {
                 .build();
     }
 
-    @PreDestroy
+    /** Called by {@link RoutingAiProviderClient}, the bean that owns this client. */
     void close() {
         callExecutor.shutdownNow();
     }
@@ -89,31 +81,20 @@ abstract class HttpAiProviderClient implements AiProviderClient {
     abstract AiProviderResult parseResponse(Map<String, Object> responseBody, AiProviderPrompt prompt);
 
     @Override
-    public AiProviderResult generateText(AiProviderPrompt prompt) {
-        String modelName = aiProperties.getModelName();
-        String apiKey = aiProperties.getApiKey();
-        String baseUrl = aiProperties.normalizedApiBaseUrl();
-        if (modelName == null || apiKey == null || baseUrl == null) {
-            return AiProviderResult.failure("AI provider is not configured.");
+    public AiProviderResult generateText(AiTextTarget target, AiProviderPrompt prompt) {
+        if (target == null || !target.complete()) {
+            return AiProviderResult.failure(AiProviderCalls.NOT_CONFIGURED_ERROR);
         }
 
         try {
-            Map<String, Object> responseBody = post(callExecutor, restTemplate, deadline, baseUrl + path, apiKey,
-                    buildRequestBody(modelName, aiProperties.getMaxOutputTokens(), prompt));
+            Map<String, Object> responseBody = post(callExecutor, restTemplate, deadline, target.baseUrl() + path,
+                    target.apiKey(), buildRequestBody(target.model(), aiProperties.getMaxOutputTokens(), prompt));
             if (responseBody == null) {
                 return AiProviderResult.failure(EMPTY_BODY_ERROR);
             }
             return parseResponse(responseBody, prompt);
         } catch (RuntimeException ex) {
-            String summary = failureSummary(ex);
-            if (Thread.currentThread().isInterrupted()) {
-                log.debug("AI provider request cancelled for feature {} ({})",
-                        prompt.featureKey(), ex.getClass().getSimpleName());
-            } else {
-                log.warn("AI provider request failed for feature {} with exception type {}: {}",
-                        prompt.featureKey(), ex.getClass().getSimpleName(), summary);
-            }
-            return AiProviderResult.failure(summary);
+            return AiProviderCalls.failure(log, prompt, ex, failureSummary(ex));
         }
     }
 
@@ -133,45 +114,18 @@ abstract class HttpAiProviderClient implements AiProviderClient {
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(apiKey);
         HttpEntity<Object> request = new HttpEntity<>(body, headers);
-        Future<Map<String, Object>> call = executor.submit(
+        return AiProviderCalls.within(executor, deadline,
                 () -> restTemplate.exchange(URI.create(url), HttpMethod.POST, request, JSON_OBJECT).getBody());
-        try {
-            return call.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException timedOut) {
-            call.cancel(true);
-            throw new ResourceAccessException("AI provider call exceeded its " + deadline.toSeconds() + " s deadline.");
-        } catch (InterruptedException interrupted) {
-            call.cancel(true);
-            Thread.currentThread().interrupt();
-            throw new ResourceAccessException("AI provider call was interrupted.");
-        } catch (ExecutionException failed) {
-            if (failed.getCause() instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            if (failed.getCause() instanceof Error error) {
-                throw error;
-            }
-            throw new ResourceAccessException("AI provider call failed.");
-        }
     }
 
     /**
-     * The usage-log summary of a failed call: the HTTP status the provider answered with (a wrong API key, an unknown
-     * model, the provider's own rate limit), otherwise {@link AiGateway#PROVIDER_FAILED_ERROR} for a connection
-     * failure or the deadline. Never the response body, which can echo part of the key.
+     * The usage-log summary of a failed call: the HTTP status the provider answered with, otherwise
+     * {@link AiGateway#PROVIDER_FAILED_ERROR} for a connection failure or the deadline.
      */
     private static String failureSummary(RuntimeException failure) {
         return failure instanceof RestClientResponseException response
-                ? "Provider answered with HTTP " + response.getStatusCode().value() + "."
+                ? AiProviderCalls.httpStatusSummary(response.getStatusCode().value())
                 : AiGateway.PROVIDER_FAILED_ERROR;
-    }
-
-    /** The reply text as the result: a failure when it is missing or blank, otherwise stripped, with its token count. */
-    static AiProviderResult textResult(String text, Integer tokens) {
-        if (text == null || text.isBlank()) {
-            return AiProviderResult.failure(AiGateway.EMPTY_REPLY_ERROR, tokens);
-        }
-        return AiProviderResult.success(text.strip(), tokens);
     }
 
     /** The reply's {@code usage.total_tokens}, when it is a non-negative integer that fits the usage log. */

@@ -98,25 +98,16 @@ public class SupportService {
     // A learner ("Report a problem")
 
     /**
-     * Checks account role and topic and stages any screenshot to disk outside database locks, then persists the request
+     * Checks the account role and stages any screenshot to disk outside database locks, then persists the request
      * and allocates its sequential number in a short READ_COMMITTED transaction.
      */
     public SupportRequestCreatedResponse create(
             SecurityUserDetails currentUser, CreateSupportRequest form, MultipartFile screenshot) {
-        transactions.readOnly(() -> {
-            User preview = currentAccount.require(currentUser);
-            if (preview.requirePrimaryRole() != RoleName.STUDENT) {
-                throw new ResponseStatusException(FORBIDDEN, FriendlyErrorMessageResolver.permissionDeniedMessage());
-            }
-        });
-        requireSelectableTopic(form.topic());
+        transactions.readOnly(() -> requireLearner(currentAccount.require(currentUser)));
         try (var staged = stageScreenshot(screenshot)) {
             var attachmentKey = staged != null && form.operationId() != null ? staged.fingerprint() : List.of();
             return transactions.writeReadCommitted(() -> {
-                User requester = currentAccount.lock(currentUser);
-                if (requester.requirePrimaryRole() != RoleName.STUDENT) {
-                    throw new ResponseStatusException(FORBIDDEN, FriendlyErrorMessageResolver.permissionDeniedMessage());
-                }
+                User requester = requireLearner(currentAccount.lock(currentUser));
                 int number = receipts.run(form.operationId(), requester.getId(), List.of("support.student", form, attachmentKey),
                         Integer.class, () -> {
                             UploadedFile attachment = staged == null ? null : fileStorageService.saveStagedUpload(staged, requester);
@@ -132,11 +123,18 @@ public class SupportService {
         }
     }
 
+    /** Only a learner reports a problem; checked before staging the screenshot and again under the account lock. */
+    private static User requireLearner(User user) {
+        if (user.requirePrimaryRole() != RoleName.STUDENT) {
+            throw new ResponseStatusException(FORBIDDEN, FriendlyErrorMessageResolver.permissionDeniedMessage());
+        }
+        return user;
+    }
+
     // Visitor (the public Help page)
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SupportRequestCreatedResponse createForVisitor(VisitorSupportRequest form) {
-        requireSelectableTopic(form.topic());
         String email = form.email();
         int number = receipts.run(form.operationId(), null, List.of("support.visitor", form), Integer.class, () -> {
             SupportRequest request = newRequest(null, email, form.language(), SupportRequesterRole.VISITOR, form.topic(),
@@ -244,7 +242,6 @@ public class SupportService {
         }
         long messageId = receipts.run(operationId, agent.getId(), input, Long.class, () -> {
             SupportMessage message = addMessage(request, agent, true, body, null);
-            message.setDeliveryStatus(SupportDeliveryStatus.PENDING);
             receipts.attachToSupportRequest(operationId, request);
             request.setStatus(SupportRequestStatus.OPEN);
             request.setLastSupportReplyAt(null);
@@ -375,12 +372,6 @@ public class SupportService {
                 && !request.getClosesAt().isAfter(now);
     }
 
-    private static void requireSelectableTopic(SupportTopic topic) {
-        if (topic == null || !topic.isSelectable()) {
-            throw new ResponseStatusException(BAD_REQUEST, FriendlyErrorMessageResolver.invalidRequestMessage());
-        }
-    }
-
     private SupportRequest newRequest(User requester, String email, String language, SupportRequesterRole role,
             SupportTopic topic, String subject) {
         SupportRequest request = new SupportRequest();
@@ -394,11 +385,17 @@ public class SupportService {
         return requestRepository.saveAndFlush(request);
     }
 
+    /**
+     * Saves a message. A reply from support starts PENDING (its e-mail is not sent yet), a requester's message has no
+     * delivery status: both set before the save, which INSERTs at once (IDENTITY ids) under
+     * {@code chk_support_messages_delivery_status}.
+     */
     private SupportMessage addMessage(SupportRequest request, User author, boolean fromSupport, String body, UploadedFile attachment) {
         SupportMessage message = new SupportMessage();
         message.setRequest(request);
         message.setAuthor(author);
         message.setFromSupport(fromSupport);
+        message.setDeliveryStatus(fromSupport ? SupportDeliveryStatus.PENDING : null);
         message.setBody(body);
         message.setAttachment(attachment);
         return messageRepository.save(message);

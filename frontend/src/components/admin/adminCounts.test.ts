@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AUTH_INVALIDATED_EVENT, setAccessToken } from '@/api/http'
 import { deferred } from '@/test/helpers'
@@ -35,10 +35,6 @@ beforeEach(async () => {
   api.path.mockResolvedValue({ unitCount: 5 })
   api.practice.mockResolvedValue({ totalItems: 4 })
   await reloadContentCounts()
-})
-
-afterEach(() => {
-  setAccessToken(null)
 })
 
 describe('shared admin content counts', () => {

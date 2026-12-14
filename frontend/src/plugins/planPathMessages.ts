@@ -473,7 +473,7 @@ export const planPathMessages = {
       taskToDo: '待完成',
       learnDone: '学习 · {day}完成',
       learnNext: '学习 · 下一课时 · {minutes} 分钟',
-      learnCheckpoint: '学习 · 等级关卡 · {minutes} 分钟',
+      learnCheckpoint: '学习 · 本级关卡 · {minutes} 分钟',
       aiNote: 'SparkBot 参与制定了这份计划，提出的建议可能有误。学习进度会随你的学习更新。',
       noPlanTitle: '你还没有学习计划',
       noPlanMessage: '告诉我们你的目标，再做一个简短的水平测试。我们会为你规划课时和课堂。',

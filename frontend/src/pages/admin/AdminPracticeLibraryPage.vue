@@ -456,7 +456,6 @@ async function runAction(
       }
     }
     await library.reload()
-    if (isUnmounted()) return
     completed = updated
   } catch (reason) {
     if (!isUnmounted()) {

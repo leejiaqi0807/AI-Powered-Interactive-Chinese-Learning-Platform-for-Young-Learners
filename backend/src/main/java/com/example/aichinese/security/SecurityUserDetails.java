@@ -22,7 +22,11 @@ public final class SecurityUserDetails implements UserDetails {
     private final long sessionVersion;
     private final List<GrantedAuthority> authorities;
     private final boolean persistentSession;
-    /** The browser session (sign-in) of the request's access token; null when the token names none. */
+    /**
+     * The browser session (sign-in) of the request's access token, which always names one. Null only on the account as
+     * {@link CustomUserDetailsService} loads it, before the JWT filter attaches the token's session ({@link #withSession});
+     * every request principal has one.
+     */
     private final String sessionId;
 
     public SecurityUserDetails(User user) {
@@ -52,7 +56,7 @@ public final class SecurityUserDetails implements UserDetails {
      * browser session.
      */
     public SecurityUserDetails withSession(boolean persistent, String sessionId) {
-        return new SecurityUserDetails(this, persistent, sessionId);
+        return new SecurityUserDetails(this, persistent, Objects.requireNonNull(sessionId, "sessionId"));
     }
 
     public Long getUserId() {
@@ -63,12 +67,12 @@ public final class SecurityUserDetails implements UserDetails {
         return sessionVersion;
     }
 
-    /** Whether the sign-in behind this request chose "Keep me signed in" (true when the token does not say). */
+    /** Whether the sign-in behind this request chose "Keep me signed in". */
     public boolean isPersistentSession() {
         return persistentSession;
     }
 
-    /** The browser session of the request (Account › This device); null when the token names none. */
+    /** The browser session of the request (Account › This device). */
     public String getSessionId() {
         return sessionId;
     }

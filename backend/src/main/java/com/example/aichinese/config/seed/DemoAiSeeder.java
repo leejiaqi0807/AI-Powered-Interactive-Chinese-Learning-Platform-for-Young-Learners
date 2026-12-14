@@ -28,6 +28,7 @@ import com.example.aichinese.entity.value.PronunciationFeedback.ToneComparison;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.repository.UserRepository;
+import com.example.aichinese.service.AiPracticeCheckService;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,8 @@ import lombok.RequiredArgsConstructor;
 @DemoOnly
 @RequiredArgsConstructor
 public class DemoAiSeeder implements CommandLineRunner {
+
+    private static final String PRONUNCIATION_HEADLINE = AiPracticeCheckService.PRONUNCIATION_HEADLINE;
 
     private final UserRepository userRepository;
     private final AiResponseReportRepository reportRepository;
@@ -106,18 +109,12 @@ public class DemoAiSeeder implements CommandLineRunner {
                 new PronunciationFeedback(86, 84, 100,
                         List.of(),
                         List.of(new ToneComparison("你", 3, 3), new ToneComparison("好", 3, 3))),
-                clock.daysAgo(0, 11, 0),
-                "Clear, natural greeting",
-                "Both syllables were clear and well-paced. Keep the smooth rising flow from 你 into 好.",
-                List.of("你 nǐ — keep the rising tone before another 3rd tone.", "好 hǎo — let the dipping tone finish cleanly."));
+                clock.daysAgo(0, 11, 0), PRONUNCIATION_HEADLINE, null, List.of());
         check(amira, meetingClassmates, PracticeCheckType.RECORDING, "谢谢你", 76,
                 new PronunciationFeedback(74, 80, 100,
                         List.of(new Issue("谢", IssueKind.TONE_MISMATCH, 4, 2)),
                         List.of(new ToneComparison("谢", 4, 2), new ToneComparison("你", 3, 3))),
-                clock.daysAgo(3, 18, 0),
-                "Good start — drop the falling tone on 谢",
-                "你 sounded clear; let the first 谢 fall sharply from high to low instead of rising.",
-                List.of("谢 xiè — start high and drop firmly on the 4th tone.", "Keep 谢谢 smooth before adding 你."));
+                clock.daysAgo(3, 18, 0), PRONUNCIATION_HEADLINE, null, List.of());
         check(amira, meetingClassmates, PracticeCheckType.HANDWRITING, "好", 88, null, clock.daysAgo(4, 15, 30),
                 "Neat and balanced",
                 "The two parts 女 and 子 are both visible. Keep 女 a little narrower.",
@@ -209,7 +206,7 @@ public class DemoAiSeeder implements CommandLineRunner {
         check.setPronunciation(pronunciation);
         check.setHeadline(headline);
         check.setFeedback(feedback);
-        check.setTips(String.join("\n", tips));
+        check.setTips(tips.isEmpty() ? null : String.join("\n", tips));
         check.setCreatedAt(checkedAt);
         check.setUpdatedAt(checkedAt);
         entityManager.persist(check);

@@ -5,7 +5,7 @@
     <section class="landing-hero" aria-labelledby="landing-title">
       <div class="landing-hero-copy">
         <div class="landing-hero-heading">
-          <I18nT id="landing-title" keypath="landing.heroTitle" tag="h1" class="landing-title" :i18n="headlineScope">
+          <I18nT id="landing-title" keypath="landing.heroTitle" tag="h1" class="landing-title">
             <template #subject
               ><em>{{ t('landing.heroSubject') }}</em></template
             >
@@ -51,7 +51,7 @@
         <h2 id="landing-how-title" class="landing-section-title">{{ t('landing.howTitle') }}</h2>
         <p class="landing-section-lead">{{ t('landing.howLead') }}</p>
       </div>
-      <ul class="panel landing-how-list">
+      <ul class="landing-how-list">
         <li v-for="part in PARTS" :key="part.title" class="landing-how-item" :class="`tint-${part.tint}`">
           <LandingSpecimen :kind="part.art" />
           <h3 class="card-title">{{ t(part.title) }}</h3>
@@ -63,13 +63,7 @@
     <!-- What follows "Start learning": the three steps of the setup, in the setup's own numbers. -->
     <section class="landing-section landing-plan" aria-labelledby="landing-plan-title">
       <div class="landing-section-head">
-        <I18nT
-          id="landing-plan-title"
-          keypath="landing.planTitle"
-          tag="h2"
-          class="landing-section-title"
-          :i18n="headlineScope"
-        >
+        <I18nT id="landing-plan-title" keypath="landing.planTitle" tag="h2" class="landing-section-title">
           <template #detail
             ><span>{{ t('landing.planTitleDetail') }}</span></template
           >
@@ -90,7 +84,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { I18nT, type Composer } from 'vue-i18n'
+import { I18nT } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import AppToast from '@/components/common/AppToast.vue'
@@ -138,9 +132,7 @@ const ACCOUNT_DELETED_NOTICE = 'account-deleted'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const messages = useLocalMessages({ landing: landingMessages })
-const { t } = messages
-const headlineScope = messages as unknown as Composer
+const { t } = useLocalMessages({ landing: landingMessages })
 const { toast, showToast } = useToast()
 
 const startRoute = computed<RouteLocationRaw>(() =>

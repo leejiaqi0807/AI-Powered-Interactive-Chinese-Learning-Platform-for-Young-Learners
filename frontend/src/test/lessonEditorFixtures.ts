@@ -47,6 +47,7 @@ export function draftLesson(overrides: Partial<LessonEditor> = {}): LessonEditor
     title: 'At the Hawker Stall',
     keyPhrases: [],
     video: null,
+    videoUploadMaxBytes: 200 * 1024 * 1024,
     activities: [],
     quizzes: [],
     checklist: {

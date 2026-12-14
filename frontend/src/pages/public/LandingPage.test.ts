@@ -80,10 +80,10 @@ describe('LandingPage (FRPUB01)', () => {
       'Classes',
     ])
     expect(wrapper.find('#how-it-works a').exists()).toBe(false)
-    // One sheet holds the four parts; the heading stands over it, where every section's heading is.
+    // One list holds the four parts; the heading stands over it, where every section's heading is.
     const section = wrapper.get('#how-it-works')
-    expect(section.get('h2').element.closest('.panel')).toBeNull()
-    expect(section.findAll('.panel > .landing-how-item')).toHaveLength(4)
+    expect(section.get('h2').element.closest('.landing-how-list')).toBeNull()
+    expect(section.findAll('.landing-how-list > .landing-how-item')).toHaveLength(4)
   })
 
   it('gives each part its own picture, which assistive technology skips', () => {

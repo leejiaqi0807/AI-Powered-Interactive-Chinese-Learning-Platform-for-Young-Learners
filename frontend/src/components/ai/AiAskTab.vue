@@ -163,6 +163,7 @@ import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { appLocale } from '@/plugins/i18n'
 import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { isImeComposing } from '@/utils/questionShortcut'
 import { serverMessageOr } from '@/utils/serverMessages'
 import { truncateText } from '@/utils/truncateText'
 
@@ -256,9 +257,9 @@ async function startWith(prefix: string): Promise<void> {
   input.value?.setSelectionRange(prefix.length, prefix.length)
 }
 
-/** Enter sends, unless it belongs to an input method turning pinyin into characters (incl. Safari/WebKit keyCode 229). */
+/** Enter sends, unless it belongs to an input method. */
 function sendOnEnter(event: KeyboardEvent): void {
-  if (event.isComposing || event.key === 'Process' || event.keyCode === 229) return
+  if (isImeComposing(event)) return
   event.preventDefault()
   void ask(question.value)
 }

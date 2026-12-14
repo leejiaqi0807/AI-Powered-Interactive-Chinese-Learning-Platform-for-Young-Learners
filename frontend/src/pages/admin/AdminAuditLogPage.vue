@@ -276,9 +276,14 @@ const {
 } = useDebouncedSearch(firstQueryText(route.query.actor))
 const from = ref(queryDate('from'))
 const to = ref(queryDate('to'))
-const validFrom = computed(() => (from.value && isAuditDateInBounds(from.value) ? from.value : ''))
-const validTo = computed(() => (to.value && isAuditDateInBounds(to.value) ? to.value : ''))
-const action = ref(firstQueryText(route.query.action))
+const validFrom = computed(() => (isAuditDateInBounds(from.value) ? from.value : ''))
+const validTo = computed(() => (isAuditDateInBounds(to.value) ? to.value : ''))
+/** The action filter from the address: one of the actions the log names, else no filter. */
+function queryAction(): string {
+  const value = firstQueryText(route.query.action)
+  return Object.hasOwn(auditActionMessages.en.action, value) ? value : ''
+}
+const action = ref(queryAction())
 const userId = ref<number | null>(parseRecordId(route.query.user))
 const page = ref(pageFromQuery(route.query.page))
 
@@ -371,7 +376,7 @@ watch(
       restoreActor(firstQueryText(route.query.actor))
       from.value = queryDate('from')
       to.value = queryDate('to')
-      action.value = firstQueryText(route.query.action)
+      action.value = queryAction()
       userId.value = parseRecordId(route.query.user)
     })
   },

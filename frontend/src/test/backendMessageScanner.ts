@@ -6,8 +6,10 @@ import {
   enclosingMethod,
   expressionEnd,
   indexJavaFile,
+  isMark,
   isSwitchArrowArm,
   isWildcardQuestion,
+  isWord,
   lastWord,
   matchClose,
   splitTopLevel,
@@ -72,10 +74,6 @@ function paramSlots(parts: MessageParts): number[] {
   return [...new Set(parts.flatMap((part) => ('param' in part ? [part.param] : [])))]
 }
 
-function isMark(token: JavaToken | undefined, value: string): boolean {
-  return token?.kind === 'mark' && token.value === value
-}
-
 function isAllLiterals(parts: MessageParts): parts is Array<{ lit: string }> {
   return parts.every((part) => 'lit' in part)
 }
@@ -101,12 +99,17 @@ function collectDistinct<T>(items: Map<string, T>, value: T): void {
   items.set(JSON.stringify(value), value)
 }
 
-/** Concatenates each alternative group in order across their cartesian product. */
-function concatAlternatives(groups: readonly MessageParts[][]): MessageParts[] {
-  return groups.reduce<MessageParts[]>(
-    (acc, alternatives) => acc.flatMap((prefix) => alternatives.map((alt) => [...prefix, ...alt])),
+/** The cartesian product: every way of taking one option from each group, in group order. */
+function combinations<T>(groups: readonly (readonly T[])[]): T[][] {
+  return groups.reduce<T[][]>(
+    (partial, options) => partial.flatMap((combination) => options.map((option) => [...combination, option])),
     [[]],
   )
+}
+
+/** Concatenates each alternative group in order across their cartesian product. */
+function concatAlternatives(groups: readonly MessageParts[][]): MessageParts[] {
+  return combinations(groups).map((combination) => combination.flat())
 }
 
 /** Substitutes every parameter in `slots` across the cartesian product of caller argument alternatives. */
@@ -115,11 +118,7 @@ function substituteSlots(
   slots: readonly number[],
   choices: readonly MessageParts[][],
 ): Array<{ parts: MessageParts; substitutedLiteral: boolean }> {
-  const combinations = choices.reduce<MessageParts[][]>(
-    (partial, options) => partial.flatMap((combination) => options.map((option) => [...combination, option])),
-    [[]],
-  )
-  return combinations.map((combination) => {
+  return combinations(choices).map((combination) => {
     let substitutedLiteral = false
     const parts = template.flatMap((part): MessagePart[] => {
       if (!('param' in part)) return [part]
@@ -142,7 +141,7 @@ function findTopLevelTernary(
   let depth = 0
   for (let k = from; k < to; k++) {
     depth += depthStep(tokens[k])
-    if (depth !== 0 || tokens[k].kind !== 'mark' || tokens[k].value !== '?' || isWildcardQuestion(tokens, k)) continue
+    if (depth !== 0 || !isMark(tokens[k], '?') || isWildcardQuestion(tokens, k)) continue
     let inner = 0
     let ternaryDepth = 0
     for (let q = k + 1; q < to; q++) {
@@ -187,14 +186,11 @@ export class BackendMessageExtractor {
     const tokens = file.tokens
     for (let k = 0; k < tokens.length - 5; k++) {
       if (
-        tokens[k].kind !== 'word' ||
-        tokens[k].value !== constant ||
+        !isWord(tokens[k], constant) ||
         !isMark(tokens[k + 1], '=') ||
-        tokens[k + 2].kind !== 'word' ||
-        tokens[k + 2].value !== 'List' ||
+        !isWord(tokens[k + 2], 'List') ||
         !isMark(tokens[k + 3], '.') ||
-        tokens[k + 4].kind !== 'word' ||
-        tokens[k + 4].value !== 'of' ||
+        !isWord(tokens[k + 4], 'of') ||
         !isMark(tokens[k + 5], '(')
       ) {
         continue
@@ -279,7 +275,7 @@ export class BackendMessageExtractor {
     const alternatives: MessageParts[] = []
     const limit = Math.min(before, method.end - 2)
     for (let k = method.start; k < limit; k++) {
-      if (t[k].kind !== 'word' || t[k].value !== name || isMark(t[k - 1], '.')) continue
+      if (!isWord(t[k], name) || isMark(t[k - 1], '.')) continue
       // Compound `+=` mutates the message dynamically: treat as opaque instead of dropping the appended suffix.
       if (isMark(t[k + 1], '+') && isMark(t[k + 2], '=')) return null
       if (isMark(t[k + 1], '=') && !isMark(t[k + 2], '=')) {
@@ -361,7 +357,7 @@ export class BackendMessageExtractor {
       return this.evaluateParenthesised(file, from + 1, to - 1, method, sourceText())
     }
     // `helper(x)` or `this.helper(x)`: all same-file implementations (including inner-class overrides) of that arity.
-    const callStart = t[from].kind === 'word' && t[from].value === 'this' && isMark(t[from + 1], '.') ? from + 2 : from
+    const callStart = isWord(t[from], 'this') && isMark(t[from + 1], '.') ? from + 2 : from
     if (t[callStart]?.kind === 'word' && isMark(t[callStart + 1], '(') && matchClose(t, callStart + 1) === to - 1) {
       const arity = splitTopLevel(t, callStart + 2, to - 1, ',').length
       const returned = this.evaluateSameFileCall(file, t[callStart].value, arity, sourceText())
@@ -379,13 +375,7 @@ export class BackendMessageExtractor {
       const owner = this.classes.get(t[from].value)
       const getter = owner?.methods.find((m) => m.name === t[from + 2].value && m.params.length === 0)
       const body = owner && getter ? owner.tokens.slice(getter.start + 1, getter.end) : []
-      if (
-        body.length === 3 &&
-        body[0].kind === 'word' &&
-        body[0].value === 'return' &&
-        body[1].kind === 'text' &&
-        isMark(body[2], ';')
-      ) {
+      if (body.length === 3 && isWord(body[0], 'return') && body[1].kind === 'text' && isMark(body[2], ';')) {
         return [[{ lit: body[1].value }]]
       }
       const records = this.recordComponents.get(t[from + 2].value)
@@ -448,7 +438,7 @@ export class BackendMessageExtractor {
         k = matchClose(t, k + 1)
         continue
       }
-      if (t[k].kind !== 'word' || t[k].value !== 'return') continue
+      if (!isWord(t[k], 'return')) continue
       const end = expressionEnd(t, k + 1)
       if (!this.collectLiteralReturns(file, k + 1, end, helper, texts)) return null
       k = end
@@ -478,7 +468,7 @@ export class BackendMessageExtractor {
     if (sink.kind === 'new') {
       let q = k - 1
       while (isMark(t[q], '.') && t[q - 1]?.kind === 'word') q -= 2
-      return t[q]?.kind === 'word' && t[q].value === 'new'
+      return isWord(t[q], 'new')
     }
     if (prev.kind === 'mark' && ['>', ']', '::'].includes(prev.value)) return false
     const qualifier = isMark(prev, '.') ? t[k - 2] : null
@@ -501,7 +491,7 @@ export class BackendMessageExtractor {
       if (sink.kind === 'call' && sink.isPrivate && file.cls !== sink.cls) continue
       const tokens = file.tokens
       for (let k = 1; k < tokens.length - 1; k++) {
-        if (tokens[k].kind !== 'word' || tokens[k].value !== sink.name || !isMark(tokens[k + 1], '(')) continue
+        if (!isWord(tokens[k], sink.name) || !isMark(tokens[k + 1], '(')) continue
         let method: JavaMethod | null | undefined
         const getMethod = () => (method === undefined ? (method = enclosingMethod(file.methods, k)) : method)
         if (!this.isCallOf(sink, file, k, getMethod)) continue
@@ -782,7 +772,7 @@ export function javaStringLiterals(files: readonly JavaFile[]): Set<string> {
     for (let i = 0; i < tokens.length; i++) {
       if (tokens[i].kind !== 'text') continue
       let text = tokens[i].value
-      while (tokens[i + 1]?.kind === 'mark' && tokens[i + 1].value === '+' && tokens[i + 2]?.kind === 'text') {
+      while (isMark(tokens[i + 1], '+') && tokens[i + 2]?.kind === 'text') {
         text += tokens[i + 2].value
         i += 2
       }

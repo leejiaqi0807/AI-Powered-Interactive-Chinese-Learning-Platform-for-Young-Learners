@@ -41,6 +41,7 @@ import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.PaginationUtils;
@@ -160,7 +161,7 @@ public class NotificationService {
     private int persistBatch(List<Long> recipientIds, Function<User, Notification> buildNotification) {
         List<Notification> items = new ArrayList<>(recipientIds.size());
         for (User recipient : userRepository.findWithReadLockByIdInOrderByIdAsc(recipientIds)) {
-            if (recipient.getDeletedAt() == null && recipient.isActive()) {
+            if (AccountGuards.isAvailable(recipient)) {
                 Notification item = buildNotification.apply(recipient);
                 if (item != null) {
                     item.setUser(recipient);
@@ -220,7 +221,7 @@ public class NotificationService {
             List<Notification> items = new ArrayList<>(adminIds.size());
             for (Long adminId : adminIds) {
                 User admin = lockedUsers.get(adminId);
-                if (admin != null && admin.getDeletedAt() == null && admin.isActive()) {
+                if (admin != null && AccountGuards.isAvailable(admin)) {
                     Notification item = draftSupplier.get();
                     item.setUser(admin);
                     items.add(item);

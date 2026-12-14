@@ -6,7 +6,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.HintDto;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
@@ -15,10 +15,10 @@ import com.example.aichinese.entity.enums.LearnQuestionType;
 class HintBuilderTests {
 
     private static GradableItem quiz(String explanation) {
-        List<ChoiceOption> options = List.of(
-                new ChoiceOption("Bill", null), new ChoiceOption("Menu", null),
-                new ChoiceOption("Rice", null), new ChoiceOption("Cup", null),
-                new ChoiceOption("MENU", null)); // Both spellings earn credit.
+        List<ChoiceOptionDto> options = List.of(
+                new ChoiceOptionDto("Bill", null), new ChoiceOptionDto("Menu", null),
+                new ChoiceOptionDto("Rice", null), new ChoiceOptionDto("Cup", null),
+                new ChoiceOptionDto("MENU", null)); // Both spellings earn credit.
         return new GradableItem(AnswerKind.CHOICE, null, "What does 菜单 mean?", "菜单", "càidān", null, null, options,
                 List.of(), "Menu", explanation);
     }
@@ -63,7 +63,7 @@ class HintBuilderTests {
         assertThat(clue.words()).containsExactly("M");
         String deseret = "𐐨𐑌";
         GradableItem supplementary = new GradableItem(AnswerKind.CHOICE, null, "Choose a word", null, null,
-                null, null, List.of(new ChoiceOption(deseret, null), new ChoiceOption("other", null)),
+                null, null, List.of(new ChoiceOptionDto(deseret, null), new ChoiceOptionDto("other", null)),
                 List.of(), deseret, null);
         HintDto.Step initial = HintBuilder.single(HintBuilder.ladder(supplementary), 1);
         assertThat(initial.kind()).isEqualTo("FIRST_LETTER");
@@ -81,16 +81,16 @@ class HintBuilderTests {
         GradableItem meaningQuestion = new GradableItem(
                 AnswerKind.CHOICE, LearnQuestionType.MEANING, "What does 茶 mean?",
                 "茶", "chá", null, null,
-                List.of(new ChoiceOption("Tea", null), new ChoiceOption("Water", null),
-                        new ChoiceOption("Coffee", null), new ChoiceOption("Milk", null)),
+                List.of(new ChoiceOptionDto("Tea", null), new ChoiceOptionDto("Water", null),
+                        new ChoiceOptionDto("Coffee", null), new ChoiceOptionDto("Milk", null)),
                 List.of(), "Tea", "茶 (chá) means “Tea”.");
         assertThat(HintBuilder.ladder(meaningQuestion).get(1).kind()).isEqualTo("FIRST_LETTER");
 
         GradableItem hanziQuestion = new GradableItem(
                 AnswerKind.CHOICE, LearnQuestionType.HANZI, "Choose the Hanzi for library.",
                 "图书馆", "túshūguǎn", "library", null,
-                List.of(new ChoiceOption("图书馆", null), new ChoiceOption("食堂", null),
-                        new ChoiceOption("教室", null), new ChoiceOption("宿舍", null)),
+                List.of(new ChoiceOptionDto("图书馆", null), new ChoiceOptionDto("食堂", null),
+                        new ChoiceOptionDto("教室", null), new ChoiceOptionDto("宿舍", null)),
                 List.of(), "图书馆", "“library” is 图书馆 (túshūguǎn) where books are kept.");
         HintDto.Step clue = HintBuilder.ladder(hanziQuestion).get(1);
         assertThat(clue.kind()).isEqualTo("CLUE");
@@ -101,23 +101,23 @@ class HintBuilderTests {
     @Test
     void theClueLeavesOutTheAnswerAndItsPinyinWhateverTheirCase() {
         assertThat(HintBuilder.maskedExplanation(
-                "CAFÉ is where you drink a coffee.", new ChoiceOption("Café", null), null, null, null, null))
+                "CAFÉ is where you drink a coffee.", new ChoiceOptionDto("Café", null), null, null, null, null))
                 .isEqualTo("___ is where you drink a coffee.");
         assertThat(HintBuilder.maskedExplanation(
-                "Ài (爱) is what you feel for your family.", new ChoiceOption("爱", "ài"), null, null, null, null))
+                "Ài (爱) is what you feel for your family.", new ChoiceOptionDto("爱", "ài"), null, null, null, null))
                 .isEqualTo("___ (___) is what you feel for your family.");
         // Both answer pinyin and prompt pinyin variant are masked when both are supplied.
         assertThat(HintBuilder.maskedExplanation(
                 "你好 (nǐ hǎo / ní hǎo) is the everyday greeting.",
-                new ChoiceOption("你好", "nǐ hǎo"), null, null, null, "ní hǎo"))
+                new ChoiceOptionDto("你好", "nǐ hǎo"), null, null, null, "ní hǎo"))
                 .isEqualTo("___ (___ / ___) is the everyday greeting.");
     }
 
     @Test
     void listeningStartsWithTheSoundToListenFor() {
-        List<ChoiceOption> options = List.of(
-                new ChoiceOption("一杯茶", "yì bēi chá"), new ChoiceOption("一碗米饭", "yì wǎn mǐfàn"),
-                new ChoiceOption("两杯咖啡", "liǎng bēi kāfēi"));
+        List<ChoiceOptionDto> options = List.of(
+                new ChoiceOptionDto("一杯茶", "yì bēi chá"), new ChoiceOptionDto("一碗米饭", "yì wǎn mǐfàn"),
+                new ChoiceOptionDto("两杯咖啡", "liǎng bēi kāfēi"));
         GradableItem item = new GradableItem(AnswerKind.CHOICE, null, "Which phrase did you hear?", null, null, null,
                 "两杯咖啡", options, List.of(), "两杯咖啡", null);
         List<HintDto.Step> ladder = HintBuilder.ladder(item);
@@ -128,10 +128,10 @@ class HintBuilderTests {
 
     @Test
     void practiceListeningWithEnglishOptionsDoesNotTreatEnglishAsPinyin() {
-        List<ChoiceOption> options = List.of(
-                new ChoiceOption("Hot", null),
-                new ChoiceOption("Cold", null),
-                new ChoiceOption("Windy", null));
+        List<ChoiceOptionDto> options = List.of(
+                new ChoiceOptionDto("Hot", null),
+                new ChoiceOptionDto("Cold", null),
+                new ChoiceOptionDto("Windy", null));
         GradableItem withExplanation = new GradableItem(AnswerKind.CHOICE, null, "What is the weather like?",
                 null, null, null, "今天很热。", options, List.of(), "Hot", "热 (rè) means hot outside today.");
         List<HintDto.Step> explainedLadder = HintBuilder.ladder(withExplanation);
@@ -147,10 +147,10 @@ class HintBuilderTests {
 
     @Test
     void learnListenChooseWithPinyinTextOptionsStillGivesFirstSound() {
-        List<ChoiceOption> options = List.of(
-                new ChoiceOption("shān", null),
-                new ChoiceOption("sān", null),
-                new ChoiceOption("shāng", null));
+        List<ChoiceOptionDto> options = List.of(
+                new ChoiceOptionDto("shān", null),
+                new ChoiceOptionDto("sān", null),
+                new ChoiceOptionDto("shāng", null));
         GradableItem item = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.LISTEN_CHOOSE, null,
                 null, null, null, "山", options, List.of(), "shān", null);
         List<HintDto.Step> ladder = HintBuilder.ladder(item);
@@ -162,7 +162,7 @@ class HintBuilderTests {
     void twoOptionHanziListeningWithoutPinyinOrExplanationStillProvidesAFallbackHint() {
         GradableItem multiChar = new GradableItem(AnswerKind.CHOICE, null, "Which phrase did you hear?",
                 null, null, null, "一杯茶",
-                List.of(new ChoiceOption("一杯茶", null), new ChoiceOption("两杯咖啡", null)),
+                List.of(new ChoiceOptionDto("一杯茶", null), new ChoiceOptionDto("两杯咖啡", null)),
                 List.of(), "一杯茶", null);
         List<HintDto.Step> multiLadder = HintBuilder.ladder(multiChar);
         assertThat(multiLadder).extracting(HintDto.Step::kind).containsExactly("FIRST_LETTER");
@@ -170,7 +170,7 @@ class HintBuilderTests {
 
         GradableItem singleChar = new GradableItem(AnswerKind.CHOICE, null, "Which character did you hear?",
                 null, null, null, "茶",
-                List.of(new ChoiceOption("茶", null), new ChoiceOption("水", null)),
+                List.of(new ChoiceOptionDto("茶", null), new ChoiceOptionDto("水", null)),
                 List.of(), "茶", null);
         List<HintDto.Step> singleLadder = HintBuilder.ladder(singleChar);
         assertThat(singleLadder).extracting(HintDto.Step::kind).containsExactly("LISTEN_SLOW");
@@ -192,7 +192,7 @@ class HintBuilderTests {
     @Test
     void typingGivesTheSoundsNeverTheCharacters() {
         GradableItem item = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.HANZI, null, "谢谢", "xièxie",
-                "Thank you", null, List.of(new ChoiceOption("谢谢", "xièxie"), new ChoiceOption("写写", null)),
+                "Thank you", null, List.of(new ChoiceOptionDto("谢谢", "xièxie"), new ChoiceOptionDto("写写", null)),
                 List.of(), "谢谢", null);
         List<HintDto.Step> ladder = HintBuilder.typingLadder(item);
         assertThat(ladder).extracting(HintDto.Step::kind).containsExactly("FIRST_SOUND", "INITIALS", "TYPE_THIS");
@@ -226,13 +226,13 @@ class HintBuilderTests {
     void hintsNeverLeakOneCharacterAnswersOrPinyinToneMarks() {
         GradableItem singleCharEnglish = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, "What does 我 mean?",
                 "我", "wǒ", null, null,
-                List.of(new ChoiceOption("I", null), new ChoiceOption("You", null), new ChoiceOption("He", null)),
+                List.of(new ChoiceOptionDto("I", null), new ChoiceOptionDto("You", null), new ChoiceOptionDto("He", null)),
                 List.of(), "I", null);
         assertThat(HintBuilder.ladder(singleCharEnglish)).extracting(HintDto.Step::kind).containsExactly("RULE_OUT");
 
         GradableItem pinyinTwoLetters = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.PINYIN, "Pick the pinyin",
                 "爱", null, "to love", null,
-                List.of(new ChoiceOption("ài", null), new ChoiceOption("èi", null), new ChoiceOption("ào", null)),
+                List.of(new ChoiceOptionDto("ài", null), new ChoiceOptionDto("èi", null), new ChoiceOptionDto("ào", null)),
                 List.of(), "ài", null);
         List<HintDto.Step> pinyinLadder = HintBuilder.ladder(pinyinTwoLetters);
         assertThat(pinyinLadder).extracting(HintDto.Step::kind).containsExactly("RULE_OUT", "FIRST_SOUND");
@@ -240,7 +240,7 @@ class HintBuilderTests {
 
         GradableItem pinyinSingleLetter = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.PINYIN, "Pick the pinyin",
                 "饿", null, "hungry", null,
-                List.of(new ChoiceOption("è", null), new ChoiceOption("é", null), new ChoiceOption("ě", null)),
+                List.of(new ChoiceOptionDto("è", null), new ChoiceOptionDto("é", null), new ChoiceOptionDto("ě", null)),
                 List.of(), "è", null);
         assertThat(HintBuilder.ladder(pinyinSingleLetter)).extracting(HintDto.Step::kind).containsExactly("RULE_OUT");
     }

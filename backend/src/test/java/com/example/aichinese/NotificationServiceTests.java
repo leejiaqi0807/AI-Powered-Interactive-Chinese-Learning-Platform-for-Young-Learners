@@ -1,9 +1,9 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -35,7 +35,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.Role;
@@ -69,7 +68,8 @@ class NotificationServiceTests {
     @Mock
     private TransactionStatus transactionStatus;
 
-    private final SecurityUserDetails learner = new SecurityUserDetails(user(USER_ID, RoleName.STUDENT, true));
+    private final SecurityUserDetails learner =
+            new SecurityUserDetails(user(USER_ID, RoleName.STUDENT, true)).withSession(true, "session-1");
     private NotificationService service;
 
     @Captor
@@ -219,10 +219,9 @@ class NotificationServiceTests {
         stubTransaction();
         List<Long> firstSliceIds = LongStream.rangeClosed(1, DELIVERY_BATCH).boxed().toList();
         List<Long> secondSliceIds = List.of(201L, 202L);
-        List<User> firstSliceUsers = firstSliceIds.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
         User activeSecond = user(201L, RoleName.STUDENT, true);
         User inactiveSecond = user(202L, RoleName.STUDENT, false);
-        when(userRepository.findWithReadLockByIdInOrderByIdAsc(firstSliceIds)).thenReturn(firstSliceUsers);
+        when(userRepository.findWithReadLockByIdInOrderByIdAsc(firstSliceIds)).thenReturn(activeLearners(firstSliceIds));
         when(userRepository.findWithReadLockByIdInOrderByIdAsc(secondSliceIds))
                 .thenReturn(List.of(activeSecond, inactiveSecond));
 
@@ -268,8 +267,7 @@ class NotificationServiceTests {
     void safeCreateNotificationsStopsWhenCursorDoesNotAdvance() {
         stubTransaction();
         List<Long> fullSlice = LongStream.rangeClosed(1, DELIVERY_BATCH).boxed().toList();
-        List<User> sliceUsers = fullSlice.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
-        when(userRepository.findWithReadLockByIdInOrderByIdAsc(fullSlice)).thenReturn(sliceUsers);
+        when(userRepository.findWithReadLockByIdInOrderByIdAsc(fullSlice)).thenReturn(activeLearners(fullSlice));
         AtomicInteger lookups = new AtomicInteger();
 
         service.safeCreateNotifications((afterId, pageable) -> {
@@ -294,10 +292,8 @@ class NotificationServiceTests {
         oversizedSlice.add(3L);
         oversizedSlice.add(0L);
         oversizedSlice.add(null);
-        List<User> firstUsers = firstChunk.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
-        List<User> secondUsers = secondChunk.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
-        when(userRepository.findWithReadLockByIdInOrderByIdAsc(firstChunk)).thenReturn(firstUsers);
-        when(userRepository.findWithReadLockByIdInOrderByIdAsc(secondChunk)).thenReturn(secondUsers);
+        when(userRepository.findWithReadLockByIdInOrderByIdAsc(firstChunk)).thenReturn(activeLearners(firstChunk));
+        when(userRepository.findWithReadLockByIdInOrderByIdAsc(secondChunk)).thenReturn(activeLearners(secondChunk));
         when(notificationRepository.saveAll(any()))
                 .thenThrow(new RuntimeException("chunk failed token=secret-chunk"))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -379,9 +375,7 @@ class NotificationServiceTests {
     void markUnreadRefusesMoreIdsThanOnePageOfUndo() {
         List<Long> ids = LongStream.rangeClosed(1, 1001).boxed().toList();
 
-        assertThatThrownBy(() -> service.markUnread(learner, ids))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Too many notifications to mark as unread at once.");
+        assertHttpError(() -> service.markUnread(learner, ids), 400, "Too many notifications to mark as unread at once.");
     }
 
     @Test
@@ -389,6 +383,10 @@ class NotificationServiceTests {
         when(notificationRepository.countByUserIdAndNotificationStatus(USER_ID, NotificationStatus.UNREAD)).thenReturn(4L);
 
         assertThat(service.getUnreadCount(learner).unreadCount()).isEqualTo(4L);
+    }
+
+    private static List<User> activeLearners(List<Long> ids) {
+        return ids.stream().map(id -> user(id, RoleName.STUDENT, true)).toList();
     }
 
     private static User user(long id, RoleName roleName, boolean active) {

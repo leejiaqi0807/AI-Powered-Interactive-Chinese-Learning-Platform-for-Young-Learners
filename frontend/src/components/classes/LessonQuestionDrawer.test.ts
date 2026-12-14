@@ -119,7 +119,7 @@ describe('LessonQuestionDrawer', () => {
     })
   })
 
-  it('keeps the hint an older question carries, which the form no longer shows', async () => {
+  it('keeps the hint a question carries, which the form does not show', async () => {
     const wrapper = mountDrawer(question('A', { hint: 'Think of the canteen.', explanation: '食堂 is the canteen.' }))
 
     expect(wrapper.get('h2').text()).toBe('Edit question')

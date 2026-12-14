@@ -1025,7 +1025,6 @@ describe('StudentQuizPage', () => {
   })
 
   it('renders a discarded recovery state instead of a load error when leaving navigation rejects', async () => {
-    api.discardAttempt.mockResolvedValueOnce(undefined)
     const { wrapper, router } = await mountQuiz()
     vi.spyOn(router, 'push').mockRejectedValueOnce(new Error('navigation blocked'))
 

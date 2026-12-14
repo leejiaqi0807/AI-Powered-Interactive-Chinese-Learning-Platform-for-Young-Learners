@@ -193,7 +193,7 @@ final class UploadStorageSupport {
 
     /** Resolves the managed directory once and schedules one after-commit deletion callback for the whole batch. */
     static void deleteManagedFileRefs(String configuredDirectory, Collection<ManagedFileRef> uploadedFiles) {
-        if (uploadedFiles == null || uploadedFiles.isEmpty()) {
+        if (uploadedFiles.isEmpty()) {
             return;
         }
         Path baseDirectory;
@@ -210,7 +210,7 @@ final class UploadStorageSupport {
         }
         List<Path> paths = new ArrayList<>(uploadedFiles.size());
         for (ManagedFileRef uploadedFile : uploadedFiles) {
-            if (uploadedFile == null || !StringUtils.hasText(uploadedFile.storedFileName())) {
+            if (!StringUtils.hasText(uploadedFile.storedFileName())) {
                 continue;
             }
             Optional<Path> target = tryResolveManagedPath(baseDirectory, uploadedFile.storedFileName());

@@ -30,6 +30,7 @@ import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.entity.enums.SupportClosedBy;
+import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.entity.enums.SupportRequesterRole;
 import com.example.aichinese.entity.enums.SupportTopic;
@@ -207,6 +208,8 @@ public class DemoOpsSeeder implements CommandLineRunner {
         message.setRequest(request);
         message.setAuthor(author);
         message.setFromSupport(fromSupport);
+        // The demo's replies were sent: the email transport accepted them (recordSupportReply).
+        message.setDeliveryStatus(fromSupport ? SupportDeliveryStatus.ACCEPTED : null);
         message.setBody(body);
         message.setCreatedAt(at);
         message.setUpdatedAt(at);

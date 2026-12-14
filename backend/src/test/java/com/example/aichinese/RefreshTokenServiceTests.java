@@ -1,8 +1,8 @@
 package com.example.aichinese;
 
 import static com.example.aichinese.support.ConfigFixtures.securityProperties;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -19,7 +19,6 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.entity.RefreshToken;
 import com.example.aichinese.entity.User;
@@ -79,12 +78,7 @@ class RefreshTokenServiceTests {
     @Test
     void rotateRevokesFamilyAndUsesTheStoredSessionVersionOnConsumedTokenReplay() {
         User user = activeUser(COMPROMISED_SESSION_VERSION);
-        RefreshToken consumed = activeToken(user);
-        LocalDateTime rotatedAt = LocalDateTime.now().minus(RefreshTokenService.ROTATION_GRACE_WINDOW).minusSeconds(1);
-        consumed.setRotatedAt(rotatedAt);
-        consumed.setRevokedAt(rotatedAt);
-
-        stubToken(consumed);
+        stubToken(rotatedBeforeTheGraceWindow(user));
         when(refreshTokenRepository.revokeActiveTokenFamilyOfUser(eq(USER_ID), anyString(), any(LocalDateTime.class)))
                 .thenReturn(1);
         doAnswer(invocation -> {
@@ -92,9 +86,7 @@ class RefreshTokenServiceTests {
             return null;
         }).when(entityManager).refresh(user);
 
-        assertThatThrownBy(() -> service.rotate(REPLAYED_REFRESH_TOKEN))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(INVALID_REFRESH_MESSAGE);
+        assertHttpError(() -> service.rotate(REPLAYED_REFRESH_TOKEN), 401, INVALID_REFRESH_MESSAGE);
 
         assertThat(user.getSessionVersion()).isEqualTo(COMPROMISED_SESSION_VERSION + 1);
         verify(refreshTokenRepository).revokeActiveTokenFamilyOfUser(eq(USER_ID), anyString(), any(LocalDateTime.class));
@@ -107,18 +99,11 @@ class RefreshTokenServiceTests {
     @Test
     void rotateDoesNotAdvanceSessionVersionWhenReplayedFamilyWasAlreadyRevoked() {
         User user = activeUser(COMPROMISED_SESSION_VERSION);
-        RefreshToken consumed = activeToken(user);
-        LocalDateTime rotatedAt = LocalDateTime.now().minus(RefreshTokenService.ROTATION_GRACE_WINDOW).minusSeconds(1);
-        consumed.setRotatedAt(rotatedAt);
-        consumed.setRevokedAt(rotatedAt);
-
-        stubToken(consumed);
+        stubToken(rotatedBeforeTheGraceWindow(user));
         when(refreshTokenRepository.revokeActiveTokenFamilyOfUser(eq(USER_ID), anyString(), any(LocalDateTime.class)))
                 .thenReturn(0);
 
-        assertThatThrownBy(() -> service.rotate(REPLAYED_REFRESH_TOKEN))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(INVALID_REFRESH_MESSAGE);
+        assertHttpError(() -> service.rotate(REPLAYED_REFRESH_TOKEN), 401, INVALID_REFRESH_MESSAGE);
 
         assertThat(user.getSessionVersion()).isEqualTo(COMPROMISED_SESSION_VERSION);
         verify(refreshTokenRepository).revokeActiveTokenFamilyOfUser(eq(USER_ID), anyString(), any(LocalDateTime.class));
@@ -159,9 +144,7 @@ class RefreshTokenServiceTests {
     @Test
     void rotateRejectsOversizedRawTokenBeforeHashLookup() {
         // Raw tokens are at most 512 characters.
-        assertThatThrownBy(() -> service.rotate("x".repeat(513)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(INVALID_REFRESH_MESSAGE);
+        assertHttpError(() -> service.rotate("x".repeat(513)), 401, INVALID_REFRESH_MESSAGE);
 
         verifyNoInteractions(refreshTokenRepository, userRepository, entityManager);
     }
@@ -174,6 +157,15 @@ class RefreshTokenServiceTests {
         token.setFamilyId("refresh-family-id");
         token.setExpiresAt(LocalDateTime.now().plusDays(1));
         return token;
+    }
+
+    /** A token rotated longer ago than the grace window: presenting it again is a replay. */
+    private static RefreshToken rotatedBeforeTheGraceWindow(User user) {
+        RefreshToken consumed = activeToken(user);
+        LocalDateTime rotatedAt = LocalDateTime.now().minus(RefreshTokenService.ROTATION_GRACE_WINDOW).minusSeconds(1);
+        consumed.setRotatedAt(rotatedAt);
+        consumed.setRevokedAt(rotatedAt);
+        return consumed;
     }
 
     private static User activeUser(long sessionVersion) {
@@ -191,9 +183,7 @@ class RefreshTokenServiceTests {
     private void assertRotationRefusedWithoutSigningOut(User user, RefreshToken presented) {
         stubToken(presented);
 
-        assertThatThrownBy(() -> service.rotate(REPLAYED_REFRESH_TOKEN))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(INVALID_REFRESH_MESSAGE);
+        assertHttpError(() -> service.rotate(REPLAYED_REFRESH_TOKEN), 401, INVALID_REFRESH_MESSAGE);
 
         assertThat(user.getSessionVersion()).isEqualTo(ACTIVE_SESSION_VERSION);
         verify(refreshTokenRepository, never())

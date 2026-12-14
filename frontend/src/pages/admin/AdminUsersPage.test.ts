@@ -54,6 +54,7 @@ function detailOf(user: AdminUserListItem, overrides: Partial<AdminUserDetail> =
     ...user,
     deactivation: null,
     self: false,
+    deleted: false,
     recentAudit: [],
     ...overrides,
   }
@@ -321,19 +322,6 @@ describe('AdminUsersPage', () => {
     const viewAll = wrapper.get('[data-testid="admin-users-audit-all"]')
     expect(viewAll.attributes('href')).toBe('/admin/audit-log?user=9')
     expect(viewAll.attributes('aria-label')).toBe('View all audit entries for Daniel Tan')
-  })
-
-  it('opens a retained account from the audit log without offering to restore its access', async () => {
-    usersApi.list.mockResolvedValue(pageOf([]))
-    usersApi.get.mockResolvedValue(detailOf({ ...daniel, id: 42, fullName: 'Retained account' }, { role: null }))
-    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=42')
-
-    const detail = wrapper.get('[data-testid="admin-users-detail"]')
-    expect(detail.get('h2').text()).toBe('Retained account')
-    expect(detail.get('.status-pill').text()).toBe('Deactivated')
-    expect(detail.find('.tag').exists()).toBe(false)
-    expect(detail.find('[data-testid="admin-users-reactivate"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="admin-users-audit-all"]').attributes('href')).toBe('/admin/audit-log?user=42')
   })
 
   it('lists the account’s own recent events, naming who acted only when it was someone else', async () => {

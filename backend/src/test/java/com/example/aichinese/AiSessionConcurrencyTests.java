@@ -2,6 +2,7 @@ package com.example.aichinese;
 
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withEarlierRead;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +42,7 @@ import com.example.aichinese.dto.ai.AiChatRequest;
 import com.example.aichinese.dto.ai.AiChatResponse;
 import com.example.aichinese.dto.ai.AiQuizGeneratorRequest;
 import com.example.aichinese.dto.ai.CreatePracticeCheckRequest;
+import com.example.aichinese.dto.ai.PracticeCheckResponses;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeatureKey;
@@ -80,61 +82,48 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     @BeforeEach
     void prepareStudent() throws Exception {
         String email = uniqueEmail("ai-session-race");
-        api.registerStudent(email);
-        User student = user(email);
-        // Bind the real browser session family from login so "signed_out" tests the actual single-browser logout path.
-        String sessionId = jdbc.queryForObject(
-                "select family_id from refresh_tokens where user_id = ? order by id desc limit 1",
-                String.class, student.getId());
-        principal = new SecurityUserDetails(student).withSession(true, sessionId);
-        when(provider.generateText(any())).thenAnswer(invocation -> answer(invocation.getArgument(0)));
+        api.registerStudentAccount(email);
+        // Signed in on a real browser session, so "signed_out" ends exactly that session.
+        principal = principalFor(email);
+        when(provider.generateText(any(), any())).thenAnswer(invocation -> answer(invocation.getArgument(1)));
     }
 
     @Test
     void aConcurrentRetryGetsAConflictThenReusesTheCompletedCheck() throws Exception {
         UUID key = UUID.randomUUID();
-        var fields = new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en");
-        var file = new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng());
         withPausedOperation(pause -> {
             doAnswer(invocation -> {
                 pause.run();
-                return answer(invocation.getArgument(0));
-            }).when(provider).generateText(any());
-            assertThat(checks.check(principal, fields, file, key).status()).isEqualTo(AiRequestStatus.SUCCESS);
-        }, () -> assertThat(catchThrowable(() -> checks.check(principal, fields, file, key)))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        response -> assertThat(response.getStatusCode().value()).isEqualTo(409)));
-        assertThat(checks.check(principal, fields, file, key).status()).isEqualTo(AiRequestStatus.SUCCESS);
+                return answer(invocation.getArgument(1));
+            }).when(provider).generateText(any(), any());
+            assertThat(checkPhoto(key).status()).isEqualTo(AiRequestStatus.SUCCESS);
+        }, () -> assertHttpError(() -> checkPhoto(key), 409));
+        assertThat(checkPhoto(key).status()).isEqualTo(AiRequestStatus.SUCCESS);
         assertThat(count("select count(*) from ai_practice_checks where student_user_id = ?")).isOne();
         assertThat(count("select count(*) from ai_usage_logs where user_id = ?")).isOne();
     }
 
     @Test
     void aQuotaRefusalLeavesTheSameUploadReadyToRetry() {
-        var request = new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en");
-        var file = new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng());
         UUID key = UUID.randomUUID();
         doThrow(new ResponseStatusException(TOO_MANY_REQUESTS))
                 .doCallRealMethod().when(gateway).execute(any());
-        assertThat(catchThrowable(() -> checks.check(principal, request, file, key)))
-                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(429));
-        assertThat(checks.check(principal, request, file, key).status()).isEqualTo(AiRequestStatus.SUCCESS);
+        assertHttpError(() -> checkPhoto(key), 429);
+        assertThat(checkPhoto(key).status()).isEqualTo(AiRequestStatus.SUCCESS);
         assertThat(count("select count(*) from ai_practice_checks where student_user_id = ?")).isOne();
     }
 
     @Test
     void interruptedScoringNeverSilentlyCallsTheProviderAgain() {
-        var request = new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en");
-        var file = new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng());
         UUID key = UUID.randomUUID();
         doThrow(new IllegalStateException("Interrupted before result commit"))
                 .when(gateway).execute(any());
-        assertThat(catchThrowable(() -> checks.check(principal, request, file, key))).isInstanceOf(IllegalStateException.class);
+        assertThat(catchThrowable(() -> checkPhoto(key))).isInstanceOf(IllegalStateException.class);
         jdbc.update("update operation_receipts set started_at = date_sub(now(), interval 1 hour) where operation_id = ?", key.toString());
-        var retry = checks.check(principal, request, file, key);
+        var retry = checkPhoto(key);
         assertThat(retry.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(retry.message()).contains("interrupted");
-        assertThat(checks.check(principal, request, file, key)).isEqualTo(retry);
+        assertThat(checkPhoto(key)).isEqualTo(retry);
         assertThat(count("select count(*) from ai_practice_checks where student_user_id = ?")).isZero();
     }
 
@@ -155,8 +144,8 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
                 doAnswer(invocation -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
                     pause.run();
-                    return answer(invocation.getArgument(0));
-                }).when(provider).generateText(any());
+                    return answer(invocation.getArgument(1));
+                }).when(provider).generateText(any(), any());
             } else {
                 doAnswer(invocation -> {
                     Object result = invocation.callRealMethod();
@@ -204,9 +193,7 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(strings = {"deleted", "disabled", "signed_out"})
     void revokedPrincipalCannotStartAnotherProviderCall(String action) {
         endSession(action);
-        Throwable failure = catchThrowable(() -> request("chat"));
-        assertThat(failure).isInstanceOfSatisfying(ResponseStatusException.class,
-                response -> assertThat(response.getStatusCode().value()).isEqualTo(401));
+        assertHttpError(() -> request("chat"), 401);
         verifyNoInteractions(provider);
         assertThat(count("select count(*) from ai_usage_logs where user_id = ?")).isZero();
     }
@@ -215,14 +202,12 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(strings = {"deleted", "disabled", "signed_out"})
     void usageWriteRefreshesAnEarlierManagedAccountBeforeValidating(String action) {
         User expected = user(principal.getUsername());
-        Throwable failure = catchThrowable(() -> withEarlierRead(transactions,
+        assertHttpError(() -> withEarlierRead(transactions,
                 () -> userRepository.findById(principal.getUserId()).orElseThrow(),
                 () -> usage.logUsage(new AiLogService.UsageEntry(expected, principal.getSessionId(),
                         AiFeatureKey.CHAT_TUTOR, "en", AiRequestStatus.SUCCESS,
                         "test-provider", "test-model", 10, 8, 6, null)),
-                () -> endSession(action)));
-        assertThat(failure).isInstanceOfSatisfying(ResponseStatusException.class,
-                response -> assertThat(response.getStatusCode().value()).isEqualTo(401));
+                () -> endSession(action)), 401);
         assertThat(count("select count(*) from ai_usage_logs where user_id = ?")).isZero();
     }
 
@@ -238,9 +223,9 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
         doAnswer(invocation -> {
             Thread.currentThread().interrupt();
             return providerAnswered
-                    ? answer(invocation.getArgument(0))
+                    ? answer(invocation.getArgument(1))
                     : AiProviderResult.failure("Provider request failed or timed out.");
-        }).when(provider).generateText(any());
+        }).when(provider).generateText(any(), any());
         Object outcome;
         ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
         try {
@@ -273,11 +258,16 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     private void request(String feature) {
         switch (feature) {
             case "chat" -> completeChat(new AiChatRequest("How do I say hello?", "en", null));
-            case "photo" -> checks.check(principal, new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en"),
-                    new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng()), null);
+            case "photo" -> checkPhoto(null);
             case "quiz" -> ai.quizGenerator(principal, new AiQuizGeneratorRequest("Greetings", 1, "en"));
             default -> throw new AssertionError(feature);
         }
+    }
+
+    /** A handwriting photo check of 你好, under the operation {@code key} ({@code null}: none). */
+    private PracticeCheckResponses.Result checkPhoto(UUID key) {
+        return checks.check(principal, new CreatePracticeCheckRequest("HANDWRITING", "你好", null, "en"),
+                new MockMultipartFile("file", "writing.png", "image/png", TestUploadFixtures.minimalPng()), key);
     }
 
     private AiChatResponse completeChat(AiChatRequest request) {

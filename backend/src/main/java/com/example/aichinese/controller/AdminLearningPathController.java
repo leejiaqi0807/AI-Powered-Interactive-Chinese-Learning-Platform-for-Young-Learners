@@ -17,7 +17,7 @@ import jakarta.validation.Valid;
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.learn.AdminLearningPathResponse;
-import com.example.aichinese.dto.learn.LevelCheckQuestionData;
+import com.example.aichinese.dto.learn.LevelCheckQuestionDto;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.learn.LearningPathAdminService;
@@ -59,7 +59,7 @@ public class AdminLearningPathController {
     }
 
     @GetMapping("/level-check-questions")
-    public ApiResponse<PageResponse<LevelCheckQuestionData.Row>> questions(
+    public ApiResponse<PageResponse<LevelCheckQuestionDto.Row>> questions(
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ApiResponse.success("Level check questions retrieved successfully.",
@@ -67,32 +67,32 @@ public class AdminLearningPathController {
     }
 
     @GetMapping("/level-check-questions/{questionId}")
-    public ApiResponse<LevelCheckQuestionData.Detail> question(@PathVariable Long questionId) {
+    public ApiResponse<LevelCheckQuestionDto.Detail> question(@PathVariable Long questionId) {
         return ApiResponse.success("Level check question retrieved successfully.",
                 learningPathAdminService.question(questionId));
     }
 
     @PostMapping("/level-check-questions")
-    public ApiResponse<LevelCheckQuestionData.Detail> createQuestion(
+    public ApiResponse<LevelCheckQuestionDto.Detail> createQuestion(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @RequestParam(required = false) UUID operationId,
-            @Valid @RequestBody LevelCheckQuestionData.Request request) {
+            @Valid @RequestBody LevelCheckQuestionDto.Request request) {
         return ApiResponse.success("Question saved.", learningPathAdminService.createQuestion(currentUser, request, operationId));
     }
 
     @PutMapping("/level-check-questions/{questionId}")
-    public ApiResponse<LevelCheckQuestionData.Detail> updateQuestion(
+    public ApiResponse<LevelCheckQuestionDto.Detail> updateQuestion(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long questionId,
             @RequestParam(required = false) String expectedRevision,
-            @Valid @RequestBody LevelCheckQuestionData.Request request) {
+            @Valid @RequestBody LevelCheckQuestionDto.Request request) {
         return ApiResponse.success("Question saved.",
                 learningPathAdminService.updateQuestion(currentUser, questionId, request, expectedRevision));
     }
 
     /** Publishes the question as it is saved, without sending (and so overwriting) its content. */
     @PostMapping("/level-check-questions/{questionId}/publish")
-    public ApiResponse<LevelCheckQuestionData.Detail> publishQuestion(
+    public ApiResponse<LevelCheckQuestionDto.Detail> publishQuestion(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long questionId) {
         return ApiResponse.success("Question published.",
@@ -101,7 +101,7 @@ public class AdminLearningPathController {
 
     /** Back to a draft, as it is saved: the Undo of Publish. */
     @PostMapping("/level-check-questions/{questionId}/unpublish")
-    public ApiResponse<LevelCheckQuestionData.Detail> unpublishQuestion(
+    public ApiResponse<LevelCheckQuestionDto.Detail> unpublishQuestion(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long questionId) {
         return ApiResponse.success("Question unpublished.",

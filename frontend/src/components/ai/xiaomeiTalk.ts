@@ -126,12 +126,9 @@ export function buildLineReportTarget(
     payload: {
       featureKey: 'XIAOMEI_CONVERSATION',
       promptSnapshot: buildReportHistory(slice, youLabel),
-      aiResponseSnapshot: truncateText(
-        [entry.chinese, entry.pinyin, entry.translation, prior?.natural, prior?.tip]
-          .filter((part) => part?.trim())
-          .join('\n'),
-        AI_REPORT_SNAPSHOT_LIMIT,
-      ),
+      aiResponseSnapshot: [entry.chinese, entry.pinyin, entry.translation, prior?.natural, prior?.tip]
+        .filter((part) => part?.trim())
+        .join('\n'),
     },
     titleKey: 'aiHelper.reportReplyTitle',
     attachedKey: 'aiHelper.reportReplyAttached',
@@ -156,18 +153,15 @@ export function buildSummaryReportTarget(
     payload: {
       featureKey: 'XIAOMEI_CONVERSATION',
       promptSnapshot: buildReportHistory(entries.slice(-MAX_TURNS), youLabel),
-      aiResponseSnapshot: truncateText(
-        [
-          written.goodbye?.chinese,
-          written.feedback,
-          ...lines(written.newExpressions),
-          ...naturalLines,
-          ...lines(written.wordsUsed),
-        ]
-          .filter((part) => part?.trim())
-          .join('\n'),
-        AI_REPORT_SNAPSHOT_LIMIT,
-      ),
+      aiResponseSnapshot: [
+        written.goodbye?.chinese,
+        written.feedback,
+        ...lines(written.newExpressions),
+        ...naturalLines,
+        ...lines(written.wordsUsed),
+      ]
+        .filter((part) => part?.trim())
+        .join('\n'),
     },
     titleKey: 'aiHelper.reportSummaryTitle',
     attachedKey: 'aiHelper.reportSummaryAttached',

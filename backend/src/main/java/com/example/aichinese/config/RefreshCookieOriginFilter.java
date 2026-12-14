@@ -1,6 +1,7 @@
 package com.example.aichinese.config;
 
 import java.io.IOException;
+import java.util.Collection;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -47,7 +48,7 @@ public class RefreshCookieOriginFilter extends OncePerRequestFilter {
     private final Set<String> trustedOrigins;
     private final boolean production;
 
-    public RefreshCookieOriginFilter(ObjectMapper objectMapper, Set<String> trustedOrigins, boolean production) {
+    public RefreshCookieOriginFilter(ObjectMapper objectMapper, Collection<String> trustedOrigins, boolean production) {
         this.objectMapper = objectMapper;
         this.trustedOrigins = Set.copyOf(trustedOrigins);
         this.production = production;

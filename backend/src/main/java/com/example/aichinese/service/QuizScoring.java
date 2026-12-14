@@ -13,7 +13,7 @@ import com.example.aichinese.util.TextUtils;
 
 /**
  * Server-side quiz scoring (FRLRN07). Option-based questions are scored by the chosen option
- * id against the single correct option. Older options with the same displayed label share its grade.
+ * id against the single correct option (the answers of a question are all different).
  * Typed questions (FILL_BLANK, REARRANGE_SENTENCE) ignore case, width and whitespace when comparing
  * text and preserve pinyin tones.
  */
@@ -55,15 +55,7 @@ public final class QuizScoring {
     public static boolean isCorrect(QuizQuestion question, List<QuizOption> options, Long selectedOptionId, String answerText) {
         if (isOptionBased(question)) {
             QuizOption correct = correctOption(options);
-            if (correct == null || selectedOptionId == null) {
-                return false;
-            }
-            if (correct.getId().equals(selectedOptionId)) {
-                return true;
-            }
-            String label = TextUtils.stripFormSpaces(correct.getOptionText());
-            return !label.isEmpty() && options.stream().anyMatch(option -> selectedOptionId.equals(option.getId())
-                    && label.equals(TextUtils.stripFormSpaces(option.getOptionText())));
+            return correct != null && correct.getId().equals(selectedOptionId);
         }
         String expected = TextUtils.normalizeAnswerText(question.getCorrectAnswerText());
         return !expected.isEmpty() && expected.equals(TextUtils.normalizeAnswerText(answerText));

@@ -21,7 +21,7 @@ public record XiaomeiReplyRequest(
         XiaomeiScenario scenario,
 
         @Size(max = 24, message = "A conversation sends at most 24 earlier turns.")
-        List<@NotNull(message = "Conversation turn is required.") @Valid XiaomeiTurn> turns,
+        List<@NotNull(message = "Conversation turn is required.") @Valid XiaomeiTurnRequest> turns,
 
         @NotBlank(message = "Message is required.")
         @Size(max = 200, message = "Message must not exceed 200 characters.")

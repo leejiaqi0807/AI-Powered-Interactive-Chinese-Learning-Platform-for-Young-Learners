@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -44,6 +45,14 @@ public class LearnClock {
     /** The server-local date and time at {@code instant} (for database timestamp columns matching {@link #startOf}). */
     public LocalDateTime serverTimeAt(Instant instant) {
         return LocalDateTime.ofInstant(instant, ZoneId.systemDefault());
+    }
+
+    /**
+     * The server-local date and time now, cut to microseconds: the precision of the {@code datetime(6)} columns, so a
+     * timestamp written and later compared with a stored one is exactly the value the database holds.
+     */
+    public LocalDateTime serverNow() {
+        return serverTimeAt(now().truncatedTo(ChronoUnit.MICROS));
     }
 
     /** The platform day at {@code instant}. */

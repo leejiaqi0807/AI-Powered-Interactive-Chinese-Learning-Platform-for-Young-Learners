@@ -2,6 +2,7 @@ package com.example.aichinese.entity;
 
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.Check;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -25,14 +26,17 @@ import lombok.Setter;
 /**
  * A pronunciation or handwriting practice check score saved for a student. Only the student sees it, and only the
  * scored result is persisted: the recording or photo is held in memory while scored (via Tencent SOE for pronunciation
- * or the configured multimodal AI provider for handwriting). The legacy flat score columns hold historical transcript
- * estimates, while new pronunciation checks carry structured acoustic feedback in {@code pronunciation}. {@code tips}
- * holds one "what to work on" point per line. {@code deletedAt} is set while a deleted check can still be brought back
- * (the Undo of Delete): it is hidden from the student's list then, and purged once the Undo window has passed.
+ * or the configured multimodal AI provider for handwriting). A pronunciation check carries its structured acoustic
+ * feedback in {@code pronunciation}. {@code tips} holds one "what to work on" point per line. {@code deletedAt} is
+ * set while a deleted check can still be brought back (the Undo of Delete): it is hidden from the student's list then,
+ * and purged once the Undo window has passed. The pronunciation {@code @Check} mirrors V1 so the Hibernate-built test and
+ * demo schemas enforce it too.
  */
 @Getter
 @Setter
 @Entity
+@Check(name = "chk_ai_practice_checks_pronunciation",
+        constraints = "(check_type = 'RECORDING') = (pronunciation is not null)")
 @Table(name = "ai_practice_checks", indexes = {
         @Index(name = "idx_ai_practice_checks_student_deleted_created", columnList = "student_user_id,deleted_at,created_at,id")
 })
@@ -57,12 +61,6 @@ public class AiPracticeCheck extends BaseEntity {
 
     @Column(name = "score", nullable = false, updatable = false)
     private int score;
-
-    @Column(name = "clarity_score", updatable = false)
-    private Integer clarityScore;
-
-    @Column(name = "pace_score", updatable = false)
-    private Integer paceScore;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "pronunciation", updatable = false)

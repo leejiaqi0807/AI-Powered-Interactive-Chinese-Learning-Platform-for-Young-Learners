@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.classes.ClassRequests;
-import com.example.aichinese.dto.classes.ClassViews;
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.ClassResponses;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.classes.ClassQuizService;
@@ -39,12 +39,12 @@ public class StudentClassController {
     private final ClassQuizService quizzes;
 
     @GetMapping
-    public ApiResponse<ClassViews.MyClasses> myClasses(@AuthenticationPrincipal SecurityUserDetails currentUser) {
+    public ApiResponse<ClassResponses.MyClasses> myClasses(@AuthenticationPrincipal SecurityUserDetails currentUser) {
         return ApiResponse.success("Your classes retrieved successfully.", classes.myClasses(currentUser));
     }
 
     @GetMapping("/catalogue")
-    public ApiResponse<PageResponse<ClassViews.ClassCard>> findClasses(
+    public ApiResponse<PageResponse<ClassResponses.ClassCard>> findClasses(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "12") int size) {
@@ -52,13 +52,13 @@ public class StudentClassController {
     }
 
     @GetMapping("/catalogue/membership")
-    public ApiResponse<ClassViews.CatalogueMembership> catalogueMembership(
+    public ApiResponse<ClassResponses.CatalogueMembership> catalogueMembership(
             @AuthenticationPrincipal SecurityUserDetails currentUser) {
         return ApiResponse.success("Classes retrieved successfully.", classes.catalogueMembership(currentUser));
     }
 
     @GetMapping("/{classId:\\d+}")
-    public ApiResponse<ClassViews.StudentClass> classPage(
+    public ApiResponse<ClassResponses.StudentClass> classPage(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long classId) {
         return ApiResponse.success("Class retrieved successfully.", classes.classPage(currentUser, classId));
@@ -84,7 +84,7 @@ public class StudentClassController {
     // Lessons
 
     @GetMapping("/lessons/{lessonId}")
-    public ApiResponse<LessonViews.StudentLesson> lesson(
+    public ApiResponse<LessonResponses.StudentLesson> lesson(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId) {
         return ApiResponse.success("Lesson retrieved successfully.", classes.lesson(currentUser, lessonId));
@@ -112,7 +112,7 @@ public class StudentClassController {
     // Activities
 
     @GetMapping("/activities/{type}/{activityId}")
-    public ApiResponse<LessonViews.ActivityPlay> activity(
+    public ApiResponse<LessonResponses.ActivityPlay> activity(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long activityId) {
@@ -120,7 +120,7 @@ public class StudentClassController {
     }
 
     @PostMapping("/activities/{type}/{activityId}/complete")
-    public ApiResponse<LessonViews.ActivityOutcome> completeActivity(
+    public ApiResponse<LessonResponses.ActivityOutcome> completeActivity(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long activityId) {
@@ -128,7 +128,7 @@ public class StudentClassController {
     }
 
     @PostMapping("/activities/matching/{activityId}/check")
-    public ApiResponse<LessonViews.ActivityOutcome> checkMatching(
+    public ApiResponse<LessonResponses.ActivityOutcome> checkMatching(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long activityId,
             @Valid @RequestBody ClassRequests.MatchingAnswer request) {
@@ -136,7 +136,7 @@ public class StudentClassController {
     }
 
     @PostMapping("/activities/matching/{activityId}/hint")
-    public ApiResponse<LessonViews.MatchHint> matchingHint(
+    public ApiResponse<LessonResponses.MatchHint> matchingHint(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long activityId,
             @Valid @RequestBody ClassRequests.MatchingHint request) {
@@ -146,14 +146,14 @@ public class StudentClassController {
     // Lesson quizzes
 
     @PostMapping("/quizzes/{quizId}/attempts")
-    public ApiResponse<LessonViews.QuizSession> startQuiz(
+    public ApiResponse<LessonResponses.QuizSession> startQuiz(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long quizId) {
         return ApiResponse.success("Quiz started.", quizzes.start(currentUser, quizId));
     }
 
     @PutMapping("/quiz-attempts/{attemptId}/answers")
-    public ApiResponse<LessonViews.SavedAnswer> saveAnswer(
+    public ApiResponse<LessonResponses.SavedAnswer> saveAnswer(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long attemptId,
             @Valid @RequestBody QuizSubmissionAnswerRequest request) {
@@ -170,7 +170,7 @@ public class StudentClassController {
     }
 
     @PostMapping("/quiz-attempts/{attemptId}/hint")
-    public ApiResponse<LessonViews.QuizHint> hint(
+    public ApiResponse<LessonResponses.QuizHint> hint(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long attemptId,
             @Valid @RequestBody ClassRequests.HintRequest request) {
@@ -178,7 +178,7 @@ public class StudentClassController {
     }
 
     @PostMapping("/quiz-attempts/{attemptId}/submit")
-    public ApiResponse<LessonViews.QuizResult> submitQuiz(
+    public ApiResponse<LessonResponses.QuizResult> submitQuiz(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long attemptId) {
         return ApiResponse.success("Quiz submitted.", quizzes.submit(currentUser, attemptId));
@@ -194,7 +194,7 @@ public class StudentClassController {
     }
 
     @GetMapping("/quiz-attempts/{attemptId}")
-    public ApiResponse<LessonViews.QuizResult> quizResult(
+    public ApiResponse<LessonResponses.QuizResult> quizResult(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long attemptId) {
         return ApiResponse.success("Quiz result retrieved successfully.", quizzes.result(currentUser, attemptId));

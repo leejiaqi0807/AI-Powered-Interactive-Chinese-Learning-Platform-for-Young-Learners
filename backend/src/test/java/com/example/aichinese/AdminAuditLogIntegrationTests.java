@@ -93,9 +93,10 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("The from date must be on or before the to date."));
     }
 
+    /** The action filters accept every action the column can hold (100 characters) and refuse a longer one. */
     @Test
-    void storedLegacyActionAtColumnLimitCanBeSelectedAndExported() throws Exception {
-        String prefix = "LEGACY_" + uniqueSuffix().toUpperCase(Locale.ROOT) + "_";
+    void anActionAtTheColumnLimitCanBeSelectedAndExported() throws Exception {
+        String prefix = "LIMIT_" + uniqueSuffix().toUpperCase(Locale.ROOT) + "_";
         String action = prefix + "X".repeat(100 - prefix.length());
         AuditLog entry = new AuditLog();
         entry.setActionType(action);
@@ -107,7 +108,7 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
             String query = "?actionType=" + action;
             mockMvc.perform(api.authGet(AUDIT + query, token))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").value(id));
-            String matched = "?keyword=historic&matchedActions=" + action;
+            String matched = "?keyword=unmatched&matchedActions=" + action;
             mockMvc.perform(api.authGet(AUDIT + "/export" + matched, token))
                     .andExpect(status().isOk()).andExpect(content().string(containsString(action)));
             mockMvc.perform(api.authGet(AUDIT + query + "X", token)).andExpect(status().isBadRequest());

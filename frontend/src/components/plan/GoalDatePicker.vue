@@ -132,17 +132,14 @@ import { earliestDeadline, latestDeadline } from './goalDraft'
  * "Use this date" hands the day back, "No date" chooses no date, Cancel keeps what was there. Arrow keys move a day or
  * a week, Page Up / Page Down a month; the months turn with the focus.
  */
-const props = withDefaults(
-  defineProps<{
-    /** The platform's day (yyyy-MM-dd), which the server checks a goal date against. */
-    today: string
-    /** The date chosen so far, or null. */
-    value: string | null
-    /** "No date" in the footer; compact forms (edit dialog and plan drawer) leave it to the chip beside the date field. */
-    noDateChoice?: boolean
-  }>(),
-  { noDateChoice: true },
-)
+const props = defineProps<{
+  /** The platform's day (yyyy-MM-dd), which the server checks a goal date against. */
+  today: string
+  /** The date chosen so far, or null. */
+  value: string | null
+  /** "No date" in the footer; compact forms (edit dialog and plan drawer) leave it to the chip beside the date field. */
+  noDateChoice: boolean
+}>()
 
 const emit = defineEmits<{ pick: [day: string | null]; close: [] }>()
 

@@ -88,9 +88,6 @@ public class AdminUserService {
         if (target.getDeletedAt() != null) {
             throw new ResponseStatusException(BAD_REQUEST, "A deleted account can't be deactivated.");
         }
-        if (target.getRoles().isEmpty()) {
-            throw new ResponseStatusException(BAD_REQUEST, "This account has no role any more, so it can't be deactivated.");
-        }
         if (!target.isActive()) {
             return toDetail(currentUser, target);
         }
@@ -117,9 +114,6 @@ public class AdminUserService {
         if (target.getDeletedAt() != null) {
             throw new ResponseStatusException(BAD_REQUEST, "A deleted account can't be reactivated.");
         }
-        if (target.getRoles().isEmpty()) {
-            throw new ResponseStatusException(BAD_REQUEST, "This account has no role any more, so it can't be reactivated.");
-        }
         if (target.isActive()) {
             return toDetail(currentUser, target);
         }
@@ -145,7 +139,7 @@ public class AdminUserService {
                 user.getId(),
                 user.getDisplayName(),
                 user.getEmail(),
-                role(user),
+                user.requirePrimaryRole(),
                 user.isActive(),
                 user.getCreatedAt());
     }
@@ -162,18 +156,13 @@ public class AdminUserService {
                 user.getId(),
                 user.getDisplayName(),
                 user.getEmail(),
-                role(user),
+                user.requirePrimaryRole(),
                 user.isActive(),
                 user.getDeletedAt() != null,
                 user.getCreatedAt(),
                 deactivation,
                 self,
                 auditLogQueryService.recentForAccount(user.getId()));
-    }
-
-    /** The account's role; null for an account left without one (a teacher account, deactivated when teachers went). */
-    private static RoleName role(User user) {
-        return user.orderedRoleNames().findFirst().orElse(null);
     }
 
     private static AdminUserDetailResponse.StatusChange toStatusChange(AuditLog entry) {

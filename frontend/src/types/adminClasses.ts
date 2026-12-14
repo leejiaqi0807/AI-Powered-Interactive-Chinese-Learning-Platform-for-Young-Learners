@@ -42,7 +42,6 @@ interface AdminLessonRow {
 export interface AdminUnit {
   id: number
   title: string
-  shared?: boolean
   lessons: AdminLessonRow[]
 }
 
@@ -144,7 +143,7 @@ export interface LessonEditor {
   unitId: number
   unitTitle: string
   /** The class's units in order, for the lesson's Unit field. */
-  units: Pick<AdminUnit, 'id' | 'title' | 'shared'>[]
+  units: Pick<AdminUnit, 'id' | 'title'>[]
   status: ContentStatus
   /** A published lesson whose saved changes learners don't see yet: Publish applies them. */
   hasUnpublishedChanges: boolean
@@ -153,7 +152,7 @@ export interface LessonEditor {
   title: string
   keyPhrases: KeyPhrase[]
   video: EditorVideo | null
-  videoUploadMaxBytes?: number
+  videoUploadMaxBytes: number
   activities: EditorActivity[]
   quizzes: EditorQuiz[]
   checklist: EditorChecklist

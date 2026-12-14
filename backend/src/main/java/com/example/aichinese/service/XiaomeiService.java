@@ -11,7 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.ai.XiaomeiResponses;
-import com.example.aichinese.dto.ai.XiaomeiTurn;
+import com.example.aichinese.dto.ai.XiaomeiTurnRequest;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.XiaomeiScenario;
@@ -124,11 +124,11 @@ public class XiaomeiService {
     }
 
     /** The conversation so far as provider turns: Xiaomei speaks as the assistant, the student as the user. */
-    private static List<AiProviderPrompt.AiMessage> history(List<XiaomeiTurn> turns) {
+    private static List<AiProviderPrompt.AiMessage> history(List<XiaomeiTurnRequest> turns) {
         return turns.stream()
                 .map(turn -> new AiProviderPrompt.AiMessage(
-                        turn.speaker() == XiaomeiTurn.Speaker.XIAOMEI ? "assistant" : "user",
-                        AiInputSanitizer.sanitize(turn.text(), XiaomeiTurn.MAX_TEXT_LENGTH)))
+                        turn.speaker() == XiaomeiTurnRequest.Speaker.XIAOMEI ? "assistant" : "user",
+                        AiInputSanitizer.sanitize(turn.text(), XiaomeiTurnRequest.MAX_TEXT_LENGTH)))
                 .filter(turn -> turn.content() != null)
                 .toList();
     }

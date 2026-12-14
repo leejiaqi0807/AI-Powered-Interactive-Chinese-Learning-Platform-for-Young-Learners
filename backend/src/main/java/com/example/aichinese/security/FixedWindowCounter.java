@@ -17,6 +17,9 @@ import com.github.benmanes.caffeine.cache.Ticker;
  */
 final class FixedWindowCounter {
 
+    private static final int MAX_EMAIL_KEY_LENGTH = 320;
+    private static final int MAX_IP_KEY_LENGTH = 64;
+
     private final Cache<String, WindowRecord> windows;
     private final InstantSource clock;
     private final Duration window;
@@ -43,30 +46,25 @@ final class FixedWindowCounter {
         };
     }
 
-    static String normalizeKeyPart(String value, int maxLength, boolean lowerCase) {
-        if (value == null) {
-            return "";
-        }
-        String stripped = value.strip();
-        if (lowerCase) {
-            stripped = stripped.toLowerCase(Locale.ROOT);
-        }
-        return TextUtils.safeTruncate(stripped, maxLength);
+    /** An e-mail address as part of a limiter key: stripped, compared ignoring case, and bounded. */
+    static String emailKeyPart(String email) {
+        return email == null ? "" : TextUtils.safeTruncate(email.strip().toLowerCase(Locale.ROOT), MAX_EMAIL_KEY_LENGTH);
+    }
+
+    /** A client IP (already canonical, see ClientIpResolver) as part of a limiter key: stripped and bounded. */
+    static String ipKeyPart(String clientIp) {
+        return clientIp == null ? "" : TextUtils.safeTruncate(clientIp.strip(), MAX_IP_KEY_LENGTH);
     }
 
     boolean isExhausted(String key, int maxRequests) {
         WindowRecord existing = windows.getIfPresent(key);
-        if (existing == null) {
-            return false;
-        }
-        return existing.windowStartedAt.plus(window).isAfter(clock.instant())
-                && existing.count >= maxRequests;
+        return existing != null && existing.isOpenAt(clock.instant(), window) && existing.count >= maxRequests;
     }
 
     long increment(String key) {
         Instant now = clock.instant();
         WindowRecord updated = windows.asMap().compute(key, (ignored, existing) ->
-                existing == null || !existing.windowStartedAt.plus(window).isAfter(now)
+                existing == null || !existing.isOpenAt(now, window)
                         ? new WindowRecord(now, 1)
                         : new WindowRecord(existing.windowStartedAt, existing.count + 1));
         return updated.count;
@@ -82,5 +80,10 @@ final class FixedWindowCounter {
     }
 
     private record WindowRecord(Instant windowStartedAt, long count) {
+
+        /** Whether the window that started at {@code windowStartedAt} still counts requests at {@code now}. */
+        boolean isOpenAt(Instant now, Duration window) {
+            return windowStartedAt.plus(window).isAfter(now);
+        }
     }
 }

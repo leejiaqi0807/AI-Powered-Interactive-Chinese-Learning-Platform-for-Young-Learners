@@ -78,7 +78,7 @@ import { useRequestFailure } from '@/composables/useResource'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import { useAuthStore } from '@/stores/auth'
-import type { SelectableSupportTopic } from '@/types/ops'
+import type { SupportTopic } from '@/types/ops'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { retryableSubmission } from '@/utils/retryableSubmission'
@@ -100,7 +100,7 @@ const auth = useAuthStore()
 const isUnmounted = useIsUnmounted()
 
 const email = computed(() => auth.currentUser?.email ?? '')
-const topic = ref<SelectableSupportTopic>('CLASSES')
+const topic = ref<SupportTopic>('CLASSES')
 // Keep ticket metadata in its original language so a language switch can replay the same submission.
 const reportLanguage = locale.value
 // Capture the failing page when the dialog opens. Long URLs and user-agent strings must leave room for the learner.

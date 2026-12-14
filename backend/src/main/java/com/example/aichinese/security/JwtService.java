@@ -7,6 +7,7 @@ import java.util.UUID;
 import javax.crypto.SecretKey;
 
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.entity.User;
@@ -63,8 +64,9 @@ public class JwtService {
     }
 
     /**
-     * Checks the subject, expiry and session version of claims the caller has already verified with
-     * {@link #extractAllClaims(String)}, so a request's token is parsed only once.
+     * Checks the subject, expiry, session version and browser-session claims of claims the caller has already verified
+     * with {@link #extractAllClaims(String)}, so a request's token is parsed only once. Every token this service issues
+     * names its browser session and its "Keep me signed in" choice; a token without them is refused.
      */
     boolean isTokenValid(Claims claims, String email, long sessionVersion) {
         try {
@@ -74,18 +76,20 @@ public class JwtService {
                     && expiration.after(new Date())
                     && TextUtils.sameEmail(email, claims.getSubject())
                     && tokenSessionVersion != null
-                    && tokenSessionVersion == sessionVersion;
+                    && tokenSessionVersion == sessionVersion
+                    && claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class) != null
+                    && StringUtils.hasText(sessionId(claims));
         } catch (JwtException | IllegalArgumentException exception) {
             return false;
         }
     }
 
-    /** The "Keep me signed in" choice the claims carry; a token without it (issued before the claim existed) kept it. */
+    /** The "Keep me signed in" choice the claims carry (present in every valid token, {@link #isTokenValid}). */
     boolean isPersistentSession(Claims claims) {
-        return !Boolean.FALSE.equals(claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class));
+        return Boolean.TRUE.equals(claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class));
     }
 
-    /** The browser session the claims name; null for a token issued before the claim existed. */
+    /** The browser session the claims name (present in every valid token, {@link #isTokenValid}). */
     String sessionId(Claims claims) {
         return claims.get(CLAIM_SESSION_ID, String.class);
     }

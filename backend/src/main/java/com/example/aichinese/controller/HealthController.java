@@ -9,13 +9,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.service.DatabaseHealthProbe;
-import com.example.aichinese.service.ai.AiAvailabilityService;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * Public health check: the server answers, the database accepts a connection, and whether the AI provider is
- * configured. The admin sidebar's System status card shows it.
+ * Public health check: the server answers, the database accepts a connection, and whether an AI text provider is
+ * usable for at least one feature. Both come from one cached, time-limited probe ({@link DatabaseHealthProbe}), so
+ * bursts of requests never read the database each. The admin sidebar's System status card shows it.
  */
 @RestController
 @RequestMapping("/api/v1/health")
@@ -23,14 +23,14 @@ import lombok.RequiredArgsConstructor;
 public class HealthController {
 
     private final DatabaseHealthProbe databaseHealthProbe;
-    private final AiAvailabilityService aiAvailabilityService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<HealthResponse>> getHealth() {
-        boolean dbUp = databaseHealthProbe.isDatabaseUp();
+        DatabaseHealthProbe.Snapshot probe = databaseHealthProbe.check();
+        boolean dbUp = probe.databaseUp();
         HealthResponse health = new HealthResponse(
                 dbUp ? "UP" : "DOWN",
-                aiAvailabilityService.getAvailability().available() ? "AVAILABLE" : "UNAVAILABLE");
+                dbUp && probe.aiAvailable() ? "AVAILABLE" : "UNAVAILABLE");
         ApiResponse<HealthResponse> body = dbUp
                 ? ApiResponse.success("Service is running", health)
                 : ApiResponse.failureWithData("Service is degraded", health);

@@ -10,7 +10,14 @@ export const aiDisclosureMessages = {
     liveVideo:
       'When you start a live call with Xiaomei, your browser connects directly to Tavus, and Tavus receives the call audio and any recent messages from the current conversation. Your camera starts off.',
     providerDeepseek: 'DeepSeek',
-    providerCompatible: 'an OpenAI-compatible AI service',
+    providerAnthropic: 'Anthropic',
+    otherCompatible:
+      'How long an OpenAI-compatible AI service keeps requests, and whether it uses them for training, is set by its own terms.',
+    // Where a provider's requests go; with several providers the pages say "depending on the feature, … or …".
+    targetOpenAi: 'the OpenAI Responses API',
+    targetAnthropic: 'the Claude API of Anthropic',
+    targetOther: 'the Chat Completions API of {provider}',
+    targetCompatible: 'the Chat Completions API of an OpenAI-compatible AI service',
     piiFilter:
       'A filter removes recognizable email addresses, phone numbers and IC-like numbers from text, but may miss personal details.',
   },
@@ -25,20 +32,31 @@ export const aiDisclosureMessages = {
     liveVideo:
       'Apabila anda memulakan panggilan langsung dengan Xiaomei, pelayar anda bersambung terus ke Tavus, dan Tavus menerima audio panggilan serta mesej terkini daripada perbualan semasa. Kamera anda dimatikan apabila panggilan bermula.',
     providerDeepseek: 'DeepSeek',
-    providerCompatible: 'perkhidmatan AI yang serasi dengan OpenAI',
+    providerAnthropic: 'Anthropic',
+    otherCompatible:
+      'Tempoh perkhidmatan AI yang serasi dengan OpenAI menyimpan permintaan, dan sama ada ia menggunakannya untuk latihan, ditentukan oleh termanya sendiri.',
+    targetOpenAi: 'OpenAI Responses API',
+    targetAnthropic: 'API Claude oleh Anthropic',
+    targetOther: 'API Chat Completions {provider}',
+    targetCompatible: 'API Chat Completions perkhidmatan AI yang serasi dengan OpenAI',
     piiFilter:
       'Penapis membuang alamat e-mel, nombor telefon dan nombor seperti IC yang dapat dikenal pasti dalam teks, tetapi mungkin terlepas maklumat peribadi.',
   },
   'zh-CN': {
     openAi:
       'Responses API 请求带有 store=false，以关闭供后续获取的响应存储。这不保证零保留：提供方的安全日志仍可能保留内容。OpenAI 默认不将 API 数据用于训练；账号持有人可以选择加入数据共享。',
-    other: '{provider}保存请求的时长以及是否将其用于训练，由其自身条款决定。',
+    other: '{provider} 保存请求的时长以及是否将其用于训练，由其自身条款决定。',
     off: 'AI 文字和照片服务暂不可用。',
     pronunciation: '提交发音评测时，我们的服务器会将录音和目标文字发送给腾讯云进行评测。MandarinSpark 会保存评测结果。',
     liveVideo:
       '开始和小美实时通话时，你的浏览器会直接连接 Tavus，Tavus 会收到通话语音和当前聊天的近期消息。通话开始时，你的摄像头默认关闭。',
     providerDeepseek: 'DeepSeek',
-    providerCompatible: '兼容 OpenAI 的 AI 服务',
+    providerAnthropic: 'Anthropic',
+    otherCompatible: '兼容 OpenAI 的 AI 服务保存请求的时长以及是否将其用于训练，由其自身条款决定。',
+    targetOpenAi: 'OpenAI Responses API',
+    targetAnthropic: 'Anthropic 的 Claude API',
+    targetOther: '{provider} 的 Chat Completions API',
+    targetCompatible: '兼容 OpenAI 的 AI 服务的 Chat Completions API',
     piiFilter: '过滤器会移除文字中能够识别的邮箱地址、电话号码和类似身份证号码的数字，但可能遗漏个人信息。',
   },
 } as const

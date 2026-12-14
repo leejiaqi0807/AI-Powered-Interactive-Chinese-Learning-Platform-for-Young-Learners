@@ -203,12 +203,12 @@ import { usePublicSectionNav } from '@/components/public/usePublicSectionNav'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { configuredTavusDeploymentId } from '@/composables/usePublicPlatformSettings'
+import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useToast } from '@/composables/useToast'
 import { helpMessages } from '@/plugins/helpMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { appLocale } from '@/plugins/i18n'
-import type { SelectableSupportTopic, VisitorSupportMessage } from '@/types/ops'
+import type { SupportTopic, VisitorSupportMessage } from '@/types/ops'
 import { isNetworkError, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { isValidEmail } from '@/utils/email'
 import { restoreFocusIfDropped } from '@/utils/focus'
@@ -251,11 +251,16 @@ const shownQuery = computed(() =>
   query.value.length > SHOWN_QUERY_LENGTH ? `${truncateText(query.value, SHOWN_QUERY_LENGTH)}…` : query.value,
 )
 
-const hasLiveVideo = Boolean(configuredTavusDeploymentId())
+// The live-call disclosure follows the live video deployment the server names.
+const { liveVideoDeploymentId } = usePublicPlatformSettings()
 
 function itemAnswer(item: (typeof TOPICS)[number]['items'][number]): string {
   if (item !== 'aiData') return t(`help.${item}Answer`)
-  const parts = [t('help.aiDataAnswer'), ...(hasLiveVideo ? [t('help.aiDataLiveVideo')] : []), t('help.aiDataCaution')]
+  const parts = [
+    t('help.aiDataAnswer'),
+    ...(liveVideoDeploymentId.value ? [t('help.aiDataLiveVideo')] : []),
+    t('help.aiDataCaution'),
+  ]
   return parts.join(appLocale.value === 'zh-CN' ? '' : ' ')
 }
 
@@ -326,7 +331,7 @@ watchPostEffect(() => {
  * The topic a link opens the form on (`/help?topic=SAFETY#contact`: the Safety centre's "Report a concern"), when it is
  * one the form offers; anything else is ignored.
  */
-const form = reactive({ email: '', topic: 'ACCOUNT' as SelectableSupportTopic, message: '' })
+const form = reactive({ email: '', topic: 'ACCOUNT' as SupportTopic, message: '' })
 watch(
   () => route.query.topic,
   (value) => {

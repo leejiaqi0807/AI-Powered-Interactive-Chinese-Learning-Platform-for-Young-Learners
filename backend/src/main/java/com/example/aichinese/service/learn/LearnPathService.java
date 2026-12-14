@@ -28,10 +28,10 @@ import com.example.aichinese.dto.learn.LearnPathResponse;
 import com.example.aichinese.dto.learn.LessonCompleteRequest;
 import com.example.aichinese.dto.learn.LessonCompleteResponse;
 import com.example.aichinese.dto.learn.LessonPlayResponse;
-import com.example.aichinese.dto.learn.QuestionAnswer;
+import com.example.aichinese.dto.learn.QuestionAnswerRequest;
 import com.example.aichinese.dto.learn.StopState;
 import com.example.aichinese.dto.learn.UnitState;
-import com.example.aichinese.dto.learn.XpResult;
+import com.example.aichinese.dto.learn.XpResultResponse;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnLessonCompletion;
 import com.example.aichinese.entity.LearnQuestion;
@@ -142,7 +142,7 @@ public class LearnPathService {
     /** Instant feedback on one answer; a wrong (or skipped) answer is kept as a mistake. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AnswerCheckResponse check(
-            SecurityUserDetails currentUser, Long lessonId, QuestionAnswer answer, UUID operationId) {
+            SecurityUserDetails currentUser, Long lessonId, QuestionAnswerRequest answer, UUID operationId) {
         if (operationId != null) {
             currentAccount.lock(currentUser);
         }
@@ -212,7 +212,7 @@ public class LearnPathService {
             XpService.XpSession session, PathInputs inputs, LearnPathModel before, LearnLesson lesson, LessonCompleteRequest request) {
         List<LearnQuestion> questions = playableQuestions(lesson.getId());
         Map<Long, String> answers =
-                LearnAnswers.firstAnswers(request.answers(), QuestionAnswer::questionId, QuestionAnswer::answer);
+                LearnAnswers.firstAnswers(request.answers(), QuestionAnswerRequest::questionId, QuestionAnswerRequest::answer);
         // The player sends an entry for every question it showed (null for "Skip"): a lesson is finished by going
         // through it, not by sending its completion alone, and class quizzes hold the same rule.
         if (questions.stream().anyMatch(question -> !answers.containsKey(question.getId()))) {
@@ -243,7 +243,7 @@ public class LearnPathService {
                             before.stop(found.lesson().getId()).map(old -> old.state() == StopState.LOCKED).orElse(true)))
                     .orElse(null);
         }
-        XpResult xp = session.finish();
+        XpResultResponse xp = session.finish();
         return new LessonCompleteResponse(
                 lesson.getLessonKind(),
                 passed,

@@ -140,11 +140,11 @@ const NOTICES = {
 const props = withDefaults(
   defineProps<{
     /** Pre-filled address from registration fallback or an ended session. */
-    initialEmail?: string
+    initialEmail: string
     /** True when arriving directly from registration after automatic sign-in failed. */
     accountCreated?: boolean
   }>(),
-  { initialEmail: '', accountCreated: false },
+  { accountCreated: false },
 )
 
 const auth = useAuthStore()

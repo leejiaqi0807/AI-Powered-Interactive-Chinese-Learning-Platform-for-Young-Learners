@@ -4,7 +4,7 @@ import { E2E_ACCOUNTS } from './accounts'
 import { signIn } from './support'
 
 /**
- * Shared helpers for the demo learner Amira Hassan's E2E suites (`06a`–`06d`), which run sequentially against one
+ * Shared helpers for the demo learner Amira Hassan's E2E suites (`04a`–`04d`), which run sequentially against one
  * seeded backend: Unit 1 of Learn, 279 XP (Rank 3), 20 / 30 XP today, 7-day streak, 6 mistakes, plan "Travel to
  * Shanghai", and "Mandarin for Campus Life".
  */

@@ -9,7 +9,8 @@ spring:
 app:
   ai:
     # Keep environment-variable overrides working by referencing the placeholder defaults here when overriding.
-    enable-real-provider: ${AI_ENABLE_REAL_PROVIDER:false}
+    # The master switch stays on (as in application.yml) so the settings saved in Admin > AI > Providers are used.
+    enable-real-provider: ${AI_ENABLE_REAL_PROVIDER:true}
     pronunciation:
       secret-id: ${TENCENT_SOE_SECRET_ID:}
       secret-key: ${TENCENT_SOE_SECRET_KEY:}

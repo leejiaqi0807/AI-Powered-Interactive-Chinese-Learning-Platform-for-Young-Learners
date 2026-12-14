@@ -3,6 +3,27 @@ import { describe, expect, it } from 'vitest'
 import { BackendMessageExtractor, javaStringLiterals, messageText } from './backendMessageScanner'
 import { tokenize } from './javaSourceIndex'
 
+/** The text of every message the extractor finds, sorted. */
+function sortedTexts(extractor: BackendMessageExtractor): string[] {
+  return extractor
+    .extract()
+    .map(({ parts }) => messageText(parts))
+    .sort()
+}
+
+/** `status text` of every message the extractor finds, in the order found. */
+function statusTexts(extractor: BackendMessageExtractor): string[] {
+  return extractor.extract().map(({ status, parts }) => `${status} ${messageText(parts)}`)
+}
+
+/** `status example|template: text` of every message the extractor finds, sorted. */
+function kindTexts(extractor: BackendMessageExtractor): string[] {
+  return extractor
+    .extract()
+    .map(({ status, parts, example }) => `${status} ${example ? 'example' : 'template'}: ${messageText(parts)}`)
+    .sort()
+}
+
 describe('backend message source scanning', () => {
   it('joins adjacent Java string literals and ignores quoted text inside comments', () => {
     const extractor = new BackendMessageExtractor([
@@ -62,10 +83,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(extractor.extract().map(({ status, parts }) => `${status} ${messageText(parts)}`)).toEqual([
-      '409 This item is new.',
-      '409 This item is in use.',
-    ])
+    expect(statusTexts(extractor)).toEqual(['409 This item is new.', '409 This item is in use.'])
   })
 
   it('follows polymorphic problemWith validation across inner supports and keeps an unfamiliar return visible', () => {
@@ -121,10 +139,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(extractor.extract().map(({ status, parts }) => `${status} ${messageText(parts)}`)).toEqual([
-      '409 Rank {} keeps the new item.',
-      '409 Rank {} keeps the used item.',
-    ])
+    expect(statusTexts(extractor)).toEqual(['409 Rank {} keeps the new item.', '409 Rank {} keeps the used item.'])
   })
 
   it('tracks fixed and templated messages thrown through parameterized HTTP status helpers', () => {
@@ -146,12 +161,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ status, parts, example }) => `${status} ${example ? 'example' : 'template'}: ${messageText(parts)}`)
-        .sort(),
-    ).toEqual([
+    expect(kindTexts(extractor)).toEqual([
       '400 template: {} is invalid.',
       '404 example: Lesson is invalid.',
       '404 template: {} is invalid.',
@@ -230,12 +240,7 @@ describe('backend message source scanning', () => {
     ])
     expect(extractor.stringList('Shared', 'HINTS')).toEqual(['first hint', 'second hint'])
     expect(extractor.stringConstant('Shared', 'SHARED_MSG')).toBe('From shared constant.')
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['From fixed getter.', 'From shared constant.'])
+    expect(sortedTexts(extractor)).toEqual(['From fixed getter.', 'From shared constant.'])
   })
 
   it('flags the specific unresolved pass-through hint even when other list entries are readable', () => {
@@ -272,9 +277,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(extractor.extract().map(({ status, parts }) => `${status} ${messageText(parts)}`)).toEqual([
-      '413 Image is too large.',
-    ])
+    expect(statusTexts(extractor)).toEqual(['413 Image is too large.'])
   })
 
   it('handles nested ternaries, generic wildcards, parenthesised constants, and numeric sums cleanly', () => {
@@ -292,12 +295,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual([
+    expect(sortedTexts(extractor)).toEqual([
       'Empty list.',
       'First.',
       'Full list.',
@@ -326,12 +324,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['Before throw.', '{}'])
+    expect(sortedTexts(extractor)).toEqual(['Before throw.', '{}'])
   })
 
   it('reads return statements inside arrow-switch arms while still skipping lambda block bodies', () => {
@@ -358,12 +351,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['Kind A is closed.', 'Kind is closed.'])
+    expect(sortedTexts(extractor)).toEqual(['Kind A is closed.', 'Kind is closed.'])
   })
 
   it('tracks multi-hop status and multi-slot parameter forwarding while keeping private sinks and uncalled sinks accurate', () => {
@@ -394,12 +382,11 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ status, parts, example }) => `${status} ${example ? 'example' : 'template'}: ${messageText(parts)}`)
-        .sort(),
-    ).toEqual(['400 template: {}', '404 example: Audio URL is invalid.', '404 template: {} {} is invalid.'])
+    expect(kindTexts(extractor)).toEqual([
+      '400 template: {}',
+      '404 example: Audio URL is invalid.',
+      '404 template: {} {} is invalid.',
+    ])
   })
 
   it('recognises var-declared Notifications, scopes entities per method, and keeps uncalled notification sinks visible', () => {
@@ -467,12 +454,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual([
+    expect(sortedTexts(extractor)).toEqual([
       'Expected ,.',
       'Expected ;.',
       'Parenthesis is not allowed.',
@@ -495,12 +477,7 @@ describe('backend message source scanning', () => {
         }`,
       },
     ])
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['Limit is {} and {}.', 'Tag v1.'])
+    expect(sortedTexts(extractor)).toEqual(['Limit is {} and {}.', 'Tag v1.'])
   })
 
   it('indexes multi-argument generic parameters accurately and scopes package-private constructor locals', () => {
@@ -523,9 +500,7 @@ describe('backend message source scanning', () => {
     ])
     expect(extractor.files[0]?.constants.has('LOCAL_ONLY')).toBe(false)
     expect(extractor.files[0]?.fieldTypes.has('i')).toBe(false)
-    expect(extractor.extract().map(({ status, parts }) => `${status} ${messageText(parts)}`)).toEqual([
-      '400 Missing field in payload.',
-    ])
+    expect(statusTexts(extractor)).toEqual(['400 Missing field in payload.'])
   })
 
   it('handles single-return null overrides, "->" switch literals, concatenated List.of entries, and parameterized status with record components', () => {
@@ -575,12 +550,7 @@ describe('backend message source scanning', () => {
     ])
 
     expect(extractor.stringList('EdgeCases', 'HINTS')).toEqual(['first hint', 'second hint'])
-    expect(
-      extractor
-        .extract()
-        .map(({ status, parts }) => `${status} ${messageText(parts)}`)
-        .sort(),
-    ).toEqual([
+    expect(statusTexts(extractor).sort()).toEqual([
       '400 Arrow token is not allowed.',
       '400 Other token is not allowed.',
       '400 Value is required.',
@@ -617,12 +587,7 @@ describe('backend message source scanning', () => {
       },
     ])
 
-    expect(
-      extractor
-        .extract()
-        .map(({ parts }) => messageText(parts))
-        .sort(),
-    ).toEqual(['==', 'Char {} is invalid.', '{}'])
+    expect(sortedTexts(extractor)).toEqual(['==', 'Char {} is invalid.', '{}'])
     expect(extractor.notificationTexts()).toEqual([])
   })
 })

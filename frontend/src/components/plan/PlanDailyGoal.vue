@@ -32,7 +32,7 @@ import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
-import { restoreFocusIfDropped } from '@/utils/focus'
+import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { DAILY_GOALS } from '@/utils/xpLevel'
 
 /**
@@ -93,8 +93,7 @@ async function choose(xp: number | null): Promise<void> {
       if (hadFocus) {
         void nextTick(() => {
           if (isUnmounted()) return
-          const active = document.activeElement
-          if (!active || active === document.body || !active.isConnected || root.value?.contains(active)) {
+          if (focusStayedOrDropped(null) || root.value?.contains(document.activeElement)) {
             chipsRef.value?.focusSelected()
           }
         })

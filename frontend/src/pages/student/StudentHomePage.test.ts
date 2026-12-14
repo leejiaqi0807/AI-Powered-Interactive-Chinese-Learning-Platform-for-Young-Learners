@@ -8,7 +8,7 @@ import { today } from '@/test/learnFixtures'
 import { homeView, planSummary } from '@/test/planFixtures'
 import type { HomeView } from '@/types/plan'
 
-const api = vi.hoisted(() => ({ home: vi.fn(), resend: vi.fn(), setDailyGoal: vi.fn() }))
+const api = vi.hoisted(() => ({ home: vi.fn(), resend: vi.fn(), setDailyGoal: vi.fn(), platformSettings: vi.fn() }))
 
 vi.mock('@/api/plan', () => ({
   planApi: { home: api.home },
@@ -18,6 +18,9 @@ vi.mock('@/api/ops', () => ({
 }))
 vi.mock('@/api/learn', () => ({
   xpApi: { setDailyGoal: api.setDailyGoal },
+}))
+vi.mock('@/api/services', () => ({
+  publicApi: { platformSettings: api.platformSettings },
 }))
 
 import StudentHomePage from './StudentHomePage.vue'
@@ -33,6 +36,7 @@ describe('StudentHomePage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
     api.home.mockResolvedValue(homeView())
+    api.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: null })
   })
 
   it.each([
@@ -47,16 +51,18 @@ describe('StudentHomePage', () => {
   })
 
   it('keeps a working Practice entry when no Xiaomei conversation is available', async () => {
-    vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', '')
     api.home.mockResolvedValue(homeView({ textConversationAvailable: false, today: FIRST_DAY, firstTime: false }))
-    try {
-      const { wrapper } = await mountPage()
-      const list = wrapper.get('[data-testid="home-today"]')
-      expect(list.text()).not.toContain('Start talking')
-      expect(list.find('a[href="/student/practice"]').exists()).toBe(true)
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    const { wrapper } = await mountPage()
+    const list = wrapper.get('[data-testid="home-today"]')
+    expect(list.text()).not.toContain('Start talking')
+    expect(list.find('a[href="/student/practice"]').exists()).toBe(true)
+  })
+
+  it('offers Xiaomei without text replies once the server names a live video deployment', async () => {
+    api.home.mockResolvedValue(homeView({ textConversationAvailable: false, today: FIRST_DAY, firstTime: false }))
+    api.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'live-demo' })
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="home-today"]').text()).toContain('Talk with Xiaomei')
   })
 
   it('shows the goal as a strip, the next lesson as the one big action, and today’s plan beside it', async () => {

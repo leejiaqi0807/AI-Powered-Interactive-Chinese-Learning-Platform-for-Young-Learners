@@ -470,16 +470,12 @@ describe('StudentSetupPage', () => {
     await flushPromises()
     await buttonNamed(wrapper, 'Back').trigger('click')
     setLocale('zh-CN')
-    try {
-      await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
-      await flushPromises()
-      await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
-      await flushPromises()
-      expect(api.updateGoal.mock.calls[1]).toEqual(api.updateGoal.mock.calls[0])
-      expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
-    } finally {
-      setLocale('en')
-    }
+    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
+    await flushPromises()
+    expect(api.updateGoal.mock.calls[1]).toEqual(api.updateGoal.mock.calls[0])
+    expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
   })
 
   it('keeps the class the learner picks first with the plan before it starts (S1.12)', async () => {

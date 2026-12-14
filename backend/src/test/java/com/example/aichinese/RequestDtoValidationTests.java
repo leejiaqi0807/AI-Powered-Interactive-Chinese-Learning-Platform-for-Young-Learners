@@ -25,7 +25,7 @@ import com.example.aichinese.dto.ai.QuizDraftRequest;
 import com.example.aichinese.dto.ai.ReviewAiResponseReportRequest;
 import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
-import com.example.aichinese.dto.ai.XiaomeiTurn;
+import com.example.aichinese.dto.ai.XiaomeiTurnRequest;
 import com.example.aichinese.dto.auth.EmailChangeRequest;
 import com.example.aichinese.dto.auth.ForgotPasswordRequest;
 import com.example.aichinese.dto.auth.LoginRequest;
@@ -38,10 +38,10 @@ import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
 import com.example.aichinese.dto.communication.NotificationIdsRequest;
 import com.example.aichinese.dto.learn.HintPolicyDto;
 import com.example.aichinese.dto.learn.LevelCheckNextRequest;
-import com.example.aichinese.dto.learn.LevelCheckQuestionData;
+import com.example.aichinese.dto.learn.LevelCheckQuestionDto;
 import com.example.aichinese.dto.learn.PracticeCompleteRequest;
-import com.example.aichinese.dto.learn.PracticeItemAnswer;
-import com.example.aichinese.dto.learn.QuestionAnswer;
+import com.example.aichinese.dto.learn.PracticeItemAnswerRequest;
+import com.example.aichinese.dto.learn.QuestionAnswerRequest;
 import com.example.aichinese.dto.support.CreateSupportRequest;
 import com.example.aichinese.dto.support.VisitorSupportRequest;
 import com.example.aichinese.entity.enums.LevelCheckDifficulty;
@@ -156,10 +156,10 @@ class RequestDtoValidationTests {
 
     @Test
     void levelCheckQuestionRequestStripsUnicodeSpacesAndCopiesOptionsImmutably() {
-        List<LevelCheckQuestionData.Option> mutableOptions = new ArrayList<>(List.of(
-                new LevelCheckQuestionData.Option(ideographicWrapped("Hello"), true, ideographicWrapped("Greeting")),
-                new LevelCheckQuestionData.Option("Goodbye", false, IDEOGRAPHIC_SPACE)));
-        LevelCheckQuestionData.Request blankPrompt = new LevelCheckQuestionData.Request(
+        List<LevelCheckQuestionDto.Option> mutableOptions = new ArrayList<>(List.of(
+                new LevelCheckQuestionDto.Option(ideographicWrapped("Hello"), true, ideographicWrapped("Greeting")),
+                new LevelCheckQuestionDto.Option("Goodbye", false, IDEOGRAPHIC_SPACE)));
+        LevelCheckQuestionDto.Request blankPrompt = new LevelCheckQuestionDto.Request(
                 IDEOGRAPHIC_SPACE, IDEOGRAPHIC_SPACE, IDEOGRAPHIC_SPACE, IDEOGRAPHIC_SPACE,
                 LevelCheckSkill.VOCABULARY, LevelCheckDifficulty.EASY, LevelCheckLevel.BEGINNER_1,
                 PublishStatus.DRAFT, mutableOptions);
@@ -217,7 +217,7 @@ class RequestDtoValidationTests {
                 ideographicWrapped("en"));
         XiaomeiReplyRequest xiaomeiRequest = new XiaomeiReplyRequest(
                 XiaomeiScenario.CAFE,
-                List.of(new XiaomeiTurn(XiaomeiTurn.Speaker.XIAOMEI, ideographicWrapped("你好！"))),
+                List.of(new XiaomeiTurnRequest(XiaomeiTurnRequest.Speaker.XIAOMEI, ideographicWrapped("你好！"))),
                 ideographicWrapped("我要一杯咖啡"),
                 ideographicWrapped("en"));
         CreateAiResponseReportRequest aiReportRequest = new CreateAiResponseReportRequest(
@@ -282,11 +282,11 @@ class RequestDtoValidationTests {
 
     @Test
     void listBackedRequestDtosAreDefensivelyCopiedAndImmutable() {
-        List<XiaomeiTurn> turns = new ArrayList<>(List.of(
-                new XiaomeiTurn(XiaomeiTurn.Speaker.XIAOMEI, ideographicWrapped("你好！"))));
+        List<XiaomeiTurnRequest> turns = new ArrayList<>(List.of(
+                new XiaomeiTurnRequest(XiaomeiTurnRequest.Speaker.XIAOMEI, ideographicWrapped("你好！"))));
         XiaomeiConversationRequest conversationRequest = new XiaomeiConversationRequest(
                 XiaomeiScenario.MEET_XIAOMEI, turns, " en ");
-        turns.add(new XiaomeiTurn(XiaomeiTurn.Speaker.STUDENT, "后来的"));
+        turns.add(new XiaomeiTurnRequest(XiaomeiTurnRequest.Speaker.STUDENT, "后来的"));
 
         assertThat(conversationRequest.turns()).hasSize(1);
         assertThat(conversationRequest.turns().get(0).text()).isEqualTo("你好！");
@@ -330,15 +330,15 @@ class RequestDtoValidationTests {
         assertViolationPathsContain(
                 new CreateSupportRequest(SupportTopic.ACCOUNT, "\u0000\u200B", "\u202E"), "subject", "message");
 
-        assertThat(new PracticeItemAnswer(" item-1 ", ideographicWrapped("GOT_IT"), null, false).answer())
+        assertThat(new PracticeItemAnswerRequest(" item-1 ", ideographicWrapped("GOT_IT"), null, false).answer())
                 .isEqualTo("GOT_IT");
-        assertThat(new PracticeItemAnswer("item-1", IDEOGRAPHIC_SPACE, null, false).answer()).isNull();
-        assertThat(new PracticeItemAnswer("item-1", "\u200B\u202E\u0007", null, false).answer()).isNull();
-        assertThat(new PracticeItemAnswer("item-1", " 你好\u200B ", null, false).answer()).isEqualTo("你好");
-        assertThat(new QuestionAnswer(1L, ideographicWrapped("你好")).answer()).isEqualTo("你好");
-        assertThat(new QuestionAnswer(1L, IDEOGRAPHIC_SPACE).answer()).isNull();
-        assertThat(new QuestionAnswer(1L, "\u200B\u202E\u0007").answer()).isNull();
-        assertThat(new QuestionAnswer(1L, " 你好\u202E ").answer()).isEqualTo("你好");
+        assertThat(new PracticeItemAnswerRequest("item-1", IDEOGRAPHIC_SPACE, null, false).answer()).isNull();
+        assertThat(new PracticeItemAnswerRequest("item-1", "\u200B\u202E\u0007", null, false).answer()).isNull();
+        assertThat(new PracticeItemAnswerRequest("item-1", " 你好\u200B ", null, false).answer()).isEqualTo("你好");
+        assertThat(new QuestionAnswerRequest(1L, ideographicWrapped("你好")).answer()).isEqualTo("你好");
+        assertThat(new QuestionAnswerRequest(1L, IDEOGRAPHIC_SPACE).answer()).isNull();
+        assertThat(new QuestionAnswerRequest(1L, "\u200B\u202E\u0007").answer()).isNull();
+        assertThat(new QuestionAnswerRequest(1L, " 你好\u202E ").answer()).isEqualTo("你好");
 
         assertThat(new AiChatRequest("Line 1\r\nLine 2\u200B", "en", null).message()).isEqualTo("Line 1\nLine 2");
         assertViolationPathsContain(new AiChatRequest("\u200B\u202E", "en", null), "message");

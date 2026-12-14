@@ -1,0 +1,262 @@
+<template>
+  <div class="page-stack">
+    <h1 class="sr-only">{{ t('adminAi.providers.title') }}</h1>
+    <AdminAiTabs />
+
+    <!-- Only before the first answer: a later reload keeps every card (and its unsaved draft) on screen. -->
+    <StatePanel
+      v-if="!providers && resource.loading.value"
+      heading-tag="h2"
+      tone="loading"
+      :title="t('adminAi.providers.loading')"
+      :message="t('adminAi.providers.loadingHint')"
+    />
+    <StatePanel
+      v-else-if="!providers && resource.error.value"
+      heading-tag="h2"
+      tone="error"
+      :title="t('adminAi.providers.loadError')"
+      :message="resource.error.value"
+      @retry="reloadProviders"
+    />
+
+    <template v-else-if="providers">
+      <!-- A reload that fails keeps every card and its draft on screen. -->
+      <DataNotice :error="resource.error.value" :on-retry="reloadProviders" />
+
+      <section class="panel admin-detail" :aria-labelledby="`${baseId}-title`">
+        <div class="admin-detail-heading">
+          <h2 :id="`${baseId}-title`" class="card-title">{{ t('adminAi.providers.title') }}</h2>
+          <p class="admin-meta">{{ t('adminAi.providers.intro') }}</p>
+        </div>
+        <div v-if="!providers.masterSwitchOn" class="callout is-warning" data-testid="ai-master-switch-off">
+          <IconGlyph name="alert" :size="16" />
+          <span>
+            <strong class="row-list-title">{{ t('adminAi.providers.masterOffTitle') }}</strong>
+            <span class="admin-meta">{{ t('adminAi.providers.masterOffHint') }}</span>
+          </span>
+        </div>
+        <section class="admin-section" :aria-labelledby="`${baseId}-defaults`">
+          <h3 :id="`${baseId}-defaults`" class="admin-section-title">{{ t('adminAi.providers.serverDefaults') }}</h3>
+          <p class="admin-meta">{{ t('adminAi.providers.serverDefaultsHint') }}</p>
+          <dl class="admin-ai-defaults" data-testid="ai-server-defaults">
+            <div v-for="row in defaultRows" :key="row.label">
+              <dt class="admin-meta">{{ row.label }}</dt>
+              <dd>{{ row.value }}</dd>
+            </div>
+          </dl>
+        </section>
+        <footer class="card-footer admin-ai-settings-foot">
+          <p class="admin-meta">{{ t('adminAi.providers.keyNote') }}</p>
+          <!-- Both provider actions (a change and "use for all"): the search matches the start of their codes. -->
+          <RouterLink
+            class="btn btn-ghost btn-sm admin-ai-save"
+            :to="{ name: 'admin-audit-log', query: { q: 'ADMIN_AI_PROVIDER' } }"
+            data-testid="ai-providers-audit-link"
+          >
+            {{ t('adminAi.viewAuditLog') }}
+            <IconGlyph name="chevronRight" :size="16" />
+          </RouterLink>
+        </footer>
+      </section>
+
+      <section v-for="group in groups" :key="group.id" class="admin-section" :aria-labelledby="`${baseId}-${group.id}`">
+        <h2 :id="`${baseId}-${group.id}`" class="admin-section-title">{{ t(group.title) }}</h2>
+        <div class="admin-ai-provider-grid">
+          <AdminAiFeatureCard
+            v-for="config in group.features"
+            :key="config.feature"
+            :config="config"
+            :busy="applying"
+            @saved="saved"
+            @saving="trackSave"
+            @dirty="markDirty"
+            @reload="reloadProviders"
+            @apply-all="openApplyAll"
+          />
+        </div>
+      </section>
+    </template>
+
+    <ConfirmDialog
+      :open="applyFrom !== null"
+      :title="t('adminAi.providers.applyAllTitle', { feature: applyFromName })"
+      :message="t('adminAi.providers.applyAllMessage')"
+      :confirm-label="t('adminAi.providers.applyAllConfirm')"
+      :busy="applying"
+      :error="applyError"
+      @cancel="closeApplyAll"
+      @confirm="applyAll"
+    />
+    <ConfirmDialog
+      :open="leaveTarget !== null"
+      :title="t('adminAi.providers.leaveTitle')"
+      :message="t('adminAi.providers.leaveMessage')"
+      :confirm-label="t('adminAi.providers.leaveConfirm')"
+      :cancel-label="t('adminAi.providers.leaveKeep')"
+      @cancel="leaveTarget = null"
+      @confirm="leaveWithoutSaving"
+    />
+    <AppToast :message="toast" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, reactive, ref, shallowRef, useId } from 'vue'
+import { RouterLink } from 'vue-router'
+
+import { adminAiApi } from '@/api/ai'
+import { getAuthSessionVersion } from '@/api/http'
+import AdminAiFeatureCard from '@/components/admin/AdminAiFeatureCard.vue'
+import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
+import AppToast from '@/components/common/AppToast.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import DataNotice from '@/components/common/DataNotice.vue'
+import IconGlyph from '@/components/common/IconGlyph.vue'
+import StatePanel from '@/components/common/StatePanel.vue'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useToast } from '@/composables/useToast'
+import { adminAiMessages, adminAiProviderLabel } from '@/plugins/adminAiMessages'
+import type { AdminAiFeatureConfig, AdminAiProviders, AiProviderFeature } from '@/types/ai'
+import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import '@/styles/admin-shared.css'
+import '@/styles/ops-admin.css'
+
+/**
+ * Admin › AI › Providers: for every AI feature, whether it uses the server configuration, settings saved here or is
+ * off, and the provider, model and key it uses then. Each card saves on its own; leaving with an unsaved card asks
+ * first. The master switch (AI_ENABLE_REAL_PROVIDER) and the server defaults are shown above the cards.
+ */
+const GROUPS = [
+  {
+    id: 'learner',
+    title: 'adminAi.providers.groupLearner',
+    features: ['CHAT_TUTOR', 'XIAOMEI_CONVERSATION', 'QUIZ_GENERATOR', 'STORY_GENERATOR', 'LEARNING_PLAN'],
+  },
+  { id: 'admin', title: 'adminAi.providers.groupAdmin', features: ['QUIZ_DRAFT'] },
+  { id: 'checks', title: 'adminAi.providers.groupChecks', features: ['HANDWRITING_CHECK', 'PRONUNCIATION_CHECK'] },
+  { id: 'video', title: 'adminAi.providers.groupVideo', features: ['LIVE_VIDEO'] },
+] as const satisfies readonly { id: string; title: string; features: readonly AiProviderFeature[] }[]
+
+const { t } = useLocalMessages({ adminAi: adminAiMessages })
+const baseId = useId()
+const { toast, showToast } = useToast()
+const isUnmounted = useIsUnmounted()
+
+const resource = useResource(adminAiApi.providers)
+const providers = resource.data
+
+function reloadProviders(): void {
+  void resource.reload()
+}
+
+/**
+ * Takes a save or "use for all" answer. Each was built in its own transaction, so an answer that arrives late can hold
+ * older versions of features saved meanwhile: per feature the higher revision wins (a tie takes the answer), the master
+ * switch and server defaults come from the answer.
+ */
+function merge(updated: AdminAiProviders): void {
+  const known = new Map((providers.value?.features ?? []).map((config) => [config.feature, config]))
+  resource.replace({
+    ...updated,
+    features: updated.features.map((next) => {
+      const kept = known.get(next.feature)
+      return kept && kept.revision > next.revision ? kept : next
+    }),
+  })
+}
+
+const groups = computed(() => {
+  const byFeature = new Map((providers.value?.features ?? []).map((config) => [config.feature, config]))
+  return GROUPS.map((group) => ({
+    ...group,
+    features: group.features.flatMap((feature) => byFeature.get(feature) ?? []),
+  })).filter((group) => group.features.length > 0)
+})
+
+const defaultRows = computed(() => {
+  const defaults = providers.value?.serverDefaults
+  if (!defaults) return []
+  const { text } = defaults
+  const textValue = text.configured
+    ? [
+        text.provider ? adminAiProviderLabel(text.provider, t) : null,
+        text.model,
+        t(text.imageCapable ? 'adminAi.providers.readsPhotos' : 'adminAi.providers.textOnly'),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : t('adminAi.providers.notSetUp')
+  const setUp = (configured: boolean) => t(configured ? 'adminAi.providers.setUp' : 'adminAi.providers.notSetUp')
+  return [
+    { label: t('adminAi.providers.defaultText'), value: textValue },
+    { label: t('adminAi.providers.defaultSpeech'), value: setUp(defaults.speech.configured) },
+    { label: t('adminAi.providers.defaultVideo'), value: setUp(defaults.video.configured) },
+  ]
+})
+
+// Unsaved cards keep the admin here until they choose to leave.
+const dirtyFeatures = reactive(new Set<AiProviderFeature>())
+const dirty = computed(() => dirtyFeatures.size > 0)
+function markDirty(feature: AiProviderFeature, isDirty: boolean): void {
+  if (isDirty) dirtyFeatures.add(feature)
+  else dirtyFeatures.delete(feature)
+}
+const { leaveTarget, leaveWithoutSaving, trackSave } = useEditorLeaveGuard(
+  (route) => route.name === 'admin-ai-providers',
+  dirty,
+)
+
+function saved(updated: AdminAiProviders, message: string): void {
+  merge(updated)
+  showToast(message)
+}
+
+// "Use these settings for all text features", after a confirmation.
+const applyFrom = shallowRef<AdminAiFeatureConfig | null>(null)
+const applying = ref(false)
+const { failure: applyFailure, error: applyError } = useRequestFailure((reason) =>
+  resolveApiError(reason, t('adminAi.providers.applyAllError')),
+)
+const applyFromName = computed(() => (applyFrom.value ? t(`adminAi.providers.feature.${applyFrom.value.feature}`) : ''))
+
+function openApplyAll(config: AdminAiFeatureConfig): void {
+  applyFailure.value = null
+  applyFrom.value = config
+}
+
+function closeApplyAll(): void {
+  if (!applying.value) applyFrom.value = null
+}
+
+async function applyAll(): Promise<void> {
+  const from = applyFrom.value
+  if (!from || applying.value) return
+  const authSession = getAuthSessionVersion()
+  const isStale = () => isUnmounted() || authSession !== getAuthSessionVersion()
+  applying.value = true
+  applyFailure.value = null
+  try {
+    const updated = await adminAiApi.applyProviderToAll(from.feature, from.revision)
+    if (isStale()) return
+    merge(updated)
+    applyFrom.value = null
+    showToast(t('adminAi.providers.applyAllDone'))
+  } catch (reason) {
+    if (isStale()) return
+    if (apiErrorStatus(reason) === 409) {
+      // The source feature was saved meanwhile: nothing was copied. The cards show the saved values again.
+      applyFrom.value = null
+      showToast(t('adminAi.providers.applyAllConflict', { feature: t(`adminAi.providers.feature.${from.feature}`) }))
+      reloadProviders()
+    } else {
+      applyFailure.value = { reason }
+    }
+  } finally {
+    if (!isStale()) applying.value = false
+  }
+}
+</script>

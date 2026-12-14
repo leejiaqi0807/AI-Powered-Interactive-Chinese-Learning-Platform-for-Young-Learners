@@ -40,7 +40,7 @@ class DataSeederDefaultAdminTests extends ApiIntegrationTest {
 
     @Test
     void shouldCreateDefaultAdminWhenEnvironmentVariablesAreProvided() {
-        User admin = userRepository.findByEmailWithRoles(ADMIN_EMAIL).orElseThrow();
+        User admin = user(ADMIN_EMAIL);
 
         assertThat(admin.getDisplayName()).isEqualTo("Platform Administrator");
         assertThat(admin.getEmailVerifiedAt()).isNotNull();

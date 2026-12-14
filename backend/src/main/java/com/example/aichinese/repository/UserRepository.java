@@ -67,17 +67,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findWithRolesById(@Param("id") Long id);
 
     /**
-     * The admin Users list: name or e-mail keyword, role and account state filters. Accounts deleted by their owners,
-     * and accounts left without a role (teacher accounts when teachers were removed), are left out. Callers pass the
-     * desired sort order via {@link Pageable} (e.g. {@link com.example.aichinese.util.PaginationUtils#newestFirst}).
+     * The admin Users list: name or e-mail keyword, role and account state filters. Accounts deleted by their owners are
+     * left out. Callers pass the desired sort order via {@link Pageable}
+     * (e.g. {@link com.example.aichinese.util.PaginationUtils#newestFirst}).
      */
     @Query("""
             select u.id from User u
             where u.deletedAt is null
-              and exists (
+              and (:roleName is null or exists (
                   select 1 from User u2 join u2.roles r
-                  where u2 = u and (:roleName is null or r.name = :roleName)
-              )
+                  where u2 = u and r.name = :roleName
+              ))
               and (:keyword is null
                    or locate(lower(:keyword), lower(u.displayName)) > 0
                    or locate(lower(:keyword), collate(lower(u.email) as utf8mb4_0900_ai_ci)) > 0)
@@ -121,7 +121,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
             from users u
             where u.created_at >= :start and u.created_at < :end
               and u.deleted_at is null
-              and exists (select 1 from user_roles ur where ur.user_id = u.id)
             group by bucket
             """, nativeQuery = true)
     List<QuarterHourCount> countCreatedByQuarterHourBetween(

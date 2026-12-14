@@ -2,8 +2,6 @@ package com.example.aichinese.entity;
 
 import com.example.aichinese.entity.base.LessonActivity;
 
-import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
@@ -20,8 +18,6 @@ import lombok.Setter;
 @Table(name = "flashcards", indexes = {
         @Index(name = "idx_flashcards_status_updated", columnList = "content_status,updated_at")
 })
-// The schema has always allowed a flashcard set without a title, so this column alone is nullable.
-@AttributeOverride(name = "title", column = @Column(name = "title", length = 200))
 public class Flashcard extends LessonActivity {
 
     @ManyToOne(fetch = FetchType.LAZY)

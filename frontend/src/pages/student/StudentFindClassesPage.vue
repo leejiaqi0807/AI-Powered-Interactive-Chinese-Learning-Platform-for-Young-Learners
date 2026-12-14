@@ -8,7 +8,7 @@
       <template #card="{ card, query }">
         <ClassCatalogueCard
           :card="card"
-          :to="classRoute(card.id, query)"
+          :to="{ name: 'student-class', params: { classId: card.id }, query }"
           :link-label="t('classCatalogue.find.viewClassNamed', { title: card.title })"
         >
           <template v-if="planClassIds.has(card.id)" #badge>
@@ -68,7 +68,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink, type LocationQueryRaw } from 'vue-router'
+import { RouterLink } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
 import ClassCatalogueCard from '@/components/classes/ClassCatalogueCard.vue'
@@ -91,8 +91,4 @@ const {
 } = useResource(studentClassesApi.catalogueMembership)
 const joinedCount = computed(() => membership.value?.joinedCount)
 const planClassIds = computed(() => new Set(membership.value?.plannedClassIds))
-
-function classRoute(classId: number, query: LocationQueryRaw) {
-  return { name: 'student-class', params: { classId }, query }
-}
 </script>

@@ -22,6 +22,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeanUtils;
 
+import com.example.aichinese.entity.AiFeatureConfig;
 import com.example.aichinese.entity.LevelCheckRunCount;
 import com.example.aichinese.entity.OperationReceipt;
 import com.example.aichinese.entity.SupportRequestNumber;
@@ -57,8 +58,9 @@ class EntityLayerContractTests {
                     .isNotNull();
         }
         assertThat(entities.stream().filter(entityClass -> !BaseEntity.class.isAssignableFrom(entityClass)))
-                .as("Assigned keys identify the support sequence, submission receipt and level-check run")
-                .containsExactlyInAnyOrder(SupportRequestNumber.class, OperationReceipt.class, LevelCheckRunCount.class);
+                .as("Assigned keys identify the support sequence, submission receipt, level-check run and AI feature settings")
+                .containsExactlyInAnyOrder(SupportRequestNumber.class, OperationReceipt.class, LevelCheckRunCount.class,
+                        AiFeatureConfig.class);
     }
 
     @Test

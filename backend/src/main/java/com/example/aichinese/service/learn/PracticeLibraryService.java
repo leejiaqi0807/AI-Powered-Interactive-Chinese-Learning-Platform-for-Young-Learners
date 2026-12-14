@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.aichinese.dto.learn.AdminPracticeSetDetail;
+import com.example.aichinese.dto.learn.AdminPracticeSetDetailResponse;
 import com.example.aichinese.dto.learn.PracticeSetRequest;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.base.PracticeActivityContent;
@@ -78,18 +78,18 @@ public class PracticeLibraryService {
     private final ObjectMapper json;
 
     @Transactional(readOnly = true)
-    public AdminPracticeSetDetail detail(PracticeType type, Long id) {
+    public AdminPracticeSetDetailResponse detail(PracticeType type, Long id) {
         return toDetail(type, directory.require(type, id));
     }
 
-    public AdminPracticeSetDetail create(SecurityUserDetails admin, PracticeType type, PracticeSetRequest request,
+    public AdminPracticeSetDetailResponse create(SecurityUserDetails admin, PracticeType type, PracticeSetRequest request,
             UUID operationId) {
         User author = currentAccount.require(admin);
         return receipts.runWithReference(operationId, author.getId(), List.of("practiceSet.create", type, request),
-                Long.class, () -> createDraft(admin, author, type, request), AdminPracticeSetDetail::id, id -> detail(type, id));
+                Long.class, () -> createDraft(admin, author, type, request), AdminPracticeSetDetailResponse::id, id -> detail(type, id));
     }
 
-    private AdminPracticeSetDetail createDraft(SecurityUserDetails admin, User author, PracticeType type,
+    private AdminPracticeSetDetailResponse createDraft(SecurityUserDetails admin, User author, PracticeType type,
             PracticeSetRequest request) {
         PracticeActivityContent set = catalog.create(type, request, author);
         audit(admin, CREATE_ACTION, type, set, "Admin created the practice set \"" + set.getTitle() + "\" as a draft.");
@@ -97,7 +97,7 @@ public class PracticeLibraryService {
     }
 
     /** Edits go live at once, also on a published set, whose edit is audited; an archived set is read-only. */
-    public AdminPracticeSetDetail update(SecurityUserDetails admin, PracticeType type, Long id, PracticeSetRequest request,
+    public AdminPracticeSetDetailResponse update(SecurityUserDetails admin, PracticeType type, Long id, PracticeSetRequest request,
             String expectedRevision) {
         PracticeActivityContent set = lockSet(type, id);
         if (set.getContentStatus() == ContentStatus.ARCHIVED) {
@@ -121,7 +121,7 @@ public class PracticeLibraryService {
         return toDetail(type, set);
     }
 
-    public AdminPracticeSetDetail publish(SecurityUserDetails admin, PracticeType type, Long id) {
+    public AdminPracticeSetDetailResponse publish(SecurityUserDetails admin, PracticeType type, Long id) {
         PracticeActivityContent set = lockSet(type, id);
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
             throw new ResponseStatusException(BAD_REQUEST, "This set is already published.");
@@ -131,7 +131,7 @@ public class PracticeLibraryService {
         }
         // Only a never-published draft has no status transitions. Delivery records can disappear with a learner's account.
         boolean firstPublication = recentStatusChanges(type, id, 1).isEmpty();
-        AdminPracticeSetDetail published =
+        AdminPracticeSetDetailResponse published =
                 changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, "published");
         if (firstPublication) {
             learnerNotifications.newPracticeSet(type, set);
@@ -140,7 +140,7 @@ public class PracticeLibraryService {
     }
 
     /** Back to draft: hidden from students until it is published again. */
-    public AdminPracticeSetDetail unpublish(SecurityUserDetails admin, PracticeType type, Long id) {
+    public AdminPracticeSetDetailResponse unpublish(SecurityUserDetails admin, PracticeType type, Long id) {
         PracticeActivityContent set = lockSet(type, id);
         if (set.getContentStatus() != ContentStatus.PUBLISHED) {
             throw new ResponseStatusException(BAD_REQUEST, "Only a published set can be unpublished.");
@@ -149,7 +149,7 @@ public class PracticeLibraryService {
     }
 
     /** Archives a published set or returns a restored draft to the archive when the admin selects Undo. */
-    public AdminPracticeSetDetail archive(SecurityUserDetails admin, PracticeType type, Long id) {
+    public AdminPracticeSetDetailResponse archive(SecurityUserDetails admin, PracticeType type, Long id) {
         PracticeActivityContent set = lockSet(type, id);
         boolean restoredDraft = set.getContentStatus() == ContentStatus.DRAFT
                 && recentStatusChanges(type, id, 1).equals(List.of(RESTORE_ACTION));
@@ -164,7 +164,7 @@ public class PracticeLibraryService {
     }
 
     /** A restored set comes back as a draft (A4.19): an admin checks it and publishes it again. */
-    public AdminPracticeSetDetail restore(SecurityUserDetails admin, PracticeType type, Long id) {
+    public AdminPracticeSetDetailResponse restore(SecurityUserDetails admin, PracticeType type, Long id) {
         PracticeActivityContent set = requireArchived(type, id);
         return changeStatus(admin, type, set, ContentStatus.DRAFT, RESTORE_ACTION, "restored");
     }
@@ -174,12 +174,10 @@ public class PracticeLibraryService {
      * the Undo of Restore), unlike Restore, which always makes a draft. Published again, it is audited as published;
      * learners are not told of it again.
      */
-    public AdminPracticeSetDetail unarchive(SecurityUserDetails admin, PracticeType type, Long id) {
+    public AdminPracticeSetDetailResponse unarchive(SecurityUserDetails admin, PracticeType type, Long id) {
         PracticeActivityContent set = requireArchived(type, id);
+        // An archived set's latest status change is always its archiving; the one before says what it was.
         List<String> recent = recentStatusChanges(type, id, 2);
-        if (recent.isEmpty() || !ARCHIVE_ACTION.equals(recent.getFirst())) {
-            throw new ResponseStatusException(BAD_REQUEST, "Restore this set instead of publishing it.");
-        }
         return recent.equals(List.of(ARCHIVE_ACTION, RESTORE_ACTION))
                 ? changeStatus(admin, type, set, ContentStatus.DRAFT, RESTORE_ACTION, "undid the archiving of")
                 : changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, "undid the archiving of");
@@ -200,21 +198,16 @@ public class PracticeLibraryService {
         return set;
     }
 
-    private AdminPracticeSetDetail changeStatus(
+    private AdminPracticeSetDetailResponse changeStatus(
             SecurityUserDetails admin,
             PracticeType type,
             PracticeActivityContent set,
             ContentStatus target,
             String action,
             String verb) {
-        SetContent content = catalog.content(type, set);
-        // Any transition into PUBLISHED validates the set's stored material so unplayable content can never go live.
-        if (target == ContentStatus.PUBLISHED) {
-            catalog.validateForPublication(type, set, content);
-        }
         set.setContentStatus(target);
         audit(admin, action, type, set, "Admin " + verb + " the practice set \"" + set.getTitle() + "\".");
-        return toDetail(type, set, content);
+        return toDetail(type, set);
     }
 
     private void audit(SecurityUserDetails admin, String action, PracticeType type, PracticeActivityContent set,
@@ -222,21 +215,21 @@ public class PracticeLibraryService {
         auditLogService.record(admin, action, new AuditTarget(type.referenceType(), set.getId(), set.getTitle()), description);
     }
 
-    private AdminPracticeSetDetail toDetail(PracticeType type, PracticeActivityContent set) {
+    private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set) {
         return toDetail(type, set, catalog.content(type, set));
     }
 
-    private AdminPracticeSetDetail toDetail(PracticeType type, PracticeActivityContent set, SetContent content) {
-        List<AdminPracticeSetDetail.HistoryEntry> history = new ArrayList<>(auditLogRepository
+    private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set, SetContent content) {
+        List<AdminPracticeSetDetailResponse.HistoryEntry> history = new ArrayList<>(auditLogRepository
                 .findByTargetTypeAndTargetIdAndActionTypeInOrderByCreatedAtDescIdDesc(
                         type.referenceType(), set.getId(), HISTORY_ACTIONS.keySet(), Pageable.ofSize(10)).stream()
-                .map(entry -> new AdminPracticeSetDetail.HistoryEntry(
+                .map(entry -> new AdminPracticeSetDetailResponse.HistoryEntry(
                         HISTORY_ACTIONS.get(entry.getActionType()), AuditLogService.actorName(entry), entry.getCreatedAt()))
                 .toList());
         if (history.stream().noneMatch(entry -> "CREATED".equals(entry.action()))) {
-            history.add(new AdminPracticeSetDetail.HistoryEntry("CREATED", authorName(set), set.getCreatedAt()));
+            history.add(new AdminPracticeSetDetailResponse.HistoryEntry("CREATED", authorName(set), set.getCreatedAt()));
         }
-        return new AdminPracticeSetDetail(
+        return new AdminPracticeSetDetailResponse(
                 set.getId(),
                 type,
                 set.getTitle(),

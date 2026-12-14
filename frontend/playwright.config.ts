@@ -50,6 +50,8 @@ export default defineConfig({
         // Never leak real external AI/SMTP calls if the host shell has credentials or flags exported.
         AI_ENABLE_REAL_PROVIDER: 'false',
         APP_AI_ENABLE_REAL_PROVIDER: 'false',
+        // The tests expect the AI Helper without the live video call, whatever a developer's shell names.
+        TAVUS_DEPLOYMENT_ID: '',
         SMTP_ENABLED: 'false',
         APP_EMAIL_ENABLED: 'false',
         // No scheduled jobs (the admins' daily summary e-mail, learner reminders) in the middle of a run.
@@ -62,8 +64,6 @@ export default defineConfig({
       env: {
         VITE_API_BASE_URL: '/api/v1',
         VITE_API_PROXY_TARGET: backendUrl,
-        // The tests expect the AI Helper without the live video call, whatever a developer's .env.local names.
-        VITE_TAVUS_DEPLOYMENT_ID: '',
       },
     },
   ],

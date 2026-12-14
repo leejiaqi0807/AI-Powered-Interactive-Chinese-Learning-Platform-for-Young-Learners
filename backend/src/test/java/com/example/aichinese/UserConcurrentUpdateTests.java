@@ -27,7 +27,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.aichinese.dto.account.NotificationPreferences;
+import com.example.aichinese.dto.account.NotificationPreferencesDto;
 import com.example.aichinese.dto.auth.ChangePasswordRequest;
 import com.example.aichinese.dto.auth.LoginRequest;
 import com.example.aichinese.dto.auth.UpdateProfileRequest;
@@ -105,7 +105,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         String email = uniqueEmail("concurrent-account");
         api.registerStudentAccount(email);
         student = user(email);
-        principal = new SecurityUserDetails(student);
+        principal = signedIn(student);
     }
 
     @ParameterizedTest
@@ -207,7 +207,8 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         withEarlierAccountRead(() -> authService.logout(principal), this::updateProfile);
 
         User saved = user(student.getEmail());
-        assertThat(saved.getSessionVersion()).isEqualTo(student.getSessionVersion() + 1);
+        assertThat(refreshTokenService.isSessionActive(student.getId(), principal.getSessionId())).isFalse();
+        assertThat(saved.getSessionVersion()).isEqualTo(student.getSessionVersion());
         assertThat(saved.getDisplayName()).isEqualTo("Updated profile");
         assertThat(saved.getPreferredLanguage()).isEqualTo("ms");
     }
@@ -278,13 +279,15 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
 
     @Test
     void rotationWithAnEarlierTokenReadCannotRestoreASignedOutSession() {
-        String raw = authService.login(new LoginRequest(student.getEmail(), USER_PASSWORD, true),
-                "203.0.113.127").refreshToken().rawToken();
+        var signedIn = authService.login(new LoginRequest(student.getEmail(), USER_PASSWORD, true),
+                "203.0.113.127").refreshToken();
+        String raw = signedIn.rawToken();
+        SecurityUserDetails loginPrincipal = new SecurityUserDetails(student).withSession(true, signedIn.sessionId());
         String hash = SecureTokens.sha256Hex(raw);
         Long tokenId = jdbc.queryForObject("select id from refresh_tokens where token_hash = ?", Long.class, hash);
         assertHttpError(() -> withEarlierRead(transactionManager, () -> refreshTokenRepository.findById(tokenId).orElseThrow(),
                 () -> authService.refreshSession(raw),
-                () -> authService.logout(principal)), 401, "Refresh session is invalid or expired.");
+                () -> authService.logout(loginPrincipal)), 401, "Refresh session is invalid or expired.");
     }
 
     @ParameterizedTest
@@ -412,7 +415,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         admin.setDisplayName("Concurrency test admin");
         admin.setPasswordHash(seededAdmin.getPasswordHash());
         admin.setRoles(new HashSet<>(seededAdmin.getRoles()));
-        return new SecurityUserDetails(userRepository.save(admin));
+        return signedIn(userRepository.save(admin));
     }
 
     private void setStudentActive(boolean active) {
@@ -465,7 +468,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
 
     /** The admins' "Daily summary" e-mail: learners have no e-mail switch. */
     private void updatePreferences() {
-        accountService.updatePreferences(principal, new NotificationPreferences(false));
+        accountService.updatePreferences(principal, new NotificationPreferencesDto(false));
     }
 
     /** The account becomes an admin's, whose Account page has the e-mail switch. */
@@ -473,7 +476,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         jdbc.update("update user_roles set role_id = (select id from roles where name = 'ADMIN') where user_id = ?",
                 student.getId());
         student = user(student.getEmail());
-        principal = new SecurityUserDetails(student);
+        principal = signedIn(student);
     }
 
     /** Pause an ordinary managed-entity read before another request commits, then let the first request save. */

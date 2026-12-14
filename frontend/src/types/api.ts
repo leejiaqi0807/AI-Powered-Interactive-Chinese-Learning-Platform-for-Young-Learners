@@ -5,7 +5,7 @@
 /** BCP-47 interface languages (FRLANG01). */
 export const APP_LANGUAGES = ['en', 'ms', 'zh-CN'] as const
 export type AppLanguage = (typeof APP_LANGUAGES)[number]
-/** STUDENT is the learner role (the interface calls it "Learner"); there are no teacher accounts. */
+/** STUDENT is the learner role (the interface calls it "Learner"). */
 export const USER_ROLES = ['STUDENT', 'ADMIN'] as const
 export type UserRole = (typeof USER_ROLES)[number]
 /**
@@ -144,13 +144,17 @@ export interface AiQuizGeneratorResponse {
 
 export interface PublicPlatformSettingsResponse {
   aiDisclaimerText: string
-  /** Configured AI model (`app.ai.model-name`); null when none is set. */
-  aiModelName: string | null
   /**
-   * The provider AI requests go to (`app.ai.provider` in lower case: openai, deepseek or openai-compatible); null while
-   * no request can reach one (the AI Helper is off or not fully configured).
+   * The providers (openai, anthropic, deepseek, openai-compatible) that the AI text and photo features which work now
+   * send requests to, sorted; empty while none can reach one.
    */
-  aiProvider: string | null
+  aiProviders: string[]
+  /** The provider handwriting photos go to while the handwriting check works now; null while it does not. */
+  handwritingProvider: string | null
+  /** Whether pronunciation checks (the speech service) work now. */
+  pronunciationAvailable: boolean
+  /** The Tavus Embed deployment of the live call with Xiaomei; null while live video is off. */
+  liveVideoDeploymentId: string | null
 }
 
 /** Each granted role contributes the counts for its sidebar (`GET /users/me/nav-counts`). */

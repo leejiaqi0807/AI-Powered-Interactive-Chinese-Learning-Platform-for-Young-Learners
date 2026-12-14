@@ -59,6 +59,7 @@ async function mountSignedIn(role: UserRole = 'STUDENT', page = 'home', roles: U
           { path: 'ai', name: 'admin-ai-reports', component: AdminAiTabs },
           { path: 'ai/usage', name: 'admin-ai-usage', component: AdminAiTabs },
           { path: 'ai/settings', name: 'admin-ai-settings', component: AdminAiTabs },
+          { path: 'ai/providers', name: 'admin-ai-providers', component: AdminAiTabs },
           { path: 'learn/lessons/:lessonId', component: StudentLessonPlayerPage, meta: { focus: true } },
           // The catch-all resolves the sidebar's other links.
           { path: ':pathMatch(.*)*', component: { template: '<div />' } },

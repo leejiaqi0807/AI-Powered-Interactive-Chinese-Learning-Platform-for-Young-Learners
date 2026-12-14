@@ -691,7 +691,6 @@
 
 .practice-trace-pad.is-scrollable {
   overflow-x: auto;
-  overflow-y: hidden;
 }
 
 .practice-trace-pad:has(:focus-visible) {
@@ -774,7 +773,6 @@
 .practice-match-tile.is-selected {
   background: var(--color-primary-50);
   box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-primary-500);
-  color: var(--text-primary);
 }
 
 .practice-match-tile.is-selected .practice-match-index {

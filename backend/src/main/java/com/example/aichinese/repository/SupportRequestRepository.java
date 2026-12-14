@@ -22,13 +22,13 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
 
     /**
      * What deleting a verified account removes: its own requests and the ones sent from its address through the public
-     * Help page. The indexed comparison finds candidates, then the lowercase binary comparison checks the exact
-     * mailbox spelling, including for previously stored mixed-case addresses.
+     * Help page. Addresses are stored in lowercase ({@code email}: the account's address); the indexed comparison finds
+     * candidates, then the binary comparison checks the exact mailbox spelling (accents included).
      */
     @Query("""
             select r.id from SupportRequest r
             where r.requester.id = :userId or (r.requester is null and r.requesterEmail = :email
-                and collate(lower(r.requesterEmail) as utf8mb4_0900_bin) = lower(:email))
+                and collate(r.requesterEmail as utf8mb4_0900_bin) = :email)
             order by r.id asc
             """)
     List<Long> findIdsSentBy(@Param("userId") Long userId, @Param("email") String email);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { questionShortcut } from './questionShortcut'
+import { isImeComposing, questionShortcut } from './questionShortcut'
 
 function keyEvent(key: string, target: EventTarget, extra: KeyboardEventInit = {}): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra })
@@ -69,5 +69,14 @@ describe('questionShortcut', () => {
     const stage = document.createElement('div')
     expect(questionShortcut(keyEvent('Enter', stage, { isComposing: true }))).toBeNull()
     expect(questionShortcut(keyEvent('1', stage, { ctrlKey: true }))).toBeNull()
+  })
+})
+
+describe('isImeComposing', () => {
+  it('recognises keys that belong to an input method, including WebKit keyCode 229', () => {
+    expect(isImeComposing(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))).toBe(true)
+    expect(isImeComposing(new KeyboardEvent('keydown', { key: 'Process' }))).toBe(true)
+    expect(isImeComposing(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }))).toBe(true)
+    expect(isImeComposing(new KeyboardEvent('keydown', { key: 'Enter' }))).toBe(false)
   })
 })

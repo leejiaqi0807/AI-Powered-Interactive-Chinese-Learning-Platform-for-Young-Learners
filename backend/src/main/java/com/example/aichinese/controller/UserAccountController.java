@@ -14,9 +14,9 @@ import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.account.AccountSettingsResponse;
 import com.example.aichinese.dto.account.DeleteAccountRequest;
 import com.example.aichinese.dto.account.EmailChangeResponse;
-import com.example.aichinese.dto.account.EmailConfirmationView;
+import com.example.aichinese.dto.account.EmailConfirmationResponse;
 import com.example.aichinese.dto.account.NavCountsResponse;
-import com.example.aichinese.dto.account.NotificationPreferences;
+import com.example.aichinese.dto.account.NotificationPreferencesDto;
 import com.example.aichinese.dto.auth.AuthResponse;
 import com.example.aichinese.dto.auth.AuthSessionResponse;
 import com.example.aichinese.dto.auth.ChangePasswordRequest;
@@ -76,9 +76,9 @@ public class UserAccountController {
     }
 
     @PutMapping("/notification-preferences")
-    public ApiResponse<NotificationPreferences> updateNotificationPreferences(
+    public ApiResponse<NotificationPreferencesDto> updateNotificationPreferences(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @Valid @RequestBody NotificationPreferences request) {
+            @Valid @RequestBody NotificationPreferencesDto request) {
         return ApiResponse.success(
                 "Notification preferences saved.",
                 accountService.updatePreferences(currentUser, request));
@@ -114,7 +114,7 @@ public class UserAccountController {
     }
 
     @PostMapping("/email-confirmation")
-    public ApiResponse<EmailConfirmationView> resendEmailConfirmation(
+    public ApiResponse<EmailConfirmationResponse> resendEmailConfirmation(
             @AuthenticationPrincipal SecurityUserDetails currentUser) {
         var status = emailConfirmationService.resend(currentUser);
         return ApiResponse.success(status.deliveryAvailable() ? "Confirmation email requested." : "Email delivery is unavailable.", status);

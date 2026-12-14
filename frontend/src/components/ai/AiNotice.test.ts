@@ -29,7 +29,7 @@ describe('AiNotice', () => {
   })
 
   it('opens the seven sections of the guidance in a drawer, and closes it again (X2.22)', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'AI can make mistakes.', aiProvider: '' })
+    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'AI can make mistakes.', aiProviders: [] })
     const wrapper = mountNotice()
 
     await wrapper.get('[data-testid="ai-responsible-link"]').trigger('click')
@@ -48,7 +48,7 @@ describe('AiNotice', () => {
   })
 
   it('discloses live video and the text service outage independently', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProvider: '' })
+    mocks.platformSettings.mockResolvedValue({ aiProviders: [] })
     const wrapper = mountNotice(true)
 
     await wrapper.get('[data-testid="ai-responsible-link"]').trigger('click')
@@ -62,9 +62,8 @@ describe('AiNotice', () => {
     expect(drawer.text()).not.toContain('Responses API requests use store=false')
   })
 
-  it('inherits configured live-video disclosure when liveVideo is omitted, while explicit false suppresses it', async () => {
-    vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', 'tavus-demo-id')
-    mocks.platformSettings.mockResolvedValue({ aiProvider: 'openai' })
+  it('inherits the server’s live-video disclosure when liveVideo is omitted, while explicit false suppresses it', async () => {
+    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: 'tavus-demo-id' })
 
     const inherited = mountNotice()
     await inherited.get('[data-testid="ai-responsible-link"]').trigger('click')

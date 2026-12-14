@@ -7,19 +7,14 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.enums.LearnQuestionType;
-import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.TextUtils;
 
 /**
@@ -28,7 +23,6 @@ import com.example.aichinese.util.TextUtils;
  */
 public final class LearnAnswers {
 
-    private static final Logger log = LoggerFactory.getLogger(LearnAnswers.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Pattern PUNCTUATION = Pattern.compile("\\p{P}+");
     /** A space with no Latin letter on either side. */
@@ -100,13 +94,13 @@ public final class LearnAnswers {
 
     // JSON
 
-    public static String writeOptions(List<ChoiceOption> options) {
+    public static String writeOptions(List<ChoiceOptionDto> options) {
         return optionsNode(options).toString();
     }
 
-    static ArrayNode optionsNode(List<ChoiceOption> options) {
+    static ArrayNode optionsNode(List<ChoiceOptionDto> options) {
         ArrayNode array = MAPPER.createArrayNode();
-        for (ChoiceOption option : options) {
+        for (ChoiceOptionDto option : options) {
             ObjectNode node = array.addObject();
             node.put("text", option.text());
             if (option.pinyin() != null && !option.pinyin().isBlank()) {
@@ -122,17 +116,14 @@ public final class LearnAnswers {
         return array.toString();
     }
 
-    public static List<ChoiceOption> readOptions(String json) {
+    public static List<ChoiceOptionDto> readOptions(String json) {
         return optionsOf(read(json));
     }
 
-    static List<ChoiceOption> optionsOf(JsonNode array) {
-        if (!array.isArray()) {
-            return List.of();
-        }
-        List<ChoiceOption> options = new ArrayList<>();
+    static List<ChoiceOptionDto> optionsOf(JsonNode array) {
+        List<ChoiceOptionDto> options = new ArrayList<>();
         for (JsonNode node : array) {
-            options.add(new ChoiceOption(
+            options.add(new ChoiceOptionDto(
                     node.path("text").asText(),
                     node.hasNonNull("pinyin") ? node.get("pinyin").asText() : null));
         }
@@ -140,19 +131,15 @@ public final class LearnAnswers {
     }
 
     public static List<String> readTiles(String json) {
-        JsonNode array = read(json);
-        if (!array.isArray()) {
-            return List.of();
-        }
         List<String> tiles = new ArrayList<>();
-        for (JsonNode node : array) {
+        for (JsonNode node : read(json)) {
             tiles.add(node.asText());
         }
         return List.copyOf(tiles);
     }
 
     /** The index of the option that matches {@code answer}, or -1 when none does. */
-    static int indexOf(List<ChoiceOption> options, String answer) {
+    static int indexOf(List<ChoiceOptionDto> options, String answer) {
         String key = normalize(answer);
         if (key.isEmpty()) {
             return -1;
@@ -166,21 +153,17 @@ public final class LearnAnswers {
     }
 
     /** The pinyin of the option that matches {@code answer} ({@link #indexOf}), if the options carry it. */
-    static String pinyinOf(List<ChoiceOption> options, String answer) {
+    static String pinyinOf(List<ChoiceOptionDto> options, String answer) {
         int index = indexOf(options, answer);
         return index < 0 ? null : options.get(index).pinyin();
     }
 
-    /** The parsed JSON; a blank or unreadable column reads as nothing (a node without elements). */
+    /** A stored JSON payload, as {@link PracticeCatalog} wrote it. */
     static JsonNode read(String json) {
-        if (json == null || json.isBlank()) {
-            return MissingNode.getInstance();
-        }
         try {
             return MAPPER.readTree(json);
         } catch (JsonProcessingException exception) {
-            log.warn("Unreadable stored learn-answers JSON: {}", ExceptionLogUtils.safeSummary(exception));
-            return MissingNode.getInstance();
+            throw new IllegalStateException("Stored practice payload is not JSON", exception);
         }
     }
 }

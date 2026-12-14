@@ -7,5 +7,5 @@ package com.example.aichinese.dto.learn;
 public record MistakeReviewCompleteResponse(
         int cleared,
         long left,
-        XpResult xp) {
+        XpResultResponse xp) {
 }

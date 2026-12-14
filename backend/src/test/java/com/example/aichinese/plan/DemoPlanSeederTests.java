@@ -10,8 +10,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import com.example.aichinese.config.seed.DemoClock;
 import com.example.aichinese.config.seed.DemoPersonas;
 import com.example.aichinese.config.seed.DemoPlanSeeder;
-import com.example.aichinese.dto.plan.HomeView;
-import com.example.aichinese.dto.plan.PlanViews;
+import com.example.aichinese.dto.plan.HomeResponse;
+import com.example.aichinese.dto.plan.PlanResponses;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.PlanPace;
@@ -21,10 +21,12 @@ import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.classes.StudentClassService;
 import com.example.aichinese.service.plan.LearningPlanService;
 import com.example.aichinese.service.plan.StudentHomeService;
 import com.example.aichinese.support.DemoProfileTest;
+import com.example.aichinese.support.TestPrincipals;
 
 /** The demo plans read through the real services, as Home and My learning plan show them. */
 @DemoProfileTest
@@ -32,6 +34,9 @@ class DemoPlanSeederTests {
 
     @Autowired
     private DemoPlanSeeder demoPlanSeeder;
+
+    @Autowired
+    private RefreshTokenService refreshTokenService;
 
     @Autowired
     private UserRepository userRepository;
@@ -58,7 +63,7 @@ class DemoPlanSeederTests {
     void amiraIsInWeekTwoOfHerTravelPlanWithHerClassAndAnOptionalOne() {
         SecurityUserDetails amira = signedIn(DemoPersonas.STUDENT);
 
-        PlanViews.Plan plan = planService.current(amira, false);
+        PlanResponses.Plan plan = planService.current(amira, false);
         assertThat(plan.aiAssisted()).isTrue();
         assertThat(plan.goal().title()).isEqualTo("Travel to Shanghai");
         // Started 8 days ago, the goal date 70 days after the start: calendar week 2 of 10.
@@ -74,12 +79,12 @@ class DemoPlanSeederTests {
                 .toList();
         assertThat(steps).containsExactly("U1", "C:Mandarin for Campus Life", "U2", "U3", "C:Travel Mandarin", "U4",
                 "C:Shopping and Prices", "U5");
-        assertThat(plan.steps().get(0).status()).isEqualTo(PlanViews.StepStatus.IN_PROGRESS);
-        PlanViews.Step campusLife = plan.steps().get(1);
-        assertThat(campusLife.status()).isEqualTo(PlanViews.StepStatus.IN_MY_CLASSES);
+        assertThat(plan.steps().get(0).status()).isEqualTo(PlanResponses.StepStatus.IN_PROGRESS);
+        PlanResponses.Step campusLife = plan.steps().get(1);
+        assertThat(campusLife.status()).isEqualTo(PlanResponses.StepStatus.IN_MY_CLASSES);
         assertThat(campusLife.nextLesson()).isNotNull();
         assertThat(campusLife.nextLesson().kind()).isEqualTo(LearnLessonKind.LESSON);
-        assertThat(plan.steps().get(4).status()).isEqualTo(PlanViews.StepStatus.OPTIONAL);
+        assertThat(plan.steps().get(4).status()).isEqualTo(PlanResponses.StepStatus.OPTIONAL);
         var membership = studentClasses.catalogueMembership(amira);
         // The archived Foundations class still counts. Travel and Shopping are plan picks she has not joined.
         assertThat(membership.joinedCount()).isEqualTo(2);
@@ -87,7 +92,7 @@ class DemoPlanSeederTests {
                 plan.steps().get(4).refId(), plan.steps().get(6).refId());
         assertThat(plan.goal().deadline()).isEqualTo(demoClock.today().minusDays(8).plusDays(70));
 
-        HomeView home = homeService.home(amira);
+        HomeResponse home = homeService.home(amira);
         assertThat(home.email().confirmed()).isTrue();
         assertThat(home.setupState()).isEqualTo(PlanSetupState.COMPLETED);
         assertThat(home.next().title()).isEqualTo("Initials 1 · b p m f and more");
@@ -106,7 +111,7 @@ class DemoPlanSeederTests {
 
     @Test
     void chenHaoHasARuleBasedPlanAndZhangYiSetItUpLater() {
-        PlanViews.Plan chen = planService.current(signedIn(DemoPersonas.CHEN_HAO), false);
+        PlanResponses.Plan chen = planService.current(signedIn(DemoPersonas.CHEN_HAO), false);
         assertThat(chen.aiAssisted()).isFalse();
         assertThat(chen.goal().title()).isNull();
         assertThat(chen.steps()).isNotEmpty();
@@ -114,10 +119,11 @@ class DemoPlanSeederTests {
         User zhang = userRepository.findByEmailWithRoles(DemoPersonas.ZHANG_YI.email()).orElseThrow();
         assertThat(studentProfileRepository.findByUserId(zhang.getId()).orElseThrow().getPlanSetupState())
                 .isEqualTo(PlanSetupState.SKIPPED);
-        assertThat(planService.current(new SecurityUserDetails(zhang), false)).isNull();
+        assertThat(planService.current(TestPrincipals.signedIn(refreshTokenService, zhang), false)).isNull();
     }
 
     private SecurityUserDetails signedIn(DemoPersonas.Persona persona) {
-        return new SecurityUserDetails(userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
+        return TestPrincipals.signedIn(refreshTokenService,
+                userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
     }
 }

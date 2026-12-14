@@ -76,11 +76,11 @@ public class OpenAiResponsesAiProviderClient extends HttpAiProviderClient {
                     ? details.get("reason")
                     : null;
             if ("content_filter".equals(reason)) {
-                return AiProviderResult.failure(FILTERED_ERROR, tokens);
+                return AiProviderResult.failure(AiProviderCalls.FILTERED_ERROR, tokens);
             }
             // A truncated JSON document cannot be parsed safely, so incomplete JSON output is rejected.
             if (prompt.expectJson()) {
-                return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
+                return AiProviderResult.failure(AiProviderCalls.INCOMPLETE_ERROR, tokens);
             }
         }
         return extractOutput(responseBody.get("output"), tokens);
@@ -88,7 +88,7 @@ public class OpenAiResponsesAiProviderClient extends HttpAiProviderClient {
 
     private static AiProviderResult extractOutput(Object outputObject, Integer tokens) {
         if (!(outputObject instanceof List<?> outputItems)) {
-            return textResult(null, tokens);
+            return AiProviderCalls.textResult(null, tokens);
         }
         StringBuilder text = new StringBuilder();
         for (Object item : outputItems) {
@@ -106,10 +106,10 @@ public class OpenAiResponsesAiProviderClient extends HttpAiProviderClient {
                 if ("output_text".equals(partType) && partMap.get("text") instanceof String partText) {
                     text.append(partText);
                 } else if ("refusal".equals(partType)) {
-                    return AiProviderResult.failure(FILTERED_ERROR, tokens);
+                    return AiProviderResult.failure(AiProviderCalls.FILTERED_ERROR, tokens);
                 }
             }
         }
-        return textResult(text.toString(), tokens);
+        return AiProviderCalls.textResult(text.toString(), tokens);
     }
 }

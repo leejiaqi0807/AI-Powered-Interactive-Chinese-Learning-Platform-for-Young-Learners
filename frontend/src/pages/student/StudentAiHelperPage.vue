@@ -11,8 +11,14 @@
       </span>
     </RouteTabs>
 
-    <!-- The AI is off or today's requests are used up: one calm line, with the way that still works. -->
-    <div v-if="blocked" class="callout is-warning" role="status" data-testid="ai-blocked">
+    <!-- The AI is off or today's requests are used up: one calm line, with the way that still works. Talk waits for
+         the public settings too, so the line does not change once the live call is known. -->
+    <div
+      v-if="blocked && (tab !== 'talk' || publicSettingsAnswered)"
+      class="callout is-warning"
+      role="status"
+      data-testid="ai-blocked"
+    >
       <IconGlyph name="alert" :size="16" />
       <div>
         <template v-if="tab === 'talk' && tavusDeploymentId">
@@ -29,10 +35,8 @@
           </template>
         </template>
         <template v-else>
-          <strong>{{
-            t(tab === 'voice' && status?.available ? 'aiHelper.checksUnavailableTitle' : 'aiHelper.unavailableTitle')
-          }}</strong>
-          {{ ' ' }}{{ t('aiHelper.unavailableMessage') }}
+          <strong>{{ unavailableCopy.title }}</strong>
+          {{ ' ' }}{{ unavailableCopy.message }}
         </template>
         <time v-if="blocked === 'limit' && quotaReset" :datetime="status?.dailyQuotaResetsAt">
           {{ ' ' }}{{ t('aiHelper.limitReset', { time: formatDateTime(quotaReset, locale) }) }}
@@ -87,21 +91,22 @@ import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import RouteTabs, { type RouteTab } from '@/components/common/RouteTabs.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { configuredTavusDeploymentId } from '@/composables/usePublicPlatformSettings'
+import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { shownAiNotice } from '@/plugins/aiSafetyMessages'
 import { formatDateTime, parseDate } from '@/utils/format'
+import type { AiHelperFeature } from '@/types/ai'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { firstQueryText } from '@/utils/routeQuery'
 
 /**
  * The AI Helper: optional practice with Xiaomei and SparkBot. Each mode is its own route (/student/ai/talk, ask, quiz,
  * story, voice) and keeps its state while the learner switches. The tab row holds "Practice only · no XP", and today's
- * request count once the daily limit is reached; My reports is the rail of Ask SparkBot. When the AI is unavailable or
- * the limit is reached, one line says so (live calls use their own service) and points to Practice, which works
- * without AI. The page's toast confirms what a mode did, with its Undo.
+ * request count once the daily limit is reached; My reports is the rail of Ask SparkBot. When the mode's AI feature is
+ * unavailable (each is configured on its own) or the limit is reached, one line says so (live calls use their own
+ * service) and points to Practice, which works without AI. The page's toast confirms what a mode did, with its Undo.
  */
 const { t, locale } = useLocalMessages({ aiHelper: aiHelperMessages })
 const route = useRoute()
@@ -119,7 +124,12 @@ const TABS = {
 const statusResource = useResource(aiHelperApi.status)
 const status = statusResource.data
 const reportRevision = ref(0)
-const tavusDeploymentId = configuredTavusDeploymentId()
+// The live call's Tavus deployment, as the server names it (null while live video is off).
+const {
+  liveVideoDeploymentId: tavusDeploymentId,
+  answered: publicSettingsAnswered,
+  reload: reloadPublicSettings,
+} = usePublicPlatformSettings()
 
 type AiTab = keyof typeof TABS
 // The route only matches these five tabs; /student/ai redirects to Talk with Xiaomei.
@@ -130,22 +140,54 @@ const tab = computed<AiTab>(() => {
 
 const quotaReset = computed(() => parseDate(status.value?.dailyQuotaResetsAt))
 const limitReached = computed(() => Boolean(status.value && status.value.usedToday >= status.value.dailyLimit))
+/** The AI features each mode uses: one of them working is enough for the mode. */
+const TAB_FEATURES: Record<AiTab, readonly AiHelperFeature[]> = {
+  talk: ['XIAOMEI_CONVERSATION'],
+  ask: ['CHAT_TUTOR'],
+  quiz: ['QUIZ_GENERATOR'],
+  story: ['STORY_GENERATOR'],
+  voice: ['PRONUNCIATION_CHECK', 'HANDWRITING_CHECK'],
+}
 const blocked = computed<AiBlockedReason>(() => {
   const current = status.value
   if (!current) return null
-  const available =
-    tab.value === 'voice' ? current.speechCheckAvailable || current.handwritingCheckAvailable : current.available
-  if (!available) return 'unavailable'
+  if (!TAB_FEATURES[tab.value].some((feature) => current.features[feature])) return 'unavailable'
   return limitReached.value ? 'limit' : null
+})
+
+/** SparkBot's and Xiaomei's text features: when none works, the outage line speaks for all of them. */
+const LEARNER_TEXT_FEATURES: readonly AiHelperFeature[] = [
+  'CHAT_TUTOR',
+  'XIAOMEI_CONVERSATION',
+  'QUIZ_GENERATOR',
+  'STORY_GENERATOR',
+]
+/**
+ * Why the mode is unavailable: the checks, or every text feature, are out (an outage: try again later); or only this
+ * mode's own feature, which an admin may have switched off (a neutral line naming the mode).
+ */
+const unavailableCopy = computed(() => {
+  const features = status.value?.features
+  if (tab.value === 'voice') {
+    return { title: t('aiHelper.checksUnavailableTitle'), message: t('aiHelper.unavailableMessage') }
+  }
+  if (!LEARNER_TEXT_FEATURES.some((feature) => features?.[feature] === true)) {
+    return { title: t('aiHelper.unavailableTitle'), message: t('aiHelper.unavailableMessage') }
+  }
+  return {
+    title: t('aiHelper.featureUnavailableTitle', { feature: t(TABS[tab.value].label) }),
+    message: t('aiHelper.featureUnavailableMessage'),
+  }
 })
 
 const helperPage = ref<HTMLElement | null>(null)
 const availabilityButton = ref<HTMLButtonElement | null>(null)
 const checkingStatus = ref(false)
+/** Asks the AI status and the public settings again (the live call may have come back too). */
 async function checkAvailability(): Promise<void> {
   if (checkingStatus.value) return
   checkingStatus.value = true
-  await statusResource.reload()
+  await Promise.all([statusResource.reload(), reloadPublicSettings()])
   checkingStatus.value = false
   await restoreFocusIfDropped(
     () => availabilityButton.value ?? helperPage.value?.querySelector<HTMLElement>('.route-tab[aria-current="page"]'),
@@ -158,7 +200,7 @@ async function checkAvailability(): Promise<void> {
  */
 const tabProps = computed(() => {
   const shared = { blocked: blocked.value, aiNotice: shownAiNotice(status.value?.aiNotice, t) }
-  if (tab.value === 'talk') return { ...shared, tavusDeploymentId }
+  if (tab.value === 'talk') return { ...shared, tavusDeploymentId: tavusDeploymentId.value ?? '' }
   if (tab.value === 'ask') return { ...shared, initialQuestion: firstQueryText(route.query.q) || null }
   if (tab.value === 'voice') return { ...shared, status: status.value }
   return { ...shared, kind: tab.value }

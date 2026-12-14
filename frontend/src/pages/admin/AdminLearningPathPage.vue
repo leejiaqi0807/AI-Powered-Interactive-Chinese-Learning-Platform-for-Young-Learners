@@ -340,7 +340,6 @@ async function setQuestionPublished(id: number, publish: boolean): Promise<void>
     await adminLearningApi.setQuestionPublished(id, publish)
     if (isUnmounted()) return
     await questions.reload()
-    if (isUnmounted()) return
     succeeded = true
   } catch (reason) {
     if (!isUnmounted()) {

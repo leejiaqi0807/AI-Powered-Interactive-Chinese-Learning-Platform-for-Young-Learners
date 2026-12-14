@@ -30,8 +30,8 @@ import lombok.Setter;
 })
 public class AiUsageLog extends BaseEntity {
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", updatable = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false, updatable = false)
     private User user;
 
     @Enumerated(EnumType.STRING)
@@ -52,7 +52,7 @@ public class AiUsageLog extends BaseEntity {
     @Column(name = "token_count", updatable = false)
     private Integer tokenCount;
 
-    @Column(name = "user_role", updatable = false, length = 50)
+    @Column(name = "user_role", nullable = false, updatable = false, length = 50)
     private String userRole;
 
     @Column(name = "language_preference", updatable = false, length = 20)

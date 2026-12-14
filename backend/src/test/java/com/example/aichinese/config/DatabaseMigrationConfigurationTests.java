@@ -33,7 +33,7 @@ class DatabaseMigrationConfigurationTests {
     private static final Path APPLICATION_TEST_YML = Path.of("src/test/resources/application-test.yml");
     private static final Path APPLICATION_DEMO_TEST_YML = Path.of("src/test/resources/application-demo-test.yml");
     private static final Path BASELINE_MIGRATION =
-            FlywayMigrationFiles.MIGRATION_DIRECTORY.resolve("V1__consolidated_schema.sql");
+            FlywayMigrationFiles.MIGRATION_DIRECTORY.resolve("V1__schema.sql");
 
     private final YamlPropertySourceLoader yamlLoader = new YamlPropertySourceLoader();
 
@@ -68,7 +68,7 @@ class DatabaseMigrationConfigurationTests {
                 .isEqualTo("${DB_PASSWORD:replace-with-a-strong-application-db-password}");
         assertThat(localDoc.getProperty("server.address")).isEqualTo("127.0.0.1");
         assertThat(localDoc.getProperty("app.security.jwt.secret"))
-                .isEqualTo("${JWT_SECRET:LocalComposeOnlyJwtSecret1234567890AB}");
+                .isEqualTo("${JWT_SECRET:LocalDevelopmentOnlyJwtSecret1234567890AB}");
         assertSchemaStrategy(APPLICATION_LOCAL_YML, localDocs, "validate", true, false);
         assertNoSchemaResetDatabase(APPLICATION_LOCAL_YML, localDocs);
     }

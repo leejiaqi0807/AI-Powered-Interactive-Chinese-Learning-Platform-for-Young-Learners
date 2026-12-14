@@ -1,6 +1,5 @@
 package com.example.aichinese.service.classes;
 
-import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.util.ArrayList;
@@ -11,13 +10,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.FlashcardItem;
@@ -63,10 +61,9 @@ public class ClassContentSupport {
     static final String CLASS_NOT_FOUND = "Class was not found.";
     static final String LESSON_NOT_FOUND = "Lesson was not found.";
 
-    // Older rows recorded insertion order. Within a repeated type, preserve their original relative order.
+    /** A lesson has at most one activity of each type, shown in the type's fixed slot. */
     private static final Comparator<LessonActivity> ACTIVITY_ORDER = Comparator
             .comparingInt((LessonActivity activity) -> typeOf(activity).lessonPosition())
-            .thenComparing(LessonActivity::getLessonPosition, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(LessonActivity::getId);
 
     private final CoursePackageRepository coursePackageRepository;
@@ -92,10 +89,6 @@ public class ClassContentSupport {
         return unitsByClass(List.of(coursePackage)).getOrDefault(coursePackage.getId(), List.of());
     }
 
-    Set<Long> exclusiveUnitIds(Long classId) {
-        return packageItemRepository.findExclusiveItemIdsByClassId(classId);
-    }
-
     public Map<Long, List<LearningModule>> unitsByClass(Collection<CoursePackage> classes) {
         if (classes.isEmpty()) {
             return Map.of();
@@ -112,7 +105,7 @@ public class ClassContentSupport {
         }
         Map<Long, List<Lesson>> result = new LinkedHashMap<>();
         units.forEach(unit -> result.put(unit.getId(), new ArrayList<>()));
-        for (Lesson lesson : lessonRepository.findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscCreatedAtAscIdAsc(
+        for (Lesson lesson : lessonRepository.findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(
                 units.stream().map(LearningModule::getId).toList())) {
             result.get(lesson.getModule().getId()).add(lesson);
         }
@@ -124,23 +117,10 @@ public class ClassContentSupport {
         return Math.incrementExact(lessonRepository.lastPositionInUnit(unit.getId()));
     }
 
-    List<CoursePackage> classesOfLesson(Lesson lesson) {
-        return lesson.getModule() == null ? List.of() : packageItemRepository.findClassesOfUnit(lesson.getModule().getId());
-    }
-
-    /** New units have one owner. Editing a legacy shared unit or its lessons would also change the other class. */
+    /** The class of the lesson's unit (every unit belongs to exactly one class). */
     public CoursePackage requireClassOfLesson(Lesson lesson) {
-        return requireOnly(classesOfLesson(lesson), LESSON_NOT_FOUND);
-    }
-
-    static <T> T requireOnly(List<T> parents, String missingMessage) {
-        if (parents.isEmpty()) {
-            throw new ResponseStatusException(NOT_FOUND, missingMessage);
-        }
-        if (parents.size() > 1) {
-            throw new ResponseStatusException(CONFLICT, "This unit belongs to multiple classes. Resolve its ownership before editing it.");
-        }
-        return parents.getFirst();
+        return packageItemRepository.findClassOfUnit(lesson.getModule().getId())
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, LESSON_NOT_FOUND));
     }
 
     /** The working copy of a published lesson, while it has unpublished changes. */
@@ -153,16 +133,16 @@ public class ClassContentSupport {
     }
 
     /** The lesson's key phrases as the learner and the admin see them. */
-    public List<LessonViews.KeyPhrase> keyPhraseViews(Long lessonId) {
+    public List<LessonResponses.KeyPhrase> keyPhraseViews(Long lessonId) {
         return keyPhraseViewsOf(keyPhrases(lessonId));
     }
 
-    static List<LessonViews.KeyPhrase> keyPhraseViewsOf(List<LessonKeyPhrase> phrases) {
+    static List<LessonResponses.KeyPhrase> keyPhraseViewsOf(List<LessonKeyPhrase> phrases) {
         return phrases.stream().map(ClassContentSupport::keyPhraseView).toList();
     }
 
     /** Batch-loads key phrase views for multiple lessons in display order. */
-    Map<Long, List<LessonViews.KeyPhrase>> keyPhraseViewsByLesson(Collection<Long> lessonIds) {
+    Map<Long, List<LessonResponses.KeyPhrase>> keyPhraseViewsByLesson(Collection<Long> lessonIds) {
         if (lessonIds.isEmpty()) {
             return Map.of();
         }
@@ -172,8 +152,8 @@ public class ClassContentSupport {
                         Collectors.mapping(ClassContentSupport::keyPhraseView, Collectors.toList())));
     }
 
-    private static LessonViews.KeyPhrase keyPhraseView(LessonKeyPhrase phrase) {
-        return new LessonViews.KeyPhrase(phrase.getChinese(), phrase.getPinyin(), phrase.getMeaning());
+    private static LessonResponses.KeyPhrase keyPhraseView(LessonKeyPhrase phrase) {
+        return new LessonResponses.KeyPhrase(phrase.getChinese(), phrase.getPinyin(), phrase.getMeaning());
     }
 
     /** The lesson's one short video (the first active one). */
@@ -237,16 +217,16 @@ public class ClassContentSupport {
     }
 
     /** The cards of a Flashcards activity as the editor, the preview and the learner see them (and a revision compares). */
-    public List<LessonViews.KeyPhrase> cardViews(Long flashcardId) {
+    public List<LessonResponses.KeyPhrase> cardViews(Long flashcardId) {
         return cardViewsOf(flashcardItems(flashcardId));
     }
 
-    static List<LessonViews.KeyPhrase> cardViewsOf(List<FlashcardItem> items) {
+    static List<LessonResponses.KeyPhrase> cardViewsOf(List<FlashcardItem> items) {
         return items.stream().map(ClassContentSupport::cardView).toList();
     }
 
     /** Batch-loads card views for multiple Flashcards activities in display order. */
-    Map<Long, List<LessonViews.KeyPhrase>> cardViewsByFlashcard(Collection<Long> flashcardIds) {
+    Map<Long, List<LessonResponses.KeyPhrase>> cardViewsByFlashcard(Collection<Long> flashcardIds) {
         if (flashcardIds.isEmpty()) {
             return Map.of();
         }
@@ -256,21 +236,21 @@ public class ClassContentSupport {
                         Collectors.mapping(ClassContentSupport::cardView, Collectors.toList())));
     }
 
-    private static LessonViews.KeyPhrase cardView(FlashcardItem card) {
-        return new LessonViews.KeyPhrase(card.getHanzi(), card.getPinyin(), card.getMeaning());
+    private static LessonResponses.KeyPhrase cardView(FlashcardItem card) {
+        return new LessonResponses.KeyPhrase(card.getHanzi(), card.getPinyin(), card.getMeaning());
     }
 
     /** The pairs of a matching activity as the editor shows them (and a revision compares them). */
-    List<LessonViews.KeyPhrase> matchPairs(Long gameId) {
+    List<LessonResponses.KeyPhrase> matchPairs(Long gameId) {
         return matchPairViewsOf(matchingItems(gameId));
     }
 
-    static List<LessonViews.KeyPhrase> matchPairViewsOf(List<MatchingGameItem> items) {
+    static List<LessonResponses.KeyPhrase> matchPairViewsOf(List<MatchingGameItem> items) {
         return items.stream().map(ClassContentSupport::matchPairView).toList();
     }
 
     /** Batch-loads match pairs for multiple Matching activities in display order. */
-    Map<Long, List<LessonViews.KeyPhrase>> matchPairsByGame(Collection<Long> gameIds) {
+    Map<Long, List<LessonResponses.KeyPhrase>> matchPairsByGame(Collection<Long> gameIds) {
         if (gameIds.isEmpty()) {
             return Map.of();
         }
@@ -280,8 +260,8 @@ public class ClassContentSupport {
                         Collectors.mapping(ClassContentSupport::matchPairView, Collectors.toList())));
     }
 
-    private static LessonViews.KeyPhrase matchPairView(MatchingGameItem item) {
-        return new LessonViews.KeyPhrase(item.getLeftText(), item.getPinyin(), item.getRightText());
+    private static LessonResponses.KeyPhrase matchPairView(MatchingGameItem item) {
+        return new LessonResponses.KeyPhrase(item.getLeftText(), item.getPinyin(), item.getRightText());
     }
 
     /** Every quiz of the lesson, oldest first. */

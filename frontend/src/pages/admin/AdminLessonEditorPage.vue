@@ -13,7 +13,7 @@
             ]"
           />
         </template>
-        <template v-if="editor.classStatus !== 'ARCHIVED' && !sharedUnit" #actions>
+        <template v-if="editor.classStatus !== 'ARCHIVED'" #actions>
           <button
             v-if="editor.status === 'ARCHIVED'"
             ref="restoreLessonButton"
@@ -333,12 +333,7 @@ const classId = computed(() => parseRecordId(route.params.classId))
 const lessonId = computed(() => parseRecordId(route.params.lessonId))
 const tab = computed(() => normalizedTab(route.params.tab))
 
-const lessonContext = computed(() =>
-  lessonId.value === null ? null : { lessonId: lessonId.value, classId: classId.value },
-)
-const resource = useRecordById(lessonContext, (context) =>
-  lessonEditorApi.get(context.lessonId, context.classId ?? undefined),
-)
+const resource = useRecordById(lessonId, (id) => lessonEditorApi.get(id))
 const editor = resource.data
 let pageVersion = 0
 
@@ -389,12 +384,11 @@ const tabs = computed<RouteTab[]>(() => {
 const justPublished = ref(false)
 const statusRef = ref<HTMLElement | null>(null)
 
-const sharedUnit = computed(() => editor.value?.units.find((unit) => unit.id === editor.value?.unitId)?.shared)
 const statusText = computed(() => {
   const current = editor.value
   if (!current) return ''
   if (current.classStatus === 'ARCHIVED') {
-    return t(sharedUnit.value ? 'lessonEditor.footer.readOnlyClassArchived' : 'lessonEditor.status.classArchived')
+    return t('lessonEditor.status.classArchived')
   }
   if (current.status === 'ARCHIVED') return t('lessonEditor.status.archived')
   if (current.classStatus === 'DRAFT') return t('lessonEditor.status.draftClass')
@@ -421,12 +415,13 @@ const headerDescription = computed(() => {
   return publishedAndEditable ? t('lessonEditor.status.publishedMeta', { unit }) : unit
 })
 
-const readOnlyReason = computed(() => {
-  if (sharedUnit.value) return t('adminClasses.units.sharedReadOnly')
-  return editor.value?.classStatus === 'ARCHIVED'
-    ? t('lessonEditor.footer.readOnlyClassArchived')
-    : t('lessonEditor.footer.readOnlyArchived')
-})
+const readOnlyReason = computed(() =>
+  t(
+    editor.value?.classStatus === 'ARCHIVED'
+      ? 'lessonEditor.footer.readOnlyClassArchived'
+      : 'lessonEditor.footer.readOnlyArchived',
+  ),
+)
 
 // Content form (saved with Save draft)
 
@@ -564,7 +559,7 @@ async function persistContent(
   } catch (reason) {
     if (!isCurrent()) return false
     if (!isWriteOutcomeUnknown(reason)) throw reason
-    const saved = await lessonEditorApi.get(id, classId.value ?? undefined).catch(() => null)
+    const saved = await lessonEditorApi.get(id).catch(() => null)
     if (!isCurrent()) return false
     if (!saved || !saved.editable || saved.lessonId !== id || saved.unitId !== payload.unitId) throw reason
     if (JSON.stringify(lessonDraftFields(saved)) !== JSON.stringify(submittedDraft)) throw reason
@@ -781,8 +776,7 @@ async function restoreLesson(): Promise<void> {
     id === null ||
     writePending.value ||
     editor.value?.status !== 'ARCHIVED' ||
-    editor.value.classStatus === 'ARCHIVED' ||
-    sharedUnit.value
+    editor.value.classStatus === 'ARCHIVED'
   )
     return
   const version = pageVersion
@@ -848,7 +842,7 @@ function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
 }
 
 watch(
-  lessonContext,
+  lessonId,
   () => {
     pageVersion++
     pendingAction.value = null

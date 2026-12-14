@@ -12,7 +12,7 @@ import {
 
 import { resolveApiError } from './apiError'
 import { localizeNotificationMessage, placeholderNames } from './notificationMessages'
-import { NOTIFICATION_MESSAGES, RETIRED_NOTIFICATION_MESSAGES } from './serverMessageRows/notifications'
+import { NOTIFICATION_MESSAGES } from './serverMessageRows/notifications'
 import {
   cleanServerMessage,
   localizeServerMessage,
@@ -147,15 +147,12 @@ describe('localised backend error messages (FRLANG02)', () => {
     }
   })
 
-  it('localises default and retired AI notices while keeping custom admin notices verbatim', () => {
+  it('localises the default AI notice while keeping custom admin notices verbatim', () => {
     const tMs = (key: string) => (key === 'aiSafety.disclaimer' ? aiSafetyMessages.ms.disclaimer : key)
     expect(shownAiNotice(null, tMs)).toBe(aiSafetyMessages.ms.disclaimer)
     expect(shownAiNotice(undefined, tMs)).toBe(aiSafetyMessages.ms.disclaimer)
     expect(shownAiNotice('   ', tMs)).toBe(aiSafetyMessages.ms.disclaimer)
     expect(shownAiNotice(aiSafetyMessages.en.disclaimer, tMs)).toBe(aiSafetyMessages.ms.disclaimer)
-    expect(shownAiNotice('AI responses may contain errors and do not replace your teacher.', tMs)).toBe(
-      aiSafetyMessages.ms.disclaimer,
-    )
     expect(shownAiNotice('  Check important answers with your lesson.  ', tMs)).toBe(
       'Check important answers with your lesson.',
     )
@@ -383,8 +380,6 @@ function rowSample(en: string): string {
 
 const hasWords = (parts: MessageParts) => parts.some((p) => 'lit' in p && /[A-Za-z]/.test(p.lit))
 
-const RETIRED_NOTIFICATIONS: ReadonlySet<string> = new Set(RETIRED_NOTIFICATION_MESSAGES.map(([en]) => en))
-
 describe.runIf(hasBackendSources)('every notification title and message is translated (FRLANG02)', () => {
   it('finds the notifications of every place that writes them', () => {
     const { texts } = scanNotifications()
@@ -437,17 +432,9 @@ describe.runIf(hasBackendSources)('every notification title and message is trans
     ])
   })
 
-  it('has no notification row the backend does not write, except the retired wordings', () => {
+  it('has no notification row the backend does not write', () => {
     const samples = notificationSamples()
-    const stale = NOTIFICATION_MESSAGES.map(([en]) => en).filter(
-      (en) => !samples.has(messageKey(rowSample(en))) && !RETIRED_NOTIFICATIONS.has(en),
-    )
+    const stale = NOTIFICATION_MESSAGES.map(([en]) => en).filter((en) => !samples.has(messageKey(rowSample(en))))
     expect(stale).toEqual([])
-  })
-
-  it('keeps a retired wording only while the backend no longer writes it', () => {
-    const samples = notificationSamples()
-    expect(RETIRED_NOTIFICATIONS.size).toBeGreaterThan(0)
-    expect([...RETIRED_NOTIFICATIONS].filter((en) => samples.has(messageKey(rowSample(en))))).toEqual([])
   })
 })

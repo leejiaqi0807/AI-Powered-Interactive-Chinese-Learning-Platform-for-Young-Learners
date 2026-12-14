@@ -64,13 +64,13 @@ class FileDownloadResponseBuilderTests {
 
     @Test
     void attachmentDownloadUsesAttachmentDisposition() {
-        StoredFileDownload download = download("verification-document.pdf", "application/pdf");
+        StoredFileDownload download = download("support-attachment.pdf", "application/pdf");
 
         ResponseEntity<Resource> response = FileDownloadResponseBuilder.buildAttachmentDownloadResponse(download);
 
         assertThat(response.getHeaders().getFirst(CONTENT_DISPOSITION))
                 .startsWith("attachment;")
-                .contains("verification-document.pdf");
+                .contains("support-attachment.pdf");
         assertPrivateDownloadHeaders(response);
     }
 

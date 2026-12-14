@@ -123,7 +123,7 @@ public class SecurityConfig {
                 })
                 .addFilterBefore(
                         new RefreshCookieOriginFilter(
-                                objectMapper, corsAllowedOrigins.exact(), production),
+                                objectMapper, corsAllowedOrigins.origins(), production),
                         CorsFilter.class)
                 .addFilterBefore(
                         new JwtAuthenticationFilter(jwtService, userDetailsService, refreshTokenService),

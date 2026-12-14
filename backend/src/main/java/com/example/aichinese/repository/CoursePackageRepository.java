@@ -14,7 +14,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.lang.NonNull;
 
 import com.example.aichinese.dto.admin.AdminDashboardResponse;
-import com.example.aichinese.dto.classes.ClassViews;
+import com.example.aichinese.dto.classes.ClassResponses;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.repository.projection.StatusCountProjection;
 
@@ -38,7 +38,7 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
                ))
             """;
     String CLASS_CARDS = """
-            select new com.example.aichinese.dto.classes.ClassViews$ClassCard(
+            select new com.example.aichinese.dto.classes.ClassResponses$ClassCard(
                 p.id, p.title, p.description, topic.name, p.bestAfterUnit, cast(count(lesson.id) as integer))
             """ + CATALOGUE_ROWS;
     String GROUP_BY_CLASS = " group by p.id, topic.name";
@@ -68,10 +68,10 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
     /** Published classes with a published lesson. When a learner is supplied, omit classes they already joined. */
     @Query(value = CLASS_CARDS + EXCLUDE_ENROLLED + GROUP_BY_CLASS + " order by p.createdAt desc, p.id desc",
             countQuery = COUNT_CATALOGUE)
-    Page<ClassViews.ClassCard> findCatalogue(@Param("studentId") Long studentId, Pageable pageable);
+    Page<ClassResponses.ClassCard> findCatalogue(@Param("studentId") Long studentId, Pageable pageable);
 
     @Query(CLASS_CARDS + " and p.id in :ids" + GROUP_BY_CLASS)
-    List<ClassViews.ClassCard> findCatalogueByIds(@Param("ids") Collection<Long> ids);
+    List<ClassResponses.ClassCard> findCatalogueByIds(@Param("ids") Collection<Long> ids);
 
     @Query(COUNT_CATALOGUE)
     long countCatalogue(@Param("studentId") Long studentId);

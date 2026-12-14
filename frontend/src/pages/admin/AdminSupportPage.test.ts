@@ -71,6 +71,7 @@ function detailOf(request: SupportRequestSummary): SupportRequestDetail {
       {
         id: 1,
         fromSupport: false,
+        deliveryStatus: null,
         authorName: request.requesterName,
         body: 'Please help.',
         createdAt: now,
@@ -510,18 +511,6 @@ describe('AdminSupportPage', () => {
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('Only a solved request can be reopened.')
   })
 
-  it('names no role for a request an account sent before teachers were removed', async () => {
-    const legacy = summary({ id: 43, number: 1043, requesterName: 'Wong Siew Ling', requesterRole: 'TEACHER' })
-    supportApi.queue.mockResolvedValue(queueOf('OPEN', [legacy]))
-    supportApi.get.mockResolvedValue(detailOf(legacy))
-    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=43')
-
-    expect(wrapper.get('[data-testid="admin-support-item"]').text()).toContain('Wong Siew Ling\u00a0·')
-    expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain(
-      'From Wong Siew Ling · daniel@example.com · Classes',
-    )
-    expect(wrapper.text()).not.toMatch(/teacher/i)
-  })
   it('reports a reply that could not be sent, keeps the text, and resyncs stale server state on 409', async () => {
     supportApi.reply.mockRejectedValue({
       response: { status: 409, data: { message: 'This request is already solved.' } },

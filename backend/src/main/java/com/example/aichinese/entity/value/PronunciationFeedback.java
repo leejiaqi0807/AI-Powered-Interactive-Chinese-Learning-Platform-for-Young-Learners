@@ -3,10 +3,10 @@ package com.example.aichinese.entity.value;
 import java.util.List;
 import java.util.Objects;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-
-/** A recording's acoustic measurements and the assessed tones aligned with the learner's target. */
-@JsonIgnoreProperties(ignoreUnknown = true)
+/**
+ * A recording's acoustic measurements (null when the provider did not measure one) and the assessed tones aligned with
+ * the learner's target.
+ */
 public record PronunciationFeedback(
         Integer accuracy, Integer fluency, Integer completeness, List<Issue> issues,
         List<ToneComparison> toneComparisons) {
@@ -15,14 +15,12 @@ public record PronunciationFeedback(
         requireScore(accuracy, "Accuracy");
         requireScore(fluency, "Fluency");
         requireScore(completeness, "Completeness");
-        issues = issues == null ? List.of() : List.copyOf(issues);
-        // Earlier saved recordings have only scores and issues.
-        toneComparisons = toneComparisons == null ? List.of() : List.copyOf(toneComparisons);
+        issues = List.copyOf(issues);
+        toneComparisons = List.copyOf(toneComparisons);
     }
 
     public enum IssueKind { TONE_MISMATCH, OMITTED, MISPRONOUNCED }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Issue(String text, IssueKind kind, Integer expectedTone, Integer detectedTone) {
 
         public Issue {
@@ -43,7 +41,6 @@ public record PronunciationFeedback(
         }
     }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
     public record ToneComparison(String text, int expectedTone, int detectedTone) {
 
         public ToneComparison {

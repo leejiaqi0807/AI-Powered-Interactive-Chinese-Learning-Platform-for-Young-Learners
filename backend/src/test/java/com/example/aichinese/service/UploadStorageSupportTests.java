@@ -1,5 +1,6 @@
 package com.example.aichinese.service;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -17,10 +18,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.entity.UploadedFile;
 import com.example.aichinese.support.TestTransactions;
@@ -42,7 +41,6 @@ class UploadStorageSupportTests {
     @TempDir
     Path tempDir;
 
-    /** A real transaction lifecycle (synchronizations, commit, rollback) without a database behind it. */
     private final TransactionTemplate transaction = TestTransactions.synchronizingTemplate();
 
     @Test
@@ -64,19 +62,17 @@ class UploadStorageSupportTests {
                 };
             }
         };
-        assertThatThrownBy(() -> UploadStorageSupport.storeMultipartFile(
-                upload, tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(STORAGE_FAILED_MESSAGE);
+        assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
+                upload, tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE), 500, STORAGE_FAILED_MESSAGE);
         assertThat(tempDir.resolve(STORED_FILE_NAME)).doesNotExist();
     }
 
     @Test
     void failedCopyDoesNotOverwriteOrDeleteAnExistingTarget() throws IOException {
         Path existing = Files.writeString(tempDir.resolve(STORED_FILE_NAME), CONTENT);
-        assertThatThrownBy(() -> UploadStorageSupport.storeMultipartFile(
-                new MockMultipartFile("file", new byte[] {1, 2}), tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE))
-                .isInstanceOf(ResponseStatusException.class);
+        assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
+                new MockMultipartFile("file", new byte[] {1, 2}), tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE),
+                500, STORAGE_FAILED_MESSAGE);
         assertThat(existing).hasContent(CONTENT);
     }
 
@@ -132,13 +128,12 @@ class UploadStorageSupportTests {
     void storeMultipartFileRejectsManagedPathEscape() {
         CloseTrackingMultipartFile multipartFile = new CloseTrackingMultipartFile();
 
-        assertThatThrownBy(() -> UploadStorageSupport.storeMultipartFile(
+        assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
                 multipartFile,
                 tempDir,
                 ESCAPING_FILE_NAME,
-                STORAGE_FAILED_MESSAGE))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(UploadStorageSupport.INVALID_UPLOAD_TARGET_MESSAGE);
+                STORAGE_FAILED_MESSAGE),
+                400, UploadStorageSupport.INVALID_UPLOAD_TARGET_MESSAGE);
 
         assertThat(multipartFile.openedStreams).isEmpty();
     }
@@ -185,9 +180,8 @@ class UploadStorageSupportTests {
 
     @Test
     void extractSafeOriginalFileNameRejectsBlankPathSegments() {
-        assertThatThrownBy(() -> UploadStorageSupport.extractSafeOriginalFileName("folder\\"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(UploadStorageSupport.INVALID_FILE_NAME_MESSAGE);
+        assertHttpError(() -> UploadStorageSupport.extractSafeOriginalFileName("folder\\"),
+                400, UploadStorageSupport.INVALID_FILE_NAME_MESSAGE);
     }
 
     @Test
@@ -196,11 +190,8 @@ class UploadStorageSupportTests {
 
         assertThat(UploadStorageSupport.extractSafeOriginalFileName(longestStorableName))
                 .isEqualTo(longestStorableName);
-        assertThatThrownBy(() -> UploadStorageSupport.extractSafeOriginalFileName("a" + longestStorableName))
-                .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
-                    assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(exception.getReason()).isEqualTo(UploadStorageSupport.INVALID_FILE_NAME_MESSAGE);
-                });
+        assertHttpError(() -> UploadStorageSupport.extractSafeOriginalFileName("a" + longestStorableName),
+                400, UploadStorageSupport.INVALID_FILE_NAME_MESSAGE);
     }
 
     @Test
@@ -256,14 +247,8 @@ class UploadStorageSupportTests {
     }
 
     private void assertNotFoundWhenLoading(UploadedFile uploadedFile) {
-        assertThatThrownBy(() -> UploadStorageSupport.loadManagedFile(
-                tempDir.toString(),
-                uploadedFile,
-                FILE_NOT_FOUND_MESSAGE))
-                .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
-                    assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-                    assertThat(exception.getReason()).isEqualTo(FILE_NOT_FOUND_MESSAGE);
-                });
+        assertHttpError(() -> UploadStorageSupport.loadManagedFile(tempDir.toString(), uploadedFile, FILE_NOT_FOUND_MESSAGE),
+                404, FILE_NOT_FOUND_MESSAGE);
     }
 
     private static UploadedFile uploadedFile(String storedFileName) {

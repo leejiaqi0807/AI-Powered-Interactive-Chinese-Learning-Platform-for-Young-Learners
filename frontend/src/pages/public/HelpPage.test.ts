@@ -5,7 +5,7 @@ import { reactive } from 'vue'
 import { i18n } from '@/plugins/i18n'
 import { deferred, toastMessageStub } from '@/test/helpers'
 
-const mocks = vi.hoisted(() => ({ sendHelpMessage: vi.fn() }))
+const mocks = vi.hoisted(() => ({ sendHelpMessage: vi.fn(), platformSettings: vi.fn() }))
 const router = vi.hoisted(() => ({ route: { query: {} as Record<string, unknown>, hash: '' } }))
 
 vi.mock('vue-router', async () => ({
@@ -13,7 +13,9 @@ vi.mock('vue-router', async () => ({
   useRoute: () => router.route,
 }))
 
-vi.mock('@/api/services', () => ({ publicApi: { sendHelpMessage: mocks.sendHelpMessage } }))
+vi.mock('@/api/services', () => ({
+  publicApi: { sendHelpMessage: mocks.sendHelpMessage, platformSettings: mocks.platformSettings },
+}))
 
 import HelpPage from './HelpPage.vue'
 
@@ -52,6 +54,7 @@ function questions(wrapper: VueWrapper): string[] {
 
 beforeEach(() => {
   mocks.sendHelpMessage.mockReset()
+  mocks.platformSettings.mockReset().mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: null })
   router.route = reactive({ query: {}, hash: '' })
 })
 
@@ -95,10 +98,14 @@ describe('HelpPage (FRSUP01)', () => {
     expect(answer.get('a').attributes('href')).toBe('/responsible-ai')
   })
 
-  it('discloses Tavus live calls in the AI FAQ only when the live-call deployment is configured', () => {
-    vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', ' example ')
-    const answer = mountPage().get('#ai-and-safety li:last-child .help-answer')
-    expect(answer.text()).toContain('Tavus receives the call audio and recent messages')
+  it('discloses Tavus live calls in the AI FAQ only when the server names a live-call deployment', async () => {
+    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: ' example ' })
+    const wrapper = mountPage()
+    expect(wrapper.get('#ai-and-safety li:last-child .help-answer').text()).not.toContain('Tavus')
+    await flushPromises()
+    expect(wrapper.get('#ai-and-safety li:last-child .help-answer').text()).toContain(
+      'Tavus receives the call audio and recent messages',
+    )
   })
 
   it('marks every contact field as required', () => {
@@ -201,7 +208,7 @@ describe('HelpPage (FRSUP01)', () => {
     expect(topic.element.value).toBe('AI_HELPER')
   })
 
-  it.each([['VERIFICATION'], ['safety'], ['<script>'], [['SAFETY', 'OTHER']]])(
+  it.each([['BILLING'], ['safety'], ['<script>'], [['SAFETY', 'OTHER']]])(
     'ignores a topic the form does not offer (%j)',
     (asked) => {
       router.route.query = { topic: asked }

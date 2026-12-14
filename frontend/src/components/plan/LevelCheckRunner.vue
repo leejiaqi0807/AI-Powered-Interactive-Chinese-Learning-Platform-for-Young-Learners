@@ -160,6 +160,7 @@ const verdict = computed<AnswerCheck | null>(() => {
     pinyin: null,
     meaning: null,
     explanation: feedback.explanation,
+    effectiveConfidence: null,
   }
 })
 
@@ -200,7 +201,6 @@ function restart(): void {
   current.value = null
   after.value = null
   choice.value = null
-  restartable.value = false
   void load()
 }
 

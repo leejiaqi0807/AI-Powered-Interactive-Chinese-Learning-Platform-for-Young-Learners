@@ -163,7 +163,6 @@ body:has(.public-nav) .toast-region {
 }
 
 .public-shell--landing .public-languages button[aria-pressed='true'] {
-  color: var(--color-primary-700);
   background: var(--surface-card);
   box-shadow: var(--shadow-xs);
 }
@@ -259,7 +258,7 @@ body:has(.public-nav) .toast-region {
   box-shadow: 0 2px 0 #bb812d;
 }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
   .landing-hero-copy .btn-accent .icon-glyph {
     transition: transform var(--duration-fast) var(--ease-out);
   }
@@ -306,7 +305,6 @@ body:has(.public-nav) .toast-region {
   display: grid;
   justify-self: center;
   width: min(100%, 26.5rem);
-  max-width: 100%;
 }
 
 .landing-preview::before {
@@ -696,7 +694,6 @@ body:has(.public-nav) .toast-region {
 .auth-title,
 .confirm-email h1 {
   font-size: var(--type-h1-size);
-  line-height: var(--line-height-snug);
   letter-spacing: var(--letter-spacing-display);
 }
 
@@ -707,15 +704,13 @@ body:has(.public-nav) .toast-region {
 }
 
 /* Each illustration and caption share the same paper border as the hero postcard. */
-.panel.landing-how-list {
+.landing-how-list {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(var(--space-3), 1.5vw, var(--space-6));
+  min-width: 0;
   margin: 0;
   padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
   list-style: none;
 }
 
@@ -1331,7 +1326,6 @@ body:has(.public-nav) .toast-region {
 
 .legal-section h2 {
   font-size: var(--font-size-xl);
-  line-height: var(--line-height-snug);
 }
 
 .legal-section > p:not(.callout),
@@ -1911,7 +1905,7 @@ body:has(.public-nav) .toast-region {
     font-size: clamp(2rem, 5.5vw, var(--type-display-size));
   }
 
-  .panel.landing-how-list {
+  .landing-how-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1972,7 +1966,6 @@ body:has(.public-nav) .toast-region {
   }
 
   .public-shell--landing .public-nav-inner {
-    padding-block: var(--space-2);
     gap: 0 var(--space-4);
   }
 
@@ -2025,7 +2018,7 @@ body:has(.public-nav) .toast-region {
 }
 
 @media (max-width: 29rem) {
-  .panel.landing-how-list {
+  .landing-how-list {
     grid-template-columns: minmax(0, 1fr);
   }
 

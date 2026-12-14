@@ -243,7 +243,7 @@ import PlanPath from '@/components/plan/PlanPath.vue'
 import PlanReportLink from '@/components/plan/PlanReportLink.vue'
 import { usePlanOptions } from '@/components/plan/usePlanOptions'
 import { planGoalSubmission } from '@/components/plan/usePlanBuilder'
-import { canTalkWithXiaomei } from '@/composables/usePublicPlatformSettings'
+import { canTalkWithXiaomei, usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { practiceSetRoute } from '@/config/practiceActivities'
@@ -272,6 +272,8 @@ const route = useRoute()
 const router = useRouter()
 const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] })
 const { toast, showToast } = useToast()
+// Xiaomei is offered when she can reply in text or the server names a live video deployment.
+const { liveVideoDeploymentId } = usePublicPlatformSettings()
 const resource = useResource(planApi.plan)
 const options = usePlanOptions(route.query.edit === 'goal')
 
@@ -338,7 +340,12 @@ const goalLine = computed(() => {
 
 const tasks = computed<{ key: string; done: boolean; title: string; meta: string; to: RouteLocationRaw | null }[]>(() =>
   (data.value?.thisWeek ?? [])
-    .filter((task) => task.kind !== 'XIAOMEI' || task.done || canTalkWithXiaomei(task.textConversationAvailable))
+    .filter(
+      (task) =>
+        task.kind !== 'XIAOMEI' ||
+        task.done ||
+        canTalkWithXiaomei(task.textConversationAvailable, liveVideoDeploymentId.value),
+    )
     .map((task, index) => {
       const key = `${task.kind}-${index}`
       switch (task.kind) {

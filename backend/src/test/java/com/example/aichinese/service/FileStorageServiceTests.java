@@ -1,5 +1,6 @@
 package com.example.aichinese.service;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpErrorContaining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,10 +16,8 @@ import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.entity.UploadedFile;
@@ -50,7 +49,7 @@ class FileStorageServiceTests {
         assertStoredObjectDeletedWhenMetadataSaveFails(() -> {
             var screenshot = multipart("screen.png", "image/png", TestUploadFixtures.minimalPng());
             try (var staged = storage.stageSupportScreenshot(screenshot)) {
-                storage.saveStagedUpload(staged, user());
+                storage.saveStagedUpload(staged, new User());
             }
         });
     }
@@ -70,7 +69,7 @@ class FileStorageServiceTests {
         assertStoredObjectDeletedWhenMetadataSaveFails(() -> {
             var video = multipart("lesson.mp4", "video/mp4", TestUploadFixtures.minimalMp4());
             try (var staged = storage.stageRecordedVideo(video)) {
-                storage.saveStagedUpload(staged, user());
+                storage.saveStagedUpload(staged, new User());
             }
         });
     }
@@ -88,17 +87,14 @@ class FileStorageServiceTests {
     void aWebmLessonAcceptsVideoMimeParametersAndRejectsAnAudioContentType() throws IOException {
         FileStorageService storage = storageService();
         byte[] webm = TestUploadFixtures.minimalWebm();
-        assertThatThrownBy(() -> storage.stageRecordedVideo(multipart("lesson.webm", "audio/webm", webm)))
-                .isInstanceOfSatisfying(ResponseStatusException.class, error -> {
-                    assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(error.getReason()).contains("Unsupported video content type");
-                });
+        assertHttpErrorContaining(() -> storage.stageRecordedVideo(multipart("lesson.webm", "audio/webm", webm)),
+                400, "Unsupported video content type");
         assertNoStoredFiles();
 
         when(uploadedFileRepository.save(any(UploadedFile.class))).thenAnswer(call -> call.getArgument(0));
         UploadedFile video;
         try (var staged = storage.stageRecordedVideo(multipart("lesson.webm", "video/webm;codecs=vp9", webm))) {
-            video = storage.saveStagedUpload(staged, user());
+            video = storage.saveStagedUpload(staged, new User());
         }
         assertThat(video.getContentType()).isEqualTo("video/webm");
         assertThat(uploadRoot.resolve("videos").resolve(video.getStoredFileName())).hasBinaryContent(webm);
@@ -122,7 +118,7 @@ class FileStorageServiceTests {
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
             try (var staged = storage.stageSupportScreenshot(
                     multipart("screen.png", "image/png", TestUploadFixtures.minimalPng()))) {
-                storage.saveStagedUpload(staged, user());
+                storage.saveStagedUpload(staged, new User());
             }
             throw new IllegalStateException("later write failed");
         })).isInstanceOf(IllegalStateException.class);
@@ -131,7 +127,7 @@ class FileStorageServiceTests {
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
             try (var staged = storage.stageRecordedVideo(
                     multipart("lesson.mp4", "video/mp4", TestUploadFixtures.minimalMp4()))) {
-                storage.saveStagedUpload(staged, user());
+                storage.saveStagedUpload(staged, new User());
             }
             throw new IllegalStateException("later write failed");
         })).isInstanceOf(IllegalStateException.class);
@@ -140,7 +136,7 @@ class FileStorageServiceTests {
         UploadedFile committed = transaction.execute(status -> {
             try (var staged = storage.stageSupportScreenshot(
                     multipart("keep.png", "image/png", TestUploadFixtures.minimalPng()))) {
-                return storage.saveStagedUpload(staged, user());
+                return storage.saveStagedUpload(staged, new User());
             }
         });
         assertThat(storage.loadSupportScreenshot(committed).resource().getContentAsByteArray())
@@ -173,14 +169,5 @@ class FileStorageServiceTests {
 
     private static MockMultipartFile multipart(String filename, String contentType, byte[] content) {
         return new MockMultipartFile("file", filename, contentType, content);
-    }
-
-    private static User user() {
-        User user = new User();
-        user.setId(1L);
-        user.setEmail("admin@example.com");
-        user.setDisplayName("Admin");
-        user.setPasswordHash("hash");
-        return user;
     }
 }

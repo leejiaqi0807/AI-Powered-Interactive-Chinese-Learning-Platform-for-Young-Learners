@@ -43,13 +43,27 @@ class JwtServiceTests {
         assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(token), email, 0L)).isTrue();
     }
 
-    /** The token names its browser session (sign-out of one device); a token from before sessions were named has none. */
+    /** The token names its browser session (sign-out of one device). */
     @Test
     void shouldNameTheBrowserSessionOfTheSignIn() {
         assertThat(JWT_SERVICE.sessionId(JWT_SERVICE.extractAllClaims(
                 JWT_SERVICE.generateToken(buildUser(VALIDATION_EMAIL), true, "family-42")))).isEqualTo("family-42");
-        assertThat(JWT_SERVICE.sessionId(JWT_SERVICE.extractAllClaims(
-                signedToken(0L, new Date(System.currentTimeMillis() + TOKEN_TTL_MS))))).isNull();
+    }
+
+    /** Every token this service issues names its session and "Keep me signed in" choice; one without them is refused. */
+    @Test
+    void aTokenWithoutTheBrowserSessionClaimsIsInvalid() {
+        Date expiry = new Date(System.currentTimeMillis() + TOKEN_TTL_MS);
+        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, null, null)),
+                VALIDATION_EMAIL, 0L)).isFalse();
+        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, true, null)),
+                VALIDATION_EMAIL, 0L)).isFalse();
+        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, true, " ")),
+                VALIDATION_EMAIL, 0L)).isFalse();
+        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, null, "session-1")),
+                VALIDATION_EMAIL, 0L)).isFalse();
+        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, false, "session-1")),
+                VALIDATION_EMAIL, 0L)).isTrue();
     }
 
     /** A session that replaces the token's (a password change) keeps the sign-in's "Keep me signed in" choice. */
@@ -59,9 +73,6 @@ class JwtServiceTests {
                 JWT_SERVICE.extractAllClaims(JWT_SERVICE.generateToken(buildUser(VALIDATION_EMAIL), false, "session-1")))).isFalse();
         assertThat(JWT_SERVICE.isPersistentSession(
                 JWT_SERVICE.extractAllClaims(JWT_SERVICE.generateToken(buildUser(VALIDATION_EMAIL), true, "session-1")))).isTrue();
-        // A token issued before the claim existed counts as kept, as such a session was.
-        assertThat(JWT_SERVICE.isPersistentSession(JWT_SERVICE.extractAllClaims(
-                signedToken(0L, new Date(System.currentTimeMillis() + TOKEN_TTL_MS))))).isTrue();
     }
 
     @Test
@@ -172,9 +183,15 @@ class JwtServiceTests {
 
     /** A token validly signed with the test secret, with values {@link JwtService} itself would never issue. */
     private static String signedToken(Object sessionVersion, Date expiry) {
+        return signedToken(sessionVersion, expiry, true, "session-1");
+    }
+
+    private static String signedToken(Object sessionVersion, Date expiry, Boolean persistent, String sessionId) {
         return Jwts.builder()
                 .subject(VALIDATION_EMAIL)
                 .claim("sessionVersion", sessionVersion)
+                .claim("persistent", persistent)
+                .claim("sid", sessionId)
                 .expiration(expiry)
                 .signWith(Keys.hmacShaKeyFor(TEST_SECRET.getBytes(StandardCharsets.UTF_8)))
                 .compact();

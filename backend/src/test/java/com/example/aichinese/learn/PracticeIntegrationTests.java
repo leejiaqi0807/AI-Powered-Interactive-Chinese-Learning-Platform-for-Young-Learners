@@ -1,7 +1,6 @@
 package com.example.aichinese.learn;
 
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
-import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -9,14 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -25,15 +19,11 @@ import com.example.aichinese.entity.TracingExercise;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.PracticeType;
-import com.example.aichinese.repository.TracingExerciseRepository;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.support.ApiIntegrationTest;
 
 /** Practice sets: no answer keys before answering, server checks, first-time XP, flashcard ratings and mistakes. */
 class PracticeIntegrationTests extends ApiIntegrationTest {
-
-    @Autowired
-    private TracingExerciseRepository tracingRepository;
 
     @Test
     void eachTypeListsItsPublishedSetsWithDoneFlags() throws Exception {
@@ -414,86 +404,11 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(15));
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "FLASHCARDS, Campus Words, update flashcard_items set meaning = ' ' where flashcard_id = ? order by id limit 1",
-            "MATCHING, Numbers Match, update matching_game_items set right_text = ' ' where matching_game_id = ? order by id limit 1",
-            "MATCHING, Numbers Match, update matching_game_items set right_text = 'five' where matching_game_id = ? and left_text = '三'",
-            "DRAG_DROP, Places on Campus, update drag_drop_items set drag_text = '。' where drag_drop_activity_id = ? order by id limit 1"
-    })
-    @Transactional
-    void olderSetsNeedGradableMaterialToStartOrFinish(PracticeType type, String title, String sql) throws Exception {
-        String token = api.registerStudent(uniqueEmail("practice-missing-material"));
-        var set = practiceSet(type, title);
-        assertThat(jdbc.update(sql, set.getId())).isOne();
-        String slug = type.name().toLowerCase(Locale.ROOT).replace('_', '-');
-        assertCannotPlay(token, "/api/v1/students/practice/" + slug + "/sets/" + set.getId());
-    }
-
-    @Test
-    @Transactional
-    void anOlderListeningQuestionNeedsAudioAndAnAnswerTheLearnerCanSelect() throws Exception {
-        String token = api.registerStudent(uniqueEmail("practice-listening-material"));
-        var set = (ListeningExercise) practiceSet(PracticeType.LISTENING, "At the Café");
-        String path = "/api/v1/students/practice/listening/sets/" + set.getId();
-        String question = """
-                {"questions":[{"audioText":"茶","options":[{"text":"tea"}],"answer":"tea"}]}
-                """;
-        set.setQuestionPayload(question);
-        mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk());
-        mockMvc.perform(api.jsonPost(path + "/check", token, Map.of("itemKey", "0", "answer", "tea")))
-                .andExpect(jsonPath("$.data.correct").value(true));
-
-        set.setQuestionPayload(question.replace("\"answer\":\"tea\"", "\"answer\":\"coffee\""));
-        assertCannotPlay(token, path);
-        set.setQuestionPayload(question.replace("茶", " "));
-        assertCannotPlay(token, path);
-    }
-
-    private void assertCannotPlay(String token, String path) throws Exception {
-        mockMvc.perform(api.authGet(path, token))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("This activity has no learning material yet."));
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of())))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("This activity has no learning material yet."));
-    }
-
-    @Test
-    void aPublishedTypingWordNeedsPinyinThatCanProduceCandidates() throws Exception {
-        String student = api.registerStudent(uniqueEmail("practice-typing-legacy"));
-        String title = "Unplayable spelling " + uniqueSuffix();
-        jdbc.update("""
-                insert into typing_exercises (title, word_payload, xp_reward, content_status, created_at, updated_at)
-                values (?, '{"words":[{"hanzi":"猫","pinyin":"123","meaning":"cat"}]}', 2, 'PUBLISHED', now(), now())
-                """, title);
-        Long id = jdbc.queryForObject("select id from typing_exercises where title = ?", Long.class, title);
-        try {
-            assertCannotPlay(student, "/api/v1/students/practice/typing/sets/" + id);
-        } finally {
-            jdbc.update("delete from typing_exercises where id = ?", id);
-        }
-    }
-
     @Test
     void tracingNeedsEveryStroke() throws Exception {
         String token = api.registerStudent(uniqueEmail("practice-trace"));
         TracingExercise set = (TracingExercise) practiceSet(PracticeType.TRACING, "Write 学");
         String path = "/api/v1/students/practice/tracing/sets/" + set.getId();
-        Integer strokes = set.getStrokeCount();
-        set.setStrokeCount(null);
-        tracingRepository.save(set);
-        try {
-            mockMvc.perform(api.authGet(path, token))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("This activity has no learning material yet."));
-            mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("strokeCount", 8)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("This activity has no learning material yet."));
-        } finally {
-            set.setStrokeCount(strokes);
-            tracingRepository.save(set);
-        }
         mockMvc.perform(api.authGet(path, token))
                 .andExpect(jsonPath("$.data.done").value(false))
                 .andExpect(jsonPath("$.data.strokeCount").value(8))

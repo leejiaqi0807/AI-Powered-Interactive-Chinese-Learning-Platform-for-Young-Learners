@@ -38,8 +38,8 @@ describe('responsible AI guidance translations', () => {
     for (const locale of APP_LANGUAGES) {
       expect(responsibleAiMessages[locale].dataWhat, locale).toContain(contextByLocale[locale].ai)
       expect(responsibleAiMessages[locale].dataWhatText, locale).toContain(contextByLocale[locale].ai)
-      const { aiOpenAi, aiOther, aiUnknown } = legalMessages[locale].privacy
-      for (const copy of [aiOpenAi, aiOther, aiUnknown]) {
+      const { aiSent, aiSentText, aiUnknown } = legalMessages[locale].privacy
+      for (const copy of [aiSent, aiSentText, aiUnknown]) {
         expect(copy, locale).toContain(contextByLocale[locale].privacy)
       }
     }
@@ -58,14 +58,32 @@ describe('responsible AI guidance translations', () => {
     }
   })
 
-  it('takes the AI model from the server setting and has a wording that names no model', () => {
+  it('names each provider by where its requests go, without a model, so the pages can list several providers', () => {
     for (const locale of APP_LANGUAGES) {
-      const messages = responsibleAiMessages[locale]
-      expect(messages.targetModel).toContain('{model}')
-      expect(messages.targetOpenAi).not.toContain('{model}')
-      expect(messages.targetModel).toContain('{target}')
-      expect(messages.targetOther).not.toContain('{model}')
-      for (const copy of Object.values(messages)) expect(copy).not.toMatch(/GPT|Luna/i)
+      const disclosure = aiDisclosureMessages[locale]
+      expect(disclosure.targetOther, locale).toContain('{provider}')
+      for (const copy of [
+        disclosure.targetOpenAi,
+        disclosure.targetAnthropic,
+        disclosure.targetOther,
+        disclosure.targetCompatible,
+      ]) {
+        expect(copy, locale).not.toContain('{model}')
+      }
+      const ai = responsibleAiMessages[locale]
+      const privacy = legalMessages[locale].privacy
+      for (const copy of [
+        ai.dataTarget,
+        ai.dataTargetByFeature,
+        ai.dataPhotoTarget,
+        privacy.aiSent,
+        privacy.aiSentText,
+        privacy.aiSentByFeature,
+        privacy.aiSentPhoto,
+      ]) {
+        expect(copy, locale).toContain('{target}')
+      }
+      for (const copy of Object.values(responsibleAiMessages[locale])) expect(copy).not.toMatch(/GPT|Luna/i)
     }
   })
 
@@ -75,7 +93,6 @@ describe('responsible AI guidance translations', () => {
       const disclosure = aiDisclosureMessages[locale]
       const privacy = legalMessages[locale].privacy
       expect(disclosure.openAi, locale).toContain('store=false')
-      expect(privacy.aiOpenAi, locale).toContain('store=false')
       for (const copy of [
         ai.dataWhat,
         ai.dataWhatText,
@@ -83,8 +100,14 @@ describe('responsible AI guidance translations', () => {
         disclosure.off,
         ai.dataUnknown,
         ai.dataMinimise,
-        ai.targetOther,
-        privacy.aiOther,
+        disclosure.targetOther,
+        disclosure.targetAnthropic,
+        ai.dataTargetByFeature,
+        ai.dataPhotoTarget,
+        privacy.aiSent,
+        privacy.aiSentText,
+        privacy.aiSentByFeature,
+        privacy.aiSentPhoto,
         privacy.aiUnknown,
       ]) {
         expect(copy, locale).not.toMatch(OPENAI_ONLY)

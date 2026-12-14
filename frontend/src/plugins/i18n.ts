@@ -262,7 +262,7 @@ const messages = {
       primaryNavigation: '主导航',
       workspaceNavigation: '工作区导航',
       language: '界面语言',
-      languageSaveUnconfirmed: '此标签页的语言已切换。账户偏好尚未确认，请再次选择所需语言。',
+      languageSaveUnconfirmed: '此标签页的语言已切换。账号偏好尚未确认，请再次选择所需语言。',
       switchEnglish: '切换到英语',
       switchMalay: '切换到马来语',
       switchChinese: '切换到简体中文',
@@ -315,23 +315,18 @@ export const i18n = createI18n({
 
 export const appLocale = readonly(i18n.global.locale)
 
-function syncDocumentLang(locale: AppLanguage): void {
-  if (typeof document !== 'undefined') {
-    document.documentElement.lang = locale
-  }
-}
-
-// Keep <html lang> (and therefore apiClientMessage / serverMessageOr) aligned on load and if locale is mutated directly.
+// Keep <html lang> (and therefore apiClientMessage / serverMessageOr) aligned on load and on every locale change.
 const stopLangSync = watch(
   () => i18n.global.locale.value,
-  (locale) => syncDocumentLang(locale),
+  (locale) => {
+    if (typeof document !== 'undefined') document.documentElement.lang = locale
+  },
   { immediate: true, flush: 'sync' },
 )
 import.meta.hot?.dispose(stopLangSync)
 
 export function setLocale(locale: AppLanguage): void {
   i18n.global.locale.value = locale
-  syncDocumentLang(locale)
   safeSetItem(storageKeys.language, locale)
 }
 

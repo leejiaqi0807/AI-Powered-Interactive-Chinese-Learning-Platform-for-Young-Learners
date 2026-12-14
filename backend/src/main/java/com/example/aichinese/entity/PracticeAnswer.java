@@ -18,10 +18,9 @@ import com.example.aichinese.entity.enums.AnswerConfidence;
 import com.example.aichinese.entity.enums.PracticeType;
 
 /**
- * One checked Practice answer: whether it was right, how sure the student said they were and whether they opened a
- * hint first ({@code hintSteps} is 0 or 1; kept as an integer column for compatibility with historical multi-step
- * rows). The Progress page counts these per week ("Sure and right", "Lucky guesses", "Sure but wrong",
- * "Guessed wrong", "Hints this week"). {@code createdAt} is when it was answered.
+ * One checked Practice answer: whether it was right, how sure the student said they were and whether the server gave
+ * them a hint for the item first. The Progress page counts these per week ("Sure and right", "Lucky guesses",
+ * "Sure but wrong", "Guessed wrong", "Hints this week"). {@code createdAt} is when it was answered.
  */
 @Getter
 @Setter
@@ -51,6 +50,6 @@ public class PracticeAnswer extends BaseEntity {
     @Column(name = "confidence", length = 10, updatable = false)
     private AnswerConfidence confidence;
 
-    @Column(name = "hint_steps", nullable = false, updatable = false)
-    private Integer hintSteps = 0;
+    @Column(name = "hint_used", nullable = false, updatable = false)
+    private boolean hintUsed;
 }

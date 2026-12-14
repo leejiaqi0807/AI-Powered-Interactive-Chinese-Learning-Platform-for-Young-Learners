@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.example.aichinese.dto.ApiResponse;
-import com.example.aichinese.dto.classes.AdminClassViews.LessonEditor;
+import com.example.aichinese.dto.classes.AdminClassResponses.LessonEditor;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
 import com.example.aichinese.dto.classes.QuizRequest;
@@ -41,8 +41,8 @@ public class AdminLessonController {
     private final LessonEditorService editor;
 
     @GetMapping
-    public ApiResponse<LessonEditor> lesson(@PathVariable Long lessonId, @RequestParam(required = false) Long classId) {
-        return ApiResponse.success("Lesson retrieved successfully.", editor.editor(lessonId, classId));
+    public ApiResponse<LessonEditor> lesson(@PathVariable Long lessonId) {
+        return ApiResponse.success("Lesson retrieved successfully.", editor.editor(lessonId));
     }
 
     @PutMapping("/content")

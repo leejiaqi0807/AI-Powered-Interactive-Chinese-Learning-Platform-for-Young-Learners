@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
-import com.example.aichinese.dto.learn.AdminPracticeSetRow;
+import com.example.aichinese.dto.learn.AdminPracticeSetRowResponse;
 import com.example.aichinese.dto.learn.PracticeCompleteResponse;
 import com.example.aichinese.dto.learn.PracticeSetsResponse;
 import com.example.aichinese.entity.DragDropActivity;
@@ -84,14 +84,9 @@ public class PracticeSetDirectory {
         return "(select count(*) from " + table + " i where i." + parent + " = a.id)";
     }
 
-    /** Match the player's iteration over a stored JSON container, including incomplete legacy drafts. */
+    /** The items of a set kept in a JSON payload ({@code {"questions":[...]}}, as {@link PracticeCatalog} writes it). */
     private static String jsonCount(String column, String key) {
-        return """
-                case when json_valid(a.%1$s) then
-                    case when json_type(json_extract(a.%1$s, '$.%2$s')) in ('ARRAY','OBJECT')
-                         then json_length(a.%1$s, '$.%2$s') else 0 end
-                else 0 end
-                """.formatted(column, key);
+        return "json_length(a.%1$s, '$.%2$s')".formatted(column, key);
     }
 
     Optional<PracticeActivityContent> find(PracticeType type, Long id) {
@@ -173,7 +168,7 @@ public class PracticeSetDirectory {
         return jdbc.sql("select count(*)" + source.from() + source.where()).query(Long.class).single();
     }
 
-    public PageResponse<AdminPracticeSetRow> adminSets(
+    public PageResponse<AdminPracticeSetRowResponse> adminSets(
             String keyword, PracticeType practiceType, ContentStatus status, int page, int size) {
         String normalizedKeyword = TextUtils.lowerCaseOrNull(keyword);
         boolean filterStatus = status != null;
@@ -188,8 +183,10 @@ public class PracticeSetDirectory {
         if (filterKeyword) {
             parameters.addValue("keyword", normalizedKeyword);
         }
-        String countUnion = Arrays.stream(PracticeType.values())
+        List<PracticeType> types = Arrays.stream(PracticeType.values())
                 .filter(type -> practiceType == null || type == practiceType)
+                .toList();
+        String countUnion = types.stream()
                 .map(type -> adminCountRows(type, filterStatus, filterKeyword))
                 .collect(Collectors.joining(" union all "));
         long total = jdbc.sql("select coalesce(sum(cnt), 0) from (" + countUnion + ") library")
@@ -197,13 +194,12 @@ public class PracticeSetDirectory {
         if (request.getOffset() >= total) {
             return new PageResponse<>(List.of(), request.getPageNumber(), request.getPageSize(), total);
         }
-        String rowsUnion = Arrays.stream(PracticeType.values())
-                .filter(type -> practiceType == null || type == practiceType)
+        String rowsUnion = types.stream()
                 .map(type -> adminRows(type, filterStatus, filterKeyword))
                 .collect(Collectors.joining(" union all "));
-        List<AdminPracticeSetRow> rows = jdbc.sql("select library.* from (" + rowsUnion + ") library"
+        List<AdminPracticeSetRowResponse> rows = jdbc.sql("select library.* from (" + rowsUnion + ") library"
                         + " order by updated_at desc, id desc, type_order limit :limit offset :offset")
-                .paramSource(parameters).query(AdminPracticeSetRow.class).list();
+                .paramSource(parameters).query(AdminPracticeSetRowResponse.class).list();
         return new PageResponse<>(rows, request.getPageNumber(), request.getPageSize(), total);
     }
 

@@ -32,11 +32,11 @@ class DemoClassContentTests {
     void everyClassHasTwoUnitsAndFourToSixLessons() {
         assertThat(CLASSES).allSatisfy(units -> {
             assertThat(units).hasSize(2);
-            assertThat(units.stream().mapToInt(unit -> unit.lessons().size()).sum()).isBetween(4, 6);
+            assertThat(lessonCount(units)).isBetween(4, 6);
         });
-        assertThat(DemoClassContent.CAMPUS_LIFE.stream().mapToInt(unit -> unit.lessons().size()).sum()).isEqualTo(5);
-        assertThat(DemoClassContent.THROUGH_FILM.stream().mapToInt(unit -> unit.lessons().size()).sum()).isEqualTo(6);
-        assertThat(DemoClassContent.EVERYDAY_CONVERSATIONS.stream().mapToInt(unit -> unit.lessons().size()).sum()).isEqualTo(4);
+        assertThat(lessonCount(DemoClassContent.CAMPUS_LIFE)).isEqualTo(5);
+        assertThat(lessonCount(DemoClassContent.THROUGH_FILM)).isEqualTo(6);
+        assertThat(lessonCount(DemoClassContent.EVERYDAY_CONVERSATIONS)).isEqualTo(4);
     }
 
     @Test
@@ -101,6 +101,10 @@ class DemoClassContentTests {
         Question reply = lesson.quiz().get(0);
         assertThat(reply.options()).extracting(Option::correct).containsExactly(false, true, false, false);
         assertThat(reply.hint()).isNotBlank();
+    }
+
+    private static int lessonCount(List<UnitSpec> units) {
+        return units.stream().mapToInt(unit -> unit.lessons().size()).sum();
     }
 
     private static boolean isSentence(Word phrase) {

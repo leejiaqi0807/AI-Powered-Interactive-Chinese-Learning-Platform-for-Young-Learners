@@ -25,7 +25,7 @@
             <h2 id="admin-users-detail-name" class="admin-detail-title">{{ user.fullName }}</h2>
             <p class="admin-meta">{{ user.email }}</p>
             <div class="admin-tags">
-              <span v-if="user.role" class="tag is-outline">{{ t(`roles.${user.role}`) }}</span>
+              <span class="tag is-outline">{{ t(`roles.${user.role}`) }}</span>
               <StatusPill
                 :label="
                   user.deleted
@@ -59,7 +59,7 @@
         <div v-if="user.deleted" class="admin-section admin-ruled">
           <p class="admin-meta" data-testid="admin-users-access-hint">{{ t('adminUsers.deletedNote') }}</p>
         </div>
-        <div v-else-if="user.role" class="admin-section admin-ruled">
+        <div v-else class="admin-section admin-ruled">
           <button
             v-if="!user.self && user.active"
             ref="actionButtonRef"

@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { xpLevelMessages, type XpLevelKey } from '@/plugins/xpLevelMessages'
-
 import {
   createNotificationMessageLocalizer,
   localizeNotificationMessage,
   placeholderNames,
 } from '../notificationMessages'
 import { messageKey } from '../serverMessages'
-import { ACTIVE_NOTIFICATION_MESSAGES, NOTIFICATION_MESSAGES, RETIRED_NOTIFICATION_MESSAGES } from './notifications'
+import { NOTIFICATION_MESSAGES } from './notifications'
 
 /**
- * Sample notification texts as the backend stores them (and stored them in survivable retired rows): fixed rows,
+ * Sample notification texts as the backend stores them: fixed rows,
  * spacing/case/period normalisation, values kept verbatim, reordered placeholders, and unknown text.
  */
 const TRANSLATION_CASES = [
@@ -33,9 +31,9 @@ const TRANSLATION_CASES = [
     'zh-CN': 'Aina 举报了一条 AI 回答（分数似乎不对）。',
   },
   {
-    en: 'Mei Ling 美玲 (Year 1) replied on #1044 “Campus Life $1 {title}”.',
-    ms: 'Mei Ling 美玲 (Year 1) membalas pada #1044 “Campus Life $1 {title}”.',
-    'zh-CN': 'Mei Ling 美玲 (Year 1) 回复了 #1044“Campus Life $1 {title}”。',
+    en: 'Mei Ling 美玲 (Year 1) sent #1044 “Campus Life $1 {title}”. Reply within 2 working days.',
+    ms: 'Mei Ling 美玲 (Year 1) menghantar #1044 “Campus Life $1 {title}”. Balas dalam 2 hari bekerja.',
+    'zh-CN': 'Mei Ling 美玲 (Year 1) 发送了 #1044“Campus Life $1 {title}”。请在 2 个工作日内回复。',
   },
   { en: 'You reached Rank 3', ms: 'Anda mencapai Pangkat 3', 'zh-CN': '你升到了第 3 段位' },
   {
@@ -61,14 +59,10 @@ const TRANSLATION_CASES = [
   { en: 'Something new happened.', ms: 'Something new happened.', 'zh-CN': 'Something new happened.' },
 ] as const
 
-/**
- * Notification catalogue tests: pins row completeness, template matching, placeholder symmetry, and rank-title
- * alignment with `xpLevelMessages`.
- */
+/** Notification catalogue tests: pins row completeness, template matching and placeholder symmetry. */
 describe('the notification catalogue', () => {
-  it('lists active and retired [en, ms, zh-CN] rows with no empty or duplicate entries', () => {
-    expect(NOTIFICATION_MESSAGES.length).toBeGreaterThanOrEqual(40)
-    expect(NOTIFICATION_MESSAGES).toEqual([...ACTIVE_NOTIFICATION_MESSAGES, ...RETIRED_NOTIFICATION_MESSAGES])
+  it('lists [en, ms, zh-CN] rows with no empty or duplicate entries', () => {
+    expect(NOTIFICATION_MESSAGES.length).toBeGreaterThanOrEqual(30)
     for (const [en, ms, zh] of NOTIFICATION_MESSAGES) {
       expect(en.trim()).not.toBe('')
       expect(ms.trim(), en).not.toBe('')
@@ -97,18 +91,6 @@ describe('the notification catalogue', () => {
       for (const locale of ['ms', 'zh-CN'] as const) {
         expect(localizeNotificationMessage(example.en, locale), `${locale}: ${example.en}`).toBe(example[locale])
       }
-    }
-  })
-
-  it('keeps all 5 XP rank titles aligned with xpLevelMessages across every language', () => {
-    const rankKeys: readonly XpLevelKey[] = ['starter', 'explorer', 'regular', 'committed', 'champion']
-    for (const key of rankKeys) {
-      const enTitle = xpLevelMessages.en[key]
-      const expectedEn = `You're now Rank {rank} · ${enTitle}. Rank {next} is next.`
-      const row = ACTIVE_NOTIFICATION_MESSAGES.find(([en]) => en === expectedEn)
-      expect(row, `missing rank row for ${key}`).toBeDefined()
-      expect(row![1]).toContain(`· ${xpLevelMessages.ms[key]}.`)
-      expect(row![2]).toContain(`· ${xpLevelMessages['zh-CN'][key]}。`)
     }
   })
 

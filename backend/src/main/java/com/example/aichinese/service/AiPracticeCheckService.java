@@ -59,6 +59,8 @@ public class AiPracticeCheckService {
     /** How long a deleted check can be brought back (the Undo of Delete in Recent checks). */
     static final Duration UNDO_WINDOW = Duration.ofMinutes(10);
     static final String CHECK_NOT_FOUND = "Practice check was not found.";
+    /** A recording's headline: its score and measurements say the rest; it has no written feedback or tips. */
+    public static final String PRONUNCIATION_HEADLINE = "Pronunciation check complete.";
     private static final String RETAKE_PHOTO =
             "We could not read the handwriting clearly. Retake the photo in good light with the whole character in frame.";
     private static final int MAX_TARGET_TEXT_LENGTH = 100;
@@ -146,7 +148,7 @@ public class AiPracticeCheckService {
             if (outcome.status() != AiRequestStatus.SUCCESS) {
                 return new Assessment(outcome.status(), outcome.message(), null);
             }
-            AiPracticeCheck check = newCheck(type, target, outcome.score(), "Pronunciation check complete.");
+            AiPracticeCheck check = newCheck(type, target, outcome.score(), PRONUNCIATION_HEADLINE);
             check.setPronunciation(outcome.feedback());
             return Assessment.scored(check);
         }
@@ -296,10 +298,6 @@ public class AiPracticeCheckService {
                             + ", detected tone " + issue.detectedTone();
                 });
             }
-        } else if (check.getCheckType() == PracticeCheckType.RECORDING) {
-            // Legacy pre-SOE recordings do not report a tone score in the UI ("Not measured"), so omit tones here too.
-            lines.add("Tones - · Clarity " + scoreText(check.getClarityScore())
-                    + " · Pace " + scoreText(check.getPaceScore()));
         }
         if (check.getFeedback() != null) {
             lines.add(check.getFeedback());
@@ -361,8 +359,6 @@ public class AiPracticeCheckService {
                 check.getTargetText(),
                 lesson == null ? null : lesson.getTitle(),
                 check.getScore(),
-                check.getClarityScore(),
-                check.getPaceScore(),
                 check.getPronunciation(),
                 check.getHeadline(),
                 check.getFeedback(),

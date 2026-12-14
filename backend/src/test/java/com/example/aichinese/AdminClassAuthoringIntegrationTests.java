@@ -25,10 +25,7 @@ import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.PackageItem;
-import com.example.aichinese.entity.QuizOption;
-import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.repository.LessonRepository;
-import com.example.aichinese.repository.QuizOptionRepository;
 import com.example.aichinese.service.classes.ClassAuthoringService;
 import com.example.aichinese.service.classes.ClassContentSupport;
 import com.example.aichinese.support.ApiIntegrationTest;
@@ -59,9 +56,6 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     private ClassContentSupport classContent;
 
     @Autowired
-    private QuizOptionRepository quizOptionRepository;
-
-    @Autowired
     private UploadProperties uploadProperties;
 
     @Test
@@ -85,19 +79,13 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.activities[*].type", contains("FLASHCARDS", "MATCHING")))
                 .andExpect(jsonPath("$.data.activities[*].number", contains(1, 3)));
-        assertThat(jdbc.queryForObject("select lesson_position from flashcards where lesson_id = ?", Integer.class, lessonId))
-                .isEqualTo(1);
-        assertThat(jdbc.queryForObject("select lesson_position from matching_games where lesson_id = ?", Integer.class, lessonId))
-                .isEqualTo(3);
     }
 
     @Test
-    void aLearnerFollowsTheFixedActivitySequenceInAPreviouslyAuthoredLesson() throws Exception {
+    void aLearnerFollowsTheFixedActivitySequence() throws Exception {
         String admin = api.adminToken();
-        PublishedClass course = api.publishedClass(admin, "Earlier ordering " + uniqueSuffix());
+        PublishedClass course = api.publishedClass(admin, "Activity sequence " + uniqueSuffix());
         long lessonId = course.lessonId();
-        jdbc.update("update flashcards set lesson_position = 3 where lesson_id = ?", lessonId);
-        jdbc.update("update matching_games set lesson_position = 1 where lesson_id = ?", lessonId);
         String student = api.registerStudent(uniqueEmail("activity-order"));
         api.join(student, course.classId());
         JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, student))
@@ -111,60 +99,8 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.next.type").value("TRACING"));
     }
 
-    @Test
-    void tiedDisplayPositionsKeepTheSameQuestionAndAnswerWhenEditingAPublishedQuiz() throws Exception {
-        String admin = api.adminToken();
-        long classId = api.draftClass(admin, "Tied positions " + uniqueSuffix());
-        long unitId = api.unit(admin, classId, "Unit");
-        JsonNode published = api.publishedLesson(admin, unitId, "Greetings");
-        String lesson = ADMIN + "/lessons/" + published.path("lessonId").asLong();
-        JsonNode quiz = published.path("quizzes").get(0);
-        long quizId = quiz.path("id").asLong();
-        JsonNode questions = quiz.path("questions");
-        long first = questions.get(0).path("id").asLong();
-        long second = questions.get(1).path("id").asLong();
-        long third = questions.get(2).path("id").asLong();
-        JsonNode thirdOptions = questions.get(2).path("options");
-        long thirdFirstOption = thirdOptions.get(0).path("id").asLong();
-        long thirdLastOption = thirdOptions.get(1).path("id").asLong();
-
-        // Existing content can have equal positions and timestamps. The third question and its last option are older.
-        jdbc.update("""
-                update quiz_questions set sort_order = 1, created_at = case
-                    when id = ? then '2020-01-01' when id in (?, ?) then '2020-01-02' else '2020-01-03' end
-                where quiz_id = ?
-                """, third, first, second, quizId);
-        jdbc.update("""
-                update quiz_options set sort_order = 1,
-                    created_at = case when id = ? then '2020-01-01' else '2020-01-02' end
-                where question_id in (?, ?)
-                """, thirdLastOption, first, third);
-
-        assertThat(quizOptionRepository.findInDisplayOrder(List.of(third))).extracting(QuizOption::getId)
-                .containsExactly(thirdLastOption, thirdFirstOption);
-        mockMvc.perform(api.authGet(lesson, admin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].questions[0].id").value(third))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[0].options[*].text")
-                        .value(contains("你好", "再见")))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[1].id").value(first))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[1].options[0].correct").value(true))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[2].id").value(second));
-
-        Map<String, Object> edit = new HashMap<>(LearningApiTestClient.quizQuestions().get(0));
-        edit.put("questionText", "Choose hello.");
-        JsonNode revision = api.data(mockMvc.perform(api.jsonPut(lesson + "/questions/" + first, admin, edit))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].questions[1].text").value("Choose hello."))
-                .andReturn()).path("quizzes").get(0);
-        long revisionId = revision.path("id").asLong();
-        assertThat(classContent.questions(quizId)).extracting(QuizQuestion::getId).startsWith(third, first, second);
-        assertThat(classContent.questions(revisionId)).extracting(QuizQuestion::getQuestionText)
-                .startsWith("Which word means goodbye?", "Choose hello.", "Complete: nǐ ____ (hello)");
-    }
-
     /**
-     * A3.16 and A3.19: a lesson's Flashcards activity has cards of its own (an older one without any reviews the key
+     * A3.16 and A3.19: a lesson's Flashcards activity has cards of its own (one without any reviews the key
      * phrases), and each quiz answer may carry feedback the learner reads on that wrong pick. Changes published to a
      * lesson of a published class tell its learners ("Lesson updated").
      */
@@ -450,39 +386,6 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void publishingRequiresTwoDistinctMatchingChoicesInStoredLessonMaterial() throws Exception {
-        String admin = api.adminToken();
-        long classId = api.draftClass(admin, "Matching checklist " + uniqueSuffix());
-        long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit"), "Greetings");
-        String lesson = ADMIN + "/lessons/" + lessonId;
-        api.readyLesson(admin, lessonId);
-        long gameId = jdbc.queryForObject("select id from matching_games where lesson_id = ?", Long.class, lessonId);
-
-        // Older rows can meet column constraints even when the choices are indistinguishable to the player.
-        jdbc.update("update matching_game_items set right_text = 'Greeting' where matching_game_id = ?", gameId);
-        mockMvc.perform(api.authGet(lesson, admin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.checklist.missing").value(contains("ACTIVITIES")));
-        mockMvc.perform(api.authPost(lesson + "/publish", admin)).andExpect(status().isBadRequest());
-
-        jdbc.update("delete from matching_game_items where matching_game_id = ? order by id desc limit 1", gameId);
-        mockMvc.perform(api.authGet(lesson, admin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.checklist.activitiesComplete").value(false));
-        mockMvc.perform(api.authPost(lesson + "/publish", admin)).andExpect(status().isBadRequest());
-
-        mockMvc.perform(api.jsonPut(lesson + "/activities/MATCHING/" + gameId, admin, Map.of(
-                        "type", "MATCHING", "title", "Match", "pairs", List.of(
-                                Map.of("chinese", "早", "pinyin", "zǎo", "meaning", "morning"),
-                                Map.of("chinese", "晚", "pinyin", "wǎn", "meaning", "evening")))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.checklist.missing").isEmpty());
-        mockMvc.perform(api.authPost(lesson + "/publish", admin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
-    }
-
-    @Test
     void publishingRequiresMediaForStoredListeningAndImageQuestions() throws Exception {
         String admin = api.adminToken();
         long classId = api.draftClass(admin, "Media checklist " + uniqueSuffix());
@@ -681,7 +584,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void choiceLabelsRemainDistinctWhenSavingAndPublishingOlderDrafts() throws Exception {
+    void theAnswersOfAQuestionMustAllBeDifferent() throws Exception {
         String admin = api.adminToken();
         long classId = api.draftClass(admin, "Answer labels " + uniqueSuffix());
         long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit"), "Pinyin tones");
@@ -696,12 +599,6 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPut(questionPath, admin, edit))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("The answers of a question must all be different."));
-
-        // An older draft could store the same label against two IDs, only one of which was marked correct.
-        jdbc.update("update quiz_options set option_text = 'mā' where question_id = ?", questionId);
-        mockMvc.perform(api.authGet(lesson, admin))
-                .andExpect(jsonPath("$.data.checklist.missing").value(contains("QUIZ")));
-        mockMvc.perform(api.authPost(lesson + "/publish", admin)).andExpect(status().isBadRequest());
 
         edit.put("options", List.of(Map.of("optionText", "mā", "correctOption", true),
                 Map.of("optionText", "mǎ", "correctOption", false)));
@@ -882,19 +779,19 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(get("/api/v1/public/classes/" + published.classId()))
                 .andExpect(jsonPath("$.data.summary.title").value(renamed))
                 .andExpect(jsonPath("$.data.summary.bestAfterUnit").value(4));
-        // The blank option clears "best after".
         // Replaying the committed edit is safe. A changed edit from the older form cannot overwrite it.
         mockMvc.perform(api.jsonPut(path, admin, details(renamed, 4)).param("expectedRevision", originalRevision))
                 .andExpect(status().isOk());
         mockMvc.perform(api.jsonPut(path, admin, details(renamed, null)).param("expectedRevision", originalRevision))
                 .andExpect(status().isConflict());
         String savedRevision = api.data(mockMvc.perform(api.authGet(path, admin)).andReturn()).path("detailsRevision").asText();
+        // The blank option clears "best after".
         mockMvc.perform(api.jsonPut(path, admin, details(renamed, null)).param("expectedRevision", savedRevision))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.bestAfterUnit").doesNotExist());
-        Map<String, Object> unknownCategory = new HashMap<>(details(renamed, null));
+        Map<String, Object> unknownCategory = details(renamed, null);
         unknownCategory.put("categoryId", 999_999);
-        mockMvc.perform(api.jsonPut(ADMIN + "/classes/" + published.classId(), admin, unknownCategory))
+        mockMvc.perform(api.jsonPut(path, admin, unknownCategory))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Selected learning category does not exist."));
         // Each saved edit of a published class is audited; the edits of a draft class are not.
@@ -950,12 +847,17 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit"), "Greetings");
         api.draftClass(admin, "Ma_" + suffix);
         api.draftClass(admin, "MāX" + suffix);
-        // uk_package_items_package_item rejects linking the same unit twice to one class.
-        assertThatThrownBy(() -> jdbc.update("""
+        // A unit belongs to exactly one class: it cannot be linked twice to its class or to another class.
+        String linkUnitAgain = """
                 insert into package_items (course_package_id, item_id, sort_order, created_at, updated_at)
-                select course_package_id, item_id, sort_order + 1, created_at, updated_at
+                select ?, item_id, sort_order + 1, created_at, updated_at
                 from package_items where course_package_id = ?
-                """, classId)).isInstanceOf(DataIntegrityViolationException.class);
+                """;
+        assertThatThrownBy(() -> jdbc.update(linkUnitAgain, classId, classId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        long otherClassId = api.draftClass(admin, "Other owner " + suffix);
+        assertThatThrownBy(() -> jdbc.update(linkUnitAgain, otherClassId, classId))
+                .isInstanceOf(DataIntegrityViolationException.class);
         jdbc.update("update course_packages set updated_at = '2020-01-01' where id = ?", classId);
         jdbc.update("update lessons set updated_at = '2020-01-01' where id = ?", lessonId);
 

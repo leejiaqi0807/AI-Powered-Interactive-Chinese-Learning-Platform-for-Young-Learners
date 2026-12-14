@@ -73,16 +73,23 @@ export interface AdminAiResponseReportResponse extends StudentAiResponseReportRe
   reviewerName?: string | null
 }
 
-/** The AI Helper toolbar: what SparkBot can do now and today's request count. */
+/** The learner AI features the AI Helper status reports (true = usable now). */
+export type AiHelperFeature =
+  | 'CHAT_TUTOR'
+  | 'XIAOMEI_CONVERSATION'
+  | 'QUIZ_GENERATOR'
+  | 'STORY_GENERATOR'
+  | 'HANDWRITING_CHECK'
+  | 'PRONUNCIATION_CHECK'
+
+/** The AI Helper toolbar: which AI features work now (each can be configured or turned off on its own) and today's request count. */
 export interface AiHelperStatus {
-  available: boolean
-  speechCheckAvailable: boolean
-  handwritingCheckAvailable: boolean
-  audioUploadMaxBytes?: number
-  imageUploadMaxBytes?: number
+  features: Record<AiHelperFeature, boolean>
+  audioUploadMaxBytes: number
+  imageUploadMaxBytes: number
   usedToday: number
   dailyLimit: number
-  dailyQuotaResetsAt?: string
+  dailyQuotaResetsAt: string
   /** The admin's AI notice, shown with every AI answer. */
   aiNotice: string
 }
@@ -150,7 +157,7 @@ interface PronunciationFeedback {
   fluency: number | null
   completeness: number | null
   issues: PronunciationIssue[]
-  toneComparisons?: ToneComparison[]
+  toneComparisons: ToneComparison[]
 }
 
 /** A pronunciation or handwriting practice score; only the student sees it. */
@@ -160,9 +167,7 @@ export interface PracticeCheck {
   targetText: string
   lessonTitle?: string | null
   score: number
-  /** Historical scores based on transcription. */
-  clarityScore: number | null
-  paceScore: number | null
+  /** A recording's pronunciation assessment; null for handwriting. */
   pronunciation?: PronunciationFeedback | null
   headline: string
   feedback?: string | null
@@ -202,8 +207,8 @@ export interface AiReportPayload extends AiReportAttachment {
 export interface AdminAiUsageLogResponse {
   id: number
   userName: string
-  /** Historical logs can have an unknown or missing role. */
-  userRole: string | null
+  /** The account's role when it made the request. */
+  userRole: UserRole
   featureKey: AiFeatureKey
   status: AiResultStatus
   errorSummary?: string | null
@@ -236,4 +241,115 @@ export interface AdminAiUsageFilters {
   featureType?: AiUsageFeatureKey | ''
   status?: AiResultStatus | ''
   userRole?: UserRole | ''
+}
+
+/** Every AI feature an admin configures on its own (Admin › AI › Providers; the server's `AiFeature`), in its order. */
+export const AI_PROVIDER_FEATURES = [
+  'CHAT_TUTOR',
+  'XIAOMEI_CONVERSATION',
+  'QUIZ_GENERATOR',
+  'STORY_GENERATOR',
+  'LEARNING_PLAN',
+  'QUIZ_DRAFT',
+  'HANDWRITING_CHECK',
+  'PRONUNCIATION_CHECK',
+  'LIVE_VIDEO',
+] as const
+
+export type AiProviderFeature = (typeof AI_PROVIDER_FEATURES)[number]
+
+/** What a feature needs: a text model, a model that reads photos, the speech service or the live video service. */
+export type AiFeatureKind = 'TEXT' | 'IMAGE' | 'SPEECH' | 'VIDEO'
+
+/** DEFAULT: the server configuration; CUSTOM: the values saved on the Providers page; OFF: the feature is unavailable. */
+export type AiProviderSource = 'DEFAULT' | 'CUSTOM' | 'OFF'
+
+export const AI_TEXT_PROVIDERS = ['openai', 'anthropic', 'deepseek', 'openai-compatible'] as const
+
+export const AI_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+
+/** Why a feature does not work now (null when it does). */
+export type AiProviderProblem =
+  | 'MASTER_SWITCH_OFF'
+  | 'OFF'
+  | 'NOT_CONFIGURED'
+  | 'MISSING_KEY'
+  | 'MISSING_MODEL'
+  | 'INVALID_URL'
+  | 'KEY_UNREADABLE'
+  | 'NO_IMAGE_SUPPORT'
+  | 'MISSING_CREDENTIALS'
+
+export interface AdminAiFeatureStatus {
+  available: boolean
+  /** The provider and model requests really go to, when the feature has one. */
+  provider: string | null
+  model: string | null
+  problem: AiProviderProblem | null
+}
+
+/**
+ * One feature's saved settings. Secrets are never sent: only whether one is saved and its last 4 characters (`…a1b2`).
+ * Fields of another kind are null.
+ */
+export interface AdminAiFeatureConfig {
+  feature: AiProviderFeature
+  kind: AiFeatureKind
+  source: AiProviderSource
+  /** 0 for a feature that was never saved; sent back as `expectedRevision`. */
+  revision: number
+  provider: string | null
+  apiBaseUrl: string | null
+  modelName: string | null
+  effort: string | null
+  apiKeySet: boolean
+  apiKeyHint: string | null
+  secretId: string | null
+  appId: string | null
+  secretKeySet: boolean
+  secretKeyHint: string | null
+  deploymentId: string | null
+  status: AdminAiFeatureStatus
+  updatedAt: string | null
+  updatedBy: string | null
+}
+
+/** `GET /admin/ai/providers`: the master switch, what the server configuration offers, and every feature. */
+export interface AdminAiProviders {
+  /** `AI_ENABLE_REAL_PROVIDER`: when off, no feature can reach a provider whatever is saved. */
+  masterSwitchOn: boolean
+  serverDefaults: {
+    text: { configured: boolean; provider: string | null; model: string | null; imageCapable: boolean }
+    speech: { configured: boolean }
+    video: { configured: boolean }
+  }
+  features: AdminAiFeatureConfig[]
+}
+
+/**
+ * `PUT /admin/ai/providers/{feature}`: fields of another kind are null; a null `apiKey` / `secretKey` keeps the saved
+ * secret, a new one replaces it.
+ */
+export interface AdminAiFeatureUpdate {
+  source: AiProviderSource
+  provider: string | null
+  apiBaseUrl: string | null
+  modelName: string | null
+  effort: string | null
+  apiKey: string | null
+  secretId: string | null
+  secretKey: string | null
+  appId: string | null
+  deploymentId: string | null
+}
+
+/**
+ * "Test connection": whether a tiny prompt got an answer. `message` is one fixed English sentence (translated by the
+ * server-message catalogue); `detail` is the provider's technical summary ("Provider answered with HTTP 401."), only
+ * when the provider did not answer, shown as sent.
+ */
+export interface AdminAiProviderTestResult {
+  ok: boolean
+  message: string
+  detail: string | null
 }

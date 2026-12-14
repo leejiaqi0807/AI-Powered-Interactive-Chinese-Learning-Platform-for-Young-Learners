@@ -40,7 +40,10 @@ public class XiaomeiMemoryNote extends BaseEntity {
             foreignKey = @ForeignKey(name = "fk_xiaomei_memory_notes_student_user"))
     private User studentUser;
 
-    /** An older plan title can be cleared while keeping the identity and forgotten state of the note. */
+    /**
+     * Null for a goal note whose plan was built from rules or whose title can no longer be shared (after a rename it
+     * holds the learner's name): the note keeps its identity and forgotten state.
+     */
     @Column(name = "note_text", length = MAX_TEXT_LENGTH)
     private String text;
 

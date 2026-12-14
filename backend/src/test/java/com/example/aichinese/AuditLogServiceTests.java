@@ -63,7 +63,7 @@ class AuditLogServiceTests {
         when(userRepository.getReferenceById(ACTOR_ID)).thenReturn(actorReference);
 
         service.record(
-                new SecurityUserDetails(actor()),
+                new SecurityUserDetails(actor()).withSession(true, "session-1"),
                 ACTION_TYPE,
                 TARGET_TYPE,
                 TARGET_ID,

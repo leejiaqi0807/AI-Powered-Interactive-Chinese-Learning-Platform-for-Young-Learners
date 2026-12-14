@@ -203,9 +203,7 @@ public class AuthService {
 
     /**
      * "Sign out" (Account › This device): ends this browser's session only (its refresh cookie and access tokens); the
-     * account's other devices stay signed in. A request whose access token names no session (one issued before
-     * sessions were named) signs the account out everywhere. A password change or account deletion always ends every
-     * session.
+     * account's other devices stay signed in. A password change or account deletion always ends every session.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void logout(SecurityUserDetails currentUser) {
@@ -216,17 +214,12 @@ public class AuthService {
         if (!AccountGuards.isAvailable(user) || user.getSessionVersion() != currentUser.getSessionVersion()) {
             return;
         }
-        if (currentUser.getSessionId() != null) {
-            if (refreshTokenService.endSession(user, currentUser.getSessionId()) > 0) {
-                auditUser(user, "LOGOUT", "User signed out of this browser; other sessions stay signed in.");
-            }
-            return;
+        if (refreshTokenService.endSession(user, currentUser.getSessionId()) > 0) {
+            auditUser(user, "LOGOUT", "User signed out of this browser; other sessions stay signed in.");
         }
-        refreshTokenService.invalidateSessions(user);
-        auditUser(user, "LOGOUT", "User signed out and invalidated existing bearer tokens.");
     }
 
-    /** When this browser's session started (Account › This device: "signed in since 12 May"); null when unknown. */
+    /** When this browser's session started (Account › This device: "signed in since 12 May"). */
     @Transactional(readOnly = true)
     public SessionResponse currentSession(SecurityUserDetails currentUser) {
         return new SessionResponse(refreshTokenService.sessionStartedAt(currentUser.getUserId(), currentUser.getSessionId()));
@@ -266,12 +259,7 @@ public class AuthService {
      */
     @Transactional(readOnly = true)
     public LinkTokenResponse checkResetToken(String rawToken) {
-        PasswordResetToken token = findResetToken(rawToken);
-        if (!AccountGuards.isAvailable(token.getUser())) {
-            throw new ResponseStatusException(BAD_REQUEST, GENERIC_RESET_TOKEN_INVALID_MESSAGE);
-        }
-        requireResetTokenUnusedAndUnexpired(token);
-        return new LinkTokenResponse(token.getUser().getEmail());
+        return new LinkTokenResponse(findUsableResetToken(rawToken).getUser().getEmail());
     }
 
     /**
@@ -282,13 +270,9 @@ public class AuthService {
     public void resetPassword(ResetPasswordRequest request, String clientIp) {
         validatePasswords(request.password(), request.confirmPassword());
 
-        PasswordResetToken token = findResetToken(request.token());
-        User user = token.getUser();
         // Check token usability and encode the new password before acquiring row write locks so BCrypt(12) never holds locks.
-        if (!AccountGuards.isAvailable(user)) {
-            throw new ResponseStatusException(BAD_REQUEST, GENERIC_RESET_TOKEN_INVALID_MESSAGE);
-        }
-        requireResetTokenUnusedAndUnexpired(token);
+        PasswordResetToken token = findUsableResetToken(request.token());
+        User user = token.getUser();
         String encodedPassword = passwordEncoder.encode(request.password());
 
         entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
@@ -394,8 +378,7 @@ public class AuthService {
             User user) {
         AccountGuards.requireAvailable(user);
         AccountGuards.requireCurrent(user, currentUser.getSessionVersion());
-        if (currentUser.getSessionId() != null
-                && !refreshTokenService.isSessionActive(user.getId(), currentUser.getSessionId())) {
+        if (!refreshTokenService.isSessionActive(user.getId(), currentUser.getSessionId())) {
             throw new ResponseStatusException(UNAUTHORIZED, FriendlyErrorMessageResolver.sessionExpiredMessage());
         }
         String limiterKey = user.getEmail();
@@ -449,9 +432,15 @@ public class AuthService {
                 refreshToken);
     }
 
-    private PasswordResetToken findResetToken(String rawToken) {
-        return passwordResetTokenRepository.findByTokenHash(SecureTokens.sha256Hex(rawToken.strip()))
+    /** The token of a link that still works: its account is available, and it is neither used nor expired. */
+    private PasswordResetToken findUsableResetToken(String rawToken) {
+        PasswordResetToken token = passwordResetTokenRepository.findByTokenHash(SecureTokens.sha256Hex(rawToken.strip()))
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, GENERIC_RESET_TOKEN_INVALID_MESSAGE));
+        if (!AccountGuards.isAvailable(token.getUser())) {
+            throw new ResponseStatusException(BAD_REQUEST, GENERIC_RESET_TOKEN_INVALID_MESSAGE);
+        }
+        requireResetTokenUnusedAndUnexpired(token);
+        return token;
     }
 
     private static void requireResetTokenUnusedAndUnexpired(PasswordResetToken token) {

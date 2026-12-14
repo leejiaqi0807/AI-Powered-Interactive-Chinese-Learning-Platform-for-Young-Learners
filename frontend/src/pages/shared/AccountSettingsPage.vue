@@ -280,7 +280,7 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { accountMessages } from '@/plugins/accountMessages'
 import { appLocale } from '@/plugins/i18n'
@@ -310,13 +310,6 @@ const SYSTEMS = [
   [/CrOS/, 'ChromeOS'],
   [/Linux/, 'Linux'],
 ] as const
-
-function detectBrowserDevice(agent: string): { browser?: string; os?: string } {
-  return {
-    browser: BROWSERS.find(([pattern]) => pattern.test(agent))?.[1],
-    os: SYSTEMS.find(([pattern]) => pattern.test(agent))?.[1],
-  }
-}
 
 const { t } = useLocalMessages({ account: accountMessages })
 const auth = useAuthStore()
@@ -395,7 +388,9 @@ function reloadAll(): void {
 
 /** "Chrome on Windows · signed in since 12 May": read from the user agent and the current session. */
 const deviceLine = computed(() => {
-  const { browser, os } = detectBrowserDevice(navigator.userAgent)
+  const agent = navigator.userAgent
+  const browser = BROWSERS.find(([pattern]) => pattern.test(agent))?.[1]
+  const os = SYSTEMS.find(([pattern]) => pattern.test(agent))?.[1]
   const device = browser && os ? t('account.deviceLine', { browser, os }) : (browser ?? t('account.deviceUnknown'))
   const signedInAt = sessionResource.data.value?.signedInAt
   return signedInAt ? t('account.deviceSince', { device, date: formatShortDate(signedInAt, appLocale.value) }) : device
@@ -502,9 +497,8 @@ async function saveProfile(): Promise<void> {
 
 const savingSummary = ref(false)
 const dailySummarySwitch = ref<HTMLInputElement | null>(null)
-const preferencesFailure = shallowRef<{ reason: unknown } | null>(null)
-const preferencesError = computed(() =>
-  preferencesFailure.value ? resolveApiError(preferencesFailure.value.reason, t('account.preferencesError')) : null,
+const { failure: preferencesFailure, error: preferencesError } = useRequestFailure((reason) =>
+  resolveApiError(reason, t('account.preferencesError')),
 )
 
 async function toggleDailySummary(enabled: boolean): Promise<void> {

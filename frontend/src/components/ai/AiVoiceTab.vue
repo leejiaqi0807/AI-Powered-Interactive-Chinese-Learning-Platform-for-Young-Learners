@@ -354,8 +354,8 @@ const lessons = computed<PracticeCheckLesson[]>(() => lessonsResource.data.value
 
 const typeAvailable = computed(() =>
   type.value === 'RECORDING'
-    ? Boolean(props.status?.speechCheckAvailable)
-    : Boolean(props.status?.handwritingCheckAvailable),
+    ? props.status?.features.PRONUNCIATION_CHECK === true
+    : props.status?.features.HANDWRITING_CHECK === true,
 )
 const locked = computed(() => checking.value || recorder.isBusy.value)
 

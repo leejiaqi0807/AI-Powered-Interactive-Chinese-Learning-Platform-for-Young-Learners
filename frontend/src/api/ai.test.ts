@@ -162,7 +162,6 @@ describe('admin AI wrappers', () => {
     expect(loadedLevels).toEqual({ levels, revision: 'rules-version' })
     expect(savedLevels).toEqual(loadedLevels)
 
-    expect(calls).toHaveLength(9)
     expect(calls).toMatchObject([
       { method: 'GET', url: '/admin/ai/reports', params: { page: 1, size: 8 }, data: undefined },
       { method: 'GET', url: '/admin/ai/reports/3', params: undefined, data: undefined },
@@ -192,6 +191,39 @@ describe('admin AI wrappers', () => {
     expect(calls[4]!.params).toEqual({ featureType: 'CHAT_TUTOR', userRole: 'STUDENT', page: 2, size: 10 })
   })
 
+  it('maps the AI provider settings to /admin/ai/providers with the revision, the source feature and a longer test wait', async () => {
+    const calls = installAxiosCapture()
+    const update = {
+      source: 'CUSTOM' as const,
+      provider: 'anthropic',
+      apiBaseUrl: null,
+      modelName: null,
+      effort: 'low',
+      apiKey: 'sk-test',
+      secretId: null,
+      secretKey: null,
+      appId: null,
+      deploymentId: null,
+    }
+
+    await adminAiApi.providers()
+    await adminAiApi.saveProvider('CHAT_TUTOR', update, 3)
+    await adminAiApi.applyProviderToAll('CHAT_TUTOR', 4)
+    await adminAiApi.testProvider('HANDWRITING_CHECK')
+
+    expect(calls).toMatchObject([
+      { method: 'GET', url: '/admin/ai/providers', params: undefined },
+      { method: 'PUT', url: '/admin/ai/providers/CHAT_TUTOR', params: { expectedRevision: 3 }, data: update },
+      {
+        method: 'POST',
+        url: '/admin/ai/providers/apply-to-all',
+        params: { from: 'CHAT_TUTOR', expectedRevision: 4 },
+        data: undefined,
+      },
+      { method: 'POST', url: '/admin/ai/providers/HANDWRITING_CHECK/test', timeout: 45_000 },
+    ])
+  })
+
   it('downloads the filtered usage log as a CSV file', async () => {
     const calls = installAxiosCapture((config) => ({
       ...axiosResponse(config, 200, new Blob(['Time,User'], { type: 'text/csv' })),
@@ -201,7 +233,6 @@ describe('admin AI wrappers', () => {
     const file = await adminAiApi.exportUsageLogs({ featureType: '', status: 'FAILED', userRole: '' })
 
     expect(file.fileName).toBe('ai-usage-log-2026-10-28.csv')
-    expect(calls).toHaveLength(1)
     expect(calls).toMatchObject([
       { url: '/admin/ai/usage-logs/export', params: { status: 'FAILED' }, responseType: 'blob' },
     ])

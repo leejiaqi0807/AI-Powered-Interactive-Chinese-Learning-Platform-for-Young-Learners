@@ -328,11 +328,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
 
         assertThat(body).doesNotContain("java.", "SupportTopic", "convert", "com.example");
 
-        MockMultipartHttpServletRequestBuilder retiredTopic = api.authMultipart(OWN, token);
-        retiredTopic.param("topic", "VERIFICATION").param("subject", "Retired topic").param("message", "Legacy value.");
-        mockMvc.perform(retiredTopic).andExpect(status().isBadRequest());
         mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
-                        Map.of("email", uniqueEmail("support-retired"), "topic", "VERIFICATION", "message", "Legacy."))
+                        Map.of("email", uniqueEmail("support-bad-topic"), "topic", "FOO", "message", "Unknown topic."))
                         .with(fromRemoteAddress(nextClientIp())))
                 .andExpect(status().isBadRequest());
 
@@ -392,6 +389,43 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         assertThat(supportReplies(mailSender, email)).hasSize(1);
         assertThat(jdbc.queryForObject("select count(*) from audit_logs where action_type = 'SUPPORT_REPLY_SENT' and target_id = ?",
                 Long.class, requestId)).isZero();
+    }
+
+    /**
+     * A reply is stored PENDING (support's messages always carry a delivery status) before its e-mail is sent, and
+     * ACCEPTED once the transport takes it. The test schema has V1's CHECK constraints too, so a reply first inserted
+     * without its status fails here as it would in production.
+     */
+    @Test
+    void aReplyIsStoredPendingWhileItsEmailIsSentThenAccepted() throws Exception {
+        assertThat(jdbc.queryForList(
+                "select constraint_name from information_schema.check_constraints where constraint_schema = database()",
+                String.class)).contains("chk_support_messages_delivery_status", "chk_course_packages_archived_at",
+                        "chk_lessons_status_before_archive", "chk_ai_practice_checks_pronunciation");
+        String email = uniqueEmail("reply-status");
+        String token = api.registerStudent(email);
+        long requestId = supportRequestId(createRequest(token, "Delivery status"));
+        String replies = "select delivery_status from support_messages where request_id = ? and from_support = 1";
+        List<String> whileSending = new ArrayList<>();
+        doAnswer(invocation -> {
+            SimpleMailMessage mail = invocation.getArgument(0);
+            if (mail.getSubject().startsWith("Re: #")) {
+                whileSending.addAll(jdbc.queryForList(replies, String.class, requestId));
+            }
+            return null;
+        }).when(mailSender).send(any(SimpleMailMessage.class));
+
+        mockMvc.perform(api.jsonPost(ADMIN + "/" + requestId + "/replies", api.adminToken(),
+                        Map.of("body", "Please try another browser.")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("ANSWERED"))
+                .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("ACCEPTED"));
+
+        assertThat(whileSending).containsExactly("PENDING");
+        assertThat(jdbc.queryForList(replies, String.class, requestId)).containsExactly("ACCEPTED");
+        assertThat(jdbc.queryForList("select delivery_status from support_messages where request_id = ? and"
+                + " from_support = 0", String.class, requestId)).containsExactly((String) null);
+        assertThat(supportReplies(mailSender, email)).hasSize(1);
     }
 
     @Test

@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.HintDto.Step;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
@@ -102,13 +102,13 @@ final class HintBuilder {
     // Ladders
 
     private static List<Step> choiceLadder(GradableItem item, boolean listening) {
-        List<ChoiceOption> options = item.options();
+        List<ChoiceOptionDto> options = item.options();
         int answerIndex = LearnAnswers.indexOf(options, item.answer());
         if (answerIndex < 0) {
             return List.of();
         }
-        ChoiceOption answer = options.get(answerIndex);
-        List<String> wrong = options.stream().map(ChoiceOption::text)
+        ChoiceOptionDto answer = options.get(answerIndex);
+        List<String> wrong = options.stream().map(ChoiceOptionDto::text)
                 .filter(text -> !item.isCorrect(text)).distinct().toList();
         Step ruleOut = null;
         if (wrong.size() >= 2) {
@@ -139,7 +139,7 @@ final class HintBuilder {
     }
 
     /** Fallback rung for a valid 2-option Hanzi question that has neither pinyin nor a maskable explanation. */
-    private static Step fallbackClue(ChoiceOption answer, boolean listening) {
+    private static Step fallbackClue(ChoiceOptionDto answer, boolean listening) {
         String text = answer.text() == null ? "" : answer.text().strip();
         if (text.codePointCount(0, text.length()) >= 2) {
             String first = Character.toString(text.codePointAt(0));
@@ -152,7 +152,7 @@ final class HintBuilder {
     }
 
     /** The middle step of a choice: the explanation without the answer, else the answer's first sound or letter. */
-    private static Step clue(GradableItem item, ChoiceOption answer, boolean listening) {
+    private static Step clue(GradableItem item, ChoiceOptionDto answer, boolean listening) {
         String extraMaskPinyin = item.type() == LearnQuestionType.HANZI ? item.pinyin() : null;
         String masked = maskedExplanation(
                 item.explanation(), answer, item.hanzi(), item.pinyin(), item.meaning(), extraMaskPinyin);
@@ -176,7 +176,7 @@ final class HintBuilder {
         return new Step("FIRST_LETTER", List.of(firstLetter), List.of(), null, null, List.of());
     }
 
-    private static String soundSource(GradableItem item, ChoiceOption answer, boolean listening) {
+    private static String soundSource(GradableItem item, ChoiceOptionDto answer, boolean listening) {
         if (answer.pinyin() != null && !answer.pinyin().isBlank()) {
             return answer.pinyin();
         }
@@ -207,7 +207,7 @@ final class HintBuilder {
      */
     static String maskedExplanation(
             String explanation,
-            ChoiceOption answer,
+            ChoiceOptionDto answer,
             String promptHanzi,
             String promptPinyin,
             String promptMeaning,

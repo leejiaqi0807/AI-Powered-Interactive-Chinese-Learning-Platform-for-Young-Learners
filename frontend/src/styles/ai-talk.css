@@ -67,7 +67,6 @@
 /* Talk stage and rail */
 .ai-helper-page:has(> .ai-talk) {
   min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
-  min-height: calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
 }
 
 /* The avatar and the live call use the same card dimensions below the tabs and notices. */
@@ -81,7 +80,6 @@
   /* Leave room for the voice controls and a transcript entry when a service notice wraps. */
   min-height: 32rem;
   max-height: max(34rem, calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 6rem));
-  max-height: max(34rem, calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 6rem));
 }
 
 .ai-talk-stage,
@@ -167,11 +165,6 @@
   from {
     opacity: 0.65;
     transform: translateY(4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -538,10 +531,8 @@
 }
 
 .ai-talk-rail-title {
-  margin: 0;
   color: var(--text-primary);
   font-size: var(--font-size-md);
-  font-weight: var(--font-weight-heading);
 }
 
 .ai-talk-scenarios {
@@ -663,7 +654,6 @@
 .ai-summary-title {
   color: var(--text-primary);
   font-size: var(--type-h1-size);
-  line-height: var(--line-height-snug);
   letter-spacing: var(--letter-spacing-display);
 }
 

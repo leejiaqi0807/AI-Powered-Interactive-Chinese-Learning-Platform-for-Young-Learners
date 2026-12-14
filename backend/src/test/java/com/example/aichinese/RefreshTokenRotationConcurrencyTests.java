@@ -26,9 +26,6 @@ import com.example.aichinese.support.ApiIntegrationTest;
 class RefreshTokenRotationConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
-    private RefreshTokenService refreshTokenService;
-
-    @Autowired
     private RefreshTokenRepository refreshTokenRepository;
 
     @Test

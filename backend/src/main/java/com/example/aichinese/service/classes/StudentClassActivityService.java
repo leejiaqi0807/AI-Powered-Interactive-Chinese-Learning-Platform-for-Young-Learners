@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.classes.ClassRequests;
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.ClassActivityCompletion;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.MatchingGameItem;
@@ -67,7 +67,7 @@ public class StudentClassActivityService {
     }
 
     @Transactional(readOnly = true)
-    public LessonViews.ActivityPlay play(SecurityUserDetails currentUser, String type, Long activityId) {
+    public LessonResponses.ActivityPlay play(SecurityUserDetails currentUser, String type, Long activityId) {
         OpenActivity open = open(studentAccess.requireStudent(currentUser), type, activityId);
         List<LessonActivity> activities = content.activities(open.lesson().getId()).stream()
                 .filter(ClassContentSupport::isLive)
@@ -75,21 +75,21 @@ public class StudentClassActivityService {
         // Entities are equal by type and id; the open activity is one of the lesson's live activities.
         int index = activities.indexOf(open.activity());
         ClassActivityType activityType = ClassContentSupport.typeOf(open.activity());
-        List<LessonViews.KeyPhrase> cards = List.of();
-        List<LessonViews.TraceCharacter> characters = List.of();
-        List<LessonViews.MatchWord> words = List.of();
+        List<LessonResponses.KeyPhrase> cards = List.of();
+        List<LessonResponses.TraceCharacter> characters = List.of();
+        List<LessonResponses.MatchWord> words = List.of();
         List<String> meanings = List.of();
         switch (activityType) {
             case FLASHCARDS -> cards = flashcards(open);
             case TRACING -> characters = TracingCharacters.read((TracingExercise) open.activity());
             case MATCHING -> {
                 List<MatchingGameItem> items = content.matchingItems(activityId);
-                words = items.stream().map(item -> new LessonViews.MatchWord(item.getId(), item.getLeftText(), item.getPinyin())).toList();
+                words = items.stream().map(item -> new LessonResponses.MatchWord(item.getId(), item.getLeftText(), item.getPinyin())).toList();
                 meanings = new ArrayList<>(items.stream().map(MatchingGameItem::getRightText).toList());
                 Collections.shuffle(meanings);
             }
         }
-        return new LessonViews.ActivityPlay(
+        return new LessonResponses.ActivityPlay(
                 activityType.name(),
                 activityId,
                 open.classId(),
@@ -106,38 +106,30 @@ public class StudentClassActivityService {
                 meanings);
     }
 
-    /** Older flashcard activities use the lesson's key phrases. */
-    private List<LessonViews.KeyPhrase> flashcards(OpenActivity open) {
-        List<LessonViews.KeyPhrase> own = content.cardViews(open.activity().getId());
+    /** A Flashcards activity without cards of its own shows the lesson's key phrases. */
+    private List<LessonResponses.KeyPhrase> flashcards(OpenActivity open) {
+        List<LessonResponses.KeyPhrase> own = content.cardViews(open.activity().getId());
         return own.isEmpty() ? content.keyPhraseViews(open.lesson().getId()) : own;
     }
 
     /** Flashcards (every card reviewed) and tracing (not graded) complete when the student says so. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LessonViews.ActivityOutcome complete(SecurityUserDetails currentUser, String type, Long activityId) {
+    public LessonResponses.ActivityOutcome complete(SecurityUserDetails currentUser, String type, Long activityId) {
         OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), type, activityId);
-        boolean hasMaterial = switch (ClassContentSupport.typeOf(open.activity())) {
-            case FLASHCARDS -> !flashcards(open).isEmpty();
-            case TRACING -> !TextUtils.isBlankOrSpaces(((TracingExercise) open.activity()).getTargetCharacter());
-            case MATCHING -> throw new ResponseStatusException(BAD_REQUEST, "Check your pairs to finish a matching activity.");
-        };
-        if (!hasMaterial) {
-            throw new ResponseStatusException(BAD_REQUEST, "This activity has no learning material yet.");
+        if (ClassContentSupport.typeOf(open.activity()) == ClassActivityType.MATCHING) {
+            throw new ResponseStatusException(BAD_REQUEST, "Check your pairs to finish a matching activity.");
         }
         return recordOutcome(open, List.of());
     }
 
     /** Checks the student's pairs; the activity completes when every pair is right. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LessonViews.ActivityOutcome checkMatching(
+    public LessonResponses.ActivityOutcome checkMatching(
             SecurityUserDetails currentUser,
             Long activityId,
             ClassRequests.MatchingAnswer request) {
         OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), ClassActivityType.MATCHING.name(), activityId);
         List<MatchingGameItem> items = content.matchingItems(activityId);
-        if (items.isEmpty()) {
-            throw new ResponseStatusException(BAD_REQUEST, "This activity has no learning material yet.");
-        }
         Map<Long, String> chosen = new HashMap<>();
         for (ClassRequests.ChosenPair pair : request.pairs()) {
             if (chosen.containsKey(pair.wordId())) {
@@ -145,20 +137,20 @@ public class StudentClassActivityService {
             }
             chosen.put(pair.wordId(), pair.meaning());
         }
-        List<LessonViews.PairResult> results = new ArrayList<>();
+        List<LessonResponses.PairResult> results = new ArrayList<>();
         boolean allRight = true;
         for (MatchingGameItem item : items) {
             String meaning = chosen.remove(item.getId());
             boolean correct = meaning != null
                     && TextUtils.normalizeAnswerText(meaning).equals(TextUtils.normalizeAnswerText(item.getRightText()));
             allRight &= correct;
-            results.add(new LessonViews.PairResult(item.getId(), correct));
+            results.add(new LessonResponses.PairResult(item.getId(), correct));
         }
         if (!chosen.isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, "Pair the words of this activity only.");
         }
         if (!allRight) {
-            return new LessonViews.ActivityOutcome(false, results, false);
+            return new LessonResponses.ActivityOutcome(false, results, false);
         }
         return recordOutcome(open, results);
     }
@@ -168,7 +160,7 @@ public class StudentClassActivityService {
      * setting of its quiz).
      */
     @Transactional(readOnly = true)
-    public LessonViews.MatchHint matchingHint(SecurityUserDetails currentUser, Long activityId, Long wordId) {
+    public LessonResponses.MatchHint matchingHint(SecurityUserDetails currentUser, Long activityId, Long wordId) {
         OpenActivity open = open(studentAccess.requireStudent(currentUser), ClassActivityType.MATCHING.name(), activityId);
         if (!hintsAllowed(open.lesson())) {
             throw new ResponseStatusException(BAD_REQUEST, "Hints are not available in this activity.");
@@ -177,7 +169,7 @@ public class StudentClassActivityService {
         return content.matchingItems(activityId).stream()
                 .filter(item -> item.getId().equals(wordId))
                 .findFirst()
-                .map(item -> new LessonViews.MatchHint(item.getId(), item.getRightText()))
+                .map(item -> new LessonResponses.MatchHint(item.getId(), item.getRightText()))
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Pair the words of this activity only."));
     }
 
@@ -189,7 +181,7 @@ public class StudentClassActivityService {
     }
 
     /** Saves the completion and the progress it earns while the caller holds the learner's lock. */
-    private LessonViews.ActivityOutcome recordOutcome(OpenActivity open, List<LessonViews.PairResult> results) {
+    private LessonResponses.ActivityOutcome recordOutcome(OpenActivity open, List<LessonResponses.PairResult> results) {
         ClassActivityType type = ClassContentSupport.typeOf(open.activity());
         LocalDateTime now = LocalDateTime.now();
         ClassActivityCompletion completion = completionRepository
@@ -208,10 +200,10 @@ public class StudentClassActivityService {
         completion.setCompletedAt(now);
         completionRepository.save(completion);
         ClassProgressService.LessonState after = progress.recordProgress(open.student(), open.lesson());
-        return new LessonViews.ActivityOutcome(true, results, firstCompletion && after.completed());
+        return new LessonResponses.ActivityOutcome(true, results, firstCompletion && after.completed());
     }
 
-    private static LessonViews.ActivityRef ref(LessonActivity activity) {
-        return new LessonViews.ActivityRef(ClassContentSupport.typeOf(activity).name(), activity.getId());
+    private static LessonResponses.ActivityRef ref(LessonActivity activity) {
+        return new LessonResponses.ActivityRef(ClassContentSupport.typeOf(activity).name(), activity.getId());
     }
 }

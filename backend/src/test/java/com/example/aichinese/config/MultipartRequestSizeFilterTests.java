@@ -43,7 +43,7 @@ class MultipartRequestSizeFilterTests {
 
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
-        filter.doFilter(multipartRequest("/api/v1/teachers/lessons/1/video", 128L), response, chain);
+        filter.doFilter(multipartRequest("/api/v1/admin/lessons/1/quiz", 128L), response, chain);
         assertThat(response.getStatus()).isEqualTo(415);
         assertThat(chain.getRequest()).isNull();
     }
@@ -118,24 +118,24 @@ class MultipartRequestSizeFilterTests {
 
     @Test
     void wrappedPreParsedMultipartRequestUsesFileSizesEvenWithoutContentLength() throws Exception {
-        MockMultipartHttpServletRequest small = new MockMultipartHttpServletRequest();
-        small.setMethod("POST");
-        small.setRequestURI(SUPPORT_PATH);
-        small.addHeader(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=test");
-        small.addFile(new MockMultipartFile("screenshot", "shot.png", "image/png", new byte[128]));
         MockFilterChain passChain = new MockFilterChain();
 
-        filter.doFilter(new HttpServletRequestWrapper(small), new MockHttpServletResponse(), passChain);
+        filter.doFilter(preParsedScreenshot(128), new MockHttpServletResponse(), passChain);
         assertThat(passChain.getRequest()).isNotNull();
 
         uploads.setSupportScreenshotMaxFileSize(DataSize.ofBytes(100));
-        MockMultipartHttpServletRequest oversized = new MockMultipartHttpServletRequest();
-        oversized.setMethod("POST");
-        oversized.setRequestURI(SUPPORT_PATH);
-        oversized.addHeader(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=test");
-        oversized.addFile(new MockMultipartFile("screenshot", "big.png", "image/png",
-                new byte[(int) MultipartRequestSizeFilter.MULTIPART_OVERHEAD_BYTES + 101]));
-        assertRejectedWithPayloadTooLarge(new HttpServletRequestWrapper(oversized));
+        assertRejectedWithPayloadTooLarge(
+                preParsedScreenshot((int) MultipartRequestSizeFilter.MULTIPART_OVERHEAD_BYTES + 101));
+    }
+
+    /** A support screenshot upload already parsed by Spring, wrapped, and sent without a Content-Length. */
+    private static HttpServletRequestWrapper preParsedScreenshot(int fileBytes) {
+        MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
+        request.setMethod("POST");
+        request.setRequestURI(SUPPORT_PATH);
+        request.addHeader(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=test");
+        request.addFile(new MockMultipartFile("screenshot", "shot.png", "image/png", new byte[fileBytes]));
+        return new HttpServletRequestWrapper(request);
     }
 
     private static UploadProperties uploadProperties() {

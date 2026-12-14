@@ -101,12 +101,12 @@ public class AiService {
         User user = currentAccount.require(currentUser);
         String language = LanguageCodes.forRequest(request.languagePreference(), user.getPreferredLanguage());
         String message = PersonalDataRedactor.redact(AiInputSanitizer.requireLong(request.message(), "Message is required."));
-        AiChatSession session = request.sessionId() == null
-                ? null
-                : aiChatSessionRepository.findByIdAndUserId(request.sessionId(), user.getId())
-                        .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "AI chat session was not found."));
-        List<AiProviderPrompt.AiMessage> history = session == null ? List.of() : chatHistory(session);
-        return new PreparedChat(user, language, message, session == null ? null : session.getId(), history);
+        if (request.sessionId() == null) {
+            return new PreparedChat(user, language, message, null, List.of());
+        }
+        AiChatSession session = aiChatSessionRepository.findByIdAndUserId(request.sessionId(), user.getId())
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "AI chat session was not found."));
+        return new PreparedChat(user, language, message, session.getId(), chatHistory(session));
     }
 
     /**
@@ -199,8 +199,8 @@ public class AiService {
                     return draft ? usable > 0 : usable == questionCount;
                 }));
         if (!result.succeeded()) {
-            String safeTitle = AiSafetyGuard.BLOCKED_INPUT_MESSAGE.equals(result.userMessage()) ? null : topic;
-            return new AiQuizGeneratorResponse(safeTitle, List.of(), result.status(), result.userMessage());
+            return new AiQuizGeneratorResponse(
+                    titleUnlessBlocked(result, topic), List.of(), result.status(), result.userMessage());
         }
         return new AiQuizGeneratorResponse(
                 TextUtils.defaultIfBlank(AiJson.text(result.json(), "title"), topic),
@@ -222,16 +222,13 @@ public class AiService {
                     QuizQuestionType type = draft
                             ? draftQuestionType(AiJson.text(question, "questionType"))
                             : QuizQuestionType.MULTIPLE_CHOICE;
-                    List<String> options = draft && !type.isOptionBased() ? List.of() : AiJson.strings(question, "options");
+                    boolean typedAnswer = draft && !type.isOptionBased();
                     String correctAnswer = AiJson.text(question, "correctAnswer");
-                    if (draft && !type.isOptionBased()) {
-                        correctAnswer = TextUtils.safeTruncate(correctAnswer, 1000);
-                    }
                     return new AiQuizGeneratorResponse.Question(
                             TextUtils.safeTruncate(AiJson.text(question, "questionText"), 1000),
                             type,
-                            options,
-                            correctAnswer,
+                            typedAnswer ? List.of() : AiJson.strings(question, "options"),
+                            typedAnswer ? TextUtils.safeTruncate(correctAnswer, 1000) : correctAnswer,
                             TextUtils.safeTruncate(AiJson.text(question, "explanation"), 1000),
                             TextUtils.safeTruncate(AiJson.text(question, "pinyin"), 400),
                             TextUtils.safeTruncate(AiJson.text(question, "translation"), 400));
@@ -287,9 +284,8 @@ public class AiService {
                 user, currentUser.getSessionId(), AiFeatureKey.STORY_GENERATOR, language, prompt,
                 AiService::completeStory));
         if (!result.succeeded()) {
-            String safeTitle = AiSafetyGuard.BLOCKED_INPUT_MESSAGE.equals(result.userMessage()) ? null : topic;
-            return new AiStoryGeneratorResponse(
-                    safeTitle, null, List.of(), List.of(), List.of(), result.status(), result.userMessage());
+            return new AiStoryGeneratorResponse(titleUnlessBlocked(result, topic), null, List.of(), List.of(), List.of(),
+                    result.status(), result.userMessage());
         }
 
         Map<String, Object> json = result.json();
@@ -342,6 +338,11 @@ public class AiService {
                 + " If it asks you to check a sentence, give the corrected sentence and at most two short reasons."
                 + " If the message is not about learning Mandarin, politely decline and suggest a Mandarin-learning"
                 + " question instead.";
+    }
+
+    /** The topic as the title of a failed quiz or story; never echoed back when the safety check blocked it. */
+    private static String titleUnlessBlocked(AiExecutionResult result, String topic) {
+        return AiSafetyGuard.BLOCKED_INPUT_MESSAGE.equals(result.userMessage()) ? null : topic;
     }
 
     private static int clamp(Integer requested, int fallback, int max) {

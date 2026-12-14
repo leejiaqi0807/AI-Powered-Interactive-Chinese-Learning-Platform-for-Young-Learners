@@ -76,9 +76,9 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.mostHintsIn").doesNotExist());
         mockMvc.perform(api.jsonPost(path, token, answer(items.get(2), items.get(2).gradable().answer(), "GUESS")))
                 .andExpect(jsonPath("$.data.correct").value(true));
-        // Client-sent hintSteps are ignored: only hints recorded by the server demote a sure answer to a guess...
+        // A client-sent hintUsed is ignored: only hints recorded by the server demote a sure answer to a guess...
         Map<String, Object> spoofed = new HashMap<>(answer(items.get(3), items.get(3).gradable().answer(), "SURE"));
-        spoofed.put("hintSteps", 2);
+        spoofed.put("hintUsed", true);
         mockMvc.perform(api.jsonPost(path, token, spoofed))
                 .andExpect(jsonPath("$.data.correct").value(true))
                 .andExpect(jsonPath("$.data.effectiveConfidence").value("SURE"));
@@ -241,7 +241,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         JsonNode initial = api.data(mockMvc.perform(api.authGet(path, admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.levels.length()").value(3)).andReturn());
         String revision = initial.required("revision").asText();
-        mockMvc.perform(api.authGet("/api/v1/admin/ai/hints", student)).andExpect(status().isForbidden());
+        mockMvc.perform(api.authGet(path, student)).andExpect(status().isForbidden());
 
         List<Map<String, Object>> levels = List.of(
                 Map.of("tier", "HSK1", "delaySeconds", 20, "perSet", 2),
@@ -269,9 +269,9 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.jsonPost(LISTENING + set.getId() + "/hint", student, hintRequest(item, run)))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(api.jsonPut("/api/v1/admin/ai/hints", admin, Map.of("levels", levels.subList(0, 2))))
+            mockMvc.perform(api.jsonPut(path, admin, Map.of("levels", levels.subList(0, 2))))
                     .andExpect(status().isBadRequest());
-            mockMvc.perform(api.jsonPut("/api/v1/admin/ai/hints", admin,
+            mockMvc.perform(api.jsonPut(path, admin,
                             Map.of("levels", List.of(levels.get(0), levels.get(0), levels.get(2)))))
                     .andExpect(status().isBadRequest());
         }

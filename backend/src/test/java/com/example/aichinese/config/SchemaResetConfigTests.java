@@ -17,9 +17,10 @@ import org.springframework.boot.test.util.TestPropertyValues;
  */
 class SchemaResetConfigTests {
 
+    private final DataSource dataSource = mock(DataSource.class);
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(SchemaResetConfig.class)
-            .withBean(DataSource.class, () -> mock(DataSource.class));
+            .withBean(DataSource.class, () -> dataSource);
 
     @Test
     void beanIsNotRegisteredWhenFlywayIsEnabledOrDatabaseIsEmpty() {
@@ -39,11 +40,7 @@ class SchemaResetConfigTests {
     @Test
     void startupFailsWhenProdOrProductionProfileIsActiveEvenWithFlywayDisabled() {
         for (String profile : new String[] { "prod", "production" }) {
-            DataSource dataSource = mock(DataSource.class);
-            new ApplicationContextRunner()
-                    .withUserConfiguration(SchemaResetConfig.class)
-                    .withBean(DataSource.class, () -> dataSource)
-                    .withPropertyValues(
+            runner.withPropertyValues(
                             "spring.profiles.active=" + profile,
                             "app.schema-reset.database=ai_chinese_learning_test",
                             "spring.flyway.enabled=false")
@@ -60,11 +57,7 @@ class SchemaResetConfigTests {
 
     @Test
     void refusesThePersistentDatabaseNameBeforeOpeningConnection() {
-        DataSource dataSource = mock(DataSource.class);
-        new ApplicationContextRunner()
-                .withUserConfiguration(SchemaResetConfig.class)
-                .withBean(DataSource.class, () -> dataSource)
-                .withPropertyValues(
+        runner.withPropertyValues(
                         "app.schema-reset.database=ai_chinese_learning",
                         "spring.flyway.enabled=false")
                 .run(context -> {

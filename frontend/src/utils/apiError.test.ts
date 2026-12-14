@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { hasServerMessage, isNetworkError, resolveApiError } from './apiError'
+import { apiFieldErrors, hasServerMessage, isNetworkError, resolveApiError } from './apiError'
 
 describe('resolveApiError', () => {
   it('uses sanitized backend messages before generic fallbacks', () => {
@@ -106,5 +106,34 @@ describe('hasServerMessage', () => {
     expect(hasServerMessage(refusal(undefined), TAKEN)).toBe(false)
     expect(hasServerMessage(new Error(TAKEN), TAKEN)).toBe(false)
     expect(hasServerMessage(null, TAKEN)).toBe(false)
+  })
+})
+
+describe('apiFieldErrors', () => {
+  it('takes the first readable message of each field the server rejected', () => {
+    const reason = {
+      response: {
+        status: 400,
+        data: {
+          message: 'The information you entered is incomplete or invalid. Please check it and try again.',
+          fieldErrors: {
+            apiKey: ['Enter the API key.', 'Second'],
+            modelName: ['  Enter the model name  for this provider. '],
+            x: [],
+          },
+        },
+      },
+    }
+
+    expect(apiFieldErrors(reason)).toEqual({
+      apiKey: 'Enter the API key.',
+      modelName: 'Enter the model name for this provider.',
+    })
+  })
+
+  it('is empty for failures without field errors', () => {
+    expect(apiFieldErrors(null)).toEqual({})
+    expect(apiFieldErrors({ response: { status: 409, data: { message: 'Changed.' } } })).toEqual({})
+    expect(apiFieldErrors({ response: { data: { fieldErrors: 'nope' } } })).toEqual({})
   })
 })

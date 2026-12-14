@@ -49,13 +49,8 @@ describe('interface language', () => {
   it('hydrates the stored language on cold module start', async () => {
     window.localStorage.setItem(storageKeys.language, 'zh-CN')
     vi.resetModules()
-    try {
-      const fresh = await import('./i18n')
-      expect(fresh.appLocale.value).toBe('zh-CN')
-      expect(document.documentElement.lang).toBe('zh-CN')
-      fresh.setLocale('en')
-    } finally {
-      vi.resetModules()
-    }
+    const fresh = await import('./i18n')
+    expect(fresh.appLocale.value).toBe('zh-CN')
+    expect(document.documentElement.lang).toBe('zh-CN')
   })
 })

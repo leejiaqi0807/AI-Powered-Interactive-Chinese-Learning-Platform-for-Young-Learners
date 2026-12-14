@@ -7,8 +7,8 @@ import static com.example.aichinese.entity.enums.LearningStage.SCAFFOLDED;
 import java.util.List;
 import java.util.stream.Stream;
 
-import com.example.aichinese.dto.learn.ChoiceOption;
-import com.example.aichinese.dto.learn.PracticeItemData;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
+import com.example.aichinese.dto.learn.PracticeItemDto;
 import com.example.aichinese.dto.learn.PracticeSetRequest;
 import com.example.aichinese.entity.enums.LearningStage;
 import com.example.aichinese.entity.enums.PracticeType;
@@ -241,7 +241,7 @@ final class PracticeSetContent {
                         word("Tomorrow", "明天", "míngtiān", "明 名天 鸣天"))));
     }
 
-    private static SetSpec set(PracticeType type, String title, LearningStage stage, int hsk, List<PracticeItemData> items) {
+    private static SetSpec set(PracticeType type, String title, LearningStage stage, int hsk, List<PracticeItemDto> items) {
         return new SetSpec(type, new PracticeSetRequest(title, stage, hsk, items, null, null));
     }
 
@@ -252,33 +252,33 @@ final class PracticeSetContent {
                 List.of(pair(characters, pinyin, meaning)), strokes.stream().mapToInt(Integer::intValue).sum(), strokes));
     }
 
-    private static PracticeItemData card(String hanzi, String pinyin, String meaning, String example, String exampleMeaning) {
-        return PracticeItemData.flashcard(hanzi, pinyin, meaning, example, exampleMeaning);
+    private static PracticeItemDto card(String hanzi, String pinyin, String meaning, String example, String exampleMeaning) {
+        return PracticeItemDto.flashcard(hanzi, pinyin, meaning, example, exampleMeaning);
     }
 
-    private static PracticeItemData listen(String prompt, String audio, String explanation, int correct,
-            ChoiceOption... options) {
-        return PracticeItemData.listening(prompt, audio, List.of(options), correct, explanation);
+    private static PracticeItemDto listen(String prompt, String audio, String explanation, int correct,
+            ChoiceOptionDto... options) {
+        return PracticeItemDto.listening(prompt, audio, List.of(options), correct, explanation);
     }
 
-    private static PracticeItemData sentence(String tiles, String pinyin, String meaning, String distractors) {
-        return PracticeItemData.withDistractors(tiles, pinyin, meaning, distractors);
+    private static PracticeItemDto sentence(String tiles, String pinyin, String meaning, String distractors) {
+        return PracticeItemDto.withDistractors(tiles, pinyin, meaning, distractors);
     }
 
     /** A typing word: the meaning shown, the answer and its pinyin, and look-alike words typed the same way. */
-    private static PracticeItemData word(String meaning, String hanzi, String pinyin, String decoys) {
-        return PracticeItemData.withDistractors(hanzi, pinyin, meaning, decoys);
+    private static PracticeItemDto word(String meaning, String hanzi, String pinyin, String decoys) {
+        return PracticeItemDto.withDistractors(hanzi, pinyin, meaning, decoys);
     }
 
-    private static PracticeItemData pair(String hanzi, String pinyin, String meaning) {
-        return PracticeItemData.word(hanzi, pinyin, meaning);
+    private static PracticeItemDto pair(String hanzi, String pinyin, String meaning) {
+        return PracticeItemDto.word(hanzi, pinyin, meaning);
     }
 
-    private static ChoiceOption text(String text) {
-        return new ChoiceOption(text, null);
+    private static ChoiceOptionDto text(String text) {
+        return new ChoiceOptionDto(text, null);
     }
 
-    private static ChoiceOption han(String hanzi, String pinyin) {
-        return new ChoiceOption(hanzi, pinyin);
+    private static ChoiceOptionDto han(String hanzi, String pinyin) {
+        return new ChoiceOptionDto(hanzi, pinyin);
     }
 }

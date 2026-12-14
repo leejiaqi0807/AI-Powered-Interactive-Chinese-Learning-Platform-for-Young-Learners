@@ -618,12 +618,7 @@ function removedContentMessage(units: AdminUnit[]): string {
   })
 }
 
-const deleteMessage = computed(() => {
-  const units = page.value?.units ?? []
-  const exclusive = units.filter((unit) => !unit.shared)
-  const removed = removedContentMessage(exclusive)
-  return exclusive.length === units.length ? removed : [removed, t('adminClasses.remove.sharedPreserved')].join(' ')
-})
+const deleteMessage = computed(() => removedContentMessage(page.value?.units ?? []))
 
 async function remove(): Promise<void> {
   await run('adminClasses.remove.error', async (id, isCurrent) => {

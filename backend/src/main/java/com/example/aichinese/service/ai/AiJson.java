@@ -45,11 +45,7 @@ public final class AiJson {
      * Tests every sanitised string leaf value of a parsed reply individually (short-circuiting on the first match).
      * Screening leaves separately avoids false-positive cross-leaf boundary matches while still decoding JSON escapes.
      */
-    public static boolean anyTextMatches(Map<?, ?> map, Predicate<String> predicate) {
-        return valueMatches(map, predicate);
-    }
-
-    private static boolean valueMatches(Object value, Predicate<String> predicate) {
+    public static boolean anyTextMatches(Object value, Predicate<String> predicate) {
         if (value instanceof String string) {
             String sanitized = AiInputSanitizer.sanitizeUnbounded(string);
             return sanitized != null && predicate.test(sanitized);
@@ -63,7 +59,7 @@ public final class AiJson {
             return false;
         }
         for (Object child : children) {
-            if (valueMatches(child, predicate)) {
+            if (anyTextMatches(child, predicate)) {
                 return true;
             }
         }

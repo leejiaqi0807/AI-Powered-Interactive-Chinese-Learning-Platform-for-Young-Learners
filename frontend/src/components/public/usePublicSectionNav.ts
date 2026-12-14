@@ -18,10 +18,6 @@ export function usePublicSectionNav(
   let settleTimer: ReturnType<typeof setTimeout> | null = null
   let scrollFrame: number | null = null
 
-  function currentHash(): string {
-    return window.location.hash || hash()
-  }
-
   function clearSettleTimer(): void {
     if (settleTimer !== null) {
       window.clearTimeout(settleTimer)
@@ -102,12 +98,6 @@ export function usePublicSectionNav(
     markSectionInView()
   }
 
-  function followCurrentHash(): void {
-    const raw = currentHash()
-    if (raw) followHash(raw)
-    else markSectionInView()
-  }
-
   // Re-evaluate when the section list itself changes (e.g. conditional sections mount/unmount).
   watch(
     () => sections().map((entry) => entry.id),
@@ -150,7 +140,8 @@ export function usePublicSectionNav(
   )
 
   onMounted(() => {
-    followCurrentHash()
+    // No fragment (or an unknown one) falls through to the section in view.
+    followHash(window.location.hash || hash())
     window.addEventListener('hashchange', onBrowserHashChange)
     window.addEventListener('popstate', onBrowserHashChange)
     window.addEventListener('scroll', onScroll, { passive: true })

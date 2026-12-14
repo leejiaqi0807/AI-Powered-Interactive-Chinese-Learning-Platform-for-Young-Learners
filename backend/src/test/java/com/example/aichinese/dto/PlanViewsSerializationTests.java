@@ -7,24 +7,24 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.example.aichinese.dto.plan.PlanViews;
+import com.example.aichinese.dto.plan.PlanResponses;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
-/** Polymorphic JSON serialization contract for {@link PlanViews.WeekTask}. */
+/** Polymorphic JSON serialization contract for {@link PlanResponses.WeekTask}. */
 class PlanViewsSerializationTests {
 
     @Test
     void weekTasksSerializeKindAndRoundTrip() throws Exception {
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        List<PlanViews.WeekTask> tasks = List.of(
-                new PlanViews.WeekTask.LearnDone("Greetings", LocalDate.of(2026, 5, 18)),
-                new PlanViews.WeekTask.LearnNext("Numbers", 4, 22L, LearnLessonKind.LESSON),
-                new PlanViews.WeekTask.Practice("At the Café", PracticeType.LISTENING, 9L),
-                new PlanViews.WeekTask.Xiaomei(true, false));
+        List<PlanResponses.WeekTask> tasks = List.of(
+                new PlanResponses.WeekTask.LearnDone("Greetings", LocalDate.of(2026, 5, 18)),
+                new PlanResponses.WeekTask.LearnNext("Numbers", 4, 22L, LearnLessonKind.LESSON),
+                new PlanResponses.WeekTask.Practice("At the Café", PracticeType.LISTENING, 9L),
+                new PlanResponses.WeekTask.Xiaomei(true, false));
 
         String serialized = mapper.writeValueAsString(tasks);
         JsonNode json = mapper.readTree(serialized);
@@ -39,9 +39,9 @@ class PlanViewsSerializationTests {
         assertThat(json.get(3).path("kind").asText()).isEqualTo("XIAOMEI");
         assertThat(json.get(3).path("done").asBoolean()).isTrue();
 
-        List<PlanViews.WeekTask> deserialized = mapper.readValue(
+        List<PlanResponses.WeekTask> deserialized = mapper.readValue(
                 serialized,
-                mapper.getTypeFactory().constructCollectionType(List.class, PlanViews.WeekTask.class));
+                mapper.getTypeFactory().constructCollectionType(List.class, PlanResponses.WeekTask.class));
         assertThat(deserialized).containsExactlyElementsOf(tasks);
     }
 }

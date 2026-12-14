@@ -1,10 +1,12 @@
 package com.example.aichinese;
 
 import static com.example.aichinese.service.ai.AiPromptBuilder.buildPrompt;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -28,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.RoleName;
@@ -36,6 +39,9 @@ import com.example.aichinese.service.AiLogService;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
 import com.example.aichinese.service.ai.AiAvailabilityService;
 import com.example.aichinese.service.ai.AiExecutionResult;
+import com.example.aichinese.service.ai.AiFeatureProblem;
+import com.example.aichinese.service.ai.AiTestSupport;
+import com.example.aichinese.service.ai.AiTextTarget;
 import com.example.aichinese.service.ai.AiGateway;
 import com.example.aichinese.service.ai.AiPromptBuilder;
 import com.example.aichinese.service.ai.AiProviderClient;
@@ -86,20 +92,24 @@ class AiGatewayTests {
 
     @BeforeEach
     void availableProviderWithImagesAndSpeech() {
-        when(availability.getAvailability()).thenReturn(
-                AiAvailabilityService.Availability.available(PROVIDER, MODEL, true, true));
+        when(availability.resolve(any())).thenAnswer(call -> {
+            AiFeature feature = call.getArgument(0);
+            return feature == AiFeature.PRONUNCIATION_CHECK
+                    ? AiTestSupport.availableSpeech()
+                    : AiTestSupport.available(feature, PROVIDER, MODEL);
+        });
     }
 
     @Test
     void unavailableProviderAnswersWithTheFriendlyMessageAndLogsTheReason() {
-        when(availability.getAvailability()).thenReturn(AiAvailabilityService.Availability.unavailable(
-                PROVIDER, MODEL, "AI provider is disabled in the current backend configuration."));
+        when(availability.resolve(AiFeature.CHAT_TUTOR)).thenReturn(AiTestSupport.unavailable(
+                AiFeature.CHAT_TUTOR, AiFeatureProblem.MASTER_SWITCH_OFF, PROVIDER, MODEL));
 
-        AiExecutionResult result = gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.CHAT_TUTOR, "en", "Hello"));
+        AiExecutionResult result = gateway.execute(tutorCall("Hello"));
 
         assertThat(result.status()).isEqualTo(AiRequestStatus.UNAVAILABLE);
         assertThat(result.userMessage()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
-        verify(client, never()).generateText(any());
+        verify(client, never()).generateText(any(), any());
         verify(limiter, never()).checkProviderCallAllowed(any(), any());
         assertThat(loggedEntry().errorSummary()).contains("disabled");
     }
@@ -108,13 +118,13 @@ class AiGatewayTests {
     void safetyCheckBlocksUnsafeWordsOrHistoryBeforeTheProviderAndTheQuota() {
         when(safetyGuard.blocksRequest("unsafe history")).thenReturn(true);
 
-        AiExecutionResult result = gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.XIAOMEI_CONVERSATION,
+        AiExecutionResult result = gateway.execute(AiGateway.AiCall.text(student, "session-1", AiFeatureKey.XIAOMEI_CONVERSATION,
                         "en", "A fine message")
                 .withHistory(List.of(new AiProviderPrompt.AiMessage("user", "unsafe history"))));
 
         assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(result.userMessage()).isEqualTo(AiSafetyGuard.BLOCKED_INPUT_MESSAGE);
-        verify(client, never()).generateText(any());
+        verify(client, never()).generateText(any(), any());
         verify(limiter, never()).checkProviderCallAllowed(any(), any());
         assertThat(loggedEntry().errorSummary()).isEqualTo(AiSafetyGuard.BLOCKED_INPUT_LOG);
     }
@@ -124,10 +134,9 @@ class AiGatewayTests {
         doThrow(new ResponseStatusException(TOO_MANY_REQUESTS, "Daily AI request limit reached."))
                 .when(limiter).checkProviderCallAllowed(any(), any());
 
-        assertThatThrownBy(() -> gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.CHAT_TUTOR, "en", "Hi")))
-                .isInstanceOf(ResponseStatusException.class);
+        assertHttpError(() -> gateway.execute(tutorCall("Hi")), 429);
         assertThat(loggedEntry().status()).isEqualTo(AiRequestStatus.FAILED);
-        verify(client, never()).generateText(any());
+        verify(client, never()).generateText(any(), any());
     }
 
     @Test
@@ -135,7 +144,7 @@ class AiGatewayTests {
         ResponseStatusException ended = new ResponseStatusException(UNAUTHORIZED, "Session ended.");
         doThrow(ended).when(limiter).checkProviderCallAllowed(any(), any());
 
-        assertThatThrownBy(() -> gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.CHAT_TUTOR, "en", "Hi")))
+        assertThatThrownBy(() -> gateway.execute(tutorCall("Hi")))
                 .isSameAs(ended);
         verifyNoInteractions(client, pronunciation, aiLogService);
     }
@@ -145,7 +154,7 @@ class AiGatewayTests {
         String prompt = "  I enjoy sketching birds.  ";
         String reply = "  Tell me more about sketching.  ";
         String session = "test-session-at-the-usage-boundary";
-        when(client.generateText(any())).thenReturn(AiProviderResult.success(reply, 5));
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success(reply, 5));
 
         assertThat(gateway.execute(AiGateway.AiCall.text(student, session, AiFeatureKey.CHAT_TUTOR, "en", prompt))
                 .succeeded()).isTrue();
@@ -161,16 +170,16 @@ class AiGatewayTests {
     void jsonRepliesMustParseAndCarryTheFieldsTheFeatureShows() {
         AiGateway.AiCall call = xiaomeiJsonCall();
         for (String malformed : List.of("not json", "{\"reply\":\"你好\"} []")) {
-            when(client.generateText(any())).thenReturn(AiProviderResult.success(malformed, 4));
+            when(client.generateText(any(), any())).thenReturn(AiProviderResult.success(malformed, 4));
             AiExecutionResult invalid = gateway.execute(call);
             assertThat(invalid.status()).isEqualTo(AiRequestStatus.FAILED);
             assertThat(invalid.json()).isEmpty();
         }
 
-        when(client.generateText(any())).thenReturn(AiProviderResult.success("{\"other\":1}", 4));
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success("{\"other\":1}", 4));
         assertThat(gateway.execute(call).status()).isEqualTo(AiRequestStatus.FAILED);
 
-        when(client.generateText(any())).thenReturn(AiProviderResult.success("{\"reply\":\"你好\"}", 4));
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success("{\"reply\":\"你好\"}", 4));
         AiExecutionResult success = gateway.execute(call);
         assertThat(success.succeeded()).isTrue();
         assertThat(success.json()).containsEntry("reply", "你好");
@@ -184,10 +193,10 @@ class AiGatewayTests {
     @Test
     void providerFailuresAndUnsafeRepliesBecomeFailedRequests() {
         when(safetyGuard.blocksReply("unsafe reply")).thenReturn(true);
-        when(client.generateText(any()))
+        when(client.generateText(any(), any()))
                 .thenThrow(new IllegalStateException("boom"))
                 .thenReturn(AiProviderResult.success("unsafe reply", 2));
-        AiGateway.AiCall call = AiGateway.AiCall.text(student, null, AiFeatureKey.CHAT_TUTOR, "en", "Hi");
+        AiGateway.AiCall call = tutorCall("Hi");
 
         AiExecutionResult failed = gateway.execute(call);
         assertThat(failed.status()).isEqualTo(AiRequestStatus.FAILED);
@@ -203,10 +212,10 @@ class AiGatewayTests {
 
     @Test
     void imageCallIsRejectedAsUnavailableWithoutConsumingQuotaWhenModelLacksImageSupport() {
-        when(availability.getAvailability()).thenReturn(
-                AiAvailabilityService.Availability.available("deepseek", "deepseek-chat", false, true));
+        when(availability.resolve(AiFeature.HANDWRITING_CHECK)).thenReturn(AiTestSupport.unavailable(
+                AiFeature.HANDWRITING_CHECK, AiFeatureProblem.NO_IMAGE_SUPPORT, "deepseek", "deepseek-chat"));
 
-        AiExecutionResult result = gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.PRACTICE_CHECK, "en", "Check")
+        AiExecutionResult result = gateway.execute(AiGateway.AiCall.text(student, "session-1", AiFeatureKey.PRACTICE_CHECK, "en", "Check")
                 .withImage(new AiProviderPrompt.AiImageInput(new byte[] { 1, 2, 3 }, "image/png")));
 
         assertThat(result.status()).isEqualTo(AiRequestStatus.UNAVAILABLE);
@@ -218,14 +227,14 @@ class AiGatewayTests {
     @Test
     void pronunciationSafetyBlockAndProviderExceptionReturnLoggedFailures() {
         when(safetyGuard.blocksRequest("谢谢")).thenReturn(true);
-        var blocked = gateway.assessPronunciation(student, null, "en", "谢谢", RECORDING);
+        var blocked = gateway.assessPronunciation(student, "session-1", "en", "谢谢", RECORDING);
         assertThat(blocked.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(blocked.message()).isEqualTo(AiSafetyGuard.BLOCKED_INPUT_MESSAGE);
         verifyNoInteractions(limiter, pronunciation);
 
         when(safetyGuard.blocksRequest("谢谢")).thenReturn(false);
-        when(pronunciation.assess(RECORDING, "谢谢")).thenThrow(new IllegalStateException("socket reset"));
-        var failed = gateway.assessPronunciation(student, null, "en", "谢谢", RECORDING);
+        when(pronunciation.assess(any(), eq(RECORDING), eq("谢谢"))).thenThrow(new IllegalStateException("socket reset"));
+        var failed = gateway.assessPronunciation(student, "session-1", "en", "谢谢", RECORDING);
         assertThat(failed.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(failed.message()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
         assertThat(loggedEntries(2))
@@ -237,7 +246,7 @@ class AiGatewayTests {
     @Test
     void escapedUnsafeWordsInAJsonReplyAreWithheld() {
         String escaped = "{\"reply\":{\"chinese\":\"\\u53bb\\u6b7b\"}}";
-        when(client.generateText(any())).thenReturn(AiProviderResult.success(escaped, 3));
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success(escaped, 3));
         when(safetyGuard.blocksReply(contains("去死"))).thenReturn(true);
 
         AiExecutionResult withheld = gateway.execute(xiaomeiJsonCall());
@@ -251,7 +260,7 @@ class AiGatewayTests {
     @Test
     void benignAdjacentJsonFieldsDoNotTriggerCrossLeafReplyBlocks() {
         String reply = "{\"reply\":{\"first\":\"红色\",\"second\":\"情况\"}}";
-        when(client.generateText(any())).thenReturn(AiProviderResult.success(reply, 3));
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success(reply, 3));
         when(safetyGuard.blocksReply(any())).thenAnswer(invocation -> {
             String value = invocation.getArgument(0);
             return value != null && value.replaceAll("\\s+", "").contains("红色情况");
@@ -265,9 +274,9 @@ class AiGatewayTests {
     @Test
     void replyOfOnlyControlOrInvisibleCharactersIsAFailedRequest() {
         String nothingReadable = new String(new char[] { 0, 0x200B }) + "<|im_end|>";
-        when(client.generateText(any())).thenReturn(AiProviderResult.success(nothingReadable, 2));
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success(nothingReadable, 2));
 
-        AiExecutionResult result = gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.CHAT_TUTOR, "en", "Hi"));
+        AiExecutionResult result = gateway.execute(tutorCall("Hi"));
 
         assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(result.userMessage()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
@@ -282,7 +291,7 @@ class AiGatewayTests {
      */
     @Test
     void anInterruptedCallerStillLogsTheRequestAndKeepsTheInterrupt() {
-        when(client.generateText(any())).thenAnswer(invocation -> {
+        when(client.generateText(any(), any())).thenAnswer(invocation -> {
             Thread.currentThread().interrupt();
             return AiProviderResult.failure("Provider request failed or timed out.");
         });
@@ -293,7 +302,7 @@ class AiGatewayTests {
         }).when(aiLogService).logUsage(any());
 
         try {
-            AiExecutionResult result = gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.CHAT_TUTOR, "en", "Hi"));
+            AiExecutionResult result = gateway.execute(tutorCall("Hi"));
 
             assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
             assertThat(interruptedWhileLogging).isFalse();
@@ -310,7 +319,7 @@ class AiGatewayTests {
      */
     @Test
     void aReplyArrivingAsTheStreamClosesIsStillScreenedAndLogged() {
-        when(client.generateText(any())).thenAnswer(invocation -> {
+        when(client.generateText(any(), any())).thenAnswer(invocation -> {
             Thread.currentThread().interrupt();
             return AiProviderResult.success("你好 (nǐ hǎo)", 5);
         });
@@ -321,7 +330,7 @@ class AiGatewayTests {
         });
 
         try {
-            AiExecutionResult result = gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.CHAT_TUTOR, "en", "Hi"));
+            AiExecutionResult result = gateway.execute(tutorCall("Hi"));
 
             assertThat(result.succeeded()).isTrue();
             assertThat(interruptedWhileScreening).isFalse();
@@ -334,10 +343,15 @@ class AiGatewayTests {
 
     @Test
     void recordingUsesTheAcousticAssessmentEvenWhenOpenAiIsUnavailable() {
-        when(availability.getAvailability()).thenReturn(new AiAvailabilityService.Availability(
-                false, PROVIDER, MODEL, "Missing OpenAI key", false, true));
+        // Every text and image feature is unavailable; only the pronunciation check can be used.
+        when(availability.resolve(any())).thenAnswer(call -> {
+            AiFeature feature = call.getArgument(0);
+            return feature == AiFeature.PRONUNCIATION_CHECK
+                    ? AiTestSupport.availableSpeech()
+                    : AiTestSupport.unavailable(feature, AiFeatureProblem.MISSING_KEY, PROVIDER, MODEL);
+        });
         var feedback = new PronunciationFeedback(82, 88, 90, List.of(), List.of());
-        when(pronunciation.assess(RECORDING, "谢谢"))
+        when(pronunciation.assess(any(), eq(RECORDING), eq("谢谢")))
                 .thenReturn(new TencentPronunciationClient.Assessment(78, feedback, null));
 
         var result = gateway.assessPronunciation(student, "session-42", "en", "谢谢", RECORDING);
@@ -353,7 +367,7 @@ class AiGatewayTests {
     /** A target the assessment would refuse is refused before the quota, like any request text. */
     @Test
     void aTargetNotInChineseCharactersUsesNoneOfTheDaysRequests() {
-        var result = gateway.assessPronunciation(student, null, "en", "hello", RECORDING);
+        var result = gateway.assessPronunciation(student, "session-1", "en", "hello", RECORDING);
 
         assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(result.message()).isEqualTo("Enter the Mandarin target in Chinese characters.");
@@ -364,18 +378,18 @@ class AiGatewayTests {
 
     @Test
     void silentRecordingAndMissingSpeechSupportNeverReachTheTextModel() {
-        when(pronunciation.assess(RECORDING, "谢谢"))
+        when(pronunciation.assess(any(), eq(RECORDING), eq("谢谢")))
                 .thenReturn(TencentPronunciationClient.Assessment.failed(TencentPronunciationClient.Failure.NO_SPEECH));
-        var silent = gateway.assessPronunciation(student, null, "en", "谢谢", RECORDING);
+        var silent = gateway.assessPronunciation(student, "session-1", "en", "谢谢", RECORDING);
         assertThat(silent.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(silent.message()).isEqualTo(
                 "SparkBot couldn't hear any speech in this recording. Record it again a little closer to the microphone.");
 
-        when(availability.getAvailability()).thenReturn(
-                AiAvailabilityService.Availability.available("deepseek", "deepseek-chat", false, false));
-        var unsupported = gateway.assessPronunciation(student, null, "en", "谢谢", RECORDING);
+        when(availability.resolve(AiFeature.PRONUNCIATION_CHECK)).thenReturn(AiTestSupport.unavailable(
+                AiFeature.PRONUNCIATION_CHECK, AiFeatureProblem.NOT_CONFIGURED, "tencent-soe", null));
+        var unsupported = gateway.assessPronunciation(student, "session-1", "en", "谢谢", RECORDING);
         assertThat(unsupported.status()).isEqualTo(AiRequestStatus.UNAVAILABLE);
-        verify(client, never()).generateText(any());
+        verify(client, never()).generateText(any(), any());
         assertThat(loggedEntries(2))
                 .extracting(AiLogService.UsageEntry::status)
                 .containsExactly(AiRequestStatus.FAILED, AiRequestStatus.UNAVAILABLE);
@@ -417,20 +431,25 @@ class AiGatewayTests {
 
     @Test
     void promptSentToTheProviderNeverCarriesTheStudentsNameOrEmail() {
-        when(client.generateText(any())).thenReturn(AiProviderResult.success("你好 (nǐ hǎo)", 5));
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success("你好 (nǐ hǎo)", 5));
 
-        gateway.execute(AiGateway.AiCall.text(student, null, AiFeatureKey.CHAT_TUTOR, "en", "How do I say hello?"));
+        gateway.execute(tutorCall("How do I say hello?"));
 
         ArgumentCaptor<AiProviderPrompt> sent = ArgumentCaptor.forClass(AiProviderPrompt.class);
-        verify(client).generateText(sent.capture());
+        verify(client).generateText(any(), sent.capture());
         AiProviderPrompt prompt = sent.getValue();
         String everything = prompt.systemInstruction() + prompt.userPrompt();
         assertThat(everything).doesNotContain(student.getEmail(), "Aisyah", "Rahman");
         assertThat(loggedEntry().feature()).isEqualTo(AiFeatureKey.CHAT_TUTOR);
     }
 
+    /** An Ask SparkBot text request. */
+    private AiGateway.AiCall tutorCall(String prompt) {
+        return AiGateway.AiCall.text(student, "session-1", AiFeatureKey.CHAT_TUTOR, "en", prompt);
+    }
+
     private AiGateway.AiCall xiaomeiJsonCall() {
-        return AiGateway.AiCall.json(student, null, AiFeatureKey.XIAOMEI_CONVERSATION, "en", "Reply as Xiaomei.",
+        return AiGateway.AiCall.json(student, "session-1", AiFeatureKey.XIAOMEI_CONVERSATION, "en", "Reply as Xiaomei.",
                 (Map<String, Object> json) -> json.containsKey("reply"));
     }
 
@@ -456,5 +475,36 @@ class AiGatewayTests {
         user.setPreferredLanguage("en");
         user.setRoles(Set.of(role));
         return user;
+    }
+
+    /** Each request uses its own feature's settings, and the usage log records that feature's provider and model. */
+    @Test
+    void eachFeatureIsSentWithItsOwnResolvedSettings() {
+        when(availability.resolve(AiFeature.STORY_GENERATOR))
+                .thenReturn(AiTestSupport.available(AiFeature.STORY_GENERATOR, "anthropic", "claude-opus-5-5"));
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success("{\"reply\":\"ok\"}", 3));
+
+        gateway.execute(AiGateway.AiCall.json(student, "s", AiFeatureKey.STORY_GENERATOR, "en", "Story",
+                json -> true));
+
+        ArgumentCaptor<AiTextTarget> target = ArgumentCaptor.forClass(AiTextTarget.class);
+        verify(client).generateText(target.capture(), any());
+        assertThat(target.getValue().provider()).isEqualTo("anthropic");
+        assertThat(target.getValue().model()).isEqualTo("claude-opus-5-5");
+        assertThat(loggedEntry().providerName()).isEqualTo("anthropic");
+        assertThat(loggedEntry().modelName()).isEqualTo("claude-opus-5-5");
+    }
+
+    @Test
+    void aFeatureSwitchedOffIsUnavailableWithoutReachingTheProvider() {
+        when(availability.resolve(AiFeature.QUIZ_GENERATOR)).thenReturn(AiTestSupport.unavailable(
+                AiFeature.QUIZ_GENERATOR, AiFeatureProblem.OFF, null, null));
+
+        AiExecutionResult result = gateway.execute(AiGateway.AiCall.json(student, "s", AiFeatureKey.QUIZ_GENERATOR,
+                "en", "Quiz", json -> true));
+
+        assertThat(result.status()).isEqualTo(AiRequestStatus.UNAVAILABLE);
+        verifyNoInteractions(client, limiter);
+        assertThat(loggedEntry().errorSummary()).contains("switched this AI feature off");
     }
 }

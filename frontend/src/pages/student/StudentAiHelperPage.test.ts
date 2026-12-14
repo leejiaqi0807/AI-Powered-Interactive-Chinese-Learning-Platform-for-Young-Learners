@@ -8,11 +8,13 @@ import { deferred, pageOf } from '@/test/helpers'
 import type { AiHelperStatus } from '@/types/ai'
 
 const api = vi.hoisted(() => ({ status: vi.fn(), reports: vi.fn() }))
+const publicApi = vi.hoisted(() => ({ platformSettings: vi.fn() }))
 const router = vi.hoisted(() => ({
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
 }))
 
 vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
+vi.mock('@/api/services', () => ({ publicApi }))
 vi.mock('vue-router', async () => ({
   RouterLink: (await import('@/test/helpers')).routerLinkStub,
   useRoute: () => router.route,
@@ -22,8 +24,6 @@ import StudentAiHelperPage from './StudentAiHelperPage.vue'
 
 /** PlatformSettingsService.DEFAULT_AI_DISCLAIMER_TEXT: the platform default, sent in English. */
 const NOTICE = 'AI can make mistakes.'
-/** The earlier default, still stored where an admin saved the settings without changing the notice. */
-const RETIRED_NOTICE = 'AI responses may contain errors and do not replace your teacher.'
 
 const TAB_STUBS = {
   RouteTabs: {
@@ -49,13 +49,35 @@ const TAB_STUBS = {
   AiVoiceTab: true,
 }
 
-function status(overrides: Partial<AiHelperStatus> = {}): AiHelperStatus {
+type Features = AiHelperStatus['features']
+/** SparkBot's and Xiaomei's text features all unavailable (the checks still work). */
+const TEXT_OFF: Partial<Features> = {
+  CHAT_TUTOR: false,
+  XIAOMEI_CONVERSATION: false,
+  QUIZ_GENERATOR: false,
+  STORY_GENERATOR: false,
+}
+const CHECKS_OFF: Partial<Features> = { PRONUNCIATION_CHECK: false, HANDWRITING_CHECK: false }
+
+function status({
+  features,
+  ...overrides
+}: Omit<Partial<AiHelperStatus>, 'features'> & { features?: Partial<Features> } = {}): AiHelperStatus {
   return {
-    available: true,
-    speechCheckAvailable: true,
-    handwritingCheckAvailable: true,
+    features: {
+      CHAT_TUTOR: true,
+      XIAOMEI_CONVERSATION: true,
+      QUIZ_GENERATOR: true,
+      STORY_GENERATOR: true,
+      HANDWRITING_CHECK: true,
+      PRONUNCIATION_CHECK: true,
+      ...features,
+    },
+    audioUploadMaxBytes: 10 * 1024 * 1024,
+    imageUploadMaxBytes: 10 * 1024 * 1024,
     usedToday: 12,
     dailyLimit: 100,
+    dailyQuotaResetsAt: '2026-05-25T16:00:00Z',
     aiNotice: NOTICE,
     ...overrides,
   }
@@ -74,6 +96,7 @@ describe('StudentAiHelperPage', () => {
     router.route = { params: { tab: 'talk' }, query: {} }
     api.status.mockResolvedValue(status())
     api.reports.mockResolvedValue(pageOf([]))
+    publicApi.platformSettings.mockReset().mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: null })
   })
 
   it('keeps one h1 for assistive technology and the practice note on the tab row, without a request count', async () => {
@@ -95,8 +118,8 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('passes the Tavus deployment to Talk even when the text provider is unavailable', async () => {
-    vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', '  demo-deployment  ')
-    api.status.mockResolvedValue(status({ available: false }))
+    publicApi.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: '  demo-deployment  ' })
+    api.status.mockResolvedValue(status({ features: TEXT_OFF }))
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').attributes('data-deployment-id')).toBe('demo-deployment')
@@ -107,7 +130,7 @@ describe('StudentAiHelperPage', () => {
     'says on the %s tab that SparkBot and Xiaomei can’t answer, that it is on our side, and points to Practice',
     async (tab) => {
       router.route = { params: { tab }, query: {} }
-      api.status.mockResolvedValue(status({ available: false, usedToday: 0 }))
+      api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
       const wrapper = await mountPage()
 
       const alert = wrapper.get('[data-testid="ai-blocked"]')
@@ -122,18 +145,105 @@ describe('StudentAiHelperPage', () => {
     },
   )
 
+  it.each([
+    ['ask', 'CHAT_TUTOR', 'Ask SparkBot'],
+    ['talk', 'XIAOMEI_CONVERSATION', 'Talk with Xiaomei'],
+    ['quiz', 'QUIZ_GENERATOR', 'Quick quiz'],
+    ['story', 'STORY_GENERATOR', 'Story'],
+  ] as const)('blocks only the %s tab when an admin turns its own feature (%s) off', async (tab, feature, label) => {
+    api.status.mockResolvedValue(status({ features: { [feature]: false }, usedToday: 0 }))
+    router.route = { params: { tab }, query: {} }
+    const wrapper = await mountPage()
+    // Only this mode is away (an admin may have switched it off): a neutral line, not the outage one.
+    const alert = wrapper.get('[data-testid="ai-blocked"]')
+    expect(alert.get('strong').text()).toBe(`${label} is unavailable right now.`)
+    expect(alert.text()).toContain('Lessons, practice and lesson quizzes still work.')
+    expect(alert.text()).not.toContain('try again in a few minutes')
+    expect(alert.text()).not.toContain('SparkBot and Xiaomei')
+    expect(alert.get('a').text()).toBe('Go to Practice')
+
+    for (const other of ['ask', 'talk', 'quiz', 'story'].filter((name) => name !== tab)) {
+      router.route = { params: { tab: other }, query: {} }
+      const otherPage = await mountPage()
+      expect(otherPage.find('[data-testid="ai-blocked"]').exists(), other).toBe(false)
+    }
+  })
+
+  it.each([
+    ['ms', 'Cerita tidak tersedia buat masa ini.', 'Pelajaran, latihan dan kuiz pelajaran masih berfungsi.'],
+    ['zh-CN', '“故事”暂时无法使用。', '课时、练习和课时测验仍可正常使用。'],
+  ] as const)('names the one unavailable mode in the learner’s language (%s)', async (locale, title, message) => {
+    i18n.global.locale.value = locale
+    router.route = { params: { tab: 'story' }, query: {} }
+    api.status.mockResolvedValue(status({ features: { STORY_GENERATOR: false }, usedToday: 0 }))
+    const wrapper = await mountPage()
+
+    const alert = wrapper.get('[data-testid="ai-blocked"]')
+    expect(alert.get('strong').text()).toBe(title)
+    expect(alert.text()).toContain(message)
+  })
+
+  it('keeps the outage line once every SparkBot and Xiaomei text feature is away, even with the checks working', async () => {
+    router.route = { params: { tab: 'quiz' }, query: {} }
+    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    const wrapper = await mountPage()
+
+    expect(wrapper.get('[data-testid="ai-blocked"]').get('strong').text()).toBe(
+      'SparkBot and Xiaomei can’t answer right now.',
+    )
+  })
+
+  it('asks the public settings again once when they fail, and keeps the live call', async () => {
+    publicApi.platformSettings
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ aiProviders: [], liveVideoDeploymentId: 'live-deployment' })
+    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    const wrapper = await mountPage()
+
+    expect(publicApi.platformSettings).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="talk-tab"]').attributes('data-deployment-id')).toBe('live-deployment')
+    expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('Click the mic to talk with Xiaomei live.')
+  })
+
+  it('brings the live call back with “Check availability” after the public settings failed twice', async () => {
+    publicApi.platformSettings
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'live-deployment' })
+    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="talk-tab"]').attributes('data-deployment-id')).toBe('')
+    expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('SparkBot and Xiaomei can’t answer right now.')
+
+    await wrapper.get('[data-testid="ai-check-availability"]').trigger('click')
+    await flushPromises()
+    expect(api.status).toHaveBeenCalledTimes(2)
+    expect(publicApi.platformSettings).toHaveBeenCalledTimes(3)
+    expect(wrapper.get('[data-testid="talk-tab"]').attributes('data-deployment-id')).toBe('live-deployment')
+    expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('Click the mic to talk with Xiaomei live.')
+  })
+
+  it('holds the Talk line until the public settings answered, so it does not change once the live call is known', async () => {
+    const settings = deferred<{ aiProviders: string[]; liveVideoDeploymentId: string | null }>()
+    publicApi.platformSettings.mockReturnValue(settings.promise)
+    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    const wrapper = await mountPage()
+    expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
+
+    settings.resolve({ aiProviders: [], liveVideoDeploymentId: 'live-deployment' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('Click the mic to talk with Xiaomei live.')
+  })
+
   it('tells the Talk tab it is blocked when the AI is unavailable', async () => {
-    api.status.mockResolvedValue(status({ available: false, usedToday: 0 }))
+    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toContain('unavailable')
   })
 
   it.each([
-    [
-      { speechCheckAvailable: false, handwritingCheckAvailable: false },
-      'Pronunciation and handwriting checks are unavailable right now.',
-    ],
+    [{ features: CHECKS_OFF }, 'Pronunciation and handwriting checks are unavailable right now.'],
     [{ usedToday: 100 }, 'You’ve used all 100 daily AI requests.'],
   ])(
     'tells the Pronunciation tab when both checks are unavailable or the shared limit is reached',
@@ -148,11 +258,9 @@ describe('StudentAiHelperPage', () => {
     },
   )
 
-  it('keeps pronunciation available while the general AI provider is off', async () => {
+  it('keeps pronunciation available while the AI text features are off', async () => {
     router.route = { params: { tab: 'voice' }, query: {} }
-    api.status.mockResolvedValue(
-      status({ available: false, speechCheckAvailable: true, handwritingCheckAvailable: false }),
-    )
+    api.status.mockResolvedValue(status({ features: { ...TEXT_OFF, HANDWRITING_CHECK: false } }))
     const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
@@ -160,7 +268,7 @@ describe('StudentAiHelperPage', () => {
 
   it('shows the exhausted daily quota and reset time in the learner’s time zone', async () => {
     const resetAt = '2026-05-25T16:00:00Z'
-    api.status.mockResolvedValue({ ...status({ usedToday: 60, dailyLimit: 60 }), dailyQuotaResetsAt: resetAt })
+    api.status.mockResolvedValue(status({ usedToday: 60, dailyLimit: 60, dailyQuotaResetsAt: resetAt }))
     const wrapper = await mountPage()
 
     const alert = wrapper.get('[data-testid="ai-blocked"]')
@@ -175,21 +283,16 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('keeps the configured live-call route available when a different tab reaches quota', async () => {
-    vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', 'test-deployment')
-    try {
-      router.route = { params: { tab: 'quiz' }, query: {} }
-      api.status.mockResolvedValue(status({ usedToday: 100 }))
-      const wrapper = await mountPage()
-      const notice = wrapper.get('[data-testid="ai-blocked"]')
-      expect(notice.text()).toContain('Live calls use a separate service.')
-      expect(notice.get('[data-testid="quota-live-call"]').attributes('href')).toContain('talk')
-      expect(notice.find('time').exists()).toBe(false)
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    publicApi.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: 'test-deployment' })
+    router.route = { params: { tab: 'quiz' }, query: {} }
+    api.status.mockResolvedValue(status({ usedToday: 100 }))
+    const wrapper = await mountPage()
+    const notice = wrapper.get('[data-testid="ai-blocked"]')
+    expect(notice.text()).toContain('Live calls use a separate service.')
+    expect(notice.get('[data-testid="quota-live-call"]').attributes('href')).toContain('talk')
   })
 
-  it.each([{ available: false }, { usedToday: 100 }])('rechecks a blocked tool in place (%j)', async (initial) => {
+  it.each([{ features: TEXT_OFF }, { usedToday: 100 }])('rechecks a blocked tool in place (%j)', async (initial) => {
     api.status.mockResolvedValueOnce(status(initial))
     const restored = deferred<AiHelperStatus>()
     api.status.mockReturnValueOnce(restored.promise)
@@ -233,8 +336,6 @@ describe('StudentAiHelperPage', () => {
   it.each([
     ['ms', NOTICE, 'AI boleh membuat kesilapan.'],
     ['zh-CN', NOTICE, 'AI 可能会出错。'],
-    ['ms', RETIRED_NOTICE, 'AI boleh membuat kesilapan.'],
-    ['zh-CN', RETIRED_NOTICE, 'AI 可能会出错。'],
   ] as const)(
     'shows the platform default notice in the learner’s language (%s, from “%s”)',
     async (locale, serverNotice, translated) => {
@@ -402,7 +503,7 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('still shows a status refresh error notice even when a previous blocked status is displayed', async () => {
-    api.status.mockResolvedValueOnce(status({ available: false })).mockRejectedValueOnce(new Error('offline'))
+    api.status.mockResolvedValueOnce(status({ features: TEXT_OFF })).mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(true)

@@ -10,8 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.aichinese.dto.learn.LearnPathResponse;
 import com.example.aichinese.dto.learn.StopState;
 import com.example.aichinese.dto.learn.UnitState;
-import com.example.aichinese.dto.plan.HomeView;
-import com.example.aichinese.dto.plan.PlanViews;
+import com.example.aichinese.dto.plan.HomeResponse;
+import com.example.aichinese.dto.plan.PlanResponses;
 import com.example.aichinese.entity.LearningPlan;
 import com.example.aichinese.entity.LearningPlanStep;
 import com.example.aichinese.entity.StudentProfile;
@@ -48,13 +48,13 @@ public class StudentHomeService {
     private final EmailConfirmationService emailConfirmationService;
 
     @Transactional(readOnly = true)
-    public HomeView home(SecurityUserDetails currentUser) {
+    public HomeResponse home(SecurityUserDetails currentUser) {
         StudentProfile student = accessService.requireStudent(currentUser);
         User user = student.getUser();
         Optional<LearningPlan> plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(student.getId());
         PlanViewAssembler.Live live = assembler.live(student, plan.orElse(null));
-        PlanViews.Summary summary = plan.map(found -> assembler.summary(student, found, live)).orElse(null);
-        return new HomeView(
+        PlanResponses.Summary summary = plan.map(found -> assembler.summary(student, found, live)).orElse(null);
+        return new HomeResponse(
                 firstName(user.getDisplayName()),
                 xpService.today(student),
                 student.getTotalPoints() == 0 && live.catalogue().path().completedLessons() == 0,
@@ -67,7 +67,7 @@ public class StudentHomeService {
                 summary);
     }
 
-    private HomeView.NextLesson next(PlanViewAssembler.Live live) {
+    private HomeResponse.NextLesson next(PlanViewAssembler.Live live) {
         LearnPathResponse.NextLesson next = live.catalogue().path().nextLesson();
         if (next == null) {
             return checkpoint(live.catalogue(), live.planSteps());
@@ -79,16 +79,16 @@ public class StudentHomeService {
         // The next lesson comes from the same path as the catalogue, so its unit is always there.
         PlanCatalogue.Unit unit = live.catalogue().unit(next.unitId()).orElseThrow();
         // The unit's lessons, numbered as the path numbers them; an optional bonus chest is not one of them.
-        List<HomeView.Stop> stops = unit.lessons().stream()
+        List<HomeResponse.Stop> stops = unit.lessons().stream()
                 .filter(stop -> stop.kind() != LearnLessonKind.BONUS)
-                .map(stop -> new HomeView.Stop(stop.id(), stop.position(), stop.state(), stop.id().equals(next.id())))
+                .map(stop -> new HomeResponse.Stop(stop.id(), stop.position(), stop.state(), stop.id().equals(next.id())))
                 .toList();
-        HomeView.Phrase phrase = keyPhrase(next.id());
+        HomeResponse.Phrase phrase = keyPhrase(next.id());
         String tileHanzi = phrase == null ? null : firstHanzi(phrase.hanzi());
         if (tileHanzi == null) {
             tileHanzi = firstHanzi(next.unitTitleZh());
         }
-        return new HomeView.NextLesson(
+        return new HomeResponse.NextLesson(
                 next.id(),
                 next.title(),
                 next.kind(),
@@ -111,15 +111,15 @@ public class StudentHomeService {
      * level (the level's units as the mini path). It is in the plan while the plan has a unit behind it to do. Null
      * when the whole path is finished.
      */
-    private static HomeView.NextLesson checkpoint(PlanCatalogue.Catalogue catalogue, List<LearningPlanStep> planSteps) {
+    private static HomeResponse.NextLesson checkpoint(PlanCatalogue.Catalogue catalogue, List<LearningPlanStep> planSteps) {
         return PlanViewAssembler.openCheckpoint(catalogue.path()).map(open -> {
             LearnPathResponse.Unit unit = open.lastUnit();
             LearnPathResponse.Checkpoint checkpoint = open.checkpoint();
-            List<HomeView.Stop> stops = open.level().units().stream()
-                    .map(levelUnit -> new HomeView.Stop(levelUnit.id(), levelUnit.number(), stopState(levelUnit.state()),
+            List<HomeResponse.Stop> stops = open.level().units().stream()
+                    .map(levelUnit -> new HomeResponse.Stop(levelUnit.id(), levelUnit.number(), stopState(levelUnit.state()),
                             false))
                     .toList();
-            return new HomeView.NextLesson(checkpoint.id(), checkpoint.title(), LearnLessonKind.CHECKPOINT,
+            return new HomeResponse.NextLesson(checkpoint.id(), checkpoint.title(), LearnLessonKind.CHECKPOINT,
                     open.level().level(), unit.number(), unit.title(), unit.titleZh(), open.minutes(),
                     checkpoint.xpReward(), firstHanzi(unit.titleZh()), null, stops, false, open.minutes(),
                     PlanViewAssembler.hasUnitNotDone(planSteps, catalogue));
@@ -136,8 +136,8 @@ public class StudentHomeService {
     }
 
     /** The shortest full sentence the lesson teaches (with its meaning), else its first word with a meaning. */
-    private HomeView.Phrase keyPhrase(Long lessonId) {
-        List<HomeView.Phrase> phrases = questionRepository.findPhrasesByLessonIdOrderByPositionAscIdAsc(lessonId).stream()
+    private HomeResponse.Phrase keyPhrase(Long lessonId) {
+        List<HomeResponse.Phrase> phrases = questionRepository.findPhrasesByLessonIdOrderByPositionAscIdAsc(lessonId).stream()
                 .filter(phrase -> !TextUtils.isBlankOrSpaces(phrase.hanzi()))
                 .filter(phrase -> !TextUtils.isBlankOrSpaces(phrase.meaning()))
                 .toList();

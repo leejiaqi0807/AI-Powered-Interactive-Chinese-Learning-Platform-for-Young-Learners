@@ -7,7 +7,6 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -16,6 +15,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -25,8 +25,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import com.example.aichinese.dto.learn.ChoiceOption;
-import com.example.aichinese.dto.learn.PracticeItemData;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
+import com.example.aichinese.dto.learn.PracticeItemDto;
 import com.example.aichinese.dto.learn.PracticeSetRequest;
 import com.example.aichinese.entity.DragDropActivity;
 import com.example.aichinese.entity.DragDropItem;
@@ -49,15 +49,13 @@ import com.example.aichinese.repository.MatchingGameItemRepository;
 import com.example.aichinese.service.RewardRules;
 
 import jakarta.persistence.EntityManager;
-import jakarta.validation.ConstraintViolation;
-import jakarta.validation.ConstraintViolationException;
-import jakarta.validation.Validator;
 
 /**
  * The Practice library's six set types on top of their activity tables. A practice set is platform content: an
  * activity created by an admin (or seeded, with no author). The activities of class lessons belong to their lessons
  * and are never practice sets. For each type this class reads a set's items with their answer keys, and writes an
- * admin's request back to the entity and its child rows.
+ * admin's request back to the entity and its child rows. Every write is checked in full ({@link #update}), so a stored
+ * set, draft or published, always has playable material.
  */
 @Component
 public class PracticeCatalog {
@@ -70,17 +68,14 @@ public class PracticeCatalog {
     private static final int MAX_TOTAL_STROKES = PracticeSetRequest.MAX_TOTAL_STROKES;
 
     private final EntityManager entityManager;
-    private final Validator validator;
     private final Map<PracticeType, TypeSupport<?>> types;
 
     public PracticeCatalog(
             EntityManager entityManager,
             FlashcardItemRepository flashcardItemRepository,
             DragDropItemRepository dragDropItemRepository,
-            MatchingGameItemRepository matchingItemRepository,
-            Validator validator) {
+            MatchingGameItemRepository matchingItemRepository) {
         this.entityManager = entityManager;
-        this.validator = validator;
         types = Map.of(
                 PracticeType.FLASHCARDS, new Flashcards(flashcardItemRepository),
                 PracticeType.LISTENING, new Listening(),
@@ -95,17 +90,17 @@ public class PracticeCatalog {
      * ({@code characterStrokes}, else null).
      */
     public record SetContent(List<Item> items, Integer strokeCount, List<Integer> characterStrokes) {
-        List<PracticeItemData> editableItems() {
+        List<PracticeItemDto> editableItems() {
             return items.stream().map(Item::data).toList();
         }
     }
 
-    private static boolean hasWordAndMeaning(PracticeItemData item) {
+    private static boolean hasWordAndMeaning(PracticeItemDto item) {
         return !isBlankOrSpaces(item.hanzi()) && !LearnAnswers.normalize(item.meaning()).isEmpty();
     }
 
     /** {@code gradable} is null for items that are not graded (flashcards and tracing). */
-    public record Item(String key, PracticeItemData data, GradableItem gradable) {
+    public record Item(String key, PracticeItemDto data, GradableItem gradable) {
     }
 
     // Reads
@@ -114,25 +109,20 @@ public class PracticeCatalog {
         return types.get(type).contentOf(set);
     }
 
-    /** Older published sets can still be played if their material supports the activity. */
-    boolean isPlayable(PracticeType type, SetContent content) {
-        return !content.items().isEmpty() && types.get(type).playable(content);
-    }
-
     /**
      * A flashcard as the Mistakes review asks it once the learner marked it "Still learning": what the word means,
      * among up to 3 other meanings of its set (in a stable mixed order), with its Chinese read aloud.
      */
     public static GradableItem flashcardQuestion(SetContent content, Item card) {
         String meaning = card.data().meaning();
-        List<ChoiceOption> options = meaningChoices(
+        List<ChoiceOptionDto> options = meaningChoices(
                 meaning, content.items().stream().map(other -> other.data().meaning()).toList(), card.key().hashCode());
         return new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, null, card.data().hanzi(),
                 card.data().pinyin(), meaning, card.data().hanzi(), options, List.of(), meaning, null);
     }
 
     /** Right meaning plus up to {@link #CHOICE_DECOYS} distinct other meanings, in a stable mixed order. */
-    private static List<ChoiceOption> meaningChoices(String answer, List<String> pool, long seed) {
+    private static List<ChoiceOptionDto> meaningChoices(String answer, List<String> pool, long seed) {
         Set<String> seen = new HashSet<>(List.of(LearnAnswers.normalize(answer)));
         List<String> others = pool.stream()
                 .filter(other -> other != null
@@ -143,7 +133,7 @@ public class PracticeCatalog {
         List<String> meanings = new ArrayList<>(others);
         meanings.add(answer);
         return shuffled(meanings, seed).stream()
-                .map(text -> new ChoiceOption(text, null))
+                .map(text -> new ChoiceOptionDto(text, null))
                 .toList();
     }
 
@@ -176,19 +166,6 @@ public class PracticeCatalog {
                 content.editableItems(), content.strokeCount(), content.characterStrokes());
     }
 
-    /** Publishing an existing draft checks both Bean Validation bounds and type-specific rules as on save. */
-    void validateForPublication(PracticeType type, PracticeActivityContent set, SetContent content) {
-        if (isBlankOrSpaces(set.getTitle())) {
-            throw new ResponseStatusException(BAD_REQUEST, "Title is required.");
-        }
-        var saved = editableRequest(set, content);
-        Set<ConstraintViolation<PracticeSetRequest>> violations = validator.validate(saved);
-        if (!violations.isEmpty()) {
-            throw new ConstraintViolationException(violations);
-        }
-        types.get(type).validateForPublication(set, saved);
-    }
-
     private static String textOf(JsonNode node, String field) {
         return node.hasNonNull(field) ? trimToNull(node.get(field).asText()) : null;
     }
@@ -199,7 +176,7 @@ public class PracticeCatalog {
      * "Hello" (or "hello!") would be graded right as well, and the hint and the editor would take the first one for the
      * ticked answer.
      */
-    private static void validateChoices(List<PracticeItemData> questions) {
+    private static void validateChoices(List<PracticeItemDto> questions) {
         if (!questions.stream().allMatch(PracticeCatalog::choicesComplete)) {
             throw new ResponseStatusException(BAD_REQUEST,
                     "Every question needs at least 2 answers with the right one ticked.");
@@ -209,8 +186,8 @@ public class PracticeCatalog {
         }
     }
 
-    private static boolean choicesComplete(PracticeItemData item) {
-        List<ChoiceOption> options = item.options();
+    private static boolean choicesComplete(PracticeItemDto item) {
+        List<ChoiceOptionDto> options = item.options();
         return options.size() >= 2
                 && options.stream().noneMatch(option -> LearnAnswers.normalize(option.text()).isEmpty())
                 && item.correctIndex() != null
@@ -218,7 +195,7 @@ public class PracticeCatalog {
                 && item.correctIndex() < options.size();
     }
 
-    private static boolean answersDiffer(PracticeItemData item) {
+    private static boolean answersDiffer(PracticeItemDto item) {
         Set<String> seen = new HashSet<>();
         return item.options().stream().allMatch(option -> seen.add(LearnAnswers.normalize(option.text())));
     }
@@ -248,12 +225,6 @@ public class PracticeCatalog {
         }
 
         abstract void validate(PracticeSetRequest request);
-
-        abstract boolean playable(SetContent content);
-
-        void validateForPublication(PracticeActivityContent set, PracticeSetRequest saved) {
-            validate(saved);
-        }
 
         abstract List<Item> items(E entity);
 
@@ -307,14 +278,9 @@ public class PracticeCatalog {
         }
 
         @Override
-        boolean playable(SetContent content) {
-            return content.items().stream().allMatch(item -> hasWordAndMeaning(item.data()));
-        }
-
-        @Override
         List<Item> items(Flashcard entity) {
             return itemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(entity.getId()).stream()
-                    .map(card -> new Item(String.valueOf(card.getId()), PracticeItemData.flashcard(card.getHanzi(),
+                    .map(card -> new Item(String.valueOf(card.getId()), PracticeItemDto.flashcard(card.getHanzi(),
                             card.getPinyin(), card.getMeaning(), card.getExample(), card.getExampleMeaning()), null))
                     .toList();
         }
@@ -360,23 +326,17 @@ public class PracticeCatalog {
         }
 
         @Override
-        boolean playable(SetContent content) {
-            return content.items().stream().allMatch(item ->
-                    !isBlankOrSpaces(item.data().audioText()) && item.data().correctIndex() != null);
-        }
-
-        @Override
         List<Item> items(ListeningExercise entity) {
             List<Item> items = new ArrayList<>();
             int index = 0;
             for (JsonNode node : LearnAnswers.read(entity.getQuestionPayload()).path("questions")) {
-                List<ChoiceOption> options = LearnAnswers.optionsOf(node.path("options"));
+                List<ChoiceOptionDto> options = LearnAnswers.optionsOf(node.path("options"));
                 String answer = textOf(node, "answer");
-                int found = LearnAnswers.indexOf(options, answer);
                 String prompt = textOf(node, "question");
                 String audio = textOf(node, "audioText");
                 String explanation = textOf(node, "explanation");
-                PracticeItemData data = PracticeItemData.listening(prompt, audio, options, found < 0 ? null : found, explanation);
+                PracticeItemDto data = PracticeItemDto.listening(
+                        prompt, audio, options, LearnAnswers.indexOf(options, answer), explanation);
                 GradableItem gradable = new GradableItem(AnswerKind.CHOICE, null, prompt, null, null, null, audio,
                         options, List.of(), answer, explanation);
                 items.add(new Item(String.valueOf(index++), data, gradable));
@@ -388,8 +348,8 @@ public class PracticeCatalog {
         void applyFields(ListeningExercise entity, PracticeSetRequest request) {
             ObjectNode root = JsonNodeFactory.instance.objectNode();
             ArrayNode questions = root.putArray("questions");
-            for (PracticeItemData data : request.items()) {
-                List<ChoiceOption> options = data.options();
+            for (PracticeItemDto data : request.items()) {
+                List<ChoiceOptionDto> options = data.options();
                 ObjectNode question = questions.addObject();
                 question.put("question", data.prompt());
                 question.put("audioText", data.audioText());
@@ -449,14 +409,8 @@ public class PracticeCatalog {
         }
 
         @Override
-        boolean playable(SetContent content) {
-            return !isBlankOrSpaces(content.items().getFirst().data().hanzi())
-                    && content.strokeCount() != null && content.strokeCount() > 0;
-        }
-
-        @Override
         List<Item> items(TracingExercise entity) {
-            return List.of(new Item("0", PracticeItemData.word(entity.getTargetCharacter(), entity.getPinyin(), entity.getMeaning()), null));
+            return List.of(new Item("0", PracticeItemDto.word(entity.getTargetCharacter(), entity.getPinyin(), entity.getMeaning()), null));
         }
 
         @Override
@@ -465,55 +419,20 @@ public class PracticeCatalog {
             return new SetContent(items(entity), entity.getStrokeCount(), characterStrokes(entity));
         }
 
-        @Override
-        void validateForPublication(PracticeActivityContent set, PracticeSetRequest saved) {
-            validate(saved);
-            TracingExercise entity = (TracingExercise) set;
-            if (!isBlankOrSpaces(entity.getCharacterStrokes()) && parseCharacterStrokes(entity) == null) {
-                throw new ResponseStatusException(BAD_REQUEST,
-                        "Give the strokes of each character, adding up to the total.");
-            }
-        }
-
-        /** As stored, or a single character's {@code strokeCount}; null when a word's set does not say or is malformed. */
+        /**
+         * As saved ({@link #applyFields}: comma-separated, checked against the total on save), or a single character's
+         * {@code strokeCount}; null for a word whose set does not give them.
+         */
         private static List<Integer> characterStrokes(TracingExercise entity) {
-            List<Integer> parsed = parseCharacterStrokes(entity);
-            if (parsed != null) {
-                return parsed;
+            if (entity.getCharacterStrokes() != null) {
+                return Stream.of(entity.getCharacterStrokes().split(",")).map(Integer::valueOf).toList();
             }
-            boolean single = entity.getTargetCharacter() != null && characterCount(entity.getTargetCharacter()) == 1;
-            return single && entity.getStrokeCount() != null
-                    && entity.getStrokeCount() > 0 && entity.getStrokeCount() <= MAX_STROKES_PER_CHARACTER
-                    ? List.of(entity.getStrokeCount()) : null;
-        }
-
-        private static List<Integer> parseCharacterStrokes(TracingExercise entity) {
-            String stored = trimToNull(entity.getCharacterStrokes());
-            if (stored == null || entity.getTargetCharacter() == null
-                    || entity.getStrokeCount() == null || entity.getStrokeCount() <= 0
-                    || entity.getStrokeCount() > MAX_TOTAL_STROKES) {
-                return null;
-            }
-            int expectedChars = characterCount(entity.getTargetCharacter());
-            try {
-                List<Integer> parsed = Arrays.stream(stored.split(",", -1))
-                        .map(String::strip)
-                        .map(Integer::valueOf)
-                        .toList();
-                if (parsed.size() == expectedChars
-                        && parsed.stream().allMatch(strokes -> strokes > 0 && strokes <= MAX_STROKES_PER_CHARACTER)
-                        && parsed.stream().mapToInt(Integer::intValue).sum() == entity.getStrokeCount()) {
-                    return parsed;
-                }
-            } catch (NumberFormatException ignored) {
-                // Corrupted legacy CSV falls back to the single-character rule or null on reads and is blocked on publish.
-            }
-            return null;
+            return characterCount(entity.getTargetCharacter()) == 1 ? List.of(entity.getStrokeCount()) : null;
         }
 
         @Override
         void applyFields(TracingExercise entity, PracticeSetRequest request) {
-            PracticeItemData data = request.items().getFirst();
+            PracticeItemDto data = request.items().getFirst();
             entity.setTargetCharacter(data.hanzi());
             entity.setPinyin(data.pinyin());
             entity.setMeaning(data.meaning());
@@ -550,12 +469,7 @@ public class PracticeCatalog {
             }
         }
 
-        @Override
-        boolean playable(SetContent content) {
-            return content.items().stream().allMatch(item -> hasSentenceAndMeaning(item.data()));
-        }
-
-        private static boolean hasSentenceAndMeaning(PracticeItemData sentence) {
+        private static boolean hasSentenceAndMeaning(PracticeItemDto sentence) {
             return !LearnAnswers.normalize(sentence.hanzi()).isEmpty() && !isBlankOrSpaces(sentence.meaning());
         }
 
@@ -565,7 +479,7 @@ public class PracticeCatalog {
                     .map(sentence -> {
                         List<String> tiles = new ArrayList<>(LearnAnswers.tiles(sentence.getDragText()));
                         tiles.addAll(LearnAnswers.tiles(sentence.getDistractors()));
-                        PracticeItemData data = PracticeItemData.withDistractors(sentence.getDragText(), sentence.getPinyin(),
+                        PracticeItemDto data = PracticeItemDto.withDistractors(sentence.getDragText(), sentence.getPinyin(),
                                 sentence.getTargetZone(), sentence.getDistractors());
                         GradableItem gradable = new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD,
                                 null, LearnAnswers.joinTiles(sentence.getDragText()), sentence.getPinyin(),
@@ -609,31 +523,26 @@ public class PracticeCatalog {
             }
         }
 
-        @Override
-        boolean playable(SetContent content) {
-            return matchingProblem(content.editableItems()) == null;
-        }
-
-        private static String matchingProblem(List<PracticeItemData> pairs) {
+        private static String matchingProblem(List<PracticeItemDto> pairs) {
             if (pairs.size() < 2) {
                 return "Add at least 2 pairs.";
             }
             if (!allPairsComplete(pairs)) {
                 return "Every pair needs Chinese and a meaning.";
             }
-            if (!distinctNormalized(pairs, PracticeItemData::hanzi)) {
+            if (!distinctNormalized(pairs, PracticeItemDto::hanzi)) {
                 return "Each pair needs different Chinese.";
             }
-            return distinctNormalized(pairs, PracticeItemData::meaning) ? null : "Each pair needs a different meaning.";
+            return distinctNormalized(pairs, PracticeItemDto::meaning) ? null : "Each pair needs a different meaning.";
         }
 
-        private static boolean allPairsComplete(List<PracticeItemData> pairs) {
+        private static boolean allPairsComplete(List<PracticeItemDto> pairs) {
             return pairs.stream().noneMatch(pair -> LearnAnswers.normalize(pair.hanzi()).isEmpty()
                     || LearnAnswers.normalize(pair.meaning()).isEmpty());
         }
 
         private static boolean distinctNormalized(
-                List<PracticeItemData> pairs, Function<PracticeItemData, String> field) {
+                List<PracticeItemDto> pairs, Function<PracticeItemDto, String> field) {
             Set<String> seen = new HashSet<>();
             return pairs.stream().allMatch(pair -> seen.add(LearnAnswers.normalize(field.apply(pair))));
         }
@@ -644,8 +553,8 @@ public class PracticeCatalog {
             List<String> allMeanings = pairs.stream().map(MatchingGameItem::getRightText).toList();
             return pairs.stream()
                     .map(pair -> {
-                        PracticeItemData data = PracticeItemData.word(pair.getLeftText(), pair.getPinyin(), pair.getRightText());
-                        List<ChoiceOption> choices = meaningChoices(pair.getRightText(), allMeanings, pair.getId());
+                        PracticeItemDto data = PracticeItemDto.word(pair.getLeftText(), pair.getPinyin(), pair.getRightText());
+                        List<ChoiceOptionDto> choices = meaningChoices(pair.getRightText(), allMeanings, pair.getId());
                         GradableItem gradable = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, null,
                                 pair.getLeftText(), pair.getPinyin(), pair.getRightText(), null, choices, List.of(),
                                 pair.getRightText(), null);
@@ -701,13 +610,7 @@ public class PracticeCatalog {
             }
         }
 
-        @Override
-        boolean playable(SetContent content) {
-            return content.items().stream().allMatch(item ->
-                    !missingWord(item.data()) && !Pinyin.typed(item.data().pinyin()).isEmpty());
-        }
-
-        private static boolean missingWord(PracticeItemData word) {
+        private static boolean missingWord(PracticeItemDto word) {
             return LearnAnswers.normalize(word.hanzi()).isEmpty()
                     || isBlankOrSpaces(word.pinyin()) || isBlankOrSpaces(word.meaning());
         }
@@ -721,19 +624,16 @@ public class PracticeCatalog {
                 String hanzi = textOf(node, "hanzi");
                 String pinyin = textOf(node, "pinyin");
                 String decoys = textOf(node, "decoys");
-                List<String> words = new ArrayList<>();
-                if (hanzi != null) {
-                    words.add(hanzi);
-                }
+                List<String> words = new ArrayList<>(List.of(hanzi));
                 distinctTiles(decoys).stream().filter(decoy -> !LearnAnswers.matches(decoy, hanzi)).forEach(words::add);
                 // Candidates in a stable mixed order: the answer is not always the first word offered. They carry no
                 // pinyin: the decoys are spelt alike but have none, so the answer's own would mark it in the Mistakes
                 // review (the verdict takes the item's pinyin).
                 long seed = entity.getId() * 31 + index;
-                List<ChoiceOption> candidates = shuffled(words, seed).stream()
-                        .map(word -> new ChoiceOption(word, null))
+                List<ChoiceOptionDto> candidates = shuffled(words, seed).stream()
+                        .map(word -> new ChoiceOptionDto(word, null))
                         .toList();
-                PracticeItemData data = PracticeItemData.withDistractors(hanzi, pinyin, meaning, decoys);
+                PracticeItemDto data = PracticeItemDto.withDistractors(hanzi, pinyin, meaning, decoys);
                 GradableItem gradable = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.HANZI, null, hanzi,
                         pinyin, meaning, null, candidates, List.of(), hanzi, null);
                 items.add(new Item(String.valueOf(index++), data, gradable));
@@ -745,7 +645,7 @@ public class PracticeCatalog {
         void applyFields(TypingExercise entity, PracticeSetRequest request) {
             ObjectNode root = JsonNodeFactory.instance.objectNode();
             ArrayNode words = root.putArray("words");
-            for (PracticeItemData data : request.items()) {
+            for (PracticeItemDto data : request.items()) {
                 ObjectNode word = words.addObject();
                 word.put("meaning", data.meaning());
                 word.put("hanzi", data.hanzi());

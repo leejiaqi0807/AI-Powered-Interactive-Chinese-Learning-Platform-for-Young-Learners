@@ -104,8 +104,7 @@
                     <td class="admin-cell-date">{{ formatDateTime(row.createdAt) }}</td>
                     <td class="admin-cell-strong">{{ row.userName }}</td>
                     <td>
-                      <span v-if="isRole(row.userRole)" class="tag is-outline">{{ t(`roles.${row.userRole}`) }}</span>
-                      <span v-else aria-hidden="true">—</span>
+                      <span class="tag is-outline">{{ t(`roles.${row.userRole}`) }}</span>
                     </td>
                     <td class="admin-cell-muted">{{ aiFeatureLabel(row.featureKey, t) }}</td>
                     <td :title="row.errorSummary ?? undefined">
@@ -226,10 +225,6 @@ const { t } = useLocalMessages({ adminAi: adminAiMessages, opsLabels: opsLabelMe
 const route = useRoute()
 const router = useRouter()
 
-/** A role of today's platform; an older request may name one that no longer exists, which shows no tag. */
-function isRole(role: string | null): role is UserRole {
-  return USER_ROLES.some((current) => role === current)
-}
 const baseId = useId()
 
 const summaryResource = useResource(adminAiApi.usageSummary)
@@ -317,18 +312,19 @@ const featureShares = computed(() => {
   })
 })
 
-/** Share of all requests, e.g. "33.3%". */
-function percentOf(count: number): string {
-  return formatPercent(ratioPercent(count, summary.value?.totalRequests, { digits: 1 }), { digits: 1 })
-}
-
-/** The all-time totals: each figure with what it means (A5.04). */
+/** The all-time totals: each figure with what it means (A5.04); Successful is its share of all requests. */
 const figures = computed(() => {
   const totals = summary.value
   if (!totals) return []
+  const successfulShare = ratioPercent(totals.successful, totals.totalRequests, { digits: 1 })
   return [
     { key: 'requests', label: t('adminAi.requests'), value: totals.totalRequests, note: t('adminAi.allTime') },
-    { key: 'successful', label: t('adminAi.successful'), value: totals.successful, note: percentOf(totals.successful) },
+    {
+      key: 'successful',
+      label: t('adminAi.successful'),
+      value: totals.successful,
+      note: formatPercent(successfulShare, { digits: 1 }),
+    },
     {
       key: 'unavailable',
       label: t('adminAi.unavailable'),

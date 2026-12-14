@@ -67,6 +67,6 @@ class NavCountServiceTests {
             role.setName(name);
             user.getRoles().add(role);
         }
-        return new SecurityUserDetails(user);
+        return new SecurityUserDetails(user).withSession(true, "session-1");
     }
 }

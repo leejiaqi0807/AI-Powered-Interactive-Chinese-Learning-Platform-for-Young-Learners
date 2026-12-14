@@ -23,8 +23,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * A Help & support request (#1000 upwards) from a learner or a visitor (teacher accounts sent some before teachers were
- * removed), answered in the admin queue and by e-mail.
+ * A Help & support request (#1000 upwards) from a learner or a visitor, answered in the admin queue and by e-mail.
  */
 @Getter
 @Setter

@@ -93,9 +93,8 @@ function showTab(tab: AuthTab): void {
   if (tab === activeTab.value) return
   activeTab.value = tab
   registration.value = null
-  // The address keeps the open tab (a reload or a shared link opens it again) and drops a one-time notice. Older links
-  // also carry a role: every new account is a learner.
-  const query = withoutQueryKeys(route.query, 'reset', 'email', 'invite', 'reason', 'role', 'tab')
+  // The address keeps the open tab (a reload or a shared link opens it again) and drops a one-time notice.
+  const query = withoutQueryKeys(route.query, 'reset', 'email', 'invite', 'reason', 'tab')
   if (tab === 'register') query.tab = 'register'
   void router.replace({ path: route.path, query })
 }
@@ -119,7 +118,7 @@ function onTabKeydown(event: KeyboardEvent): void {
   const tab = target[event.key]
   if (!tab) return
   event.preventDefault()
-  if (tab !== activeTab.value) showTab(tab)
+  showTab(tab)
   void nextTick(() => document.getElementById(`auth-tab-${tab}`)?.focus())
 }
 </script>

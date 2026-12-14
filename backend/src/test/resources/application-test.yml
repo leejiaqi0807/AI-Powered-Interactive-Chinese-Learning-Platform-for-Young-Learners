@@ -76,6 +76,8 @@ app:
       secret-key: ""
       soe-app-id: ""
       ffmpeg-path: ffmpeg
+    live-video:
+      deployment-id: ""
   email:
     enabled: false
     password-reset-base-url: http://localhost:5174/reset-password

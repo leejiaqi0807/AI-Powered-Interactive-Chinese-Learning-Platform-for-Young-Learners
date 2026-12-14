@@ -70,6 +70,17 @@ public class GlobalExceptionHandler {
         return validationBadRequest(extractFieldErrors(exception));
     }
 
+    /** A service's own field validation (rules that depend on saved state). */
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleFieldValidationException(FieldValidationException exception) {
+        log.warn("Service validation rejected request with HTTP 400 [requestId={}]: {}",
+                RequestIdHolder.currentOrDash(), exception.fieldErrors().keySet());
+        Map<String, List<String>> fieldErrors = new LinkedHashMap<>();
+        exception.fieldErrors().forEach((field, messages) ->
+                messages.forEach(message -> addFieldError(fieldErrors, field, message)));
+        return validationBadRequest(fieldErrors);
+    }
+
     /** A body that cannot be read, a path or query value of the wrong type, or a missing parameter, header or cookie. */
     @ExceptionHandler({
             HttpMessageNotReadableException.class,

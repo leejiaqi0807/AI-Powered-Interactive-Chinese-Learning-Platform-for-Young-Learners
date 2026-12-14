@@ -1,3 +1,8 @@
+/** The key belongs to an input method turning pinyin into characters (incl. Safari/WebKit's keyCode 229). */
+export function isImeComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.key === 'Process' || event.keyCode === 229
+}
+
 /** Keyboard shortcuts shared by question players. Number keys select a zero-based option and Enter checks or advances. */
 export function questionShortcut(event: KeyboardEvent): number | 'enter' | null {
   if (

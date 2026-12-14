@@ -67,8 +67,8 @@ export const adminClassesApi = {
 }
 
 export const lessonEditorApi = {
-  get(lessonId: number, classId?: number) {
-    return apiGet<LessonEditor>(lessonPath(lessonId), classId === undefined ? undefined : { params: { classId } })
+  get(lessonId: number) {
+    return apiGet<LessonEditor>(lessonPath(lessonId))
   },
   /** Saves the working copy: learners keep a published lesson as it was until it is published again. */
   saveContent(lessonId: number, payload: LessonContentPayload) {

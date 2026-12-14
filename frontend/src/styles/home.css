@@ -351,7 +351,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  color: inherit;
   font-size: var(--type-card-title-size);
   line-height: 1.375;
 }

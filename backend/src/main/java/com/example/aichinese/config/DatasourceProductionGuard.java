@@ -56,6 +56,12 @@ public class DatasourceProductionGuard {
                     "DB_PASSWORD must be configured with a non-placeholder password when the prod profile is active.");
         }
 
+        requireMigrationsAndSchemaValidation(binder);
+        validateConnectionOverrides(binder);
+    }
+
+    /** Flyway owns the schema and Hibernate only validates it: no baseline, no generated or updated tables. */
+    private static void requireMigrationsAndSchemaValidation(Binder binder) {
         if (!binder.bind("spring.flyway.enabled", Boolean.class).orElse(true)) {
             throw new IllegalStateException(
                     "spring.flyway.enabled must be true when the prod profile is active.");
@@ -87,7 +93,13 @@ public class DatasourceProductionGuard {
                         "spring.jpa.properties." + entry.getKey() + " must be none when the prod profile is active.");
             }
         }
+    }
 
+    /**
+     * The other places a connection URL or driver setting can come from (Flyway's own URL, Hikari's URL, data source
+     * class and driver properties) must not weaken what spring.datasource.url requires.
+     */
+    private static void validateConnectionOverrides(Binder binder) {
         validateOptionalEncryptedJdbcUrl(binder.bind(FLYWAY_URL, String.class).orElse(""), FLYWAY_URL);
         validateOptionalEncryptedJdbcUrl(binder.bind(HIKARI_JDBC_URL, String.class).orElse(""), HIKARI_JDBC_URL);
         Map<String, String> driverProperties = binder

@@ -6,7 +6,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
-import com.example.aichinese.dto.plan.HomeView;
+import com.example.aichinese.dto.plan.HomeResponse;
 import com.example.aichinese.entity.LearnQuestion;
 import com.example.aichinese.repository.projection.IdCountProjection;
 
@@ -14,7 +14,7 @@ public interface LearnQuestionRepository extends JpaRepository<LearnQuestion, Lo
 
     List<LearnQuestion> findByLessonIdOrderByPositionAscIdAsc(Long lessonId);
 
-    List<HomeView.Phrase> findPhrasesByLessonIdOrderByPositionAscIdAsc(Long lessonId);
+    List<HomeResponse.Phrase> findPhrasesByLessonIdOrderByPositionAscIdAsc(Long lessonId);
 
     Optional<LearnQuestion> findByIdAndLessonId(Long id, Long lessonId);
 

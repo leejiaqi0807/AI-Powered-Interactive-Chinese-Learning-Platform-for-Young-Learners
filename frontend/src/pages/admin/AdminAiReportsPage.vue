@@ -171,18 +171,7 @@
           <section v-else class="admin-ai-said admin-ruled" :aria-labelledby="`${baseId}-decided`">
             <h3 :id="`${baseId}-decided`" class="admin-meta">{{ t('adminAi.noteToStudent') }}</h3>
             <p v-if="selected.reviewerNote">{{ selected.reviewerNote }}</p>
-            <p class="admin-meta">
-              {{
-                selected.reviewedAt
-                  ? t(selected.status === 'RESOLVED' ? 'adminAi.resolvedBy' : 'adminAi.dismissedBy', {
-                      name: selected.reviewerName ?? t('roles.ADMIN'),
-                      time: formatDateTime(selected.reviewedAt),
-                    })
-                  : t(selected.status === 'RESOLVED' ? 'adminAi.resolvedByNoTime' : 'adminAi.dismissedByNoTime', {
-                      name: selected.reviewerName ?? t('roles.ADMIN'),
-                    })
-              }}
-            </p>
+            <p class="admin-meta">{{ decisionLine }}</p>
           </section>
         </section>
         <StatePanel
@@ -296,6 +285,16 @@ const selected = computed(() => {
 const snapshotLabels = computed(
   () => (selected.value && SNAPSHOT_LABELS[selected.value.featureKey]) ?? DEFAULT_SNAPSHOT_LABELS,
 )
+/** Who decided a reviewed report, with the time when it is known: "Resolved by Olivia · 18 May, 2:00 PM". */
+const decisionLine = computed(() => {
+  const report = selected.value
+  if (!report) return ''
+  const resolved = report.status === 'RESOLVED'
+  const name = report.reviewerName ?? t('roles.ADMIN')
+  return report.reviewedAt
+    ? t(resolved ? 'adminAi.resolvedBy' : 'adminAi.dismissedBy', { name, time: formatDateTime(report.reviewedAt) })
+    : t(resolved ? 'adminAi.resolvedByNoTime' : 'adminAi.dismissedByNoTime', { name })
+})
 const note = ref('')
 const noteField = ref<HTMLTextAreaElement | null>(null)
 /** Both decisions need the note, so its missing-note message names both, whichever was pressed. */

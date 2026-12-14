@@ -4,7 +4,6 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -34,9 +33,11 @@ class LevelCheckRunSigner {
     private static final int MAX_TOKEN_LENGTH = com.example.aichinese.dto.learn.LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH;
 
     private final HmacSigner signer;
+    private final LearnClock clock;
 
-    LevelCheckRunSigner(SecurityProperties securityProperties) {
+    LevelCheckRunSigner(SecurityProperties securityProperties, LearnClock clock) {
         this.signer = HmacSigner.forPurpose(securityProperties, KEY_PURPOSE, "level check runs");
+        this.clock = clock;
     }
 
     /** Verified state of an in-progress or completed level check run. */
@@ -58,7 +59,7 @@ class LevelCheckRunSigner {
             List<Answer> answered,
             Long nextQuestionId,
             boolean done) {
-        long issuedAt = Instant.now().getEpochSecond();
+        long issuedAt = clock.now().getEpochSecond();
         String encodedAnswers = answered.stream()
                 .map(answer -> answer.questionId() + ":" + (answer.optionId() == null ? "-" : answer.optionId()))
                 .collect(Collectors.joining(","));
@@ -100,21 +101,16 @@ class LevelCheckRunSigner {
                 throw restart();
             }
             long issuedAt = Long.parseLong(fields[6]);
-            long now = Instant.now().getEpochSecond();
+            long now = clock.now().getEpochSecond();
             if (issuedAt > now + 60 || now - issuedAt > RUN_TTL.toSeconds()) {
                 throw restart();
             }
             List<Answer> answered = parseAnswers(fields[3]);
             Long nextQuestionId = "-".equals(fields[4]) ? null : Long.valueOf(fields[4]);
-            boolean done;
-            if ("1".equals(fields[5])) {
-                done = true;
-            } else if ("0".equals(fields[5])) {
-                done = false;
-            } else {
+            if (!"1".equals(fields[5]) && !"0".equals(fields[5])) {
                 throw restart();
             }
-            return new RunState(runId, answered, nextQuestionId, done);
+            return new RunState(runId, answered, nextQuestionId, "1".equals(fields[5]));
         } catch (IllegalArgumentException exception) {
             throw restart();
         }

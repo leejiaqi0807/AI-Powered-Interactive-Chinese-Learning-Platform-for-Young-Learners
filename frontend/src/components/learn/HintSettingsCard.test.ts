@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { deferred } from '@/test/helpers'
@@ -26,10 +26,6 @@ describe('HintSettingsCard', () => {
     hintApi.setMode.mockReset()
     hintApi.settings.mockResolvedValue(hintSettings())
     hintApi.setMode.mockImplementation(async (mode: HintSettings['mode']) => hintSettings({ mode }))
-  })
-
-  afterEach(() => {
-    setAccessToken(null)
   })
 
   it('says what Automatic means at the learner’s level, and that changes save at once', async () => {
