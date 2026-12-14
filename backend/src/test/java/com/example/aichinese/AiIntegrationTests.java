@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.hamcrest.Matcher;
 import org.junit.jupiter.api.Test;
@@ -300,7 +301,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
         String studentToken = api.registerStudent(studentEmail);
         String adminToken = api.adminToken();
 
-        String submit = REPORTS_PATH + "?operationId=" + java.util.UUID.randomUUID();
+        String submit = REPORTS_PATH + "?operationId=" + UUID.randomUUID();
         var report = Map.of(
                 "featureKey", "XIAOMEI_CONVERSATION",
                 "reasonCategory", "INCORRECT_CONTENT",
@@ -384,7 +385,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 // The decision names itself (A5.08): resolved or dismissed.
                 .containsExactlyInAnyOrder("AI_RESPONSE_REPORT_CREATE", "AI_RESPONSE_REPORT_RESOLVED");
         Long nextReport = api.id(mockMvc.perform(api.jsonPost(
-                        REPORTS_PATH + "?operationId=" + java.util.UUID.randomUUID(), studentToken, report))
+                        REPORTS_PATH + "?operationId=" + UUID.randomUUID(), studentToken, report))
                 .andExpect(status().isOk()).andReturn());
         assertThat(nextReport).isNotEqualTo(reportId);
     }

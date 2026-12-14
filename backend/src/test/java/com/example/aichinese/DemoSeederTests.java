@@ -208,7 +208,7 @@ class DemoSeederTests {
 
     @Test
     void amiraChenHaoAndZhangYiHaveTheProgressOfThePrototype() {
-        SecurityUserDetails amira = signedIn(DemoPersonas.STUDENT);
+        SecurityUserDetails amira = TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.STUDENT);
         ClassResponses.MyClasses myClasses = studentClasses.myClasses(amira);
         assertThat(myClasses.classes()).extracting(card -> card.summary().title())
                 .containsExactly("Mandarin for Campus Life", "Mandarin Foundations");
@@ -242,10 +242,10 @@ class DemoSeederTests {
         assertThat(foundations.lessons()).filteredOn(row -> row.title().equals("Greetings"))
                 .extracting(ClassResponses.LessonProgressRow::status).containsExactly("COMPLETED");
 
-        assertThat(studentClasses.myClasses(signedIn(DemoPersonas.CHEN_HAO)).classes().get(0).completedLessons())
-                .isEqualTo(3);
-        assertThat(studentClasses.myClasses(signedIn(DemoPersonas.ZHANG_YI)).classes().get(0).completedLessons())
-                .isEqualTo(1);
+        SecurityUserDetails chen = TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.CHEN_HAO);
+        SecurityUserDetails zhang = TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.ZHANG_YI);
+        assertThat(studentClasses.myClasses(chen).classes().get(0).completedLessons()).isEqualTo(3);
+        assertThat(studentClasses.myClasses(zhang).classes().get(0).completedLessons()).isEqualTo(1);
     }
 
     /** No seeded history comes before "Account created": a class joined, the streak calendar. */
@@ -298,9 +298,9 @@ class DemoSeederTests {
                 .filter(pkg -> pkg.getContentStatus() == ContentStatus.DRAFT)
                 .toList();
         assertThat(draftPackages).isNotEmpty();
-        for (CoursePackage draft : draftPackages) {
-            assertThat(enrolmentRepository.existsByCoursePackageId(draft.getId())).as(draft.getTitle()).isFalse();
-        }
+        assertThat(enrolmentRepository.findAll())
+                .extracting(enrolment -> enrolment.getCoursePackage().getContentStatus())
+                .doesNotContain(ContentStatus.DRAFT);
         CoursePackage foundations = packages.stream()
                 .filter(pkg -> pkg.getContentStatus() == ContentStatus.ARCHIVED)
                 .findFirst()
@@ -356,10 +356,5 @@ class DemoSeederTests {
         assertThat(card.topicName()).as(title).isEqualTo(theme);
         assertThat(card.bestAfterUnit()).as(title).isEqualTo(bestAfter);
         assertThat(card.lessonCount()).as(title).isEqualTo(lessons);
-    }
-
-    private SecurityUserDetails signedIn(DemoPersonas.Persona persona) {
-        return TestPrincipals.signedIn(refreshTokenService,
-                userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
     }
 }

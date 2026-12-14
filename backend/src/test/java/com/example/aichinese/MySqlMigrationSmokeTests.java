@@ -189,13 +189,13 @@ class MySqlMigrationSmokeTests {
         assertThat(indexColumns("served_hints", "idx_served_hints_student_run"))
                 .containsExactly("student_id", "run_id", "item_ref");
         assertThat(indexColumns("drag_drop_items", "idx_drag_drop_items_activity_order"))
-                .containsExactly("drag_drop_activity_id", "sort_order", "created_at");
+                .containsExactly("drag_drop_activity_id", "sort_order");
         assertThat(indexColumns("matching_game_items", "idx_matching_game_items_game_order"))
-                .containsExactly("matching_game_id", "sort_order", "created_at");
+                .containsExactly("matching_game_id", "sort_order");
         assertThat(indexColumns("quiz_questions", "idx_quiz_questions_quiz_order"))
-                .containsExactly("quiz_id", "sort_order", "created_at");
+                .containsExactly("quiz_id", "sort_order");
         assertThat(indexColumns("quiz_options", "idx_quiz_options_question_order"))
-                .containsExactly("question_id", "sort_order", "created_at");
+                .containsExactly("question_id", "sort_order");
         assertThat(indexColumns("email_change_tokens", "idx_email_change_tokens_user_open"))
                 .containsExactly("user_id", "used_at", "expires_at");
     }

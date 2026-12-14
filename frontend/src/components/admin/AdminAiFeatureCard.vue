@@ -323,6 +323,7 @@ import { adminAiMessages, adminAiProviderLabel } from '@/plugins/adminAiMessages
 import { appLocale } from '@/plugins/i18n'
 import {
   AI_EFFORTS,
+  AI_PHOTO_PROVIDERS,
   AI_TEXT_PROVIDERS,
   type AdminAiFeatureConfig,
   type AdminAiFeatureUpdate,
@@ -358,7 +359,6 @@ const SOURCES = [
 ] as const satisfies readonly { value: AiProviderSource; label: string }[]
 /** Providers without a default model (the model name is required). */
 const MODEL_REQUIRED = new Set(['deepseek', 'openai-compatible'])
-const PHOTO_PROVIDERS = ['openai', 'anthropic'] as const
 /** Each provider's own endpoint, used when the base URL is empty (as the server does; openai-compatible has none). */
 const DEFAULT_BASE_URLS: Readonly<Record<string, string>> = {
   openai: 'https://api.openai.com/v1',
@@ -423,7 +423,7 @@ const draft = reactive<Draft>(draftFrom(props.config))
 const name = computed(() => t(`adminAi.providers.feature.${props.config.feature}`))
 const textLike = computed(() => props.config.kind === 'TEXT' || props.config.kind === 'IMAGE')
 const providerOptions = computed<readonly string[]>(() =>
-  props.config.kind === 'IMAGE' ? PHOTO_PROVIDERS : AI_TEXT_PROVIDERS,
+  props.config.kind === 'IMAGE' ? AI_PHOTO_PROVIDERS : AI_TEXT_PROVIDERS,
 )
 const modelRequired = computed(() => MODEL_REQUIRED.has(draft.provider))
 const baseUrlRequired = computed(() => draft.provider === 'openai-compatible')

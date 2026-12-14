@@ -155,6 +155,7 @@ class RefreshTokenServiceTests {
         token.setUser(user);
         token.setTokenHash("existing-token-hash");
         token.setFamilyId("refresh-family-id");
+        token.setCreatedAt(LocalDateTime.now().minusMinutes(1));
         token.setExpiresAt(LocalDateTime.now().plusDays(1));
         return token;
     }

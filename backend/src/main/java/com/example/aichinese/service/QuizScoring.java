@@ -27,7 +27,7 @@ public final class QuizScoring {
     }
 
     public static boolean isOptionBased(QuizQuestion question) {
-        return question.getQuestionType() != null && question.getQuestionType().isOptionBased();
+        return question.getQuestionType().isOptionBased();
     }
 
     public static QuizOption correctOption(List<QuizOption> options) {

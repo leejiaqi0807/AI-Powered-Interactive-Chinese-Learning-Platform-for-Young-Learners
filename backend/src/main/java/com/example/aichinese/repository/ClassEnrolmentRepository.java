@@ -38,8 +38,6 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
     @Query("select e.coursePackage.id from ClassEnrolment e where e.student.id = :studentId")
     List<Long> findClassIdsByStudentId(@Param("studentId") Long studentId);
 
-    boolean existsByCoursePackageId(Long coursePackageId);
-
     /** Bounded ascending slice of active learner user ids who joined the class ("Lesson updated"). */
     @Query("""
             select e.student.user.id from ClassEnrolment e

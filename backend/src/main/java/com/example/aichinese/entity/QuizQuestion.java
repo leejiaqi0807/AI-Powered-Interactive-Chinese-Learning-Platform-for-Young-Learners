@@ -23,7 +23,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "quiz_questions", indexes = {
-        @Index(name = "idx_quiz_questions_quiz_order", columnList = "quiz_id,sort_order,created_at")
+        @Index(name = "idx_quiz_questions_quiz_order", columnList = "quiz_id,sort_order")
 })
 public class QuizQuestion extends BaseEntity {
 

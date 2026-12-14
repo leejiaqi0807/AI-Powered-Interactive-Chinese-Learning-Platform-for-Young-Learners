@@ -87,8 +87,7 @@ public class RefreshTokenService {
         }
 
         SavedToken replacement = saveToken(user, current.getFamilyId(), current.isPersistent(), now);
-        LocalDateTime effectiveNow =
-                current.getCreatedAt() != null && now.isBefore(current.getCreatedAt()) ? current.getCreatedAt() : now;
+        LocalDateTime effectiveNow = now.isBefore(current.getCreatedAt()) ? current.getCreatedAt() : now;
         current.setRotatedAt(effectiveNow);
         current.setRevokedAt(effectiveNow);
         current.setReplacedByTokenHash(replacement.tokenHash());

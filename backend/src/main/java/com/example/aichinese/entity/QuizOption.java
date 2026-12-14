@@ -17,7 +17,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "quiz_options", indexes = {
-        @Index(name = "idx_quiz_options_question_order", columnList = "question_id,sort_order,created_at")
+        @Index(name = "idx_quiz_options_question_order", columnList = "question_id,sort_order")
 })
 public class QuizOption extends BaseEntity {
 

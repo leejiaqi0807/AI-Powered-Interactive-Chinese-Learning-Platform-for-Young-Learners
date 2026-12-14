@@ -175,7 +175,7 @@ describe('PrivacyPage AI provider paragraph', () => {
       aiDisclaimerText: 'x',
       aiProviders: [],
       pronunciationAvailable: true,
-      liveVideoDeploymentId: ' example ',
+      liveVideoDeploymentId: 'example',
     })
     const wrapper = await mountPage()
     expect(text(wrapper)).toContain('The AI text and photo service is currently unavailable.')
@@ -186,7 +186,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   it('names every provider the AI features use as alternatives, where photos go, and each one’s handling', async () => {
     mocks.platformSettings.mockResolvedValue({
       aiDisclaimerText: 'x',
-      aiProviders: ['openai', 'deepseek', 'anthropic'],
+      aiProviders: ['anthropic', 'deepseek', 'openai'],
       handwritingProvider: 'openai',
       pronunciationAvailable: true,
       liveVideoDeploymentId: null,

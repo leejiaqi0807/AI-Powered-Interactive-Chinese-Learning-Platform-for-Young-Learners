@@ -9,13 +9,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
-import com.example.aichinese.entity.ListeningExercise;
-import com.example.aichinese.entity.TracingExercise;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.PracticeType;
@@ -54,7 +53,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         var listening = practiceSet(PracticeType.LISTENING, "At the Café");
         var item = practiceCatalog.content(PracticeType.LISTENING, listening).items().getFirst();
         String checks = "/api/v1/students/practice/listening/sets/" + listening.getId() + "/check?operationId=";
-        String firstCheck = checks + java.util.UUID.randomUUID();
+        String firstCheck = checks + UUID.randomUUID();
         var answer = Map.of("itemKey", item.key(), "answer", "一杯茶", "confidence", "SURE");
         for (int retry = 0; retry < 2; retry++) {
             mockMvc.perform(api.jsonPost(firstCheck, token, answer))
@@ -64,20 +63,20 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isConflict());
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(jsonPath("$.data.sureAndRight").value(1));
-        mockMvc.perform(api.jsonPost(checks + java.util.UUID.randomUUID(), token, answer)).andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(checks + UUID.randomUUID(), token, answer)).andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(jsonPath("$.data.sureAndRight").value(2));
 
         var cards = practiceSet(PracticeType.FLASHCARDS, "Campus Words");
         String finish = "/api/v1/students/practice/flashcards/sets/" + cards.getId() + "/complete?operationId=";
-        String firstFinish = finish + java.util.UUID.randomUUID();
+        String firstFinish = finish + UUID.randomUUID();
         var ratings = Map.of("answers", gotItRatings(cards));
         JsonNode original = api.data(mockMvc.perform(api.jsonPost(firstFinish, token, ratings))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(10)).andReturn());
         JsonNode replay = api.data(mockMvc.perform(api.jsonPost(firstFinish, token, ratings))
                 .andExpect(status().isOk()).andReturn());
         assertThat(replay).isEqualTo(original);
-        mockMvc.perform(api.jsonPost(finish + java.util.UUID.randomUUID(), token, ratings))
+        mockMvc.perform(api.jsonPost(finish + UUID.randomUUID(), token, ratings))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0));
     }
 
@@ -407,7 +406,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
     @Test
     void tracingNeedsEveryStroke() throws Exception {
         String token = api.registerStudent(uniqueEmail("practice-trace"));
-        TracingExercise set = (TracingExercise) practiceSet(PracticeType.TRACING, "Write 学");
+        PracticeActivityContent set = practiceSet(PracticeType.TRACING, "Write 学");
         String path = "/api/v1/students/practice/tracing/sets/" + set.getId();
         mockMvc.perform(api.authGet(path, token))
                 .andExpect(jsonPath("$.data.done").value(false))
@@ -433,7 +432,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
     @Test
     void draftSetsAndOtherRolesAreKeptOut() throws Exception {
         String token = api.registerStudent(uniqueEmail("practice-draft"));
-        ListeningExercise set = (ListeningExercise) practiceSet(PracticeType.LISTENING, "Weather Today");
+        PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "Weather Today");
         jdbc.update("update listening_exercises set content_status = ? where id = ?",
                 ContentStatus.DRAFT.name(), set.getId());
         try {

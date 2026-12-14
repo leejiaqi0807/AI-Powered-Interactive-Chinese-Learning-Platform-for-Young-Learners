@@ -12,7 +12,7 @@ public interface DragDropItemRepository extends JpaRepository<DragDropItem, Long
 
     @Query("""
             select i from DragDropItem i where i.dragDropActivity.id = :activityId
-            order by i.sortOrder, i.createdAt, i.id
+            order by i.sortOrder, i.id
             """)
     List<DragDropItem> findInDisplayOrder(@Param("activityId") Long activityId);
 }

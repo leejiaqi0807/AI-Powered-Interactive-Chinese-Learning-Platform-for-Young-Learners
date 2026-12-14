@@ -61,7 +61,7 @@ class DemoPlanSeederTests {
 
     @Test
     void amiraIsInWeekTwoOfHerTravelPlanWithHerClassAndAnOptionalOne() {
-        SecurityUserDetails amira = signedIn(DemoPersonas.STUDENT);
+        SecurityUserDetails amira = TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.STUDENT);
 
         PlanResponses.Plan plan = planService.current(amira, false);
         assertThat(plan.aiAssisted()).isTrue();
@@ -111,7 +111,8 @@ class DemoPlanSeederTests {
 
     @Test
     void chenHaoHasARuleBasedPlanAndZhangYiSetItUpLater() {
-        PlanResponses.Plan chen = planService.current(signedIn(DemoPersonas.CHEN_HAO), false);
+        PlanResponses.Plan chen = planService.current(
+                TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.CHEN_HAO), false);
         assertThat(chen.aiAssisted()).isFalse();
         assertThat(chen.goal().title()).isNull();
         assertThat(chen.steps()).isNotEmpty();
@@ -120,10 +121,5 @@ class DemoPlanSeederTests {
         assertThat(studentProfileRepository.findByUserId(zhang.getId()).orElseThrow().getPlanSetupState())
                 .isEqualTo(PlanSetupState.SKIPPED);
         assertThat(planService.current(TestPrincipals.signedIn(refreshTokenService, zhang), false)).isNull();
-    }
-
-    private SecurityUserDetails signedIn(DemoPersonas.Persona persona) {
-        return TestPrincipals.signedIn(refreshTokenService,
-                userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
     }
 }

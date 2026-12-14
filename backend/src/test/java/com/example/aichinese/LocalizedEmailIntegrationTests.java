@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -175,7 +176,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("mail-invite-retry");
         String admin = api.adminToken();
         String path = "/api/v1/admin/admin-invites";
-        String key = java.util.UUID.randomUUID().toString();
+        String key = UUID.randomUUID().toString();
         Map<String, String> body = Map.of("email", email);
         var first = api.data(mockMvc.perform(api.jsonPost(path, admin, body).param("operationId", key))
                 .andExpect(status().isOk()).andReturn());

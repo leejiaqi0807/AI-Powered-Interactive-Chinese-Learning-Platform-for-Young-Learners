@@ -99,7 +99,7 @@ describe('HelpPage (FRSUP01)', () => {
   })
 
   it('discloses Tavus live calls in the AI FAQ only when the server names a live-call deployment', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: ' example ' })
+    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: 'example' })
     const wrapper = mountPage()
     expect(wrapper.get('#ai-and-safety li:last-child .help-answer').text()).not.toContain('Tavus')
     await flushPromises()

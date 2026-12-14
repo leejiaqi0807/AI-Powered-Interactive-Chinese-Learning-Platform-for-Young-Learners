@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -712,7 +713,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         String admin = api.adminToken();
         Long classId = api.draftClass(admin, "Retry class " + uniqueSuffix());
         String classPath = ADMIN + "/classes/" + classId;
-        String unitKey = java.util.UUID.randomUUID().toString();
+        String unitKey = UUID.randomUUID().toString();
         var unitTitle = Map.of("title", "Tea vocabulary");
         for (int attempt = 0; attempt < 2; attempt++) {
             mockMvc.perform(api.jsonPost(classPath + "/units", admin, unitTitle).param("operationId", unitKey))
@@ -721,7 +722,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         }
         long unitId = api.data(mockMvc.perform(api.authGet(classPath, admin)).andReturn()).path("units").get(0).path("id").asLong();
         String lessonsPath = ADMIN + "/units/" + unitId + "/lessons";
-        String lessonKey = java.util.UUID.randomUUID().toString();
+        String lessonKey = UUID.randomUUID().toString();
         var lessonTitle = Map.of("title", "Ordering tea");
         long lessonId = api.data(mockMvc.perform(api.jsonPost(lessonsPath, admin, lessonTitle).param("operationId", lessonKey))
                 .andExpect(status().isOk()).andReturn()).path("lessonId").asLong();
@@ -737,14 +738,14 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         Long classId = api.draftClass(admin, "Lesson part retry " + uniqueSuffix());
         Long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Fruit"), "Ordering fruit");
         String path = ADMIN + "/lessons/" + lessonId;
-        String quizzes = path + "/quizzes?operationId=" + java.util.UUID.randomUUID();
-        String activities = path + "/activities?operationId=" + java.util.UUID.randomUUID();
+        String quizzes = path + "/quizzes?operationId=" + UUID.randomUUID();
+        String activities = path + "/activities?operationId=" + UUID.randomUUID();
         var quiz = Map.of("title", "Fruit", "hintsAllowed", false);
         var activity = Map.of("type", "FLASHCARDS", "title", "Fruit cards", "cards", List.of());
         var created = api.data(mockMvc.perform(api.jsonPost(quizzes, admin, quiz)).andExpect(status().isOk()).andReturn());
         long quizId = created.path("quizzes").get(0).path("id").asLong();
         mockMvc.perform(api.jsonPost(activities, admin, activity)).andExpect(status().isOk());
-        String questions = path + "/quizzes/" + quizId + "/questions?operationId=" + java.util.UUID.randomUUID();
+        String questions = path + "/quizzes/" + quizId + "/questions?operationId=" + UUID.randomUUID();
         var question = LearningApiTestClient.quizQuestions().get(0);
         mockMvc.perform(api.jsonPost(questions, admin, question)).andExpect(status().isOk());
 
@@ -936,14 +937,14 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     void retryingClassCreationReturnsTheSameDraftAndAnIndependentFormCreatesAnother() throws Exception {
         String admin = api.adminToken();
         String path = ADMIN + "/classes?operationId=";
-        String first = path + java.util.UUID.randomUUID();
+        String first = path + UUID.randomUUID();
         var body = details("Repeatable draft " + uniqueSuffix(), null);
         Long id = api.id(mockMvc.perform(api.jsonPost(first, admin, body)).andExpect(status().isOk()).andReturn());
         mockMvc.perform(api.jsonPost(first, admin, body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(id));
         mockMvc.perform(api.jsonPost(first, admin, details("Different request", null)))
                 .andExpect(status().isConflict());
-        Long independent = api.id(mockMvc.perform(api.jsonPost(path + java.util.UUID.randomUUID(), admin, body))
+        Long independent = api.id(mockMvc.perform(api.jsonPost(path + UUID.randomUUID(), admin, body))
                 .andExpect(status().isOk()).andReturn());
         assertThat(independent).isNotEqualTo(id);
     }

@@ -328,8 +328,8 @@ The admin AI settings and hint rules each have their own revision; so does each 
 - Operation receipts make retries safe for practice answers and completion, creating classes, units, lessons, activities, quizzes and questions, goal edits, support submissions, learner reports of AI answers, and requests to send or resend admin invitations. The web client supplies the same UUID while retrying an unconfirmed action. A new submission gets a new UUID.
 - When email is disabled, requesting a password reset, email address change or administrator invitation leaves existing links valid. Both known and unknown addresses receive the same password-reset response. The daily admin summary keeps the day available until mail resumes, and the Account page shows the pause while retaining the saved preference.
 - Every support reply records its email transport outcome. SMTP acceptance starts the seven-day closing period. An unconfirmed attempt stays visible for staff follow-up.
-- The schema is the Flyway baseline `backend/src/main/resources/db/migration/V1__schema.sql` plus the migrations next
-  to it (`V2__ai_feature_configs.sql`). Database changes go into a new migration there
+- The schema is the Flyway baseline `backend/src/main/resources/db/migration/V1__schema.sql` plus the numbered
+  migrations after it in the same folder. Database changes go into a new migration there
   (`V<next number>__<description>.sql`); never edit an applied migration. A database built
   by an earlier migration history fails Flyway validation at startup: drop and recreate it. The test and demo profiles
   build their tables from the entities instead, so run `MySqlMigrationSmokeTests` after changing an entity.

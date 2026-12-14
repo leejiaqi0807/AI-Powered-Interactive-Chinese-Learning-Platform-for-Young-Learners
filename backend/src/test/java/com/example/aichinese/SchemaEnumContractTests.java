@@ -72,6 +72,10 @@ class SchemaEnumContractTests {
     private static final Pattern UNSUPPORTED_DDL = Pattern.compile(
             "^(?:ALTER|DROP)\\s+TABLE\\b",
             Pattern.CASE_INSENSITIVE);
+    /** An ALTER TABLE that only drops or adds plain indexes, so it cannot change an enum column or a CHECK. */
+    private static final Pattern INDEX_ONLY_ALTER = Pattern.compile(
+            "^ALTER\\s+TABLE\\s+\\S+\\s+(?:(?:DROP\\s+INDEX\\s+\\S+|ADD\\s+(?:INDEX|KEY)\\s+\\S+\\s*\\([^)]*\\))\\s*(?:,\\s*|$))+$",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern ENUM_COLUMN = Pattern.compile(
             "`?(\\w+)`?\\s+enum\\s*\\(([^)]*)\\)",
             Pattern.CASE_INSENSITIVE);
@@ -101,7 +105,7 @@ class SchemaEnumContractTests {
     }
 
     private static void apply(String statement) {
-        if (statement.isEmpty()) {
+        if (statement.isEmpty() || INDEX_ONLY_ALTER.matcher(statement).matches()) {
             return;
         }
         assertThat(UNSUPPORTED_DDL.matcher(statement).find())

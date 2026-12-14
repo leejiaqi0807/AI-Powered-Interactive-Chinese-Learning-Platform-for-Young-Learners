@@ -96,7 +96,7 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
     mocks.platformSettings.mockResolvedValue({
       aiDisclaimerText: 'x',
       aiProviders: [],
-      liveVideoDeploymentId: ' example ',
+      liveVideoDeploymentId: 'example',
     })
     const wrapper = await mountPage()
     expect(dataSectionText(wrapper)).toContain('The AI text and photo service is currently unavailable.')
@@ -205,7 +205,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   it('names every provider the AI features use as alternatives, where photos go, then the handling of each', async () => {
     mocks.platformSettings.mockResolvedValue({
       aiDisclaimerText: 'x',
-      aiProviders: ['deepseek', 'anthropic'],
+      aiProviders: ['anthropic', 'deepseek'],
       handwritingProvider: 'anthropic',
       liveVideoDeploymentId: null,
     })

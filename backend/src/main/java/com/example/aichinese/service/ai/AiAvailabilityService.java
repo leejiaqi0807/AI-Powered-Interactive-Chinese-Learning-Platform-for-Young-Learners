@@ -36,7 +36,7 @@ public class AiAvailabilityService {
             "AI tutor is currently unavailable. Please try again later.";
 
     /** The provider name of the live video feature (Tavus Embed, called by the browser). */
-    public static final String VIDEO_PROVIDER = "tavus";
+    private static final String VIDEO_PROVIDER = "tavus";
 
     /** Resolves a host name to its addresses; production uses the JVM's (cached) resolver, tests their own. */
     @FunctionalInterface
@@ -142,7 +142,7 @@ public class AiAvailabilityService {
             case DEFAULT -> serverRoute(feature);
             case CUSTOM -> customRoute(feature, saved);
         };
-        if (!aiProperties.isEnableRealProvider()) {
+        if (!masterSwitchOn()) {
             return AiRoute.unavailable(feature, AiFeatureProblem.MASTER_SWITCH_OFF, route.provider(), route.model());
         }
         return route;

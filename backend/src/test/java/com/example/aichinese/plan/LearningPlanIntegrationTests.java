@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -368,7 +369,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
 
         // "Edit goal" before starting: the draft is rebuilt, still waiting.
         var edit = Map.of("goal", goal("WORK", List.of("GREET_CUSTOMERS"), "MINUTES_30_TO_60", List.of()),
-                "basePlanId", draft.path("id").asLong(), "operationId", java.util.UUID.randomUUID());
+                "basePlanId", draft.path("id").asLong(), "operationId", UUID.randomUUID());
         JsonNode edited = api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, edit))
                 .andExpect(status().isOk())
                 .andReturn());
@@ -377,7 +378,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPut(PLAN + "/goal", token, edit))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(editedId));
         mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of("goal", edit.get("goal"),
-                        "basePlanId", draft.path("id").asLong(), "operationId", java.util.UUID.randomUUID())))
+                        "basePlanId", draft.path("id").asLong(), "operationId", UUID.randomUUID())))
                 .andExpect(status().isConflict());
         assertThat(edited.path("goal").path("reason").asText()).isEqualTo("WORK");
         assertThat(edited.path("pace").path("key").asText()).isEqualTo("MINUTES_30_TO_60");

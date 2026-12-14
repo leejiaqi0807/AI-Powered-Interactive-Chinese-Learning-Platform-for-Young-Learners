@@ -16,7 +16,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "matching_game_items", indexes = {
-        @Index(name = "idx_matching_game_items_game_order", columnList = "matching_game_id,sort_order,created_at")
+        @Index(name = "idx_matching_game_items_game_order", columnList = "matching_game_id,sort_order")
 })
 public class MatchingGameItem extends BaseEntity {
 
