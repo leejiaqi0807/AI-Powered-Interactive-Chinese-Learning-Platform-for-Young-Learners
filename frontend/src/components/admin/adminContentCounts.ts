@@ -11,6 +11,8 @@ interface ContentCounts {
 }
 
 export type ContentCountKey = keyof ContentCounts
+/** The tabs whose page is a paged, filterable list (`useAdminContentList`); units are listed whole on their page. */
+export type ListedContentKey = Exclude<ContentCountKey, 'units'>
 
 const EMPTY_COUNTS: ContentCounts = { classes: null, units: null, practice: null }
 const CONTENT_COUNT_KEYS: readonly ContentCountKey[] = ['classes', 'units', 'practice']
@@ -66,7 +68,7 @@ export function syncContentCount(key: ContentCountKey, value: number): void {
 
 /** Keeps an admin Content tab's badge count synced with an unfiltered list or backfilled when filtered. */
 export function useContentTabCount(
-  key: 'classes' | 'practice',
+  key: ListedContentKey,
   data: Ref<{ totalItems: number } | null>,
   filtered: Ref<boolean>,
 ): void {
@@ -90,6 +92,8 @@ export async function reloadContentCounts(
 ): Promise<void> {
   ensureCurrentCountSession()
   const sessionVersion = countsSessionVersion
+  // The unit count comes with the whole Learn path and changes only on its page, which syncs it: once known in this
+  // session it is not read again.
   const keys = options.only
     ? [options.only]
     : CONTENT_COUNT_KEYS.filter((key) => key !== options.skip && (key !== 'units' || counts.value.units === null))

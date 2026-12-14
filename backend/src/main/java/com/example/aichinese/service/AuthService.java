@@ -63,6 +63,7 @@ public class AuthService {
     private static final Duration RESET_TOKEN_TTL = Duration.ofMinutes(60);
     private static final String GENERIC_RESET_TOKEN_INVALID_MESSAGE =
             "Reset token is invalid or has already been used.";
+    private static final String CURRENT_PASSWORD_INCORRECT = "Current password is incorrect.";
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -386,7 +387,7 @@ public class AuthService {
         String checkedHash = user.getPasswordHash();
         if (!passwordEncoder.matches(currentPassword, checkedHash)) {
             recordLoginFailure(limiterKey, clientIp);
-            throw new ResponseStatusException(BAD_REQUEST, "Current password is incorrect.");
+            throw new ResponseStatusException(BAD_REQUEST, CURRENT_PASSWORD_INCORRECT);
         }
         return checkedHash;
     }
@@ -406,7 +407,7 @@ public class AuthService {
         if (!checkedHash.equals(user.getPasswordHash())
                 && !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             recordLoginFailure(limiterKey, clientIp);
-            throw new ResponseStatusException(BAD_REQUEST, "Current password is incorrect.");
+            throw new ResponseStatusException(BAD_REQUEST, CURRENT_PASSWORD_INCORRECT);
         }
         AfterCommit.run(() -> loginAttemptLimiter.recordSuccess(limiterKey, clientIp));
         return user;

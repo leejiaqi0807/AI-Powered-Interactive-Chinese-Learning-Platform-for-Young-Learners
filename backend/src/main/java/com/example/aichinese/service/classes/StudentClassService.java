@@ -51,6 +51,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class StudentClassService {
 
+    private static final String VIDEO_NOT_FOUND = "Recorded video was not found.";
+
     private final ClassAccessService access;
     private final StudentLearningAccessService studentAccess;
     private final ClassContentSupport content;
@@ -191,7 +193,7 @@ public class StudentClassService {
         Map<Long, List<LearningModule>> unitsByClass = content.unitsByClass(classes);
         Map<Long, List<Lesson>> lessonsByUnit = content.lessonsByUnit(
                 unitsByClass.values().stream().flatMap(List::stream).toList());
-        List<Lesson> candidates = lessonsByUnit.values().stream().flatMap(List::stream)
+        List<Lesson> candidates = ClassContentSupport.allLessons(lessonsByUnit).stream()
                 .filter(ClassAccessService::isVisibleToJoinedStudents)
                 .toList();
         Map<Long, ClassProgressService.LessonState> states = progress.lessonStates(student, candidates);
@@ -284,7 +286,7 @@ public class StudentClassService {
             active = videoRepository.findActiveForShareByLessonId(lessonId);
         }
         if (active.isEmpty()) {
-            throw new ResponseStatusException(NOT_FOUND, "Recorded video was not found.");
+            throw new ResponseStatusException(NOT_FOUND, VIDEO_NOT_FOUND);
         }
         return active.getFirst();
     }
@@ -295,7 +297,7 @@ public class StudentClassService {
         access.requireOpenLesson(student, lessonId);
         RecordedLessonVideo video = content.video(lessonId)
                 .filter(found -> found.getId().equals(videoId) && found.getUploadedFile() != null)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recorded video was not found."));
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, VIDEO_NOT_FOUND));
         return fileStorageService.loadRecordedVideo(video.getUploadedFile());
     }
 

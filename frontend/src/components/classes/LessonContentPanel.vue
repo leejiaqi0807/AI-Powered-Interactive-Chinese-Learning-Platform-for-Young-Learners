@@ -47,7 +47,7 @@
         <div class="section-header">
           <h2 id="lesson-phrases-title" class="card-title">{{ t('lessonEditor.phrases.title') }}</h2>
           <button
-            v-if="editor.editable && keyPhrases.length < 30"
+            v-if="editor.editable && keyPhrases.length < MAX_KEY_PHRASES"
             ref="addPhraseButton"
             type="button"
             class="btn btn-secondary btn-sm"
@@ -189,6 +189,8 @@ import { probeVideoMetadata } from '@/utils/videoMetadata'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
 const VIDEO_TITLE_MAX_LENGTH = 200
+/** The server's limit for a lesson's key phrases (LessonContent). */
+const MAX_KEY_PHRASES = 30
 
 const title = defineModel<string>('title', { required: true })
 const unitId = defineModel<number | null>('unitId', { required: true })
@@ -353,12 +355,12 @@ async function confirmVideo(): Promise<void> {
 }
 
 async function saveVideoFile(id: number, file: File, durationSeconds: number | null): Promise<LessonEditor> {
-  const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
+  const videoTitle = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
   abortUpload()
   const controller = new AbortController()
   uploadController = controller
   try {
-    return await lessonEditorApi.saveVideo(id, { title, file, durationSeconds }, controller.signal)
+    return await lessonEditorApi.saveVideo(id, { title: videoTitle, file, durationSeconds }, controller.signal)
   } finally {
     if (uploadController === controller) uploadController = null
   }

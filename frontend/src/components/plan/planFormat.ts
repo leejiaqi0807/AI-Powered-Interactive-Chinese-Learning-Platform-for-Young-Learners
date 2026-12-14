@@ -1,5 +1,5 @@
-import type { Translate } from '@/plugins/i18n'
 /** Study time, levels and titles of the learning plan, written in the interface language. */
+import type { Translate } from '@/plugins/i18n'
 import type { MandarinLevel, PracticeType } from '@/types/learn'
 import type { PlanPace, PlanPaceBand, PlanReason, PlanStatus } from '@/types/plan'
 import { formatList, formatWeekdayLongDate } from '@/utils/format'

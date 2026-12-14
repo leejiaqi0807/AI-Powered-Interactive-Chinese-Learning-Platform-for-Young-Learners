@@ -25,11 +25,6 @@ public class TracingExercise extends LessonActivity {
     @JoinColumn(name = "revision_source_id", foreignKey = @ForeignKey(name = "fk_tracing_exercises_revision_source"))
     private TracingExercise revisionSource;
 
-    @Override
-    public Long getRevisionSourceId() {
-        return revisionSource == null ? null : revisionSource.entityId();
-    }
-
     @Column(name = "target_character", length = 100)
     private String targetCharacter;
 
@@ -53,4 +48,9 @@ public class TracingExercise extends LessonActivity {
      */
     @Column(name = "character_strokes", length = 100)
     private String characterStrokes;
+
+    @Override
+    public Long getRevisionSourceId() {
+        return revisionSource == null ? null : revisionSource.entityId();
+    }
 }

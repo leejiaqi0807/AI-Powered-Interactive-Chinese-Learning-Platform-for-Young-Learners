@@ -30,6 +30,14 @@ class TencentSoeSocket implements AutoCloseable {
     private static final int FRAME_BYTES = PracticeAudioDecoder.BYTES_PER_SECOND * FRAME_MILLISECONDS / 1000;
     private static final int MAX_MESSAGE_CHARS = 1_000_000;
     private static final String END_MESSAGE = "{\"type\":\"end\"}";
+    /** The longest the connection and the server's go-ahead may take (never more than the whole assessment). */
+    private static final int HANDSHAKE_MAX_SECONDS = 6;
+    /** Streamed audio is paced in real time, so a streamed assessment also gets its duration plus this margin. */
+    private static final long STREAMING_MARGIN_MILLIS = 5_000L;
+    /** How long a failed send waits for a server frame that explains it. */
+    private static final long SEND_FAILURE_GRACE_MILLIS = 500L;
+    /** The ProtocolFailure reason of a socket the server closed before the final result. */
+    private static final String CLOSED_EARLY = "closed_early";
 
     private volatile HttpClient client;
     private volatile boolean closed;
@@ -60,9 +68,9 @@ class TencentSoeSocket implements AutoCloseable {
         ReplyListener listener = new ReplyListener();
         long start = System.nanoTime();
         long deadline = start + TimeUnit.SECONDS.toNanos(timeoutSeconds)
-                + (recordingMode ? 0 : TimeUnit.MILLISECONDS.toNanos(5_000L
+                + (recordingMode ? 0 : TimeUnit.MILLISECONDS.toNanos(STREAMING_MARGIN_MILLIS
                         + 1_000L * pcm.length / PracticeAudioDecoder.BYTES_PER_SECOND));
-        int handshakeSeconds = Math.min(6, timeoutSeconds);
+        int handshakeSeconds = Math.min(HANDSHAKE_MAX_SECONDS, timeoutSeconds);
         long handshakeDeadline = start + TimeUnit.SECONDS.toNanos(handshakeSeconds);
         CompletableFuture<WebSocket> connection = httpClient().newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(handshakeSeconds)).buildAsync(uri, listener);
@@ -152,13 +160,14 @@ class TencentSoeSocket implements AutoCloseable {
         }
         try {
             long now = System.nanoTime();
-            return await(result, now + Math.min(deadline - now, TimeUnit.MILLISECONDS.toNanos(500L)));
+            long grace = TimeUnit.MILLISECONDS.toNanos(SEND_FAILURE_GRACE_MILLIS);
+            return await(result, now + Math.min(deadline - now, grace));
         } catch (TimeoutException ignored) {
             // No server frame arrived before grace elapsed; propagate the send failure.
         } catch (ExecutionException serverFailure) {
             Throwable cause = serverFailure.getCause();
             if (cause instanceof ServiceFailure
-                    || (cause instanceof ProtocolFailure protocol && !"closed_early".equals(protocol.reason()))) {
+                    || (cause instanceof ProtocolFailure protocol && !CLOSED_EARLY.equals(protocol.reason()))) {
                 throw serverFailure;
             }
         }
@@ -284,7 +293,7 @@ class TencentSoeSocket implements AutoCloseable {
 
         @Override
         public CompletionStage<?> onClose(WebSocket socket, int status, String reason) {
-            failed(new ProtocolFailure("closed_early"));
+            failed(new ProtocolFailure(CLOSED_EARLY));
             return null;
         }
 

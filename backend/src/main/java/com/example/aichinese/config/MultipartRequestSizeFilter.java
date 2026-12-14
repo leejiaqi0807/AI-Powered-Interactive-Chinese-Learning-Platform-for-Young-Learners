@@ -72,23 +72,14 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
                     FriendlyErrorMessageResolver.invalidRequestMessage());
             return;
         }
-        long contentLength = request.getContentLengthLong();
+        long contentLength = requestBodyBytes(request);
         if (contentLength < 0) {
-            // MockMvc pre-populates MultipartHttpServletRequest without a Content-Length header (wrapped by Spring
-            // Security before reaching this filter); real Tomcat requests arrive before DispatcherServlet parses parts
-            // and must declare Content-Length.
-            MultipartHttpServletRequest multipartRequest =
-                    WebUtils.getNativeRequest(request, MultipartHttpServletRequest.class);
-            if (multipartRequest != null) {
-                contentLength = preParsedBytes(multipartRequest);
-            } else {
-                ApiErrorResponseWriter.write(
-                        objectMapper,
-                        response,
-                        HttpStatus.LENGTH_REQUIRED,
-                        FriendlyErrorMessageResolver.uploadFailedMessage());
-                return;
-            }
+            ApiErrorResponseWriter.write(
+                    objectMapper,
+                    response,
+                    HttpStatus.LENGTH_REQUIRED,
+                    FriendlyErrorMessageResolver.uploadFailedMessage());
+            return;
         }
         long maxRequestBytes = routeMaxFileBytes + MULTIPART_OVERHEAD_BYTES;
         if (contentLength > maxRequestBytes) {
@@ -100,6 +91,22 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
             return;
         }
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * The declared Content-Length; -1 when the request declares none and has no parsed parts to count. MockMvc
+     * pre-populates a MultipartHttpServletRequest without a Content-Length header (wrapped by Spring Security before
+     * reaching this filter), so its parts are counted instead; real Tomcat requests arrive before DispatcherServlet
+     * parses parts and must declare Content-Length.
+     */
+    private static long requestBodyBytes(HttpServletRequest request) {
+        long contentLength = request.getContentLengthLong();
+        if (contentLength >= 0) {
+            return contentLength;
+        }
+        MultipartHttpServletRequest multipartRequest =
+                WebUtils.getNativeRequest(request, MultipartHttpServletRequest.class);
+        return multipartRequest == null ? -1 : preParsedBytes(multipartRequest);
     }
 
     private static long preParsedBytes(MultipartHttpServletRequest request) {

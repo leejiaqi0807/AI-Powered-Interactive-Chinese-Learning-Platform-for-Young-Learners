@@ -117,7 +117,6 @@ import { computed, shallowRef } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
-import { getAuthSessionVersion } from '@/api/http'
 import ClassAvatar from '@/components/classes/ClassAvatar.vue'
 import StudentClassesTabs from '@/components/classes/StudentClassesTabs.vue'
 import AppToast from '@/components/common/AppToast.vue'
@@ -127,10 +126,10 @@ import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useClassNotice } from '@/composables/useClassNotice'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
@@ -160,7 +159,7 @@ const undoError = computed(() => {
   return resolveApiError(failure.reason, t('studentClasses.mine.undoError', { title: failure.title }))
 })
 let undoing = false
-const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 /**
  * Undo of a join that ended here: the class is left again and the learner is back in Find classes, where it is listed
@@ -170,16 +169,15 @@ async function undoJoin(classId: number, fallbackTitle?: string): Promise<void> 
   if (undoing) return
   undoing = true
   undoFailure.value = null
-  const version = getAuthSessionVersion()
-  const isCurrent = () => !isUnmounted() && version === getAuthSessionVersion()
+  const isStale = guardRequest()
   const title =
     overview.value?.classes.find((entry) => entry.summary.id === classId)?.summary.title ?? fallbackTitle ?? ''
   try {
     await studentClassesApi.leave(classId)
   } catch (reason) {
-    if (!isCurrent()) return
+    if (isStale()) return
     await resource.reload()
-    if (!isCurrent()) return
+    if (isStale()) return
     if (resource.error.value || !overview.value) {
       undoFailure.value = 'unconfirmed'
       return
@@ -191,9 +189,9 @@ async function undoJoin(classId: number, fallbackTitle?: string): Promise<void> 
   } finally {
     undoing = false
   }
-  if (!isCurrent() || !pageActive.value) return
+  if (isStale() || !pageActive.value) return
   await router.push({ name: 'student-classes-find' }).catch(() => undefined)
-  if (isCurrent() && router.currentRoute.value.name === 'student-classes') {
+  if (!isStale() && router.currentRoute.value.name === 'student-classes') {
     await resource.reload()
   }
 }

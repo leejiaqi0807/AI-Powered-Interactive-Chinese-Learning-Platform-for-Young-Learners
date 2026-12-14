@@ -55,6 +55,12 @@ public class TencentPronunciationClient {
     private static final int MAX_CONCURRENT_ASSESSMENTS = 8;
     private static final long BULKHEAD_WAIT_SECONDS = 5L;
     private static final String SERVICE_PATH = "soe.cloud.tencent.com/soe/api/";
+    /** How long the signed WebSocket URL stays valid ({@code expired} - {@code timestamp}). */
+    private static final long SIGNATURE_VALIDITY_SECONDS = 300;
+    // A word's MatchTag: read as expected, left out, or read as another sound (other values are not judged here).
+    private static final int MATCH_TAG_MATCHED = 0;
+    private static final int MATCH_TAG_OMITTED = 2;
+    private static final int MATCH_TAG_MISPRONOUNCED = 3;
 
     private final AiProperties properties;
     private final PracticeAudioDecoder decoder;
@@ -202,7 +208,7 @@ public class TencentPronunciationClient {
             int nonce, String voiceId) throws GeneralSecurityException {
         var query = new TreeMap<>(Map.of(
                 "eval_mode", paragraph ? "2" : "1",
-                "expired", Long.toString(issuedAt + 300),
+                "expired", Long.toString(issuedAt + SIGNATURE_VALIDITY_SECONDS),
                 "nonce", Integer.toString(nonce),
                 "rec_mode", recordingMode ? "1" : "0",
                 "ref_text", paragraph ? reference : "{::cmd{F_TDET=true}}" + reference,
@@ -274,7 +280,7 @@ public class TencentPronunciationClient {
     private static ToneComparison toneComparison(Word word, String text) {
         int tag = word.matchTag() == null ? -1 : word.matchTag();
         Tone tone = word.tone();
-        if ((tag == 0 || tag == 3) && tone != null
+        if ((tag == MATCH_TAG_MATCHED || tag == MATCH_TAG_MISPRONOUNCED) && tone != null
                 && Boolean.TRUE.equals(tone.valid()) && recognizedTone(tone.reference()) && recognizedTone(tone.detected())) {
             return new ToneComparison(text, tone.reference(), tone.detected());
         }
@@ -283,13 +289,13 @@ public class TencentPronunciationClient {
 
     private static Issue issue(Integer matchTag, String text, ToneComparison comparison) {
         int tag = matchTag == null ? -1 : matchTag;
-        if (tag == 2) {
+        if (tag == MATCH_TAG_OMITTED) {
             return new Issue(text, IssueKind.OMITTED, null, null);
         }
         if (comparison != null && comparison.expectedTone() != comparison.detectedTone()) {
             return new Issue(text, IssueKind.TONE_MISMATCH, comparison.expectedTone(), comparison.detectedTone());
         }
-        return tag == 3 ? new Issue(text, IssueKind.MISPRONOUNCED, null, null) : null;
+        return tag == MATCH_TAG_MISPRONOUNCED ? new Issue(text, IssueKind.MISPRONOUNCED, null, null) : null;
     }
 
     private static String targetWord(Word word, String reference) {

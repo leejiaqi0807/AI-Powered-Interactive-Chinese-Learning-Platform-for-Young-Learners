@@ -232,6 +232,11 @@ const { failure: actionFailure, error: actionError } = useRequestFailure()
 const toolbar = ref<HTMLElement | null>(null)
 const markAllButton = ref<HTMLButtonElement | null>(null)
 
+/** The pressed filter chip, where focus goes when the control it was on is gone. */
+function selectedFilterChip(): HTMLElement | null | undefined {
+  return toolbar.value?.querySelector<HTMLElement>('[aria-pressed="true"]')
+}
+
 const resource = useResource(() =>
   notificationsApi.page({
     status: filter.value === 'ALL' ? undefined : filter.value,
@@ -489,7 +494,7 @@ async function markReadInRow(item: NotificationResponse, event: Event): Promise<
   await restoreFocusIfDropped(() => {
     if (!succeeded && button.isConnected) return button
     if (row?.isConnected) return row.querySelector<HTMLElement>('button') ?? row
-    return toolbar.value?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    return selectedFilterChip()
   })
 }
 
@@ -522,9 +527,7 @@ async function markAllRead(): Promise<void> {
   } finally {
     markingAll.value = false
   }
-  await restoreFocusIfDropped(() =>
-    unreadTotal.value === 0 ? toolbar.value?.querySelector<HTMLElement>('[aria-pressed="true"]') : markAllButton.value,
-  )
+  await restoreFocusIfDropped(() => (unreadTotal.value === 0 ? selectedFilterChip() : markAllButton.value))
 }
 
 /** Counts the Opens: one still reading its notification goes nowhere once another follows or the page is left. */

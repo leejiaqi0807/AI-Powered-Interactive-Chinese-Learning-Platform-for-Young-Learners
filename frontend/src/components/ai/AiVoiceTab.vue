@@ -239,7 +239,6 @@
 import { computed, nextTick, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, useId, watch } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
-import { getAuthSessionVersion } from '@/api/http'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -249,6 +248,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastMessage } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
@@ -281,6 +281,7 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiVoiceMessages] })
 const baseId = useId()
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 const recorder = useAudioRecorder()
 const mic = useMicPermission(startRecording)
 
@@ -518,8 +519,7 @@ async function submit(): Promise<void> {
   const chosen = upload.value
   const kind = type.value
   if (!canCheck.value || !chosen) return
-  const sessionVersion = getAuthSessionVersion()
-  const stillActive = () => !isUnmounted() && sessionVersion === getAuthSessionVersion()
+  const isStale = guardRequest()
   mic.cancel()
   pausePreview()
   const fileName = chosenFile.value?.name ?? null
@@ -535,7 +535,7 @@ async function submit(): Promise<void> {
     const outcome = await submission.send(fields, (operationId) =>
       aiHelperApi.checkPractice({ ...fields, file: chosen, operationId }),
     )
-    if (!stillActive()) return
+    if (isStale()) return
     if (outcome.status !== 'SUCCESS' || !outcome.check) {
       error.value = serverMessageOr(outcome.message, t('aiHelper.checkError'))
       return
@@ -552,15 +552,15 @@ async function submit(): Promise<void> {
     recorder.reset()
     historyRef.value?.showNewest()
     await nextTick()
-    if (stillActive()) resultView.value?.reveal()
+    if (!isStale()) resultView.value?.reveal()
   } catch (reason) {
-    if (stillActive()) {
+    if (!isStale()) {
       error.value = resolveApiError(reason, t('aiHelper.checkError'))
       historyRef.value?.showNewest()
     }
   } finally {
     if (!isUnmounted()) checking.value = false
-    if (stillActive()) emit('used')
+    if (!isStale()) emit('used')
   }
 }
 

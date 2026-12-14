@@ -150,26 +150,7 @@ public class SupportService {
     // Admin queue
 
     public SupportQueueResponse queue(SupportRequestStatus status, int page, int size) {
-        LocalDateTime now = LocalDateTime.now();
-        // Close expired requests in bounded keyset batches so locks never span the whole backlog and concurrent
-        // modifications in one slice never prevent draining later expired rows.
-        PageRequest autoCloseBatch = PageRequest.of(0, AUTO_CLOSE_BATCH_SIZE);
-        long afterId = 0L;
-        while (true) {
-            long cursor = afterId;
-            Long nextAfterId = transactions.writeReadCommitted(() -> {
-                List<Long> batch = requestRepository.findExpiredIdsAfter(now, cursor, autoCloseBatch);
-                if (batch.isEmpty()) {
-                    return null;
-                }
-                closeExpiredLocked(batch, now);
-                return batch.size() == AUTO_CLOSE_BATCH_SIZE ? batch.getLast() : null;
-            });
-            if (nextAfterId == null || nextAfterId <= afterId) {
-                break;
-            }
-            afterId = nextAfterId;
-        }
+        closeExpiredRequests(LocalDateTime.now());
         return transactions.readOnly(() -> {
             PageRequest pageRequest = PaginationUtils.pageRequest(page, size);
             Map<SupportRequestStatus, Long> counts = counts();
@@ -194,6 +175,30 @@ public class SupportService {
             expireIfDue(request);
         }
         return toDetail(request);
+    }
+
+    /**
+     * Closes expired requests in bounded keyset batches, one short transaction each, so locks never span the whole
+     * backlog and concurrent modifications in one slice never prevent draining later expired rows.
+     */
+    private void closeExpiredRequests(LocalDateTime now) {
+        PageRequest autoCloseBatch = PageRequest.of(0, AUTO_CLOSE_BATCH_SIZE);
+        long afterId = 0L;
+        while (true) {
+            long cursor = afterId;
+            Long nextAfterId = transactions.writeReadCommitted(() -> {
+                List<Long> batch = requestRepository.findExpiredIdsAfter(now, cursor, autoCloseBatch);
+                if (batch.isEmpty()) {
+                    return null;
+                }
+                closeExpiredLocked(batch, now);
+                return batch.size() == AUTO_CLOSE_BATCH_SIZE ? batch.getLast() : null;
+            });
+            if (nextAfterId == null || nextAfterId <= afterId) {
+                return;
+            }
+            afterId = nextAfterId;
+        }
     }
 
     private void closeExpiredLocked(List<Long> candidateIds, LocalDateTime now) {
@@ -250,11 +255,10 @@ public class SupportService {
             return message.getId();
         });
         User requester = request.getRequester();
-        String email = requester == null ? request.getRequesterEmail() : requester.getEmail();
         String language = requester == null ? request.getRequesterLanguage() : requester.getPreferredLanguage();
         String helpLink = emailProperties.resolveFrontendUrl("help#contact");
         return new Delivery(messageId, emailDispatcher.supportReply(
-                email, language, request.getNumber(), request.getSubject(), body, helpLink));
+                requesterEmail(request), language, request.getNumber(), request.getSubject(), body, helpLink));
     }
 
     private void finishDelivery(Long requestId, long messageId, boolean accepted) {
@@ -458,13 +462,19 @@ public class SupportService {
                 request.getSubject(),
                 request.getStatus(),
                 requester == null ? null : requester.getDisplayName(),
-                requester == null ? request.getRequesterEmail() : requester.getEmail(),
+                requesterEmail(request),
                 request.getRequesterRole(),
                 request.getCreatedAt(),
                 request.getUpdatedAt(),
                 request.getClosesAt(),
                 request.getSolvedAt(),
                 request.getClosedBy());
+    }
+
+    /** The learner's current address, or the address a visitor wrote from. */
+    private static String requesterEmail(SupportRequest request) {
+        User requester = request.getRequester();
+        return requester == null ? request.getRequesterEmail() : requester.getEmail();
     }
 
     /**

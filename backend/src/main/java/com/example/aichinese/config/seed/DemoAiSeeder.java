@@ -20,7 +20,6 @@ import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.AiResponseReportReason;
 import com.example.aichinese.entity.enums.AiResponseReportStatus;
 import com.example.aichinese.entity.enums.PracticeCheckType;
-import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.entity.value.PronunciationFeedback.Issue;
 import com.example.aichinese.entity.value.PronunciationFeedback.IssueKind;
@@ -60,7 +59,7 @@ public class DemoAiSeeder implements CommandLineRunner {
         User chenHao = persona(DemoPersonas.CHEN_HAO);
         User nurAisyah = persona(DemoPersonas.NUR_AISYAH);
         User zhangYi = persona(DemoPersonas.ZHANG_YI);
-        User admin = userRepository.findAllByRoleName(RoleName.ADMIN).stream().findFirst().orElse(null);
+        User admin = DemoPersonas.defaultAdmin(userRepository);
 
         report(amira, AiResponseReportReason.INCORRECT_CONTENT, clock.daysAgo(2, 12, 0),
                 "How do I introduce myself in Mandarin?",

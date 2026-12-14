@@ -18,9 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.aichinese.config.ProductionProfiles;
 import com.example.aichinese.dto.auth.LoginRequest;
 import com.example.aichinese.dto.auth.MaxUtf8Bytes;
-
-import jakarta.validation.Validator;
-
 import com.example.aichinese.entity.Badge;
 import com.example.aichinese.entity.LearningCategory;
 import com.example.aichinese.entity.Role;
@@ -40,6 +37,7 @@ import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.util.LanguageCodes;
 import com.example.aichinese.util.TextUtils;
 
+import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -162,7 +160,8 @@ public class DataSeeder implements CommandLineRunner {
         }
         if (defaultAdminPassword.getBytes(StandardCharsets.UTF_8).length > MaxUtf8Bytes.BCRYPT_MAX_PASSWORD_BYTES) {
             throw new IllegalStateException(
-                    "DEFAULT_ADMIN_PASSWORD must be at most 72 bytes in UTF-8 encoding.");
+                    "DEFAULT_ADMIN_PASSWORD must be at most " + MaxUtf8Bytes.BCRYPT_MAX_PASSWORD_BYTES
+                            + " bytes in UTF-8 encoding.");
         }
         String strippedPassword = defaultAdminPassword.strip();
         if (ProductionProfiles.isActive(environment)
@@ -170,7 +169,8 @@ public class DataSeeder implements CommandLineRunner {
                         || DISALLOWED_PROD_PASSWORDS.contains(strippedPassword.toLowerCase(Locale.ROOT))
                         || strippedPassword.length() < MIN_ADMIN_PASSWORD_LENGTH)) {
             throw new IllegalStateException(
-                    "DEFAULT_ADMIN_PASSWORD must be at least 8 characters and not a placeholder or demo value when the prod profile is active.");
+                    "DEFAULT_ADMIN_PASSWORD must be at least " + MIN_ADMIN_PASSWORD_LENGTH
+                            + " characters and not a placeholder or demo value when the prod profile is active.");
         }
 
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {

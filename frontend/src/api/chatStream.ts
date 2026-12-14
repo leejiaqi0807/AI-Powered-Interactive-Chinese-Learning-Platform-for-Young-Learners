@@ -26,6 +26,11 @@ function cancelBody(response: Response): void {
   void response.body?.cancel().catch(() => undefined)
 }
 
+/** fetch() and a body read reject with a TypeError when the connection fails: say so as a network error. */
+function asNetworkError(error: unknown): unknown {
+  return error instanceof TypeError ? new ApiEnvelopeError(apiClientMessage('network')) : error
+}
+
 interface AiChatPayload {
   message: string
   languagePreference?: AppLanguage
@@ -132,8 +137,7 @@ async function readSseStream(
       try {
         chunk = await reader.read()
       } catch (error) {
-        if (error instanceof TypeError) throw new ApiEnvelopeError(apiClientMessage('network'))
-        throw error
+        throw asNetworkError(error)
       }
       const { value, done } = chunk
       signal.throwIfAborted()
@@ -176,8 +180,7 @@ async function sendAiChatStreamRequest(
       body: JSON.stringify(payload),
     })
   } catch (error) {
-    if (error instanceof TypeError) throw new ApiEnvelopeError(apiClientMessage('network'))
-    throw error
+    throw asNetworkError(error)
   }
 }
 

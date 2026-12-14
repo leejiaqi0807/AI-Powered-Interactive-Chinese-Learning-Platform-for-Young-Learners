@@ -100,12 +100,12 @@
 import { computed, ref, useId, watch } from 'vue'
 
 import { adminAiApi } from '@/api/ai'
-import { getAuthSessionVersion } from '@/api/http'
 import DataNotice from '@/components/common/DataNotice.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import type { HintTier } from '@/types/learn'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
@@ -151,6 +151,7 @@ const conflict = ref(false)
 const tableRegionRef = ref<HTMLElement | null>(null)
 const saveButtonRef = ref<HTMLButtonElement | null>(null)
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 watch(resource.data, (policy) => {
   if (!policy) return
@@ -169,16 +170,16 @@ const changed = computed(() => {
 async function save(): Promise<void> {
   const original = resource.data.value
   if (!original || saving.value || conflict.value || !changed.value) return
-  const sessionVersion = getAuthSessionVersion()
+  const isStale = guardRequest()
   saving.value = true
   saveFailure.value = null
   try {
     const saved = await adminAiApi.saveHintPolicy(rows.value, original.revision)
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    if (isStale()) return
     resource.replace(saved)
     emit('saved', t('adminAi.hintsSaved'))
   } catch (reason) {
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    if (isStale()) return
     conflict.value = apiErrorStatus(reason) === 409
     if (!conflict.value) saveFailure.value = { reason }
   } finally {

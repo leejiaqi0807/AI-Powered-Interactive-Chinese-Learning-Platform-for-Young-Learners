@@ -126,10 +126,7 @@ public class ClassProgressService {
         Map<Long, List<LessonActivity>> activities = content.activitiesByLesson(lessonIds);
         Map<Long, List<Quiz>> quizzes = content.quizzesByLesson(lessonIds);
         Map<Long, RecordedLessonVideo> videos = content.videoByLesson(lessonIds);
-        Map<Long, Set<ActivityKey>> completions = completionRepository.findByStudentIdAndLessonIdIn(studentId, lessonIds)
-                .stream().collect(Collectors.groupingBy(completion -> completion.getLesson().getId(),
-                        Collectors.mapping(completion -> new ActivityKey(completion.getActivityType(), completion.getActivityId()),
-                                Collectors.toSet())));
+        Map<Long, Set<ActivityKey>> completions = completedActivityKeys(studentId, lessonIds);
         Map<Long, List<Quiz>> liveQuizzesByLesson = new HashMap<>();
         Map<Long, Long> lessonIdByQuizId = new HashMap<>();
         quizzes.forEach((lessonId, lessonQuizzes) -> {
@@ -150,10 +147,7 @@ public class ClassProgressService {
         Map<Long, Set<Long>> openByLesson = lessonIdByQuizId.isEmpty() ? Map.of()
                 : quizAttemptRepository.findOpenQuizIds(studentId, lessonIdByQuizId.keySet()).stream()
                         .collect(Collectors.groupingBy(lessonIdByQuizId::get, Collectors.toSet()));
-        List<Long> videoIds = videos.values().stream().map(RecordedLessonVideo::getId).toList();
-        Map<Long, VideoProgress> videoProgress = videoIds.isEmpty() ? Map.of()
-                : videoProgressRepository.findByStudentIdAndRecordedVideoIdIn(studentId, videoIds).stream()
-                        .collect(Collectors.toMap(watched -> watched.getRecordedVideo().getId(), watched -> watched));
+        Map<Long, VideoProgress> videoProgress = videoProgressByVideo(studentId, videos.values());
         Map<Long, LessonState> states = new HashMap<>();
         for (Long lessonId : lessonIds) {
             RecordedLessonVideo video = videos.get(lessonId);
@@ -167,6 +161,24 @@ public class ClassProgressService {
                     video == null ? null : videoProgress.get(video.getId())));
         }
         return states;
+    }
+
+    /** The activities the student finished, grouped by lesson. */
+    private Map<Long, Set<ActivityKey>> completedActivityKeys(Long studentId, List<Long> lessonIds) {
+        return completionRepository.findByStudentIdAndLessonIdIn(studentId, lessonIds).stream()
+                .collect(Collectors.groupingBy(completion -> completion.getLesson().getId(),
+                        Collectors.mapping(completion -> new ActivityKey(completion.getActivityType(), completion.getActivityId()),
+                                Collectors.toSet())));
+    }
+
+    /** The student's progress on each of the videos they started, by video id. */
+    private Map<Long, VideoProgress> videoProgressByVideo(Long studentId, Collection<RecordedLessonVideo> videos) {
+        List<Long> videoIds = videos.stream().map(RecordedLessonVideo::getId).toList();
+        if (videoIds.isEmpty()) {
+            return Map.of();
+        }
+        return videoProgressRepository.findByStudentIdAndRecordedVideoIdIn(studentId, videoIds).stream()
+                .collect(Collectors.toMap(watched -> watched.getRecordedVideo().getId(), watched -> watched));
     }
 
     /**

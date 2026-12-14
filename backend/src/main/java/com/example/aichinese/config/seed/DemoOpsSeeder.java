@@ -28,7 +28,6 @@ import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.NotificationStatus;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.PracticeType;
-import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.entity.enums.SupportClosedBy;
 import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
@@ -99,7 +98,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
         }
         seedReminderWatermarks();
 
-        User admin = userRepository.findAllByRoleName(RoleName.ADMIN).stream().findFirst().orElse(null);
+        User admin = DemoPersonas.defaultAdmin(userRepository);
         if (admin == null) {
             log.warn("No default admin account found in demo profile; skipping demo support requests, AI report notices, and audit log.");
             return;

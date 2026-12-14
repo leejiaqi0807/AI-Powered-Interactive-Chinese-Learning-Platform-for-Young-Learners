@@ -185,8 +185,7 @@ watch(
       : undefined
     const previousFirstMonth = firstMonth.value
     if (pending.value !== null && !isPickable(pending.value)) pending.value = null
-    if (focusDay.value < earliest.value) focusDay.value = earliest.value
-    else if (focusDay.value > latest.value) focusDay.value = latest.value
+    focusDay.value = clampToPickable(focusDay.value)
     const maxStart = Math.max(todayMonth.value, lastMonth.value - (MONTHS_SHOWN - 1))
     if (firstMonth.value < todayMonth.value) firstMonth.value = todayMonth.value
     else if (firstMonth.value > maxStart) firstMonth.value = maxStart
@@ -220,6 +219,12 @@ function inWindow(day: string): boolean {
 
 function isPickable(day: string): boolean {
   return day >= earliest.value && day <= latest.value
+}
+
+/** The nearest pickable day: `day` itself, or the first or last date the goal can have. */
+function clampToPickable(day: string): string {
+  if (day < earliest.value) return earliest.value
+  return day > latest.value ? latest.value : day
 }
 
 /** Today and the days up to the picked one. */
@@ -289,8 +294,7 @@ function onKeydown(event: KeyboardEvent): void {
   const from = (event.target as HTMLElement | null)?.dataset.day
   if (!step || !from) return
   event.preventDefault()
-  const next = step(from)
-  const day = next < earliest.value ? earliest.value : next > latest.value ? latest.value : next
+  const day = clampToPickable(step(from))
   focusDay.value = day
   if (!inWindow(day)) {
     const targetMonth = monthIndex(day)

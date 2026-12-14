@@ -47,6 +47,8 @@ public class PlanAdvisor {
     private static final int MAX_ITEM = 120;
     private static final int MAX_SKILL = 40;
     private static final int MAX_MILESTONE = 300;
+    /** How much of a class's description the prompt quotes. */
+    private static final int MAX_CLASS_DESCRIPTION = 200;
     private static final int MAX_OUTCOMES = 6;
     private static final int MAX_WORK_ON = 4;
     private static final int MAX_STEPS = 20;
@@ -162,7 +164,7 @@ public class PlanAdvisor {
                     .append(TextUtils.defaultIfBlank(option.topicName(), "general"))
                     .append(option.bestAfterUnit() != null ? "; best after Unit " + option.bestAfterUnit() : "")
                     .append(option.joined() ? "; the student already joined it" : "").append("): ")
-                    .append(TextUtils.defaultIfBlank(AiInputSanitizer.sanitize(option.description(), 200), ""))
+                    .append(TextUtils.defaultIfBlank(AiInputSanitizer.sanitize(option.description(), MAX_CLASS_DESCRIPTION), ""))
                     .append("\n");
         }
     }

@@ -22,7 +22,8 @@ import lombok.RequiredArgsConstructor;
 class PracticeAudioDecoder {
 
     private static final Logger log = LoggerFactory.getLogger(PracticeAudioDecoder.class);
-    static final int BYTES_PER_SECOND = 16_000 * Short.BYTES;
+    private static final int SAMPLE_RATE_HZ = 16_000;
+    static final int BYTES_PER_SECOND = SAMPLE_RATE_HZ * Short.BYTES;
     private static final int MAX_SECONDS = 300;
     private static final int MAX_BYTES = MAX_SECONDS * BYTES_PER_SECOND;
     private static final int TIMEOUT_SECONDS = 15;
@@ -69,7 +70,7 @@ class PracticeAudioDecoder {
                     "-hide_banner", "-loglevel", "error", "-nostdin", "-max_alloc", "33554432", "-threads", "1",
                     "-protocol_whitelist", "pipe", "-f", format, "-i", "pipe:0", "-map", "0:a:0",
                     "-t", Integer.toString(MAX_SECONDS + 1),
-                    "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1")
+                    "-ac", "1", "-ar", Integer.toString(SAMPLE_RATE_HZ), "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1")
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
         } catch (IOException exception) {

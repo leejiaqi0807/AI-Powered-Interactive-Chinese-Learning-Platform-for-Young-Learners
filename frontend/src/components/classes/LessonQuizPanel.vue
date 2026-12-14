@@ -524,9 +524,9 @@ async function keepQuestion(question: EditorQuestion): Promise<void> {
  */
 async function addDraftQuestions(draft: AiQuizGeneratorResponse): Promise<void> {
   if (busy.value || !canEdit.value || pendingDraft.value) return
-  const questions = quizDraftToQuestionPayloads(draft).slice(0, remaining.value)
-  if (!questions.length) return
-  pendingDraft.value = { questions, quizId: null }
+  const payloads = quizDraftToQuestionPayloads(draft).slice(0, remaining.value)
+  if (!payloads.length) return
+  pendingDraft.value = { questions: payloads, quizId: null }
   await saveDraftQuestions()
 }
 

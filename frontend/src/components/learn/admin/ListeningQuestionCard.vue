@@ -77,7 +77,7 @@
         class="btn btn-ghost btn-icon btn-sm"
         type="button"
         data-row-remove
-        :disabled="item.options.length <= 2"
+        :disabled="item.options.length <= MIN_ANSWERS"
         :aria-label="t('adminLearning.removeAnswer', { number: optionIndex + 1 })"
         @click="removeOption(optionIndex)"
       >
@@ -88,7 +88,7 @@
       ref="addOptionButton"
       class="btn btn-secondary btn-sm"
       type="button"
-      :disabled="item.options.length >= 6"
+      :disabled="item.options.length >= MAX_ANSWERS"
       @click="addOption"
     >
       <IconGlyph name="plus" :size="14" />
@@ -127,6 +127,10 @@ const emit = defineEmits<{
   'update:item': [item: PracticeItemData]
   remove: []
 }>()
+
+/** A question has 2 to 6 answers (the server's rule): Remove and Add answer stop at these. */
+const MIN_ANSWERS = 2
+const MAX_ANSWERS = 6
 
 const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
 const optionsContainer = ref<HTMLElement | null>(null)

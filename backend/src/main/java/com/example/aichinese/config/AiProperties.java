@@ -359,17 +359,18 @@ public class AiProperties {
         private int requestsPerDay = 100;
 
         public void setRequestsPerMinute(int requestsPerMinute) {
-            if (requestsPerMinute < 1) {
-                throw new IllegalArgumentException("AI rate limits must be positive.");
-            }
-            this.requestsPerMinute = requestsPerMinute;
+            this.requestsPerMinute = requirePositive(requestsPerMinute);
         }
 
         public void setRequestsPerDay(int requestsPerDay) {
-            if (requestsPerDay < 1) {
+            this.requestsPerDay = requirePositive(requestsPerDay);
+        }
+
+        private static int requirePositive(int limit) {
+            if (limit < 1) {
                 throw new IllegalArgumentException("AI rate limits must be positive.");
             }
-            this.requestsPerDay = requestsPerDay;
+            return limit;
         }
     }
 }

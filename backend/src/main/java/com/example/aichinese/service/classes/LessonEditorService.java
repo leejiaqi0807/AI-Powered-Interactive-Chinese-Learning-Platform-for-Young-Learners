@@ -507,8 +507,7 @@ public class LessonEditorService {
     }
 
     private long publishedLessonCount(CoursePackage coursePackage) {
-        return content.lessonsByUnit(content.units(coursePackage)).values().stream()
-                .flatMap(List::stream)
+        return ClassContentSupport.allLessons(content.lessonsByUnit(content.units(coursePackage))).stream()
                 .filter(candidate -> candidate.getContentStatus() == ContentStatus.PUBLISHED)
                 .count();
     }

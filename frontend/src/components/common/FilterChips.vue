@@ -29,6 +29,8 @@ import { useTemplateRef } from 'vue'
  * filters; `SegmentedControl` is only for switching a view mode. Give it a `label` unless a `<fieldset>` legend already
  * names the group. Size `md` is 32 high (filters, answer options), `sm` 26 high (suggestions, small stage controls).
  */
+
+/** What a parent reaches through a template ref: the root element and `focusSelected`. */
 export interface FilterChipsHandle {
   readonly $el?: HTMLElement | null
   focusSelected: () => void

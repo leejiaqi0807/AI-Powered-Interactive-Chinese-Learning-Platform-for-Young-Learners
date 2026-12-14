@@ -8,6 +8,10 @@ interface BlobDownloadPayload {
 const MAX_DOWNLOAD_FILE_NAME_LENGTH = 180
 /** How long an opened file's object URL stays valid (the new tab has loaded it by then). */
 const PREVIEW_URL_LIFETIME_MS = 60_000
+/** How long a saved file's object URL stays valid (the browser has started the download by then). */
+const SAVE_URL_LIFETIME_MS = 1000
+/** The longest extension (dot included) kept on a shortened file name; anything longer is part of the name. */
+const MAX_KEPT_EXTENSION_LENGTH = 16
 const WINDOWS_RESERVED_DEVICE_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
 
 /** PDFs, PNGs and JPEGs can open in a preview tab. */
@@ -63,7 +67,7 @@ export function saveBlobDownload(download: BlobDownloadPayload, fallbackName: st
     anchor.click()
   } finally {
     anchor.remove()
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), SAVE_URL_LIFETIME_MS)
   }
 }
 
@@ -94,7 +98,8 @@ function normalizeFileNameCandidate(fileName: string): string {
 function limitFileNameLength(fileName: string): string {
   if (fileName.length <= MAX_DOWNLOAD_FILE_NAME_LENGTH) return fileName
   const dotIndex = fileName.lastIndexOf('.')
-  const extension = dotIndex > 0 && fileName.length - dotIndex <= 16 ? fileName.slice(dotIndex) : ''
+  const extension =
+    dotIndex > 0 && fileName.length - dotIndex <= MAX_KEPT_EXTENSION_LENGTH ? fileName.slice(dotIndex) : ''
   const stem = truncateText(fileName, MAX_DOWNLOAD_FILE_NAME_LENGTH - extension.length)
     .replace(/[. ]+$/g, '')
     .trim()

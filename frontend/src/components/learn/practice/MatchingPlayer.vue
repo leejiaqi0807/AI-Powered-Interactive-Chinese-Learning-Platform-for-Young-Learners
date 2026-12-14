@@ -124,7 +124,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { practiceMessages } from '@/plugins/practiceMessages'
-import type { AnswerCheck, PracticeSet } from '@/types/learn'
+import type { AnswerCheck, PracticeItem, PracticeSet } from '@/types/learn'
 
 import PracticeFeedback from './PracticeFeedback.vue'
 import PracticeHint from './PracticeHint.vue'
@@ -161,7 +161,7 @@ const checked = computed(() => results.value.size > 0)
 const locked = computed(() => checked.value || run.busy.value)
 const pairNumbers = computed(() => new Map([...pairs.value.keys()].map((key, index) => [key, index + 1])))
 const pairedWords = computed(() => {
-  const paired = new Map<string, PracticeSet['items'][number]>()
+  const paired = new Map<string, PracticeItem>()
   for (const word of props.set.items) {
     const meaning = pairs.value.get(word.key)
     if (meaning !== undefined) paired.set(meaning, word)
@@ -228,7 +228,7 @@ function tileClass(key: string, isSelected = false): string | undefined {
   return pairs.value.has(key) ? 'is-paired' : undefined
 }
 
-function meaningLabel(meaning: string, word: PracticeSet['items'][number] | undefined): string {
+function meaningLabel(meaning: string, word: PracticeItem | undefined): string {
   if (!word?.hanzi) return meaning
   const base = t('practice.pairedWith', { meaning, word: word.hanzi })
   if (!checked.value) return base

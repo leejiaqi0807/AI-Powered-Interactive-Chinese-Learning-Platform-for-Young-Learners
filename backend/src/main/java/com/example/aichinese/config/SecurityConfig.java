@@ -1,5 +1,6 @@
 package com.example.aichinese.config;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.springframework.context.annotation.Bean;
@@ -31,6 +32,8 @@ import jakarta.servlet.DispatcherType;
 public class SecurityConfig {
 
     private static final int BCRYPT_STRENGTH = 12;
+    /** One year, the minimum the HSTS preload list accepts. */
+    private static final long HSTS_MAX_AGE_SECONDS = Duration.ofDays(365).toSeconds();
     static final String HEALTH_PATH = "/api/v1/health";
     static final String PUBLIC_API_ROOT = "/api/v1/public";
 
@@ -92,7 +95,7 @@ public class SecurityConfig {
                         .httpStrictTransportSecurity(hsts -> {
                             hsts.includeSubDomains(true)
                                     .preload(true)
-                                    .maxAgeInSeconds(31_536_000L);
+                                    .maxAgeInSeconds(HSTS_MAX_AGE_SECONDS);
                             // In production behind TLS-terminating reverse proxies, always emit HSTS even on proxied HTTP hops.
                             if (production) {
                                 hsts.requestMatcher(AnyRequestMatcher.INSTANCE);

@@ -112,6 +112,11 @@ public class ClassContentSupport {
         return result;
     }
 
+    /** Every lesson of {@link #lessonsByUnit}, unit after unit. */
+    static List<Lesson> allLessons(Map<Long, List<Lesson>> lessonsByUnit) {
+        return lessonsByUnit.values().stream().flatMap(List::stream).toList();
+    }
+
     /** The position of a new or moved lesson at the end of the unit. */
     int nextLessonPosition(LearningModule unit) {
         return Math.incrementExact(lessonRepository.lastPositionInUnit(unit.getId()));

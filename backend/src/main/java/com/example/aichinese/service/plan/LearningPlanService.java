@@ -67,6 +67,10 @@ public class LearningPlanService {
 
     /** How long a built plan can wait for "Start my path". */
     private static final Duration DRAFT_LIFETIME = Duration.ofDays(1);
+    /** How long a goal edit holds its operation while SparkBot drafts it: a retry sooner is told it is in progress. */
+    private static final Duration GOAL_EDIT_IN_PROGRESS = Duration.ofMinutes(2);
+    /** The length of a step's stored title ({@code learning_plan_steps.title}). */
+    private static final int MAX_STEP_TITLE = 200;
     private static final int MAX_REASON_TEXT = PlanRequests.GoalInput.MAX_REASON_TEXT;
     private static final int MAX_GOAL_TEXT = PlanRequests.GoalInput.MAX_GOAL_TEXT;
 
@@ -160,7 +164,7 @@ public class LearningPlanService {
      * goal"), which still waits for "Start my path".
      */
     public PlanResponses.Plan updateGoal(SecurityUserDetails currentUser, PlanRequests.UpdateGoalRequest request) {
-        var saved = receipts.completed(request.operationId(), currentUser.getUserId(), List.of("plan.goal", request), Long.class);
+        var saved = receipts.completed(request.operationId(), currentUser.getUserId(), goalEditReceipt(request), Long.class);
         if (saved.isPresent()) {
             return planView(currentUser, savedEdit(currentUser, saved.get()));
         }
@@ -364,13 +368,13 @@ public class LearningPlanService {
             boolean stripExpiredDeadline,
             PlanRequests.UpdateGoalRequest edit) {
         var operationId = edit == null ? null : edit.operationId();
-        var input = edit == null ? List.of() : List.of("plan.goal", edit);
+        List<Object> input = edit == null ? List.of() : goalEditReceipt(edit);
         boolean callProvider = true;
         if (operationId != null) {
             var reservation = transactions.writeReadCommitted(() -> {
                 currentAccount.lock(currentUser);
                 return receipts.prepareExternal(operationId, currentUser.getUserId(), input, Long.class,
-                        Duration.ofMinutes(2), "This plan update is in progress. Please try again shortly.");
+                        GOAL_EDIT_IN_PROGRESS, "This plan update is in progress. Please try again shortly.");
             });
             if (reservation.completed().isPresent()) {
                 return savedEdit(currentUser, reservation.completed().get());
@@ -390,6 +394,11 @@ public class LearningPlanService {
                     () -> saveComposition(locked, inputs, keepPick, stripExpiredDeadline, aiDraft).getId());
             return requireCurrentVersion(locked, id);
         });
+    }
+
+    /** What a goal edit's operation receipt is keyed on: the replay check and the save must use the same input. */
+    private static List<Object> goalEditReceipt(PlanRequests.UpdateGoalRequest edit) {
+        return List.of("plan.goal", edit);
     }
 
     private LearningPlan savedEdit(SecurityUserDetails currentUser, Long id) {
@@ -530,7 +539,7 @@ public class LearningPlanService {
             step.setPosition(position++);
             step.setStepKind(composed.kind());
             step.setRefId(composed.refId());
-            step.setTitle(TextUtils.safeTruncate(composed.title(), 200));
+            step.setTitle(TextUtils.safeTruncate(composed.title(), MAX_STEP_TITLE));
             step.setReason(composed.reason());
             step.setGoalPicks(PlanCodec.names(composed.goals()));
             step.setQuickReview(composed.quickReview());

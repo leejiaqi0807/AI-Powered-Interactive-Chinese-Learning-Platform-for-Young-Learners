@@ -1,7 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { useContentTabCount } from '@/components/admin/adminContentCounts'
+import { useContentTabCount, type ListedContentKey } from '@/components/admin/adminContentCounts'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { usePageFilters, useResource, useServerPage } from '@/composables/useResource'
 import { CONTENT_STATUSES, type ContentStatus, type PageResponse } from '@/types/api'
@@ -17,7 +17,7 @@ interface AdminContentListQuery<TType extends string> {
 interface AdminContentListOptions<TType extends string, TItem> {
   routeName: string
   types: readonly TType[]
-  tabKey: 'classes' | 'practice'
+  tabKey: ListedContentKey
   load: (query: AdminContentListQuery<TType>) => Promise<PageResponse<TItem>>
 }
 

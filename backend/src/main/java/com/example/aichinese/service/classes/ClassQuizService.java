@@ -131,7 +131,7 @@ public class ClassQuizService {
         }
         hintPolicyService.requireHintsOn(student);
         QuizQuestion question = requireQuestion(attempt, questionId);
-        if (question.getHint() == null || question.getHint().isBlank()) {
+        if (!hasHint(question)) {
             throw new ResponseStatusException(NOT_FOUND, "This question has no hint.");
         }
         return new LessonResponses.QuizHint(question.getHint());
@@ -288,7 +288,7 @@ public class ClassQuizService {
                         question.getQuestionText(),
                         question.getAudioUrl(),
                         question.getImageUrl(),
-                        hints && question.getHint() != null && !question.getHint().isBlank(),
+                        hints && hasHint(question),
                         options.getOrDefault(question.getId(), List.of()).stream()
                                 .map(option -> new LessonResponses.QuizOption(option.getId(), option.getOptionText()))
                                 .toList()))
@@ -351,6 +351,10 @@ public class ClassQuizService {
                 reviewed,
                 state.status(),
                 state.activities().size() - state.activitiesDone());
+    }
+
+    private static boolean hasHint(QuizQuestion question) {
+        return question.getHint() != null && !question.getHint().isBlank();
     }
 
     private static String correctAnswer(QuizQuestion question, List<QuizOption> options) {

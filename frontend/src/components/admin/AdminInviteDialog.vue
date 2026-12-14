@@ -60,13 +60,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { adminUsersApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { isValidEmail } from '@/utils/email'
@@ -97,6 +97,7 @@ const inviteProblem = computed(() => inviteError.value ?? inviteFailure.value)
 const submission = retryableSubmission()
 const inviting = ref(false)
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 watch(inviteEmail, () => {
   inviteFailure.value = null
@@ -110,14 +111,14 @@ async function sendInvite(): Promise<void> {
     return
   }
   const email = inviteEmail.value.trim().toLowerCase()
-  const sessionVersion = getAuthSessionVersion()
+  const isStale = guardRequest()
   inviting.value = true
   try {
     await submission.send(email, (id) => adminUsersApi.invite(email, id))
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    if (isStale()) return
     emit('sent', email)
   } catch (failure) {
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    if (isStale()) return
     inviteFailure.value = isWriteOutcomeUnknown(failure)
       ? t('adminUsers.inviteSendUnconfirmed')
       : resolveApiError(failure, t('adminUsers.inviteFailed'))

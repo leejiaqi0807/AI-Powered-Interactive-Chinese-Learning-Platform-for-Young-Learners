@@ -275,29 +275,8 @@ public final class PlanComposer {
         }
         int contentWeeks = Math.clamp(Math.ceilDiv(minutes, capacity), 1, MAX_WEEKS);
 
-        // Each class follows the Learn unit it backs up; a class without a unit of the plan (or without any unit) goes
-        // with the first unit.
         Map<PlanCatalogue.ClassOption, Long> anchors = classAnchors(goal, candidates, draft, learnSteps);
-        List<Step> steps = new ArrayList<>(learnSteps.size() + anchors.size());
-        if (learnSteps.isEmpty()) {
-            anchors.keySet().stream()
-                    .sorted(JOINED_FIRST)
-                    .forEach(option -> steps.add(classStep(goal, option, reasons, 1, contentWeeks)));
-        } else {
-            Map<Long, List<PlanCatalogue.ClassOption>> classesByUnit = new LinkedHashMap<>();
-            for (Step learn : learnSteps) {
-                classesByUnit.put(learn.refId(), new ArrayList<>());
-            }
-            List<PlanCatalogue.ClassOption> firstBucket = classesByUnit.get(learnSteps.getFirst().refId());
-            anchors.forEach((option, anchorId) ->
-                    classesByUnit.getOrDefault(anchorId, firstBucket).add(option));
-            for (Step learn : learnSteps) {
-                steps.add(learn);
-                List<PlanCatalogue.ClassOption> here = classesByUnit.get(learn.refId());
-                here.sort(JOINED_FIRST);
-                here.forEach(option -> steps.add(classStep(goal, option, reasons, learn.weekFrom(), contentWeeks)));
-            }
-        }
+        List<Step> steps = withClasses(goal, learnSteps, anchors, reasons, contentWeeks);
 
         // Weeks and the deadline.
         Schedule schedule = schedule(contentWeeks, goal.weeksToDeadline(today),
@@ -305,6 +284,35 @@ public final class PlanComposer {
 
         return new Composed(steps, targetLevel(placement, units, draft), contentWeeks,
                 schedule.totalWeeks(), schedule.ambitious(), schedule.milestoneWeek());
+    }
+
+    /**
+     * The Learn steps with each class after the Learn unit it backs up (joined classes first); a class without a unit of
+     * the plan (or without any unit) goes with the first unit.
+     */
+    private static List<Step> withClasses(Goal goal, List<Step> learnSteps,
+            Map<PlanCatalogue.ClassOption, Long> anchors, Map<StepRef, String> reasons, int contentWeeks) {
+        List<Step> steps = new ArrayList<>(learnSteps.size() + anchors.size());
+        if (learnSteps.isEmpty()) {
+            anchors.keySet().stream()
+                    .sorted(JOINED_FIRST)
+                    .forEach(option -> steps.add(classStep(goal, option, reasons, 1, contentWeeks)));
+            return steps;
+        }
+        Map<Long, List<PlanCatalogue.ClassOption>> classesByUnit = new LinkedHashMap<>();
+        for (Step learn : learnSteps) {
+            classesByUnit.put(learn.refId(), new ArrayList<>());
+        }
+        List<PlanCatalogue.ClassOption> firstBucket = classesByUnit.get(learnSteps.getFirst().refId());
+        anchors.forEach((option, anchorId) ->
+                classesByUnit.getOrDefault(anchorId, firstBucket).add(option));
+        for (Step learn : learnSteps) {
+            steps.add(learn);
+            List<PlanCatalogue.ClassOption> here = classesByUnit.get(learn.refId());
+            here.sort(JOINED_FIRST);
+            here.forEach(option -> steps.add(classStep(goal, option, reasons, learn.weekFrom(), contentWeeks)));
+        }
+        return steps;
     }
 
     record Schedule(int totalWeeks, boolean ambitious, Integer milestoneWeek) {

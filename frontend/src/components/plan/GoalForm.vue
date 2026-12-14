@@ -27,7 +27,7 @@
           :id="`${baseId}-reason-text`"
           v-model="reasonText"
           class="input"
-          maxlength="120"
+          :maxlength="REASON_TEXT_MAX"
           :required="reasonTextRequired"
           :aria-required="reasonTextRequired ? 'true' : undefined"
           :placeholder="t('plan.setup.otherPlaceholder')"
@@ -36,7 +36,7 @@
         <div class="field-foot">
           <p :id="`${baseId}-reason-text-hint`" class="field-hint">{{ t('plan.setup.ownWordsHint') }}</p>
           <p class="field-hint field-counter">
-            {{ t('plan.setup.counter', { count: model.reasonText.length, max: 120 }) }}
+            {{ t('plan.setup.counter', { count: model.reasonText.length, max: REASON_TEXT_MAX }) }}
           </p>
         </div>
       </div>
@@ -176,6 +176,9 @@ import { studyFormula } from './planFormat'
 import { FOCUS_ICONS, PACES, REASON_ICONS } from './planLabels'
 
 export type Section = 'reason' | 'goals' | 'deadline' | 'pace' | 'focus'
+
+/** The longest "Something else" reason the server keeps (`GoalInput.MAX_REASON_TEXT`). */
+const REASON_TEXT_MAX = 120
 
 /**
  * The goal's fields: the setup shows one or two sections per step (as cards), "Edit my goal" and "Update my goal" show

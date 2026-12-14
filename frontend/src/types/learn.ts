@@ -554,3 +554,6 @@ export interface LevelCheckStep {
   /** Server-signed token binding this check's issued questions and answers to the current learner. */
   readonly runToken?: string | null
 }
+
+/** The placement a finished level check reports. */
+export type LevelCheckResult = NonNullable<LevelCheckStep['result']>

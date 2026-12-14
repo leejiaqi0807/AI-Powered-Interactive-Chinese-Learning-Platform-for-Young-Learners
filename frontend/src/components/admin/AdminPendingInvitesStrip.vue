@@ -56,13 +56,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { adminUsersApi } from '@/api/ops'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import type { AdminInvite } from '@/types/ops'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
@@ -79,13 +79,17 @@ interface InviteChange {
 const emit = defineEmits<{
   toast: [message: string, action?: { readonly label: string; readonly run: () => void }]
   hideToast: []
-  /** Emitted when a 409 (already accepted) or 400 (already registered) shows the invitee already has an account so the parent can refresh the accounts list. */
+  /**
+   * The invitee turned out to have an account (the invite was accepted, or the address is already registered), so the
+   * parent can refresh the accounts list.
+   */
   accepted: []
 }>()
 
 const { t } = useLocalMessages({ adminUsers: adminUsersMessages })
 
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 const invites = useResource(adminUsersApi.invites)
 const resend = retryableSubmission()
@@ -135,8 +139,7 @@ async function changeInvite(
   errorKey: string,
 ): Promise<void> {
   if (busy.value !== null) return
-  const sessionVersion = getAuthSessionVersion()
-  const stale = () => isUnmounted() || sessionVersion !== getAuthSessionVersion()
+  const stale = guardRequest()
   emit('hideToast')
   busy.value = pending
   actionFailure.value = null

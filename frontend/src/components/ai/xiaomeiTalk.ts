@@ -92,6 +92,8 @@ export type TalkReportTarget = AiReportTarget & {
 
 const MAX_TURNS = 24
 const MAX_TURN_TEXT = 300
+/** How many entries before a reported reply go with the report as its context. */
+const REPORT_CONTEXT_ENTRIES = 12
 
 export function xiaomeiTurns(list: readonly TalkEntry[]): XiaomeiTurn[] {
   return list.slice(-MAX_TURNS).map((entry) => ({
@@ -119,7 +121,10 @@ export function buildLineReportTarget(
   youLabel: string,
 ): TalkReportTarget {
   const index = entries.indexOf(entry)
-  const slice = index >= 0 ? entries.slice(Math.max(0, index - 12), index) : entries.slice(-12)
+  const slice =
+    index >= 0
+      ? entries.slice(Math.max(0, index - REPORT_CONTEXT_ENTRIES), index)
+      : entries.slice(-REPORT_CONTEXT_ENTRIES)
   const prior = slice.at(-1)?.speaker === 'STUDENT' ? slice.at(-1) : undefined
   return {
     targetId: entry.id,

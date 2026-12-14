@@ -78,6 +78,8 @@ const cities = [
   { id: 'xian', name: 'Xi’an', stamp: '西安', image: xian, note: '我在西安逛城墙。' },
 ] as const
 const GREETING = '你好'
+/** How long each postcard stays before the next one turns in. */
+const POSTCARD_TURN_MS = 6000
 const { t, locale } = useI18n({ useScope: 'parent' })
 const index = ref(0)
 const city = computed(() => cities[index.value]!)
@@ -100,7 +102,7 @@ function sayGreeting(): void {
 }
 watch([index, paused, visible, speaking], ([, isPaused, isVisible, isSpeaking], _previous, onCleanup) => {
   if (isPaused || !isVisible || isSpeaking) return
-  const timer = window.setTimeout(() => turn(1), 6000)
+  const timer = window.setTimeout(() => turn(1), POSTCARD_TURN_MS)
   onCleanup(() => window.clearTimeout(timer))
 })
 

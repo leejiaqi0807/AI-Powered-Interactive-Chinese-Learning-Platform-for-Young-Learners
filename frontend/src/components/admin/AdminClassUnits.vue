@@ -160,7 +160,6 @@ import { computed, ref, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { adminClassesApi } from '@/api/adminClasses'
-import { getAuthSessionVersion } from '@/api/http'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -168,6 +167,7 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 import { resolveApiError } from '@/utils/apiError'
@@ -225,6 +225,7 @@ const textValue = ref('')
 const textField = ref<HTMLInputElement | null>(null)
 const dialogError = ref<string | null>(null)
 const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 const dialogKeys = computed(() => DIALOG_KEYS[textDialog.value?.kind ?? 'unit'])
 
@@ -254,7 +255,7 @@ async function confirmText(): Promise<void> {
     return
   }
   const title = textValue.value.trim()
-  const sessionVersion = getAuthSessionVersion()
+  const isStale = guardRequest()
   busy.value = true
   dialogError.value = null
   try {
@@ -262,7 +263,7 @@ async function confirmText(): Promise<void> {
       const editor = await creation.send(['lesson', dialog.unit.id, title], (id) =>
         adminClassesApi.addLesson(dialog.unit.id, title, id),
       )
-      if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+      if (isStale()) return
       textDialog.value = null
       emit('lessonCreated', editor.lessonId)
       return
@@ -271,12 +272,12 @@ async function confirmText(): Promise<void> {
       dialog.kind === 'rename'
         ? await adminClassesApi.renameUnit(dialog.unit.id, title)
         : await creation.send(['unit', props.classId, title], (id) => adminClassesApi.addUnit(props.classId, title, id))
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    if (isStale()) return
     emit('updated', page)
     emit('notice', dialog.kind === 'rename' ? t('adminClasses.units.unitRenamed') : t('adminClasses.units.unitAdded'))
     textDialog.value = null
   } catch (reason) {
-    if (isUnmounted() || sessionVersion !== getAuthSessionVersion()) return
+    if (isStale()) return
     dialogError.value = resolveApiError(reason, t(DIALOG_KEYS[dialog.kind].error))
   } finally {
     if (!isUnmounted()) busy.value = false

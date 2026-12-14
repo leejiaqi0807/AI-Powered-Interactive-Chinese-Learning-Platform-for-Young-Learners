@@ -20,6 +20,9 @@ import type {
 import type { ClassActivityType } from '@/types/classes'
 import { activitySlug } from '@/utils/classes'
 
+/** A lesson video upload gets 30 minutes: a large file on a slow connection still finishes. */
+const VIDEO_UPLOAD_TIMEOUT_MS = 30 * 60_000
+
 const CLASSES = '/admin/classes'
 const classPath = (classId: number) => `${CLASSES}/${classId}`
 const lessonPath = (lessonId: number) => `/admin/lessons/${lessonId}`
@@ -86,7 +89,7 @@ export const lessonEditorApi = {
     if (payload.durationSeconds !== null && payload.durationSeconds !== undefined) {
       form.append('durationSeconds', String(payload.durationSeconds))
     }
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/video`, form, { timeout: 30 * 60_000, signal })
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/video`, form, { timeout: VIDEO_UPLOAD_TIMEOUT_MS, signal })
   },
   removeVideo(lessonId: number) {
     return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/video`)

@@ -169,7 +169,9 @@ public class NotificationService {
                 }
             }
         }
-        if (!items.isEmpty()) notificationRepository.saveAll(items);
+        if (!items.isEmpty()) {
+            notificationRepository.saveAll(items);
+        }
         return items.size();
     }
 

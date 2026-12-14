@@ -275,14 +275,15 @@ async function save(sent: LevelCheckAnswer[], token: string | null): Promise<voi
 
 /** Once the server has saved the result, closing takes the learner back to the plan. */
 function close(): void {
-  if (phase.value.kind === 'saving') return
-  if (
-    phase.value.kind === 'done' ||
-    (phase.value.kind === 'error' && phase.value.unconfirmed) ||
+  const current = phase.value
+  if (current.kind === 'saving') return
+  // Nothing of this try is left to lose: it is saved (or may be), must start over anyway, or there is no plan.
+  const nothingToLose =
+    current.kind === 'done' ||
+    (current.kind === 'error' && current.unconfirmed) ||
     mustRestartCheck.value ||
     !planSummary.value
-  )
-    void router.push(planRoute.value)
+  if (nothingToLose) void router.push(planRoute.value)
   else leaving.value = true
 }
 

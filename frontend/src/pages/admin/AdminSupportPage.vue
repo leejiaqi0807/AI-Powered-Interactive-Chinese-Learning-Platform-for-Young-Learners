@@ -138,7 +138,7 @@
               </p>
               <p class="admin-support-message-body">{{ message.body }}</p>
               <template v-if="message.deliveryStatus">
-                <p class="admin-meta">{{ t(deliveryLabels[message.deliveryStatus]) }}</p>
+                <p class="admin-meta">{{ t(DELIVERY_STATUS_KEYS[message.deliveryStatus]) }}</p>
                 <button
                   v-if="message.deliveryStatus === 'PENDING'"
                   class="btn btn-secondary btn-sm"
@@ -283,6 +283,12 @@ const EMPTY_KEYS: Record<SupportStatus, { title: string; hint: string }> = {
   ANSWERED: { title: 'adminSupport.emptyAnsweredTitle', hint: 'adminSupport.emptyAnswered' },
   SOLVED: { title: 'adminSupport.emptySolvedTitle', hint: 'adminSupport.emptySolved' },
 }
+/** Where the e-mail of a reply stands, under the reply. */
+const DELIVERY_STATUS_KEYS: Readonly<Record<NonNullable<SupportMessage['deliveryStatus']>, string>> = {
+  PENDING: 'adminSupport.deliveryPending',
+  ACCEPTED: 'adminSupport.deliveryAccepted',
+  UNCONFIRMED: 'adminSupport.deliveryUnconfirmed',
+}
 
 const { t, locale } = useLocalMessages({ adminSupport: adminSupportMessages, opsLabels: opsLabelMessages })
 const { failure: actionFailure, error: actionError } = useRequestFailure()
@@ -386,11 +392,6 @@ const reply = ref('')
 type SupportAction = 'reply' | 'solve' | 'reopen'
 const replyEditor = ref<HTMLTextAreaElement | null>(null)
 const replySubmissions = new Map<number, ReturnType<typeof retryableSubmission>>()
-const deliveryLabels = {
-  PENDING: 'adminSupport.deliveryPending',
-  ACCEPTED: 'adminSupport.deliveryAccepted',
-  UNCONFIRMED: 'adminSupport.deliveryUnconfirmed',
-} as const
 function reuseReply(body: string) {
   reply.value = body
   replyEditor.value?.focus()

@@ -81,7 +81,7 @@ public class DatasourceProductionGuard {
                 .orElse(Map.of());
         for (Map.Entry<String, String> entry : jpaProperties.entrySet()) {
             String normalizedKey = normalizePropertyKey(entry.getKey());
-            String value = entry.getValue() == null ? "" : entry.getValue().strip();
+            String value = stripToEmpty(entry.getValue());
             if ("hibernate.hbm2ddl.auto".equals(normalizedKey) && !"validate".equalsIgnoreCase(value)) {
                 throw new IllegalStateException(
                         "spring.jpa.properties.hibernate.hbm2ddl.auto must be validate when the prod profile is active.");
@@ -108,14 +108,14 @@ public class DatasourceProductionGuard {
         boolean hasEncryptedDriverSslMode = false;
         for (Map.Entry<String, String> entry : driverProperties.entrySet()) {
             if ("sslMode".equalsIgnoreCase(entry.getKey())) {
-                String value = entry.getValue() == null ? "" : entry.getValue().strip();
+                String value = stripToEmpty(entry.getValue());
                 if (!isEncryptedSslMode(value)) {
                     throw new IllegalStateException(DRIVER_PROPERTIES
                             + ".sslMode must be REQUIRED, VERIFY_CA, or VERIFY_IDENTITY when the prod profile is active.");
                 }
                 hasEncryptedDriverSslMode = true;
             } else if ("allowPublicKeyRetrieval".equalsIgnoreCase(entry.getKey())) {
-                if (enablesPublicKeyRetrieval(entry.getValue() == null ? "" : entry.getValue())) {
+                if (enablesPublicKeyRetrieval(stripToEmpty(entry.getValue()))) {
                     throw new IllegalStateException(DRIVER_PROPERTIES
                             + ".allowPublicKeyRetrieval must be false when the prod profile is active.");
                 }
@@ -134,12 +134,17 @@ public class DatasourceProductionGuard {
     }
 
     private static String normalizePropertyKey(String key) {
-        return key == null ? "" : key.strip().toLowerCase(Locale.ROOT);
+        return stripToEmpty(key).toLowerCase(Locale.ROOT);
+    }
+
+    /** A bound property key or value without surrounding whitespace; {@code ""} for null. */
+    private static String stripToEmpty(String value) {
+        return value == null ? "" : value.strip();
     }
 
     private static boolean validateOptionalEncryptedJdbcUrl(String rawUrl, String propertyLabel) {
-        String value = rawUrl == null ? "" : rawUrl.strip();
-        if (value.isBlank()) {
+        String value = stripToEmpty(rawUrl);
+        if (value.isEmpty()) {
             return false;
         }
         validateEncryptedJdbcUrl(value, propertyLabel, propertyLabel + " allowPublicKeyRetrieval");

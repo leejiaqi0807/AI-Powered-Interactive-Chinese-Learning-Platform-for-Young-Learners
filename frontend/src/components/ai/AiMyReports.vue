@@ -81,6 +81,9 @@ import type { AiResponseReportStatus } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { truncateText } from '@/utils/truncateText'
 
+/** The longest quote a report row shows, its ellipsis included. */
+const QUOTE_MAX_LENGTH = 90
+
 const REPORT_STATUS_TONES: Readonly<Record<AiResponseReportStatus, PillTone>> = {
   PENDING_REVIEW: 'info',
   RESOLVED: 'success',
@@ -105,7 +108,7 @@ const baseId = useId()
 function quotedLine(report: StudentAiResponseReportResponse): string {
   const source = report.promptSnapshot?.trim() || report.aiResponseSnapshot?.trim() || ''
   const text = source.split('\n').at(-1)?.trim() ?? ''
-  return text.length > 90 ? `${truncateText(text, 87)}…` : text
+  return text.length > QUOTE_MAX_LENGTH ? `${truncateText(text, QUOTE_MAX_LENGTH - 3)}…` : text
 }
 
 const reportRows = computed(() => reports.value.map((report) => ({ report, quote: quotedLine(report) })))

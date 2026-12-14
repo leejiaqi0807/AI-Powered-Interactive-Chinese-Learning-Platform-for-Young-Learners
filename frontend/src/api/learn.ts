@@ -48,11 +48,14 @@ import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { getAuthSessionVersion } from './http'
 import { apiGet, apiPost, apiPut } from './request'
 
+/** `/{id}` naming one record of a collection path, or nothing for the collection itself. */
+const idSegment = (id?: number) => (id === undefined ? '' : `/${id}`)
+
 const practicePath = (type: PracticeType, id?: number) =>
-  `/students/practice/${PRACTICE_ACTIVITIES[type].slug}/sets${id === undefined ? '' : `/${id}`}`
+  `/students/practice/${PRACTICE_ACTIVITIES[type].slug}/sets${idSegment(id)}`
 
 const adminSetPath = (type: PracticeType, id?: number) =>
-  `/admin/practice-sets/${PRACTICE_ACTIVITIES[type].slug}${id === undefined ? '' : `/${id}`}`
+  `/admin/practice-sets/${PRACTICE_ACTIVITIES[type].slug}${idSegment(id)}`
 
 /** What a hint request sends of its run: its start and the server's signature of it (both null without a run). */
 const runOf = (run: HintRun | null) => ({

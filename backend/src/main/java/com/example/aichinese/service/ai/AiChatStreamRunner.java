@@ -43,6 +43,8 @@ public class AiChatStreamRunner {
      * .MAX_TIMEOUT_SECONDS}) plus the database work around it, so a turn is always answered before the stream closes.
      */
     public static final long CHAT_STREAM_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(45);
+    /** The generic error event of a stream that failed unexpectedly (the page translates it). */
+    private static final String STREAM_FAILED_MESSAGE = "AI chat stream failed. Please try again.";
     private static final int STREAM_CHUNK_SIZE = 24;
     private static final int MAX_CONCURRENT_STREAMS = 32;
     private static final int MAX_STREAMS_PER_USER = 3;
@@ -64,9 +66,7 @@ public class AiChatStreamRunner {
     public SseEmitter stream(SecurityUserDetails currentUser, AiService.PreparedChat prepared) {
         Long userId = currentUser == null ? null : currentUser.getUserId();
         if (!tryAcquireStreamSlot(userId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    "AI request limit reached. Please wait a minute before trying again.");
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, AiUsageLimiter.MINUTE_LIMIT_MESSAGE);
         }
         AtomicInteger state = new AtomicInteger(STATE_PENDING);
         try {
@@ -160,7 +160,7 @@ public class AiChatStreamRunner {
             }
         } catch (Error error) {
             log.error("AI chat stream aborted with fatal error for user id {}: {}", userId, error.getClass().getSimpleName());
-            completeWithSafeError(emitter, "AI chat stream failed. Please try again.");
+            completeWithSafeError(emitter, STREAM_FAILED_MESSAGE);
             throw error;
         } finally {
             RequestIdHolder.unbind();
@@ -197,7 +197,7 @@ public class AiChatStreamRunner {
                 && statusException.getStatusCode().is4xxClientError()) {
             return FriendlyErrorMessageResolver.resolve(statusException.getStatusCode(), statusException.getReason());
         }
-        return "AI chat stream failed. Please try again.";
+        return STREAM_FAILED_MESSAGE;
     }
 
     private static void completeQuietly(SseEmitter emitter) {

@@ -166,6 +166,13 @@ import { isImeComposing, questionShortcut } from '@/utils/questionShortcut'
 
 /** A question that already says what to do ("Listen, then choose the phrase you hear.") needs no second line. */
 const SAYS_WHAT_TO_DO = /\b(choose|pick|select|type|write)\b/i
+/** Arrow keys move through the answers: down and right to the next one, up and left to the one before. */
+const ARROW_STEPS: ReadonlyMap<string, 1 | -1> = new Map<string, 1 | -1>([
+  ['ArrowDown', 1],
+  ['ArrowRight', 1],
+  ['ArrowUp', -1],
+  ['ArrowLeft', -1],
+])
 
 const props = defineProps<{
   session: QuizSession
@@ -324,8 +331,8 @@ function stopTimersAndAudio(): void {
 
 watch(
   () => props.leaving,
-  (busy) => {
-    if (busy) {
+  (leaving) => {
+    if (leaving) {
       stopTimersAndAudio()
       error.value = null
     }
@@ -469,12 +476,7 @@ function onOptionGroupKeydown(event: KeyboardEvent): void {
   const current = question.value
   if (!current || props.leaveOpen || busy.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
     return
-  const step =
-    event.key === 'ArrowDown' || event.key === 'ArrowRight'
-      ? 1
-      : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
-        ? -1
-        : 0
+  const step = ARROW_STEPS.get(event.key)
   if (!step || !current.options.length) return
   event.preventDefault()
   const buttons = Array.from(

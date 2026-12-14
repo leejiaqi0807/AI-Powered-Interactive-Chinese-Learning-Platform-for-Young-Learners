@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.dto.ai.AdminAiProvidersDto;
 import com.example.aichinese.entity.AiFeatureConfig;
+import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureSource;
 import com.example.aichinese.exception.FieldValidationException;
@@ -65,6 +66,8 @@ public class AiProviderSettingsService {
     private static final int MAX_BASE_URL_LENGTH = 500;
     private static final int MAX_MODEL_LENGTH = 120;
     private static final int MAX_SECRET_ID_LENGTH = 200;
+    /** Longer than any fixed summary a provider client writes, so a longer one is not shown. */
+    private static final int MAX_TEST_SUMMARY_LENGTH = 120;
 
     private final AiFeatureConfigRepository configs;
     private final AiAvailabilityService availability;
@@ -194,6 +197,7 @@ public class AiProviderSettingsService {
                     "The saved key of this feature can no longer be read. Enter it again and save first.");
         }
         boolean readsImages = AiProperties.IMAGE_PROVIDERS.contains(source.getProvider());
+        User editor = userRepository.getReferenceById(admin.getUserId());
         List<String> changed = new ArrayList<>();
         for (AiFeature target : textFeatures) {
             if (target == from || (target.kind() == AiFeature.Kind.IMAGE && !readsImages)) {
@@ -211,7 +215,7 @@ public class AiProviderSettingsService {
             copy.setEffort(source.getEffort());
             copy.setSecretCiphertext(source.getSecretCiphertext());
             copy.setSecretHint(source.getSecretHint());
-            copy.setUpdatedByUser(userRepository.getReferenceById(admin.getUserId()));
+            copy.setUpdatedByUser(editor);
             configs.saveAndFlush(copy);
             changed.add(target.name());
         }
@@ -264,7 +268,7 @@ public class AiProviderSettingsService {
     /** The provider clients' summaries are fixed sentences (an HTTP status at most); anything else is generic. */
     private static String safeSummary(AiProviderResult result) {
         String summary = result.errorSummary();
-        return summary == null || summary.length() > 120 ? AiGateway.PROVIDER_FAILED_ERROR : summary;
+        return summary == null || summary.length() > MAX_TEST_SUMMARY_LENGTH ? AiGateway.PROVIDER_FAILED_ERROR : summary;
     }
 
     /** The fixed sentence "Test connection" shows for an unavailable feature. */

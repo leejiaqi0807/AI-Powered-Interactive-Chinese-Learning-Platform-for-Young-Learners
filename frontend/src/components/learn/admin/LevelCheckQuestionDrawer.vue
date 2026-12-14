@@ -169,7 +169,7 @@
             class="btn btn-ghost btn-icon btn-sm"
             type="button"
             data-row-remove
-            :disabled="form.options.length <= 2"
+            :disabled="form.options.length <= MIN_ANSWERS"
             :aria-label="t('adminLearning.removeAnswer', { number: index + 1 })"
             @click="removeOption(index)"
           >
@@ -180,7 +180,7 @@
           ref="addOptionButton"
           class="btn btn-secondary btn-sm"
           type="button"
-          :disabled="form.options.length >= 6"
+          :disabled="form.options.length >= MAX_ANSWERS"
           @click="addOption"
         >
           <IconGlyph name="plus" :size="14" />
@@ -238,6 +238,10 @@ import { localizeServerMessage } from '@/utils/serverMessages'
  */
 const props = defineProps<{ questionId: number | null }>()
 const emit = defineEmits<{ close: []; saved: [question: LevelCheckQuestionDetail] }>()
+
+/** A question has 2 to 6 answers (the server's rule): Remove and Add answer stop at these. */
+const MIN_ANSWERS = 2
+const MAX_ANSWERS = 6
 
 const { t, locale } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminLearningPathMessages] })
 const serverRule = (message: string) => localizeServerMessage(message, locale.value)

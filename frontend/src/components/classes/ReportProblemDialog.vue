@@ -93,6 +93,8 @@ const emit = defineEmits<{ close: []; sent: [] }>()
 
 /** The server's limit for a support message (CreateSupportRequest). */
 const MAX_MESSAGE = 4000
+/** Each diagnostics line is cut to this length so a long address or user agent leaves room for the message. */
+const MAX_DIAGNOSTIC_LINE = 512
 
 const { t, locale } = useLocalMessages({ studentClasses: studentClassesMessages, opsLabels: opsLabelMessages })
 const baseId = useId()
@@ -109,7 +111,7 @@ const diagnostics = [
   t('studentClasses.report.contextPage', { page: `${window.location.pathname}${window.location.search}` }),
   t('studentClasses.report.contextBrowser', { browser: navigator.userAgent }),
 ]
-  .map((line) => truncateText(line, 512))
+  .map((line) => truncateText(line, MAX_DIAGNOSTIC_LINE))
   .join('\n')
 // Blank line (\n\n) before diagnostics; CreateSupportRequest normalises CRLF/CR to LF before @Size(max = 4000).
 const descriptionLimit = MAX_MESSAGE - diagnostics.length - 2

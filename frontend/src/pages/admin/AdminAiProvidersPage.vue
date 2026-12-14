@@ -106,7 +106,6 @@ import { computed, reactive, ref, shallowRef, useId } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { adminAiApi } from '@/api/ai'
-import { getAuthSessionVersion } from '@/api/http'
 import AdminAiFeatureCard from '@/components/admin/AdminAiFeatureCard.vue'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
 import AppToast from '@/components/common/AppToast.vue'
@@ -115,9 +114,9 @@ import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages, adminAiProviderLabel } from '@/plugins/adminAiMessages'
 import type { AdminAiFeatureConfig, AdminAiProviders, AiProviderFeature } from '@/types/ai'
@@ -144,7 +143,7 @@ const GROUPS = [
 const { t } = useLocalMessages({ adminAi: adminAiMessages })
 const baseId = useId()
 const { toast, showToast } = useToast()
-const isUnmounted = useIsUnmounted()
+const guardRequest = useStaleGuard()
 
 const resource = useResource(adminAiApi.providers)
 const providers = resource.data
@@ -235,8 +234,7 @@ function closeApplyAll(): void {
 async function applyAll(): Promise<void> {
   const from = applyFrom.value
   if (!from || applying.value) return
-  const authSession = getAuthSessionVersion()
-  const isStale = () => isUnmounted() || authSession !== getAuthSessionVersion()
+  const isStale = guardRequest()
   applying.value = true
   applyFailure.value = null
   try {
