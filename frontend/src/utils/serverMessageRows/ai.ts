@@ -76,4 +76,159 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ['Invalid AI result filter.', 'Penapis keputusan AI tidak sah.', 'AI 结果筛选条件无效。'],
   ['Invalid AI report review status.', 'Status semakan laporan AI tidak sah.', 'AI 举报的审核状态无效。'],
   ['Invalid AI report reason category.', 'Kategori sebab laporan AI tidak sah.', 'AI 举报的原因类别无效。'],
+
+  // Admin › AI › Providers: saving, copying and testing a feature's settings (AiProviderSettingsService)
+  ['Unknown AI feature.', 'Ciri AI tidak dikenali.', '未知的 AI 功能。'],
+  [
+    'These AI provider settings changed while you were editing. Reload the page to see the saved values.',
+    'Tetapan penyedia AI ini berubah semasa anda mengedit. Muat semula halaman untuk melihat nilai yang disimpan.',
+    '在你编辑期间，这些 AI 服务提供方设置已被更改。请重新加载页面查看已保存的值。',
+  ],
+  [
+    'Only the settings of a text or handwriting feature can be used for all text features.',
+    'Hanya tetapan ciri teks atau tulisan tangan boleh digunakan untuk semua ciri teks.',
+    '只有文字功能或书写评测的设置可以用于所有文字功能。',
+  ],
+  [
+    'Save this feature with its own (Custom) settings first.',
+    'Simpan ciri ini dengan tetapannya sendiri (Tersuai) dahulu.',
+    '请先用此功能自己的（自定义）设置保存。',
+  ],
+  [
+    'The saved key of this feature can no longer be read. Enter it again and save first.',
+    'Kunci yang disimpan untuk ciri ini tidak dapat dibaca lagi. Masukkannya semula dan simpan dahulu.',
+    '此功能已保存的密钥无法再读取。请先重新输入并保存。',
+  ],
+  [
+    'Only text and handwriting features can be tested.',
+    'Hanya ciri teks dan tulisan tangan boleh diuji.',
+    '只能测试文字功能和书写评测。',
+  ],
+  [
+    'This setting does not apply to this feature.',
+    'Tetapan ini tidak berkaitan dengan ciri ini.',
+    '此设置不适用于该功能。',
+  ],
+  ["Choose where this feature's settings come from.", 'Pilih sumber tetapan ciri ini.', '请选择此功能设置的来源。'],
+  ['Choose an AI provider.', 'Pilih penyedia AI.', '请选择 AI 服务提供方。'],
+  [
+    'Choose OpenAI, Anthropic, DeepSeek or an OpenAI-compatible provider.',
+    'Pilih OpenAI, Anthropic, DeepSeek atau penyedia yang serasi dengan OpenAI.',
+    '请选择 OpenAI、Anthropic、DeepSeek 或兼容 OpenAI 的服务提供方。',
+  ],
+  [
+    'Handwriting checks need OpenAI or Anthropic, which can read images.',
+    'Semakan tulisan tangan memerlukan OpenAI atau Anthropic, yang boleh membaca imej.',
+    '书写评测需要能读取图片的 OpenAI 或 Anthropic。',
+  ],
+  [
+    'Enter an API base URL of up to 500 characters.',
+    'Masukkan URL asas API sehingga 500 aksara.',
+    '请输入不超过 500 个字符的 API 基础地址。',
+  ],
+  [
+    'Enter an HTTPS address without a user name, password, query or fragment. Plain HTTP is allowed for this computer (localhost) only.',
+    'Masukkan alamat HTTPS tanpa nama pengguna, kata laluan, pertanyaan atau serpihan. HTTP biasa hanya dibenarkan untuk komputer ini (localhost).',
+    '请输入不含用户名、密码、查询参数或片段的 HTTPS 地址。仅本机（localhost）可使用普通 HTTP。',
+  ],
+  ['Enter an HTTPS address of a public host.', 'Masukkan alamat HTTPS bagi hos awam.', '请输入公共主机的 HTTPS 地址。'],
+  [
+    'Enter the API base URL of the OpenAI-compatible provider.',
+    'Masukkan URL asas API penyedia yang serasi dengan OpenAI.',
+    '请输入兼容 OpenAI 的服务提供方的 API 基础地址。',
+  ],
+  [
+    'Enter a model name of up to 120 characters without spaces.',
+    'Masukkan nama model sehingga 120 aksara tanpa ruang.',
+    '请输入不超过 120 个字符且不含空格的模型名称。',
+  ],
+  [
+    'Enter the model name for this provider.',
+    'Masukkan nama model untuk penyedia ini.',
+    '请输入该服务提供方的模型名称。',
+  ],
+  [
+    'Effort applies to Anthropic models only. Leave it empty.',
+    'Usaha hanya untuk model Anthropic. Biarkan kosong.',
+    '思考强度仅适用于 Anthropic 模型，请留空。',
+  ],
+  [
+    'Choose low, medium, high, xhigh or max, or leave effort empty.',
+    'Pilih low, medium, high, xhigh atau max, atau biarkan usaha kosong.',
+    '请选择 low、medium、high、xhigh 或 max，或将思考强度留空。',
+  ],
+  [
+    'Enter an API key of up to 400 printable characters without spaces.',
+    'Masukkan kunci API sehingga 400 aksara boleh cetak tanpa ruang.',
+    '请输入不超过 400 个可打印字符且不含空格的 API 密钥。',
+  ],
+  ['Enter the API key.', 'Masukkan kunci API.', '请输入 API 密钥。'],
+  [
+    'The saved key can no longer be read. Enter the API key again.',
+    'Kunci yang disimpan tidak dapat dibaca lagi. Masukkan kunci API sekali lagi.',
+    '已保存的密钥无法再读取。请重新输入 API 密钥。',
+  ],
+  [
+    'Enter the API key again: the provider or its address changed.',
+    'Masukkan kunci API sekali lagi: penyedia atau alamatnya telah berubah.',
+    '请重新输入 API 密钥：服务提供方或其地址已更改。',
+  ],
+  ['Enter the Tencent SecretId.', 'Masukkan SecretId Tencent.', '请输入腾讯云 SecretId。'],
+  [
+    'Enter a SecretId of up to 200 characters without spaces.',
+    'Masukkan SecretId sehingga 200 aksara tanpa ruang.',
+    '请输入不超过 200 个字符且不含空格的 SecretId。',
+  ],
+  ['Enter the Tencent AppID.', 'Masukkan AppID Tencent.', '请输入腾讯云 AppID。'],
+  [
+    'Enter the AppID as 1 to 20 digits.',
+    'Masukkan AppID sebagai 1 hingga 20 digit.',
+    '请输入 1 到 20 位数字的 AppID。',
+  ],
+  [
+    'Enter a SecretKey of up to 400 printable characters without spaces.',
+    'Masukkan SecretKey sehingga 400 aksara boleh cetak tanpa ruang.',
+    '请输入不超过 400 个可打印字符且不含空格的 SecretKey。',
+  ],
+  ['Enter the Tencent SecretKey.', 'Masukkan SecretKey Tencent.', '请输入腾讯云 SecretKey。'],
+  [
+    'The saved SecretKey can no longer be read. Enter it again.',
+    'SecretKey yang disimpan tidak dapat dibaca lagi. Masukkannya semula.',
+    '已保存的 SecretKey 无法再读取。请重新输入。',
+  ],
+  ['Enter the Tavus deployment ID.', 'Masukkan ID penempatan Tavus.', '请输入 Tavus 部署 ID。'],
+  [
+    'Enter a deployment ID of up to 100 letters, digits, hyphens or underscores.',
+    'Masukkan ID penempatan sehingga 100 huruf, digit, sempang atau garis bawah.',
+    '请输入最多 100 个字母、数字、连字符或下划线组成的部署 ID。',
+  ],
+  // "Test connection" (AiProviderSettingsService.test): the result; a failed one adds the provider's technical detail,
+  // which stays in English
+  [
+    'The provider answered. The connection works.',
+    'Penyedia menjawab. Sambungan berfungsi.',
+    '服务提供方已回复，连接正常。',
+  ],
+  ['The provider did not answer.', 'Penyedia tidak menjawab.', '服务提供方没有回复。'],
+  [
+    'AI is switched off on the server (AI_ENABLE_REAL_PROVIDER is false).',
+    'AI dimatikan pada pelayan (AI_ENABLE_REAL_PROVIDER ialah false).',
+    '服务器已关闭 AI（AI_ENABLE_REAL_PROVIDER 为 false）。',
+  ],
+  ['This feature is switched off.', 'Ciri ini dimatikan.', '此功能已关闭。'],
+  [
+    'The server default has no AI provider for this feature.',
+    'Tetapan lalai pelayan tiada penyedia AI untuk ciri ini.',
+    '服务器默认设置没有为此功能指定 AI 服务提供方。',
+  ],
+  ['Enter the API key and save first.', 'Masukkan kunci API dan simpan dahulu.', '请先输入 API 密钥并保存。'],
+  ['Enter the model name and save first.', 'Masukkan nama model dan simpan dahulu.', '请先输入模型名称并保存。'],
+  ['The API base URL is not allowed.', 'URL asas API tidak dibenarkan.', '该 API 基础地址不被允许。'],
+  [
+    'The saved key can no longer be read. Enter it again and save.',
+    'Kunci yang disimpan tidak dapat dibaca lagi. Masukkannya semula dan simpan.',
+    '已保存的密钥无法再读取。请重新输入并保存。',
+  ],
+  ['This provider cannot read images.', 'Penyedia ini tidak dapat membaca imej.', '该服务提供方无法读取图片。'],
+  ['The saved settings are incomplete.', 'Tetapan yang disimpan tidak lengkap.', '已保存的设置不完整。'],
 ]

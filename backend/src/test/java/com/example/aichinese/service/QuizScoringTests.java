@@ -1,12 +1,11 @@
 package com.example.aichinese.service;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
 import com.example.aichinese.entity.QuizOption;
@@ -44,10 +43,11 @@ class QuizScoringTests {
     }
 
     @Test
-    void eitherIdForTheSameLegacyLabelScoresWhileDifferentTonesStayDistinct() {
+    void onlyTheCorrectOptionScoresWhileDifferentTonesStayDistinct() {
         QuizQuestion question = question(QuizQuestionType.CHOOSE_TONE, "mā");
-        List<QuizOption> options = List.of(option(1, "mā", true), option(2, " mā ", false), option(3, "mǎ", false));
-        assertThat(QuizScoring.isCorrect(question, options, 2L, null)).isTrue();
+        List<QuizOption> options = List.of(option(1, "mā", true), option(2, "ma", false), option(3, "mǎ", false));
+        assertThat(QuizScoring.isCorrect(question, options, 1L, null)).isTrue();
+        assertThat(QuizScoring.isCorrect(question, options, 2L, null)).isFalse();
         assertThat(QuizScoring.isCorrect(question, options, 3L, "mā")).isFalse();
         assertThat(QuizScoring.isCorrect(question, options, FOREIGN_OPTION_ID, "mā")).isFalse();
     }
@@ -56,12 +56,10 @@ class QuizScoringTests {
     void optionBasedQuestionRejectsMissingOrForeignOptionIds() {
         QuizQuestion question = question(QuizQuestionType.CHOOSE_PINYIN, "nǐ hǎo");
 
-        assertThatThrownBy(() -> QuizScoring.validate(question, options(), optionAnswer(null, "nǐ hǎo")))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(QuizScoring.OPTION_REQUIRED_MESSAGE);
-        assertThatThrownBy(() -> QuizScoring.validate(question, options(), optionAnswer(FOREIGN_OPTION_ID, null)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(QuizScoring.OPTION_REQUIRED_MESSAGE);
+        assertHttpError(() -> QuizScoring.validate(question, options(), optionAnswer(null, "nǐ hǎo")),
+                400, QuizScoring.OPTION_REQUIRED_MESSAGE);
+        assertHttpError(() -> QuizScoring.validate(question, options(), optionAnswer(FOREIGN_OPTION_ID, null)),
+                400, QuizScoring.OPTION_REQUIRED_MESSAGE);
     }
 
     @Test
@@ -77,8 +75,8 @@ class QuizScoringTests {
         // SDD 5.4: spaces are ignored, so the sentence typed without spaces is also correct.
         assertThat(QuizScoring.isCorrect(rearrange, List.of(), null, "我是学生")).isTrue();
         assertThat(QuizScoring.isCorrect(question(QuizQuestionType.FILL_BLANK, "ni hao"), List.of(), null, "nihao")).isTrue();
-        // An older answer key may include an invisible edge character stripped by today's form.
-        assertThat(QuizScoring.isCorrect(question(QuizQuestionType.FILL_BLANK, "\ufeff好"), List.of(), null, "好")).isTrue();
+        // An invisible edge character in the typed answer (pasted with it) is ignored.
+        assertThat(QuizScoring.isCorrect(question(QuizQuestionType.FILL_BLANK, "好"), List.of(), null, "\ufeff好")).isTrue();
         assertThat(QuizScoring.isCorrect(fillBlank, List.of(), null, "hǎo"))
                 .as("tone marks are significant")
                 .isFalse();
@@ -88,9 +86,8 @@ class QuizScoringTests {
     void blankShortAnswerIsRejected() {
         QuizQuestion fillBlank = question(QuizQuestionType.FILL_BLANK, "hao");
 
-        assertThatThrownBy(() -> QuizScoring.validate(fillBlank, List.of(), new QuizSubmissionAnswerRequest(1L, null, "   ")))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(QuizScoring.ANSWER_REQUIRED_MESSAGE);
+        assertHttpError(() -> QuizScoring.validate(fillBlank, List.of(), new QuizSubmissionAnswerRequest(1L, null, "   ")),
+                400, QuizScoring.ANSWER_REQUIRED_MESSAGE);
     }
 
     @Test
@@ -105,11 +102,8 @@ class QuizScoringTests {
 
     private static QuizQuestion question(QuizQuestionType type, String correctAnswerText) {
         QuizQuestion question = new QuizQuestion();
-        question.setId(1L);
         question.setQuestionType(type);
-        question.setQuestionText("Question");
         question.setCorrectAnswerText(correctAnswerText);
-        question.setPoints(5);
         return question;
     }
 

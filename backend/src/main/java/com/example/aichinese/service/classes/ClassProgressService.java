@@ -89,9 +89,7 @@ public class ClassProgressService {
 
         /** An activity finished, a live quiz started, or the video begun (which is not a step). */
         public boolean started() {
-            return videoProgress != null || !openQuizIds.isEmpty()
-                    || quizzes.stream().anyMatch(quiz -> !attemptsFor(quiz).isEmpty())
-                    || activities.stream().anyMatch(this::finished);
+            return videoProgress != null || !openQuizIds.isEmpty() || stepsDone() > 0;
         }
 
         public boolean videoWatched() {

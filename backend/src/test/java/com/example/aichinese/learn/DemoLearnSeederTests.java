@@ -33,6 +33,7 @@ import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.LearnPathService;
@@ -41,6 +42,7 @@ import com.example.aichinese.service.learn.ProgressOverviewService;
 import com.example.aichinese.service.learn.SkillProgressService;
 import com.example.aichinese.service.learn.XpService;
 import com.example.aichinese.support.DemoProfileTest;
+import com.example.aichinese.support.TestPrincipals;
 
 /** The demo histories read through the real services, as the student pages show them. */
 @DemoProfileTest
@@ -48,6 +50,9 @@ class DemoLearnSeederTests {
 
     @Autowired
     private DemoLearnSeeder demoLearnSeeder;
+
+    @Autowired
+    private RefreshTokenService refreshTokenService;
 
     @Autowired
     private StudentProfileRepository studentProfileRepository;
@@ -241,6 +246,7 @@ class DemoLearnSeederTests {
     }
 
     private SecurityUserDetails principal(DemoPersonas.Persona persona) {
-        return new SecurityUserDetails(userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
+        return TestPrincipals.signedIn(refreshTokenService,
+                userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
     }
 }

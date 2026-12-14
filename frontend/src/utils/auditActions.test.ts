@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { auditActionMessages } from '@/plugins/auditActionMessages'
 import type { AuditCategory } from '@/types/ops'
 
-import { auditActionKey, auditActionLabel, auditCategoryLabel } from './auditActions'
+import { auditActionLabel, auditCategoryLabel } from './auditActions'
 
 function message(key: string): string {
   const [namespace, group, name] = key.split('.')
@@ -12,9 +12,8 @@ function message(key: string): string {
 }
 
 function knownActionLabel(action: string): string {
-  const key = auditActionKey(action)
-  expect(key, action).not.toBeNull()
-  return message(key!)
+  expect(Object.hasOwn(auditActionMessages.en.action, action), action).toBe(true)
+  return auditActionLabel(message, action)
 }
 
 describe('audit action labels', () => {
@@ -33,10 +32,11 @@ describe('audit action labels', () => {
     expect(knownActionLabel('ADMIN_USER_DEACTIVATE')).toBe('Account deactivated')
     expect(knownActionLabel('ADMIN_INVITE_CANCELLED')).toBe('Admin invite cancelled')
     expect(knownActionLabel('ADMIN_PLATFORM_SETTINGS_UPDATED')).toBe('AI settings updated')
-    // A decision on a report names itself (A5.08); older entries kept one action for both.
+    expect(knownActionLabel('ADMIN_AI_PROVIDER_UPDATE')).toBe('AI provider settings changed')
+    expect(knownActionLabel('ADMIN_AI_PROVIDER_APPLY_ALL')).toBe('AI provider settings copied to all text features')
+    // A decision on a report names itself (A5.08).
     expect(knownActionLabel('AI_RESPONSE_REPORT_RESOLVED')).toBe('AI report resolved')
     expect(knownActionLabel('AI_RESPONSE_REPORT_DISMISSED')).toBe('AI report dismissed')
-    expect(knownActionLabel('AI_RESPONSE_REPORT_REVIEW')).toBe('AI report reviewed')
     expect(knownActionLabel('EMAIL_CHANGE_CANCELLED')).toBe('Email change cancelled')
   })
 
@@ -50,8 +50,6 @@ describe('audit action labels', () => {
       ADMIN_CLASS_ARCHIVE: 'Class archived',
       ADMIN_CLASS_RESTORE: 'Class restored',
       ADMIN_CLASS_DELETE: 'Draft class deleted',
-      // Older entries: a new draft lesson is no longer logged.
-      ADMIN_LESSON_CREATE: 'Lesson created',
       ADMIN_LESSON_PUBLISH: 'Lesson published',
       ADMIN_LESSON_EDIT: 'Lesson edited',
       ADMIN_LESSON_ARCHIVE: 'Lesson archived',
@@ -78,30 +76,13 @@ describe('audit action labels', () => {
     expect(knownActionLabel(action)).toBe(label)
   })
 
-  it('has no names for the teacher-era actions, which read in title case', () => {
-    for (const action of ['ADMIN_TEACHER_APPROVE', 'TEACHER_APPLICATION_SUBMITTED', 'ADMIN_CLASS_APPROVE']) {
-      expect(auditActionKey(action), action).toBeNull()
-    }
-    expect(auditActionLabel((key) => key, 'ADMIN_TEACHER_APPROVE')).toBe('Admin Teacher Approve')
-  })
-
-  it('reads an action it does not name in title case', () => {
-    const t = (key: string) => `[${key}]`
-
-    expect(auditActionKey('SOMETHING_NEW')).toBeNull()
-    expect(auditActionKey('constructor')).toBeNull()
-    expect(auditActionLabel(t, 'SOMETHING_NEW')).toBe('Something New')
-    expect(auditActionLabel(t, 'LOGOUT')).toBe('[auditActions.action.LOGOUT]')
-  })
-
   it('has a label for every category', () => {
-    const categories: AuditCategory[] = ['ACCOUNT', 'CONTENT', 'AI', 'SUPPORT', 'LEARNING', 'SYSTEM']
+    const categories: AuditCategory[] = ['ACCOUNT', 'CONTENT', 'AI', 'SUPPORT', 'SYSTEM']
     expect(categories.map((category) => auditCategoryLabel(message, category))).toEqual([
       'Account',
       'Content',
       'AI',
       'Support',
-      'Learning',
       'System',
     ])
   })

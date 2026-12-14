@@ -92,11 +92,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         // Only SecurityUserDetails carries the session version that revokes old tokens (SDD 3.4); fail closed otherwise.
-        // A token of a browser that signed out (its session ended) is refused; one without a session predates them.
+        // A token of a browser that signed out (its session ended) is refused, and so is one that names no session.
         if (userDetails instanceof SecurityUserDetails account
                 && account.isEnabled()
                 && jwtService.isTokenValid(claims, account.getUsername(), account.getSessionVersion())
-                && (sessionId == null || refreshTokenService.isSessionActive(account.getUserId(), sessionId))) {
+                && refreshTokenService.isSessionActive(account.getUserId(), sessionId)) {
             SecurityUserDetails principal = account.withSession(persistent, sessionId);
             UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
                     principal,

@@ -1,13 +1,13 @@
 <template>
   <AuthShell>
     <div v-if="state === 'checking'" class="auth-checking" role="status">
-      <h1 class="sr-only">{{ isInvite ? t('recovery.inviteTitle') : t('recovery.resetTitle') }}</h1>
+      <h1 class="sr-only">{{ formTitle }}</h1>
       <span class="spinner" aria-hidden="true" />
       <p>{{ t('recovery.checkingLink') }}</p>
     </div>
 
     <div v-else-if="showUnconfirmed" class="auth-form">
-      <h1 class="auth-title">{{ isInvite ? t('recovery.inviteTitle') : t('recovery.resetTitle') }}</h1>
+      <h1 class="auth-title">{{ formTitle }}</h1>
       <p class="callout is-warning" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{
@@ -15,7 +15,7 @@
         }}</span>
       </p>
       <p v-if="state === 'unchecked'" class="field-error" role="alert">
-        {{ resolveApiError(checkFailure, t('recovery.checkFailed')) }}
+        {{ checkError }}
       </p>
       <p v-if="submitError" class="field-error" role="alert">{{ submitError }}</p>
       <button
@@ -64,7 +64,7 @@
       <h1 class="auth-title">{{ t('recovery.checkFailedTitle') }}</h1>
       <p class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
-        <span>{{ resolveApiError(checkFailure, t('recovery.checkFailed')) }}</span>
+        <span>{{ checkError }}</span>
       </p>
       <button
         ref="retryButton"
@@ -78,7 +78,7 @@
     </div>
 
     <form v-else class="auth-form" novalidate @submit.prevent="submit">
-      <h1 class="auth-title">{{ isInvite ? t('recovery.inviteTitle') : t('recovery.resetTitle') }}</h1>
+      <h1 class="auth-title">{{ formTitle }}</h1>
       <p class="field-hint auth-hint" data-testid="link-email">
         <IconGlyph name="mail" :size="14" />
         {{ isInvite ? t('recovery.inviteFor', { email: linkEmail }) : t('recovery.resetFor', { email: linkEmail }) }}
@@ -217,6 +217,8 @@ if (route.query.invite || route.query.token) {
   void router.replace({ name: 'reset-password', query: withoutQueryKeys(route.query, 'invite', 'token') })
 }
 
+/** The heading while the link is checked, on the form and once a write is unconfirmed. */
+const formTitle = computed(() => t(isInvite ? 'recovery.inviteTitle' : 'recovery.resetTitle'))
 const state = ref<'checking' | 'ready' | 'invalid' | 'unchecked' | 'unconfirmed'>('checking')
 const linkEmail = ref('')
 // Once a write is unconfirmed, a failed status check cannot establish whether it was applied.
@@ -225,8 +227,9 @@ const showUnconfirmed = computed(
     state.value === 'unconfirmed' ||
     ((state.value === 'invalid' || state.value === 'unchecked') && Boolean(linkEmail.value)),
 )
-/** Why the link could not be checked (state `unchecked`): the server's or the connection's message. */
 const checkFailure = shallowRef<unknown>()
+/** Why the link could not be checked (state `unchecked`): the server's or the connection's message. */
+const checkError = computed(() => resolveApiError(checkFailure.value, t('recovery.checkFailed')))
 const fullName = ref('')
 // The name is checked on blur and on submit; typing one clears the message.
 const { error: nameError, validate: validateName } = useFieldCheck(fullName, (name) =>

@@ -7,7 +7,6 @@ import java.util.stream.Collectors;
 
 import com.example.aichinese.entity.LearningPlan;
 import com.example.aichinese.entity.LearningPlanStep;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PlanFocus;
 import com.example.aichinese.entity.enums.PlanGoal;
@@ -22,14 +21,9 @@ final class PlanCodec {
         return values.stream().map(Enum::name).distinct().collect(Collectors.joining(","));
     }
 
-    /**
-     * The constants {@link #names} wrote, in order. A name retired since the plan was saved (a focus or goal no longer
-     * offered) is passed over, so an older plan still opens.
-     */
+    /** The constants {@link #names} wrote, in order (an empty list is stored as an empty string). */
     private static <E extends Enum<E>> List<E> enums(String csv, Class<E> type) {
-        return Arrays.stream(csv.split(","))
-                .flatMap(name -> EnumLookups.tryFrom(type, name).stream())
-                .toList();
+        return csv.isEmpty() ? List.of() : Arrays.stream(csv.split(",")).map(name -> Enum.valueOf(type, name)).toList();
     }
 
     /** SparkBot's texts are single lines already ({@link PlanAdvisor#parse}); an empty list is stored as null. */

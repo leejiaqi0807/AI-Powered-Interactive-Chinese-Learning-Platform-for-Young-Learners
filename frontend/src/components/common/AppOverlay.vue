@@ -55,6 +55,7 @@ import { useI18n } from 'vue-i18n'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useOverlayFocus } from '@/composables/useOverlayFocus'
+import { focusStayedOrDropped } from '@/utils/focus'
 
 /**
  * The one modal layer of the app: a centred dialog (`variant="dialog"`) or a side drawer (`variant="drawer"`) with a
@@ -164,14 +165,11 @@ watch(
   () => props.loading,
   (isLoading, wasLoading) => {
     if (!shown.value || !panel.value || panel.value.closest('[inert]')) return
-    const active = document.activeElement
     if (isLoading) {
-      if (!active || active === document.body || !active.isConnected) {
-        panel.value.focus({ preventScroll: true })
-      }
+      if (focusStayedOrDropped(null)) panel.value.focus({ preventScroll: true })
       return
     }
-    if (wasLoading && (!active || active === document.body || active === panel.value || active === closeButton.value)) {
+    if (wasLoading && (focusStayedOrDropped(panel.value) || document.activeElement === closeButton.value)) {
       const autofocus = panel.value.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)')
       autofocus?.focus({ preventScroll: true })
     }

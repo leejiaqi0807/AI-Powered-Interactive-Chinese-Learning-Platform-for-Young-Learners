@@ -13,7 +13,6 @@ import java.util.HexFormat;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -90,9 +89,6 @@ public class FileStorageService {
     /** Removes the bytes after commit only when the last reference to this upload went with the draft. */
     @Transactional
     public void deleteUnusedRecordedVideo(UploadedFile file) {
-        if (file == null) {
-            return;
-        }
         // Snapshot the stored filename while the row is still present and managed, so lazy proxies stay safe after delete+detach.
         UploadStorageSupport.ManagedFileRef ref = UploadStorageSupport.ManagedFileRef.of(file);
         if (uploadedFileRepository.deleteIfUnreferenced(ref.id()) == 1) {
@@ -168,18 +164,14 @@ public class FileStorageService {
 
     /** Removes a batch of support screenshots in bounded DB deletes, detaches them, and schedules disk cleanup after commit. */
     @Transactional
-    public void deleteSupportScreenshots(Collection<UploadedFile> uploadedFiles) {
-        if (uploadedFiles == null || uploadedFiles.isEmpty()) {
-            return;
-        }
-        List<UploadedFile> files = uploadedFiles.stream().filter(Objects::nonNull).toList();
+    public void deleteSupportScreenshots(Collection<UploadedFile> files) {
         if (files.isEmpty()) {
             return;
         }
         List<UploadStorageSupport.ManagedFileRef> refs = files.stream()
                 .map(UploadStorageSupport.ManagedFileRef::of)
                 .toList();
-        List<Long> ids = refs.stream().map(UploadStorageSupport.ManagedFileRef::id).filter(Objects::nonNull).toList();
+        List<Long> ids = refs.stream().map(UploadStorageSupport.ManagedFileRef::id).toList();
         for (int from = 0; from < ids.size(); from += DELETE_BATCH_SIZE) {
             uploadedFileRepository.deleteAllByIdInBatch(
                     ids.subList(from, Math.min(from + DELETE_BATCH_SIZE, ids.size())));
@@ -209,7 +201,7 @@ public class FileStorageService {
         try {
             return new PracticeUpload(multipartFile.getBytes(), validated.contentType());
         } catch (IOException exception) {
-            throw new ResponseStatusException(BAD_REQUEST, "Uploaded file could not be read.");
+            throw new ResponseStatusException(BAD_REQUEST, "Uploaded file could not be read.", exception);
         }
     }
 

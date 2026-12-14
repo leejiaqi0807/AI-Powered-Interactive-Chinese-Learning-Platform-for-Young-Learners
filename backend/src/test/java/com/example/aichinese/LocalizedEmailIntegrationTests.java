@@ -4,6 +4,7 @@ import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static com.example.aichinese.support.MailAssertions.supportReplies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -16,8 +17,6 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import static com.example.aichinese.support.MailAssertions.supportReplies;
-
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -118,7 +117,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         assertThat(reply.getSubject()).isEqualTo("Re: #" + number + " 视频无法播放");
         assertThat(reply.getText())
                 .startsWith("Try another browser.")
-                .contains("如需跟进工单 #" + number + "，请通过 MandarinSpark 联系表单留言。")
+                .contains("如需跟进请求 #" + number + "，请通过 MandarinSpark 联系表单留言。")
                 .endsWith("http://localhost:5174/help#contact");
         assertThat(notificationsOf(studentEmail)).isEmpty();
     }
@@ -143,7 +142,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         assertThat(chineseReply.getSubject()).isEqualTo("Re: #" + chinese.getNumber() + " 我无法登录");
         assertThat(chineseReply.getText())
                 .startsWith("Please reset your password again.")
-                .contains("如需跟进工单 #" + chinese.getNumber() + "，请通过 MandarinSpark 联系表单留言。")
+                .contains("如需跟进请求 #" + chinese.getNumber() + "，请通过 MandarinSpark 联系表单留言。")
                 .endsWith("http://localhost:5174/help#contact");
         assertThat(supportReplies(mailSender, unknownVisitor).getFirst().getText())
                 .contains("For more help with request #" + unknown.getNumber() + ", use the MandarinSpark contact form.")

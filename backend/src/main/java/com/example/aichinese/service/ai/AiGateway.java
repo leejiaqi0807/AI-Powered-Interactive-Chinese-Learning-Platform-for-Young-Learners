@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.value.PronunciationFeedback;
@@ -24,7 +25,8 @@ import com.example.aichinese.util.TextUtils;
 import lombok.RequiredArgsConstructor;
 
 /**
- * The one path every AI request takes, whatever the feature: provider availability, the admin word filter and AI
+ * The one path every AI request takes, whatever the feature: the feature's effective provider settings
+ * ({@link AiAvailabilityService}, read per request so an admin's change applies to the next one), the admin word filter and AI
  * safety check on the student's words ({@link AiSafetyGuard}), the per-user quota, the provider call, and one
  * AI-usage log row for the outcome. Text and image features also validate and screen the generated response.
  *
@@ -40,8 +42,6 @@ public class AiGateway {
     static final String EMPTY_REPLY_ERROR = "Provider response text was empty.";
     private static final String INVALID_JSON_ERROR = "Provider response was not valid JSON.";
     private static final String INCOMPLETE_JSON_ERROR = "Provider response was missing the fields the feature needs.";
-    private static final String NO_IMAGE_SUPPORT_ERROR = "Configured provider does not support image input.";
-    private static final String NO_SPEECH_SUPPORT_ERROR = "Tencent pronunciation assessment is disabled or not configured.";
 
     private static final Logger log = LoggerFactory.getLogger(AiGateway.class);
 
@@ -99,14 +99,11 @@ public class AiGateway {
 
     /** Provider failures are returned; quota exhaustion (429) and an ended account/session (401) are rejected. */
     public AiExecutionResult execute(AiCall call) {
-        AiAvailabilityService.Availability availability = availabilityService.getAvailability();
-        Usage usage = new Usage(call.user(), call.sessionId(), call.feature(), call.language(), availability.provider(),
-                availability.model(), contentLength(call.userPrompt()));
-        if (!availability.available()) {
-            return unavailable(usage, availability.message());
-        }
-        if (call.image() != null && !availability.imageAnalysisAvailable()) {
-            return unavailable(usage, NO_IMAGE_SUPPORT_ERROR);
+        AiRoute route = availabilityService.resolve(AiFeature.of(call.feature(), call.image() != null));
+        Usage usage = new Usage(call.user(), call.sessionId(), call.feature(), call.language(), route.provider(),
+                route.model(), contentLength(call.userPrompt()));
+        if (!route.available() || route.text() == null) {
+            return unavailable(usage, route.unavailableReason());
         }
         // Admin word filter / AI safety check: unsafe student words never reach the provider or the quota.
         if (safetyGuard.blocksRequest(call.userPrompt())
@@ -120,7 +117,7 @@ public class AiGateway {
                 call.feature(), call.language(), call.userPrompt(), call.expectsJson(), call.history(), call.image());
         AiProviderResult result;
         try {
-            result = providerClient.generateText(prompt);
+            result = providerClient.generateText(route.text(), prompt);
         } catch (RuntimeException exception) {
             log.warn("AI provider execution failed for feature {} with exception type {}.",
                     call.feature(), exception.getClass().getSimpleName());
@@ -173,10 +170,11 @@ public class AiGateway {
     /** Assesses speech using Tencent's measurements while validating {@code sessionId} on quota and usage writes. */
     public PronunciationOutcome assessPronunciation(
             User user, String sessionId, String language, String target, PracticeUpload audio) {
+        AiRoute route = availabilityService.resolve(AiFeature.PRONUNCIATION_CHECK);
         Usage usage = new Usage(user, sessionId, AiFeatureKey.PRACTICE_CHECK, language,
                 TencentPronunciationClient.PROVIDER, null, contentLength(target));
-        if (!availabilityService.getAvailability().speechAnalysisAvailable()) {
-            logUsage(usage.entry(AiRequestStatus.UNAVAILABLE, null, null, NO_SPEECH_SUPPORT_ERROR));
+        if (!route.available() || route.speech() == null) {
+            logUsage(usage.entry(AiRequestStatus.UNAVAILABLE, null, null, route.unavailableReason()));
             return new PronunciationOutcome(AiRequestStatus.UNAVAILABLE, null, null,
                     AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
         }
@@ -191,7 +189,7 @@ public class AiGateway {
         reserveQuota(usage);
         TencentPronunciationClient.Assessment assessment;
         try {
-            assessment = pronunciationClient.assess(audio, target);
+            assessment = pronunciationClient.assess(route.speech(), audio, target);
         } catch (RuntimeException exception) {
             log.warn("Pronunciation assessment failed with exception type {}.", exception.getClass().getSimpleName());
             return pronunciationFailed(usage, AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, PROVIDER_FAILED_ERROR);

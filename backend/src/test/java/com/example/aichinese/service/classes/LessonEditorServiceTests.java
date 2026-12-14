@@ -23,7 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.dto.classes.ClassRequests;
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.classes.QuizOptionRequest;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
 import com.example.aichinese.dto.classes.QuizRequest;
@@ -86,7 +86,7 @@ class LessonEditorServiceTests {
             new OperationReceipts(mock(OperationReceiptRepository.class), new ObjectMapper()));
     private final LessonEditorAssembler realAssembler = new LessonEditorAssembler(
             content, revisionDiff, quizOptionRepository, new UploadProperties());
-    private final SecurityUserDetails admin = new SecurityUserDetails(adminUser());
+    private final SecurityUserDetails admin = new SecurityUserDetails(adminUser()).withSession(true, "session-1");
 
     /** Checks that an invalid title is rejected before locking or touching storage. */
     @Test
@@ -291,7 +291,7 @@ class LessonEditorServiceTests {
         existingCards.setId(44L);
         existingCards.setTitle("Cards");
         when(content.activities(LESSON_ID, ClassActivityType.FLASHCARDS)).thenReturn(List.of(existingCards));
-        when(content.cardViews(44L)).thenReturn(List.of(new LessonViews.KeyPhrase("你好", "nǐ hǎo", "hello")));
+        when(content.cardViews(44L)).thenReturn(List.of(new LessonResponses.KeyPhrase("你好", "nǐ hǎo", "hello")));
         editor.updateActivity(LESSON_ID, "FLASHCARDS", 44L, new ClassRequests.Activity(
                 "FLASHCARDS", "Cards", null, null, List.of(new ClassRequests.Card("你好", "nǐ hǎo", "hello"))));
 
@@ -374,18 +374,18 @@ class LessonEditorServiceTests {
     @Test
     void assemblerRejectsPublishingWhenKeyPhrasePinyinIsMissing() {
         CompleteLesson complete = stubCompleteDraftLesson();
-        when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of(new LessonViews.KeyPhrase("你好", "", "hello")));
+        when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of(new LessonResponses.KeyPhrase("你好", "", "hello")));
 
-        assertMissingPinyinRejected(realAssembler, complete.draft());
+        assertMissingPinyinRejected(complete.draft());
     }
 
     @Test
     void assemblerRejectsPublishingWhenFlashcardPinyinIsMissing() {
         CompleteLesson complete = stubCompleteDraftLesson();
         when(content.cardViews(complete.flashcard().getId()))
-                .thenReturn(List.of(new LessonViews.KeyPhrase("你好", "", "hello")));
+                .thenReturn(List.of(new LessonResponses.KeyPhrase("你好", "", "hello")));
 
-        assertMissingPinyinRejected(realAssembler, complete.draft());
+        assertMissingPinyinRejected(complete.draft());
     }
 
     @Test
@@ -393,16 +393,16 @@ class LessonEditorServiceTests {
         CompleteLesson complete = stubCompleteDraftLesson();
         complete.tracing().setPinyin(" ");
 
-        assertMissingPinyinRejected(realAssembler, complete.draft());
+        assertMissingPinyinRejected(complete.draft());
     }
 
     @Test
     void assemblerRejectsPublishingWhenMatchingPairPinyinIsMissing() {
         CompleteLesson complete = stubCompleteDraftLesson();
         when(content.matchPairs(complete.matching().getId())).thenReturn(List.of(
-                new LessonViews.KeyPhrase("你好", "", "hello"), new LessonViews.KeyPhrase("再见", "zàijiàn", "goodbye")));
+                new LessonResponses.KeyPhrase("你好", "", "hello"), new LessonResponses.KeyPhrase("再见", "zàijiàn", "goodbye")));
 
-        assertMissingPinyinRejected(realAssembler, complete.draft());
+        assertMissingPinyinRejected(complete.draft());
     }
 
     @Test
@@ -448,11 +448,11 @@ class LessonEditorServiceTests {
         when(content.quizzes(LESSON_ID)).thenReturn(List.of(quiz));
         when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
 
-        var validPhrase = new LessonViews.KeyPhrase("你好", "nǐ hǎo", "hello");
+        var validPhrase = new LessonResponses.KeyPhrase("你好", "nǐ hǎo", "hello");
         when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of(validPhrase));
         when(content.cardViews(flashcard.getId())).thenReturn(List.of(validPhrase));
         when(content.matchPairs(matching.getId())).thenReturn(List.of(validPhrase,
-                new LessonViews.KeyPhrase("再见", "zàijiàn", "goodbye")));
+                new LessonResponses.KeyPhrase("再见", "zàijiàn", "goodbye")));
         return new CompleteLesson(draft, flashcard, tracing, matching);
     }
 
@@ -471,8 +471,8 @@ class LessonEditorServiceTests {
         when(safety.requireSafeText(any(), anyInt(), any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
-    private static void assertMissingPinyinRejected(LessonEditorAssembler assembler, Lesson draft) {
-        assertHttpError(() -> assembler.requireComplete(draft), 400, "Add pinyin to every new word before you publish.");
+    private void assertMissingPinyinRejected(Lesson draft) {
+        assertHttpError(() -> realAssembler.requireComplete(draft), 400, "Add pinyin to every new word before you publish.");
     }
 
     private static Lesson lesson(ContentStatus status) {

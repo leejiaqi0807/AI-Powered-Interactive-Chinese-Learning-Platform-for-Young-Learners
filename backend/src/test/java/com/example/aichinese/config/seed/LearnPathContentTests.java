@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import com.example.aichinese.config.seed.LearnPathContent.LessonSpec;
 import com.example.aichinese.config.seed.LearnPathContent.Sentence;
 import com.example.aichinese.config.seed.LearnPathContent.UnitSpec;
-import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
 import com.example.aichinese.entity.enums.PublishStatus;
@@ -82,7 +82,7 @@ class LearnPathContentTests {
                         assertThat(tiles).as(where + ": " + question.answer())
                                 .containsAll(LearnAnswers.tiles(question.answer())).doesNotHaveDuplicates();
                     } else {
-                        List<String> options = LearnAnswers.readOptions(question.choices()).stream().map(ChoiceOption::text).toList();
+                        List<String> options = LearnAnswers.readOptions(question.choices()).stream().map(ChoiceOptionDto::text).toList();
                         assertThat(options).as(where + ": " + question.answer())
                                 .contains(question.answer()).doesNotHaveDuplicates();
                         assertThat(options.size()).as(where + ": " + question.answer()).isBetween(2, 4);
@@ -111,7 +111,7 @@ class LearnPathContentTests {
         LearnQuestionGenerator.Question sample = LearnQuestionGenerator.questionsFor(unit, initials, PATH).get(0);
         assertThat(sample.type()).isEqualTo(LearnQuestionType.PINYIN);
         assertThat(sample.hanzi()).isEqualTo("爸");
-        assertThat(LearnAnswers.readOptions(sample.choices())).extracting(ChoiceOption::text).containsExactly("bà", "pà", "mà");
+        assertThat(LearnAnswers.readOptions(sample.choices())).extracting(ChoiceOptionDto::text).containsExactly("bà", "pà", "mà");
     }
 
     /** Every tile of every sentence is a word taught at or before that stop (excluding skipped bonus chests). */
@@ -155,43 +155,29 @@ class LearnPathContentTests {
                             List<String> extraTiles = LearnAnswers.readTiles(question.choices()).stream()
                                     .filter(tile -> !answerTiles.contains(tile))
                                     .toList();
-                            assertThat(extraTiles).as(context).allMatch(allowed.hanzi::contains);
+                            assertThat(extraTiles).as(context).allMatch(allowed.hanzi()::contains);
                         }
                         continue;
                     }
-                    List<ChoiceOption> options = LearnAnswers.readOptions(question.choices());
-                    assertThat(options.stream().filter(option -> option.pinyin() != null).map(ChoiceOption::text))
-                            .as(context).allMatch(allowed.hanzi::contains);
+                    List<ChoiceOptionDto> options = LearnAnswers.readOptions(question.choices());
+                    assertThat(options.stream().filter(option -> option.pinyin() != null).map(ChoiceOptionDto::text))
+                            .as(context).allMatch(allowed.hanzi()::contains);
                     if (question.type() == LearnQuestionType.MEANING) {
-                        assertThat(options).as(context).extracting(ChoiceOption::text).allMatch(allowed.meanings::contains);
+                        assertThat(options).as(context).extracting(ChoiceOptionDto::text).allMatch(allowed.meanings()::contains);
                     } else if (question.type() == LearnQuestionType.PINYIN) {
                         Set<String> validPinyins = allowed.pinyinsFor(question.hanzi());
-                        assertThat(options).as(context).extracting(ChoiceOption::text).allMatch(validPinyins::contains);
+                        assertThat(options).as(context).extracting(ChoiceOptionDto::text).allMatch(validPinyins::contains);
                     }
                 }
             }
         }
     }
 
-    private static final class TaughtVocabulary {
-        final Set<String> hanzi;
-        final Set<String> meanings;
-        final Set<String> pinyins;
-        final Map<String, Set<String>> soundDrillPinyins;
+    private record TaughtVocabulary(
+            Set<String> hanzi, Set<String> meanings, Set<String> pinyins, Map<String, Set<String>> soundDrillPinyins) {
 
         TaughtVocabulary() {
             this(new HashSet<>(), new HashSet<>(), new HashSet<>(), new HashMap<>());
-        }
-
-        private TaughtVocabulary(
-                Set<String> hanzi,
-                Set<String> meanings,
-                Set<String> pinyins,
-                Map<String, Set<String>> soundDrillPinyins) {
-            this.hanzi = hanzi;
-            this.meanings = meanings;
-            this.pinyins = pinyins;
-            this.soundDrillPinyins = soundDrillPinyins;
         }
 
         TaughtVocabulary copy() {

@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, shallowRef } from 'vue'
 
-import { deferred } from '@/test/helpers'
+import { buttonNamed, deferred } from '@/test/helpers'
 import { draftLesson, editorQuestion } from '@/test/lessonEditorFixtures'
 import type { EditorQuestion, EditorQuiz, LessonEditor } from '@/types/adminClasses'
 import type { AiQuizGeneratorResponse } from '@/types/api'
@@ -185,10 +185,7 @@ describe('LessonQuizPanel', () => {
     await panel.get('form').trigger('submit')
     expect(generator.draft).toHaveBeenCalledTimes(1)
     expect(api.addQuestion).toHaveBeenCalledTimes(2)
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Try again')!
-      .trigger('click')
+    await buttonNamed(wrapper, 'Try again').trigger('click')
     await flushPromises()
     expect(generator.draft).toHaveBeenCalledTimes(1)
     const calls = api.addQuestion.mock.calls
@@ -313,7 +310,7 @@ describe('LessonQuizPanel', () => {
     const wrapper = mountPanel()
     await wrapper.get('[data-testid="quiz-hints"]').setValue(true)
     await flushPromises()
-    expect(api.get).toHaveBeenCalledWith(11, 5)
+    expect(api.get).toHaveBeenCalledWith(11)
     expect(wrapper.emitted('updated')?.at(-1)).toEqual([lesson({ hintsAllowed: true })])
     expect(wrapper.emitted('error')).toBeUndefined()
   })

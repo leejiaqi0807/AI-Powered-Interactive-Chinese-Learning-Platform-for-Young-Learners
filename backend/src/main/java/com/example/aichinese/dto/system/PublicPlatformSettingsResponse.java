@@ -1,11 +1,20 @@
 package com.example.aichinese.dto.system;
 
+import java.util.List;
+
 /**
- * Public (unauthenticated) settings only; the moderation switches stay on the admin endpoint. {@code aiModelName} is
- * the configured AI model (AI_MODEL_NAME) that the responsible-AI page names (FRPUB02), or null when none is set.
- * {@code aiProvider} is the provider AI requests go to (AI_PROVIDER in lower case: openai, deepseek or
- * openai-compatible), or null while no request can reach a provider (the AI Helper is off or not fully configured),
- * so the privacy and responsible-AI pages say what really leaves the server.
+ * Public (unauthenticated) settings only; the moderation switches stay on the admin endpoint. {@code aiProviders} are
+ * the providers learner and admin AI requests can reach now (the distinct providers of the available text and image
+ * features, sorted: openai, anthropic, deepseek or openai-compatible; empty when none), so the privacy and
+ * responsible-AI pages say what really leaves the server. {@code handwritingProvider} is the provider handwriting photos
+ * go to (null when the handwriting check is unavailable), {@code pronunciationAvailable} says whether recordings go to
+ * Tencent's pronunciation assessment, and {@code liveVideoDeploymentId} is the public Tavus Embed deployment of the
+ * live video call (null when it is unavailable).
  */
-public record PublicPlatformSettingsResponse(String aiDisclaimerText, String aiModelName, String aiProvider) {
+public record PublicPlatformSettingsResponse(
+        String aiDisclaimerText,
+        List<String> aiProviders,
+        String handwritingProvider,
+        boolean pronunciationAvailable,
+        String liveVideoDeploymentId) {
 }

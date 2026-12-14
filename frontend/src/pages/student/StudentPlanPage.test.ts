@@ -12,11 +12,13 @@ const api = vi.hoisted(() => ({
   options: vi.fn(),
   updateGoal: vi.fn(),
   pickClass: vi.fn(),
+  platformSettings: vi.fn(),
 }))
 
 vi.mock('@/api/plan', () => ({
   planApi: { plan: api.plan, options: api.options, updateGoal: api.updateGoal, pickClass: api.pickClass },
 }))
+vi.mock('@/api/services', () => ({ publicApi: { platformSettings: api.platformSettings } }))
 
 import StudentPlanPage from './StudentPlanPage.vue'
 
@@ -31,6 +33,7 @@ describe('StudentPlanPage', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 4, 18) })
     api.plan.mockResolvedValue(learningPlan())
     api.options.mockResolvedValue(planOptions())
+    api.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: null })
   })
 
   it.each([
@@ -40,7 +43,7 @@ describe('StudentPlanPage', () => {
   ] as const)(
     'retains completed conversations and offers a new one only through an available method',
     async (textConversationAvailable, deployment, canStart) => {
-      vi.stubEnv('VITE_TAVUS_DEPLOYMENT_ID', deployment)
+      api.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: deployment || null })
       api.plan.mockResolvedValue(
         learningPlan({
           thisWeek: [
@@ -49,14 +52,10 @@ describe('StudentPlanPage', () => {
           ],
         }),
       )
-      try {
-        const { wrapper } = await mountPage()
-        const list = wrapper.get('[data-testid="plan-tasks"]')
-        expect(list.findAll('li.is-done')).toHaveLength(1)
-        expect(list.find('a[href="/student/ai/talk"]').exists()).toBe(canStart)
-      } finally {
-        vi.unstubAllEnvs()
-      }
+      const { wrapper } = await mountPage()
+      const list = wrapper.get('[data-testid="plan-tasks"]')
+      expect(list.findAll('li.is-done')).toHaveLength(1)
+      expect(list.find('a[href="/student/ai/talk"]').exists()).toBe(canStart)
     },
   )
 
@@ -549,21 +548,17 @@ describe('StudentPlanPage', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('couldn’t confirm')
     setLocale('zh-CN')
-    try {
-      await wrapper.get('[data-testid="rebuild"]').trigger('click')
-      await flushPromises()
-      expect(api.updateGoal.mock.calls[1]).toEqual(api.updateGoal.mock.calls[0])
-      expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('无法确认')
-      await buttonNamed(wrapper, '取消').trigger('click')
-      expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('无法确认')
-      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-      await flushPromises()
-      expect(wrapper.find('[data-testid="plan-stats"]').exists()).toBe(false)
-      expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
-      expect(api.updateGoal).toHaveBeenCalledTimes(2)
-    } finally {
-      setLocale('en')
-    }
+    await wrapper.get('[data-testid="rebuild"]').trigger('click')
+    await flushPromises()
+    expect(api.updateGoal.mock.calls[1]).toEqual(api.updateGoal.mock.calls[0])
+    expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('无法确认')
+    await buttonNamed(wrapper, '取消').trigger('click')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('无法确认')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="plan-stats"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
+    expect(api.updateGoal).toHaveBeenCalledTimes(2)
   })
 
   it('shows the rebuild in progress in the drawer footer', async () => {

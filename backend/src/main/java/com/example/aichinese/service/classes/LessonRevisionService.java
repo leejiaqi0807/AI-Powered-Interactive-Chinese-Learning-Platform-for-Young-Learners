@@ -166,7 +166,6 @@ public class LessonRevisionService {
     private void persistActivityCopy(LessonActivity source, LessonActivity copy, Lesson revision) {
         copyActivity(source, copy);
         copy.setLesson(revision);
-        copy.setLessonPosition(source.getLessonPosition());
         copy.setContentStatus(ContentStatus.DRAFT);
         entityManager.persist(copy);
     }
@@ -394,16 +393,6 @@ public class LessonRevisionService {
         keyPhraseRepository.flush();
     }
 
-    private void deleteMatchingItems(Long gameId) {
-        matchingGameItemRepository.deleteAll(content.matchingItems(gameId));
-        matchingGameItemRepository.flush();
-    }
-
-    private void deleteFlashcardItems(Long flashcardId) {
-        flashcardItemRepository.deleteAll(content.flashcardItems(flashcardId));
-        flashcardItemRepository.flush();
-    }
-
     private static LessonKeyPhrase copyPhrase(LessonKeyPhrase phrase, Lesson lesson) {
         LessonKeyPhrase copy = new LessonKeyPhrase();
         copy.setLesson(lesson);
@@ -428,7 +417,7 @@ public class LessonRevisionService {
         videoRepository.save(copy);
     }
 
-    /** Copies the content of an activity (not its id, lesson, position, status or revision link). */
+    /** Copies the content of an activity (not its id, lesson, status or revision link). */
     private static void copyActivity(LessonActivity from, LessonActivity to) {
         to.setTitle(from.getTitle());
         to.setCreatedByUser(from.getCreatedByUser());
@@ -465,9 +454,11 @@ public class LessonRevisionService {
 
     private void deleteActivity(LessonActivity activity) {
         if (activity instanceof Flashcard) {
-            deleteFlashcardItems(activity.getId());
+            flashcardItemRepository.deleteAll(content.flashcardItems(activity.getId()));
+            flashcardItemRepository.flush();
         } else if (activity instanceof MatchingGame) {
-            deleteMatchingItems(activity.getId());
+            matchingGameItemRepository.deleteAll(content.matchingItems(activity.getId()));
+            matchingGameItemRepository.flush();
         }
         entityManager.remove(activity);
     }

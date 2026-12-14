@@ -25,6 +25,6 @@ import com.example.aichinese.entity.base.PracticeActivityContent;
 public class TypingExercise extends PracticeActivityContent {
 
     @Lob
-    @Column(name = "word_payload", columnDefinition = "LONGTEXT")
+    @Column(name = "word_payload", nullable = false, columnDefinition = "LONGTEXT")
     private String wordPayload;
 }

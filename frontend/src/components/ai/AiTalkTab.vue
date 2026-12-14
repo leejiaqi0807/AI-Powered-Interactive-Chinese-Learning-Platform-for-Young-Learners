@@ -337,7 +337,7 @@ import AiResultLabel from './AiResultLabel.vue'
 import AiTalkSummary from './AiTalkSummary.vue'
 import XiaomeiAvatar, { type XiaomeiState } from './XiaomeiAvatar.vue'
 import XiaomeiLiveVideo from './XiaomeiLiveVideo.vue'
-import { type AiBlockedReason } from './aiHelper'
+import type { AiBlockedReason } from './aiHelper'
 import { useXiaomeiSummaryMemory } from './useXiaomeiSummaryMemory'
 import { useXiaomeiVoiceReply } from './useXiaomeiVoiceReply'
 import {
@@ -721,7 +721,7 @@ onBeforeUnmount(() => {
 })
 onActivated(() => {
   onScreen = true
-  if (elapsedMs > 0 && !ended.value) activeSince = Date.now()
+  if (elapsedMs > 0) startActiveClock()
   if (!ended.value && entries.value.length > 1) void showLatest()
 })
 onDeactivated(() => {

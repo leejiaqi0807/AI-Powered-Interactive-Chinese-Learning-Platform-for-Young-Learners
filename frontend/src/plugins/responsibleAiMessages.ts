@@ -24,8 +24,9 @@ export const responsibleAiMessages = {
     voiceCopy:
       'Pronunciation and handwriting checks give you a practice score and feedback. XP and rank come from your learning progress.',
     dataTitle: 'What is sent to the AI provider',
-    // The data section names the provider the server reports (useResponsibleAiGuidance): what is sent, the target, then
-    // what that provider does with it.
+    // The data section names every provider the server reports (useResponsibleAiGuidance): what is sent (photos only
+    // while the handwriting check works), the target (several: dataTargetByFeature, "… or …", and dataPhotoTarget for
+    // the handwriting photos), then what each provider does with it.
     // The second sentence: what Talk with Xiaomei adds (S7.14), the same for every provider.
     dataWhat:
       'The request uses the text or handwriting photo you submit, plus relevant context such as your level and the lesson topic.' +
@@ -34,9 +35,9 @@ export const responsibleAiMessages = {
       'The request uses the text you submit, plus relevant context such as your level and the lesson topic.' +
       xiaomeiContext.en,
     dataTarget: 'Requests go from our server to {target}; your browser never contacts the provider directly.',
-    targetOpenAi: 'the OpenAI Responses API',
-    targetModel: '{target} (model {model})',
-    targetOther: 'the Chat Completions API of {provider}',
+    dataTargetByFeature:
+      'Depending on the feature, requests go from our server to {target}; your browser never contacts a provider directly.',
+    dataPhotoTarget: 'Handwriting photos go to {target} only.',
     dataMinimise: aiDisclosureMessages.en.piiFilter + ' Avoid including personal information in what you send.',
     dataUnknown:
       'When the AI Helper is connected to an AI provider, requests go from our server to that provider; your browser never contacts it directly.',
@@ -71,9 +72,9 @@ export const responsibleAiMessages = {
       xiaomeiContext.ms,
     dataTarget:
       'Permintaan dihantar daripada pelayan kami kepada {target}; pelayar anda tidak menghubungi penyedia secara terus.',
-    targetOpenAi: 'OpenAI Responses API',
-    targetModel: '{target} (model {model})',
-    targetOther: 'API Chat Completions {provider}',
+    dataTargetByFeature:
+      'Bergantung pada ciri, permintaan dihantar daripada pelayan kami kepada {target}; pelayar anda tidak menghubungi mana-mana penyedia secara terus.',
+    dataPhotoTarget: 'Foto tulisan tangan dihantar kepada {target} sahaja.',
     dataMinimise:
       aiDisclosureMessages.ms.piiFilter + ' Elakkan memasukkan maklumat peribadi dalam apa yang anda hantar.',
     dataUnknown:
@@ -102,9 +103,8 @@ export const responsibleAiMessages = {
     dataWhat: '请求会使用你提交的文字或手写照片，以及相关学习信息，例如你的水平和课时主题。' + xiaomeiContext['zh-CN'],
     dataWhatText: '请求会使用你提交的文字及相关学习信息，例如你的水平和课时主题。' + xiaomeiContext['zh-CN'],
     dataTarget: '请求由我们的服务器发送到 {target}；你的浏览器不会直接联系提供方。',
-    targetOpenAi: 'OpenAI Responses API',
-    targetModel: '{target}（模型 {model}）',
-    targetOther: '{provider}的 Chat Completions API',
+    dataTargetByFeature: '请求由我们的服务器发送到 {target}，具体取决于所用的功能；你的浏览器不会直接联系任何提供方。',
+    dataPhotoTarget: '手写照片只会发送到 {target}。',
     dataMinimise: aiDisclosureMessages['zh-CN'].piiFilter + '请避免在你发送的内容中提供个人信息。',
     dataUnknown: '当 AI 助手连接到 AI 提供方时，请求会由我们的服务器发送给该提供方；你的浏览器不会直接联系它。',
     safetyTitle: '安全检查',

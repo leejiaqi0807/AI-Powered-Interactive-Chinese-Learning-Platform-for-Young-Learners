@@ -21,7 +21,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 
 import com.example.aichinese.config.AiProperties;
+import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.service.ai.AiAvailabilityService;
+import com.example.aichinese.service.ai.AiFeatureProblem;
+import com.example.aichinese.service.ai.AiRoute;
+import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.service.ai.AiProviderPrompt;
 import com.example.aichinese.service.ai.AiProviderResult;
 import com.example.aichinese.service.ai.OpenAiCompatibleAiProviderClient;
@@ -67,7 +71,7 @@ class OpenAiCompatibleAiProviderClientTests {
         AiProperties properties = configuredProperties();
         misconfiguration.accept(properties);
 
-        AiProviderResult result = client(properties).generateText(prompt());
+        AiProviderResult result = generate(properties, prompt(false));
 
         assertProviderFailure(result, "AI provider is not configured.");
     }
@@ -89,7 +93,7 @@ class OpenAiCompatibleAiProviderClientTests {
             properties.setApiBaseUrl(server.baseUrl());
             properties.setProvider(PROVIDER_OPENAI_COMPATIBLE);
 
-            AiProviderResult result = client(properties).generateText(new AiProviderPrompt(
+            AiProviderResult result = generate(properties, new AiProviderPrompt(
                     "CHAT_TUTOR",
                     "System instruction",
                     "Say hello",
@@ -127,7 +131,7 @@ class OpenAiCompatibleAiProviderClientTests {
             AiProperties properties = configuredProperties();
             properties.setApiBaseUrl(server.baseUrl());
 
-            AiProviderResult result = client(properties).generateText(prompt(expectJson));
+            AiProviderResult result = generate(properties, prompt(expectJson));
 
             assertProviderFailure(result, expectedErrorSummary);
             assertThat(result.tokenCount()).isEqualTo(expectedTokens);
@@ -140,11 +144,11 @@ class OpenAiCompatibleAiProviderClientTests {
         properties.setEnableRealProvider(true);
         properties.setProvider("unknown-provider");
 
-        AiAvailabilityService.Availability availability = new AiAvailabilityService(properties).getAvailability();
+        AiRoute availability = AiTestSupport.availability(properties).resolve(AiFeature.CHAT_TUTOR);
 
         assertThat(availability.available()).isFalse();
-        assertThat(availability.message()).contains("not supported");
-        assertThat(availability.imageAnalysisAvailable()).isFalse();
+        assertThat(availability.problem()).isEqualTo(AiFeatureProblem.NOT_CONFIGURED);
+        assertThat(AiTestSupport.availability(properties).resolve(AiFeature.HANDWRITING_CHECK).available()).isFalse();
     }
 
     /** The status endpoint only advertises an AI provider with a usable base URL. */
@@ -156,11 +160,11 @@ class OpenAiCompatibleAiProviderClientTests {
         properties.setEnableRealProvider(true);
         properties.setApiBaseUrl(apiBaseUrl);
 
-        AiAvailabilityService.Availability availability = new AiAvailabilityService(properties).getAvailability();
+        AiRoute availability = AiTestSupport.availability(properties).resolve(AiFeature.CHAT_TUTOR);
 
         assertThat(availability.available()).isFalse();
-        assertThat(availability.message()).contains("base URL");
-        assertThat(availability.imageAnalysisAvailable()).isFalse();
+        assertThat(availability.unavailableReason()).contains("base URL");
+        assertThat(availability.problem()).isEqualTo(AiFeatureProblem.INVALID_URL);
     }
 
     @Test
@@ -170,11 +174,12 @@ class OpenAiCompatibleAiProviderClientTests {
         properties.setProvider(PROVIDER_OPENAI_COMPATIBLE);
         properties.setApiBaseUrl("http://localhost:11434");
 
-        AiAvailabilityService.Availability availability = new AiAvailabilityService(properties).getAvailability();
+        AiAvailabilityService settings = AiTestSupport.availability(properties);
+        AiRoute availability = settings.resolve(AiFeature.CHAT_TUTOR);
 
         assertThat(availability.available()).isTrue();
         assertThat(availability.provider()).isEqualTo(PROVIDER_OPENAI_COMPATIBLE);
-        assertThat(availability.imageAnalysisAvailable()).isFalse();
+        assertThat(settings.resolve(AiFeature.HANDWRITING_CHECK).available()).isFalse();
     }
 
     @Test
@@ -216,13 +221,13 @@ class OpenAiCompatibleAiProviderClientTests {
         return new OpenAiCompatibleAiProviderClient(properties, restTemplateBuilder);
     }
 
+    private AiProviderResult generate(AiProperties properties, AiProviderPrompt prompt) {
+        return client(properties).generateText(AiTestSupport.target(properties), prompt);
+    }
+
     private static void assertProviderFailure(AiProviderResult result, String errorSummary) {
         assertThat(result.success()).isFalse();
         assertThat(result.errorSummary()).isEqualTo(errorSummary);
-    }
-
-    private static AiProviderPrompt prompt() {
-        return prompt(false);
     }
 
     private static AiProviderPrompt prompt(boolean expectJson) {

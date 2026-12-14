@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.classes.ClassRequests;
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.FlashcardItem;
 import com.example.aichinese.entity.Lesson;
@@ -70,9 +70,9 @@ class LessonActivityEditor {
 
     record ValidatedActivity(
             String title,
-            List<LessonViews.KeyPhrase> cards,
+            List<LessonResponses.KeyPhrase> cards,
             List<ClassRequests.TraceCharacter> characters,
-            List<LessonViews.KeyPhrase> pairs) {
+            List<LessonResponses.KeyPhrase> pairs) {
     }
 
     boolean isUnchanged(LessonActivity existing, ValidatedActivity validated) {
@@ -102,7 +102,6 @@ class LessonActivityEditor {
         activity.setCreatedByUser(admin);
         activity.setContentStatus(ContentStatus.DRAFT);
         activity.setLesson(working);
-        activity.setLessonPosition(type.lessonPosition());
         apply(activity, validated, true);
     }
 
@@ -127,13 +126,13 @@ class LessonActivityEditor {
         }
     }
 
-    private List<LessonViews.KeyPhrase> validateCards(List<ClassRequests.Card> cards) {
-        List<LessonViews.KeyPhrase> safe = new ArrayList<>(cards.size());
+    private List<LessonResponses.KeyPhrase> validateCards(List<ClassRequests.Card> cards) {
+        List<LessonResponses.KeyPhrase> safe = new ArrayList<>(cards.size());
         for (ClassRequests.Card card : cards) {
             String chinese = safety.requireSafeText(card.chinese(), 100, "Chinese is required for every card.");
             String pinyin = safety.requireSafeText(card.pinyin(), 200, "Pinyin is required for every card.");
             String meaning = safety.requireSafeText(card.meaning(), 200, "Meaning is required for every card.");
-            safe.add(new LessonViews.KeyPhrase(chinese, pinyin, meaning));
+            safe.add(new LessonResponses.KeyPhrase(chinese, pinyin, meaning));
         }
         return List.copyOf(safe);
     }
@@ -159,13 +158,13 @@ class LessonActivityEditor {
      * Replaces the activity's cards (A3.16: Chinese · Pinyin · Meaning). An activity without cards has its learners
      * review the lesson's key phrases.
      */
-    private void applyCards(Flashcard flashcards, List<LessonViews.KeyPhrase> cards, boolean isNew) {
+    private void applyCards(Flashcard flashcards, List<LessonResponses.KeyPhrase> cards, boolean isNew) {
         if (!isNew) {
             flashcardItemRepository.deleteAll(content.flashcardItems(flashcards.getId()));
             flashcardItemRepository.flush();
         }
         int order = 1;
-        for (LessonViews.KeyPhrase card : cards) {
+        for (LessonResponses.KeyPhrase card : cards) {
             FlashcardItem item = new FlashcardItem();
             item.setFlashcard(flashcards);
             item.setHanzi(card.chinese());
@@ -176,13 +175,13 @@ class LessonActivityEditor {
         }
     }
 
-    private List<LessonViews.KeyPhrase> validatePairs(List<ClassRequests.MatchPair> pairs) {
-        List<LessonViews.KeyPhrase> safe = new ArrayList<>(pairs.size());
+    private List<LessonResponses.KeyPhrase> validatePairs(List<ClassRequests.MatchPair> pairs) {
+        List<LessonResponses.KeyPhrase> safe = new ArrayList<>(pairs.size());
         for (ClassRequests.MatchPair pair : pairs) {
             String chinese = safety.requireSafeText(pair.chinese(), 100, "Chinese is required for every pair.");
             String pinyin = safety.requireSafeText(pair.pinyin(), 200, "Pinyin is required for every pair.");
             String meaning = safety.requireSafeText(pair.meaning(), 300, "Meaning is required for every pair.");
-            safe.add(new LessonViews.KeyPhrase(chinese, pinyin, meaning));
+            safe.add(new LessonResponses.KeyPhrase(chinese, pinyin, meaning));
         }
         String problem = matchingChoiceProblem(safe);
         if (problem != null) {
@@ -191,14 +190,14 @@ class LessonActivityEditor {
         return List.copyOf(safe);
     }
 
-    /** Editor submissions and stored lessons need the same unambiguous choices before publication. */
-    static String matchingChoiceProblem(List<LessonViews.KeyPhrase> pairs) {
+    /** The pairs need unambiguous choices: at least 2, each word and each meaning used once. */
+    private static String matchingChoiceProblem(List<LessonResponses.KeyPhrase> pairs) {
         if (pairs.size() < 2) {
             return "A matching activity needs at least 2 pairs.";
         }
         Set<String> words = new HashSet<>();
         Set<String> meanings = new HashSet<>();
-        for (LessonViews.KeyPhrase pair : pairs) {
+        for (LessonResponses.KeyPhrase pair : pairs) {
             String word = TextUtils.normalizeAnswerText(pair.chinese());
             String meaning = TextUtils.normalizeAnswerText(pair.meaning());
             if (word.isEmpty()) {
@@ -218,13 +217,13 @@ class LessonActivityEditor {
     }
 
     /** Replaces the game's matching pairs. */
-    private void applyPairs(MatchingGame game, List<LessonViews.KeyPhrase> pairs, boolean isNew) {
+    private void applyPairs(MatchingGame game, List<LessonResponses.KeyPhrase> pairs, boolean isNew) {
         if (!isNew) {
             matchingGameItemRepository.deleteAll(content.matchingItems(game.getId()));
             matchingGameItemRepository.flush();
         }
         int order = 1;
-        for (LessonViews.KeyPhrase pair : pairs) {
+        for (LessonResponses.KeyPhrase pair : pairs) {
             MatchingGameItem item = new MatchingGameItem();
             item.setMatchingGame(game);
             item.setLeftText(pair.chinese());

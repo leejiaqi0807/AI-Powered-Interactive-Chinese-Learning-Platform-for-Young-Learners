@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
 public record LessonCompleteRequest(
         @NotNull(message = "Answers are required.")
         @Size(max = 40, message = "Too many answers.")
-        List<@NotNull(message = "Question is required.") @Valid QuestionAnswer> answers) {
+        List<@NotNull(message = "Question is required.") @Valid QuestionAnswerRequest> answers) {
 
     public LessonCompleteRequest {
         answers = immutableListOrNull(answers);

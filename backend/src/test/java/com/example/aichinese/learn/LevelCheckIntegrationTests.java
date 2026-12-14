@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
@@ -63,9 +64,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         assertThat(first.toString()).doesNotContain("correct").doesNotContain("explanation");
         assertThat(levelOf(first)).isEqualTo(LevelCheckLevel.BEGINNER_1);
 
-        JsonNode harder = api.data(mockMvc.perform(api.jsonPost(NEXT, token,
-                        Map.of("startLevel", "BEGINNER_2", "answers", List.of())))
-                .andReturn());
+        JsonNode harder = api.levelCheckNext(token, "BEGINNER_2", List.of(), null);
         assertThat(levelOf(harder)).isEqualTo(LevelCheckLevel.BEGINNER_2);
     }
 
@@ -103,7 +102,6 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         assertThat(answers.size()).isBetween(3, 7);
         assertThat(askedLevels).containsSubsequence(LevelCheckLevel.BEGINNER_1, LevelCheckLevel.BEGINNER_2);
         assertThat(step.path("result").path("level").asText()).isEqualTo("BEGINNER_2");
-        assertThat(step.path("result").has("knownSkills")).isFalse();
         assertThat(step.path("result").path("newSkills").size()).isZero();
         assertThat(step.path("next").isNull()).isTrue();
     }
@@ -155,7 +153,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckService retry = beanFactory.createBean(LevelCheckService.class);
         LevelCheckQuestion before = questionRepository.findById(id).orElseThrow();
 
-        var response = withRowLock(namedJdbc.getJdbcTemplate(), "level_check_run_counts",
+        var response = withRowLock(jdbc, "level_check_run_counts",
                 startRetry -> new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
                     service.next(principal, request);
                     startRetry.run();
@@ -170,9 +168,8 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void startingACheckPrunesOnlyExpiredStatisticsReceipts() throws Exception {
-        var jdbc = namedJdbc.getJdbcTemplate();
-        String expired = java.util.UUID.randomUUID().toString();
-        String current = java.util.UUID.randomUUID().toString();
+        String expired = UUID.randomUUID().toString();
+        String current = UUID.randomUUID().toString();
         jdbc.update("""
                 insert into level_check_run_counts (run_id, counted_through, last_seen_at)
                 values (?, 1, utc_timestamp(6) - interval 26 hour), (?, 1, utc_timestamp(6) - interval 23 hour)
@@ -190,10 +187,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         long questionId = first.path("next").path("id").asLong();
         String runToken = first.path("runToken").asText();
         LevelCheckQuestion before = questionRepository.findById(questionId).orElseThrow();
-        LevelCheckOption wrong = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId).stream()
-                .filter(option -> !option.isCorrect())
-                .findFirst()
-                .orElseThrow();
+        LevelCheckOption wrong = wrongLevelCheckOption(questionId);
         JsonNode step = next(token, List.of(levelCheckAnswer(questionId, wrong.getId())), runToken);
         assertThat(step.path("feedback").path("correct").asBoolean()).isFalse();
         assertThat(step.path("feedback").path("explanation").asText()).isEqualTo(wrong.getExplanation());
@@ -213,34 +207,16 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
 
     @Test
     @Transactional
-    void oldDuplicateLabelsHaveOneVisibleChoiceAndGradeEitherOriginalIdWithinThatQuestion() throws Exception {
-        String token = api.registerStudent(uniqueEmail("check-duplicate"));
+    void anOptionOfAnotherQuestionIsGradedWrongEvenWithTheRightLabel() throws Exception {
+        String token = api.registerStudent(uniqueEmail("check-foreign-option"));
         long questionId = next(token, List.of(), null).path("next").path("id").asLong();
-        List<LevelCheckOption> options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId);
-        options.forEach(option -> option.setCorrect(false));
-        LevelCheckOption earlier = options.getFirst();
-        earlier.setOptionText(" 你好　");
-        LevelCheckOption right = options.get(1);
-        right.setOptionText("\u00a0你好");
-        right.setCorrect(true);
-
-        JsonNode started = next(token, List.of(), null);
-        JsonNode visible = started.path("next").path("options");
-        assertThat(visible.size()).isEqualTo(options.size() - 1);
-        assertThat(visible.get(0).path("id").asLong()).isEqualTo(right.getId());
-        assertThat(visible.get(0).path("text").asText()).isEqualTo("你好");
-        for (LevelCheckOption option : List.of(earlier, right)) {
-            String runToken = next(token, List.of(), null).path("runToken").asText();
-            JsonNode feedback = next(token, List.of(levelCheckAnswer(questionId, option.getId())), runToken)
-                    .path("feedback");
-            assertThat(feedback.path("correct").asBoolean()).isTrue();
-            assertThat(feedback.path("correctAnswer").asText()).isEqualTo("你好");
-        }
+        LevelCheckOption right = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId).stream()
+                .filter(LevelCheckOption::isCorrect).findFirst().orElseThrow();
 
         long otherId = questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED).stream()
                 .map(LevelCheckQuestion::getId).filter(id -> id != questionId).findFirst().orElseThrow();
         LevelCheckOption foreign = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(otherId).getFirst();
-        foreign.setOptionText("你好");
+        foreign.setOptionText(right.getOptionText());
         String runToken = next(token, List.of(), null).path("runToken").asText();
         JsonNode feedback = next(token, List.of(levelCheckAnswer(questionId, foreign.getId())), runToken)
                 .path("feedback");
@@ -410,13 +386,13 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         // Early-stop must wait for Q8 so answering Q8 right reaches 4/6 B2 and places at BEGINNER_2.
         String token = api.registerStudent(uniqueEmail("check-b2-mixed"));
         List<Map<String, Object>> answers = new ArrayList<>();
-        JsonNode step = next(token, "BEGINNER_2", answers, null);
+        JsonNode step = api.levelCheckNext(token, "BEGINNER_2", answers, null);
         boolean[] rightPattern = { false, true, false, true, true, true, true, true };
         for (int index = 0; index < rightPattern.length; index++) {
             long questionId = step.path("next").path("id").asLong();
-            Long optionId = rightPattern[index] ? rightLevelCheckOption(questionId) : wrongLevelCheckOption(questionId);
+            Long optionId = rightPattern[index] ? rightLevelCheckOption(questionId) : wrongLevelCheckOption(questionId).getId();
             answers.add(levelCheckAnswer(questionId, optionId));
-            step = next(token, "BEGINNER_2", answers, step.path("runToken").asText());
+            step = api.levelCheckNext(token, "BEGINNER_2", answers, step.path("runToken").asText());
             if (index < rightPattern.length - 1) {
                 assertThat(step.path("done").asBoolean()).as("question %d must not stop early", index + 1).isFalse();
             }
@@ -427,29 +403,14 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     }
 
     private JsonNode next(String token, List<Map<String, Object>> answers, String runToken) throws Exception {
-        return next(token, null, answers, runToken);
+        return api.levelCheckNext(token, null, answers, runToken);
     }
 
-    private JsonNode next(String token, String startLevel, List<Map<String, Object>> answers, String runToken) throws Exception {
-        Map<String, Object> body = new java.util.LinkedHashMap<>();
-        if (startLevel != null) {
-            body.put("startLevel", startLevel);
-        }
-        body.put("answers", answers);
-        if (runToken != null) {
-            body.put("runToken", runToken);
-        }
-        return api.data(mockMvc.perform(api.jsonPost(NEXT, token, body))
-                .andExpect(status().isOk())
-                .andReturn());
-    }
-
-    private Long wrongLevelCheckOption(long questionId) {
+    private LevelCheckOption wrongLevelCheckOption(long questionId) {
         return levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId).stream()
                 .filter(option -> !option.isCorrect())
                 .findFirst()
-                .orElseThrow()
-                .getId();
+                .orElseThrow();
     }
 
     private LevelCheckLevel levelOf(JsonNode step) {

@@ -45,9 +45,7 @@
       </StatePanel>
 
       <section v-else-if="result" class="practice-review-done" data-testid="review-complete">
-        <h2 ref="doneHeading" class="focus-headline" tabindex="-1">
-          {{ allFixed ? t('learn.allFixed') : t('learn.reviewComplete') }}
-        </h2>
+        <h2 ref="doneHeading" class="focus-headline" tabindex="-1">{{ doneTitle }}</h2>
         <dl class="learn-done-stats">
           <div class="is-xp">
             <dt>{{ t('learn.xpEarned') }}</dt>
@@ -233,7 +231,11 @@ const topLabel = computed(() =>
     : t('learn.reviewTitle'),
 )
 
-const allFixed = computed(() => result.value !== null && result.value.left === 0 && result.value.cleared > 0)
+/** "All fixed!" once the list is empty, otherwise "Review complete!". */
+const doneTitle = computed(() => {
+  const done = result.value
+  return done && done.left === 0 && done.cleared > 0 ? t('learn.allFixed') : t('learn.reviewComplete')
+})
 
 /** Where the mistake came from: a flashcard still being learned, or the lesson or set and the answer given. */
 const contextLine = computed(() => {
@@ -259,7 +261,7 @@ const doneLine = computed(() => {
 
 const doneAnnouncement = computed(() => {
   if (!result.value) return ''
-  return `${allFixed.value ? t('learn.allFixed') : t('learn.reviewComplete')} ${doneLine.value}`.trim()
+  return `${doneTitle.value} ${doneLine.value}`.trim()
 })
 
 watch(

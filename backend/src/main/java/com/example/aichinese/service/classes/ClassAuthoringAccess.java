@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * Finds what an admin edits (a class, a unit, a lesson) and takes the class's write lock. Every admin edits every class,
  * so the writes on one class, its units and its lessons run one after the other on the class row
- * ({@link CoursePackageRepository#findLockedById}). Unit and lesson locks resolve the owner class id via scalar queries
+ * ({@link CoursePackageRepository#findLockedById}). Unit and lesson locks resolve the class id via scalar queries
  * before locking under READ_COMMITTED so no managed entity is cached with a pre-lock snapshot. Also writes the audit
  * entries of class and lesson changes.
  */
@@ -58,7 +58,7 @@ public class ClassAuthoringAccess {
     /** A lesson itself, never a working copy. */
     Lesson requireLesson(Long lessonId) {
         return lessonRepository.findById(lessonId)
-                .filter(lesson -> lesson.getRevisionOf() == null && lesson.getModule() != null)
+                .filter(lesson -> lesson.getRevisionOf() == null)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND));
     }
 
@@ -69,20 +69,17 @@ public class ClassAuthoringAccess {
     }
 
     LockedUnit lockUnit(Long unitId) {
-        Long classId = ClassContentSupport.requireOnly(packageItemRepository.findClassIdsOfUnit(unitId), UNIT_NOT_FOUND);
+        Long classId = packageItemRepository.findClassIdOfUnit(unitId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, UNIT_NOT_FOUND));
         CoursePackage locked = lockClass(classId);
         LearningModule unit = learningModuleRepository.findById(unitId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, UNIT_NOT_FOUND));
         return new LockedUnit(locked, unit);
     }
 
-    void requireUnitOwner(Long unitId) {
-        ClassContentSupport.requireOnly(packageItemRepository.findClassIdsOfUnit(unitId), UNIT_NOT_FOUND);
-    }
-
     LockedLesson lockLesson(Long lessonId) {
-        Long classId = ClassContentSupport.requireOnly(
-                lessonRepository.findClassIdsOfLesson(lessonId), ClassContentSupport.LESSON_NOT_FOUND);
+        Long classId = lessonRepository.findClassIdOfLesson(lessonId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND));
         CoursePackage locked = lockClass(classId);
         return new LockedLesson(locked, requireLesson(lessonId));
     }

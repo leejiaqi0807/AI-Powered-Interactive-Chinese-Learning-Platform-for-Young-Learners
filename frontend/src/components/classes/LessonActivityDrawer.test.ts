@@ -152,11 +152,10 @@ describe('LessonActivityDrawer', () => {
 
   it.each(['TRACING', 'MATCHING'] as const)('edits the existing %s activity', async (type) => {
     const errorHandler = vi.fn()
-    // Existing stored content can omit pinyin, even though new submissions require it: the server says what to fix.
     const activity = editorActivity(type, 1, 'Existing activity', {
-      characters: [{ character: '你', pinyin: null, meaning: null }],
+      characters: [{ character: '你', pinyin: 'nǐ', meaning: null }],
       pairs: [
-        { chinese: '你', pinyin: null, meaning: 'you' },
+        { chinese: '你', pinyin: 'nǐ', meaning: 'you' },
         { chinese: '好', pinyin: 'hǎo', meaning: 'good' },
       ],
     })
@@ -171,11 +170,11 @@ describe('LessonActivityDrawer', () => {
     expect(errorHandler).not.toHaveBeenCalled()
     expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject(
       type === 'TRACING'
-        ? { type, characters: [{ character: '你', pinyin: '', meaning: null }] }
+        ? { type, characters: [{ character: '你', pinyin: 'nǐ', meaning: null }] }
         : {
             type,
             pairs: [
-              { chinese: '你', pinyin: '', meaning: 'you' },
+              { chinese: '你', pinyin: 'nǐ', meaning: 'you' },
               { chinese: '好', pinyin: 'hǎo', meaning: 'good' },
             ],
           },

@@ -41,7 +41,6 @@ describe('AdminAuditLogPage', () => {
   beforeEach(() => {
     Object.values(overview).forEach((fn) => fn.mockReset())
     users.get.mockReset()
-    download.saveBlobDownload.mockReset()
     overview.auditLog.mockResolvedValue(
       pageOf(
         [
@@ -82,17 +81,6 @@ describe('AdminAuditLogPage', () => {
     expect(options).toEqual(['All actions', 'Account created', 'Account deactivated', 'Class published'])
   })
 
-  it('names actions the platform no longer writes in plain words, never by their code', async () => {
-    overview.auditLog.mockResolvedValue(pageOf([entry({ id: 7, actionType: 'LEGACY_IMPORT_DONE', reason: null })]))
-    overview.auditActions.mockResolvedValue(['LEGACY_IMPORT_DONE', 'SUPPORT_REQUEST_REOPENED'])
-    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log')
-
-    expect(wrapper.get('[data-testid="admin-audit-row"]').text()).toContain('Legacy Import Done')
-    expect(wrapper.text()).not.toContain('LEGACY_IMPORT_DONE')
-    const options = wrapper.findAll('[data-testid="admin-audit-action"] option').map((option) => option.text())
-    expect(options).toEqual(['All actions', 'Legacy Import Done', 'Support request reopened'])
-  })
-
   it('keeps a linked action selected and retries the filter options independently', async () => {
     overview.auditActions.mockRejectedValueOnce(new Error('Unavailable'))
     const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?action=ADMIN_USER_DEACTIVATE')
@@ -106,6 +94,14 @@ describe('AdminAuditLogPage', () => {
     expect(wrapper.find('.data-notice').exists()).toBe(false)
     expect(select.element.value).toBe('ADMIN_USER_DEACTIVATE')
     expect(overview.auditLog).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores an action in the address that the log does not name', async () => {
+    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?action=NOT_AN_ACTION')
+
+    expect(wrapper.get<HTMLSelectElement>('[data-testid="admin-audit-action"]').element.value).toBe('')
+    expect(overview.auditLog).toHaveBeenLastCalledWith({ page: 0, size: 10 })
+    expect(wrapper.text()).not.toContain('auditActions.action')
   })
 
   it('takes its filters from the address and keeps changes there', async () => {

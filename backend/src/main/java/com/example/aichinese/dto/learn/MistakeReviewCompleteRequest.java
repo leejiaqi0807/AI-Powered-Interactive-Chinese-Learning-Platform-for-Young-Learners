@@ -13,7 +13,7 @@ import jakarta.validation.constraints.Size;
 public record MistakeReviewCompleteRequest(
         @NotEmpty(message = "Answer at least one mistake before you finish the review.")
         @Size(max = 50, message = "Too many answers.")
-        List<@NotNull(message = "Question is required.") @Valid QuestionAnswer> answers) {
+        List<@NotNull(message = "Question is required.") @Valid QuestionAnswerRequest> answers) {
 
     public MistakeReviewCompleteRequest {
         answers = immutableListOrEmpty(answers);

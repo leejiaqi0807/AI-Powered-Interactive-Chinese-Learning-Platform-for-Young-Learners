@@ -1,1 +1,0 @@
-ALTER TABLE support_messages ADD COLUMN delivery_status ENUM('PENDING','ACCEPTED','UNCONFIRMED') NULL;

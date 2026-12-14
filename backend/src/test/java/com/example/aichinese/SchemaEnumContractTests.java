@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.AiChatSenderRole;
+import com.example.aichinese.entity.enums.AiFeature;
+import com.example.aichinese.entity.enums.AiFeatureSource;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.AiResponseReportReason;
@@ -59,26 +61,13 @@ import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.support.FlywayMigrationFiles;
 
 /**
- * Pins Java enum values against the enum columns and CHECK constraints of the consolidated MySQL schema migration.
+ * Pins Java enum values against the enum columns and CHECK constraints of the Flyway migrations.
  */
 class SchemaEnumContractTests {
 
     private static final Pattern ENUM_VALUE = Pattern.compile("'([^']+)'");
     private static final Pattern CREATE_TABLE = Pattern.compile(
             "^CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?`?(\\w+)`?",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern ADD_ENUM = Pattern.compile(
-            "^ALTER\\s+TABLE\\s+(\\w+)\\s+ADD\\s+COLUMN\\s+(\\w+)\\s+ENUM\\s*\\(([^)]+)\\)\\s+NULL$",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern ALTER_TABLE = Pattern.compile(
-            "^ALTER\\s+TABLE\\s+(\\w+)\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
-    private static final Pattern ADD_INTEGER_COLUMN = Pattern.compile(
-            "ADD\\s+COLUMN\\s+\\w+\\s+(?:TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|BIGINT)"
-                    + "\\s+NOT\\s+NULL\\s+DEFAULT\\s+-?\\d+",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern MODIFY_TEXT_COLUMN = Pattern.compile(
-            "MODIFY\\s+(\\w+)\\s+VARCHAR\\(\\d+\\)\\s+CHARACTER\\s+SET\\s+\\w+\\s+COLLATE\\s+\\w+\\s+"
-                    + "(?:NOT\\s+NULL|GENERATED\\s+ALWAYS\\s+AS\\s*\\([^()]*\\)\\s+STORED)",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern UNSUPPORTED_DDL = Pattern.compile(
             "^(?:ALTER|DROP)\\s+TABLE\\b",
@@ -115,31 +104,8 @@ class SchemaEnumContractTests {
         if (statement.isEmpty()) {
             return;
         }
-        Matcher addition = ADD_ENUM.matcher(statement);
-        if (addition.matches()) {
-            ENUM_COLUMNS.get(addition.group(1).toLowerCase(Locale.ROOT)).put(
-                    addition.group(2).toLowerCase(Locale.ROOT), extractEnumValues(addition.group(3)));
-            return;
-        }
-        Matcher alteration = ALTER_TABLE.matcher(statement);
-        if (alteration.matches()) {
-            // Plain integer additions and varchar collation changes preserve existing enum and CHECK contracts.
-            Map<String, Set<String>> enumColumns = ENUM_COLUMNS.get(alteration.group(1).toLowerCase(Locale.ROOT));
-            assertThat(enumColumns).as("Existing table in %s", statement).isNotNull();
-            for (String clause : alteration.group(2).split(",")) {
-                if (ADD_INTEGER_COLUMN.matcher(clause.strip()).matches()) {
-                    continue;
-                }
-                Matcher modified = MODIFY_TEXT_COLUMN.matcher(clause.strip());
-                assertThat(modified.matches()).as("Unhandled schema change: %s", clause).isTrue();
-                assertThat(enumColumns).as("Modified text column must not replace an enum")
-                        .doesNotContainKey(modified.group(1).toLowerCase(Locale.ROOT));
-            }
-            return;
-        }
         assertThat(UNSUPPORTED_DDL.matcher(statement).find())
-                .as("Extend apply() to track this schema change: %s",
-                        statement)
+                .as("A migration after the baseline changes the schema; extend this test to track it: %s", statement)
                 .isFalse();
         Matcher table = CREATE_TABLE.matcher(statement);
         if (!table.find()) {
@@ -192,7 +158,9 @@ class SchemaEnumContractTests {
             Map.entry("target_level", MandarinLevel.values()),
             Map.entry("step_kind", PlanStepKind.values()),
             Map.entry("confidence", AnswerConfidence.values()),
-            Map.entry("hint_mode", HintMode.values()));
+            Map.entry("hint_mode", HintMode.values()),
+            Map.entry("feature", AiFeature.values()),
+            Map.entry("source", AiFeatureSource.values()));
 
     private static final Map<String, Enum<?>[]> EXPECTED_ENUM_CHECKS = Map.of(
             "chk_ai_chat_messages_sender_role", AiChatSenderRole.values(),
@@ -203,6 +171,12 @@ class SchemaEnumContractTests {
             "chk_quiz_questions_question_type", QuizQuestionType.values(),
             "chk_notifications_read_state", NotificationStatus.values(),
             "chk_recorded_videos_source_reference", RecordedVideoSourceType.values());
+
+    /** Cross-column state rules that name some values of an enum: every value they name must be one of the enum's. */
+    private static final Map<String, Enum<?>[]> EXPECTED_STATE_CHECKS = Map.of(
+            "chk_ai_practice_checks_pronunciation", PracticeCheckType.values(),
+            "chk_course_packages_archived_at", ContentStatus.values(),
+            "chk_lessons_status_before_archive", ContentStatus.values());
 
     private static Map<String, String> checkConstraints(String statement) {
         Map<String, String> checks = new LinkedHashMap<>();
@@ -255,28 +229,22 @@ class SchemaEnumContractTests {
                 .containsExactlyInAnyOrderElementsOf(allSchemaEnumColumns);
     }
 
-    /** Removed teacher-era tables/columns and dropped unused enum columns stay absent. */
-    @Test
-    void removedAndDroppedEnumColumnsAreGone() {
-        assertThat(ENUM_COLUMNS).doesNotContainKeys(
-                "teacher_profiles", "teacher_verification_documents", "teacher_verification_reviews", "live_classes",
-                "class_questions", "teacher_feedback", "class_content_events");
-        assertThat(ENUM_COLUMNS.get("course_packages")).doesNotContainKey("revision_status");
-        assertThat(ENUM_COLUMNS.get("quizzes")).doesNotContainKey("learning_stage");
-        assertThat(ENUM_COLUMNS.get("learning_modules")).doesNotContainKey("content_status");
-        assertThat(ENUM_COLUMNS.get("ai_chat_sessions")).doesNotContainKey("feature_key");
-    }
-
     @Test
     void domainCheckConstraintsContainEveryApplicationEnumValue() {
         EXPECTED_ENUM_CHECKS.forEach(SchemaEnumContractTests::assertCheckValues);
+        EXPECTED_STATE_CHECKS.forEach((name, values) -> assertThat(extractEnumValues(checkDefinition(name)))
+                .as("Values named by " + name)
+                .isNotEmpty()
+                .isSubsetOf(enumNames(values)));
 
         Set<String> allStringLiteralChecks = CHECK_CONSTRAINTS.values().stream()
                 .flatMap(checks -> checks.entrySet().stream())
                 .filter(entry -> !extractEnumValues(entry.getValue()).isEmpty())
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        assertThat(EXPECTED_ENUM_CHECKS.keySet())
+        Set<String> covered = new LinkedHashSet<>(EXPECTED_ENUM_CHECKS.keySet());
+        covered.addAll(EXPECTED_STATE_CHECKS.keySet());
+        assertThat(covered)
                 .as("Every CHECK constraint referencing string literals in the schema must be covered by this contract test")
                 .containsExactlyInAnyOrderElementsOf(allStringLiteralChecks);
     }
@@ -293,6 +261,11 @@ class SchemaEnumContractTests {
                 .containsKey("chk_ai_response_reports_snapshot_source");
         assertThat(CHECK_CONSTRAINTS.get("ai_response_reports").get("chk_ai_response_reports_snapshot_source"))
                 .containsIgnoringCase("ai_response_snapshot");
+
+        assertThat(CHECK_CONSTRAINTS.get("ai_practice_checks"))
+                .containsOnlyKeys("chk_ai_practice_checks_scores", "chk_ai_practice_checks_pronunciation");
+        assertThat(CHECK_CONSTRAINTS.get("ai_practice_checks").get("chk_ai_practice_checks_scores"))
+                .isEqualToIgnoringCase("((`score` between 0 and 100))");
     }
 
     private static Set<String> extractEnumValues(String rawEnumBody) {
@@ -315,15 +288,20 @@ class SchemaEnumContractTests {
 
     /** Asserts that the CHECK constraint defined in the schema lists exactly the expected enum values. */
     private static void assertCheckValues(String constraintName, Enum<?>[] expectedValues) {
+        assertThat(extractEnumValues(checkDefinition(constraintName)))
+                .as("Database check values for " + constraintName)
+                .containsExactlyInAnyOrderElementsOf(enumNames(expectedValues));
+    }
+
+    /** The body of the one CHECK constraint with this name. */
+    private static String checkDefinition(String constraintName) {
         String key = constraintName.toLowerCase(Locale.ROOT);
         List<String> definitions = CHECK_CONSTRAINTS.values().stream()
                 .map(tableChecks -> tableChecks.get(key))
                 .filter(Objects::nonNull)
                 .toList();
         assertThat(definitions).as("The schema must have the check constraint " + constraintName).hasSize(1);
-        assertThat(extractEnumValues(definitions.getFirst()))
-                .as("Database check values for " + constraintName)
-                .containsExactlyInAnyOrderElementsOf(enumNames(expectedValues));
+        return definitions.getFirst();
     }
 
     private static List<String> enumNames(Enum<?>[] values) {

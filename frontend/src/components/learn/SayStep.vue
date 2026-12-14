@@ -106,6 +106,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { learnMessages } from '@/plugins/learnMessages'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
 import { stopSpeaking } from '@/utils/speech'
 
@@ -142,20 +143,16 @@ const playing = ref(false)
 const playbackFailed = ref(false)
 
 onMounted(() => {
-  if (!document.activeElement || document.activeElement === document.body) {
-    heading.value?.focus()
-  }
+  if (focusStayedOrDropped(null)) heading.value?.focus()
 })
 
 // Hand focus across the Record <-> Stop button swap when the active button unmounts so keyboard users do not drop to <body>.
 watch(
   recorder.isRecording,
   (recording) => {
-    const active = document.activeElement
-    if (!active || active === document.body || !active.isConnected) {
-      if (recording) stopButton.value?.focus()
-      else (playButton.value ?? recordButton.value)?.focus()
-    }
+    if (!focusStayedOrDropped(null)) return
+    if (recording) stopButton.value?.focus()
+    else (playButton.value ?? recordButton.value)?.focus()
   },
   { flush: 'post' },
 )

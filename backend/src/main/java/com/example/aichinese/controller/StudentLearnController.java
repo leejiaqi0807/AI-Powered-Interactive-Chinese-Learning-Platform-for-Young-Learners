@@ -21,7 +21,7 @@ import com.example.aichinese.dto.learn.LearnPathResponse;
 import com.example.aichinese.dto.learn.LessonCompleteRequest;
 import com.example.aichinese.dto.learn.LessonCompleteResponse;
 import com.example.aichinese.dto.learn.LessonPlayResponse;
-import com.example.aichinese.dto.learn.QuestionAnswer;
+import com.example.aichinese.dto.learn.QuestionAnswerRequest;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.learn.LearnPathService;
 
@@ -59,7 +59,7 @@ public class StudentLearnController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
             @RequestParam(required = false) UUID operationId,
-            @Valid @RequestBody QuestionAnswer answer) {
+            @Valid @RequestBody QuestionAnswerRequest answer) {
         return ApiResponse.success("Answer checked.", learnPathService.check(currentUser, lessonId, answer, operationId));
     }
 

@@ -107,10 +107,10 @@ export interface KeyPhrase {
   meaning: string
 }
 
-/** A flashcard or matching pair read from the server, where historical or draft items may omit pinyin. */
+/** A flashcard or matching pair read from the server. */
 export interface PhraseCard {
   chinese: string
-  pinyin: string | null
+  pinyin: string
   meaning: string
 }
 

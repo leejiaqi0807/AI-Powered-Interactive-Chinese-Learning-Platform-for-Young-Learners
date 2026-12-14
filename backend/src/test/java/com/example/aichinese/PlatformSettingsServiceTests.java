@@ -28,7 +28,7 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.account.CurrentAccount;
-import com.example.aichinese.service.ai.AiAvailabilityService;
+import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.service.ai.AiUsageLimiter;
 
 /**
@@ -68,7 +68,7 @@ class PlatformSettingsServiceTests {
     void updateCreatesMissingRowsAndReportsTheLatestChange() {
         User admin = new User();
         admin.setDisplayName("Olivia Tan");
-        SecurityUserDetails principal = new SecurityUserDetails(admin);
+        SecurityUserDetails principal = new SecurityUserDetails(admin).withSession(true, "session-1");
         when(currentAccount.lock(principal)).thenReturn(admin);
         AuditLog change = new AuditLog();
         change.setActorUser(admin);
@@ -114,7 +114,7 @@ class PlatformSettingsServiceTests {
 
         User admin = new User();
         admin.setDisplayName("Olivia Tan");
-        SecurityUserDetails principal = new SecurityUserDetails(admin);
+        SecurityUserDetails principal = new SecurityUserDetails(admin).withSession(true, "session-1");
         when(currentAccount.lock(principal)).thenReturn(admin);
         when(repository.findLockedBySettingKeyInOrderBySettingKeyAsc(anyList()))
                 .thenReturn(List.of(disclaimer, wordFilter, safetyCheck));
@@ -147,42 +147,46 @@ class PlatformSettingsServiceTests {
         assertThat(setting.getSettingValue()).isEqualTo(DEFAULT_AI_NOTICE);
     }
 
-    /** FRPUB02: the responsible-AI page names the configured model; a blank model name is reported as none. */
+    /**
+     * The privacy and responsible-AI pages describe the providers requests really go to (none while AI is off or not
+     * configured), where handwriting photos go, whether recordings go to the pronunciation service, and the live video
+     * deployment.
+     */
     @Test
-    void publicSettingsNameTheConfiguredAiModel() {
-        AiProperties configured = new AiProperties();
-        configured.setModelName("  example-model-1  ");
-        assertThat(service(configured).getPublicPlatformSettings().aiModelName())
-                .isEqualTo("example-model-1");
-
-        AiProperties unset = new AiProperties();
-        unset.setModelName("   ");
-        assertThat(service(unset).getPublicPlatformSettings().aiModelName()).isNull();
-    }
-
-    /** The privacy and responsible-AI pages describe the provider requests really go to, and none while AI is off. */
-    @Test
-    void publicSettingsNameTheProviderOnlyWhileRequestsCanReachIt() {
+    void publicSettingsNameTheProvidersOnlyWhileRequestsCanReachThem() {
         AiProperties deepseek = new AiProperties();
         deepseek.setProvider(" DeepSeek ");
+        deepseek.setModelName("deepseek-chat");
         deepseek.setApiKey("test-key");
         deepseek.setEnableRealProvider(true);
-        assertThat(service(deepseek).getPublicPlatformSettings().aiProvider())
-                .isEqualTo("deepseek");
+        deepseek.getLiveVideo().setDeploymentId(" tavus-demo-1 ");
+        var shown = service(deepseek).getPublicPlatformSettings();
+        assertThat(shown.aiProviders()).containsExactly("deepseek");
+        // DeepSeek cannot read images: photos go nowhere.
+        assertThat(shown.handwritingProvider()).isNull();
+        assertThat(shown.pronunciationAvailable()).isFalse();
+        assertThat(shown.liveVideoDeploymentId()).isEqualTo("tavus-demo-1");
+
+        AiProperties anthropic = new AiProperties();
+        anthropic.setProvider("anthropic");
+        anthropic.setApiKey("test-key");
+        anthropic.setEnableRealProvider(true);
+        assertThat(service(anthropic).getPublicPlatformSettings().handwritingProvider()).isEqualTo("anthropic");
 
         AiProperties switchedOff = new AiProperties();
         switchedOff.setApiKey("test-key");
-        assertThat(service(switchedOff).getPublicPlatformSettings().aiProvider())
-                .isNull();
+        switchedOff.getLiveVideo().setDeploymentId("tavus-demo-1");
+        assertThat(service(switchedOff).getPublicPlatformSettings().aiProviders()).isEmpty();
+        assertThat(service(switchedOff).getPublicPlatformSettings().handwritingProvider()).isNull();
+        assertThat(service(switchedOff).getPublicPlatformSettings().liveVideoDeploymentId()).isNull();
 
         AiProperties withoutKey = new AiProperties();
         withoutKey.setEnableRealProvider(true);
-        assertThat(service(withoutKey).getPublicPlatformSettings().aiProvider())
-                .isNull();
+        assertThat(service(withoutKey).getPublicPlatformSettings().aiProviders()).isEmpty();
     }
 
     private PlatformSettingsService service(AiProperties aiProperties) {
         return new PlatformSettingsService(repository, auditLogRepository, auditLogService, currentAccount, limiter,
-                new AiAvailabilityService(aiProperties));
+                AiTestSupport.availability(aiProperties));
     }
 }

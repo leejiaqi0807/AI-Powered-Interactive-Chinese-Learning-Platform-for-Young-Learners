@@ -62,7 +62,7 @@
 import { computed, nextTick, useId, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import FilterChips from '@/components/common/FilterChips.vue'
+import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
@@ -95,7 +95,7 @@ const { resource, allCards, themes, theme, selectTheme, page, items, totalItems,
   (query) => props.load(query),
 )
 const headingId = useId()
-const themeChips = useTemplateRef<{ focusSelected: () => void }>('themeChips')
+const themeChips = useTemplateRef<FilterChipsHandle>('themeChips')
 const themeOptions = computed(() => [
   { value: null, label: t('classCatalogue.filters.all'), count: props.countAll ? allCards.value.length : undefined },
   ...themes.value.map(({ name, count }) => ({ value: name, label: name, count })),

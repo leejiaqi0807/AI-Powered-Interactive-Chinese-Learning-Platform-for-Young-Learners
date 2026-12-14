@@ -17,8 +17,8 @@ import jakarta.validation.constraints.Size;
 
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.PageResponse;
-import com.example.aichinese.dto.learn.AdminPracticeSetDetail;
-import com.example.aichinese.dto.learn.AdminPracticeSetRow;
+import com.example.aichinese.dto.learn.AdminPracticeSetDetailResponse;
+import com.example.aichinese.dto.learn.AdminPracticeSetRowResponse;
 import com.example.aichinese.dto.learn.PracticeSetRequest;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.learn.PracticeLibraryService;
@@ -36,7 +36,7 @@ public class AdminPracticeLibraryController {
     private final PracticeSetDirectory directory;
 
     @GetMapping
-    public ApiResponse<PageResponse<AdminPracticeSetRow>> list(
+    public ApiResponse<PageResponse<AdminPracticeSetRowResponse>> list(
             @Size(max = 200, message = "Keyword must not exceed 200 characters.")
             @RequestParam(value = "q", required = false) String q,
             @Size(max = 40, message = "Practice type filter must not exceed 40 characters.")
@@ -50,13 +50,13 @@ public class AdminPracticeLibraryController {
     }
 
     @GetMapping("/{type}/{setId}")
-    public ApiResponse<AdminPracticeSetDetail> detail(@PathVariable String type, @PathVariable Long setId) {
+    public ApiResponse<AdminPracticeSetDetailResponse> detail(@PathVariable String type, @PathVariable Long setId) {
         return ApiResponse.success("Practice set retrieved successfully.",
                 practiceLibraryService.detail(LearnParams.practiceType(type), setId));
     }
 
     @PostMapping("/{type}")
-    public ApiResponse<AdminPracticeSetDetail> create(
+    public ApiResponse<AdminPracticeSetDetailResponse> create(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @RequestParam(required = false) UUID operationId,
@@ -66,7 +66,7 @@ public class AdminPracticeLibraryController {
     }
 
     @PutMapping("/{type}/{setId}")
-    public ApiResponse<AdminPracticeSetDetail> update(
+    public ApiResponse<AdminPracticeSetDetailResponse> update(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId,
@@ -77,7 +77,7 @@ public class AdminPracticeLibraryController {
     }
 
     @PostMapping("/{type}/{setId}/publish")
-    public ApiResponse<AdminPracticeSetDetail> publish(
+    public ApiResponse<AdminPracticeSetDetailResponse> publish(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId) {
@@ -86,7 +86,7 @@ public class AdminPracticeLibraryController {
     }
 
     @PostMapping("/{type}/{setId}/unpublish")
-    public ApiResponse<AdminPracticeSetDetail> unpublish(
+    public ApiResponse<AdminPracticeSetDetailResponse> unpublish(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId) {
@@ -95,7 +95,7 @@ public class AdminPracticeLibraryController {
     }
 
     @PostMapping("/{type}/{setId}/archive")
-    public ApiResponse<AdminPracticeSetDetail> archive(
+    public ApiResponse<AdminPracticeSetDetailResponse> archive(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId) {
@@ -105,7 +105,7 @@ public class AdminPracticeLibraryController {
 
     /** Restore (from the list): the set comes back as a draft. */
     @PostMapping("/{type}/{setId}/restore")
-    public ApiResponse<AdminPracticeSetDetail> restore(
+    public ApiResponse<AdminPracticeSetDetailResponse> restore(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId) {
@@ -115,7 +115,7 @@ public class AdminPracticeLibraryController {
 
     /** The Undo of Archive: the set goes back to the status it had before. */
     @PostMapping("/{type}/{setId}/unarchive")
-    public ApiResponse<AdminPracticeSetDetail> unarchive(
+    public ApiResponse<AdminPracticeSetDetailResponse> unarchive(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId) {

@@ -21,11 +21,6 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ['Activity was not found.', 'Aktiviti tidak ditemui.', '找不到该活动。'],
   ['Title is required.', 'Tajuk diperlukan.', '请填写标题。'],
   ['A class has 2 units.', 'Sebuah kelas mempunyai 2 unit.', '一个课堂有 2 个单元。'],
-  [
-    'This unit belongs to multiple classes. Resolve its ownership before editing it.',
-    'Unit ini tergolong dalam beberapa kelas. Selesaikan pemilikannya sebelum menyuntingnya.',
-    '该单元属于多个课堂。请先确认其归属，再进行编辑。',
-  ],
   ['Class has already been archived.', 'Kelas sudah diarkibkan.', '该课堂已归档。'],
   ['Restore the class before you edit it.', 'Pulihkan kelas ini sebelum menyuntingnya.', '请先恢复该课堂再编辑。'],
   [
@@ -146,11 +141,6 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ],
   ['Each meaning can only be used once.', 'Setiap maksud hanya boleh digunakan sekali.', '每个释义只能使用一次。'],
   ['Choose one meaning per word.', 'Pilih satu maksud untuk setiap perkataan.', '每个词只能选择一个释义。'],
-  [
-    'This activity has no learning material yet.',
-    'Aktiviti ini belum mempunyai bahan pembelajaran.',
-    '此活动尚无学习内容。',
-  ],
   [
     'Activity type must be FLASHCARDS, TRACING or MATCHING.',
     'Jenis aktiviti mestilah FLASHCARDS, TRACING atau MATCHING.',

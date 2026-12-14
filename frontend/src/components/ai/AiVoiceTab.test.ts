@@ -22,11 +22,19 @@ vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
 import AiVoiceTab from './AiVoiceTab.vue'
 
 const STATUS: AiHelperStatus = {
-  available: true,
-  speechCheckAvailable: true,
-  handwritingCheckAvailable: true,
+  features: {
+    CHAT_TUTOR: true,
+    XIAOMEI_CONVERSATION: true,
+    QUIZ_GENERATOR: true,
+    STORY_GENERATOR: true,
+    HANDWRITING_CHECK: true,
+    PRONUNCIATION_CHECK: true,
+  },
+  audioUploadMaxBytes: 10 * 1024 * 1024,
+  imageUploadMaxBytes: 10 * 1024 * 1024,
   usedToday: 3,
   dailyLimit: 100,
+  dailyQuotaResetsAt: '2026-05-19T16:00:00Z',
   aiNotice: 'AI can make mistakes.',
 }
 
@@ -38,8 +46,6 @@ const HANDWRITING_CHECK: PracticeCheck = {
   targetText: '好',
   lessonTitle: 'Hello and Self-introduction',
   score: 88,
-  clarityScore: null,
-  paceScore: null,
   headline: 'Neat and balanced.',
   feedback: 'The left part 女 is a little narrow.',
   tips: ['Give 女 a little more room.'],
@@ -358,10 +364,6 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
       expect(wrapper.find('.field-error').exists()).toBe(false)
       expect(submit.element.disabled).toBe(false)
 
-      // Older servers enforce their limit on receipt and do not advertise a size.
-      await wrapper.setProps({ status: STATUS })
-      expect(wrapper.get('[id$="-file-hint"]').text()).toBe(formats)
-      expect(submit.element.disabled).toBe(false)
       api.checkPractice.mockResolvedValue({ status: 'FAILED', message: 'Upload refused.', check: null })
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -449,9 +451,19 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
   })
 
   it('says when the AI service cannot score recordings', async () => {
-    const wrapper = await mountVoice({ ...STATUS, speechCheckAvailable: false })
+    const wrapper = await mountVoice({ ...STATUS, features: { ...STATUS.features, PRONUNCIATION_CHECK: false } })
 
     expect(wrapper.get('.callout.is-warning').text()).toBe('Pronunciation assessment is currently unavailable.')
+  })
+
+  it('scores recordings while an admin has turned the handwriting check off, and says so for photos', async () => {
+    const wrapper = await mountVoice({ ...STATUS, features: { ...STATUS.features, HANDWRITING_CHECK: false } })
+
+    expect(wrapper.find('.callout.is-warning').exists()).toBe(false)
+    await chooseType(wrapper, 'Handwriting')
+    expect(wrapper.get('.callout.is-warning').text()).toBe(
+      'SparkBot can’t score handwriting photos with the current AI service.',
+    )
   })
 
   it('does not claim the AI service cannot score while its status is still unknown', async () => {
@@ -670,28 +682,39 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(api.practiceChecks.mock.calls).toEqual([[1, 5]])
   })
 
-  it('explains the recording score and shows that tones are not measured', async () => {
-    const oldRecording: PracticeCheck = {
+  it('explains a saved recording score and names a measurement the assessment did not return', async () => {
+    const recording: PracticeCheck = {
       ...HANDWRITING_CHECK,
       type: 'RECORDING',
       targetText: '谢谢',
-      clarityScore: 85,
-      paceScore: 80,
+      pronunciation: { accuracy: 85, fluency: null, completeness: 100, issues: [], toneComparisons: [] },
     }
-    api.practiceChecks.mockResolvedValue(pageOf([oldRecording], 0, 1, 5))
+    api.practiceChecks.mockResolvedValue(pageOf([recording], 0, 1, 5))
     const wrapper = await mountVoice()
     await wrapper.get('.ai-check-item button').trigger('click')
     const detail = wrapper.get('.ai-check-score')
 
     expect(detail.findAll('.ai-subscores dt').map((label) => label.text())).toEqual([
-      'Tones',
-      'Recognised words',
-      'Estimated pace',
+      'Accuracy',
+      'Fluency',
+      'Completeness',
     ])
-    expect(detail.find('.ai-subscores dd').text()).toBe('Not measured')
-    expect(detail.text()).toContain('Tone accuracy is not measured')
-    expect(detail.text()).toContain('85 / 100')
+    expect(detail.findAll('.ai-subscores dd').map((value) => value.text())).toEqual([
+      '85 / 100',
+      'Not measured',
+      '100 / 100',
+    ])
+    expect(detail.text()).toContain('Tencent Cloud checks your audio against the target text.')
     expect(detail.find('.ai-tone-diagram').exists()).toBe(false)
+  })
+
+  it('shows no recording measurements for a handwriting check', async () => {
+    const wrapper = await mountVoice()
+    await wrapper.get('.ai-check-item button').trigger('click')
+    const detail = wrapper.get('.ai-check-score')
+
+    expect(detail.find('.ai-subscores').exists()).toBe(false)
+    expect(detail.text()).not.toContain('Tencent Cloud')
   })
 
   it('compares both matching and different tones on a newly submitted recording', async () => {
@@ -751,25 +774,6 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     )
     expect(wrapper.emitted('reported')).toHaveLength(1)
     expect(wrapper.get('.ai-reported').text()).toContain('Reported')
-  })
-
-  it('plots recorded tone issues from history that predates the full comparison data', async () => {
-    const savedRecording: PracticeCheck = {
-      ...HANDWRITING_CHECK,
-      type: 'RECORDING',
-      targetText: '谢',
-      pronunciation: {
-        accuracy: 82,
-        fluency: 90,
-        completeness: 100,
-        issues: [{ text: '谢', kind: 'TONE_MISMATCH', expectedTone: 4, detectedTone: 2 }],
-      },
-    }
-    api.practiceChecks.mockResolvedValue(pageOf([savedRecording], 0, 1, 5))
-    const wrapper = await mountVoice()
-    await wrapper.get('.ai-check-item button').trigger('click')
-
-    expect(wrapper.get('.ai-check-detail .ai-tone-card').get('.ai-tone-label').text()).toBe('tone 4 → tone 2')
   })
 
   it('cancels a pending microphone permission check when the form is submitted', async () => {

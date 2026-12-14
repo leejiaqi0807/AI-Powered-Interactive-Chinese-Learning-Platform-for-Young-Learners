@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.PageResponse;
+import com.example.aichinese.dto.ai.AdminAiProvidersDto;
 import com.example.aichinese.dto.ai.AdminAiResponseReportResponse;
 import com.example.aichinese.dto.ai.AdminAiSettingsResponse;
 import com.example.aichinese.dto.ai.AdminAiSettingsUpdateRequest;
@@ -25,12 +26,14 @@ import com.example.aichinese.dto.ai.AiQuizGeneratorResponse;
 import com.example.aichinese.dto.ai.QuizDraftRequest;
 import com.example.aichinese.dto.ai.ReviewAiResponseReportRequest;
 import com.example.aichinese.dto.learn.HintPolicyDto;
+import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AiLogService;
 import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.AiService;
-import com.example.aichinese.service.ai.AiAvailabilityService;
 import com.example.aichinese.service.PlatformSettingsService;
+import com.example.aichinese.service.ai.AiAvailabilityService;
+import com.example.aichinese.service.ai.AiProviderSettingsService;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.service.learn.LearnClock;
 
@@ -40,7 +43,7 @@ import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
 /**
- * The admin AI area ({@code /api/v1/admin/ai/**}, ADMIN only): reports, usage and settings, and the AI-assisted quiz
+ * The admin AI area ({@code /api/v1/admin/ai/**}, ADMIN only): reports, usage, settings, AI providers, and the AI-assisted quiz
  * draft of the lesson editor.
  */
 @RestController
@@ -68,13 +71,14 @@ public class AdminAiController {
     private final HintPolicyService hintPolicyService;
     private final AiService aiService;
     private final AiAvailabilityService availabilityService;
+    private final AiProviderSettingsService providerSettingsService;
     private final LearnClock clock;
 
     /** Quiz authors see whether generation is available. Configuration diagnostics belong in the usage log. */
     @GetMapping("/quiz-draft/availability")
     public ApiResponse<AiAvailabilityResponse> quizDraftAvailability() {
         return ApiResponse.success("AI availability retrieved successfully.",
-                new AiAvailabilityResponse(availabilityService.getAvailability().available()));
+                new AiAvailabilityResponse(availabilityService.resolve(AiFeature.QUIZ_DRAFT).available()));
     }
 
     /**
@@ -155,6 +159,49 @@ public class AdminAiController {
             @ParameterObject @Valid @ModelAttribute UsageLogQueryParams query) {
         String csv = aiLogService.exportUsageLogsCsv(currentUser, query.toFilter());
         return FileDownloadResponseBuilder.csvAttachment("ai-usage-log-" + clock.today() + ".csv", csv);
+    }
+
+    /** Which provider, key and model each AI feature uses (the AI providers page). Secrets are never returned. */
+    @GetMapping("/providers")
+    public ApiResponse<AdminAiProvidersDto.Response> providers() {
+        return ApiResponse.success("AI providers retrieved successfully.", providerSettingsService.overview());
+    }
+
+    /**
+     * Saves one feature's provider settings; {@code expectedRevision} is the feature's revision as loaded (0 when never
+     * saved). A stale revision is 409; saving the values already saved changes nothing.
+     */
+    @PutMapping("/providers/{feature}")
+    public ApiResponse<AdminAiProvidersDto.Response> updateProvider(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @PathVariable String feature,
+            @RequestBody AdminAiProvidersDto.UpdateRequest request,
+            @RequestParam(required = false) Long expectedRevision) {
+        return ApiResponse.success("AI provider settings saved.", providerSettingsService.update(
+                currentUser, AiProviderSettingsService.feature(feature), request, expectedRevision));
+    }
+
+    /**
+     * "Use these settings for all text features": copies one feature's saved Custom settings to the text features
+     * (features switched Off stay off). {@code expectedRevision} is the source feature's revision the admin confirmed;
+     * missing or stale is 409.
+     */
+    @PostMapping("/providers/apply-to-all")
+    public ApiResponse<AdminAiProvidersDto.Response> applyProviderToAll(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam String from,
+            @RequestParam(required = false) Long expectedRevision) {
+        return ApiResponse.success("AI provider settings copied to the text features.", providerSettingsService
+                .applyToAll(currentUser, AiProviderSettingsService.feature(from), expectedRevision));
+    }
+
+    /** "Test connection": a tiny prompt with the feature's saved settings, outside the learner quota and usage log. */
+    @PostMapping("/providers/{feature}/test")
+    public ApiResponse<AdminAiProvidersDto.TestResponse> testProvider(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @PathVariable String feature) {
+        return ApiResponse.success("AI provider connection tested.",
+                providerSettingsService.test(currentUser, AiProviderSettingsService.feature(feature)));
     }
 
     @GetMapping("/settings")

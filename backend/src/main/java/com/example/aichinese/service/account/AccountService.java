@@ -6,7 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.dto.account.AccountSettingsResponse;
-import com.example.aichinese.dto.account.NotificationPreferences;
+import com.example.aichinese.dto.account.NotificationPreferencesDto;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -35,7 +35,7 @@ public class AccountService {
 
     /** Applies the preferences that belong to the user's role; the others are ignored. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public NotificationPreferences updatePreferences(SecurityUserDetails currentUser, NotificationPreferences request) {
+    public NotificationPreferencesDto updatePreferences(SecurityUserDetails currentUser, NotificationPreferencesDto request) {
         User user = currentAccount.lock(currentUser);
         RoleName role = user.requirePrimaryRole();
         if (role == RoleName.ADMIN && request.reviewQueues() != null) {
@@ -44,7 +44,7 @@ public class AccountService {
         return preferencesOf(user, role);
     }
 
-    private static NotificationPreferences preferencesOf(User user, RoleName role) {
-        return new NotificationPreferences(role == RoleName.ADMIN ? user.isNotifyReviewQueues() : null);
+    private static NotificationPreferencesDto preferencesOf(User user, RoleName role) {
+        return new NotificationPreferencesDto(role == RoleName.ADMIN ? user.isNotifyReviewQueues() : null);
     }
 }

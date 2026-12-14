@@ -114,7 +114,7 @@ class TransactionalEmailDispatcherTests {
             assertThat(mail.subject()).isEqualTo(subject);
             assertThat(mail.body()).startsWith(reply + LINE + LINE).endsWith(switch (language) {
                 case "ms" -> "Untuk pertanyaan lanjut tentang permintaan #1042, gunakan borang hubungan MandarinSpark.";
-                case "zh-CN" -> "如需跟进工单 #1042，请通过 MandarinSpark 联系表单留言。";
+                case "zh-CN" -> "如需跟进请求 #1042，请通过 MandarinSpark 联系表单留言。";
                 default -> "For more help with request #1042, use the MandarinSpark contact form.";
             } + LINE + helpLink);
         }

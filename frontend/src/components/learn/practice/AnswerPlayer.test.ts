@@ -5,7 +5,7 @@ import { setAccessToken } from '@/api/http'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { buttonNamed, deferred, mountPlayer } from '@/test/helpers'
 import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
-import type { AnswerCheck, HintStep, PracticeSet } from '@/types/learn'
+import type { AnswerCheck, HintStep, PracticeItemAnswer, PracticeSet } from '@/types/learn'
 
 const sentencesSet: PracticeSet = {
   ...flashcardSet(),
@@ -192,7 +192,14 @@ describe('AnswerPlayer', () => {
 
   describe('Listening', () => {
     it('checks only once the student says how sure they are; wrong and sure leads the Mistakes list', async () => {
-      api.check.mockResolvedValue(answerCheck({ correct: false, correctAnswer: '一杯茶', explanation: 'Chá is tea.' }))
+      api.check.mockResolvedValue(
+        answerCheck({
+          correct: false,
+          correctAnswer: '一杯茶',
+          explanation: 'Chá is tea.',
+          effectiveConfidence: 'SURE',
+        }),
+      )
       const wrapper = await mountPlayer(AnswerPlayer, listeningSet)
 
       await wrapper.get('[data-testid="option-1"]').trigger('click')
@@ -241,7 +248,16 @@ describe('AnswerPlayer', () => {
     })
 
     it('brings a right guess back once more at the end of the run, grading only its first answer', async () => {
-      api.check.mockResolvedValue(answerCheck({ correct: true, correctAnswer: 'Menu', pinyin: null, meaning: null }))
+      // The server records the confidence each answer was given with.
+      api.check.mockImplementation(async (_type: string, _setId: number, sent: PracticeItemAnswer) =>
+        answerCheck({
+          correct: true,
+          correctAnswer: 'Menu',
+          pinyin: null,
+          meaning: null,
+          effectiveConfidence: sent.confidence ?? null,
+        }),
+      )
       const wrapper = await mountPlayer(AnswerPlayer, menuSet)
       expect(wrapper.text()).toContain('Question 1 of 2')
 
@@ -448,7 +464,13 @@ describe('AnswerPlayer', () => {
     it('offers the words the pinyin spells, chooses one by its number and asks how sure the student is', async () => {
       api.candidates.mockResolvedValue(['写', '谢', '谢谢', '写写'])
       api.check.mockResolvedValue(
-        answerCheck({ correct: false, correctAnswer: '谢谢', pinyin: 'xièxie', meaning: 'Thank you' }),
+        answerCheck({
+          correct: false,
+          correctAnswer: '谢谢',
+          pinyin: 'xièxie',
+          meaning: 'Thank you',
+          effectiveConfidence: 'SURE',
+        }),
       )
       const wrapper = await mountPlayer(AnswerPlayer, typingSet)
       expect(wrapper.text()).toContain('Word 1 of 1')

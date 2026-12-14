@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.EmailProperties;
-import com.example.aichinese.dto.account.EmailConfirmationView;
+import com.example.aichinese.dto.account.EmailConfirmationResponse;
 import com.example.aichinese.entity.EmailConfirmationToken;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.repository.EmailConfirmationTokenRepository;
@@ -55,7 +55,7 @@ public class EmailConfirmationService {
 
     /** "Send the link again" on Home. READ_COMMITTED sees concurrent updates under the account lock without gap locks. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public EmailConfirmationView resend(SecurityUserDetails currentUser) {
+    public EmailConfirmationResponse resend(SecurityUserDetails currentUser) {
         User user = currentAccount.lock(currentUser);
         if (user.getEmailVerifiedAt() != null) {
             throw new ResponseStatusException(BAD_REQUEST, "Your email address is already confirmed.");
@@ -97,8 +97,8 @@ public class EmailConfirmationService {
         return user.getEmail();
     }
 
-    public EmailConfirmationView status(User user) {
-        return new EmailConfirmationView(user.getEmail(), user.getEmailVerifiedAt() != null, emailProperties.enabled());
+    public EmailConfirmationResponse status(User user) {
+        return new EmailConfirmationResponse(user.getEmail(), user.getEmailVerifiedAt() != null, emailProperties.enabled());
     }
 
     private void issue(User user, LocalDateTime now) {

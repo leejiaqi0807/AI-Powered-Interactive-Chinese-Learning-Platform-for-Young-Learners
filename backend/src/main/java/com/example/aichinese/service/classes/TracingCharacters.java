@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.example.aichinese.dto.classes.ClassRequests;
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.TracingExercise;
 import com.example.aichinese.util.TextUtils;
 
@@ -20,7 +20,7 @@ public final class TracingCharacters {
     private TracingCharacters() {
     }
 
-    public static List<LessonViews.TraceCharacter> read(TracingExercise exercise) {
+    public static List<LessonResponses.TraceCharacter> read(TracingExercise exercise) {
         String target = exercise.getTargetCharacter() == null ? "" : exercise.getTargetCharacter();
         List<String> characters = target.codePoints()
                 .filter(codePoint -> !TextUtils.isSpace(codePoint))
@@ -28,9 +28,9 @@ public final class TracingCharacters {
                 .toList();
         List<String> pinyin = split(exercise.getPinyin());
         List<String> meanings = split(exercise.getMeaning());
-        List<LessonViews.TraceCharacter> result = new ArrayList<>(characters.size());
+        List<LessonResponses.TraceCharacter> result = new ArrayList<>(characters.size());
         for (int index = 0; index < characters.size(); index++) {
-            result.add(new LessonViews.TraceCharacter(characters.get(index), at(pinyin, index), at(meanings, index)));
+            result.add(new LessonResponses.TraceCharacter(characters.get(index), at(pinyin, index), at(meanings, index)));
         }
         return result;
     }
@@ -42,9 +42,9 @@ public final class TracingCharacters {
     }
 
     /** The characters as {@link #read} returns them after {@link #write}, without allocating an entity. */
-    static List<LessonViews.TraceCharacter> normalize(List<ClassRequests.TraceCharacter> characters) {
+    static List<LessonResponses.TraceCharacter> normalize(List<ClassRequests.TraceCharacter> characters) {
         return characters.stream()
-                .map(character -> new LessonViews.TraceCharacter(
+                .map(character -> new LessonResponses.TraceCharacter(
                         character.character(),
                         cleanField(character.pinyin()),
                         cleanField(character.meaning())))
@@ -52,11 +52,7 @@ public final class TracingCharacters {
     }
 
     private static String cleanField(String value) {
-        if (value == null) {
-            return null;
-        }
-        String cleaned = TextUtils.stripFormSpaces(value.replace(SEPARATOR, "/"));
-        return cleaned.isEmpty() ? null : cleaned;
+        return value == null ? null : TextUtils.trimToNull(value.replace(SEPARATOR, "/"));
     }
 
     /** One value per character; a separator typed inside a value would shift the values after it. */

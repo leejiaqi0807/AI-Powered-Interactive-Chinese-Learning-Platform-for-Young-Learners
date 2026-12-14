@@ -4,6 +4,9 @@
  */
 import type { AiQuizGeneratorResponse, AppLanguage, PageResponse } from '@/types/api'
 import type {
+  AdminAiFeatureUpdate,
+  AdminAiProviders,
+  AdminAiProviderTestResult,
   AdminAiResponseReportResponse,
   AdminAiSettings,
   AdminAiSettingsUpdate,
@@ -11,6 +14,7 @@ import type {
   AdminAiUsageLogResponse,
   AdminAiUsageSummary,
   AiHelperStatus,
+  AiProviderFeature,
   AiReportPayload,
   AiStoryGeneratorResponse,
   PracticeCheck,
@@ -115,7 +119,7 @@ export const aiHelperApi = {
   restorePracticeCheck(id: number) {
     return apiPost<PracticeCheck>(`/ai/practice-checks/${id}/restore`)
   },
-  reports(page = 0) {
+  reports(page: number) {
     return apiGet<PageResponse<StudentAiResponseReportResponse>>('/ai/reports', { params: { page, size: 20 } })
   },
   report(payload: AiReportPayload, operationId: string) {
@@ -168,6 +172,27 @@ export const adminAiApi = {
   },
   updateSettings(payload: AdminAiSettingsUpdate, expectedRevision: string) {
     return apiPut<AdminAiSettings>('/admin/ai/settings', payload, { params: { expectedRevision } })
+  },
+  /** Which provider, key and model every AI feature uses; secrets come back only as their last 4 characters. */
+  providers() {
+    return apiGet<AdminAiProviders>('/admin/ai/providers')
+  },
+  /** Saves one feature; `expectedRevision` is that feature's `revision` (409 when someone saved it meanwhile). */
+  saveProvider(feature: AiProviderFeature, payload: AdminAiFeatureUpdate, expectedRevision: number) {
+    return apiPut<AdminAiProviders>(`/admin/ai/providers/${feature}`, payload, { params: { expectedRevision } })
+  },
+  /**
+   * Copies a saved custom text or photo feature to every text feature that is not Off (and to handwriting when the
+   * provider reads photos). `expectedRevision` is the source feature's `revision` as shown (409 when it changed).
+   */
+  applyProviderToAll(from: AiProviderFeature, expectedRevision: number) {
+    return apiPost<AdminAiProviders>('/admin/ai/providers/apply-to-all', undefined, {
+      params: { from, expectedRevision },
+    })
+  },
+  /** Sends a tiny prompt with the feature's saved settings; outside the learner quota and the usage log. */
+  testProvider(feature: AiProviderFeature) {
+    return apiPost<AdminAiProviderTestResult>(`/admin/ai/providers/${feature}/test`, undefined, AI_REQUEST_CONFIG)
   },
   /** Hint delay and per-set budget rules per HSK tier (AdminAiController). */
   hintPolicy() {

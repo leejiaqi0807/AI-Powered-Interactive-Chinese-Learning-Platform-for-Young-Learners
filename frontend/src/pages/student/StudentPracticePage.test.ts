@@ -579,7 +579,7 @@ describe('StudentPracticePage', () => {
     api.complete.mockResolvedValue(practiceResult())
     const { wrapper, router } = await mountAt('/student/practice/flashcards')
     let release!: () => void
-    const stop = router.beforeEach((to) => {
+    router.beforeEach((to) => {
       if (to.query.set === '5') return new Promise<void>((done) => (release = done))
     })
     await rateFlashcard(wrapper, 'known')
@@ -595,7 +595,6 @@ describe('StudentPracticePage', () => {
     expect(wrapper.find('[data-testid="set-done"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="flashcards-player"]').exists()).toBe(true)
     expect(api.sets).toHaveBeenCalledOnce()
-    stop()
   })
 
   it('does not reload an abandoned activity when pinning redirects to another page', async () => {
@@ -607,7 +606,7 @@ describe('StudentPracticePage', () => {
     await router.push('/student/practice/flashcards')
     const wrapper = mount(RouterView, { global: { plugins: [router] } })
     await flushPromises()
-    const stop = router.beforeEach((to) => {
+    router.beforeEach((to) => {
       if (to.query.set === '5') return { name: 'student-progress' }
     })
     await rateFlashcard(wrapper, 'known')
@@ -615,7 +614,6 @@ describe('StudentPracticePage', () => {
     expect(router.currentRoute.value.name).toBe('student-progress')
     expect(wrapper.findComponent(StudentPracticePage).exists()).toBe(false)
     expect(api.sets).toHaveBeenCalledOnce()
-    stop()
   })
 
   it('retries a failed daily goal fetch when switching practice tabs', async () => {

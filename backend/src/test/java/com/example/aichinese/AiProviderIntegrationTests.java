@@ -3,7 +3,6 @@ package com.example.aichinese;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -15,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,9 +28,11 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.example.aichinese.entity.AiChatMessage;
 import com.example.aichinese.entity.value.PronunciationFeedback;
@@ -43,7 +45,6 @@ import com.example.aichinese.support.TestUploadFixtures;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.sun.net.httpserver.HttpExchange;
-import org.springframework.test.annotation.DirtiesContext;
 
 /**
  * The AI Helper end to end against stub OpenAI Responses and Tencent assessment results: Ask SparkBot keeps its
@@ -56,6 +57,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
 
     private static final List<String> REQUESTS = new CopyOnWriteArrayList<>();
     private static final String QUIZ_DRAFT = "/api/v1/admin/ai/quiz-draft";
+    private static final String PRACTICE_CHECKS = "/api/v1/ai/practice-checks";
     private static StubHttpServer provider;
 
     @TempDir
@@ -74,9 +76,9 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     private TencentPronunciationClient pronunciation;
 
     @DynamicPropertySource
-    static void stubProvider(DynamicPropertyRegistry registry) {
+    static void stubProvider(DynamicPropertyRegistry registry) throws IOException {
         if (provider == null) {
-            provider = startProvider();
+            provider = StubHttpServer.start("/", AiProviderIntegrationTests::answer);
         }
         registry.add("app.ai.enable-real-provider", () -> "true");
         registry.add("app.ai.provider", () -> "openai");
@@ -104,18 +106,36 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         Files.writeString(credentialDirectory.resolve("openai-api-key.txt"), "test-key");
     }
 
+    /**
+     * The public settings follow a saved or cleared key on the next request; the public health check within its
+     * probe's cache period (3 s, so bursts of health checks never read the AI settings each).
+     */
     @Test
-    void savingAndClearingTheKeyUpdatesHealthAndPublicSettingsImmediately() throws Exception {
+    void savingAndClearingTheKeyUpdatesPublicSettingsAtOnceAndHealthWithinSeconds() throws Exception {
         Path key = credentialDirectory.resolve("openai-api-key.txt");
         for (String contents : List.of("", "test-key", "")) {
             Files.writeString(key, contents);
-            mockMvc.perform(get("/api/v1/health")).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.ai").value(contents.isEmpty() ? "UNAVAILABLE" : "AVAILABLE"));
             mockMvc.perform(get("/api/v1/public/platform-settings")).andExpect(status().isOk())
-                    .andExpect(contents.isEmpty() ? jsonPath("$.data.aiProvider").doesNotExist()
-                            : jsonPath("$.data.aiProvider").value("openai"));
+                    .andExpect(contents.isEmpty() ? jsonPath("$.data.aiProviders").isEmpty()
+                            : jsonPath("$.data.aiProviders[0]").value("openai"))
+                    .andExpect(jsonPath("$.data.pronunciationAvailable").value(true));
+            String expected = contents.isEmpty() ? "UNAVAILABLE" : "AVAILABLE";
+            assertThat(healthAi(expected, Duration.ofSeconds(8))).isEqualTo(expected);
         }
         assertThat(REQUESTS).isEmpty();
+    }
+
+    /** The health check's AI flag once it is {@code expected}, or the last one seen when {@code within} has passed. */
+    private String healthAi(String expected, Duration within) throws Exception {
+        long deadline = System.nanoTime() + within.toNanos();
+        while (true) {
+            String ai = api.data(mockMvc.perform(get("/api/v1/health")).andExpect(status().isOk()).andReturn())
+                    .path("ai").asText();
+            if (ai.equals(expected) || System.nanoTime() - deadline > 0) {
+                return ai;
+            }
+            Thread.sleep(250);
+        }
     }
 
     @Test
@@ -331,14 +351,14 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         var issue = new PronunciationFeedback.Issue("谢", PronunciationFeedback.IssueKind.TONE_MISMATCH, 4, 2);
         var tone = new PronunciationFeedback.ToneComparison("谢", 4, 2);
         var assessment = new PronunciationFeedback(85, 82, 100, List.of(issue), List.of(tone));
-        when(pronunciation.assess(any(), eq("谢谢")))
+        when(pronunciation.assess(any(), any(), eq("谢谢")))
                 .thenReturn(new TencentPronunciationClient.Assessment(78, assessment, null));
 
-        mockMvc.perform(api.authGet("/api/v1/ai/practice-checks/lessons", studentToken))
+        mockMvc.perform(api.authGet(PRACTICE_CHECKS + "/lessons", studentToken))
                 .andExpect(jsonPath("$.data[0].id").value(published.lessonId()));
 
         int openAiRequestsBeforeRecording = REQUESTS.size();
-        JsonNode recording = api.data(mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", studentToken)
+        JsonNode recording = api.data(mockMvc.perform(api.authMultipart(PRACTICE_CHECKS, studentToken)
                         .file(new MockMultipartFile("file", "voice.webm", "audio/webm", TestUploadFixtures.minimalWebm()))
                         .param("type", "RECORDING")
                         .param("targetText", "谢谢")
@@ -346,7 +366,6 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SUCCESS"))
                 .andExpect(jsonPath("$.data.check.score").value(78))
-                .andExpect(jsonPath("$.data.check.paceScore").doesNotExist())
                 .andExpect(jsonPath("$.data.check.lessonTitle").value("Greetings"))
                 .andExpect(jsonPath("$.data.check.pronunciation.accuracy").value(85))
                 .andExpect(jsonPath("$.data.check.pronunciation.fluency").value(82))
@@ -356,10 +375,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andReturn());
         assertThat(REQUESTS).hasSize(openAiRequestsBeforeRecording);
 
-        mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", studentToken)
-                        .file(new MockMultipartFile("file", "character.png", "image/png", TestUploadFixtures.minimalPng()))
-                        .param("type", "HANDWRITING")
-                        .param("targetText", "好"))
+        mockMvc.perform(handwritingCheck(studentToken, "好"))
                 .andExpect(jsonPath("$.data.check.type").value("HANDWRITING"))
                 .andExpect(jsonPath("$.data.check.score").value(88))
                 .andExpect(jsonPath("$.data.check.feedback").value("The 女 component is wide."))
@@ -370,26 +386,23 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
 
         assertThat(practiceCheckRepository.findById(recording.path("check").path("id").asLong()))
                 .hasValueSatisfying(saved -> assertThat(saved.getPronunciation()).isEqualTo(assessment));
-        mockMvc.perform(api.authGet("/api/v1/ai/practice-checks", studentToken))
+        mockMvc.perform(api.authGet(PRACTICE_CHECKS, studentToken))
                 .andExpect(jsonPath("$.data.items[1].pronunciation.issues[0].expectedTone").value(4))
                 .andExpect(jsonPath("$.data.items[1].pronunciation.toneComparisons[0].detectedTone").value(2));
         assertThat(uploadedFiles()).isEmpty();
         mockMvc.perform(api.authGet("/api/v1/ai/status", studentToken))
-                .andExpect(jsonPath("$.data.available").value(true))
-                .andExpect(jsonPath("$.data.speechCheckAvailable").value(true))
+                .andExpect(jsonPath("$.data.features.CHAT_TUTOR").value(true))
+                .andExpect(jsonPath("$.data.features.HANDWRITING_CHECK").value(true))
+                .andExpect(jsonPath("$.data.features.PRONUNCIATION_CHECK").value(true))
                 .andExpect(jsonPath("$.data.usedToday").value(2));
 
         // Leaving the class hides its lesson from linkable lessons and rejects linking it on a new check.
         mockMvc.perform(api.authPost("/api/v1/students/classes/" + published.classId() + "/leave", studentToken))
                 .andExpect(status().isOk());
-        mockMvc.perform(api.authGet("/api/v1/ai/practice-checks/lessons", studentToken))
+        mockMvc.perform(api.authGet(PRACTICE_CHECKS + "/lessons", studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isEmpty());
-        mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", studentToken)
-                        .file(new MockMultipartFile("file", "character.png", "image/png", TestUploadFixtures.minimalPng()))
-                        .param("type", "HANDWRITING")
-                        .param("targetText", "好")
-                        .param("lessonId", String.valueOf(published.lessonId())))
+        mockMvc.perform(handwritingCheck(studentToken, "好").param("lessonId", String.valueOf(published.lessonId())))
                 .andExpect(status().isNotFound());
     }
 
@@ -397,32 +410,27 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     void retryingAnUnacknowledgedPracticeCheckReturnsTheOriginalScoreAndCountsOnce() throws Exception {
         String token = api.registerStudent(uniqueEmail("provider-check-retry"));
         String key = UUID.randomUUID().toString();
-        var photo = new MockMultipartFile("file", "character.png", "image/png", TestUploadFixtures.minimalPng());
-        var request = api.authMultipart("/api/v1/ai/practice-checks", token).file(photo)
-                .param("type", "HANDWRITING").param("targetText", "好").param("operationId", key);
+        var request = handwritingCheck(token, "好").param("operationId", key);
         long id = api.data(mockMvc.perform(request).andExpect(status().isOk()).andReturn()).path("check").path("id").asLong();
         assertThat(id).isPositive();
         mockMvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.data.check.id").value(id));
         assertThat(REQUESTS).hasSize(1);
         mockMvc.perform(api.authGet("/api/v1/ai/status", token)).andExpect(jsonPath("$.data.usedToday").value(1));
-        mockMvc.perform(api.authGet("/api/v1/ai/practice-checks", token))
+        mockMvc.perform(api.authGet(PRACTICE_CHECKS, token))
                 .andExpect(jsonPath("$.data.items.length()").value(1));
-        mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", token).file(photo)
-                        .param("type", "HANDWRITING").param("targetText", "谢").param("operationId", key))
+        mockMvc.perform(handwritingCheck(token, "谢").param("operationId", key))
                 .andExpect(status().isConflict());
         byte[] different = TestUploadFixtures.minimalPng();
         different[different.length - 1] = 2;
-        mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", token)
+        mockMvc.perform(api.authMultipart(PRACTICE_CHECKS, token)
                         .file(new MockMultipartFile("file", "character.png", "image/png", different))
                         .param("type", "HANDWRITING").param("targetText", "好").param("operationId", key))
                 .andExpect(status().isConflict());
-        mockMvc.perform(api.authDelete("/api/v1/ai/practice-checks/" + id, token)).andExpect(status().isOk());
+        mockMvc.perform(api.authDelete(PRACTICE_CHECKS + "/" + id, token)).andExpect(status().isOk());
         mockMvc.perform(request).andExpect(status().isNotFound());
         assertThat(REQUESTS).hasSize(1);
 
-        mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", token).file(photo)
-                        .param("type", "HANDWRITING").param("targetText", "好")
-                        .param("operationId", UUID.randomUUID().toString()))
+        mockMvc.perform(handwritingCheck(token, "好").param("operationId", UUID.randomUUID().toString()))
                 .andExpect(jsonPath("$.data.check.score").value(88));
         assertThat(REQUESTS).hasSize(2);
     }
@@ -430,15 +438,12 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     @Test
     void unreadableHandwritingAsksForAnotherPhotoWithoutSavingAScore() throws Exception {
         String studentToken = api.registerStudent(uniqueEmail("provider-check-unreadable"));
-        mockMvc.perform(api.authMultipart("/api/v1/ai/practice-checks", studentToken)
-                        .file(new MockMultipartFile("file", "character.png", "image/png", TestUploadFixtures.minimalPng()))
-                        .param("type", "HANDWRITING")
-                        .param("targetText", "山"))
+        mockMvc.perform(handwritingCheck(studentToken, "山"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("FAILED"))
                 .andExpect(jsonPath("$.data.message", containsString("Retake the photo")))
                 .andExpect(jsonPath("$.data.check").doesNotExist());
-        mockMvc.perform(api.authGet("/api/v1/ai/practice-checks", studentToken))
+        mockMvc.perform(api.authGet(PRACTICE_CHECKS, studentToken))
                 .andExpect(jsonPath("$.data.items").isEmpty());
     }
 
@@ -458,6 +463,14 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.usedToday").value(0));
     }
 
+    /** A photo of the character {@code targetText}, sent for a handwriting check. */
+    private MockHttpServletRequestBuilder handwritingCheck(String token, String targetText) {
+        return api.authMultipart(PRACTICE_CHECKS, token)
+                .file(new MockMultipartFile("file", "character.png", "image/png", TestUploadFixtures.minimalPng()))
+                .param("type", "HANDWRITING")
+                .param("targetText", targetText);
+    }
+
     private List<AiChatMessage> sessionMessages(long sessionId) {
         return chatMessageRepository.findBySessionIdOrderByCreatedAtDescIdDesc(sessionId, Pageable.unpaged());
     }
@@ -468,14 +481,6 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         }
         try (Stream<Path> files = Files.walk(uploadDirectory)) {
             return files.filter(Files::isRegularFile).toList();
-        }
-    }
-
-    private static StubHttpServer startProvider() {
-        try {
-            return StubHttpServer.start("/", AiProviderIntegrationTests::answer);
-        } catch (IOException exception) {
-            throw new IllegalStateException(exception);
         }
     }
 

@@ -19,7 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 
-import com.example.aichinese.dto.classes.LessonViews.QuizResult;
+import com.example.aichinese.dto.classes.LessonResponses.QuizResult;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.StudentBadgeRepository;
 import com.example.aichinese.security.SecurityUserDetails;

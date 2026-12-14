@@ -12,8 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import com.example.aichinese.dto.learn.MistakeReviewCompleteRequest;
 import com.example.aichinese.dto.learn.PracticeCompleteRequest;
-import com.example.aichinese.dto.learn.PracticeItemAnswer;
-import com.example.aichinese.dto.learn.QuestionAnswer;
+import com.example.aichinese.dto.learn.PracticeItemAnswerRequest;
+import com.example.aichinese.dto.learn.QuestionAnswerRequest;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnQuestion;
 import com.example.aichinese.entity.base.PracticeActivityContent;
@@ -57,9 +57,9 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void twoFirstWrongAnswersForTheSameLearnerAndQuestionCountTwiceOnOneMistake() throws Exception {
-        Learner student = newLearner();
+        Learner student = registerLearner("first-rows");
         LearnLesson lesson = learnLesson(FIRST_LESSON);
-        QuestionAnswer wrong = new QuestionAnswer(firstQuestion(lesson).getId(), "wrong");
+        QuestionAnswerRequest wrong = new QuestionAnswerRequest(firstQuestion(lesson).getId(), "wrong");
         boolean secondCorrect = withRowLock(jdbc, "student_profiles",
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
                         assertThat(learnPathService.check(student.principal(), lesson.getId(), wrong, null).correct()).isFalse()),
@@ -71,11 +71,11 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void twoLearnersFirstWrongPracticeAnswersAtOnceAreBothKept() throws Exception {
-        Learner first = newLearner();
-        Learner second = newLearner();
+        Learner first = registerLearner("first-rows");
+        Learner second = registerLearner("first-rows");
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
         String itemKey = practiceCatalog.content(PracticeType.LISTENING, set).items().get(0).key();
-        PracticeItemAnswer wrong = new PracticeItemAnswer(itemKey, "wrong", null, false);
+        PracticeItemAnswerRequest wrong = new PracticeItemAnswerRequest(itemKey, "wrong", null, false);
 
         withPausedOperation(
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
@@ -88,10 +88,10 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void twoLearnersFirstWrongLessonAnswersAtOnceAreBothKept() throws Exception {
-        Learner first = newLearner();
-        Learner second = newLearner();
+        Learner first = registerLearner("first-rows");
+        Learner second = registerLearner("first-rows");
         LearnLesson lesson = learnLesson(FIRST_LESSON);
-        QuestionAnswer wrong = new QuestionAnswer(firstQuestion(lesson).getId(), "wrong");
+        QuestionAnswerRequest wrong = new QuestionAnswerRequest(firstQuestion(lesson).getId(), "wrong");
 
         withPausedOperation(
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
@@ -136,16 +136,12 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
         assertThat(streakRepository.findByStudentId(second.profile().getId()).orElseThrow().getCurrentStreak()).isEqualTo(1);
     }
 
-    private Learner newLearner() throws Exception {
-        return registerLearner("first-rows");
-    }
-
     /** A new learner with 10 XP today (a flashcard set reviewed), short of the default goal of 20 XP. */
     private Learner learnerWithTenXpToday() throws Exception {
-        Learner learner = newLearner();
+        Learner learner = registerLearner("first-rows");
         PracticeActivityContent cards = practiceSet(PracticeType.FLASHCARDS, "Campus Words");
-        List<PracticeItemAnswer> ratings = practiceCatalog.content(PracticeType.FLASHCARDS, cards).items().stream()
-                .map(card -> new PracticeItemAnswer(card.key(), "GOT_IT", null, false))
+        List<PracticeItemAnswerRequest> ratings = practiceCatalog.content(PracticeType.FLASHCARDS, cards).items().stream()
+                .map(card -> new PracticeItemAnswerRequest(card.key(), "GOT_IT", null, false))
                 .toList();
         practiceService.complete(learner.principal(), PracticeType.FLASHCARDS, cards.getId(),
                 new PracticeCompleteRequest(ratings, null), null);
@@ -155,15 +151,15 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
     /** A new learner with a goal of 10 XP (none earned yet) and a waiting mistake on {@code question}. */
     private Learner learnerWithAMistakeAndAGoalOfTen(LearnLesson lesson, LearnQuestion question)
             throws Exception {
-        Learner learner = newLearner();
+        Learner learner = registerLearner("first-rows");
         xpService.changeDailyGoal(learner.principal(), 10);
-        learnPathService.check(learner.principal(), lesson.getId(), new QuestionAnswer(question.getId(), "wrong"), null);
+        learnPathService.check(learner.principal(), lesson.getId(), new QuestionAnswerRequest(question.getId(), "wrong"), null);
         return learner;
     }
 
     private MistakeReviewCompleteRequest rightAnswerToTheMistake(Learner learner, LearnQuestion question) {
         Long mistakeId = mistakeService.list(learner.principal(), null, 1).page().items().getFirst().id();
-        return new MistakeReviewCompleteRequest(List.of(new QuestionAnswer(mistakeId, question.getAnswer())));
+        return new MistakeReviewCompleteRequest(List.of(new QuestionAnswerRequest(mistakeId, question.getAnswer())));
     }
 
     private LearnQuestion firstQuestion(LearnLesson lesson) {

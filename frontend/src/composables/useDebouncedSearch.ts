@@ -9,7 +9,7 @@ const SEARCH_DELAY_MS = 300
  * 300 ms, so a request is not sent on every key. Other filters can update the URL while a search is being typed.
  * Restore the text from the URL only when its applied keyword changes.
  */
-export function useDebouncedSearch(initial = '') {
+export function useDebouncedSearch(initial: string) {
   const searchTerm = ref(initial)
   const keyword = ref(initial.trim())
   watch(

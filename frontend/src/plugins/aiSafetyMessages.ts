@@ -70,26 +70,16 @@ export const aiSafetyMessages = {
   },
 } as const
 
-/**
- * The platform's earlier default notice. Settings an admin saved without changing the notice still hold it, so it is
- * the platform default too: it names a teacher, and the platform has none.
- */
-const RETIRED_DEFAULT_NOTICE = 'AI responses may contain errors and do not replace your teacher.'
-
-/**
- * Normalizes a stored notice for admin editing: blank values or the retired default wording map to the current
- * English platform default so admins editing upgraded databases do not re-save retired copy.
- */
+/** Normalizes a stored notice for admin editing: a blank value maps to the English platform default. */
 export function normalizeEditableAiNotice(serverText: string | null | undefined): string {
   const text = serverText?.trim()
-  if (!text || text === RETIRED_DEFAULT_NOTICE) return aiSafetyMessages.en.disclaimer
-  return text
+  return text || aiSafetyMessages.en.disclaimer
 }
 
 /**
  * The AI notice as a reader sees it (the rule of the Responsible AI page): an admin's own wording as written; the
  * platform default, which the server stores and sends in English (PlatformSettingsService.DEFAULT_AI_DISCLAIMER_TEXT,
- * the same words as `aiSafety.disclaimer` in `en`, or the retired default), or no text at all, as
+ * the same words as `aiSafety.disclaimer` in `en`), or no text at all, as
  * `aiSafety.disclaimer` in the reader's language. `translate` is the page's `t`, with this bundle registered as
  * `aiSafety`.
  */

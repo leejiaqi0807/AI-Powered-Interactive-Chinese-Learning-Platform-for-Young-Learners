@@ -137,9 +137,6 @@
                 <strong>{{ authorLabel(message) }}</strong> · {{ formatDateTime(message.createdAt) }}
               </p>
               <p class="admin-support-message-body">{{ message.body }}</p>
-              <p v-if="message.fromSupport && !message.deliveryStatus" class="admin-meta">
-                {{ t('adminSupport.legacyDelivery') }}
-              </p>
               <template v-if="message.deliveryStatus">
                 <p class="admin-meta">{{ t(deliveryLabels[message.deliveryStatus]) }}</p>
                 <button
@@ -268,7 +265,6 @@ import {
   type SupportMessage,
   type SupportRequestDetail,
   type SupportRequestSummary,
-  type SupportRequesterRole,
   type SupportStatus,
 } from '@/types/ops'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
@@ -347,7 +343,7 @@ const filterOptions = computed(() =>
   })),
 )
 
-function showTab(next: SupportStatus, nextPage = 0): void {
+function showTab(next: SupportStatus, nextPage: number): void {
   if (status.value === next && page.value === nextPage) return
   preserveErrorOnSelectionChange = false
   if (selectedId.value === null) actionFailure.value = null
@@ -367,20 +363,19 @@ watch([() => route.query.status, () => route.query.page], () => {
   if (route.name === 'admin-support') showTab(queryStatus(), pageFromQuery(route.query.page))
 })
 
-/** "learner" for a learner's request; null for a role the platform no longer has (requests sent before 2026-11). */
-function requesterRoleLabel(role: SupportRequesterRole): string | null {
-  return role === 'STUDENT' ? t('roles.STUDENT').toLowerCase() : null
+/** "learner": the role a signed-in requester has. */
+function learnerLabel(): string {
+  return t('roles.STUDENT').toLowerCase()
 }
 
 function requestMeta(request: SupportRequestSummary): string {
   // "2 hr. ago" never breaks, and each "·" stays with the part before it, so no line starts with a separator.
   const time = formatRelativeTime(request.updatedAt).replaceAll(' ', NO_BREAK_SPACE)
-  const role = requesterRoleLabel(request.requesterRole)
   const name = request.requesterName ?? request.requesterEmail
-  let meta: string
-  if (request.requesterRole === 'VISITOR') meta = t('adminSupport.itemVisitor', { email: request.requesterEmail, time })
-  else if (role) meta = t('adminSupport.itemMeta', { name, role, time })
-  else meta = t('adminSupport.itemAccount', { name, time })
+  const meta =
+    request.requesterRole === 'VISITOR'
+      ? t('adminSupport.itemVisitor', { email: request.requesterEmail, time })
+      : t('adminSupport.itemMeta', { name, role: learnerLabel(), time })
   return meta.replaceAll(' · ', `${NO_BREAK_SPACE}· `)
 }
 
@@ -455,9 +450,8 @@ const fromLine = computed(() => {
     date: formatDateTime(request.createdAt),
   }
   if (request.requesterRole === 'VISITOR') return t('adminSupport.fromVisitor', shared)
-  const role = requesterRoleLabel(request.requesterRole)
   const name = request.requesterName ?? request.requesterEmail
-  return role ? t('adminSupport.from', { ...shared, name, role }) : t('adminSupport.fromAccount', { ...shared, name })
+  return t('adminSupport.from', { ...shared, name, role: learnerLabel() })
 })
 
 const statusNote = computed(() => {

@@ -155,7 +155,6 @@ describe('shared REST API wrappers', () => {
     await notificationsApi.page({ status: 'READ', page: 2, size: 15 })
     await notificationsApi.markUnread([3, 4])
 
-    expect(calls).toHaveLength(2)
     expect(calls).toMatchObject([
       { method: 'GET', url: '/notifications', params: { status: 'READ', page: 2, size: 15 }, data: undefined },
       { method: 'PATCH', url: '/notifications/unread', params: undefined, data: { ids: [3, 4] } },

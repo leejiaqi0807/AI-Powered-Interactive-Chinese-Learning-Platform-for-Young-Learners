@@ -36,7 +36,6 @@ export const test = base.extend<{ allowConsoleError: (pattern: RegExp) => void }
         failures.push(`console.error: ${text}`)
       })
     }
-    for (const existing of context.pages()) attach(existing)
     context.on('page', attach)
     await use(context)
     expect(failures, 'Unexpected browser runtime or console errors').toEqual([])

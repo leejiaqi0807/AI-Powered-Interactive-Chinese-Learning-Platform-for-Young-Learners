@@ -5,6 +5,7 @@ import static org.springframework.http.HttpStatus.FORBIDDEN;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,7 +108,8 @@ public class HintPolicyService {
         PlatformSettingsService.requireCurrentRevision(expectedRevision, current.revision());
         setting.setSettingValue(encode(ordered));
         settingRepository.save(setting);
-        auditLogService.record(currentUser, PlatformSettingsService.SETTINGS_UPDATED_ACTION, "SYSTEM_SETTING", null,
+        auditLogService.record(currentUser, PlatformSettingsService.SETTINGS_UPDATED_ACTION,
+                PlatformSettingsService.TARGET_SYSTEM_SETTING, null,
                 "Admin updated the hint rules for students.");
         return response(ordered);
     }
@@ -161,7 +163,7 @@ public class HintPolicyService {
      * {@code MISTAKES#}). The player returns the start time and its signed run token with each hint request.
      */
     public Run startRun(StudentProfile student, String scope) {
-        LocalDateTime startedAt = clock.serverTimeAt(clock.now().truncatedTo(ChronoUnit.MICROS));
+        LocalDateTime startedAt = clock.serverNow();
         return new Run(startedAt, runSigner.sign(student.getId(), scope, startedAt));
     }
 
@@ -231,7 +233,7 @@ public class HintPolicyService {
             limit = level.perSet();
             depth = HINT_DEPTH.get(level.tier());
         }
-        if (limit > 0 && allowanceUsed(locked.getId(), scope, itemRef, runId, run.startedAt(), limit)) {
+        if (limit > 0 && allowanceUsed(locked.getId(), scope, itemRef, runId, limit)) {
             throw onLimitExceeded.get();
         }
         HintDto.Step given = HintBuilder.single(ladder, depth);
@@ -239,16 +241,12 @@ public class HintPolicyService {
             throw noFurtherHint();
         }
         LocalDateTime dedupeAfter = dedupeAfterLookup == null ? null : dedupeAfterLookup.apply(locked.getId());
-        record(locked, itemRef, runId, run.startedAt(), dedupeAfter);
+        record(locked, itemRef, runId, dedupeAfter);
         return given;
     }
 
-    private boolean allowanceUsed(
-            Long studentId, String scope, String itemRef, String runId, LocalDateTime runStartedAt, int limit) {
-        String prefix = likePrefix(scope);
-        return runId != null
-                ? servedHintRepository.allowanceUsedForRun(studentId, prefix, itemRef, runId, limit)
-                : servedHintRepository.allowanceUsedForLegacyRun(studentId, prefix, itemRef, runStartedAt, limit);
+    private boolean allowanceUsed(Long studentId, String scope, String itemRef, String runId, int limit) {
+        return servedHintRepository.allowanceUsedForRun(studentId, likePrefix(scope), itemRef, runId, limit);
     }
 
     private static String likePrefix(String scope) {
@@ -263,36 +261,22 @@ public class HintPolicyService {
      * Records the hint given for the item once per run (or once since {@code dedupeAfter} when retrying an answered
      * item in the same run): re-opening the same hint does not insert duplicate rows.
      */
-    private void record(StudentProfile student, String itemRef, String runId, LocalDateTime runStartedAt,
-            LocalDateTime dedupeAfter) {
-        boolean alreadyRecorded;
-        if (runId != null) {
-            alreadyRecorded = dedupeAfter != null
-                    ? servedHintRepository.existsByStudentIdAndItemRefAndRunIdAndCreatedAtAfter(
-                            student.getId(), itemRef, runId, dedupeAfter)
-                    : servedHintRepository.existsByStudentIdAndItemRefAndRunId(student.getId(), itemRef, runId);
-        } else {
-            alreadyRecorded = dedupeAfter != null && !dedupeAfter.isBefore(runStartedAt)
-                    ? servedHintRepository.existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtAfter(
-                            student.getId(), itemRef, dedupeAfter)
-                    : servedHintRepository.existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtGreaterThanEqual(
-                            student.getId(), itemRef, runStartedAt);
-        }
+    private void record(StudentProfile student, String itemRef, String runId, LocalDateTime dedupeAfter) {
+        boolean alreadyRecorded = dedupeAfter != null
+                ? servedHintRepository.existsByStudentIdAndItemRefAndRunIdAndCreatedAtAfter(
+                        student.getId(), itemRef, runId, dedupeAfter)
+                : servedHintRepository.existsByStudentIdAndItemRefAndRunId(student.getId(), itemRef, runId);
         if (alreadyRecorded) {
             return;
         }
-        LocalDateTime now = clock.serverTimeAt(clock.now().truncatedTo(ChronoUnit.MICROS));
+        LocalDateTime now = clock.serverNow();
         if (dedupeAfter != null && !now.isAfter(dedupeAfter)) {
             now = dedupeAfter.plus(1, ChronoUnit.MICROS);
-        }
-        if (runId == null && now.isBefore(runStartedAt)) {
-            now = runStartedAt;
         }
         ServedHint served = new ServedHint();
         served.setStudent(student);
         served.setItemRef(itemRef);
         served.setRunId(runId);
-        served.setStep(1);
         served.setCreatedAt(now);
         served.setUpdatedAt(now);
         servedHintRepository.save(served);
@@ -313,26 +297,12 @@ public class HintPolicyService {
                 .collect(Collectors.joining(";"));
     }
 
-    /**
-     * A stored rule; a missing or unreadable level keeps its default. A rule saved while a hint still had steps
-     * ("HSK1:15:3:0") keeps its delay and hints per set; its steps are no longer a setting.
-     */
+    /** A stored rule, as {@link #encode} wrote it: one entry per level, in level order. */
     private static List<HintPolicyDto.Level> decode(String value) {
-        Map<String, HintPolicyDto.Level> byTier = new LinkedHashMap<>();
-        DEFAULT_LEVELS.forEach(level -> byTier.put(level.tier(), level));
-        for (String part : value.split(";")) {
-            String[] fields = part.trim().split(":");
-            if ((fields.length != 3 && fields.length != 4) || !byTier.containsKey(fields[0])) {
-                continue;
-            }
-            try {
-                byTier.put(fields[0], new HintPolicyDto.Level(fields[0],
-                        Math.clamp(Integer.parseInt(fields[1]), 5, 120),
-                        Math.clamp(Integer.parseInt(fields[fields.length - 1]), 0, 10)));
-            } catch (NumberFormatException ignored) {
-                // Keep the default for this level.
-            }
-        }
-        return List.copyOf(byTier.values());
+        return Arrays.stream(value.split(";"))
+                .map(part -> part.split(":"))
+                .map(fields -> new HintPolicyDto.Level(
+                        fields[0], Integer.parseInt(fields[1]), Integer.parseInt(fields[2])))
+                .toList();
     }
 }

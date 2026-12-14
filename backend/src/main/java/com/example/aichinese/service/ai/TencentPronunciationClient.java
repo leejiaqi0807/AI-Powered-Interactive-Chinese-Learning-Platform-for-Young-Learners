@@ -91,6 +91,20 @@ public class TencentPronunciationClient {
         }
     }
 
+    /** The Tencent account of one assessment: the CAM SecretId and SecretKey and the SOE AppID. */
+    public record Credentials(String secretId, String secretKey, String appId) {
+
+        boolean complete() {
+            return secretId != null && secretKey != null && appId != null
+                    && AiProperties.SOE_APP_ID.matcher(appId).matches();
+        }
+
+        @Override
+        public String toString() {
+            return "Credentials[appId=" + appId + "]";
+        }
+    }
+
     public record Assessment(Integer score, PronunciationFeedback feedback, Failure failure) {
 
         public static Assessment failed(Failure failure) {
@@ -105,12 +119,13 @@ public class TencentPronunciationClient {
                 && target.codePoints().noneMatch(TencentPronunciationClient::nonChineseWord);
     }
 
-    public Assessment assess(PracticeUpload upload, String target) {
+    /** Assesses {@code upload} with the account the pronunciation check resolved to ({@link AiAvailabilityService}). */
+    public Assessment assess(Credentials credentials, PracticeUpload upload, String target) {
         if (!acceptsTarget(target)) {
             return Assessment.failed(Failure.INVALID_TARGET);
         }
         String reference = OTHER_THAN_TEXT_AND_PAUSES.matcher(target).replaceAll("");
-        if (!properties.isEnableRealProvider() || !properties.getPronunciation().configured()) {
+        if (credentials == null || !credentials.complete()) {
             return Assessment.failed(Failure.PROVIDER_FAILURE);
         }
         boolean acquired;
@@ -129,7 +144,7 @@ public class TencentPronunciationClient {
             byte[] pcm = decoder.pcm(upload);
             boolean recordingMode = pcm.length <= SINGLE_FRAME_MAX_SECONDS * PracticeAudioDecoder.BYTES_PER_SECOND;
             boolean paragraph = !recordingMode || reference.codePointCount(0, reference.length()) > SENTENCE_MAX_CHARACTERS;
-            URI uri = signedUri(reference, paragraph, recordingMode, Instant.now().getEpochSecond(),
+            URI uri = signedUri(credentials, reference, paragraph, recordingMode, Instant.now().getEpochSecond(),
                     ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE), UUID.randomUUID().toString());
             var json = socket.assess(uri, pcm, recordingMode, properties.getTimeoutSeconds());
             var reply = mapper.treeToValue(json, ProviderReply.class);
@@ -183,9 +198,8 @@ public class TencentPronunciationClient {
         };
     }
 
-    URI signedUri(String reference, boolean paragraph, boolean recordingMode, long issuedAt, int nonce, String voiceId)
-            throws GeneralSecurityException {
-        AiProperties.Pronunciation settings = properties.getPronunciation();
+    URI signedUri(Credentials credentials, String reference, boolean paragraph, boolean recordingMode, long issuedAt,
+            int nonce, String voiceId) throws GeneralSecurityException {
         var query = new TreeMap<>(Map.of(
                 "eval_mode", paragraph ? "2" : "1",
                 "expired", Long.toString(issuedAt + 300),
@@ -193,16 +207,16 @@ public class TencentPronunciationClient {
                 "rec_mode", recordingMode ? "1" : "0",
                 "ref_text", paragraph ? reference : "{::cmd{F_TDET=true}}" + reference,
                 "score_coeff", "2.0",
-                "secretid", settings.getSecretId(),
+                "secretid", credentials.secretId(),
                 "server_engine_type", "16k_zh",
                 "timestamp", Long.toString(issuedAt),
                 "voice_format", "0"));
         query.put("voice_id", voiceId);
-        String path = SERVICE_PATH + settings.getSoeAppId();
+        String path = SERVICE_PATH + credentials.appId();
         String plainQuery = query.entrySet().stream().map(entry -> entry.getKey() + "=" + entry.getValue())
                 .collect(Collectors.joining("&"));
         Mac mac = Mac.getInstance("HmacSHA1"); // The Tencent WebSocket signing protocol specifies HMAC-SHA1.
-        mac.init(new SecretKeySpec(settings.getSecretKey().getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        mac.init(new SecretKeySpec(credentials.secretKey().getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
         String signature = Base64.getEncoder().encodeToString(mac.doFinal((path + "?" + plainQuery).getBytes(StandardCharsets.UTF_8)));
         String encodedQuery = query.entrySet().stream().map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue()))
                 .collect(Collectors.joining("&"));

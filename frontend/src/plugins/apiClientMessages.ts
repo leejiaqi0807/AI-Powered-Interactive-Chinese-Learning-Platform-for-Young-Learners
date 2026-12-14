@@ -58,7 +58,7 @@ export const apiClientMessages = {
 
 type ApiClientMessageKey = keyof (typeof apiClientMessages)['en']
 
-/** Picks the bundle for the current document language (kept in sync with the UI locale by setLocale). */
+/** Picks the bundle for the document language (`<html lang>`, which i18n.ts keeps in sync with the UI locale). */
 export function apiClientMessage(key: ApiClientMessageKey): string {
   return apiClientMessages[documentLanguage()][key]
 }

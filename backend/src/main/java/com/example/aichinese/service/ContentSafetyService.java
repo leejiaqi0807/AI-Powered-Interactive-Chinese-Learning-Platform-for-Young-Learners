@@ -3,9 +3,11 @@ package com.example.aichinese.service;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.text.Normalizer;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.slf4j.Logger;
@@ -113,17 +115,10 @@ public class ContentSafetyService {
     }
 
     private static Pattern latinSensitivePattern(String term) {
-        String normalizedTerm = normalize(term);
-        String[] words = normalizedTerm.split("\\s+");
-        StringBuilder pattern = new StringBuilder("(?iu)(?<![\\p{IsLatin}\\p{N}])");
-        for (int wordIndex = 0; wordIndex < words.length; wordIndex++) {
-            if (wordIndex > 0) {
-                pattern.append(REQUIRED_SEPARATOR);
-            }
-            pattern.append(latinWordAlternation(words[wordIndex]));
-        }
-        pattern.append("(?![\\p{IsLatin}\\p{N}])");
-        return Pattern.compile(pattern.toString());
+        String words = Arrays.stream(normalize(term).split("\\s+"))
+                .map(ContentSafetyService::latinWordAlternation)
+                .collect(Collectors.joining(REQUIRED_SEPARATOR));
+        return Pattern.compile("(?iu)(?<![\\p{IsLatin}\\p{N}])" + words + "(?![\\p{IsLatin}\\p{N}])");
     }
 
     /**
@@ -133,22 +128,11 @@ public class ContentSafetyService {
      * toneless Pinyin "nu de" -> "nude") while still rejecting apostrophe-prefixed bypasses like "a'porn" or "a'p.o.r.n".
      */
     private static String latinWordAlternation(String word) {
-        int[] codePoints = word.codePoints().toArray();
-        if (codePoints.length <= 1) {
+        if (word.codePointCount(0, word.length()) <= 1) {
             return Pattern.quote(word);
         }
-        StringBuilder nonSpaceObfuscated = new StringBuilder();
-        StringBuilder fullySpaced = new StringBuilder();
-        for (int i = 0; i < codePoints.length; i++) {
-            String ch = Pattern.quote(new String(Character.toChars(codePoints[i])));
-            nonSpaceObfuscated.append(ch);
-            fullySpaced.append(ch);
-            if (i + 1 < codePoints.length) {
-                nonSpaceObfuscated.append(LATIN_OBFUSCATOR_CLASS).append('*');
-                fullySpaced.append(REQUIRED_SEPARATOR);
-            }
-        }
-        return "(?:" + nonSpaceObfuscated + "|" + fullySpaced + ")";
+        return "(?:" + joinCharacters(word, LATIN_OBFUSCATOR_CLASS + "*") + "|"
+                + joinCharacters(word, REQUIRED_SEPARATOR) + ")";
     }
 
     /**
@@ -158,20 +142,18 @@ public class ContentSafetyService {
      * positives like "红色，情况" or "角色，情绪" while still blocking standalone "色，情").
      */
     private static Pattern chineseSensitivePattern(String term) {
-        int[] codePoints = normalize(term).codePoints().toArray();
-        StringBuilder nonClause = new StringBuilder();
-        StringBuilder withClause = new StringBuilder();
-        for (int i = 0; i < codePoints.length; i++) {
-            String ch = Pattern.quote(new String(Character.toChars(codePoints[i])));
-            nonClause.append(ch);
-            withClause.append(ch);
-            if (i + 1 < codePoints.length) {
-                nonClause.append(CHINESE_NON_CLAUSE_SEP).append('*');
-                withClause.append(SEPARATOR_CLASS).append('*');
-            }
-        }
+        String normalizedTerm = normalize(term);
+        String nonClause = joinCharacters(normalizedTerm, CHINESE_NON_CLAUSE_SEP + "*");
+        String withClause = joinCharacters(normalizedTerm, SEPARATOR_CLASS + "*");
         // Clause-punctuation match is allowed unless flanked on both sides by Han characters (two benign multi-char words).
         String clauseGuard = "(?:(?<!\\p{IsHan})" + withClause + "|" + withClause + "(?!\\p{IsHan}))";
         return Pattern.compile("(?iu)(?:" + nonClause + "|" + clauseGuard + ")");
+    }
+
+    /** Each character of {@code text} quoted literally, with {@code separator} between two characters. */
+    private static String joinCharacters(String text, String separator) {
+        return text.codePoints()
+                .mapToObj(codePoint -> Pattern.quote(Character.toString(codePoint)))
+                .collect(Collectors.joining(separator));
     }
 }

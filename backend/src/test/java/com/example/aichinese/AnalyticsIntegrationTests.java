@@ -116,12 +116,9 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         assertThat(bothRoles.at("/numbers/users/admins").asLong()).isEqualTo(users.path("admins").asLong() + 1);
         assertThat(bothRoles.path("newRegistrations")).isEqualTo(after.path("newRegistrations"));
 
-        // Pre-consolidation upgraded databases retained former teacher accounts without roles for their history.
-        jdbc.update("delete from user_roles where user_id = ?", id);
-        jdbc.update("update users set active = false where id = ?", id);
-        JsonNode retired = analyticsData(adminToken);
-        assertThat(retired.at("/numbers/users")).isEqualTo(baseline.at("/numbers/users"));
-        assertThat(retired.path("newRegistrations")).isEqualTo(baseline.path("newRegistrations"));
+        // Back to a learner only: the extra admin must not reach other tests.
+        jdbc.update("delete from user_roles where user_id = ? and role_id = (select id from roles where name = 'ADMIN')", id);
+        assertThat(analyticsData(adminToken).at("/numbers/users")).isEqualTo(users);
     }
 
     /** A lesson finished weeks ago and revisited today is not one of this week's completed lessons. */

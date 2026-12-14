@@ -19,7 +19,7 @@ import com.example.aichinese.dto.learn.MistakeListResponse;
 import com.example.aichinese.dto.learn.MistakeReviewCompleteRequest;
 import com.example.aichinese.dto.learn.MistakeReviewCompleteResponse;
 import com.example.aichinese.dto.learn.MistakeReviewResponse;
-import com.example.aichinese.dto.learn.QuestionAnswer;
+import com.example.aichinese.dto.learn.QuestionAnswerRequest;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.learn.MistakeService;
 
@@ -50,7 +50,7 @@ public class StudentMistakesController {
     @PostMapping("/review/check")
     public ApiResponse<AnswerCheckResponse> check(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @Valid @RequestBody QuestionAnswer answer) {
+            @Valid @RequestBody QuestionAnswerRequest answer) {
         return ApiResponse.success("Answer checked.", mistakeService.check(currentUser, answer));
     }
 

@@ -93,31 +93,29 @@
         <span>{{ t('common.edit') }}</span>
       </button>
       <!-- A draft (A4.17) offers Edit then Publish; an archived set is read-only until restored. -->
-      <template v-if="set.status !== 'PUBLISHED'">
-        <button
-          v-if="set.status === 'ARCHIVED'"
-          class="btn btn-primary"
-          type="button"
-          :disabled="busy"
-          :aria-busy="busy || undefined"
-          data-testid="set-restore"
-          @click="emit('action', 'restore')"
-        >
-          <IconGlyph name="archive" :size="16" />
-          <span>{{ t('adminLearning.restore') }}</span>
-        </button>
-        <button
-          v-else
-          class="btn btn-primary"
-          type="button"
-          :disabled="busy"
-          :aria-busy="busy || undefined"
-          data-testid="set-publish"
-          @click="emit('action', 'publish')"
-        >
-          {{ t('adminLearning.publish') }}
-        </button>
-      </template>
+      <button
+        v-if="set.status === 'ARCHIVED'"
+        class="btn btn-primary"
+        type="button"
+        :disabled="busy"
+        :aria-busy="busy || undefined"
+        data-testid="set-restore"
+        @click="emit('action', 'restore')"
+      >
+        <IconGlyph name="archive" :size="16" />
+        <span>{{ t('adminLearning.restore') }}</span>
+      </button>
+      <button
+        v-else-if="set.status === 'DRAFT'"
+        class="btn btn-primary"
+        type="button"
+        :disabled="busy"
+        :aria-busy="busy || undefined"
+        data-testid="set-publish"
+        @click="emit('action', 'publish')"
+      >
+        {{ t('adminLearning.publish') }}
+      </button>
     </template>
   </AppOverlay>
 </template>

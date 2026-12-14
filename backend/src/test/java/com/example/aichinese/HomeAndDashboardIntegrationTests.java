@@ -150,7 +150,8 @@ class HomeAndDashboardIntegrationTests extends ApiIntegrationTest {
         // Give the two newest drafts the same creation time to check the id tiebreaker.
         jdbc.update("update course_packages set created_at = ?, updated_at = ? where id in (?, ?)",
                 Timestamp.valueOf(created), Timestamp.valueOf(edited), empty, newest);
-        jdbc.update("update lessons set content_status = 'ARCHIVED', updated_at = ? where id = ?",
+        jdbc.update("update lessons set content_status = 'ARCHIVED', status_before_archive = 'DRAFT', updated_at = ?"
+                + " where id = ?",
                 Timestamp.valueOf(archivedAt), archived);
         jdbc.update("update lessons set revision_of_lesson_id = ?, updated_at = ? where id = ?", lesson,
                 Timestamp.valueOf(archivedAt.plusHours(1)), revision);

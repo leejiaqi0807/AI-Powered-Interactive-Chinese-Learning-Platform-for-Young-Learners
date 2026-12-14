@@ -38,8 +38,7 @@ class SecurityHeadersIntegrationTests extends ApiIntegrationTest {
     void anOversizedUploadIsRefusedWithTheCorsHeadersOfTheWebApp() throws Exception {
         String token = api.registerStudent(uniqueEmail("cors-oversized-upload"));
 
-        mockMvc.perform(post("/api/v1/users/me/support")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        mockMvc.perform(api.authPost("/api/v1/users/me/support", token)
                         .header(HttpHeaders.ORIGIN, WEB_APP_ORIGIN)
                         .contentType("multipart/form-data; boundary=oversized")
                         .content(new byte[70 * 1024]))

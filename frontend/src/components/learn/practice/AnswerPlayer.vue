@@ -264,14 +264,11 @@ async function submit(value: string | null, confidence: AnswerConfidence | null)
       : { itemKey: current.key, answer: value, confidence }
   const focusAtSubmit = document.activeElement
   submittingConfidence.value = confidence
-  let verdict: AnswerCheck | null
-  try {
-    verdict = await run.check(sent)
-  } finally {
-    submittingConfidence.value = null
-  }
+  // run.check never rejects: a failure resolves to null and shows in run.error.
+  const verdict = await run.check(sent)
+  submittingConfidence.value = null
   if (!verdict) return
-  const effectiveConfidence = verdict.effectiveConfidence !== undefined ? verdict.effectiveConfidence : confidence
+  const effectiveConfidence = verdict.effectiveConfidence
   answer.value = value
   check.value = verdict
   given.value = { ...sent, confidence: effectiveConfidence }

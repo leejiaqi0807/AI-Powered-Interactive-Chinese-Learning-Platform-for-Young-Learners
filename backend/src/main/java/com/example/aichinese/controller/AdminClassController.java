@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.PageResponse;
-import com.example.aichinese.dto.classes.AdminClassViews;
+import com.example.aichinese.dto.classes.AdminClassResponses;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.classes.AdminClassList;
@@ -39,7 +39,7 @@ public class AdminClassController {
     private final AdminClassList classList;
 
     @GetMapping("/classes")
-    public ApiResponse<PageResponse<AdminClassViews.ContentRow>> list(
+    public ApiResponse<PageResponse<AdminClassResponses.ContentRow>> list(
             @Size(max = 200, message = "Keyword must not exceed 200 characters.")
             @RequestParam(value = "keyword", required = false) String keyword,
             @Size(max = 40, message = "Type filter must not exceed 40 characters.")
@@ -52,7 +52,7 @@ public class AdminClassController {
     }
 
     @PostMapping("/classes")
-    public ApiResponse<AdminClassViews.ClassPage> createClass(
+    public ApiResponse<AdminClassResponses.ClassPage> createClass(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody ClassRequests.ClassDetails request) {
@@ -60,12 +60,12 @@ public class AdminClassController {
     }
 
     @GetMapping("/classes/{classId}")
-    public ApiResponse<AdminClassViews.ClassPage> getClass(@PathVariable Long classId) {
+    public ApiResponse<AdminClassResponses.ClassPage> getClass(@PathVariable Long classId) {
         return ApiResponse.success("Class retrieved successfully.", classes.classPage(classId));
     }
 
     @PutMapping("/classes/{classId}")
-    public ApiResponse<AdminClassViews.ClassPage> saveDetails(
+    public ApiResponse<AdminClassResponses.ClassPage> saveDetails(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long classId,
             @RequestParam(required = false) String expectedRevision,
@@ -74,21 +74,21 @@ public class AdminClassController {
     }
 
     @PostMapping("/classes/{classId}/publish")
-    public ApiResponse<AdminClassViews.ClassPage> publish(
+    public ApiResponse<AdminClassResponses.ClassPage> publish(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long classId) {
         return ApiResponse.success("Class published.", classes.publish(currentUser, classId));
     }
 
     @PostMapping("/classes/{classId}/archive")
-    public ApiResponse<AdminClassViews.ClassPage> archive(
+    public ApiResponse<AdminClassResponses.ClassPage> archive(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long classId) {
         return ApiResponse.success("Class archived.", classes.archive(currentUser, classId));
     }
 
     @PostMapping("/classes/{classId}/restore")
-    public ApiResponse<AdminClassViews.ClassPage> restore(
+    public ApiResponse<AdminClassResponses.ClassPage> restore(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long classId) {
         return ApiResponse.success("Class restored.", classes.restore(currentUser, classId));
@@ -104,7 +104,7 @@ public class AdminClassController {
 
     /** A class has 2 units: a third is refused (409). */
     @PostMapping("/classes/{classId}/units")
-    public ApiResponse<AdminClassViews.ClassPage> addUnit(
+    public ApiResponse<AdminClassResponses.ClassPage> addUnit(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long classId,
             @RequestParam(required = false) UUID operationId,
@@ -113,7 +113,7 @@ public class AdminClassController {
     }
 
     @PutMapping("/units/{unitId}")
-    public ApiResponse<AdminClassViews.ClassPage> renameUnit(
+    public ApiResponse<AdminClassResponses.ClassPage> renameUnit(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long unitId,
             @Valid @RequestBody ClassRequests.UnitTitle request) {
@@ -122,7 +122,7 @@ public class AdminClassController {
 
     /** Adds a draft lesson to the unit and answers with its editor. */
     @PostMapping("/units/{unitId}/lessons")
-    public ApiResponse<AdminClassViews.LessonEditor> addLesson(
+    public ApiResponse<AdminClassResponses.LessonEditor> addLesson(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long unitId,
             @RequestParam(required = false) UUID operationId,

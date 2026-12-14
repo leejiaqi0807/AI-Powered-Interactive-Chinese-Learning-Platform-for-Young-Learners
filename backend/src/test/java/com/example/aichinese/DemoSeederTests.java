@@ -16,8 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.aichinese.config.seed.DemoClassesSeeder;
 import com.example.aichinese.config.seed.DemoContentSeeder;
 import com.example.aichinese.config.seed.DemoPersonas;
-import com.example.aichinese.dto.classes.AdminClassViews;
-import com.example.aichinese.dto.classes.ClassViews;
+import com.example.aichinese.dto.classes.AdminClassResponses;
+import com.example.aichinese.dto.classes.ClassResponses;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.ClassEnrolment;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Lesson;
@@ -37,12 +38,14 @@ import com.example.aichinese.repository.RoleRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.classes.AdminClassList;
 import com.example.aichinese.service.classes.ClassAuthoringService;
 import com.example.aichinese.service.classes.ClassCatalogueService;
 import com.example.aichinese.service.classes.LessonEditorService;
 import com.example.aichinese.service.classes.StudentClassService;
 import com.example.aichinese.support.DemoProfileTest;
+import com.example.aichinese.support.TestPrincipals;
 
 @DemoProfileTest
 class DemoSeederTests {
@@ -52,6 +55,9 @@ class DemoSeederTests {
 
     @Autowired
     private DemoClassesSeeder demoClassesSeeder;
+
+    @Autowired
+    private RefreshTokenService refreshTokenService;
 
     @Autowired
     private UserRepository userRepository;
@@ -131,8 +137,8 @@ class DemoSeederTests {
 
     @Test
     void publishedClassesHaveTheirCatalogueDetailsAndCompleteLessons() {
-        Map<String, ClassViews.ClassCard> cards = catalogue.search(null, 0, 50).items().stream()
-                .collect(Collectors.toMap(ClassViews.ClassCard::title, Function.identity()));
+        Map<String, ClassResponses.ClassCard> cards = catalogue.search(null, 0, 50).items().stream()
+                .collect(Collectors.toMap(ClassResponses.ClassCard::title, Function.identity()));
         assertCard(cards, "Mandarin for Campus Life", "Study or exchange", 3, 5);
         assertCard(cards, "Chinese Through Film", "Personal interest", 5, 6);
         assertCard(cards, "Everyday Conversations", "Daily life", 3, 4);
@@ -141,53 +147,61 @@ class DemoSeederTests {
         assertCard(cards, "Study Abroad Survival", "Study or exchange", 3, 5);
         assertCard(cards, "Basic Work Mandarin", "Work and career", 3, 5);
         assertCard(cards, "Serving Customers", "Work and career", 4, 4);
-        for (ClassViews.ClassCard card : cards.values()) {
-            List<AdminClassViews.LessonRow> lessons = classAuthoring.classPage(card.id()).units().stream()
+        for (ClassResponses.ClassCard card : cards.values()) {
+            List<AdminClassResponses.LessonRow> lessons = classAuthoring.classPage(card.id()).units().stream()
                     .flatMap(unit -> unit.lessons().stream()).toList();
             assertThat(lessons).as(card.title()).hasSize(card.lessonCount());
             assertThat(lessons).allSatisfy(lesson -> {
                 assertThat(lesson.status()).isEqualTo(ContentStatus.PUBLISHED);
                 assertThat(lesson.hasUnpublishedChanges()).isFalse();
-                AdminClassViews.LessonEditor editor = lessonEditor.editor(lesson.id());
+                AdminClassResponses.LessonEditor editor = lessonEditor.editor(lesson.id());
                 assertThat(editor.checklist().missing()).as(lesson.title()).isEmpty();
                 assertThat(editor.video().durationSeconds()).as("A topic search has no playback duration").isNull();
                 assertThat(editor.quizzes().stream().mapToInt(quiz -> quiz.questions().size()).sum())
                         .as(lesson.title()).isEqualTo(5);
                 assertThat(editor.quizzes()).allSatisfy(quiz -> assertThat(quiz.hintsAllowed()).isTrue());
+                // As the editor requires: the answers of a question are all different.
+                assertThat(editor.quizzes()).flatExtracting(AdminClassResponses.Quiz::questions)
+                        .allSatisfy(question -> assertThat(question.options())
+                                .extracting(AdminClassResponses.QuestionOption::text).doesNotHaveDuplicates());
+                assertThat(editor.activities()).allSatisfy(activity -> {
+                    assertThat(activity.pairs()).extracting(LessonResponses.KeyPhrase::chinese).doesNotHaveDuplicates();
+                    assertThat(activity.pairs()).extracting(LessonResponses.KeyPhrase::meaning).doesNotHaveDuplicates();
+                });
             });
         }
     }
 
     @Test
     void theAdminsClassesAreInTheStatesOfThePrototype() {
-        Map<String, AdminClassViews.ContentRow> classes = classList.list(null, "CLASS", null, 0, 50).items().stream()
-                .collect(Collectors.toMap(AdminClassViews.ContentRow::title, Function.identity()));
+        Map<String, AdminClassResponses.ContentRow> classes = classList.list(null, "CLASS", null, 0, 50).items().stream()
+                .collect(Collectors.toMap(AdminClassResponses.ContentRow::title, Function.identity()));
         assertThat(classes).hasSize(11);
 
-        AdminClassViews.ClassPage campusLife = classAuthoring.classPage(classes.get("Mandarin for Campus Life").id());
+        AdminClassResponses.ClassPage campusLife = classAuthoring.classPage(classes.get("Mandarin for Campus Life").id());
         assertThat(campusLife.status()).isEqualTo(ContentStatus.PUBLISHED);
         assertThat(campusLife.category().name()).isEqualTo("Study or exchange");
         assertThat(campusLife.lessonCount()).isEqualTo(5);
-        assertThat(campusLife.units()).extracting(AdminClassViews.Unit::title)
+        assertThat(campusLife.units()).extracting(AdminClassResponses.Unit::title)
                 .containsExactly("First Conversations", "Campus Life");
-        List<AdminClassViews.LessonRow> lessons = campusLife.units().stream().flatMap(unit -> unit.lessons().stream()).toList();
-        assertThat(lessons).extracting(AdminClassViews.LessonRow::title).containsExactly(
+        List<AdminClassResponses.LessonRow> lessons = campusLife.units().stream().flatMap(unit -> unit.lessons().stream()).toList();
+        assertThat(lessons).extracting(AdminClassResponses.LessonRow::title).containsExactly(
                 "Meeting Classmates", "Room Numbers", "University Life", "Ordering Food at the Canteen", "Finding Places");
 
-        AdminClassViews.ClassPage foundations = classAuthoring.classPage(classes.get("Mandarin Foundations").id());
+        AdminClassResponses.ClassPage foundations = classAuthoring.classPage(classes.get("Mandarin Foundations").id());
         assertThat(foundations.status()).isEqualTo(ContentStatus.ARCHIVED);
-        assertThat(foundations.units()).extracting(AdminClassViews.Unit::title)
+        assertThat(foundations.units()).extracting(AdminClassResponses.Unit::title)
                 .containsExactly("Sounds and Tones", "First Words");
         assertThat(foundations.units().stream().flatMap(unit -> unit.lessons().stream()))
-                .extracting(AdminClassViews.LessonRow::title)
+                .extracting(AdminClassResponses.LessonRow::title)
                 .containsExactly("Tones in a Sentence", "Greetings", "Numbers 1–10", "Family Words", "Food and Drink");
 
-        AdminClassViews.ClassPage culture = classAuthoring.classPage(classes.get("Chinese Culture and Festivals").id());
+        AdminClassResponses.ClassPage culture = classAuthoring.classPage(classes.get("Chinese Culture and Festivals").id());
         assertThat(culture.status()).isEqualTo(ContentStatus.DRAFT);
         assertThat(culture.lessonCount()).isEqualTo(2);
         assertThat(culture.canPublish()).isFalse();
         assertThat(culture.bestAfterUnit()).isEqualTo(3);
-        AdminClassViews.ClassPage studyGroup = classAuthoring.classPage(classes.get("Study Group Mandarin").id());
+        AdminClassResponses.ClassPage studyGroup = classAuthoring.classPage(classes.get("Study Group Mandarin").id());
         assertThat(studyGroup.status()).isEqualTo(ContentStatus.DRAFT);
         assertThat(studyGroup.lessonCount()).isEqualTo(1);
     }
@@ -195,12 +209,12 @@ class DemoSeederTests {
     @Test
     void amiraChenHaoAndZhangYiHaveTheProgressOfThePrototype() {
         SecurityUserDetails amira = signedIn(DemoPersonas.STUDENT);
-        ClassViews.MyClasses myClasses = studentClasses.myClasses(amira);
+        ClassResponses.MyClasses myClasses = studentClasses.myClasses(amira);
         assertThat(myClasses.classes()).extracting(card -> card.summary().title())
                 .containsExactly("Mandarin for Campus Life", "Mandarin Foundations");
         assertThat(myClasses.moreClassCount()).isEqualTo(7);
 
-        ClassViews.MyClassCard campusLife = myClasses.classes().get(0);
+        ClassResponses.MyClassCard campusLife = myClasses.classes().get(0);
         assertThat(campusLife.archived()).isFalse();
         assertThat(campusLife.archivedAt()).isNull();
         assertThat(campusLife.completedLessons()).isEqualTo(2);
@@ -208,10 +222,10 @@ class DemoSeederTests {
         assertThat(campusLife.nextStep().lessonTitle()).isEqualTo("Meeting Classmates");
         assertThat(campusLife.nextStep().stepsDone()).isEqualTo(3);
         assertThat(campusLife.nextStep().stepsTotal()).isEqualTo(4);
-        List<ClassViews.LessonProgressRow> lessons = studentClasses
+        List<ClassResponses.LessonProgressRow> lessons = studentClasses
                 .classPage(amira, campusLife.summary().id())
                 .units().stream().flatMap(unit -> unit.lessons().stream()).toList();
-        assertThat(lessons).extracting(ClassViews.LessonProgressRow::title, ClassViews.LessonProgressRow::status)
+        assertThat(lessons).extracting(ClassResponses.LessonProgressRow::title, ClassResponses.LessonProgressRow::status)
                 .containsExactly(
                         tuple("Meeting Classmates", "IN_PROGRESS"),
                         tuple("Room Numbers", "COMPLETED"),
@@ -220,13 +234,13 @@ class DemoSeederTests {
                         tuple("Finding Places", "NOT_STARTED"));
 
         // Finished before an admin archived it: read-only, every lesson and result still there.
-        ClassViews.MyClassCard foundations = myClasses.classes().get(1);
+        ClassResponses.MyClassCard foundations = myClasses.classes().get(1);
         assertThat(foundations.archived()).isTrue();
         assertThat(foundations.archivedAt()).isNotNull();
         assertThat(foundations.completedLessons()).isEqualTo(5);
         assertThat(foundations.progressPercent()).isEqualTo(100);
         assertThat(foundations.lessons()).filteredOn(row -> row.title().equals("Greetings"))
-                .extracting(ClassViews.LessonProgressRow::status).containsExactly("COMPLETED");
+                .extracting(ClassResponses.LessonProgressRow::status).containsExactly("COMPLETED");
 
         assertThat(studentClasses.myClasses(signedIn(DemoPersonas.CHEN_HAO)).classes().get(0).completedLessons())
                 .isEqualTo(3);
@@ -263,7 +277,7 @@ class DemoSeederTests {
                 .findFirst()
                 .orElseThrow();
 
-        AdminClassViews.LessonEditor editor = lessonEditor.editor(orderingFood.getId());
+        AdminClassResponses.LessonEditor editor = lessonEditor.editor(orderingFood.getId());
 
         assertThat(editor.hasUnpublishedChanges()).isFalse();
         assertThat(editor.quizzes()).singleElement().satisfies(quiz -> {
@@ -291,12 +305,10 @@ class DemoSeederTests {
                 .filter(pkg -> pkg.getContentStatus() == ContentStatus.ARCHIVED)
                 .findFirst()
                 .orElseThrow();
-        assertThat(foundations.getStatusBeforeArchive()).isEqualTo(ContentStatus.PUBLISHED);
         assertThat(foundations.getUpdatedAt()).isEqualTo(foundations.getArchivedAt());
 
         LocalDateTime archivedAt = foundations.getArchivedAt();
         List<Long> lessonsAttemptedSinceArchiving = attemptRepository.findAll().stream()
-                .filter(attempt -> attempt.getQuiz().getLesson() != null)
                 .filter(attempt -> attempt.getCompletedAt().isAfter(archivedAt))
                 .map(attempt -> attempt.getQuiz().getLesson().getId())
                 .toList();
@@ -304,7 +316,7 @@ class DemoSeederTests {
                 .map(unit -> unit.unit().getId())
                 .toList();
         List<Long> foundationLessons = lessonRepository
-                .findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscCreatedAtAscIdAsc(unitIds).stream()
+                .findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(unitIds).stream()
                 .map(Lesson::getId)
                 .toList();
         assertThat(foundationLessons).hasSize(5);
@@ -337,9 +349,9 @@ class DemoSeederTests {
         });
     }
 
-    private static void assertCard(Map<String, ClassViews.ClassCard> cards, String title, String theme, int bestAfter,
+    private static void assertCard(Map<String, ClassResponses.ClassCard> cards, String title, String theme, int bestAfter,
             int lessons) {
-        ClassViews.ClassCard card = cards.get(title);
+        ClassResponses.ClassCard card = cards.get(title);
         assertThat(card).as(title).isNotNull();
         assertThat(card.topicName()).as(title).isEqualTo(theme);
         assertThat(card.bestAfterUnit()).as(title).isEqualTo(bestAfter);
@@ -347,6 +359,7 @@ class DemoSeederTests {
     }
 
     private SecurityUserDetails signedIn(DemoPersonas.Persona persona) {
-        return new SecurityUserDetails(userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
+        return TestPrincipals.signedIn(refreshTokenService,
+                userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
     }
 }

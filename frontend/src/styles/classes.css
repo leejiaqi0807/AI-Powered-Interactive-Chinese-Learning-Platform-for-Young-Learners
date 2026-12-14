@@ -111,7 +111,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 .class-catalogue-card-title,
 .student-classes-title {
   font-size: var(--type-h2-size);
-  line-height: var(--line-height-snug);
 }
 
 .class-catalogue-card-link {

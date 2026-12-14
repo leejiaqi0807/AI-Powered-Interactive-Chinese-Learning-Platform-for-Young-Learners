@@ -443,13 +443,6 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void shouldRejectProtectedRouteWithoutToken() throws Exception {
-        mockMvc.perform(get("/api/v1/students/home"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.success").value(false));
-    }
-
-    @Test
     void shouldReturnForbiddenWhenStudentAccessesAdminRoute() throws Exception {
         String token = api.registerStudent(uniqueEmail("forbidden-student"));
 
@@ -857,23 +850,25 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
 
     /** Asks for a reset link from {@code clientIp} and returns the token of the link e-mailed to {@code email}. */
     private String issueResetToken(String email, String clientIp) throws Exception {
-        long before = events.stream(EmailDeliveryRequested.class)
-                .filter(event -> email.equals(event.email()) && "Password reset request".equals(event.subject()))
-                .count();
+        int before = resetEmailsTo(email).size();
         mockMvc.perform(forgotPassword(email).with(fromRemoteAddress(clientIp)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        List<EmailDeliveryRequested> resetEmails = events.stream(EmailDeliveryRequested.class)
-                .filter(event -> email.equals(event.email()) && "Password reset request".equals(event.subject()))
-                .toList();
+        List<EmailDeliveryRequested> resetEmails = resetEmailsTo(email);
         assertThat(resetEmails)
                 .as("a new password reset email event should be published for %s", email)
-                .hasSize(Math.toIntExact(before + 1));
+                .hasSize(before + 1);
 
         Matcher matcher = RESET_TOKEN_PATTERN.matcher(resetEmails.getLast().body());
         assertThat(matcher.find()).as("the email body should hold the reset link").isTrue();
         return matcher.group(1);
+    }
+
+    private List<EmailDeliveryRequested> resetEmailsTo(String email) {
+        return events.stream(EmailDeliveryRequested.class)
+                .filter(event -> email.equals(event.email()) && "Password reset request".equals(event.subject()))
+                .toList();
     }
 
     private static MockCookie refreshCookie(String token) {

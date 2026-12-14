@@ -142,7 +142,7 @@ export const recoveryMessages = {
       'Ia telah digunakan, atau berusia lebih daripada 7 hari. Minta pentadbir menghantar jemputan baharu.',
     confirmTitle: 'Sahkan e-mel baharu anda',
     signupConfirmationUncertain:
-      'Kami belum dapat mengesahkan sama ada e-mel anda telah disahkan. Buka halaman Utama akaun ini untuk menyemak status e-mel.',
+      'Kami belum dapat mengesahkan sama ada e-mel anda telah disahkan. Buka Laman Utama akaun ini untuk menyemak status e-mel.',
     emailChangeUncertain:
       'Kami belum dapat mengesahkan sama ada e-mel anda telah ditukar. Cuba log masuk dengan alamat baharu. Jika berjaya, perubahan telah selesai.',
     confirming: 'Mengesahkan alamat e-mel baharu anda…',

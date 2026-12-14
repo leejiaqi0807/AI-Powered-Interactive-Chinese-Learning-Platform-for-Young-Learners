@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.plan.PlanRequests;
-import com.example.aichinese.dto.plan.PlanViews;
+import com.example.aichinese.dto.plan.PlanResponses;
 import com.example.aichinese.entity.LearningPlan;
 import com.example.aichinese.entity.LearningPlanStep;
 import com.example.aichinese.entity.StudentProfile;
@@ -88,16 +88,16 @@ public class LearningPlanService {
     // Setup
 
     /** The choices of the setup (and of "Update my goal"). */
-    public PlanViews.Options options() {
+    public PlanResponses.Options options() {
         Map<PlanSelfLevel, MandarinLevel> checkStarts = new EnumMap<>(PlanSelfLevel.class);
         for (PlanSelfLevel level : PlanSelfLevel.values()) {
             checkStarts.put(level, level.checkStart());
         }
-        return new PlanViews.Options(
+        return new PlanResponses.Options(
                 Arrays.stream(PlanReason.values())
-                        .map(reason -> new PlanViews.ReasonOption(reason, reason.suggestedGoals()))
+                        .map(reason -> new PlanResponses.ReasonOption(reason, reason.suggestedGoals()))
                         .toList(),
-                Arrays.stream(PlanPace.values()).map(PlanViews.PaceBand::of).toList(),
+                Arrays.stream(PlanPace.values()).map(PlanResponses.PaceBand::of).toList(),
                 checkStarts,
                 MAX_GOAL_TEXT,
                 // The day goal() checks a deadline against.
@@ -133,7 +133,7 @@ public class LearningPlanService {
      * student skipped it; with no published question, the level the check starts from for the student's own answer
      * to "how much Mandarin do you know"), saved as a draft that "Start my path" ({@link #confirm}) makes the plan.
      */
-    public PlanViews.Plan build(SecurityUserDetails currentUser, PlanRequests.BuildRequest request) {
+    public PlanResponses.Plan build(SecurityUserDetails currentUser, PlanRequests.BuildRequest request) {
         Instant now = clock.now();
         LocalDate today = clock.dayAt(now);
         LocalDateTime checkedAt = clock.serverTimeAt(now);
@@ -159,7 +159,7 @@ public class LearningPlanService {
      * plan changes at once; before the learner has a plan, it rebuilds the setup's draft (the result screen's "Edit
      * goal"), which still waits for "Start my path".
      */
-    public PlanViews.Plan updateGoal(SecurityUserDetails currentUser, PlanRequests.UpdateGoalRequest request) {
+    public PlanResponses.Plan updateGoal(SecurityUserDetails currentUser, PlanRequests.UpdateGoalRequest request) {
         var saved = receipts.completed(request.operationId(), currentUser.getUserId(), List.of("plan.goal", request), Long.class);
         if (saved.isPresent()) {
             return planView(currentUser, savedEdit(currentUser, saved.get()));
@@ -187,7 +187,7 @@ public class LearningPlanService {
      * "Start my path": the setup's plan becomes the learner's plan and the setup is done. Starting again (a second
      * click) returns the plan; without a plan, or with one built more than a day ago, there is nothing to start.
      */
-    public PlanViews.Plan confirm(SecurityUserDetails currentUser, Long basePlanId) {
+    public PlanResponses.Plan confirm(SecurityUserDetails currentUser, Long basePlanId) {
         LearningPlan started = transactions.writeReadCommitted(() -> {
             StudentProfile locked = lockStudent(currentUser);
             Long studentId = locked.getId();
@@ -237,7 +237,7 @@ public class LearningPlanService {
      * kept with the plan so that Home shows the same class (S3.19/S3.20) on any device. It applies to the plan on
      * screen: the learner's plan, or before one was started, the setup's plan.
      */
-    public PlanViews.Plan pickClass(SecurityUserDetails currentUser, Long classId, Long basePlanId) {
+    public PlanResponses.Plan pickClass(SecurityUserDetails currentUser, Long classId, Long basePlanId) {
         LearningPlan picked = transactions.writeReadCommitted(() -> {
             Long studentId = lockStudent(currentUser).getId();
             LearningPlan plan = lockedActive(studentId)
@@ -261,7 +261,7 @@ public class LearningPlanService {
      * same goal (without its target date once that date has passed, see {@link PlanComposer.Goal#startingOn});
      * otherwise only the check's details are updated and the path stays the same.
      */
-    public PlanViews.RetakeResult retake(SecurityUserDetails currentUser, PlanRequests.RetakeRequest request) {
+    public PlanResponses.RetakeResult retake(SecurityUserDetails currentUser, PlanRequests.RetakeRequest request) {
         record RetakeSnapshot(
                 PlanSnapshot expected,
                 LevelCheckService.Placement result,
@@ -295,7 +295,7 @@ public class LearningPlanService {
         });
         if (snapshot.result().answeredCount() == 0) {
             // No published question, so nothing was asked: the plan and its earlier check stay as they are, skills too.
-            return new PlanViews.RetakeResult(snapshot.expected().placement().level(), false);
+            return new PlanResponses.RetakeResult(snapshot.expected().placement().level(), false);
         }
         boolean rebuild = snapshot.rebuildInputs() != null;
         if (rebuild) {
@@ -310,23 +310,23 @@ public class LearningPlanService {
                 plan.setLevelCheckAnswered(snapshot.result().answeredCount());
             });
         }
-        return new PlanViews.RetakeResult(snapshot.result().level(), rebuild);
+        return new PlanResponses.RetakeResult(snapshot.result().level(), rebuild);
     }
 
     // Reading
 
     /** The student's plan, or null without one. */
     @Transactional(readOnly = true)
-    public PlanViews.Plan current(SecurityUserDetails currentUser, boolean includeDraft) {
+    public PlanResponses.Plan current(SecurityUserDetails currentUser, boolean includeDraft) {
         StudentProfile student = accessService.requireStudent(currentUser);
         return active(student).or(() -> includeDraft ? draft(student) : Optional.empty())
                 .map(plan -> assembler.plan(student, plan)).orElse(null);
     }
 
     @Transactional(readOnly = true)
-    public PlanViews.Overview overview(SecurityUserDetails currentUser) {
+    public PlanResponses.Overview overview(SecurityUserDetails currentUser) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        return new PlanViews.Overview(active(student)
+        return new PlanResponses.Overview(active(student)
                 .map(plan -> assembler.summary(student, plan, assembler.live(student, plan)))
                 .orElse(null));
     }
@@ -334,7 +334,7 @@ public class LearningPlanService {
     // Building
 
     /** The saved plan as the plan page shows it, read in a new read-only transaction after the save. */
-    private PlanViews.Plan planView(SecurityUserDetails currentUser, LearningPlan plan) {
+    private PlanResponses.Plan planView(SecurityUserDetails currentUser, LearningPlan plan) {
         return transactions.readOnly(() -> assembler.plan(accessService.requireStudent(currentUser), plan));
     }
 

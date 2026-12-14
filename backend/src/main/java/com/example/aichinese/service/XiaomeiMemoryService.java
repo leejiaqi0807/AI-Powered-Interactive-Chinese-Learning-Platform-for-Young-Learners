@@ -158,9 +158,9 @@ public class XiaomeiMemoryService {
         XiaomeiPlanGoal goal = shareableGoal(user);
         boolean goalRemembered = goal != null && notes.stream()
                 .noneMatch(note -> matchesGoal(goal, note, user.getDisplayName()) && note.getForgottenAt() != null);
-        String described = goalRemembered ? goalForPrompt(goal) : null;
-        if (described != null) {
-            parts.add("the goal of their learning plan is \"" + described + "\"");
+        // shareableGoal only returns a goal that goalForPrompt can describe.
+        if (goalRemembered) {
+            parts.add("the goal of their learning plan is \"" + goalForPrompt(goal) + "\"");
         }
         List<String> facts = notes.stream()
                 .filter(note -> !note.isPlanGoal() && note.getForgottenAt() == null)
@@ -229,7 +229,8 @@ public class XiaomeiMemoryService {
                 continue;
             }
             if (goal != null && !noted && matchesGoal(goal, note, user.getDisplayName())) {
-                // A legacy goal can be forgotten. Clean its title in place so its id and Undo still work.
+                // The learner's name may have changed since the note was saved, so the title may no longer be
+                // shareable: store it as it now reads, keeping the note's id, forgotten state and Undo.
                 note.setText(goal.goalTitle());
                 noted = true;
             } else {

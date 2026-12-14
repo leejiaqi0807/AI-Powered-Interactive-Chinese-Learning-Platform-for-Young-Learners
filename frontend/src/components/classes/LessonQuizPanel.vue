@@ -357,7 +357,7 @@ async function addQuiz(current: LessonEditor, hints: boolean, isCurrent: () => b
     )
   } catch (reason) {
     if (apiErrorStatus(reason) === 409 && isCurrent()) {
-      const fresh = await lessonEditorApi.get(current.lessonId, current.classId).catch(() => null)
+      const fresh = await lessonEditorApi.get(current.lessonId).catch(() => null)
       if (fresh && isCurrent()) emit('updated', fresh)
     }
     throw reason
@@ -398,7 +398,7 @@ async function setHints(input: HTMLInputElement): Promise<void> {
           : await addQuiz(current, allowed, isCurrent)
       } catch (reason) {
         if (!isCurrent() || apiErrorStatus(reason) === 409) throw reason
-        const fresh = await lessonEditorApi.get(current.lessonId, current.classId).catch(() => null)
+        const fresh = await lessonEditorApi.get(current.lessonId).catch(() => null)
         if (!isCurrent()) return
         if (!fresh) throw reason
         emit('updated', fresh)

@@ -444,7 +444,6 @@
 }
 
 .plan-path-head .plan-form-note {
-  flex: 0 1 auto;
   flex-wrap: wrap;
   max-width: 100%;
 }

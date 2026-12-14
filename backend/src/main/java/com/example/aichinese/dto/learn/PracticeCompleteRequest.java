@@ -16,7 +16,7 @@ import jakarta.validation.constraints.Size;
  */
 public record PracticeCompleteRequest(
         @Size(max = 40, message = "Too many answers.")
-        List<@NotNull(message = "Item is required.") @Valid PracticeItemAnswer> answers,
+        List<@NotNull(message = "Item is required.") @Valid PracticeItemAnswerRequest> answers,
 
         @Min(value = 0, message = "Strokes must not be negative.")
         @Max(value = 5000, message = "Too many strokes.")

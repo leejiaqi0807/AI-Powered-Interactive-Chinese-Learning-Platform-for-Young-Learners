@@ -44,7 +44,6 @@ const auth = useAuthStore()
 const { t } = useI18n()
 
 const role = useWorkspaceRole()
-const loadShellOnMount = !route.meta.focus && auth.isAuthenticated
 const navigationOpen = ref(false)
 const compactWindow = window.matchMedia?.('(max-width: 63.9375rem)')
 async function dockNavigation(): Promise<void> {
@@ -64,24 +63,22 @@ onBeforeUnmount(
 )
 
 // The sidebar's rank, XP and streak change after lessons, practice and reviews, and this layout stays mounted across
-// pages, so a signed-in learner's reward summary is read again after each navigation and each progress report.
-const { data: rewardSummary, reload: reloadRewardSummary } = useResource(
-  xpApi.rewards,
-  loadShellOnMount && role.value === 'STUDENT',
-)
+// pages, so a signed-in learner's reward summary is read on opening and again after each navigation and each progress
+// report (the watcher below).
+const { data: rewardSummary, reload: reloadRewardSummary } = useResource(xpApi.rewards, false)
 // Sidebar badges (mistakes waiting, open AI reports and support requests) follow the same rhythm.
-const navCountsResource = useResource(shellApi.navCounts, loadShellOnMount)
+const navCountsResource = useResource(shellApi.navCounts, false)
 const latestNavCounts = computed(() =>
   navCountsResource.error.value || navCountsResource.loading.value ? null : navCountsResource.data.value,
 )
 provide(navigationCountsKey, { latest: latestNavCounts })
-const unreadNotifications = useResource(notificationsApi.unreadCount, loadShellOnMount)
+const unreadNotifications = useResource(notificationsApi.unreadCount, false)
 provide(unreadNotificationsKey, unreadNotifications)
 
 // The card shows no badge until the first check finishes. A completed check can carry a null (offline) result.
 const { data: healthCheck, reload: reloadHealth } = useResource(
   async () => ({ health: await systemApi.health().catch(() => null) }),
-  loadShellOnMount && role.value === 'ADMIN',
+  false,
 )
 const sidebarProps = computed(() => ({
   rewardSummary: rewardSummary.value,
@@ -89,11 +86,15 @@ const sidebarProps = computed(() => ({
   health: healthCheck.value?.health,
 }))
 
-watch([() => route.path, progressVersion], () => {
-  if (route.meta.focus || !auth.isAuthenticated) return
-  if (role.value === 'STUDENT') void reloadRewardSummary()
-  void navCountsResource.reload()
-  void unreadNotifications.reload()
-  if (role.value === 'ADMIN') void reloadHealth()
-})
+watch(
+  [() => route.path, progressVersion],
+  () => {
+    if (route.meta.focus || !auth.isAuthenticated) return
+    if (role.value === 'STUDENT') void reloadRewardSummary()
+    void navCountsResource.reload()
+    void unreadNotifications.reload()
+    if (role.value === 'ADMIN') void reloadHealth()
+  },
+  { immediate: true },
+)
 </script>

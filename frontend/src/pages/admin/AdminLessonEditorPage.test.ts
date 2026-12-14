@@ -415,46 +415,40 @@ describe('AdminLessonEditorPage', () => {
     await router.push('/admin/content/classes/5/lessons/14')
     await flushPromises()
     expect(error().exists()).toBe(false)
-    expect(hint().text()).toBe('MP4, WebM or MOV')
+    expect(hint().text()).toBe('MP4, WebM or MOV · up to 200 MB')
   })
 
-  it.each([
-    [256 * 1024 * 1024, 'MP4, WebM or MOV · up to 256 MB'],
-    [undefined, 'MP4, WebM or MOV'],
-  ] as const)(
-    'uploads a large MOV with a configured or omitted size limit (%s) even if its metadata stalls',
-    async (videoUploadMaxBytes, hint) => {
-      api.get.mockResolvedValue(lesson(13, { videoUploadMaxBytes }))
-      const { wrapper } = await mountEditor()
-      const picker = wrapper.get<HTMLInputElement>('#lesson-video-file')
-      expect(wrapper.get('#lesson-video-file-hint').text()).toBe(hint)
-      expect(picker.attributes('accept')?.split(',')).toContain('.mov')
-      const title = '字'.repeat(199)
-      const file = fileWithSize(`${title}𠀀.mov`, 'video/quicktime', 201 * 1024 * 1024)
-      const revoke = vi.fn()
-      vi.stubGlobal(
-        'URL',
-        class extends URL {
-          static createObjectURL = () => 'blob:lesson-video'
-          static revokeObjectURL = revoke
-        },
-      )
-      vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
-      api.saveVideo.mockResolvedValue(lesson())
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      await chooseFile(picker, file)
-      expect(api.saveVideo).not.toHaveBeenCalled()
-      await vi.runOnlyPendingTimersAsync()
-      await flushPromises()
+  it('uploads a large MOV within the configured size limit even if its metadata stalls', async () => {
+    api.get.mockResolvedValue(lesson(13, { videoUploadMaxBytes: 256 * 1024 * 1024 }))
+    const { wrapper } = await mountEditor()
+    const picker = wrapper.get<HTMLInputElement>('#lesson-video-file')
+    expect(wrapper.get('#lesson-video-file-hint').text()).toBe('MP4, WebM or MOV · up to 256 MB')
+    expect(picker.attributes('accept')?.split(',')).toContain('.mov')
+    const title = '字'.repeat(199)
+    const file = fileWithSize(`${title}𠀀.mov`, 'video/quicktime', 201 * 1024 * 1024)
+    const revoke = vi.fn()
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = () => 'blob:lesson-video'
+        static revokeObjectURL = revoke
+      },
+    )
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
+    api.saveVideo.mockResolvedValue(lesson())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await chooseFile(picker, file)
+    expect(api.saveVideo).not.toHaveBeenCalled()
+    await vi.runOnlyPendingTimersAsync()
+    await flushPromises()
 
-      expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:lesson-video')
-      expect(api.saveVideo).toHaveBeenCalledExactlyOnceWith(
-        13,
-        { title, file, durationSeconds: null },
-        expect.any(AbortSignal),
-      )
-    },
-  )
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:lesson-video')
+    expect(api.saveVideo).toHaveBeenCalledExactlyOnceWith(
+      13,
+      { title, file, durationSeconds: null },
+      expect.any(AbortSignal),
+    )
+  })
 
   it('saves unsaved edits before it publishes them', async () => {
     const order: string[] = []
@@ -771,7 +765,7 @@ describe('AdminLessonEditorPage', () => {
     ['activity', { activities: [editorActivity('FLASHCARDS', 1, 'Campus greetings')] }, 'Campus greetings'],
     ['quiz', { quizzes: [quiz(1)] }, '1 question'],
   ])('previews a saved %s before a video or key phrases have been added', async (_, parts, expected) => {
-    api.get.mockResolvedValue(draftLesson({ ...parts }))
+    api.get.mockResolvedValue(draftLesson(parts))
     const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/21/preview')
 
     expect(wrapper.get('.lesson-preview-sheet').text()).toContain(expected)
@@ -814,41 +808,6 @@ describe('AdminLessonEditorPage', () => {
       '食堂shítáng · canteen',
     ])
     expect(wrapper.text()).not.toContain('Cards from the lesson’s key phrases')
-  })
-
-  it('opens a shared lesson read-only in each owning class', async () => {
-    api.get.mockImplementation(async (id: number, classId: number) =>
-      lesson(id, {
-        classId,
-        classTitle: `Owner ${classId}`,
-        editable: false,
-        units: [{ id: 70, title: 'Shared', shared: true }],
-      }),
-    )
-    const { wrapper, router } = await mountEditor()
-    expect(api.get).toHaveBeenCalledWith(13, 5)
-    expect(wrapper.get('[data-testid="read-only-reason"]').text()).toContain('shared with another class')
-    expect(wrapper.find('[data-testid="archive-lesson"]').exists()).toBe(false)
-    expect(wrapper.get<HTMLInputElement>('#lesson-title').element.disabled).toBe(true)
-    await router.push('/admin/content/classes/6/lessons/13')
-    await flushPromises()
-    expect(api.get).toHaveBeenCalledWith(13, 6)
-    expect(wrapper.get('.breadcrumb').text()).toContain('Owner 6')
-    expect(wrapper.get('.lesson-footer a').attributes('href')).toBe('/admin/content/classes/6')
-  })
-
-  it('disables shared units as destinations for an editable lesson', async () => {
-    api.get.mockResolvedValue(
-      lesson(13, {
-        units: [
-          { id: 70, title: 'Own unit' },
-          { id: 71, title: 'Shared', shared: true },
-        ],
-      }),
-    )
-    const { wrapper } = await mountEditor()
-    expect(wrapper.get<HTMLOptionElement>('#lesson-unit option[value="70"]').element.disabled).toBe(false)
-    expect(wrapper.get<HTMLOptionElement>('#lesson-unit option[value="71"]').element.disabled).toBe(true)
   })
 
   it('shows a lesson of an archived class read-only, with the way back to its class', async () => {

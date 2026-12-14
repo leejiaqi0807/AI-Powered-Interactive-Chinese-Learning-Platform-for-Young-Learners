@@ -1380,8 +1380,6 @@ a.sidebar-status:hover {
 }
 
 .select {
-  -webkit-appearance: none;
-  -moz-appearance: none;
   appearance: none;
   padding-block: var(--space-2);
   padding-right: var(--space-10);
@@ -2056,11 +2054,9 @@ a.sidebar-status:hover {
   border-radius: var(--radius-pill);
   background: var(--color-white-a16);
   color: var(--text-on-dark);
-  font: inherit;
   font-weight: var(--font-weight-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
-  cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 

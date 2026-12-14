@@ -64,7 +64,7 @@ export interface AnswerCheck {
   readonly meaning: string | null
   readonly explanation: string | null
   /** Practice confidence as recorded by the server (e.g. GUESS when an earlier hint was served). */
-  readonly effectiveConfidence?: AnswerConfidence | null
+  readonly effectiveConfidence: AnswerConfidence | null
 }
 
 /**

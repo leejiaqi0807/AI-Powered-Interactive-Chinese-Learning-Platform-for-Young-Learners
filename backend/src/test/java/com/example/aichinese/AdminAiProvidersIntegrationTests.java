@@ -1,0 +1,498 @@
+package com.example.aichinese;
+
+import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.example.aichinese.entity.enums.AiFeature;
+import com.example.aichinese.service.ai.AiProviderSettingsService;
+import com.example.aichinese.service.ai.AiTestSupport;
+import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.support.LearningApiTestClient;
+import com.example.aichinese.support.StubHttpServer;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.TextNode;
+import com.sun.net.httpserver.HttpExchange;
+
+/**
+ * The admin AI providers page end to end: settings per feature saved without a restart, the key encrypted and never
+ * returned, revisions and retries, field errors, "use these settings for all text features", Off and Default keeping
+ * the saved values, a key sealed under another JWT secret, the connection test, and the learner-facing status and
+ * public settings following the saved settings. The server has no AI key of its own here; requests go to a stub.
+ */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
+
+    private static final String PROVIDERS = "/api/v1/admin/ai/providers";
+    private static final String KEY = "sk-test-key-abcd1234";
+    private static final String STALE =
+            "These AI provider settings changed while you were editing. Reload the page to see the saved values.";
+    private static final String KEY_AGAIN = "Enter the API key again: the provider or its address changed.";
+    private static final List<String> AUTHORIZATIONS = new CopyOnWriteArrayList<>();
+    private static StubHttpServer provider;
+
+    @DynamicPropertySource
+    static void stubProvider(DynamicPropertyRegistry registry) throws IOException {
+        if (provider == null) {
+            provider = StubHttpServer.start("/", AdminAiProvidersIntegrationTests::answer);
+        }
+        registry.add("app.ai.enable-real-provider", () -> "true");
+        registry.add("app.ai.provider", () -> "openai");
+        registry.add("app.ai.api-key", () -> "");
+        registry.add("app.ai.api-key-file", () -> "");
+    }
+
+    @AfterAll
+    static void stopProvider() {
+        if (provider != null) {
+            provider.close();
+            provider = null;
+        }
+    }
+
+    @BeforeEach
+    @AfterEach
+    void forgetSavedSettings() {
+        jdbc.update("delete from ai_feature_configs");
+        jdbc.update("delete from audit_logs where action_type like 'ADMIN_AI_PROVIDER%'");
+        AUTHORIZATIONS.clear();
+    }
+
+    @Test
+    void everyFeatureIsListedInOrderWithTheServerDefaultsAndOnlyAdminsSeeIt() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(api.authGet(PROVIDERS, admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.masterSwitchOn").value(true))
+                .andExpect(jsonPath("$.data.serverDefaults.text.configured").value(false))
+                .andExpect(jsonPath("$.data.serverDefaults.text.provider").value("openai"))
+                .andExpect(jsonPath("$.data.serverDefaults.text.model").value("gpt-5.6-luna"))
+                .andExpect(jsonPath("$.data.serverDefaults.text.imageCapable").value(true))
+                .andExpect(jsonPath("$.data.serverDefaults.speech.configured").value(false))
+                .andExpect(jsonPath("$.data.serverDefaults.video.configured").value(false))
+                .andExpect(jsonPath("$.data.features", hasSize(AiFeature.values().length)))
+                .andExpect(jsonPath("$.data.features[0].feature").value("CHAT_TUTOR"))
+                .andExpect(jsonPath("$.data.features[0].kind").value("TEXT"))
+                .andExpect(jsonPath("$.data.features[0].source").value("DEFAULT"))
+                .andExpect(jsonPath("$.data.features[0].revision").value(0))
+                .andExpect(jsonPath("$.data.features[0].apiKeySet").value(false))
+                .andExpect(jsonPath("$.data.features[0].status.available").value(false))
+                .andExpect(jsonPath("$.data.features[0].status.problem").value("NOT_CONFIGURED"))
+                .andExpect(jsonPath("$.data.features[6].kind").value("IMAGE"))
+                .andExpect(jsonPath("$.data.features[7].feature").value("PRONUNCIATION_CHECK"))
+                .andExpect(jsonPath("$.data.features[8].feature").value("LIVE_VIDEO"))
+                .andExpect(jsonPath("$.data.features[8].status.problem").value("NOT_CONFIGURED"));
+
+        String student = api.registerStudent(uniqueEmail("ai-providers-student"));
+        mockMvc.perform(api.authGet(PROVIDERS, student)).andExpect(status().isForbidden());
+        mockMvc.perform(api.jsonPut(PROVIDERS + "/CHAT_TUTOR?expectedRevision=0", student, Map.of("source", "OFF")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void aSavedKeyIsEncryptedMaskedNeverReturnedAndUsedOnTheNextRequest() throws Exception {
+        String admin = api.adminToken();
+        MvcResult saved = mockMvc.perform(save(admin, "CHAT_TUTOR", 0, customOpenAi(KEY)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[0].source").value("CUSTOM"))
+                .andExpect(jsonPath("$.data.features[0].revision").value(1))
+                .andExpect(jsonPath("$.data.features[0].provider").value("openai"))
+                .andExpect(jsonPath("$.data.features[0].apiBaseUrl").value(provider.baseUrl()))
+                .andExpect(jsonPath("$.data.features[0].apiKeySet").value(true))
+                .andExpect(jsonPath("$.data.features[0].apiKeyHint").value("…1234"))
+                .andExpect(jsonPath("$.data.features[0].status.available").value(true))
+                .andExpect(jsonPath("$.data.features[0].status.model").value("test-model"))
+                .andExpect(jsonPath("$.data.features[0].updatedBy").isString())
+                .andExpect(jsonPath("$.data.features[0].updatedAt").isString())
+                .andReturn();
+        assertThat(saved.getResponse().getContentAsString()).doesNotContain(KEY);
+        assertThat(mockMvc.perform(api.authGet(PROVIDERS, admin)).andReturn().getResponse().getContentAsString())
+                .doesNotContain(KEY);
+        String stored = jdbc.queryForObject(
+                "select secret_ciphertext from ai_feature_configs where feature = 'CHAT_TUTOR'", String.class);
+        assertThat(stored).startsWith("v1:").doesNotContain(KEY);
+        assertThat(auditDescriptions(AiProviderSettingsService.UPDATE_ACTION))
+                .containsExactly("Admin set CHAT_TUTOR to CUSTOM (openai) with a new API key.");
+
+        // Learners see only the features that can be used now; the privacy pages name the provider.
+        String student = api.registerStudent(uniqueEmail("ai-providers-chat"));
+        mockMvc.perform(api.authGet("/api/v1/ai/status", student))
+                .andExpect(jsonPath("$.data.features.CHAT_TUTOR").value(true))
+                .andExpect(jsonPath("$.data.features.QUIZ_GENERATOR").value(false));
+        mockMvc.perform(get("/api/v1/public/platform-settings"))
+                .andExpect(jsonPath("$.data.aiProviders[0]").value("openai"))
+                .andExpect(jsonPath("$.data.aiProviders", hasSize(1)))
+                .andExpect(jsonPath("$.data.handwritingProvider").value(nullValue()))
+                .andExpect(jsonPath("$.data.pronunciationAvailable").value(false))
+                .andExpect(jsonPath("$.data.liveVideoDeploymentId").doesNotExist());
+
+        JsonNode reply = api.chat(student, Map.of("message", "How do I say hello?", "languagePreference", "en"));
+        assertThat(reply.path("status").asText()).isEqualTo("SUCCESS");
+        assertThat(AUTHORIZATIONS).containsExactly("Bearer " + KEY);
+        assertThat(jdbc.queryForMap("select provider_name, model_name from ai_usage_logs order by id desc limit 1"))
+                .containsEntry("provider_name", "openai")
+                .containsEntry("model_name", "test-model");
+    }
+
+    @Test
+    void aRetryOfTheSameValuesSucceedsWithoutAuditWhileAStaleRevisionIsAConflict() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(save(admin, "QUIZ_DRAFT", 0, customOpenAi(KEY))).andExpect(status().isOk());
+        mockMvc.perform(save(admin, "QUIZ_DRAFT", 0, customOpenAi(KEY)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[5].revision").value(1));
+        assertThat(auditDescriptions(AiProviderSettingsService.UPDATE_ACTION)).hasSize(1);
+
+        Map<String, Object> otherModel = customOpenAi(null);
+        otherModel.put("modelName", "other-model");
+        mockMvc.perform(save(admin, "QUIZ_DRAFT", 0, otherModel))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(containsString("Reload the page")));
+        mockMvc.perform(save(admin, "QUIZ_DRAFT", 1, otherModel))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[5].revision").value(2))
+                .andExpect(jsonPath("$.data.features[5].modelName").value("other-model"))
+                .andExpect(jsonPath("$.data.features[5].apiKeySet").value(true));
+        mockMvc.perform(api.authGet("/api/v1/admin/ai/quiz-draft/availability", admin))
+                .andExpect(jsonPath("$.data.available").value(true));
+    }
+
+    @Test
+    void invalidSettingsAreRefusedFieldByField() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 0,
+                        Map.of("source", "CUSTOM", "provider", "deepseek", "effort", "high")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.modelName[0]").value("Enter the model name for this provider."))
+                .andExpect(jsonPath("$.fieldErrors.apiKey[0]").value("Enter the API key."))
+                .andExpect(jsonPath("$.fieldErrors.effort[0]")
+                        .value("Effort applies to Anthropic models only. Leave it empty."));
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 0, Map.of("source", "CUSTOM", "provider", "openai",
+                        "apiBaseUrl", "https://api.example.test/v1?token=x", "apiKey", "has space")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.apiBaseUrl").isArray())
+                .andExpect(jsonPath("$.fieldErrors.apiKey[0]").value(containsString("without spaces")));
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 0, Map.of("source", "CUSTOM", "provider", "openai-compatible",
+                        "modelName", "llama3", "apiKey", KEY)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.apiBaseUrl[0]")
+                        .value("Enter the API base URL of the OpenAI-compatible provider."));
+        mockMvc.perform(save(admin, "HANDWRITING_CHECK", 0, Map.of("source", "CUSTOM", "provider", "deepseek",
+                        "modelName", "deepseek-chat", "apiKey", KEY)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.provider[0]").value(containsString("read images")));
+        mockMvc.perform(save(admin, "PRONUNCIATION_CHECK", 0, Map.of("source", "DEFAULT", "provider", "openai")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.provider[0]").value("This setting does not apply to this feature."));
+        mockMvc.perform(save(admin, "LIVE_VIDEO", 0, Map.of("source", "CUSTOM", "deploymentId", "bad id!")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.deploymentId").isArray());
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 0, Map.of("provider", "openai")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.source").isArray());
+        mockMvc.perform(save(admin, "NOT_A_FEATURE", 0, Map.of("source", "OFF")))
+                .andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("select count(*) from ai_feature_configs", Long.class)).isZero();
+    }
+
+    /**
+     * A saved key is only ever sent where it was entered for: another address, another provider at the same address,
+     * or another provider after the feature was switched Off or to the server default all need the key again.
+     */
+    @Test
+    void theSavedKeyIsOnlySentWhereItWasEntered() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 0, customOpenAi(KEY))).andExpect(status().isOk());
+        Map<String, Object> elsewhere = customOpenAi(null);
+        elsewhere.put("apiBaseUrl", "http://127.0.0.1:9/v1");
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, elsewhere))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.apiKey[0]").value(KEY_AGAIN));
+
+        Map<String, Object> otherProviderSameUrl = customOpenAi(null);
+        otherProviderSameUrl.put("provider", "openai-compatible");
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, otherProviderSameUrl))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.apiKey[0]").value(KEY_AGAIN));
+
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, Map.of("source", "OFF"))).andExpect(status().isOk());
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 2, Map.of("source", "CUSTOM", "provider", "anthropic")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.apiKey[0]").value(KEY_AGAIN));
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 2, Map.of("source", "DEFAULT"))).andExpect(status().isOk());
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 3, Map.of("source", "CUSTOM", "provider", "deepseek",
+                        "modelName", "deepseek-chat")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.apiKey[0]").value(KEY_AGAIN));
+
+        // Back to where the key was entered: no key needed.
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 3, customOpenAi(null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[0].status.available").value(true));
+        assertThat(jdbc.queryForObject("select provider from ai_feature_configs where feature = 'CHAT_TUTOR'",
+                String.class)).isEqualTo("openai");
+    }
+
+    /**
+     * Admin A edits an outdated page while admin B has switched the provider: A is told to reload (409), not asked
+     * for the key again because of a provider change A never made.
+     */
+    @Test
+    void anOutdatedEditorIsToldToReloadBeforeAnyCheckOfTheSavedKey() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 0, customOpenAi(KEY))).andExpect(status().isOk());
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, Map.of("source", "CUSTOM", "provider", "anthropic",
+                        "apiBaseUrl", provider.baseUrl(), "apiKey", "sk-ant-other-5678")))
+                .andExpect(status().isOk());
+
+        Map<String, Object> outdated = customOpenAi(null);
+        outdated.put("modelName", "other-model");
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, outdated))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(STALE));
+        // Errors in the outdated editor's own values are still its own to fix.
+        outdated.put("modelName", "has space");
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, outdated))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.modelName").isArray())
+                .andExpect(jsonPath("$.fieldErrors.apiKey").doesNotExist());
+        assertThat(jdbc.queryForObject("select provider from ai_feature_configs where feature = 'CHAT_TUTOR'",
+                String.class)).isEqualTo("anthropic");
+    }
+
+    @Test
+    void offAndDefaultKeepTheSavedValuesSoSwitchingBackIsOneClick() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(save(admin, "STORY_GENERATOR", 0, customOpenAi(KEY))).andExpect(status().isOk());
+        mockMvc.perform(save(admin, "STORY_GENERATOR", 1, Map.of("source", "OFF")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[3].source").value("OFF"))
+                .andExpect(jsonPath("$.data.features[3].status.problem").value("OFF"))
+                .andExpect(jsonPath("$.data.features[3].provider").value("openai"))
+                .andExpect(jsonPath("$.data.features[3].apiKeySet").value(true));
+        String student = api.registerStudent(uniqueEmail("ai-providers-off"));
+        mockMvc.perform(api.authGet("/api/v1/ai/status", student))
+                .andExpect(jsonPath("$.data.features.STORY_GENERATOR").value(false));
+
+        mockMvc.perform(save(admin, "STORY_GENERATOR", 2, Map.of("source", "DEFAULT")))
+                .andExpect(jsonPath("$.data.features[3].status.problem").value("NOT_CONFIGURED"));
+        mockMvc.perform(save(admin, "STORY_GENERATOR", 3, customOpenAi(null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[3].status.available").value(true));
+        assertThat(auditDescriptions(AiProviderSettingsService.UPDATE_ACTION)).contains(
+                "Admin set STORY_GENERATOR to OFF.", "Admin set STORY_GENERATOR to DEFAULT.",
+                "Admin set STORY_GENERATOR to CUSTOM (openai).");
+    }
+
+    /**
+     * One feature's Custom settings copied to the text features: a feature switched Off stays off, the handwriting
+     * check only gets a provider that reads images, and the copy is refused (409) once the source feature changed
+     * after the admin confirmed it.
+     */
+    @Test
+    void oneFeaturesSettingsCanBeUsedForEveryTextFeature() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(api.authPost(applyAll("CHAT_TUTOR", 0), admin))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Save this feature with its own (Custom) settings first."));
+        mockMvc.perform(save(admin, "STORY_GENERATOR", 0, Map.of("source", "OFF"))).andExpect(status().isOk());
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 0, customOpenAi(KEY))).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(PROVIDERS + "/apply-to-all?from=CHAT_TUTOR", admin))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(STALE));
+        mockMvc.perform(api.authPost(applyAll("CHAT_TUTOR", 0), admin))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(STALE));
+        assertThat(auditDescriptions(AiProviderSettingsService.APPLY_ALL_ACTION)).isEmpty();
+
+        MvcResult applied = mockMvc.perform(api.authPost(applyAll("CHAT_TUTOR", 1), admin))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode features = api.data(applied).path("features");
+        for (JsonNode feature : features) {
+            String name = feature.path("feature").asText();
+            boolean copied = List.of("TEXT", "IMAGE").contains(feature.path("kind").asText())
+                    && !"STORY_GENERATOR".equals(name);
+            assertThat(feature.path("source").asText()).as(name)
+                    .isEqualTo(copied ? "CUSTOM" : "STORY_GENERATOR".equals(name) ? "OFF" : "DEFAULT");
+            assertThat(feature.path("apiKeySet").asBoolean()).as(name).isEqualTo(copied);
+            assertThat(feature.path("status").path("available").asBoolean()).as(name).isEqualTo(copied);
+        }
+        assertThat(applied.getResponse().getContentAsString()).doesNotContain(KEY);
+        assertThat(auditDescriptions(AiProviderSettingsService.APPLY_ALL_ACTION)).singleElement()
+                .asString().contains("CHAT_TUTOR", "openai", "HANDWRITING_CHECK").doesNotContain("STORY_GENERATOR");
+        // The privacy pages say where handwriting photos go now.
+        mockMvc.perform(get("/api/v1/public/platform-settings"))
+                .andExpect(jsonPath("$.data.handwritingProvider").value("openai"));
+
+        // A text-only provider leaves the handwriting check as it was.
+        mockMvc.perform(save(admin, "QUIZ_DRAFT", 1, Map.of("source", "CUSTOM", "provider", "deepseek",
+                "apiBaseUrl", provider.baseUrl(), "modelName", "deepseek-chat", "apiKey", "sk-deepseek-5678")))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authPost(applyAll("QUIZ_DRAFT", 2), admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[0].provider").value("deepseek"))
+                .andExpect(jsonPath("$.data.features[0].apiKeyHint").value("…5678"))
+                .andExpect(jsonPath("$.data.features[3].source").value("OFF"))
+                .andExpect(jsonPath("$.data.features[6].provider").value("openai"));
+        mockMvc.perform(api.authPost(applyAll("PRONUNCIATION_CHECK", 0), admin))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aKeySealedUnderAnotherJwtSecretMustBeEnteredAgain() throws Exception {
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("""
+                insert into ai_feature_configs (feature, source, provider, secret_ciphertext, secret_hint, version,
+                    created_at, updated_at)
+                values ('CHAT_TUTOR', 'CUSTOM', 'openai', ?, '…9999', 0, ?, ?)
+                """, AiTestSupport.cipher("AnotherJwtSecretForTheSameServer0123456789").encrypt("sk-old-9999"), now, now);
+        String admin = api.adminToken();
+        mockMvc.perform(api.authGet(PROVIDERS, admin))
+                .andExpect(jsonPath("$.data.features[0].status.problem").value("KEY_UNREADABLE"))
+                .andExpect(jsonPath("$.data.features[0].apiKeySet").value(true));
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, Map.of("source", "CUSTOM", "provider", "openai")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.apiKey[0]")
+                        .value("The saved key can no longer be read. Enter the API key again."));
+        mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", admin))
+                .andExpect(jsonPath("$.data.ok").value(false))
+                .andExpect(jsonPath("$.data.message")
+                        .value("The saved key can no longer be read. Enter it again and save."));
+    }
+
+    @Test
+    void theConnectionTestUsesTheSavedSettingsOutsideTheUsageLog() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ok").value(false))
+                .andExpect(jsonPath("$.data.message").value("The server default has no AI provider for this feature."))
+                .andExpect(jsonPath("$.data.detail").value(nullValue()));
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 0, customOpenAi(KEY))).andExpect(status().isOk());
+        long usageRows = jdbc.queryForObject("select count(*) from ai_usage_logs", Long.class);
+
+        mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ok").value(true))
+                .andExpect(jsonPath("$.data.message").value("The provider answered. The connection works."))
+                .andExpect(jsonPath("$.data.detail").value(nullValue()));
+        assertThat(AUTHORIZATIONS).containsExactly("Bearer " + KEY);
+
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, customOpenAi("sk-wrong-key-0000"))).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", admin))
+                .andExpect(jsonPath("$.data.ok").value(false))
+                .andExpect(jsonPath("$.data.message").value("The provider did not answer."))
+                .andExpect(jsonPath("$.data.detail").value("Provider answered with HTTP 401."));
+        assertThat(jdbc.queryForObject("select count(*) from ai_usage_logs", Long.class)).isEqualTo(usageRows);
+        mockMvc.perform(api.authPost(PROVIDERS + "/PRONUNCIATION_CHECK/test", admin)).andExpect(status().isBadRequest());
+    }
+
+    /** Each "Test connection" may be a paid provider call: a few per admin, then 429. */
+    @Test
+    void theConnectionTestIsLimitedPerAdmin() throws Exception {
+        String email = uniqueEmail("ai-providers-tester");
+        api.registerStudentAccount(email);
+        Long userId = user(email).getId();
+        jdbc.update("update user_roles set role_id = (select id from roles where name = 'ADMIN') where user_id = ?",
+                userId);
+        try {
+            String tester = api.login(email, LearningApiTestClient.USER_PASSWORD);
+            for (int test = 0; test < 10; test++) {
+                mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", tester)).andExpect(status().isOk());
+            }
+            mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", tester)).andExpect(status().isTooManyRequests());
+            // Another admin's tests are counted on their own.
+            mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", api.adminToken())).andExpect(status().isOk());
+        } finally {
+            jdbc.update("update user_roles set role_id = (select id from roles where name = 'STUDENT') where user_id = ?",
+                    userId);
+            jdbc.update("update users set active = false where id = ?", userId);
+        }
+    }
+
+    @Test
+    void pronunciationAndLiveVideoSettingsReachTheLearnerPages() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(save(admin, "PRONUNCIATION_CHECK", 0, Map.of("source", "CUSTOM", "secretId", "AKIDtest",
+                        "secretKey", "tencent-secret-5555", "appId", "1251234567")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[7].secretId").value("AKIDtest"))
+                .andExpect(jsonPath("$.data.features[7].appId").value("1251234567"))
+                .andExpect(jsonPath("$.data.features[7].secretKeySet").value(true))
+                .andExpect(jsonPath("$.data.features[7].secretKeyHint").value("…5555"))
+                .andExpect(jsonPath("$.data.features[7].apiKeySet").value(false))
+                .andExpect(jsonPath("$.data.features[7].status.available").value(true));
+        mockMvc.perform(save(admin, "LIVE_VIDEO", 0, Map.of("source", "CUSTOM", "deploymentId", "d-123_live")))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/public/platform-settings"))
+                .andExpect(jsonPath("$.data.pronunciationAvailable").value(true))
+                .andExpect(jsonPath("$.data.liveVideoDeploymentId").value("d-123_live"))
+                .andExpect(jsonPath("$.data.aiProviders").isEmpty());
+        String student = api.registerStudent(uniqueEmail("ai-providers-speech"));
+        mockMvc.perform(api.authGet("/api/v1/ai/status", student))
+                .andExpect(jsonPath("$.data.features.PRONUNCIATION_CHECK").value(true))
+                .andExpect(jsonPath("$.data.features.CHAT_TUTOR").value(false));
+    }
+
+    private MockHttpServletRequestBuilder save(String admin, String feature, long revision, Map<String, ?> body)
+            throws Exception {
+        return api.jsonPut(PROVIDERS + "/" + feature + "?expectedRevision=" + revision, admin, body);
+    }
+
+    private static String applyAll(String from, long expectedRevision) {
+        return PROVIDERS + "/apply-to-all?from=" + from + "&expectedRevision=" + expectedRevision;
+    }
+
+    private static Map<String, Object> customOpenAi(String apiKey) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("source", "CUSTOM");
+        body.put("provider", "openai");
+        body.put("apiBaseUrl", provider.baseUrl());
+        body.put("modelName", "test-model");
+        body.put("apiKey", apiKey);
+        return body;
+    }
+
+    private List<String> auditDescriptions(String action) {
+        return jdbc.queryForList("select description from audit_logs where action_type = ? order by id", String.class,
+                action);
+    }
+
+    /** Answers like the OpenAI Responses API for the test key only. */
+    private static void answer(HttpExchange exchange) throws IOException {
+        String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+        AUTHORIZATIONS.add(authorization);
+        StubHttpServer.requestBody(exchange);
+        if (!("Bearer " + KEY).equals(authorization)) {
+            StubHttpServer.respond(exchange, 401, "{}");
+            return;
+        }
+        StubHttpServer.respondJson(exchange, """
+                {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":%s}]}],
+                 "usage":{"total_tokens":7}}
+                """.formatted(TextNode.valueOf("OK. 你好 (nǐ hǎo) means hello.")));
+    }
+}

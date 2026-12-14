@@ -17,7 +17,7 @@ public interface LessonProgressRepository extends JpaRepository<LessonProgress, 
 
     /**
      * Opened lessons that are still published and belong to a class the learner currently joined (published, or
-     * archived after publication so joined learners retain read access).
+     * archived: joined learners keep read access).
      */
     String VISIBLE_OPENED_LESSON_WHERE = """
             where p.student.user.id = :userId
@@ -28,9 +28,8 @@ public interface LessonProgressRepository extends JpaRepository<LessonProgress, 
                   join ClassEnrolment e on e.coursePackage = item.coursePackage
                   where item.module = l.module
                     and e.student = p.student
-                    and (item.coursePackage.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
-                         or (item.coursePackage.contentStatus = com.example.aichinese.entity.enums.ContentStatus.ARCHIVED
-                             and item.coursePackage.statusBeforeArchive = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED))
+                    and item.coursePackage.contentStatus in (com.example.aichinese.entity.enums.ContentStatus.PUBLISHED,
+                                                             com.example.aichinese.entity.enums.ContentStatus.ARCHIVED)
               )
             """;
 

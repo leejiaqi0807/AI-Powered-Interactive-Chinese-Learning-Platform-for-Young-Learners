@@ -42,7 +42,9 @@ public class AdminAuditController {
     public record AuditQueryParams(
             @Size(max = 200, message = "Keyword must not exceed 200 characters.")
             String keyword,
-            @Size(max = 100) List<@Size(max = MAX_ACTION_TYPE_LENGTH) String> matchedActions,
+            @Size(max = 100, message = "Choose at most {max} action types.")
+            List<@Size(max = MAX_ACTION_TYPE_LENGTH, message = "Action type must not exceed {max} characters.") String>
+                    matchedActions,
             @Size(max = MAX_ACTION_TYPE_LENGTH, message = "Action type must not exceed {max} characters.")
             String actionType,
             @Size(max = 200, message = "Actor must not exceed 200 characters.")

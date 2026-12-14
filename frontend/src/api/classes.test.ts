@@ -60,7 +60,6 @@ describe('class API wrappers', () => {
     const blob = await videoBlob('/api/v1/students/classes/lessons/11/video', controller.signal)
 
     expect(blob).toBe(payload)
-    expect(calls).toHaveLength(1)
     expect(calls).toMatchObject([
       {
         url: '/students/classes/lessons/11/video',

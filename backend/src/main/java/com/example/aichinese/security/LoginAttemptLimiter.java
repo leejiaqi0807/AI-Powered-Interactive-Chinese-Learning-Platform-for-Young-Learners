@@ -29,8 +29,6 @@ public class LoginAttemptLimiter {
     static final Duration LOCK_DURATION = Duration.ofMinutes(15);
 
     static final int MAX_TRACKED_ATTEMPT_RECORDS = 10_000;
-    private static final int MAX_EMAIL_KEY_LENGTH = 320;
-    private static final int MAX_IP_KEY_LENGTH = 64;
     private static final int ANONYMIZED_KEY_LENGTH = 16;
     private static final int LOCK_STRIPES = 64;
 
@@ -117,9 +115,7 @@ public class LoginAttemptLimiter {
     }
 
     private static String key(String email, String clientIp) {
-        String normalisedEmail = FixedWindowCounter.normalizeKeyPart(email, MAX_EMAIL_KEY_LENGTH, true);
-        String normalisedIp = FixedWindowCounter.normalizeKeyPart(clientIp, MAX_IP_KEY_LENGTH, false);
-        return normalisedEmail + "|" + normalisedIp;
+        return FixedWindowCounter.emailKeyPart(email) + "|" + FixedWindowCounter.ipKeyPart(clientIp);
     }
 
     /** The key for a log line: a prefix of its hash, so the line names neither the e-mail address nor the IP. */

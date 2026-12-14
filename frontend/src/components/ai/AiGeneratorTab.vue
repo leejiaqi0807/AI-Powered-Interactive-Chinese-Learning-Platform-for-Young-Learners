@@ -250,9 +250,7 @@ function report(): void {
   if (!generation.value) return
   const { result, topic: resultTopic } = generation.value
   const storyResult = story.value
-  const titleLine = storyResult?.titleTranslation
-    ? [result.title, storyResult.titleTranslation].filter(Boolean).join(' · ')
-    : (result.title ?? '')
+  const titleLine = [result.title, storyResult?.titleTranslation].filter(Boolean).join(' · ')
   const storyLines =
     storyResult?.lines.map((line) => [line.chinese, line.pinyin, line.translation].filter(Boolean).join(' | ')) ?? []
   const vocabularyLines = storyResult

@@ -57,17 +57,17 @@ public class OpenAiCompatibleAiProviderClient extends HttpAiProviderClient {
         }
         Object finishReason = choiceMap.get("finish_reason");
         if ("content_filter".equals(finishReason)) {
-            return AiProviderResult.failure(FILTERED_ERROR, tokens);
+            return AiProviderResult.failure(AiProviderCalls.FILTERED_ERROR, tokens);
         }
         if ("length".equals(finishReason) && prompt.expectJson()) {
-            return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
+            return AiProviderResult.failure(AiProviderCalls.INCOMPLETE_ERROR, tokens);
         }
         if (!(choiceMap.get("message") instanceof Map<?, ?> messageMap)) {
             return AiProviderResult.failure("Provider response message format was invalid.", tokens);
         }
         if (messageMap.get("refusal") instanceof String refusal && !refusal.isBlank()) {
-            return AiProviderResult.failure(FILTERED_ERROR, tokens);
+            return AiProviderResult.failure(AiProviderCalls.FILTERED_ERROR, tokens);
         }
-        return textResult(messageMap.get("content") instanceof String text ? text : null, tokens);
+        return AiProviderCalls.textResult(messageMap.get("content") instanceof String text ? text : null, tokens);
     }
 }

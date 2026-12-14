@@ -46,11 +46,10 @@
           <span class="authoring-tile" aria-hidden="true">{{ unitIndex + 1 }}</span>
           <div class="row-list-copy">
             <h3 class="row-list-title">{{ unit.title }}</h3>
-            <span v-if="unit.shared" class="row-list-meta">{{ t('adminClasses.units.sharedReadOnly') }}</span>
             <span v-if="!unit.lessons.length" class="row-list-meta">{{ t('adminClasses.units.noLessons') }}</span>
           </div>
           <button
-            v-if="editable && !unit.shared"
+            v-if="editable"
             type="button"
             class="btn btn-ghost btn-sm"
             :aria-label="t('adminClasses.units.renameLabel', { title: unit.title })"
@@ -79,25 +78,19 @@
                   class="btn btn-secondary btn-sm"
                   :to="{ name: 'admin-lesson', params: { classId, lessonId: lesson.id } }"
                   :aria-label="
-                    t(
-                      unit.shared || lesson.status === 'ARCHIVED'
-                        ? 'adminClasses.list.openLabel'
-                        : 'adminClasses.units.editLabel',
-                      {
-                        title: lesson.title,
-                      },
-                    )
+                    t(lesson.status === 'ARCHIVED' ? 'adminClasses.list.openLabel' : 'adminClasses.units.editLabel', {
+                      title: lesson.title,
+                    })
                   "
                 >
-                  <IconGlyph
-                    :name="unit.shared || lesson.status === 'ARCHIVED' ? 'chevronRight' : 'edit'"
-                    :size="16"
-                  />{{ t(unit.shared || lesson.status === 'ARCHIVED' ? 'common.open' : 'common.edit') }}
+                  <IconGlyph :name="lesson.status === 'ARCHIVED' ? 'chevronRight' : 'edit'" :size="16" />{{
+                    t(lesson.status === 'ARCHIVED' ? 'common.open' : 'common.edit')
+                  }}
                 </RouterLink>
               </div>
             </li>
           </ul>
-          <div v-if="editable && !unit.shared" class="class-unit-add">
+          <div v-if="editable" class="class-unit-add">
             <button
               type="button"
               class="btn btn-secondary btn-sm"

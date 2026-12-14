@@ -6,7 +6,6 @@
       v-model="model"
       class="input"
       :type="visible ? 'text' : 'password'"
-      :disabled="disabled"
       spellcheck="false"
       autocapitalize="off"
       autocorrect="off"
@@ -16,10 +15,9 @@
     <button
       class="btn btn-ghost btn-icon btn-sm auth-password-toggle"
       type="button"
-      :aria-label="t('common.showPassword')"
+      :aria-label="toggleLabel || t('common.showPassword')"
       :aria-pressed="visible"
       :aria-controls="id"
-      :disabled="disabled"
       @mousedown.prevent
       @click="visible = !visible"
     >
@@ -35,11 +33,12 @@ import { useI18n } from 'vue-i18n'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 
 /**
- * A password field with its show / hide button (sign-in, create account, reset, admin invite and account settings).
+ * A password field with its show / hide button (sign-in, create account, reset, admin invite and account settings),
+ * also used for API keys (`toggleLabel` then names what the button shows, "Show key").
  * Every other attribute (`autocomplete`, `placeholder`, `aria-*`, `required`, listeners such as `blur`) goes to the input.
  */
 defineOptions({ inheritAttrs: false })
-defineProps<{ id: string; disabled?: boolean }>()
+defineProps<{ id: string; toggleLabel?: string }>()
 
 const model = defineModel<string>({ required: true })
 const inputRef = ref<HTMLInputElement | null>(null)

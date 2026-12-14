@@ -18,11 +18,13 @@ import com.example.aichinese.dto.system.PublicPlatformSettingsResponse;
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.SystemSetting;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.ai.AiAvailabilityService;
+import com.example.aichinese.service.ai.AiRoute;
 import com.example.aichinese.service.ai.AiUsageLimiter;
 import com.example.aichinese.util.TextUtils;
 
@@ -121,11 +123,20 @@ public class PlatformSettingsService {
 
     @Transactional(readOnly = true)
     public PublicPlatformSettingsResponse getPublicPlatformSettings() {
-        AiAvailabilityService.Availability ai = aiAvailabilityService.getAvailability();
+        Map<AiFeature, AiRoute> routes = aiAvailabilityService.resolveAll();
+        List<String> providers = routes.values().stream()
+                .filter(route -> route.feature().kind().textProvider() && route.available())
+                .map(AiRoute::provider)
+                .distinct()
+                .sorted()
+                .toList();
+        AiRoute handwriting = routes.get(AiFeature.HANDWRITING_CHECK);
         return new PublicPlatformSettingsResponse(
                 stringSetting(AI_DISCLAIMER_TEXT),
-                ai.model(),
-                ai.available() ? ai.provider() : null);
+                providers,
+                handwriting.available() ? handwriting.provider() : null,
+                routes.get(AiFeature.PRONUNCIATION_CHECK).available(),
+                routes.get(AiFeature.LIVE_VIDEO).deploymentId());
     }
 
     /** Admin "Sensitive-word filter" toggle, enforced by {@link ContentSafetyService} for class content and {@code AiSafetyGuard} for AI requests. */

@@ -2,7 +2,6 @@ package com.example.aichinese.entity.base;
 
 import com.example.aichinese.entity.Lesson;
 
-import jakarta.persistence.Column;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -11,9 +10,10 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * A practice activity type that a class lesson can hold (flashcards, character tracing or matching). The lesson's
- * activities are listed in their type's fixed slot order. An activity of a lesson revision remembers the published
- * activity it was copied from, so publishing updates that activity and preserves students' completions.
+ * A practice activity type that a class lesson can hold (flashcards, character tracing or matching). A lesson has at
+ * most one activity of each type, listed in the type's fixed slot order ({@code ClassActivityType#lessonPosition}). An
+ * activity of a lesson revision remembers the published activity it was copied from, so publishing updates that
+ * activity and preserves students' completions.
  */
 @Getter
 @Setter
@@ -24,9 +24,6 @@ public abstract class LessonActivity extends PracticeActivityContent {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "lesson_id")
     private Lesson lesson;
-
-    @Column(name = "lesson_position")
-    private Integer lessonPosition;
 
     /** Identifier of the published activity this working-copy activity was copied from; null otherwise. */
     public abstract Long getRevisionSourceId();

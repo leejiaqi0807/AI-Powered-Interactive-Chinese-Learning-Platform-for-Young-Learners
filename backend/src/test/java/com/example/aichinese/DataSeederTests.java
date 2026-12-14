@@ -1,8 +1,10 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.ConfigFixtures.environment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -13,7 +15,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -63,7 +64,7 @@ class DataSeederTests {
 
     @Test
     void shouldSeedEssentialReferenceDataWithoutDefaultAdmin() {
-        // Learners and admins: there are no teachers.
+        // Learners and admins.
         assertThat(roleRepository.findAll()).extracting(Role::getName)
                 .containsExactlyInAnyOrder(RoleName.STUDENT, RoleName.ADMIN);
         assertThat(learningCategoryRepository.findAllByOrderBySortOrderAscNameAsc())
@@ -99,16 +100,13 @@ class DataSeederTests {
         SystemSettingRepository settings = mock(SystemSettingRepository.class);
         UserRepository users = mock(UserRepository.class);
         AuthService auth = mock(AuthService.class);
-        when(roles.findByName(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(new Role()));
-        when(categories.findByName(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(new LearningCategory()));
-        when(badges.findByName(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(new Badge()));
-        when(settings.existsBySettingKey(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(roles.findByName(any())).thenReturn(Optional.of(new Role()));
+        when(categories.findByName(any())).thenReturn(Optional.of(new LearningCategory()));
+        when(badges.findByName(any())).thenReturn(Optional.of(new Badge()));
+        when(settings.existsBySettingKey(any())).thenReturn(true);
 
-        MockEnvironment environment = new MockEnvironment();
-        if (prod) {
-            environment.setActiveProfiles("prod");
-        }
-        DataSeeder seeder = new DataSeeder(roles, categories, badges, settings, users, auth, environment, validator);
+        DataSeeder seeder = new DataSeeder(roles, categories, badges, settings, users, auth,
+                prod ? environment("prod") : environment(), validator);
         ReflectionTestUtils.setField(seeder, "defaultAdminEmail", email);
         ReflectionTestUtils.setField(seeder, "defaultAdminPassword", password);
 

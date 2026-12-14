@@ -38,11 +38,9 @@ export interface EmailChangeResponse {
 
 export const SUPPORT_STATUSES = ['OPEN', 'ANSWERED', 'SOLVED'] as const
 export type SupportStatus = (typeof SUPPORT_STATUSES)[number]
-/** VERIFICATION only labels requests sent while teachers still applied to the platform; the forms no longer offer it. */
-export type SupportTopic = 'ACCOUNT' | 'CLASSES' | 'LEARNING' | 'AI_HELPER' | 'VERIFICATION' | 'SAFETY' | 'OTHER'
-export type SelectableSupportTopic = Exclude<SupportTopic, 'VERIFICATION'>
-/** A signed-in learner or a visitor of the Help page; TEACHER marks requests teacher accounts sent before 2026-11. */
-export type SupportRequesterRole = 'STUDENT' | 'TEACHER' | 'VISITOR'
+export type SupportTopic = 'ACCOUNT' | 'CLASSES' | 'LEARNING' | 'AI_HELPER' | 'SAFETY' | 'OTHER'
+/** A signed-in learner or a visitor of the Help page. */
+export type SupportRequesterRole = 'STUDENT' | 'VISITOR'
 
 export interface SupportRequestSummary {
   id: number
@@ -63,7 +61,8 @@ export interface SupportRequestSummary {
 export interface SupportMessage {
   id: number
   fromSupport: boolean
-  deliveryStatus?: 'PENDING' | 'ACCEPTED' | 'UNCONFIRMED' | null
+  /** The email delivery of a reply from support; null for a requester's message. */
+  deliveryStatus: 'PENDING' | 'ACCEPTED' | 'UNCONFIRMED' | null
   authorName: string | null
   body: string
   createdAt: string
@@ -83,7 +82,7 @@ export interface SupportQueueResponse {
 
 /** "Contact support" of a signed-in learner (S11.03, X2.21). */
 export interface NewSupportRequest {
-  topic: SelectableSupportTopic
+  topic: SupportTopic
   subject: string
   message: string
   screenshot?: File | null
@@ -96,7 +95,7 @@ export interface SupportRequestCreated {
 
 export interface VisitorSupportMessage {
   email: string
-  topic: SelectableSupportTopic
+  topic: SupportTopic
   message: string
   /** The page's interface language: the e-mails that bring support's replies use it. */
   language: AppLanguage
@@ -113,7 +112,7 @@ export interface AdminUserListItem {
   joinedAt: string
 }
 
-export type AuditCategory = 'ACCOUNT' | 'CONTENT' | 'AI' | 'SUPPORT' | 'LEARNING' | 'SYSTEM'
+export type AuditCategory = 'ACCOUNT' | 'CONTENT' | 'AI' | 'SUPPORT' | 'SYSTEM'
 
 export interface AuditEntry {
   id: number
@@ -129,11 +128,9 @@ export interface AuditEntry {
   createdAt: string
 }
 
-export interface AdminUserDetail extends Omit<AdminUserListItem, 'role'> {
-  /** Null for an account whose former role was removed. */
-  role: UserRole | null
+export interface AdminUserDetail extends AdminUserListItem {
   /** True once the learner permanently deleted their account; deleted accounts cannot be reactivated or deactivated. */
-  deleted?: boolean
+  deleted: boolean
   deactivation: { actorName: string | null; reason: string | null; at: string } | null
   self: boolean
   /** The account's own recent events ("Account created", "Account deactivated" …), newest first. */

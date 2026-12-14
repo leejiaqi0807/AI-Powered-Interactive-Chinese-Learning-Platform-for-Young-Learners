@@ -2,8 +2,8 @@ package com.example.aichinese.config.seed;
 
 import java.util.List;
 
-import com.example.aichinese.dto.learn.LevelCheckQuestionData.Option;
-import com.example.aichinese.dto.learn.LevelCheckQuestionData.Request;
+import com.example.aichinese.dto.learn.LevelCheckQuestionDto.Option;
+import com.example.aichinese.dto.learn.LevelCheckQuestionDto.Request;
 import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;

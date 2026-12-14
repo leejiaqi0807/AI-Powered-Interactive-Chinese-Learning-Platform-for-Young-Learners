@@ -1,2 +1,2 @@
-backend/mvnw text eol=lf
-docker/*.sh text eol=lf
+* text=auto eol=lf
+*.cmd text eol=crlf

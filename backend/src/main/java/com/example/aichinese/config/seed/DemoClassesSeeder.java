@@ -40,7 +40,6 @@ import com.example.aichinese.entity.TracingExercise;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.VideoProgress;
 import com.example.aichinese.entity.base.LessonActivity;
-import com.example.aichinese.entity.enums.ClassActivityType;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.RecordedVideoSourceType;
 import com.example.aichinese.entity.enums.RoleName;
@@ -250,7 +249,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
     }
 
     private void archive(CoursePackage coursePackage, int daysAgo) {
-        coursePackage.setStatusBeforeArchive(coursePackage.getContentStatus());
         coursePackage.setContentStatus(ContentStatus.ARCHIVED);
         coursePackage.setArchivedAt(clock.daysAgo(daysAgo, 10, 0));
         coursePackage.setUpdatedAt(coursePackage.getArchivedAt());
@@ -288,7 +286,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
         lesson.setModule(unit);
         lesson.setTitle(spec.title());
         lesson.setSummary(spec.summary());
-        lesson.setEstimatedDurationMinutes(spec.minutes());
         lesson.setUnitPosition(position);
         lesson.setContentStatus(status);
         lesson.setCreatedAt(clock.daysAgo(daysAgo, 10, position));
@@ -338,7 +335,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
         card.setCreatedByUser(author);
         card.setContentStatus(status);
         card.setLesson(lesson);
-        card.setLessonPosition(ClassActivityType.FLASHCARDS.lessonPosition());
         return persist(card);
     }
 
@@ -348,7 +344,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
         tracing.setCreatedByUser(author);
         tracing.setContentStatus(status);
         tracing.setLesson(lesson);
-        tracing.setLessonPosition(ClassActivityType.TRACING.lessonPosition());
         TracingCharacters.write(tracing, characters.stream()
                 .map(word -> new ClassRequests.TraceCharacter(word.chinese(), word.pinyin(), word.meaning()))
                 .toList());
@@ -361,7 +356,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
         matching.setCreatedByUser(author);
         matching.setContentStatus(status);
         matching.setLesson(lesson);
-        matching.setLessonPosition(ClassActivityType.MATCHING.lessonPosition());
         entityManager.persist(matching);
         int order = 1;
         for (Word pair : pairs) {

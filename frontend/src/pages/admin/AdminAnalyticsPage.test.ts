@@ -45,7 +45,6 @@ async function savedCsv(): Promise<{ text: string; fileName: string }> {
 describe('AdminAnalyticsPage', () => {
   beforeEach(() => {
     overview.analytics.mockReset()
-    download.saveBlobDownload.mockReset()
     overview.analytics.mockImplementation(async (days: AdminAnalyticsResponse['days']) => analytics(days))
   })
 

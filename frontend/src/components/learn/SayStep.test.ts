@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 
 import { stubSpeech } from '@/test/fakeSpeech'
@@ -46,10 +46,6 @@ describe('SayStep (say a phrase from the lesson)', () => {
   beforeEach(() => {
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
     recorder.current = fakeRecorder()
-    setPermission(null)
-  })
-
-  afterEach(() => {
     setPermission(null)
   })
 

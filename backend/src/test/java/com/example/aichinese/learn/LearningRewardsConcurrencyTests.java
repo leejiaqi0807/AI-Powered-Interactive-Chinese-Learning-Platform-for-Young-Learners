@@ -14,9 +14,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import com.example.aichinese.dto.learn.LessonCompleteRequest;
 import com.example.aichinese.dto.learn.PracticeCompleteRequest;
-import com.example.aichinese.dto.learn.PracticeItemAnswer;
-import com.example.aichinese.dto.learn.QuestionAnswer;
-import com.example.aichinese.dto.learn.XpResult;
+import com.example.aichinese.dto.learn.PracticeItemAnswerRequest;
+import com.example.aichinese.dto.learn.QuestionAnswerRequest;
+import com.example.aichinese.dto.learn.XpResultResponse;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.base.PracticeActivityContent;
@@ -43,10 +43,10 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void overlappingLessonCompletionsAwardXpOnce() throws Exception {
-        Learner student = newStudent();
+        Learner student = registerLearner("xp-overlap");
         LearnLesson lesson = learnLesson("The four tones · 声调");
-        List<QuestionAnswer> answers = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId()).stream()
-                .map(question -> new QuestionAnswer(question.getId(), question.getAnswer()))
+        List<QuestionAnswerRequest> answers = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId()).stream()
+                .map(question -> new QuestionAnswerRequest(question.getId(), question.getAnswer()))
                 .toList();
         LessonCompleteRequest request = new LessonCompleteRequest(answers);
 
@@ -56,7 +56,7 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void overlappingPracticeCompletionsAwardXpOnce() throws Exception {
-        Learner student = newStudent();
+        Learner student = registerLearner("xp-overlap");
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "Asking the Way");
         PracticeCompleteRequest request = listeningCompleteRequest(set);
 
@@ -67,12 +67,12 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
     /** Practice reads its set before locking the profile; READ_COMMITTED must still see the first completion. */
     @Test
     void delayedPracticeCompletionAfterPreLockReadAwardsXpOnce() throws Exception {
-        Learner student = newStudent();
+        Learner student = registerLearner("xp-overlap");
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "Asking the Way");
         PracticeCompleteRequest request = listeningCompleteRequest(set);
 
-        AtomicReference<XpResult> delayedResult = new AtomicReference<>();
-        AtomicReference<XpResult> firstResult = new AtomicReference<>();
+        AtomicReference<XpResultResponse> delayedResult = new AtomicReference<>();
+        AtomicReference<XpResultResponse> firstResult = new AtomicReference<>();
         withPausedOperation(
                 pause -> withAfterMethod(accessService, "requireStudent", pause, () -> delayedResult.set(
                         practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null).xp())),
@@ -83,27 +83,23 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
     }
 
     private PracticeCompleteRequest listeningCompleteRequest(PracticeActivityContent set) {
-        List<PracticeItemAnswer> answers = practiceCatalog.content(PracticeType.LISTENING, set).items().stream()
-                .map(item -> new PracticeItemAnswer(item.key(), item.gradable().answer(), null, false))
+        List<PracticeItemAnswerRequest> answers = practiceCatalog.content(PracticeType.LISTENING, set).items().stream()
+                .map(item -> new PracticeItemAnswerRequest(item.key(), item.gradable().answer(), null, false))
                 .toList();
         return new PracticeCompleteRequest(answers, null);
     }
 
-    private Learner newStudent() throws Exception {
-        return registerLearner("xp-overlap");
-    }
-
     /** Holds the first completion's student_profiles row lock until the competing call blocks on it in InnoDB. */
-    private void assertSerializedOnProfileLock(StudentProfile student, Supplier<XpResult> complete) throws Exception {
-        AtomicReference<XpResult> firstResult = new AtomicReference<>();
-        XpResult waitingResult = withRowLock(jdbc, "student_profiles",
+    private void assertSerializedOnProfileLock(StudentProfile student, Supplier<XpResultResponse> complete) throws Exception {
+        AtomicReference<XpResultResponse> firstResult = new AtomicReference<>();
+        XpResultResponse waitingResult = withRowLock(jdbc, "student_profiles",
                 pause -> withAfterMethod(xpService, "begin", pause, () -> firstResult.set(complete.get())),
                 complete::get);
 
         assertSingleAward(student, firstResult.get(), waitingResult);
     }
 
-    private void assertSingleAward(StudentProfile student, XpResult first, XpResult second) {
+    private void assertSingleAward(StudentProfile student, XpResultResponse first, XpResultResponse second) {
         assertThat(first.xpEarned()).isPositive();
         assertThat(second.xpEarned()).isZero();
         assertThat(second.bonusXp()).isZero();

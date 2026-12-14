@@ -91,9 +91,7 @@
                 </td>
                 <td class="admin-cell-muted admin-cell-line" :title="row.classTitle ?? undefined">
                   <template v-if="row.classTitle">{{ row.classTitle }}</template>
-                  <template v-else>
-                    <span aria-hidden="true">—</span>
-                  </template>
+                  <span v-else aria-hidden="true">—</span>
                 </td>
                 <td>
                   <StatusPill :label="t(`adminClasses.statuses.${row.status}`)" :tone="contentStatusTone(row.status)" />

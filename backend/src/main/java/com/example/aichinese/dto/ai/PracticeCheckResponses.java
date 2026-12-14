@@ -18,8 +18,8 @@ public final class PracticeCheckResponses {
     }
 
     /**
-     * One scored check. New recordings have {@code pronunciation}; the old sub-score fields read historical records.
-     * {@code feedback} is the written comment and {@code tips} what to work on.
+     * One scored check. A recording has {@code pronunciation}, its acoustic sub-scores and issues. {@code feedback} is
+     * the written comment and {@code tips} what to work on.
      */
     public record Check(
             Long id,
@@ -27,8 +27,6 @@ public final class PracticeCheckResponses {
             String targetText,
             String lessonTitle,
             int score,
-            Integer clarityScore,
-            Integer paceScore,
             PronunciationFeedback pronunciation,
             String headline,
             String feedback,

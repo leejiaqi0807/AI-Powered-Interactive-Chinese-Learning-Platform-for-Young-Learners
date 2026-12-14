@@ -5,15 +5,13 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.UploadProperties;
-import com.example.aichinese.dto.classes.AdminClassViews;
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.AdminClassResponses;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.LearningModule;
@@ -52,29 +50,26 @@ class LessonEditorAssembler {
     private final UploadProperties uploadProperties;
 
     /** The editor of the lesson, showing its working copy while it has one. */
-    AdminClassViews.LessonEditor view(CoursePackage coursePackage, Lesson lesson) {
+    AdminClassResponses.LessonEditor view(CoursePackage coursePackage, Lesson lesson) {
         Lesson shown = content.revisionOf(lesson).orElse(lesson);
         return view(coursePackage, lesson, shown, shown.getRevisionOf() != null && diff.hasChanges(shown));
     }
 
     /** Overload used when the caller has already resolved {@code shown} and whether it has unpublished changes. */
-    AdminClassViews.LessonEditor view(
+    AdminClassResponses.LessonEditor view(
             CoursePackage coursePackage, Lesson lesson, Lesson shown, boolean hasUnpublishedChanges) {
-        Set<Long> exclusiveUnits = content.exclusiveUnitIds(coursePackage.getId());
-        boolean editable = exclusiveUnits.contains(lesson.getModule().getId())
-                && coursePackage.getContentStatus() != ContentStatus.ARCHIVED
+        boolean editable = coursePackage.getContentStatus() != ContentStatus.ARCHIVED
                 && lesson.getContentStatus() != ContentStatus.ARCHIVED;
         List<LearningModule> units = content.units(coursePackage);
         EditorContent parts = readEditorContent(shown);
-        return new AdminClassViews.LessonEditor(
+        return new AdminClassResponses.LessonEditor(
                 lesson.getId(),
                 coursePackage.getId(),
                 coursePackage.getTitle(),
                 coursePackage.getContentStatus(),
                 lesson.getModule().getId(),
                 lesson.getModule().getTitle(),
-                units.stream().map(unit -> new AdminClassViews.UnitOption(
-                        unit.getId(), unit.getTitle(), !exclusiveUnits.contains(unit.getId()))).toList(),
+                units.stream().map(unit -> new AdminClassResponses.UnitOption(unit.getId(), unit.getTitle())).toList(),
                 lesson.getContentStatus(),
                 hasUnpublishedChanges,
                 editable,
@@ -89,7 +84,7 @@ class LessonEditorAssembler {
 
     /** The publish checks, on the version the editor shows (the working copy of a published lesson). */
     void requireComplete(Lesson shown) {
-        AdminClassViews.Checklist checklist = readEditorContent(shown).checklist();
+        AdminClassResponses.Checklist checklist = readEditorContent(shown).checklist();
         if (!checklist.videoAdded() || !checklist.keyPhrasesAdded()
                 || !checklist.activitiesComplete() || !checklist.quizzesReady()) {
             throw new ResponseStatusException(BAD_REQUEST,
@@ -106,40 +101,40 @@ class LessonEditorAssembler {
 
     private EditorContent readEditorContent(Lesson lesson) {
         Long lessonId = lesson.getId();
-        AdminClassViews.Video video = content.video(lessonId)
-                .map(found -> new AdminClassViews.Video(found.getTitle(), found.getDurationSeconds()))
+        AdminClassResponses.Video video = content.video(lessonId)
+                .map(found -> new AdminClassResponses.Video(found.getTitle(), found.getDurationSeconds()))
                 .orElse(null);
-        List<LessonViews.KeyPhrase> keyPhrases = content.keyPhraseViews(lessonId);
-        List<AdminClassViews.Activity> activities = content.activities(lessonId).stream().map(this::activityView).toList();
-        List<AdminClassViews.Quiz> quizzes = content.quizzes(lessonId).stream().map(this::quizView).toList();
+        List<LessonResponses.KeyPhrase> keyPhrases = content.keyPhraseViews(lessonId);
+        List<AdminClassResponses.Activity> activities = content.activities(lessonId).stream().map(this::activityView).toList();
+        List<AdminClassResponses.Quiz> quizzes = content.quizzes(lessonId).stream().map(this::quizView).toList();
         return new EditorContent(video, keyPhrases, activities, quizzes);
     }
 
-    private AdminClassViews.Activity activityView(LessonActivity activity) {
+    private AdminClassResponses.Activity activityView(LessonActivity activity) {
         return switch (activity) {
-            case TracingExercise tracing -> new AdminClassViews.Activity(
+            case TracingExercise tracing -> new AdminClassResponses.Activity(
                     ClassActivityType.TRACING, tracing.getId(), tracing.getTitle(),
                     ClassActivityType.TRACING.lessonPosition(), TracingCharacters.read(tracing), List.of(), List.of());
-            case MatchingGame game -> new AdminClassViews.Activity(
+            case MatchingGame game -> new AdminClassResponses.Activity(
                     ClassActivityType.MATCHING, game.getId(), game.getTitle(),
                     ClassActivityType.MATCHING.lessonPosition(), List.of(), content.matchPairs(game.getId()), List.of());
-            case Flashcard flashcards -> new AdminClassViews.Activity(
+            case Flashcard flashcards -> new AdminClassResponses.Activity(
                     ClassActivityType.FLASHCARDS, flashcards.getId(), flashcards.getTitle(),
                     ClassActivityType.FLASHCARDS.lessonPosition(), List.of(), List.of(), content.cardViews(flashcards.getId()));
             default -> throw new IllegalStateException("Unknown lesson activity " + activity);
         };
     }
 
-    private AdminClassViews.Quiz quizView(Quiz quiz) {
+    private AdminClassResponses.Quiz quizView(Quiz quiz) {
         boolean locked = diff.questionsLocked(quiz);
         // A locked quiz's published questions can no longer change, so show the live questions even on a working copy.
         Long questionsQuizId = locked && quiz.getRevisionSourceId() != null ? quiz.getRevisionSourceId() : quiz.getId();
         List<QuizQuestion> questions = content.questions(questionsQuizId);
         Map<Long, List<QuizOption>> options = quizOptionRepository.findForQuestions(questions);
-        List<AdminClassViews.Question> questionViews = new ArrayList<>();
+        List<AdminClassResponses.Question> questionViews = new ArrayList<>();
         int number = 1;
         for (QuizQuestion question : questions) {
-            questionViews.add(new AdminClassViews.Question(
+            questionViews.add(new AdminClassResponses.Question(
                     question.getId(),
                     number++,
                     question.getQuestionType(),
@@ -151,30 +146,30 @@ class LessonEditorAssembler {
                     question.getAudioUrl(),
                     question.getImageUrl(),
                     options.getOrDefault(question.getId(), List.of()).stream()
-                            .map(option -> new AdminClassViews.QuestionOption(option.getId(), option.getOptionText(),
+                            .map(option -> new AdminClassResponses.QuestionOption(option.getId(), option.getOptionText(),
                                     option.isCorrectOption(), option.getFeedback()))
                             .toList(),
                     question.isAiDraft()));
         }
-        return new AdminClassViews.Quiz(quiz.getId(), quiz.isHintsAllowed(), locked, questionViews);
+        return new AdminClassResponses.Quiz(quiz.getId(), quiz.isHintsAllowed(), locked, questionViews);
     }
 
     private record EditorContent(
-            AdminClassViews.Video video,
-            List<LessonViews.KeyPhrase> keyPhrases,
-            List<AdminClassViews.Activity> activities,
-            List<AdminClassViews.Quiz> quizzes) {
+            AdminClassResponses.Video video,
+            List<LessonResponses.KeyPhrase> keyPhrases,
+            List<AdminClassResponses.Activity> activities,
+            List<AdminClassResponses.Quiz> quizzes) {
 
         /**
          * What publishing needs, from the parts of the version the editor shows. The questions of a quiz learners have
          * already answered (locked) count as they are: they can no longer change.
          */
-        AdminClassViews.Checklist checklist() {
+        AdminClassResponses.Checklist checklist() {
             boolean videoAdded = video != null;
             boolean keyPhrasesAdded = !keyPhrases.isEmpty();
             boolean activitiesComplete = activities.stream()
                     .filter(activity -> activityHasMaterial(activity, keyPhrasesAdded))
-                    .map(AdminClassViews.Activity::type)
+                    .map(AdminClassResponses.Activity::type)
                     .distinct()
                     .count() == ClassActivityType.values().length;
             boolean quizzesReady = !quizzes.isEmpty() && quizzes.stream().allMatch(quiz -> quiz.questionsLocked()
@@ -183,7 +178,7 @@ class LessonEditorAssembler {
             boolean aiDraftsChecked = quizzes.stream()
                     .filter(quiz -> !quiz.questionsLocked())
                     .flatMap(quiz -> quiz.questions().stream())
-                    .noneMatch(AdminClassViews.Question::aiDraft);
+                    .noneMatch(AdminClassResponses.Question::aiDraft);
             boolean pinyinComplete = keyPhrases.stream().allMatch(phrase -> notBlank(phrase.pinyin()))
                     && activities.stream().allMatch(activity ->
                             activity.cards().stream().allMatch(card -> notBlank(card.pinyin()))
@@ -208,7 +203,7 @@ class LessonEditorAssembler {
             if (!pinyinComplete) {
                 missing.add(MISSING_PINYIN);
             }
-            return new AdminClassViews.Checklist(
+            return new AdminClassResponses.Checklist(
                     videoAdded,
                     keyPhrasesAdded,
                     activitiesComplete,
@@ -218,7 +213,7 @@ class LessonEditorAssembler {
         }
     }
 
-    private static boolean readyQuestion(AdminClassViews.Question question) {
+    private static boolean readyQuestion(AdminClassResponses.Question question) {
         QuizQuestionType type = question.type();
         if ((type.needsAudio() && !notBlank(question.audioUrl())) || (type.needsImage() && !notBlank(question.imageUrl()))) {
             return false;
@@ -226,22 +221,19 @@ class LessonEditorAssembler {
         if (!type.isOptionBased()) {
             return notBlank(question.correctAnswerText());
         }
-        List<AdminClassViews.QuestionOption> options = question.options();
+        // The editor keeps every answer of a question different and non-blank (LessonQuizEditor#validateQuestion).
+        List<AdminClassResponses.QuestionOption> options = question.options();
         if (type == QuizQuestionType.TRUE_FALSE ? options.size() != 2 : options.size() < 2) {
             return false;
         }
-        Set<String> labels = options.stream()
-                .map(option -> TextUtils.stripFormSpaces(option.text()))
-                .collect(Collectors.toSet());
-        return options.stream().filter(AdminClassViews.QuestionOption::correct).count() == 1
-                && labels.size() == options.size() && !labels.contains("");
+        return options.stream().filter(AdminClassResponses.QuestionOption::correct).count() == 1;
     }
 
-    private static boolean activityHasMaterial(AdminClassViews.Activity activity, boolean keyPhrasesAdded) {
+    private static boolean activityHasMaterial(AdminClassResponses.Activity activity, boolean keyPhrasesAdded) {
         return switch (activity.type()) {
             case FLASHCARDS -> !activity.cards().isEmpty() || keyPhrasesAdded;
             case TRACING -> !activity.characters().isEmpty();
-            case MATCHING -> LessonActivityEditor.matchingChoiceProblem(activity.pairs()) == null;
+            case MATCHING -> !activity.pairs().isEmpty();
         };
     }
 

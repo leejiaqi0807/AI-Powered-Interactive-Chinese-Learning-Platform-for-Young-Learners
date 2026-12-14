@@ -31,7 +31,6 @@ final class DemoClassContent {
     record LessonSpec(
             String title,
             String summary,
-            int minutes,
             String video,
             List<Word> phrases,
             List<Word> words,
@@ -79,19 +78,19 @@ final class DemoClassContent {
     /** A lesson whose quiz is built from its words and phrases and whose matching pairs are its words. */
     private static LessonSpec lesson(String title, String summary, String video, List<Word> phrases,
             List<Word> words, List<Word> trace, String flashcards, String matching, Situation situation) {
-        return new LessonSpec(title, summary, 15, video, phrases, words, trace, flashcards, matching, words,
+        return new LessonSpec(title, summary, video, phrases, words, trace, flashcards, matching, words,
                 situation, List.of());
     }
 
     /** A lesson an admin has only just started: key phrases, no video, activities or quiz yet. */
     private static LessonSpec draft(String title, String summary, List<Word> phrases) {
-        return new LessonSpec(title, summary, 12, null, phrases, List.of(), List.of(), null, null, List.of(), null, List.of());
+        return new LessonSpec(title, summary, null, phrases, List.of(), List.of(), null, null, List.of(), null, List.of());
     }
 
     // Mandarin for Campus Life
 
     static final LessonSpec MEETING_CLASSMATES = new LessonSpec("Meeting Classmates",
-            "Introduce yourself and ask a classmate's name.", 18, "Meeting a classmate",
+            "Introduce yourself and ask a classmate's name.", "Meeting a classmate",
             List.of(w("你叫什么名字？", "nǐ jiào shénme míngzi?", "What's your name?"),
                     w("我叫 Amira。", "wǒ jiào Amira.", "My name is Amira."),
                     w("你是学生吗？", "nǐ shì xuésheng ma?", "Are you a student?"),
@@ -140,7 +139,7 @@ final class DemoClassContent {
             when("A classmate asks “你住几号房？” What do you reply?", 1, "几号 asks for a number. Say 我住 + your room number."));
 
     private static final LessonSpec UNIVERSITY_LIFE = new LessonSpec("University Life",
-            "Talk about places on campus and your daily routine.", 14, "Around the campus",
+            "Talk about places on campus and your daily routine.", "Around the campus",
             List.of(w("我是大学生。", "wǒ shì dàxuéshēng.", "I'm a university student."),
                     w("图书馆在哪儿？", "túshūguǎn zài nǎr?", "Where is the library?"),
                     w("我去食堂吃饭。", "wǒ qù shítáng chīfàn.", "I'm going to the canteen to eat."),
@@ -174,7 +173,7 @@ final class DemoClassContent {
                             "每天 (měitiān) means every day.", null, "每天")));
 
     private static final LessonSpec ORDERING_FOOD = new LessonSpec("Ordering Food at the Canteen",
-            "Order a meal, ask the price and say it tastes good.", 16, "At the canteen",
+            "Order a meal, ask the price and say it tastes good.", "At the canteen",
             List.of(w("我要一碗米饭。", "wǒ yào yì wǎn mǐfàn.", "I'd like a bowl of rice."),
                     w("多少钱？", "duōshao qián?", "How much is it?"),
                     w("很好吃！", "hěn hǎochī!", "It's delicious!")),

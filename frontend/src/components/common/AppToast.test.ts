@@ -27,7 +27,7 @@ function mountToast(message: string, action: ToastAction | null) {
     props: { message, action },
     global: { stubs: { IconGlyph: true } },
   })
-  return { wrapper, toast: byTestId('toast')! }
+  return { wrapper, toast: byTestId('toast') }
 }
 
 describe('AppToast', () => {

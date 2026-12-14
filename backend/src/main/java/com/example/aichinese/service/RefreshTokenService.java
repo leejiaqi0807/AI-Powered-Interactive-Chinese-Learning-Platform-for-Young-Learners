@@ -113,10 +113,10 @@ public class RefreshTokenService {
                 userId, sessionId, LocalDateTime.now());
     }
 
-    /** When the browser session started: the first token of its rotation chain; null when unknown. */
+    /** When the browser session started: the first token of its rotation chain; null once its tokens were removed. */
     @Transactional(readOnly = true)
     public LocalDateTime sessionStartedAt(Long userId, String sessionId) {
-        return sessionId == null ? null : refreshTokenRepository.findSessionStart(userId, sessionId);
+        return refreshTokenRepository.findSessionStart(userId, sessionId);
     }
 
     /** Bumps the session version (existing bearer tokens stop working), saves the user and revokes its refresh tokens. */

@@ -67,6 +67,7 @@ import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import type { AnswerCheck } from '@/types/learn'
 import { resolveApiError } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
+import { isImeComposing } from '@/utils/questionShortcut'
 
 const CANDIDATE_DELAY_MS = 250
 
@@ -102,11 +103,7 @@ function clearLookup(): void {
   candidateError.value = null
 }
 
-onBeforeUnmount(() => {
-  clearTimeout(lookup)
-  lookup = undefined
-  request += 1
-})
+onBeforeUnmount(clearLookup)
 
 watch(typed, (value) => {
   emit('poke')
@@ -167,15 +164,7 @@ function choose(word: string): void {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (
-    event.isComposing ||
-    event.key === 'Process' ||
-    event.keyCode === 229 ||
-    event.altKey ||
-    event.ctrlKey ||
-    event.metaKey
-  )
-    return
+  if (isImeComposing(event) || event.altKey || event.ctrlKey || event.metaKey) return
   if (!/^[1-9]$/.test(event.key) || !candidates.value.length) return
   event.preventDefault()
   const word = candidates.value[Number(event.key) - 1]

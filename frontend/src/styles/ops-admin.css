@@ -106,7 +106,7 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-/* A quiet action in a card's head ("View all", "Open account"): its chevron ends on the card's padding edge. */
+/* A quiet action in a card's head ("View all", "View user"): its chevron ends on the card's padding edge. */
 .admin-link-action {
   flex: 0 0 auto;
   margin-right: calc(-1 * var(--space-2) - 1px);
@@ -535,6 +535,94 @@
   margin-left: auto;
 }
 
+/* AI providers: the server defaults, then one card per feature, two to a row on a desktop. */
+.admin-ai-defaults {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.admin-ai-defaults > div {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.admin-ai-defaults dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.admin-ai-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--grid-gap);
+}
+
+.admin-ai-provider-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.admin-ai-provider-body {
+  gap: var(--space-4);
+}
+
+.admin-ai-provider-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.admin-ai-provider-wide {
+  grid-column: 1 / -1;
+}
+
+.admin-ai-provider-foot {
+  justify-content: flex-start;
+}
+
+.admin-ai-provider-foot > .admin-meta {
+  flex: 1 1 100%;
+}
+
+/* An empty live region stays in the page (so its first result is announced) without taking a row. */
+.admin-ai-provider {
+  position: relative;
+}
+
+.admin-ai-provider-test:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.admin-ai-provider-test.is-ok {
+  color: var(--color-success-text);
+}
+
+.admin-ai-provider-test.is-failed {
+  color: var(--color-danger-text);
+}
+
+.admin-ai-provider-test-detail {
+  display: block;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 /* Support: the conversation with the requester */
 
 .admin-support-message {
@@ -674,7 +762,8 @@
 
   .admin-users.has-detail,
   .admin-ai-usage.has-summary,
-  .admin-ai-settings-grid {
+  .admin-ai-settings-grid,
+  .admin-ai-provider-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -694,6 +783,7 @@
 }
 
 @media (max-width: 48rem) {
+  .admin-ai-defaults,
   .admin-list-detail,
   .admin-insights-grid {
     grid-template-columns: minmax(0, 1fr);

@@ -20,7 +20,7 @@ public record XiaomeiConversationRequest(
 
         @NotEmpty(message = "The conversation has no turns yet.")
         @Size(max = 24, message = "A conversation sends at most 24 earlier turns.")
-        List<@NotNull(message = "Conversation turn is required.") @Valid XiaomeiTurn> turns,
+        List<@NotNull(message = "Conversation turn is required.") @Valid XiaomeiTurnRequest> turns,
 
         @Size(max = 20, message = "Language preference must not exceed 20 characters.")
         String languagePreference) {

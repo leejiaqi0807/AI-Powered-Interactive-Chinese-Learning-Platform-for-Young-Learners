@@ -248,7 +248,7 @@ function restartCheck(): void {
   }
 }
 
-async function save(sent: LevelCheckAnswer[], token: string | null = null): Promise<void> {
+async function save(sent: LevelCheckAnswer[], token: string | null): Promise<void> {
   if (phase.value.kind === 'saving') return
   const version = getAuthSessionVersion()
   const stillCurrent = () => !isUnmounted() && version === getAuthSessionVersion()

@@ -119,17 +119,16 @@ test('saving a name in an open tab keeps the language chosen in another tab', as
   const otherTab = await context.newPage()
   await otherTab.goto('/student/account')
   await expect(otherTab.locator('#account-name')).toHaveValue('Siti Hassan')
-  const profilePath = '/api/v1/users/me/profile'
-  const languageSaved = otherTab.waitForResponse(
-    (response) => response.url().endsWith(profilePath) && response.request().method() === 'PUT',
-  )
+  const profileSaved = (tab: Page) =>
+    tab.waitForResponse(
+      (response) => response.url().endsWith('/api/v1/users/me/profile') && response.request().method() === 'PUT',
+    )
+  const languageSaved = profileSaved(otherTab)
   await switchLanguage(otherTab, 'BM')
   expect((await languageSaved).ok()).toBe(true)
 
   await name.fill('Siti Aminah')
-  const nameSaved = page.waitForResponse(
-    (response) => response.url().endsWith(profilePath) && response.request().method() === 'PUT',
-  )
+  const nameSaved = profileSaved(page)
   await page.getByTestId('account-save').click()
   const response = await nameSaved
   expect(response.ok()).toBe(true)
@@ -172,14 +171,6 @@ for (const [role, account, path] of [
     await expect(page.getByRole('main').getByRole('link', { name: 'Go to my home' })).toBeVisible()
   })
 }
-
-test('the teacher, live-session and learner support pages are gone', async ({ page }) => {
-  await signIn(page, E2E_ACCOUNTS.student)
-  for (const path of ['/teacher/dashboard', '/student/classes/live', '/student/support']) {
-    await page.goto(path)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page could not be found')
-  }
-})
 
 test.describe('page titles', () => {
   // A section root starts with its tabs or content, so its one h1 only speaks to assistive technology.
@@ -264,14 +255,6 @@ test.describe('backend authorisation', () => {
     expect((await request.get(AUTHORING_API, { headers })).status()).toBe(200)
     expect((await request.get(LEARNER_API, { headers })).status()).toBe(403)
     expect((await request.get(AI_STATUS_API, { headers })).status()).toBe(403)
-  })
-
-  test('the teacher API and teacher sign-up no longer exist', async ({ request }) => {
-    const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-    expect((await request.get(`${API_BASE_URL}/teachers/classes`, { headers })).status()).toBe(404)
-    expect((await request.post(`${API_BASE_URL}/auth/register/teacher`, { headers, data: {} })).status()).toBe(404)
-    // Unauthenticated callers are rejected before routing (not whitelisted as a public registration endpoint).
-    expect((await request.post(`${API_BASE_URL}/auth/register/teacher`, { data: {} })).status()).toBe(401)
   })
 
   test('a request without a token is unauthorised', async ({ request }) => {

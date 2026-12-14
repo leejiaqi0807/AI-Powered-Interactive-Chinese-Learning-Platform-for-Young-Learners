@@ -69,20 +69,9 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     '已删除的账号无法停用。',
   ],
   [
-    "This account has no role any more, so it can't be deactivated.",
-    'Akaun ini tidak lagi mempunyai peranan, jadi ia tidak boleh dinyahaktifkan.',
-    '此账号已没有角色，因此无法停用。',
-  ],
-  [
     "A deleted account can't be reactivated.",
     'Akaun yang telah dipadam tidak boleh diaktifkan semula.',
     '已删除的账号无法重新启用。',
-  ],
-  // An account left without a role when teachers were removed (a teacher account).
-  [
-    "This account has no role any more, so it can't be reactivated.",
-    'Akaun ini tidak lagi mempunyai peranan, jadi ia tidak boleh diaktifkan semula.',
-    '此账号已没有角色，因此无法重新启用。',
   ],
   ['Audit entry was not found.', 'Entri audit tidak ditemui.', '找不到该审计记录。'],
   [

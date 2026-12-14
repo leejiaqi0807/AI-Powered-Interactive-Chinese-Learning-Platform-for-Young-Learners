@@ -111,7 +111,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].role").value("ADMIN"));
         mockMvc.perform(api.authGet(USERS + "?keyword=" + marker + "&active=false", adminToken))
                 .andExpect(jsonPath("$.data.totalItems").value(0));
-        for (String role : List.of("NOBODY", "TEACHER")) {
+        for (String role : List.of("NOBODY", "VISITOR")) {
             mockMvc.perform(api.authGet(USERS + "?role=" + role, adminToken))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Invalid user role filter."));
@@ -200,32 +200,6 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .filteredOn(entry -> "ADMIN_USER_REACTIVATE".equals(entry.getActionType()))
                 .hasSize(2)
                 .allSatisfy(entry -> assertThat(entry.getReason()).isNull());
-    }
-
-    /**
-     * A legacy former-teacher account whose role was removed when teacher accounts were retired prior to schema
-     * consolidation is no longer listed, its detail shows no role, and it cannot be reactivated.
-     */
-    @Test
-    void anAccountWithoutARoleIsNotListedAndCannotBeReactivated() throws Exception {
-        String email = uniqueEmail("users-former-teacher");
-        api.registerStudentAccount(email);
-        Long userId = user(email).getId();
-        jdbc.update("delete from user_roles where user_id = ?", userId);
-        jdbc.update("update users set active = false where id = ?", userId);
-        String adminToken = api.adminToken();
-
-        mockMvc.perform(api.authGet(USERS + "?keyword=" + email, adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalItems").value(0));
-        mockMvc.perform(api.authGet(USERS + "/" + userId, adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.role").doesNotExist())
-                .andExpect(jsonPath("$.data.active").value(false));
-        mockMvc.perform(api.jsonPost(USERS + "/" + userId + "/reactivate", adminToken, Map.of("reason", "Come back.")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("This account has no role any more, so it can't be reactivated."));
-        mockMvc.perform(api.loginRequest(email, USER_PASSWORD)).andExpect(status().isForbidden());
     }
 
     @Test
@@ -412,13 +386,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
         assertHttpError(() -> withEarlierRead(transactionManager,
                 () -> adminInviteRepository.findById(inviteId).orElseThrow(),
-                () -> {
-                    if (operation.equals("cancel")) {
-                        adminInviteService.cancel(admin, inviteId);
-                    } else {
-                        adminInviteService.restore(admin, inviteId);
-                    }
-                },
+                () -> cancelOrRestore(operation, admin, inviteId),
                 () -> adminInviteService.accept(acceptance(rawToken))), 409, "This invite was already accepted.");
 
         assertThat(userRepository.existsByEmailIgnoreCase(email)).isTrue();
@@ -444,13 +412,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
         assertHttpError(() -> withEarlierRead(transactionManager,
                 () -> adminInviteRepository.findById(inviteId).orElseThrow(),
-                () -> {
-                    if (operation.equals("cancel")) {
-                        adminInviteService.cancel(admin, inviteId);
-                    } else {
-                        adminInviteService.restore(admin, inviteId);
-                    }
-                },
+                () -> cancelOrRestore(operation, admin, inviteId),
                 () -> accountDeletionService.delete(learner, email)), 404, "This invite was not found.");
 
         assertThat(adminInviteRepository.findById(inviteId)).isEmpty();
@@ -510,6 +472,14 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This invite has expired. Send a new invite."));
         assertThat(adminInviteRepository.findById(inviteId).orElseThrow().getCancelledAt()).isNotNull();
+    }
+
+    private void cancelOrRestore(String operation, SecurityUserDetails admin, Long inviteId) {
+        if (operation.equals("cancel")) {
+            adminInviteService.cancel(admin, inviteId);
+        } else {
+            adminInviteService.restore(admin, inviteId);
+        }
     }
 
     private static AcceptAdminInviteRequest acceptance(String rawToken) {

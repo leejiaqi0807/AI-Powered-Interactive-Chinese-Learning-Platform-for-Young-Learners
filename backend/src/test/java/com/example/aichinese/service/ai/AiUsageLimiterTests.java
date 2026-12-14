@@ -14,6 +14,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -52,6 +54,9 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
 
     @Autowired
     private AiUsageLimiter springManagedLimiter;
+
+    /** The signed-in browser session of each user {@link #createUser} made: every AI request belongs to one. */
+    private final Map<Long, String> sessions = new HashMap<>();
 
     @Test
     void rejectsRequestsPastMinuteQuotaAndPersistsCounter() {
@@ -95,7 +100,7 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     void springManagedLimiterOpensItsOwnTransaction() {
         User user = createUser("spring-managed-quota");
 
-        assertThatCode(() -> springManagedLimiter.checkProviderCallAllowed(user, null))
+        assertThatCode(() -> springManagedLimiter.checkProviderCallAllowed(user, sessionOf(user)))
                 .doesNotThrowAnyException();
     }
 
@@ -112,33 +117,18 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
         AiUsageQuotaCounterRepository mockQuotaRepository = mock(AiUsageQuotaCounterRepository.class);
         User user = testUser(MOCK_USER_ID);
         AiUsageQuotaCounter counter = staleCounter(user);
-        when(mockAccount.lock(MOCK_USER_ID, user.getSessionVersion(), null)).thenReturn(user);
+        when(mockAccount.lock(MOCK_USER_ID, user.getSessionVersion(), "session-1")).thenReturn(user);
         when(mockQuotaRepository.findLockedByUserId(MOCK_USER_ID)).thenReturn(Optional.of(counter));
         AiUsageLimiter limiter = new AiUsageLimiter(fixedClock(), platformClock(), GENEROUS_QUOTA, GENEROUS_QUOTA,
                 mockAccount, mockQuotaRepository);
 
-        limiter.checkProviderCallAllowed(user, null);
+        limiter.checkProviderCallAllowed(user, "session-1");
 
+        // The request's browser session is checked as the account is locked.
+        verify(mockAccount).lock(MOCK_USER_ID, user.getSessionVersion(), "session-1");
         assertThat(counter.getMinuteStartedAt()).isEqualTo(FIXED_LOCAL_DATE_TIME);
         assertThat(counter.getMinuteCount()).isEqualTo(1);
         assertThat(counter.getUsageDay()).isEqualTo(FIXED_USAGE_DAY);
-        assertThat(counter.getDayCount()).isEqualTo(1);
-    }
-
-    @Test
-    void validatesBrowserSessionWhenSessionIdIsProvided() {
-        CurrentAccount mockAccount = mock(CurrentAccount.class);
-        AiUsageQuotaCounterRepository mockQuotaRepository = mock(AiUsageQuotaCounterRepository.class);
-        User user = testUser(MOCK_USER_ID);
-        AiUsageQuotaCounter counter = staleCounter(user);
-        when(mockAccount.lock(MOCK_USER_ID, user.getSessionVersion(), "session-42")).thenReturn(user);
-        when(mockQuotaRepository.findLockedByUserId(MOCK_USER_ID)).thenReturn(Optional.of(counter));
-        AiUsageLimiter limiter = new AiUsageLimiter(fixedClock(), platformClock(), GENEROUS_QUOTA, GENEROUS_QUOTA,
-                mockAccount, mockQuotaRepository);
-
-        limiter.checkProviderCallAllowed(user, "session-42");
-
-        verify(mockAccount).lock(MOCK_USER_ID, user.getSessionVersion(), "session-42");
         assertThat(counter.getDayCount()).isEqualTo(1);
     }
 
@@ -185,8 +175,8 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
 
         withPausedOperation(
                 pause -> withAfterMethod(quotaCounterRepository, "findLockedByUserId", pause, () ->
-                        springManagedLimiter.checkProviderCallAllowed(first, null)),
-                () -> springManagedLimiter.checkProviderCallAllowed(second, null));
+                        springManagedLimiter.checkProviderCallAllowed(first, sessionOf(first))),
+                () -> springManagedLimiter.checkProviderCallAllowed(second, sessionOf(second)));
 
         assertThat(persistedCounter(first.getId()).getDayCount()).isEqualTo(1);
         assertThat(persistedCounter(second.getId()).getDayCount()).isEqualTo(1);
@@ -217,12 +207,18 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     }
 
     private User createUser(String prefix) {
-        return transactionTemplate.execute(status -> {
+        User created = transactionTemplate.execute(status -> {
             User user = testUser(null);
             user.setEmail(prefix + "-" + UUID.randomUUID() + "@example.com");
             user.setDisplayName(prefix);
             return userRepository.saveAndFlush(user);
         });
+        sessions.put(created.getId(), refreshTokenService.issue(created, false).sessionId());
+        return created;
+    }
+
+    private String sessionOf(User user) {
+        return sessions.get(user.getId());
     }
 
     private static User testUser(Long id) {
@@ -245,6 +241,6 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     }
 
     private void allow(AiUsageLimiter limiter, User user) {
-        transactionTemplate.executeWithoutResult(status -> limiter.checkProviderCallAllowed(user, null));
+        transactionTemplate.executeWithoutResult(status -> limiter.checkProviderCallAllowed(user, sessionOf(user)));
     }
 }

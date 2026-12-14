@@ -64,13 +64,6 @@ describe('navigation configuration', () => {
     expect(router.resolve(sectionRoot?.redirect as RouteLocationRaw).path).toBe('/student/ai/talk')
   })
 
-  it('has no Help & support, teacher or live-session pages for learners any more', () => {
-    for (const gone of ['/student/support', '/student/support/1038', '/student/classes/live', '/teacher/dashboard']) {
-      expect(router.resolve(gone).name, gone).toBe('not-found')
-    }
-    expect(router.resolve('/student/practice/quizzes').name).toBe('not-found')
-  })
-
   it('highlights a nav item on its page, its subpages and only its own hash section', () => {
     const at = (path: string, hash = '') => ({ path, hash })
 

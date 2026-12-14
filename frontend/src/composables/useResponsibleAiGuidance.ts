@@ -3,8 +3,9 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import type { LegalSection } from '@/components/public/LegalDocument.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import {
-  configuredTavusDeploymentId,
-  resolveAiProviderLabel,
+  aiProviderPolicy,
+  aiProviderTarget,
+  aiProviderTargets,
   usePublicPlatformSettings,
 } from '@/composables/usePublicPlatformSettings'
 import { aiDisclosureMessages } from '@/plugins/aiDisclosureMessages'
@@ -12,7 +13,7 @@ import { aiSafetyMessages, shownAiNotice } from '@/plugins/aiSafetyMessages'
 import { responsibleAiMessages } from '@/plugins/responsibleAiMessages'
 
 /** The day the guidance last changed (`yyyy-MM-dd`), shown under the title of the public page. */
-export const RESPONSIBLE_AI_UPDATED = '2026-11-19'
+export const RESPONSIBLE_AI_UPDATED = '2026-12-14'
 
 const BUNDLES = {
   responsibleAi: responsibleAiMessages,
@@ -22,42 +23,43 @@ const BUNDLES = {
 
 /**
  * The public /responsible-ai page and the learner's AI Helper drawer share these seven sections.
- * The data section follows the AI provider reported by the server. Call this in a component's setup
- * to load the public platform settings on mount.
+ * The data section names every AI provider reported by the server (each AI feature can use its own). Call this in a
+ * component's setup to load the public platform settings on mount. Live video is disclosed when `hasLiveVideo` says so,
+ * or (when it is undefined) when the server names a live video deployment.
  *
  * Its messages live in their own (isolated) i18n scope, so the component that shows the guidance can keep its own
  * `useLocalMessages` (vue-i18n keeps one local scope per component).
  */
 export function useResponsibleAiGuidance(hasLiveVideo?: MaybeRefOrGetter<boolean | undefined>) {
-  const { t } = useLocalMessages(BUNDLES, 'isolated')
-  const { settings, aiProvider } = usePublicPlatformSettings()
+  const { t, locale } = useLocalMessages(BUNDLES, 'isolated')
+  const { settings, aiProviders, handwritingProvider, liveVideoDeploymentId, pronunciationMayRun } =
+    usePublicPlatformSettings()
 
   /** The notice learners really see with every AI answer, by the same rule as the AI Helper (see `shownAiNotice`). */
   const shownNotice = computed(() => shownAiNotice(settings.value?.aiDisclaimerText, t))
 
   /**
-   * How the text/photo provider handles requests. Pronunciation has its own disclosure in the same section.
+   * How the text/photo providers handle requests: what is sent (photos only while the handwriting check works), where
+   * it goes (several providers: one of them depending on the feature, and where the photos go), then what each provider
+   * does with it. Pronunciation has its own disclosure in the same section.
    */
   const dataParagraphs = computed<string[]>(() => {
-    const ai = aiProvider.value
+    const ai = aiProviders.value
     if (ai.kind === 'off') return [t('aiDisclosure.off')]
 
-    const what = t(ai.kind === 'other' ? 'responsibleAi.dataWhatText' : 'responsibleAi.dataWhat')
     const minimise = t('responsibleAi.dataMinimise')
-    if (ai.kind === 'unknown') return [what, t('responsibleAi.dataUnknown'), minimise]
+    if (ai.kind === 'unknown') return [t('responsibleAi.dataWhat'), t('responsibleAi.dataUnknown'), minimise]
 
-    let target: string
-    let policy: string
-    if (ai.kind === 'openai') {
-      target = t('responsibleAi.targetOpenAi')
-      policy = t('aiDisclosure.openAi')
-    } else {
-      const provider = resolveAiProviderLabel(ai.provider, t)
-      target = t('responsibleAi.targetOther', { provider })
-      policy = t('aiDisclosure.other', { provider })
-    }
-    if (ai.model) target = t('responsibleAi.targetModel', { target, model: ai.model })
-    return [what, t('responsibleAi.dataTarget', { target }), minimise, policy]
+    const photo = handwritingProvider.value
+    const { target, byFeature } = aiProviderTargets(ai.providers, t, locale.value)
+    const photoElsewhere = photo !== null && (byFeature || photo !== ai.providers[0])
+    return [
+      t(photo ? 'responsibleAi.dataWhat' : 'responsibleAi.dataWhatText'),
+      t(byFeature ? 'responsibleAi.dataTargetByFeature' : 'responsibleAi.dataTarget', { target }),
+      ...(photoElsewhere ? [t('responsibleAi.dataPhotoTarget', { target: aiProviderTarget(photo, t) })] : []),
+      minimise,
+      ...ai.providers.map((provider) => aiProviderPolicy(provider, t)),
+    ]
   })
 
   const title = computed(() => t('responsibleAi.title'))
@@ -77,8 +79,8 @@ export function useResponsibleAiGuidance(hasLiveVideo?: MaybeRefOrGetter<boolean
       title: t('responsibleAi.dataTitle'),
       paragraphs: [
         ...dataParagraphs.value,
-        t('aiDisclosure.pronunciation'),
-        ...((toValue(hasLiveVideo) ?? Boolean(configuredTavusDeploymentId())) ? [t('aiDisclosure.liveVideo')] : []),
+        ...(pronunciationMayRun.value ? [t('aiDisclosure.pronunciation')] : []),
+        ...((toValue(hasLiveVideo) ?? Boolean(liveVideoDeploymentId.value)) ? [t('aiDisclosure.liveVideo')] : []),
       ],
     },
     { id: 'responsible-ai-safety', title: t('responsibleAi.safetyTitle'), paragraphs: [t('responsibleAi.safetyCopy')] },

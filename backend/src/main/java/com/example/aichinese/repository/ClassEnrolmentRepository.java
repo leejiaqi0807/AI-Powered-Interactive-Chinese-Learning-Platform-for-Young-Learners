@@ -3,7 +3,6 @@ package com.example.aichinese.repository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,8 +16,7 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
 
     /** My classes includes published classes and the archives their learners can still open. */
     String VISIBLE_TO_MEMBER = """
-            where e.student.id = :studentId and (p.contentStatus = PUBLISHED
-                or (p.contentStatus = ARCHIVED and p.statusBeforeArchive = PUBLISHED))
+            where e.student.id = :studentId and p.contentStatus in (PUBLISHED, ARCHIVED)
             """;
     String VISIBLE_CLASSES = """
             select p from ClassEnrolment e join e.coursePackage p left join fetch p.category
@@ -39,9 +37,6 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
 
     @Query("select e.coursePackage.id from ClassEnrolment e where e.student.id = :studentId")
     List<Long> findClassIdsByStudentId(@Param("studentId") Long studentId);
-
-    @Query("select e.coursePackage.id from ClassEnrolment e where e.student.id = :studentId and e.coursePackage.id in :classIds")
-    Set<Long> findJoinedClassIds(@Param("studentId") Long studentId, @Param("classIds") Collection<Long> classIds);
 
     boolean existsByCoursePackageId(Long coursePackageId);
 

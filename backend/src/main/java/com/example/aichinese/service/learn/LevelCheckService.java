@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -85,9 +84,9 @@ public class LevelCheckService {
                     questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED);
             int maxQuestions = countDistinctSkills(published);
             boolean done = maxQuestions == 0;
-            Optional<LevelCheckQuestion> first = done
-                    ? Optional.empty()
-                    : pick(published, EnumSet.noneOf(LevelCheckSkill.class), startTier(startLevel));
+            // With nothing published there is nothing to pick.
+            Optional<LevelCheckQuestion> first =
+                    pick(published, EnumSet.noneOf(LevelCheckSkill.class), startTier(startLevel));
             String runToken = runSigner.sign(
                     studentId,
                     startLevel,
@@ -149,9 +148,7 @@ public class LevelCheckService {
             String runToken) {
         MandarinLevel normalized = normalizedStartLevel(startLevel);
         if (answers.isEmpty()) {
-            List<LevelCheckQuestion> published =
-                    questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED);
-            if (!published.isEmpty()) {
+            if (questionRepository.existsByPublishStatus(PublishStatus.PUBLISHED)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
             }
             if (runToken != null) {
@@ -376,12 +373,6 @@ public class LevelCheckService {
     }
 
     private LevelCheckNextResponse.Question toQuestion(LevelCheckQuestion question) {
-        // Older questions may repeat a label. Keep its position and send the gradable ID for that label.
-        Map<String, LevelCheckOption> byLabel = new LinkedHashMap<>();
-        for (LevelCheckOption option : optionRepository.findByQuestionIdOrderByPositionAscIdAsc(question.getId())) {
-            byLabel.merge(TextUtils.stripFormSpaces(option.getOptionText()), option,
-                    (first, duplicate) -> duplicate.isCorrect() ? duplicate : first);
-        }
         return new LevelCheckNextResponse.Question(
                 question.getId(),
                 question.getPrompt(),
@@ -389,20 +380,15 @@ public class LevelCheckService {
                 question.getPinyin(),
                 question.getAudioText(),
                 question.getSkill(),
-                byLabel.entrySet().stream()
-                        .map(entry -> new LevelCheckNextResponse.Option(entry.getValue().getId(), entry.getKey()))
+                optionRepository.findByQuestionIdOrderByPositionAscIdAsc(question.getId()).stream()
+                        .map(option -> new LevelCheckNextResponse.Option(
+                                option.getId(), TextUtils.stripFormSpaces(option.getOptionText())))
                         .toList());
     }
 
     private record Graded(LevelCheckQuestion question, boolean skipped, LevelCheckOption chosen, LevelCheckOption right) {
         boolean correct() {
-            if (chosen == null || right == null) {
-                return false;
-            }
-            // A student who already saw both IDs for the same answer gets the same grade for either one.
-            String rightLabel = TextUtils.stripFormSpaces(right.getOptionText());
-            return chosen.getId().equals(right.getId())
-                    || (!rightLabel.isEmpty() && rightLabel.equals(TextUtils.stripFormSpaces(chosen.getOptionText())));
+            return chosen != null && right != null && chosen.getId().equals(right.getId());
         }
     }
 }

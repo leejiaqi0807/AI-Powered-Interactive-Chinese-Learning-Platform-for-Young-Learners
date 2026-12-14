@@ -21,7 +21,6 @@ import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 
@@ -64,11 +63,11 @@ class AiUsageLogRepositoryImpl implements AiUsageLogRepositoryCustom {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<AdminAiUsageLogResponse> query = cb.createQuery(AdminAiUsageLogResponse.class);
         Root<AiUsageLog> root = query.from(AiUsageLog.class);
-        Join<AiUsageLog, User> user = root.join("user", JoinType.LEFT);
+        Join<AiUsageLog, User> user = root.join("user");
         query.select(cb.construct(
                 AdminAiUsageLogResponse.class,
                 root.get("id"),
-                cb.coalesce(user.get("displayName"), ""),
+                user.get("displayName"),
                 root.get("userRole"),
                 root.get("featureKey"),
                 root.get("status"),

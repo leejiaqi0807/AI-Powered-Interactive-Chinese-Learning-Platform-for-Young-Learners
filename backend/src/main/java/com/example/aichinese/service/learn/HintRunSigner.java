@@ -32,18 +32,11 @@ class HintRunSigner {
         return id + "." + signer.sign(payload(studentId, scope, startedAt, id));
     }
 
-    /**
-     * Returns the authenticated run ID for a verified token, {@code null} for a pre-upgrade dotless signature still in
-     * flight in an open tab, or rejects malformed/tampered tokens with 400.
-     */
+    /** Returns the authenticated run ID of a verified token, or rejects malformed/tampered tokens with 400. */
     String requireId(Long studentId, String scope, LocalDateTime startedAt, String token) {
         if (startedAt != null && token != null && token.length() <= MAX_TOKEN_LENGTH) {
             int separator = token.indexOf('.');
-            if (separator < 0) {
-                if (signer.matches(payload(studentId, scope, startedAt, null), token)) {
-                    return null;
-                }
-            } else if (separator > 0) {
+            if (separator > 0) {
                 String id = token.substring(0, separator);
                 String supplied = token.substring(separator + 1);
                 if (signer.matches(payload(studentId, scope, startedAt, id), supplied)) {
@@ -55,7 +48,6 @@ class HintRunSigner {
     }
 
     private static String payload(Long studentId, String scope, LocalDateTime startedAt, String id) {
-        String base = studentId + "\n" + scope + "\n" + startedAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
-        return id == null ? base : base + "\n" + id;
+        return studentId + "\n" + scope + "\n" + startedAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) + "\n" + id;
     }
 }

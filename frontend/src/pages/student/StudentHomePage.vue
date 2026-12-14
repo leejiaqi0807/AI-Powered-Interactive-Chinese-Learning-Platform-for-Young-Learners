@@ -179,7 +179,7 @@ import { goalTitle, planExpired, practiceSetTitle } from '@/components/plan/plan
 import { REASON_ICONS } from '@/components/plan/planLabels'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { usePageRedirect } from '@/composables/usePageNavigation'
-import { canTalkWithXiaomei } from '@/composables/usePublicPlatformSettings'
+import { canTalkWithXiaomei, usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
@@ -208,6 +208,8 @@ const { t, locale } = useLocalMessages({ studentHome: studentHomeMessages, plan:
 const resource = useResource(planApi.home)
 const isUnmounted = useIsUnmounted()
 const { toast, showToast } = useToast()
+// Xiaomei is offered when she can reply in text or the server names a live video deployment.
+const { liveVideoDeploymentId } = usePublicPlatformSettings()
 // Offline is said on the page; when the connection returns, Home reads today again before confirming recovery.
 const { online } = useOnlineStatus(async () => {
   await resource.reload()
@@ -302,7 +304,6 @@ const planNotice = computed(() => {
   if (!summary) return null
   if (ended.value) return t('studentHome.ended')
   if (summary.status !== 'BEHIND') return null
-  // No missed day yet, but progress well under the time that has passed: behind without a count.
   const days = summary.daysBehind
   const moved = summary.deadline ? formatWeekdayDate(shiftDay(summary.deadline, MOVE_DATE_DAYS), locale.value) : null
   if (days > 0) {
@@ -310,6 +311,7 @@ const planNotice = computed(() => {
       ? t('studentHome.behindDate', { count: days, date: moved }, days)
       : t('studentHome.behindNoDate', { count: days }, days)
   }
+  // No missed day yet, but progress well under the time that has passed: behind without a count.
   return moved ? t('studentHome.behindPlanDate', { date: moved }) : t('studentHome.behindPlanNoDate')
 })
 
@@ -346,7 +348,7 @@ const todayItems = computed<TimelineItem[]>(() => {
         action: { label: t('studentHome.practise'), to: practiceSetRoute(practice.type, practice.setId) },
       })
     }
-    if (canTalkWithXiaomei(value.textConversationAvailable)) items.push(xiaomeiItem(true))
+    if (canTalkWithXiaomei(value.textConversationAvailable, liveVideoDeploymentId.value)) items.push(xiaomeiItem(true))
     const optional = summary.optionalClass
     if (optional) {
       items.push({
@@ -359,27 +361,29 @@ const todayItems = computed<TimelineItem[]>(() => {
         action: { label: t('studentHome.findClasses'), to: { name: 'student-classes-find' } },
       })
     }
-    if (!items.length) items.push(practiceItem())
-    return items
+  } else {
+    const mistakes = value.today.mistakesWaiting
+    if (mistakes > 0) {
+      const review = mistakesReview(mistakes)
+      items.push({
+        key: 'mistakes',
+        when: t('studentHome.then'),
+        title: t('studentHome.fixMistakes', { count: review.count }, review.count),
+        // S3.01: where the review is, what it takes and pays, as the Practice tab's Mistakes footer says it.
+        meta: t('studentHome.fixMeta', {
+          minutes: review.minutes,
+          reward: t('common.mistakeReward', { xp: review.xp }),
+        }),
+        action: { label: t('studentHome.startReview'), to: { name: 'student-practice-review' } },
+      })
+    }
+    if (canTalkWithXiaomei(value.textConversationAvailable, liveVideoDeploymentId.value)) items.push(xiaomeiItem(false))
   }
-  const mistakes = value.today.mistakesWaiting
-  if (mistakes > 0) {
-    const review = mistakesReview(mistakes)
-    items.push({
-      key: 'mistakes',
-      when: t('studentHome.then'),
-      title: t('studentHome.fixMistakes', { count: review.count }, review.count),
-      // S3.01: where the review is, what it takes and pays, as the Practice tab's Mistakes footer says it.
-      meta: t('studentHome.fixMeta', { minutes: review.minutes, reward: t('common.mistakeReward', { xp: review.xp }) }),
-      action: { label: t('studentHome.startReview'), to: { name: 'student-practice-review' } },
-    })
-  }
-  if (canTalkWithXiaomei(value.textConversationAvailable)) items.push(xiaomeiItem(false))
   if (!items.length) items.push(practiceItem())
   return items
 })
 
-/** Then · a practice set, Later · a class, Anytime · Xiaomei. */
+/** Then · try a practice set: the step when nothing else is planned for today. */
 function practiceItem(): TimelineItem {
   return {
     key: 'practice',
@@ -390,6 +394,7 @@ function practiceItem(): TimelineItem {
   }
 }
 
+/** The first day without a plan: Then · a practice set, Later · a class, Anytime · Xiaomei. */
 const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
   practiceItem(),
   {
@@ -399,7 +404,9 @@ const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
     meta: t('studentHome.joinClassMeta'),
     action: { label: t('studentHome.findClass'), to: { name: 'student-classes-find' } },
   },
-  ...(home.value && canTalkWithXiaomei(home.value.textConversationAvailable) ? [xiaomeiItem(true)] : []),
+  ...(home.value && canTalkWithXiaomei(home.value.textConversationAvailable, liveVideoDeploymentId.value)
+    ? [xiaomeiItem(true)]
+    : []),
 ])
 
 async function sendAgain(): Promise<void> {

@@ -125,6 +125,25 @@ public final class LearningApiTestClient {
         return data(mockMvc.perform(authPost(PLAN + "/confirm", token)).andExpect(status().isOk()).andReturn());
     }
 
+    /**
+     * One step of the adaptive level check: the answers so far, the run token of the last step (none at first) and,
+     * when given, the level the check starts from.
+     */
+    public JsonNode levelCheckNext(String token, String startLevel, List<Map<String, Object>> answers, String runToken)
+            throws Exception {
+        Map<String, Object> body = new HashMap<>();
+        if (startLevel != null) {
+            body.put("startLevel", startLevel);
+        }
+        body.put("answers", answers);
+        if (runToken != null) {
+            body.put("runToken", runToken);
+        }
+        return data(mockMvc.perform(jsonPost("/api/v1/students/level-check/next", token, body))
+                .andExpect(status().isOk())
+                .andReturn());
+    }
+
     public String login(String email, String password) throws Exception {
         return data(mockMvc.perform(loginRequest(email, password))
                 .andExpect(status().isOk())

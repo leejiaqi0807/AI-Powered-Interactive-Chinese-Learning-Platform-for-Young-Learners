@@ -115,7 +115,7 @@ class HttpAiProviderClientTests {
 
             var client = new OpenAiResponsesAiProviderClient(props, new RestTemplateBuilder());
             try {
-                AiProviderResult result = client.generateText(
+                AiProviderResult result = client.generateText(AiTestSupport.target(props),
                         new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null));
                 assertThat(result.success()).isFalse();
                 assertThat(result.errorSummary()).isEqualTo("Provider answered with HTTP 307.");

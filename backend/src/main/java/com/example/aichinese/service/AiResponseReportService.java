@@ -187,8 +187,7 @@ public class AiResponseReportService {
         report.setReviewerNote(reviewerNote);
         report.setReviewedAt(LocalDateTime.now());
 
-        // The log names the decision ("AI report resolved" / "dismissed", A5.08); entries written before 17 Nov 2026
-        // keep the one action AI_RESPONSE_REPORT_REVIEW for both.
+        // The log names the decision ("AI report resolved" / "dismissed", A5.08).
         boolean resolved = decision == AiResponseReportStatus.RESOLVED;
         auditLogService.record(reviewer, resolved ? REVIEW_RESOLVED_ACTION : REVIEW_DISMISSED_ACTION, TARGET_TYPE,
                 report.getId(), "Admin " + (resolved ? "resolved" : "dismissed") + " an AI report with a note to the student.");
@@ -266,7 +265,7 @@ public class AiResponseReportService {
         return limited.isEmpty() ? null : limited;
     }
 
-    // Immutable snapshots from older releases may still contain direct identifiers when read.
+    /** The description and snapshots were redacted when the report was saved ({@link #sanitizeAndRedact}). */
     private static AdminAiResponseReportResponse toAdminResponse(AiResponseReport report) {
         User student = report.getStudentUser();
         User reviewer = report.getReviewerUser();
@@ -276,9 +275,9 @@ public class AiResponseReportService {
                 student.getEmail(),
                 report.getFeatureKey(),
                 report.getReasonCategory(),
-                sanitizeAndRedact(report.getDescription(), MAX_REPORT_DESCRIPTION_LENGTH),
-                snapshot(report.getPromptSnapshot()),
-                snapshot(report.getAiResponseSnapshot()),
+                report.getDescription(),
+                report.getPromptSnapshot(),
+                report.getAiResponseSnapshot(),
                 report.getStatus(),
                 reviewer != null ? reviewer.getDisplayName() : null,
                 report.getReviewerNote(),
@@ -291,8 +290,8 @@ public class AiResponseReportService {
                 report.getId(),
                 report.getFeatureKey(),
                 report.getReasonCategory(),
-                snapshot(report.getPromptSnapshot()),
-                snapshot(report.getAiResponseSnapshot()),
+                report.getPromptSnapshot(),
+                report.getAiResponseSnapshot(),
                 report.getStatus(),
                 report.getReviewerNote(),
                 report.getReviewedAt(),

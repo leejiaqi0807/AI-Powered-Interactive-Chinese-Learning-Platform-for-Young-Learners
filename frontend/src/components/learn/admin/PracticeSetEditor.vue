@@ -18,20 +18,7 @@
     >
       <div v-if="existing" class="admin-tags">
         <span class="tag is-outline">{{ t(`practiceType.${existing.type}`) }}</span>
-        <span class="admin-meta">
-          {{
-            existing.status === 'DRAFT'
-              ? t('adminLearning.createdBy', { author: existing.createdBy ?? t('adminLearning.platformTeam') })
-              : t(
-                  'adminLearning.createdByPlayed',
-                  {
-                    author: existing.createdBy ?? t('adminLearning.platformTeam'),
-                    count: formatNumber(existing.playedBy),
-                  },
-                  existing.playedBy,
-                )
-          }}
-        </span>
+        <span class="admin-meta">{{ authorLine }}</span>
       </div>
       <div v-else class="field">
         <label class="field-label" :for="`${formId}-type`">{{ t('adminLearning.type') }}</label>
@@ -324,6 +311,15 @@ const usesWords = computed(() => type.value !== 'LISTENING')
 const subtitle = computed(() => {
   if (!props.existing) return t('adminLearning.newActivitySubtitle')
   return t(props.existing.status === 'PUBLISHED' ? 'adminLearning.liveEditSubtitle' : 'adminLearning.draftEditSubtitle')
+})
+
+/** "Created by Ana"; once the set has been published, "Created by Ana · played by 8 learners". */
+const authorLine = computed(() => {
+  const set = props.existing
+  if (!set) return ''
+  const author = set.createdBy ?? t('adminLearning.platformTeam')
+  if (set.status === 'DRAFT') return t('adminLearning.createdBy', { author })
+  return t('adminLearning.createdByPlayed', { author, count: formatNumber(set.playedBy) }, set.playedBy)
 })
 
 const ITEM_KEYS: Readonly<Record<Exclude<PracticeType, 'TRACING'>, { count: string; add: string }>> = {

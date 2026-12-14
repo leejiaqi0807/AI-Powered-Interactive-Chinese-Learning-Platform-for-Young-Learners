@@ -38,18 +38,11 @@ export async function testRouter(path: string): Promise<Router> {
  * Mounts a page at `path` with that router and waits for its first requests; dialogs and toasts render in place
  * (Teleport stubbed) so the wrapper finds them.
  */
-export async function mountAtRoute(
-  page: Component,
-  path: string,
-  options: {
-    attachTo?: HTMLElement
-    stubs?: Record<string, Component | boolean>
-  } = {},
-) {
+export async function mountAtRoute(page: Component, path: string, options: { attachTo?: HTMLElement } = {}) {
   const router = await testRouter(path)
   const wrapper = mount(page, {
     attachTo: options.attachTo,
-    global: { plugins: [router], stubs: { teleport: true, ...options.stubs } },
+    global: { plugins: [router], stubs: { teleport: true } },
   })
   await flushPromises()
   return { wrapper, router }

@@ -19,6 +19,6 @@ import lombok.Setter;
 public class ListeningExercise extends PracticeActivityContent {
 
     @Lob
-    @Column(name = "question_payload", columnDefinition = "LONGTEXT")
+    @Column(name = "question_payload", nullable = false, columnDefinition = "LONGTEXT")
     private String questionPayload;
 }

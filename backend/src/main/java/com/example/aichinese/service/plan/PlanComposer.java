@@ -97,10 +97,7 @@ public final class PlanComposer {
                     : new Goal(reason, reasonText, picks, ownWords, null, pace, focus);
         }
 
-        /**
-         * The calendar weeks from {@code today} to the goal date: the days divided by 7, a started week counting in full
-         * (Mon 18 May to Sat 18 Jul is 61 days, 9 weeks); at least one; null without a date.
-         */
+        /** {@link PlanComposer#weeksToDeadline} from {@code today} to this goal's date. */
         public Integer weeksToDeadline(LocalDate today) {
             return PlanComposer.weeksToDeadline(today, deadline);
         }

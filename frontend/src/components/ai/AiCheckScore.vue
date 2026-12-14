@@ -14,10 +14,8 @@
 
     <img v-if="photo" class="ai-check-photo" :src="photo" :alt="t('aiHelper.photoPreview')" />
 
-    <template v-if="check.type === 'RECORDING'">
-      <p class="field-hint">
-        {{ t(check.pronunciation ? 'aiHelper.pronunciationScoreBasis' : 'aiHelper.recordingScoreBasis') }}
-      </p>
+    <template v-if="check.pronunciation">
+      <p class="field-hint">{{ t('aiHelper.pronunciationScoreBasis') }}</p>
       <dl class="ai-subscores">
         <div v-for="part in parts" :key="part.labelKey">
           <dt>{{ t(part.labelKey) }}</dt>
@@ -25,7 +23,7 @@
         </div>
       </dl>
       <AiToneDiagram v-if="toneComparisons.length" :comparisons="toneComparisons" :heading-tag="headingTag" />
-      <div v-if="check.pronunciation && speech.canSpeak.value" class="btn-group is-sm">
+      <div v-if="speech.canSpeak.value" class="btn-group is-sm">
         <button class="btn btn-secondary btn-sm" type="button" @click="playTarget">
           {{ speech.speaking.value ? t('aiHelper.stop') : t('aiHelper.listen') }}
         </button>
@@ -34,7 +32,7 @@
 
     <section v-if="check.feedback" class="ai-check-section">
       <component :is="headingTag" class="field-label">
-        {{ check.type === 'HANDWRITING' ? t('aiHelper.strokeFeedback') : t('aiHelper.sparkbotComment') }}
+        {{ t('aiHelper.strokeFeedback') }}
       </component>
       <p>{{ check.feedback }}</p>
     </section>
@@ -74,27 +72,18 @@ const props = withDefaults(
 const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiVoiceMessages] })
 const speech = useMandarinReadAloud()
 const toneComparisons = computed<ToneComparison[]>(() => {
-  const pronunciation = props.check.pronunciation
-  const raw = pronunciation?.toneComparisons?.length
-    ? pronunciation.toneComparisons
-    : (pronunciation?.issues.filter((issue) => issue.kind === 'TONE_MISMATCH') ?? [])
+  const raw = props.check.pronunciation?.toneComparisons ?? []
   return raw.filter(
     (item): item is ToneComparison => isMandarinTone(item.expectedTone) && isMandarinTone(item.detectedTone),
   )
 })
 const parts = computed(() => {
   const pronunciation = props.check.pronunciation
-  if (pronunciation) {
-    return [
-      { labelKey: 'aiHelper.pronunciationAccuracy', value: pronunciation.accuracy },
-      { labelKey: 'aiHelper.pronunciationFluency', value: pronunciation.fluency },
-      { labelKey: 'aiHelper.pronunciationCompleteness', value: pronunciation.completeness },
-    ]
-  }
+  if (!pronunciation) return []
   return [
-    { labelKey: 'aiHelper.tones', value: null },
-    { labelKey: 'aiHelper.clarity', value: props.check.clarityScore },
-    { labelKey: 'aiHelper.pace', value: props.check.paceScore },
+    { labelKey: 'aiHelper.pronunciationAccuracy', value: pronunciation.accuracy },
+    { labelKey: 'aiHelper.pronunciationFluency', value: pronunciation.fluency },
+    { labelKey: 'aiHelper.pronunciationCompleteness', value: pronunciation.completeness },
   ]
 })
 

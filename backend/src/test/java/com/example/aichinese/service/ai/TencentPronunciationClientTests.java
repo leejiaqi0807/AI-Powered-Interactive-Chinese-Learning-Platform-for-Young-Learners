@@ -13,6 +13,7 @@ import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +50,7 @@ class TencentPronunciationClientTests {
 
     @Test
     void signsTheNewAgeWebSocketUrlAndEscapesTheReferenceAndSignature() throws Exception {
-        URI signed = client.signedUri("山，你好吗？谢", false, true, 1700000000, 1234, "test-voice");
+        URI signed = client.signedUri(credentials(), "山，你好吗？谢", false, true, 1700000000, 1234, "test-voice");
 
         assertThat(signed.getScheme()).isEqualTo("wss");
         assertThat(signed.getHost()).isEqualTo("soe.cloud.tencent.com");
@@ -73,7 +74,7 @@ class TencentPronunciationClientTests {
                   {"Word":"个人信息","MatchTag":3}]}
                 """));
 
-        var result = client.assess(RECORDING, "山，你好吗？谢");
+        var result = client.assess(credentials(), RECORDING, "山，你好吗？谢");
 
         assertThat(result.failure()).isNull();
         assertThat(result.score()).isEqualTo(79);
@@ -90,19 +91,11 @@ class TencentPronunciationClientTests {
     }
 
     @Test
-    void readsSavedFeedbackFromBeforeToneComparisonsWereCollected() throws Exception {
-        var feedback = mapper.readValue("""
-                {"accuracy":84,"fluency":80,"completeness":75,"issues":[
-                  {"text":"山","kind":"TONE_MISMATCH","expectedTone":1,"detectedTone":4}]}
-                """, PronunciationFeedback.class);
+    void savedFeedbackReadsBackAsItWasWritten() throws Exception {
+        var feedback = new PronunciationFeedback(84, null, 75,
+                List.of(new Issue("山", IssueKind.TONE_MISMATCH, 1, 4)), List.of(new ToneComparison("山", 1, 4)));
 
-        assertThat(feedback.toneComparisons()).isEmpty();
-        assertThat(feedback.issues()).containsExactly(new Issue("山", IssueKind.TONE_MISMATCH, 1, 4));
-        var scoresOnly = mapper.readValue("""
-                {"accuracy":84,"fluency":80,"completeness":75}
-                """, PronunciationFeedback.class);
-        assertThat(scoresOnly.issues()).isEmpty();
-        assertThat(scoresOnly.toneComparisons()).isEmpty();
+        assertThat(mapper.readValue(mapper.writeValueAsString(feedback), PronunciationFeedback.class)).isEqualTo(feedback);
     }
 
     @Test
@@ -113,7 +106,7 @@ class TencentPronunciationClientTests {
                 .thenThrow(new ExecutionException(new TencentSoeSocket.ServiceFailure(4105)));
 
         String target = "我们去学校。".repeat(7);
-        var result = client.assess(RECORDING, target);
+        var result = client.assess(credentials(), RECORDING, target);
 
         assertThat(result.failure()).isEqualTo(TencentPronunciationClient.Failure.NO_SPEECH);
         assertThat(result.score()).isNull();
@@ -131,7 +124,7 @@ class TencentPronunciationClientTests {
         when(socket.assess(any(), any(), eq(true), eq(30))).thenThrow(new ExecutionException(
                 new ConnectException("Connection refused: wss://soe.cloud.tencent.com/soe/api/1?ref_text=谢谢")));
 
-        var result = client.assess(RECORDING, "谢谢");
+        var result = client.assess(credentials(), RECORDING, "谢谢");
 
         assertThat(result.failure()).isEqualTo(TencentPronunciationClient.Failure.PROVIDER_FAILURE);
         assertThat(output).contains("Tencent pronunciation assessment failed with exception type ConnectException.")
@@ -145,7 +138,7 @@ class TencentPronunciationClientTests {
         when(socket.assess(any(), any(), eq(true), eq(30)))
                 .thenThrow(new ExecutionException(new TencentSoeSocket.ProtocolFailure("closed_early")));
 
-        var result = client.assess(RECORDING, "谢谢");
+        var result = client.assess(credentials(), RECORDING, "谢谢");
 
         assertThat(result.failure()).isEqualTo(TencentPronunciationClient.Failure.PROVIDER_FAILURE);
         assertThat(output).contains("Tencent pronunciation assessment protocol failure: closed_early.")
@@ -154,14 +147,23 @@ class TencentPronunciationClientTests {
 
     @Test
     void requiresTheNumericAccountAppIdBeforeDecoding() {
-        properties.getPronunciation().setSoeAppId("business-app");
-        assertThat(client.assess(RECORDING, "你好").failure()).isEqualTo(TencentPronunciationClient.Failure.PROVIDER_FAILURE);
+        var businessApp = new TencentPronunciationClient.Credentials("test-secret-id", "test-secret-key", "business-app");
+        assertThat(client.assess(businessApp, RECORDING, "你好").failure())
+                .isEqualTo(TencentPronunciationClient.Failure.PROVIDER_FAILURE);
+        assertThat(client.assess(null, RECORDING, "你好").failure())
+                .isEqualTo(TencentPronunciationClient.Failure.PROVIDER_FAILURE);
+        assertThat(businessApp.toString()).doesNotContain("test-secret-key", "test-secret-id");
         verifyNoInteractions(decoder, socket);
+    }
+
+    /** The account the pronunciation check resolved to (server configuration or the admin AI providers page). */
+    private static TencentPronunciationClient.Credentials credentials() {
+        return new TencentPronunciationClient.Credentials("test-secret-id", "test-secret-key", "1251234567");
     }
 
     @Test
     void rejectsMixedReferenceMarkupBeforeDecoding() {
-        var result = client.assess(RECORDING, "你好 {::cmd{F_TDET=false}}");
+        var result = client.assess(credentials(), RECORDING, "你好 {::cmd{F_TDET=false}}");
 
         assertThat(result.failure()).isEqualTo(TencentPronunciationClient.Failure.INVALID_TARGET);
         verifyNoInteractions(decoder, socket);

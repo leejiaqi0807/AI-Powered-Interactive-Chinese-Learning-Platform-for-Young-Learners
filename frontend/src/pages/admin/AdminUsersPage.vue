@@ -209,6 +209,7 @@ import { useToast } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { USER_ROLES, type UserRole } from '@/types/api'
 import type { AdminUserDetail } from '@/types/ops'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
 import '@/styles/admin-shared.css'
@@ -402,15 +403,7 @@ async function confirmDeactivate(reason: string): Promise<void> {
     deactivateOpen.value = false
     await nextTick()
     if (isUnmounted()) return
-    const active = document.activeElement
-    if (
-      !active ||
-      active === document.body ||
-      active === document.getElementById('main-content') ||
-      !active.isConnected
-    ) {
-      detailPanelRef.value?.focus()
-    }
+    if (focusStayedOrDropped(document.getElementById('main-content'))) detailPanelRef.value?.focus()
   }
 }
 

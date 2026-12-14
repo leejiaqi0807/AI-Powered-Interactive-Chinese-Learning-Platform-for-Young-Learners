@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.dto.learn.DailyGoalResponse;
 import com.example.aichinese.dto.learn.RewardSummaryResponse;
 import com.example.aichinese.dto.learn.TodayResponse;
-import com.example.aichinese.dto.learn.XpResult;
+import com.example.aichinese.dto.learn.XpResultResponse;
 import com.example.aichinese.entity.Badge;
 import com.example.aichinese.entity.DailyStreak;
 import com.example.aichinese.entity.PointsTransaction;
@@ -83,7 +83,7 @@ public class XpService {
         StudentProfile locked = accessService.lockProfile(student);
         String badgeName = rewardBadge.badgeName();
         if (!studentBadgeRepository.existsByStudentIdAndBadgeName(locked.getId(), badgeName)) {
-            saveStudentBadge(locked, badgeName, clock.serverTimeAt(clock.now().truncatedTo(ChronoUnit.MICROS)));
+            saveStudentBadge(locked, badgeName, clock.serverNow());
         }
     }
 
@@ -250,7 +250,7 @@ public class XpService {
          * Pays the daily-goal bonus when reached, extends the streak, awards the badges earned and, when the XP took the
          * learner past a rank threshold, says so (with a "You reached Rank N" notification).
          */
-        public XpResult finish() {
+        public XpResultResponse finish() {
             LocalDate today = sessionDay;
             int goal = student.getDailyGoalXp();
             int todayXp = todayXp(student, today);
@@ -284,17 +284,17 @@ public class XpService {
                     badge(RewardBadge.LESSON_FINISHER);
                 }
             }
-            return new XpResult(xpEarned, bonus, todayXp + bonus, goal, todayXp + bonus >= goal, streak,
+            return new XpResultResponse(xpEarned, bonus, todayXp + bonus, goal, todayXp + bonus >= goal, streak,
                     newBadges, rankUp(totalXp));
         }
 
-        private XpResult.RankUp rankUp(int totalXp) {
+        private XpResultResponse.RankUp rankUp(int totalXp) {
             int rank = RewardRules.levelFor(totalXp);
             if (rank <= RewardRules.levelFor(startXp)) {
                 return null;
             }
             learnerNotifications.rankReached(student.getUser(), rank);
-            return new XpResult.RankUp(rank, RewardRules.rankXp(rank), RewardRules.rankXp(rank + 1));
+            return new XpResultResponse.RankUp(rank, RewardRules.rankXp(rank), RewardRules.rankXp(rank + 1));
         }
 
         private void write(String sourceType, Long sourceId, int xp, String title) {

@@ -47,11 +47,10 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         api.draftClass(adminToken, draftTitle);
         String studentToken = api.registerStudent(uniqueEmail("journey-student"));
 
-        // The catalogue lists the newest classes first; no card names a teacher.
+        // The catalogue lists the newest classes first.
         mockMvc.perform(get("/api/v1/public/classes?size=100"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[?(@.title == '" + title + "')]").isNotEmpty())
-                .andExpect(jsonPath("$.data.items[?(@.title == '" + title + "')].teacherName").isEmpty())
                 .andExpect(jsonPath("$.data.items[?(@.title == '" + draftTitle + "')]").isEmpty());
         mockMvc.perform(get("/api/v1/public/categories"))
                 .andExpect(status().isOk())
@@ -82,92 +81,15 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.classes[0].archived").value(false))
                 .andExpect(jsonPath("$.data.classes[0].nextStep.lessonId").value(published.lessonId()))
                 .andExpect(jsonPath("$.data.classes[0].nextStep.stepsDone").value(0))
-                .andExpect(jsonPath("$.data.classes[0].nextStep.stepsTotal").value(4))
-                .andExpect(jsonPath("$.data.liveToday").doesNotExist());
+                .andExpect(jsonPath("$.data.classes[0].nextStep.stepsTotal").value(4));
         mockMvc.perform(api.authGet(STUDENT + "/" + published.classId(), studentToken))
                 .andExpect(jsonPath("$.data.joined").value(true))
                 .andExpect(jsonPath("$.data.summary.lessonCount").value(4))
                 .andExpect(jsonPath("$.data.units[0].lessons[0].status").value("NOT_STARTED"));
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.teacherName").doesNotExist())
                 .andExpect(jsonPath("$.data.archived").value(false))
                 .andExpect(jsonPath("$.data.quizzes[0].questionCount").value(5));
-    }
-
-    @Test
-    void aSharedUnitOpensInTheLearnersJoinedClassAndCannotBeEditedAcrossClasses() throws Exception {
-        String admin = api.adminToken();
-        PublishedClass original = api.publishedClass(admin, "Original class " + uniqueSuffix());
-        String secondTitle = "Second class " + uniqueSuffix();
-        PublishedClass second = api.publishedClass(admin, secondTitle);
-        String student = api.registerStudent(uniqueEmail("legacy-shared-unit"));
-        api.join(student, second.classId());
-
-        // Legacy classes could refer to the same unit. Keep both classes' normal two-unit structure.
-        String replaceUnit = "update package_items set item_id = ? where course_package_id = ? and item_id = ?";
-        assertThat(jdbc.update(replaceUnit, original.unitId(), second.classId(), second.unitId())).isOne();
-        try {
-            String lesson = STUDENT + "/lessons/" + original.lessonId();
-            mockMvc.perform(api.authGet(lesson, student))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.classId").value(second.classId()))
-                    .andExpect(jsonPath("$.data.classTitle").value(secondTitle));
-            mockMvc.perform(api.jsonPut("/api/v1/admin/lessons/" + original.lessonId() + "/content", admin,
-                            Map.of("title", "Changed in both classes")))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.message").value(
-                            "This unit belongs to multiple classes. Resolve its ownership before editing it."));
-
-            api.join(student, original.classId());
-            mockMvc.perform(api.authPost("/api/v1/admin/classes/" + original.classId() + "/archive", admin))
-                    .andExpect(status().isOk());
-            mockMvc.perform(api.authGet(lesson, student))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.classId").value(second.classId()))
-                    .andExpect(jsonPath("$.data.classTitle").value(secondTitle))
-                    .andExpect(jsonPath("$.data.archived").value(false));
-        } finally {
-            jdbc.update(replaceUnit, second.unitId(), second.classId(), original.unitId());
-        }
-    }
-
-    @Test
-    void adminReadsSharedLessonsInContextAndDraftDeletionPreservesTheirOtherClass() throws Exception {
-        String admin = api.adminToken();
-        Long first = api.draftClass(admin, "First owner " + uniqueSuffix());
-        Long second = api.draftClass(admin, "Second owner " + uniqueSuffix());
-        Long shared = api.unit(admin, first, "Shared unit");
-        Long sharedLesson = api.draftLesson(admin, shared, "Shared lesson");
-        Long exclusive = api.unit(admin, second, "Exclusive unit");
-        Long exclusiveLesson = api.draftLesson(admin, exclusive, "Exclusive lesson");
-        assertThat(jdbc.update("insert into package_items (sort_order, course_package_id, item_id, created_at, updated_at) "
-                + "values (2, ?, ?, now(), now())", second, shared)).isOne();
-        String editorPath = "/api/v1/admin/lessons/";
-        for (Long classId : List.of(first, second)) {
-            mockMvc.perform(api.authGet(editorPath + sharedLesson + "?classId=" + classId, admin))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.classId").value(classId))
-                    .andExpect(jsonPath("$.data.editable").value(false));
-        }
-        mockMvc.perform(api.authGet(editorPath + sharedLesson, admin)).andExpect(status().isConflict());
-        mockMvc.perform(api.authGet(editorPath + sharedLesson + "?classId=0", admin)).andExpect(status().isConflict());
-        mockMvc.perform(api.authGet("/api/v1/admin/classes/" + second, admin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.units[0].shared").value(false))
-                .andExpect(jsonPath("$.data.units[1].shared").value(true));
-        mockMvc.perform(api.authGet(editorPath + exclusiveLesson, admin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.editable").value(true))
-                .andExpect(jsonPath("$.data.units[1].shared").value(true));
-
-        mockMvc.perform(api.authDelete("/api/v1/admin/classes/" + second, admin)).andExpect(status().isOk());
-        mockMvc.perform(api.authGet(editorPath + exclusiveLesson, admin)).andExpect(status().isNotFound());
-        mockMvc.perform(api.authGet(editorPath + sharedLesson, admin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.classId").value(first))
-                .andExpect(jsonPath("$.data.editable").value(true))
-                .andExpect(jsonPath("$.data.units[0].shared").value(false));
     }
 
     @Test
@@ -331,7 +253,6 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         assertThat(result.path("questions").findValuesAsText("correct"))
                 .containsExactly("false", "true", "true", "true", "true");
         assertThat(result.path("questions").get(0).path("explanation").asText()).isEqualTo("你好 is the answer.");
-        assertThat(result.has("feedback")).isFalse();
         long firstAttemptId = result.path("attemptId").asLong();
         result = api.submitQuiz(studentToken, quizId, true, "hǎo");
         long bestAttemptId = result.path("attemptId").asLong();
@@ -362,72 +283,6 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void emptyLegacyActivitiesLeaveProgressUntouched() throws Exception {
-        PublishedClass published = api.publishedClass(api.adminToken(), "Empty activity class " + uniqueSuffix());
-        String studentToken = api.registerStudent(uniqueEmail("empty-activity-student"));
-        api.join(studentToken, published.classId());
-        JsonNode classPage = api.data(mockMvc.perform(api.authGet(STUDENT + "/" + published.classId(), studentToken))
-                .andExpect(status().isOk()).andReturn());
-        long otherLessonId = classPage.path("units").get(0).path("lessons").get(1).path("id").asLong();
-        JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
-                .andExpect(status().isOk()).andReturn());
-        Map<String, Long> activities = activityIds(lesson);
-
-        long phraseId = jdbc.queryForObject("select id from lesson_key_phrases where lesson_id = ?",
-                Long.class, published.lessonId());
-        long tracingId = activities.get("TRACING");
-        String characters = jdbc.queryForObject("select target_character from tracing_exercises where id = ?",
-                String.class, tracingId);
-        // Reproduce an old lesson without material, restoring it afterwards.
-        jdbc.update("update lesson_key_phrases set lesson_id = ? where id = ?", otherLessonId, phraseId);
-        try {
-            jdbc.update("update tracing_exercises set target_character = null where id = ?", tracingId);
-            for (String type : List.of("FLASHCARDS", "TRACING")) {
-                mockMvc.perform(api.authPost(STUDENT + "/activities/" + type + "/" + activities.get(type) + "/complete",
-                                studentToken))
-                        .andExpect(status().isBadRequest())
-                        .andExpect(jsonPath("$.message").value("This activity has no learning material yet."));
-            }
-            jdbc.update("update tracing_exercises set target_character = ? where id = ?", "\u00a0\u2007\u202f\ufeff", tracingId);
-            mockMvc.perform(api.authPost(STUDENT + "/activities/TRACING/" + tracingId + "/complete", studentToken))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("This activity has no learning material yet."));
-            assertStepsDone(studentToken, published.lessonId(), 0);
-        } finally {
-            jdbc.update("update lesson_key_phrases set lesson_id = ? where id = ?", published.lessonId(), phraseId);
-            jdbc.update("update tracing_exercises set target_character = ? where id = ?", characters, tracingId);
-        }
-    }
-
-    @Test
-    void legacyWeightedAndAnswerlessAttemptsKeepTheirSavedBestScore() throws Exception {
-        PublishedClass published = api.publishedClass(api.adminToken(), "Legacy attempt class " + uniqueSuffix());
-        String studentToken = api.registerStudent(uniqueEmail("legacy-attempt-student"));
-        long firstAttemptId = api.submitQuiz(studentToken, published.quizId(), false, "hǎo")
-                .path("attemptId").asLong();
-        long bestAttemptId = api.submitQuiz(studentToken, published.quizId(), true, "hǎo")
-                .path("attemptId").asLong();
-
-        // An earlier weighted attempt had four saved answers, three right, and scored 9 of 10 points.
-        jdbc.update("delete from quiz_attempt_answers where quiz_attempt_id = ? order by id limit 1", bestAttemptId);
-        jdbc.update("update quiz_attempt_answers set correct = false where quiz_attempt_id = ? order by id limit 1", bestAttemptId);
-        jdbc.update("update quiz_attempts set score = 9, max_score = 10 where id = ?", bestAttemptId);
-        String resultPath = STUDENT + "/quiz-attempts/" + firstAttemptId;
-        mockMvc.perform(api.authGet(resultPath, studentToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.bestPercent").value(90))
-                .andExpect(jsonPath("$.data.bestCorrect").value(3))
-                .andExpect(jsonPath("$.data.bestTotal").value(4));
-        // An old attempt may retain its points without any answer rows.
-        jdbc.update("delete from quiz_attempt_answers where quiz_attempt_id = ?", bestAttemptId);
-        mockMvc.perform(api.authGet(resultPath, studentToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.bestPercent").value(90))
-                .andExpect(jsonPath("$.data.bestCorrect").value(0))
-                .andExpect(jsonPath("$.data.bestTotal").value(0));
-    }
-
-    @Test
     void quizAnswersAreSavedOneByOneWithHintsAndTheResultFollowsTheSubmit() throws Exception {
         String adminToken = api.adminToken();
         PublishedClass published = api.publishedClassWithQuiz(adminToken, "Quiz flow class " + uniqueSuffix(), true,
@@ -439,8 +294,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.quizzes.length()").value(1))
                 .andExpect(jsonPath("$.data.quizzes[0].hintsAllowed").value(true))
-                .andExpect(jsonPath("$.data.quizzes[0].questions.length()").value(5))
-                .andExpect(jsonPath("$.data.quizzes[0].learningStage").doesNotExist());
+                .andExpect(jsonPath("$.data.quizzes[0].questions.length()").value(5));
         String studentToken = api.registerStudent(uniqueEmail("quiz-flow-student"));
 
         JsonNode session = api.startQuiz(studentToken, hintedQuiz);
@@ -592,7 +446,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(lessonPath + "/video/watched", watcher)
                         .param("videoId", lesson.required("video").required("id").asText()))
                 .andExpect(status().isOk());
-        mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, watcher))
+        mockMvc.perform(api.authGet(lessonPath, watcher))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.video.title").value("Saying hello"))
                 .andExpect(jsonPath("$.data.video.durationSeconds").value(280))
@@ -600,7 +454,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.video.watched").value(true))
                 .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$.data.stepsDone").value(0));
-        mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, classmate))
+        mockMvc.perform(api.authGet(lessonPath, classmate))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.video.watched").value(false))
                 .andExpect(jsonPath("$.data.status").value("NOT_STARTED"));

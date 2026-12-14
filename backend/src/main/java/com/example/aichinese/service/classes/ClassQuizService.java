@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Lesson;
@@ -72,7 +72,7 @@ public class ClassQuizService {
     // During an attempt
 
     /** Resumes the open attempt, or starts one. */
-    public LessonViews.QuizSession start(SecurityUserDetails currentUser, Long quizId) {
+    public LessonResponses.QuizSession start(SecurityUserDetails currentUser, Long quizId) {
         StudentProfile student = studentAccess.requireLockedStudent(currentUser);
         Quiz quiz = quizRepository.findById(quizId)
                 .filter(ClassContentSupport::isLive)
@@ -97,7 +97,7 @@ public class ClassQuizService {
     }
 
     /** Saves (or replaces) the answer to one question of the open attempt. */
-    public LessonViews.SavedAnswer saveAnswer(
+    public LessonResponses.SavedAnswer saveAnswer(
             SecurityUserDetails currentUser,
             Long attemptId,
             QuizSubmissionAnswerRequest request) {
@@ -123,7 +123,7 @@ public class ClassQuizService {
 
     /** Shows the hint of a question, in a quiz that allows hints. */
     @Transactional(readOnly = true)
-    public LessonViews.QuizHint hint(SecurityUserDetails currentUser, Long attemptId, Long questionId) {
+    public LessonResponses.QuizHint hint(SecurityUserDetails currentUser, Long attemptId, Long questionId) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
         QuizAttempt attempt = requireOpenAttempt(student, attemptId);
         if (!attempt.getQuiz().isHintsAllowed()) {
@@ -134,14 +134,14 @@ public class ClassQuizService {
         if (question.getHint() == null || question.getHint().isBlank()) {
             throw new ResponseStatusException(NOT_FOUND, "This question has no hint.");
         }
-        return new LessonViews.QuizHint(question.getHint());
+        return new LessonResponses.QuizHint(question.getHint());
     }
 
     /**
      * Scores and submits the attempt; submitting it again returns the same result. Read committed, one lesson step of
      * the student at a time.
      */
-    public LessonViews.QuizResult submit(SecurityUserDetails currentUser, Long attemptId) {
+    public LessonResponses.QuizResult submit(SecurityUserDetails currentUser, Long attemptId) {
         QuizAttempt attempt = requireOwnAttempt(studentAccess.requireLockedStudent(currentUser), attemptId);
         if (attempt.isSubmitted()) {
             return submittedResult(attempt);
@@ -157,11 +157,11 @@ public class ClassQuizService {
 
     /** A submitted attempt with its review, for the result screen and an earlier attempt's page. */
     @Transactional(readOnly = true)
-    public LessonViews.QuizResult result(SecurityUserDetails currentUser, Long attemptId) {
+    public LessonResponses.QuizResult result(SecurityUserDetails currentUser, Long attemptId) {
         return submittedResult(requireOwnAttempt(studentAccess.requireStudent(currentUser), attemptId));
     }
 
-    private LessonViews.QuizResult submittedResult(QuizAttempt attempt) {
+    private LessonResponses.QuizResult submittedResult(QuizAttempt attempt) {
         Lesson lesson = attempt.getQuiz().getLesson();
         ClassAccessService.StudentLesson found = access.requireStudentLesson(attempt.getStudent(), lesson.getId());
         if (!attempt.isSubmitted()) {
@@ -266,8 +266,8 @@ public class ClassQuizService {
 
     // Views
 
-    private static LessonViews.QuizIntro intro(CoursePackage coursePackage, Lesson lesson, Quiz quiz) {
-        return new LessonViews.QuizIntro(
+    private static LessonResponses.QuizIntro intro(CoursePackage coursePackage, Lesson lesson, Quiz quiz) {
+        return new LessonResponses.QuizIntro(
                 quiz.getId(),
                 coursePackage.getId(),
                 coursePackage.getTitle(),
@@ -275,14 +275,14 @@ public class ClassQuizService {
                 lesson.getTitle());
     }
 
-    private LessonViews.QuizSession session(
+    private LessonResponses.QuizSession session(
             ClassAccessService.StudentLesson found, Quiz quiz, QuizAttempt attempt, List<QuizQuestion> questions) {
         Map<Long, List<QuizOption>> options = optionRepository.findForQuestions(questions);
         boolean hints = quiz.isHintsAllowed();
-        return new LessonViews.QuizSession(
+        return new LessonResponses.QuizSession(
                 attempt.getId(),
                 intro(found.coursePackage(), found.lesson(), quiz),
-                questions.stream().map(question -> new LessonViews.QuizQuestion(
+                questions.stream().map(question -> new LessonResponses.QuizQuestion(
                         question.getId(),
                         question.getQuestionType().name(),
                         question.getQuestionText(),
@@ -290,20 +290,20 @@ public class ClassQuizService {
                         question.getImageUrl(),
                         hints && question.getHint() != null && !question.getHint().isBlank(),
                         options.getOrDefault(question.getId(), List.of()).stream()
-                                .map(option -> new LessonViews.QuizOption(option.getId(), option.getOptionText()))
+                                .map(option -> new LessonResponses.QuizOption(option.getId(), option.getOptionText()))
                                 .toList()))
                         .toList(),
                 answerRepository.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attempt.getId()).stream()
                         .map(ClassQuizService::savedAnswer).toList());
     }
 
-    private LessonViews.QuizResult result(
+    private LessonResponses.QuizResult result(
             QuizAttempt attempt,
             ClassAccessService.StudentLesson found,
             ClassProgressService.LessonState state,
             AttemptContent contents) {
         Quiz quiz = attempt.getQuiz();
-        List<LessonViews.ReviewedQuestion> reviewed = new ArrayList<>();
+        List<LessonResponses.ReviewedQuestion> reviewed = new ArrayList<>();
         int number = 1;
         int correctCount = 0;
         for (QuizQuestion question : contents.questions()) {
@@ -312,7 +312,7 @@ public class ClassQuizService {
             if (correct) {
                 correctCount++;
             }
-            reviewed.add(new LessonViews.ReviewedQuestion(
+            reviewed.add(new LessonResponses.ReviewedQuestion(
                     question.getId(),
                     number++,
                     question.getQuestionText(),
@@ -338,7 +338,7 @@ public class ClassQuizService {
             bestCorrect = counts.getCorrect();
             bestTotal = counts.getTotal();
         }
-        return new LessonViews.QuizResult(
+        return new LessonResponses.QuizResult(
                 attempt.getId(),
                 intro(found.coursePackage(), found.lesson(), quiz),
                 attempt.getCompletedAt(),
@@ -381,8 +381,8 @@ public class ClassQuizService {
                 .collect(Collectors.toMap(answer -> answer.getQuestion().getId(), answer -> answer));
     }
 
-    private static LessonViews.SavedAnswer savedAnswer(QuizAttemptAnswer answer) {
-        return new LessonViews.SavedAnswer(
+    private static LessonResponses.SavedAnswer savedAnswer(QuizAttemptAnswer answer) {
+        return new LessonResponses.SavedAnswer(
                 answer.getQuestion().getId(),
                 answer.getSelectedOption() == null ? null : answer.getSelectedOption().getId(),
                 answer.getSelectedOption() == null ? answer.getAnswerText() : null);

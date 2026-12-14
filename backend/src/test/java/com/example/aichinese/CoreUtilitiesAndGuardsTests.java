@@ -43,7 +43,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 
-/** Focused unit tests for core utilities and production guards strengthened during codebase hardening. */
+/** Focused unit tests for core utilities and production guards. */
 class CoreUtilitiesAndGuardsTests {
 
     private static final String ENCRYPTED_PROD_URL = "jdbc:mysql://db.example:3306/app?sslMode=REQUIRED";
@@ -225,29 +225,24 @@ class CoreUtilitiesAndGuardsTests {
                 .withProperty("springdoc.swagger-ui.enabled", "true");
         new OpenApiConfig(local);
 
-        MockEnvironment prodSafe = new MockEnvironment();
-        prodSafe.setActiveProfiles("prod");
-        prodSafe.setProperty("springdoc.api-docs.enabled", "false");
-        prodSafe.setProperty("springdoc.swagger-ui.enabled", "false");
-        new OpenApiConfig(prodSafe);
+        new OpenApiConfig(prodSpringdoc("false", "false"));
 
         for (String nonExactFalse : List.of("true", "0", "no", "off", " false ")) {
-            MockEnvironment badApiDocs = new MockEnvironment();
-            badApiDocs.setActiveProfiles("prod");
-            badApiDocs.setProperty("springdoc.api-docs.enabled", nonExactFalse);
-            badApiDocs.setProperty("springdoc.swagger-ui.enabled", "false");
-            assertThatThrownBy(() -> new OpenApiConfig(badApiDocs))
+            assertThatThrownBy(() -> new OpenApiConfig(prodSpringdoc(nonExactFalse, "false")))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("springdoc.api-docs.enabled");
-
-            MockEnvironment badSwagger = new MockEnvironment();
-            badSwagger.setActiveProfiles("prod");
-            badSwagger.setProperty("springdoc.api-docs.enabled", "false");
-            badSwagger.setProperty("springdoc.swagger-ui.enabled", nonExactFalse);
-            assertThatThrownBy(() -> new OpenApiConfig(badSwagger))
+            assertThatThrownBy(() -> new OpenApiConfig(prodSpringdoc("false", nonExactFalse)))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("springdoc.swagger-ui.enabled");
         }
+    }
+
+    private static MockEnvironment prodSpringdoc(String apiDocsEnabled, String swaggerUiEnabled) {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("prod");
+        env.setProperty("springdoc.api-docs.enabled", apiDocsEnabled);
+        env.setProperty("springdoc.swagger-ui.enabled", swaggerUiEnabled);
+        return env;
     }
 
     @Test

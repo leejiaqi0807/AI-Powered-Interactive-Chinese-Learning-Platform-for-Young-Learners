@@ -97,15 +97,15 @@ export function levelSpan(t: Translate, placed: MandarinLevel, target: MandarinL
 
 /** A group of Learn units: contiguous runs become ranges ("Units 2–4"), gaps stay distinct ("Unit 1 and Unit 3"). */
 export function unitsWord(t: Translate, units: readonly number[], locale: string): string {
-  if (!units.length) return ''
   const runs: [number, number][] = []
   for (const unit of units) {
     const last = runs[runs.length - 1]
     if (last && unit === last[1] + 1) last[1] = unit
     else runs.push([unit, unit])
   }
+  // A list of none is empty and a list of one is that item, so every length goes through the same formatter.
   const labels = runs.map(([from, to]) =>
     from === to ? t('plan.path.unitOne', { unit: from }) : t('plan.path.unitRange', { from, to }),
   )
-  return labels.length === 1 ? labels[0]! : formatList(labels, locale)
+  return formatList(labels, locale)
 }

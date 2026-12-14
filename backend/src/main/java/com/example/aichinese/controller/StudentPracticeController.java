@@ -21,7 +21,7 @@ import com.example.aichinese.dto.learn.AnswerCheckResponse;
 import com.example.aichinese.dto.learn.HintDto;
 import com.example.aichinese.dto.learn.PracticeCompleteRequest;
 import com.example.aichinese.dto.learn.PracticeCompleteResponse;
-import com.example.aichinese.dto.learn.PracticeItemAnswer;
+import com.example.aichinese.dto.learn.PracticeItemAnswerRequest;
 import com.example.aichinese.dto.learn.PracticeSetResponse;
 import com.example.aichinese.dto.learn.PracticeSetsResponse;
 import com.example.aichinese.dto.learn.TypingCandidatesDto;
@@ -65,7 +65,7 @@ public class StudentPracticeController {
             @PathVariable String type,
             @PathVariable Long setId,
             @RequestParam(required = false) UUID operationId,
-            @Valid @RequestBody PracticeItemAnswer answer) {
+            @Valid @RequestBody PracticeItemAnswerRequest answer) {
         return ApiResponse.success("Answer checked.",
                 practiceService.check(currentUser, LearnParams.practiceType(type), setId, answer, operationId));
     }

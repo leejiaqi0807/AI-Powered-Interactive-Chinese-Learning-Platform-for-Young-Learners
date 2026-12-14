@@ -131,6 +131,7 @@ import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
 import { normalizeAnswerText } from '@/utils/answerText'
 import { hasHan } from '@/utils/cjkText'
+import { focusStayedOrDropped } from '@/utils/focus'
 
 import ListenButtons from './ListenButtons.vue'
 import { isListeningQuestion } from './listeningQuestion'
@@ -215,9 +216,7 @@ const showCaption = computed(() => props.question.type === 'PINYIN' || Boolean(p
 // it, so the keyboard and a screen reader go on from its instruction. A focus kept anywhere else stays there.
 const heading = ref<HTMLHeadingElement | null>(null)
 function focusHeadingIfDropped(): void {
-  if (!document.activeElement || document.activeElement === document.body) {
-    heading.value?.focus({ preventScroll: true })
-  }
+  if (focusStayedOrDropped(null)) heading.value?.focus({ preventScroll: true })
 }
 onMounted(focusHeadingIfDropped)
 watch(() => props.question, focusHeadingIfDropped, { flush: 'post' })

@@ -570,18 +570,6 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(wrapper.find('#register-confirm-password + button[aria-label="Show password"]').exists()).toBe(true)
   })
 
-  it('opens Create account from an older link that still names a role, and drops the role from the address', async () => {
-    route.query = { tab: 'register', role: 'teacher' }
-    const wrapper = mountPage()
-    expect(wrapper.get('#auth-panel-register').isVisible()).toBe(true)
-    expect(wrapper.get('#auth-tab-register').attributes('aria-selected')).toBe('true')
-
-    await wrapper.get('#auth-tab-signin').trigger('click')
-    await wrapper.get('#auth-tab-register').trigger('click')
-
-    expect(router.replace).toHaveBeenLastCalledWith({ path: '/auth', query: { tab: 'register' } })
-  })
-
   it('lists the problems in one line and sends nothing', async () => {
     const wrapper = mountPage(document.body)
 

@@ -428,10 +428,6 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         userRepository.save(learner);
         String subject = "Locked out: " + email;
         Long sentSignedOut = visitorRequest(email, subject + "\nThe reset link never came.");
-        // An address stored before addresses were kept in lower case still belongs to the account.
-        Long olderId = visitorRequest(email, "Older question");
-        jdbc.update("update support_requests set requester_email = ? where id = ?",
-                email.toUpperCase(Locale.ROOT), olderId);
         Long otherAddress = visitorRequest(uniqueEmail("account-visitor-other"), "Someone else's question");
         String adminToken = api.adminToken();
         mockMvc.perform(api.jsonPost(ADMIN_SUPPORT + sentSignedOut + "/replies", adminToken, Map.of("body", "Try again.")))
@@ -441,15 +437,12 @@ class AccountIntegrationTests extends ApiIntegrationTest {
 
         mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
 
-        List<Long> removed = List.of(sentSignedOut, olderId);
-        assertThat(supportRequestRepository.findAllById(removed)).isEmpty();
-        for (Long id : removed) {
-            assertThat(supportMessageRepository.findByRequestIdOrderByCreatedAtAscIdAsc(id)).isEmpty();
-            mockMvc.perform(api.authGet(ADMIN_SUPPORT + id, adminToken)).andExpect(status().isNotFound());
-        }
+        assertThat(supportRequestRepository.findById(sentSignedOut)).isEmpty();
+        assertThat(supportMessageRepository.findByRequestIdOrderByCreatedAtAscIdAsc(sentSignedOut)).isEmpty();
+        mockMvc.perform(api.authGet(ADMIN_SUPPORT + sentSignedOut, adminToken)).andExpect(status().isNotFound());
         assertThat(notificationRepository.findAll())
                 .noneMatch(notice -> SupportService.TARGET_TYPE.equals(notice.getTargetType())
-                        && removed.contains(notice.getTargetId()))
+                        && sentSignedOut.equals(notice.getTargetId()))
                 .noneMatch(notice -> (notice.getTitle() + notice.getMessage()).contains(email))
                 .anyMatch(notice -> SupportService.TARGET_TYPE.equals(notice.getTargetType())
                         && otherAddress.equals(notice.getTargetId()));
@@ -480,37 +473,6 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         // Own signed-in request is deleted, while unlinked visitor request remains protected.
         assertThat(supportRequestRepository.findById(ownRequestId)).isEmpty();
         assertThat(supportRequestRepository.findById(visitorTicketId)).isPresent();
-    }
-
-    /**
-     * Databases upgraded from an earlier schema prior to consolidation into {@code V1__consolidated_schema.sql} may
-     * still carry an unmapped {@code student_profiles.school_name} column: deletion clears the student's value. The
-     * test schema has no such column, so it is added here as an upgraded database has it.
-     */
-    @Test
-    void deletionClearsTheSchoolNameAnUpgradedDatabaseKept() throws Exception {
-        String email = uniqueEmail("account-school");
-        String token = api.registerStudent(email);
-        Long profileId = studentProfile(email).getId();
-        String otherEmail = uniqueEmail("account-school-other");
-        api.registerStudentAccount(otherEmail);
-        Long otherProfileId = studentProfile(otherEmail).getId();
-        jdbc.execute("alter table student_profiles add column school_name varchar(150) default null");
-        try {
-            jdbc.update("update student_profiles set school_name = 'SMK Taman Desa' where id in (?, ?)",
-                    profileId, otherProfileId);
-
-            mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
-
-            assertThat(schoolName(profileId)).isNull();
-            assertThat(schoolName(otherProfileId)).isEqualTo("SMK Taman Desa");
-        } finally {
-            jdbc.execute("alter table student_profiles drop column school_name");
-        }
-    }
-
-    private String schoolName(Long profileId) {
-        return jdbc.queryForObject("select school_name from student_profiles where id = ?", String.class, profileId);
     }
 
     /** A request sent through the public Help page; its subject is the message's first line. */

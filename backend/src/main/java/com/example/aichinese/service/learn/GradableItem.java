@@ -10,8 +10,8 @@ import static com.example.aichinese.entity.enums.LearnQuestionType.TRANSLATE_BUI
 import java.util.List;
 
 import com.example.aichinese.dto.learn.AnswerCheckResponse;
-import com.example.aichinese.dto.learn.ChoiceOption;
-import com.example.aichinese.dto.learn.QuestionView;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
+import com.example.aichinese.dto.learn.QuestionResponse;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
 
@@ -31,7 +31,7 @@ public record GradableItem(
         String pinyin,
         String meaning,
         String audioText,
-        List<ChoiceOption> options,
+        List<ChoiceOptionDto> options,
         List<String> tiles,
         String answer,
         String explanation) {
@@ -55,26 +55,19 @@ public record GradableItem(
         return LearnAnswers.isCorrect(type, answer, given);
     }
 
-    /** The same item with options that show no pinyin (a typing word's candidates: see PracticeCatalog.Typing). */
-    GradableItem withoutOptionPinyin() {
-        List<ChoiceOption> plain = options.stream().map(option -> new ChoiceOption(option.text(), null)).toList();
-        return new GradableItem(answerKind, type, prompt, hanzi, pinyin, meaning, audioText, plain, tiles, answer,
-                explanation);
-    }
-
     /** The choices column of a mistake snapshot. */
     public String choicesJson() {
         return answerKind == AnswerKind.BUILD ? LearnAnswers.writeTiles(tiles) : LearnAnswers.writeOptions(options);
     }
 
-    public QuestionView view(Long id) {
+    public QuestionResponse view(Long id) {
         // What each Learn question type shows (see LearnQuestionType); an item with its own prompt shows everything.
         boolean all = type == null;
         boolean showHanzi = all || type == MEANING || type == PINYIN;
         boolean showPinyin = all || type == MEANING;
         boolean showMeaning = all || type == HANZI || type == TRANSLATE_BUILD;
         boolean showAudio = all || type == MEANING || type == LISTEN_CHOOSE || type == LISTEN_BUILD;
-        return new QuestionView(
+        return new QuestionResponse(
                 id,
                 answerKind,
                 type,

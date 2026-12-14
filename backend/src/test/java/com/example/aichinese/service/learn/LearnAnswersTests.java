@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
 
@@ -54,7 +54,7 @@ class LearnAnswersTests {
     /** A question about 大 (dà) whose answers are Chinese too: the verdict reads 小 with its own pinyin. */
     @Test
     void theVerdictGivesTheRightAnswersOwnPinyin() {
-        List<ChoiceOption> options = List.of(new ChoiceOption("小", "xiǎo"), new ChoiceOption("多", "duō"));
+        List<ChoiceOptionDto> options = List.of(new ChoiceOptionDto("小", "xiǎo"), new ChoiceOptionDto("多", "duō"));
         GradableItem opposite = new GradableItem(AnswerKind.CHOICE, null, "Which is the opposite?", "大", "dà", null,
                 null, options, List.of(), "小", null);
         assertThat(opposite.check("多").pinyin()).isEqualTo("xiǎo");
@@ -65,7 +65,7 @@ class LearnAnswersTests {
 
         // Answers without pinyin (meanings) keep the pinyin of the word asked about.
         GradableItem meaning = new GradableItem(AnswerKind.CHOICE, null, "What does 你好 mean?", "你好", "nǐ hǎo", null,
-                null, List.of(new ChoiceOption("Hello", null), new ChoiceOption("Sorry", null)), List.of(), "Hello", null);
+                null, List.of(new ChoiceOptionDto("Hello", null), new ChoiceOptionDto("Sorry", null)), List.of(), "Hello", null);
         assertThat(meaning.check("Hello").pinyin()).isEqualTo("nǐ hǎo");
     }
 
@@ -82,13 +82,5 @@ class LearnAnswersTests {
         assertThat(LearnAnswers.matches("mā", "ma")).isFalse();
         assertThat(LearnAnswers.matches("", "")).isFalse();
         assertThat(LearnAnswers.matches("谢谢", null)).isFalse();
-    }
-
-    @Test
-    void malformedOrNonArrayStoredJsonReturnsEmptyLists() {
-        assertThat(LearnAnswers.readOptions("{not valid json")).isEmpty();
-        assertThat(LearnAnswers.readOptions("{\"text\":\"not an array\"}")).isEmpty();
-        assertThat(LearnAnswers.readTiles("{not valid json")).isEmpty();
-        assertThat(LearnAnswers.readTiles("{\"tile\":\"not an array\"}")).isEmpty();
     }
 }

@@ -187,12 +187,6 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.jsonPost(PATH + "/level-check-questions", admin, duplicates))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("The answers of a question must all be different."));
-            // Earlier releases accepted duplicate labels. Reopening a saved draft for publication must check them too.
-            jdbc.update("update level_check_options set option_text = ? where question_id = ? and correct = false",
-                    " Hello ", id);
-            mockMvc.perform(api.authPost(PATH + "/level-check-questions/" + id + "/publish", admin))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("The answers of a question must all be different."));
             assertThat(questionAudit(id)).isEmpty();
 
             Map<String, Object> published = new HashMap<>(question);
@@ -230,7 +224,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         String path = bank + "/" + id;
         try {
             JsonNode seen = api.data(mockMvc.perform(api.authGet(path, admin)).andExpect(status().isOk()).andReturn());
-            String revision = seen.path("revision").asText("unversioned");
+            String revision = seen.required("revision").asText();
             jdbc.update("update level_check_questions set answered_count = answered_count + 1 where id = ?", id);
             var corrected = new HashMap<>(original);
             corrected.put("options", List.of(Map.of("text", "Yes", "correct", false),
@@ -481,7 +475,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
 
     @Test
     @Transactional
-    void librarySearchPagesLiteralTitlesAcrossTypesAndSkipsUntitledLegacySets() throws Exception {
+    void librarySearchPagesLiteralTitlesAcrossTypes() throws Exception {
         String admin = api.adminToken();
         String marker = "Library " + uniqueSuffix();
         String keyword = marker + " shèng_4%";
@@ -489,15 +483,14 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         String listening = keyword + " listening";
         jdbc.update("""
                 insert into flashcards (title, xp_reward, content_status, created_at, updated_at) values
-                    (null, 0, 'DRAFT', now(), now()),
                     (?, 0, 'DRAFT', now() - interval 1 day, now() - interval 1 day),
                     (?, 0, 'DRAFT', now(), now()),
                     (?, 0, 'DRAFT', now(), now()),
                     (?, 0, 'DRAFT', now(), now())
                 """, cards, marker + " sheng_4%", marker + " shèngX4%", marker + " shèng_4");
         jdbc.update("""
-                insert into listening_exercises (title, xp_reward, content_status, created_at, updated_at)
-                values (?, 0, 'DRAFT', now(), now())
+                insert into listening_exercises (title, question_payload, xp_reward, content_status, created_at, updated_at)
+                values (?, '{"questions":[]}', 0, 'DRAFT', now(), now())
                 """, listening);
 
         mockMvc.perform(api.authGet(LIBRARY, admin).param("q", keyword).param("size", "1"))
@@ -513,35 +506,6 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.totalItems").value(2));
-    }
-
-    @Test
-    void anIncompleteTypingDraftCanBeOpenedRepairedAndPublished() throws Exception {
-        String admin = api.adminToken();
-        String title = "Typing draft " + uniqueSuffix();
-        jdbc.update("""
-                insert into typing_exercises (title, word_payload, xp_reward, content_status, created_at, updated_at)
-                values (?, '{"words":[{"meaning":"cat","pinyin":"māo"}]}', 2, 'DRAFT', now(), now())
-                """, title);
-        Long id = jdbc.queryForObject("select id from typing_exercises where title = ?", Long.class, title);
-        String path = LIBRARY + "/typing/" + id;
-        try {
-            mockMvc.perform(api.authGet(path, admin))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.items[0].meaning").value("cat"));
-            mockMvc.perform(api.jsonPost(path + "/publish", admin, Map.of()))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("Every word needs Chinese, pinyin and a meaning."));
-            mockMvc.perform(api.jsonPut(path, admin, Map.of("title", title, "items", List.of(Map.of(
-                            "hanzi", "猫", "pinyin", "māo", "meaning", "cat", "distractors", "毛 帽")))))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.status").value("DRAFT"));
-            mockMvc.perform(api.jsonPost(path + "/publish", admin, Map.of()))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
-        } finally {
-            deletePracticeSet(PracticeType.TYPING, id);
-        }
     }
 
     @Test
@@ -724,21 +688,6 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authPost(set + "/unarchive", admin)).andExpect(status().isBadRequest());
         } finally {
             deletePracticeSet(PracticeType.LISTENING, id);
-        }
-
-        // An unaudited legacy archived set cannot skip restore/review via /unarchive.
-        String legacyTitle = "Legacy archived " + uniqueSuffix();
-        jdbc.update("""
-                insert into listening_exercises (title, question_payload, xp_reward, content_status, created_at, updated_at)
-                values (?, '{"questions":[]}', 5, 'ARCHIVED', now(), now())
-                """, legacyTitle);
-        Long legacyId = jdbc.queryForObject("select id from listening_exercises where title = ?", Long.class, legacyTitle);
-        try {
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + legacyId + "/unarchive", admin))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("Restore this set instead of publishing it."));
-        } finally {
-            jdbc.update("delete from listening_exercises where id = ?", legacyId);
         }
     }
 

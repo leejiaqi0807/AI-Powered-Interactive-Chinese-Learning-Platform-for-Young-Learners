@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
-import com.example.aichinese.dto.classes.ClassViews;
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.ClassResponses;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.ClassEnrolment;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearningModule;
@@ -65,42 +65,42 @@ public class StudentClassService {
     // My classes and Find classes
 
     @Transactional(readOnly = true)
-    public ClassViews.MyClasses myClasses(SecurityUserDetails currentUser) {
+    public ClassResponses.MyClasses myClasses(SecurityUserDetails currentUser) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
         List<CoursePackage> joined = enrolmentRepository.findVisibleClasses(student.getId());
-        return new ClassViews.MyClasses(joinedCards(student, joined), catalogue.countFor(student.getId()));
+        return new ClassResponses.MyClasses(joinedCards(student, joined), catalogue.countFor(student.getId()));
     }
 
     /** Progress for the joined classes on the learner's plan. */
     @Transactional(readOnly = true)
-    public List<ClassViews.MyClassCard> joinedCards(StudentProfile student, Set<Long> classIds) {
+    public List<ClassResponses.MyClassCard> joinedCards(StudentProfile student, Set<Long> classIds) {
         if (classIds.isEmpty()) {
             return List.of();
         }
         return joinedCards(student, enrolmentRepository.findVisibleClasses(student.getId(), classIds));
     }
 
-    private List<ClassViews.MyClassCard> joinedCards(StudentProfile student, List<CoursePackage> joined) {
+    private List<ClassResponses.MyClassCard> joinedCards(StudentProfile student, List<CoursePackage> joined) {
         Map<Long, ClassProgress> progressByClass = classesProgress(student, joined);
         return joined.stream().map(course -> {
             ClassProgress state = progressByClass.get(course.getId());
             boolean archived = course.getContentStatus() == ContentStatus.ARCHIVED;
-            return new ClassViews.MyClassCard(state.summary(course), state.completed(), state.percent(),
+            return new ClassResponses.MyClassCard(state.summary(course), state.completed(), state.percent(),
                     state.rows(), archived ? null : state.nextStep(), archived,
                     course.getArchivedAt());
         }).toList();
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ClassViews.ClassCard> findClasses(SecurityUserDetails currentUser, int page, int size) {
+    public PageResponse<ClassResponses.ClassCard> findClasses(SecurityUserDetails currentUser, int page, int size) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
         return catalogue.search(student.getId(), page, size);
     }
 
     @Transactional(readOnly = true)
-    public ClassViews.CatalogueMembership catalogueMembership(SecurityUserDetails currentUser) {
+    public ClassResponses.CatalogueMembership catalogueMembership(SecurityUserDetails currentUser) {
         Long studentId = studentAccess.requireStudent(currentUser).getId();
-        return new ClassViews.CatalogueMembership(enrolmentRepository.countVisibleClasses(studentId),
+        return new ClassResponses.CatalogueMembership(enrolmentRepository.countVisibleClasses(studentId),
                 planSteps.findActiveClassIds(studentId));
     }
 
@@ -145,17 +145,17 @@ public class StudentClassService {
     // Class page
 
     @Transactional(readOnly = true)
-    public ClassViews.StudentClass classPage(SecurityUserDetails currentUser, Long classId) {
+    public ClassResponses.StudentClass classPage(SecurityUserDetails currentUser, Long classId) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
         CoursePackage coursePackage = content.requireClass(classId);
         boolean archived = coursePackage.getContentStatus() == ContentStatus.ARCHIVED;
         if (!access.hasJoined(student, coursePackage)) {
-            ClassViews.ClassPreview preview = catalogue.preview(coursePackage);
-            return new ClassViews.StudentClass(false, archived, coursePackage.getArchivedAt(), preview.summary(),
+            ClassResponses.ClassPreview preview = catalogue.preview(coursePackage);
+            return new ClassResponses.StudentClass(false, archived, coursePackage.getArchivedAt(), preview.summary(),
                     preview.units(), 0, null, List.of());
         }
         ClassProgress classProgress = classesProgress(student, List.of(coursePackage)).get(coursePackage.getId());
-        return new ClassViews.StudentClass(
+        return new ClassResponses.StudentClass(
                 true,
                 archived,
                 coursePackage.getArchivedAt(),
@@ -168,10 +168,10 @@ public class StudentClassService {
 
     /** The learner's progress in one class: units with lesson rows, the open lessons ({@code rows}) and the next step. */
     private record ClassProgress(
-            List<ClassViews.UnitProgress> units,
-            List<ClassViews.LessonProgressRow> rows,
+            List<ClassResponses.UnitProgress> units,
+            List<ClassResponses.LessonProgressRow> rows,
             int completed,
-            ClassViews.NextStep nextStep) {
+            ClassResponses.NextStep nextStep) {
 
         int lessonCount() {
             return rows.size();
@@ -181,7 +181,7 @@ public class StudentClassService {
             return QuizScoring.percentage(completed, lessonCount());
         }
 
-        ClassViews.ClassCard summary(CoursePackage coursePackage) {
+        ClassResponses.ClassCard summary(CoursePackage coursePackage) {
             return ClassCatalogueService.card(coursePackage, lessonCount());
         }
     }
@@ -206,12 +206,12 @@ public class StudentClassService {
             List<LearningModule> units,
             Map<Long, List<Lesson>> lessonsByUnit,
             Map<Long, ClassProgressService.LessonState> states) {
-        List<ClassViews.UnitProgress> unitViews = new ArrayList<>();
-        List<ClassViews.LessonProgressRow> rows = new ArrayList<>();
+        List<ClassResponses.UnitProgress> unitViews = new ArrayList<>();
+        List<ClassResponses.LessonProgressRow> rows = new ArrayList<>();
         int completed = 0;
-        ClassViews.NextStep nextStep = null;
+        ClassResponses.NextStep nextStep = null;
         for (LearningModule unit : units) {
-            List<ClassViews.LessonProgressRow> unitRows = new ArrayList<>();
+            List<ClassResponses.LessonProgressRow> unitRows = new ArrayList<>();
             int unitCompleted = 0;
             int unitLessonCount = 0;
             for (Lesson lesson : lessonsByUnit.getOrDefault(unit.getId(), List.of())) {
@@ -219,25 +219,25 @@ public class StudentClassService {
                 if (!ClassContentSupport.isLessonLive(lesson)) {
                     // A lesson no longer available stays in its unit, unnumbered, once the learner started it.
                     if (state != null && state.started()) {
-                        unitRows.add(new ClassViews.LessonProgressRow(
+                        unitRows.add(new ClassResponses.LessonProgressRow(
                                 lesson.getId(), lesson.getTitle(), state.status(), false));
                     }
                     continue;
                 }
                 unitLessonCount++;
-                ClassViews.LessonProgressRow row = new ClassViews.LessonProgressRow(
+                ClassResponses.LessonProgressRow row = new ClassResponses.LessonProgressRow(
                         lesson.getId(), lesson.getTitle(), state.status(), true);
                 unitRows.add(row);
                 rows.add(row);
                 if (state.completed()) {
                     unitCompleted++;
                 } else if (nextStep == null) {
-                    nextStep = new ClassViews.NextStep(
+                    nextStep = new ClassResponses.NextStep(
                             lesson.getId(), lesson.getTitle(), rows.size(), state.stepsDone(), state.stepsTotal());
                 }
             }
             if (!unitRows.isEmpty()) {
-                unitViews.add(new ClassViews.UnitProgress(unit.getId(), unit.getTitle(), unitLessonCount, unitCompleted, unitRows));
+                unitViews.add(new ClassResponses.UnitProgress(unit.getId(), unit.getTitle(), unitLessonCount, unitCompleted, unitRows));
             }
             completed += unitCompleted;
         }
@@ -247,7 +247,7 @@ public class StudentClassService {
     // Lesson page
 
     @Transactional(readOnly = true)
-    public LessonViews.StudentLesson lesson(SecurityUserDetails currentUser, Long lessonId) {
+    public LessonResponses.StudentLesson lesson(SecurityUserDetails currentUser, Long lessonId) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
         ClassAccessService.StudentLesson found = access.requireStudentLesson(student, lessonId);
         return lessonView(student, found.coursePackage(), found.lesson());
@@ -303,18 +303,18 @@ public class StudentClassService {
      * The lesson page. A lesson no longer available (archived) shows only where the learner got to; a lesson of an
      * archived class shows its key phrases, activities and quiz results, and its video without a link to play it.
      */
-    private LessonViews.StudentLesson lessonView(StudentProfile student, CoursePackage coursePackage, Lesson lesson) {
+    private LessonResponses.StudentLesson lessonView(StudentProfile student, CoursePackage coursePackage, Lesson lesson) {
         boolean available = ClassContentSupport.isLessonLive(lesson);
         boolean archived = coursePackage.getContentStatus() == ContentStatus.ARCHIVED;
         ClassProgressService.LessonState state = progress.lessonState(student, lesson);
         if (!available) {
-            return new LessonViews.StudentLesson(coursePackage.getId(), coursePackage.getTitle(), lesson.getTitle(),
+            return new LessonResponses.StudentLesson(coursePackage.getId(), coursePackage.getTitle(), lesson.getTitle(),
                     false, null, List.of(), List.of(), List.of(),
                     state.stepsDone(), state.stepsTotal(), state.status(), archived);
         }
         // In an archived class the video is listed but no longer plays: no link to it.
         RecordedLessonVideo video = state.video();
-        LessonViews.Video videoView = video == null ? null : new LessonViews.Video(
+        LessonResponses.Video videoView = video == null ? null : new LessonResponses.Video(
                 video.getId(), video.getTitle(),
                 archived ? null : video.getExternalVideoUrl(),
                 archived || video.getUploadedFile() == null
@@ -322,13 +322,13 @@ public class StudentClassService {
                         : "/api/v1/students/classes/lessons/" + lesson.getId() + "/video/" + video.getId() + "/stream",
                 video.getDurationSeconds(),
                 state.videoWatched());
-        List<LessonViews.ActivityStep> activities = new ArrayList<>();
+        List<LessonResponses.ActivityStep> activities = new ArrayList<>();
         int activityNumber = 1;
         for (LessonActivity activity : state.activities()) {
-            activities.add(new LessonViews.ActivityStep(ClassContentSupport.typeOf(activity).name(), activity.getId(),
+            activities.add(new LessonResponses.ActivityStep(ClassContentSupport.typeOf(activity).name(), activity.getId(),
                     activity.getTitle(), activityNumber++, state.finished(activity)));
         }
-        return new LessonViews.StudentLesson(
+        return new LessonResponses.StudentLesson(
                 coursePackage.getId(),
                 coursePackage.getTitle(),
                 lesson.getTitle(),
@@ -343,22 +343,18 @@ public class StudentClassService {
                 archived);
     }
 
-    private List<LessonViews.QuizCard> quizCards(ClassProgressService.LessonState state, boolean archived) {
-        List<Long> quizIds = state.quizzes().stream().map(Quiz::getId).toList();
-        if (quizIds.isEmpty()) {
-            return List.of();
-        }
-        Map<Long, Integer> questionCounts = content.questionCounts(quizIds);
+    private List<LessonResponses.QuizCard> quizCards(ClassProgressService.LessonState state, boolean archived) {
+        Map<Long, Integer> questionCounts = content.questionCounts(state.quizzes().stream().map(Quiz::getId).toList());
         return state.quizzes().stream()
                 .map(quiz -> quizCard(quiz, questionCounts.getOrDefault(quiz.getId(), 0), state,
                         !archived && state.openQuizIds().contains(quiz.getId())))
                 .toList();
     }
 
-    private static LessonViews.QuizCard quizCard(
+    private static LessonResponses.QuizCard quizCard(
             Quiz quiz, int questionCount, ClassProgressService.LessonState state, boolean inProgress) {
         Optional<QuizAttempt> best = state.bestAttempt(quiz);
-        return new LessonViews.QuizCard(
+        return new LessonResponses.QuizCard(
                 quiz.getId(),
                 questionCount,
                 best.map(ClassProgressService::attemptPercent).orElse(null),

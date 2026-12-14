@@ -16,7 +16,7 @@ import com.example.aichinese.config.seed.LearnPathContent.Sentence;
 import com.example.aichinese.config.seed.LearnPathContent.SoundDrill;
 import com.example.aichinese.config.seed.LearnPathContent.UnitSpec;
 import com.example.aichinese.config.seed.LearnPathContent.Word;
-import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
 import com.example.aichinese.service.learn.LearnAnswers;
@@ -368,7 +368,7 @@ final class LearnQuestionGenerator {
         private Question wordChoice(LearnQuestionType type, Word word, String explanation) {
             List<Word> ordered = placed(word, pickWords(word, type == LearnQuestionType.LISTEN_CHOOSE));
             return new Question(type, word.hanzi(), word.pinyin(), word.meaning(), word.hanzi(),
-                    LearnAnswers.writeOptions(ordered.stream().map(item -> new ChoiceOption(item.hanzi(), item.pinyin())).toList()),
+                    LearnAnswers.writeOptions(ordered.stream().map(item -> new ChoiceOptionDto(item.hanzi(), item.pinyin())).toList()),
                     word.hanzi(), explanation);
         }
 
@@ -399,7 +399,7 @@ final class LearnQuestionGenerator {
         }
 
         private static String plainOptions(List<String> options) {
-            return LearnAnswers.writeOptions(options.stream().map(text -> new ChoiceOption(text, null)).toList());
+            return LearnAnswers.writeOptions(options.stream().map(text -> new ChoiceOptionDto(text, null)).toList());
         }
 
         private static String explain(Sentence sentence) {

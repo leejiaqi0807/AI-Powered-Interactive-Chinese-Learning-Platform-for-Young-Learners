@@ -178,7 +178,15 @@ export function lessonPlay(overrides: Partial<LessonPlay> = {}): LessonPlay {
 }
 
 export function answerCheck(overrides: Partial<AnswerCheck> = {}): AnswerCheck {
-  return { correct: true, correctAnswer: 'name', pinyin: 'míngzi', meaning: 'name', explanation: null, ...overrides }
+  return {
+    correct: true,
+    correctAnswer: 'name',
+    pinyin: 'míngzi',
+    meaning: 'name',
+    explanation: null,
+    effectiveConfidence: null,
+    ...overrides,
+  }
 }
 
 export function lessonResult(overrides: Partial<LessonResult> = {}): LessonResult {

@@ -119,6 +119,14 @@ export function depthStep(token: JavaToken): number {
   return OPENERS.has(token.value) ? 1 : CLOSERS.has(token.value) ? -1 : 0
 }
 
+export function isMark(token: JavaToken | undefined, value: string): boolean {
+  return token?.kind === 'mark' && token.value === value
+}
+
+export function isWord(token: JavaToken | undefined, value: string): boolean {
+  return token?.kind === 'word' && token.value === value
+}
+
 export function matchClose(tokens: JavaToken[], open: number): number {
   let depth = 0
   for (let k = open; k < tokens.length; k++) {
@@ -146,7 +154,7 @@ export function splitTopLevel(
       if (token.value === '<') depth += 1
       else if (token.value === '>') depth = Math.max(0, depth - 1)
     }
-    if (depth === 0 && token.kind === 'mark' && token.value === separator) {
+    if (depth === 0 && isMark(token, separator)) {
       parts.push([start, k])
       start = k + 1
     }
@@ -181,17 +189,7 @@ function lastWordIndex(tokens: JavaToken[], from: number, to: number): number {
 /** Simple type name immediately before the variable or parameter at `nameIndex`, or null when none applies. */
 function typeBefore(tokens: JavaToken[], nameIndex: number): string | null {
   let k = nameIndex - 1
-  if (
-    k >= 2 &&
-    tokens[k].kind === 'mark' &&
-    tokens[k].value === '.' &&
-    tokens[k - 1].kind === 'mark' &&
-    tokens[k - 1].value === '.' &&
-    tokens[k - 2].kind === 'mark' &&
-    tokens[k - 2].value === '.'
-  ) {
-    k -= 3
-  }
+  if (k >= 2 && isMark(tokens[k], '.') && isMark(tokens[k - 1], '.') && isMark(tokens[k - 2], '.')) k -= 3
   while (k >= 0 && tokens[k].kind === 'mark' && (tokens[k].value === ']' || tokens[k].value === '>')) {
     const close = tokens[k].value
     const open = close === ']' ? '[' : '<'
@@ -212,27 +210,20 @@ function typeBefore(tokens: JavaToken[], nameIndex: number): string | null {
 }
 
 function isMethodPrivate(tokens: JavaToken[], methodNameIndex: number): boolean {
-  let k = methodNameIndex - 1
   let depth = 0
-  while (k >= 0) {
+  for (let k = methodNameIndex - 1; k >= 0; k--) {
     const token = tokens[k]
     if (token.kind === 'mark') {
       if (token.value === ')' || token.value === ']' || token.value === '>') {
         depth++
-        k--
-        continue
+      } else if (token.value === '(' || token.value === '[' || token.value === '<') {
+        if (--depth < 0) break
+      } else if (depth === 0 && (token.value === ';' || token.value === '{' || token.value === '}')) {
+        break
       }
-      if (token.value === '(' || token.value === '[' || token.value === '<') {
-        depth--
-        if (depth < 0) break
-        k--
-        continue
-      }
-      if (depth === 0 && (token.value === ';' || token.value === '{' || token.value === '}')) break
-    } else if (depth === 0 && token.kind === 'word' && token.value === 'private') {
+    } else if (depth === 0 && isWord(token, 'private')) {
       return true
     }
-    k--
   }
   return false
 }
@@ -287,7 +278,7 @@ function findConstants(tokens: JavaToken[], methods: readonly JavaMethod[]): Map
   const constants = new Map<string, JavaConstant>()
   for (let k = 1; k < tokens.length - 3; k++) {
     const typed = tokens[k].kind === 'word' && ['String', 'int', 'long'].includes(tokens[k].value)
-    if (!typed || tokens[k + 1].kind !== 'word' || tokens[k + 2].kind !== 'mark' || tokens[k + 2].value !== '=') {
+    if (!typed || tokens[k + 1].kind !== 'word' || !isMark(tokens[k + 2], '=')) {
       continue
     }
     if (enclosingMethod(methods, k) !== null) continue
@@ -323,19 +314,12 @@ export function declaredType(file: JavaFile, method: JavaMethod | null, name: st
     const t = file.tokens
     let resolved: string | null = null
     for (let k = method.start + 1; k < before && k < method.end - 1; k++) {
-      if (t[k].kind !== 'word' || t[k].value !== name) continue
+      if (!isWord(t[k], name)) continue
       const nextToken = t[k + 1]
       if (nextToken.kind !== 'mark') continue
       const next = nextToken.value
       if (next !== '=' && next !== ';' && next !== ':') continue
-      if (
-        t[k - 1]?.kind === 'word' &&
-        t[k - 1].value === 'var' &&
-        next === '=' &&
-        t[k + 2]?.kind === 'word' &&
-        t[k + 2].value === 'new' &&
-        t[k + 3]?.kind === 'word'
-      ) {
+      if (isWord(t[k - 1], 'var') && next === '=' && isWord(t[k + 2], 'new') && t[k + 3]?.kind === 'word') {
         resolved = t[k + 3].value
         continue
       }
@@ -347,7 +331,7 @@ export function declaredType(file: JavaFile, method: JavaMethod | null, name: st
   return file.fieldTypes.get(name) ?? null
 }
 
-/** True when `tokens[k]` (`->`) opens a `case ... ->` or `default ->` switch arm rather than a lambda. */
+/** True when `tokens[arrowIndex]` (`->`) opens a `case ... ->` or `default ->` switch arm rather than a lambda. */
 export function isSwitchArrowArm(tokens: JavaToken[], arrowIndex: number): boolean {
   let depth = 0
   for (let k = arrowIndex - 1; k >= 0; k--) {
@@ -370,7 +354,7 @@ export function isSwitchArrowArm(tokens: JavaToken[], arrowIndex: number): boole
   return false
 }
 
-/** True when `tokens[k]` (`?`) is a Java generic wildcard (`<?>`, `<? extends ...>`) rather than a ternary operator. */
+/** True when `tokens[qIndex]` (`?`) is a Java generic wildcard (`<?>`, `<? extends ...>`) rather than a ternary operator. */
 export function isWildcardQuestion(tokens: JavaToken[], qIndex: number): boolean {
   const prev = tokens[qIndex - 1]
   const next = tokens[qIndex + 1]

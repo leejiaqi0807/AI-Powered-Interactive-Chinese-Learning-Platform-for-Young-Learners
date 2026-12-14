@@ -19,7 +19,7 @@ public interface QuizQuestionRepository extends JpaRepository<QuizQuestion, Long
 
     @Query("""
             select q from QuizQuestion q where q.quiz.id in :quizIds
-            order by q.sortOrder, q.createdAt, q.id
+            order by q.sortOrder, q.id
             """)
     List<QuizQuestion> findInDisplayOrder(@Param("quizIds") Collection<Long> quizIds);
 

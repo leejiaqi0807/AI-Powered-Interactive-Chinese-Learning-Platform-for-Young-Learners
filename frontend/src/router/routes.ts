@@ -202,6 +202,11 @@ export const routes: readonly RouteRecordRaw[] = [
         name: 'admin-ai-settings',
         component: () => import('@/pages/admin/AdminAiSettingsPage.vue'),
       },
+      {
+        path: 'ai/providers',
+        name: 'admin-ai-providers',
+        component: () => import('@/pages/admin/AdminAiProvidersPage.vue'),
+      },
       { path: 'support', name: 'admin-support', component: () => import('@/pages/admin/AdminSupportPage.vue') },
       { path: 'analytics', name: 'admin-analytics', component: () => import('@/pages/admin/AdminAnalyticsPage.vue') },
       { path: 'audit-log', name: 'admin-audit-log', component: () => import('@/pages/admin/AdminAuditLogPage.vue') },

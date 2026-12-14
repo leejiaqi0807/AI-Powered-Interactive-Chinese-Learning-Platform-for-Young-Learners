@@ -25,12 +25,11 @@ import com.example.aichinese.dto.learn.MistakeListResponse;
 import com.example.aichinese.dto.learn.MistakeReviewCompleteRequest;
 import com.example.aichinese.dto.learn.MistakeReviewCompleteResponse;
 import com.example.aichinese.dto.learn.MistakeReviewResponse;
-import com.example.aichinese.dto.learn.QuestionAnswer;
-import com.example.aichinese.dto.learn.QuestionView;
+import com.example.aichinese.dto.learn.QuestionAnswerRequest;
+import com.example.aichinese.dto.learn.QuestionResponse;
 import com.example.aichinese.entity.LearningMistake;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.MistakeSource;
-import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearningMistakeRepository;
 import com.example.aichinese.repository.LearningMistakeRepository.SourceCount;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -110,7 +109,7 @@ public class MistakeService {
             String yourAnswer,
             boolean sure,
             boolean stillLearning) {
-        LocalDateTime now = clock.serverTimeAt(clock.now());
+        LocalDateTime now = clock.serverNow();
         LearningMistake mistake = mistakeRepository.findLockedByStudentIdAndItemRef(locked.getId(), itemRef)
                 .orElse(null);
         boolean isNew = mistake == null;
@@ -185,7 +184,7 @@ public class MistakeService {
         for (StillLearningEntry entry : entries) {
             byRef.putIfAbsent(entry.itemRef(), entry);
         }
-        LocalDateTime now = clock.serverTimeAt(clock.now());
+        LocalDateTime now = clock.serverNow();
         Map<String, LearningMistake> existingByRef = mistakeRepository
                 .findLockedByStudentIdAndItemRefIn(lockedStudent.getId(), byRef.keySet()).stream()
                 .collect(Collectors.toMap(LearningMistake::getItemRef, Function.identity()));
@@ -227,21 +226,21 @@ public class MistakeService {
         List<LearningMistake> mistakes = mistakeRepository.findByStudentIdAndClearedAtIsNullOrderBySureWrongDescLastWrongAtAscIdAsc(
                 student.getId(), PageRequest.of(0, REVIEW_SIZE));
         HintPolicyService.Run run = hintPolicyService.startRun(student, REVIEW_HINT_REF);
-        List<QuestionView> questions = new ArrayList<>(mistakes.size());
+        List<QuestionResponse> questions = new ArrayList<>(mistakes.size());
         List<MistakeReviewResponse.ReviewContext> context = new ArrayList<>(mistakes.size());
         for (LearningMistake mistake : mistakes) {
             GradableItem item = gradable(mistake);
             questions.add(item.view(mistake.getId()));
             context.add(new MistakeReviewResponse.ReviewContext(
                     mistake.getSourceTitle(), mistake.getMistakeSource() == MistakeSource.LEARN,
-                    item.shown(TextUtils.trimToNull(mistake.getYourAnswer())), mistake.isStillLearning()));
+                    item.shown(mistake.getYourAnswer()), mistake.isStillLearning()));
         }
         return new MistakeReviewResponse(questions, context, run.startedAt(), run.signature());
     }
 
     /** Instant feedback in the review; nothing is cleared until the review is finished. */
     @Transactional(readOnly = true)
-    public AnswerCheckResponse check(SecurityUserDetails currentUser, QuestionAnswer answer) {
+    public AnswerCheckResponse check(SecurityUserDetails currentUser, QuestionAnswerRequest answer) {
         StudentProfile student = accessService.requireStudent(currentUser);
         return gradable(waitingMistake(student, answer.questionId())).check(answer.answer());
     }
@@ -279,7 +278,7 @@ public class MistakeService {
 
     private MistakeReviewCompleteResponse completeReview(StudentProfile student, MistakeReviewCompleteRequest request) {
         Map<Long, String> answers =
-                LearnAnswers.firstAnswers(request.answers(), QuestionAnswer::questionId, QuestionAnswer::answer);
+                LearnAnswers.firstAnswers(request.answers(), QuestionAnswerRequest::questionId, QuestionAnswerRequest::answer);
         XpService.XpSession session = xpService.begin(student);
         LocalDateTime now = session.sessionTimestamp();
         List<LearningMistake> mistakes = mistakeRepository.findLockedWaitingByStudentIdAndIdIn(
@@ -314,7 +313,7 @@ public class MistakeService {
     }
 
     static GradableItem gradable(LearningMistake mistake) {
-        GradableItem stored = GradableItem.stored(
+        return GradableItem.stored(
                 mistake.getAnswerKind(),
                 mistake.getQuestionKind(),
                 mistake.getPrompt(),
@@ -325,8 +324,6 @@ public class MistakeService {
                 mistake.getChoices(),
                 mistake.getAnswer(),
                 mistake.getExplanation());
-        // A typing word saved before its candidates lost their pinyin still has the answer's, which would give it away.
-        return mistake.getItemRef().startsWith(PracticeType.TYPING.name() + "#") ? stored.withoutOptionPinyin() : stored;
     }
 
     /** Both answers read as the lesson verdict shows them ({@link GradableItem#shown}). */
@@ -338,7 +335,7 @@ public class MistakeService {
                 mistake.getPrompt(),
                 mistake.getHanzi(),
                 mistake.getMeaning(),
-                GradableItem.shown(mistake.getAnswerKind(), mistake.getHanzi(), TextUtils.trimToNull(mistake.getYourAnswer())),
+                GradableItem.shown(mistake.getAnswerKind(), mistake.getHanzi(), mistake.getYourAnswer()),
                 GradableItem.shown(mistake.getAnswerKind(), mistake.getHanzi(), mistake.getAnswer()),
                 mistake.isSureWrong(),
                 mistake.isStillLearning());

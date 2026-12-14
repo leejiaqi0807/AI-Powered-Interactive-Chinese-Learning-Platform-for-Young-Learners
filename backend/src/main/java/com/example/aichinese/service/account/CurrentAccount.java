@@ -21,8 +21,8 @@ import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Loads the account owned by a request and checks both its session version and (when present) its browser session
- * family after acquiring a write lock.
+ * Loads the account owned by a request and checks both its session version and its browser session (the sign-in every
+ * access token names), after acquiring a write lock for the locking variants.
  */
 @Component
 @RequiredArgsConstructor
@@ -49,9 +49,8 @@ public class CurrentAccount {
     public User require(SecurityUserDetails currentUser) {
         User user = findById(currentUser.getUserId());
         AccountGuards.requireCurrent(user, currentUser.getSessionVersion());
-        if (currentUser.getSessionId() != null
-                && !refreshTokenRepository.existsByUserIdAndFamilyIdAndRevokedAtIsNullAndExpiresAtAfter(
-                        currentUser.getUserId(), currentUser.getSessionId(), LocalDateTime.now())) {
+        if (!refreshTokenRepository.existsByUserIdAndFamilyIdAndRevokedAtIsNullAndExpiresAtAfter(
+                currentUser.getUserId(), currentUser.getSessionId(), LocalDateTime.now())) {
             throw sessionExpired();
         }
         return user;
@@ -63,8 +62,8 @@ public class CurrentAccount {
     }
 
     /**
-     * Locks the original account and validates both {@code sessionVersion} and, when present, that the browser's
-     * refresh-token family ({@code sessionId}) has not been signed out or expired.
+     * Locks the original account and validates both {@code sessionVersion} and that the browser's refresh-token family
+     * ({@code sessionId}) has not been signed out or expired.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public User lock(Long userId, long sessionVersion, String sessionId) {
@@ -105,9 +104,7 @@ public class CurrentAccount {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireActiveSession(Long userId, String sessionId) {
-        if (sessionId != null
-                && refreshTokenRepository.findActiveSessionTokenIdsLocked(userId, sessionId, LocalDateTime.now())
-                        .isEmpty()) {
+        if (refreshTokenRepository.findActiveSessionTokenIdsLocked(userId, sessionId, LocalDateTime.now()).isEmpty()) {
             throw sessionExpired();
         }
     }

@@ -7,7 +7,6 @@
           v-if="url"
           ref="player"
           class="lesson-video-player"
-          playsinline
           :src="url"
           :aria-label="video.title"
           @click="togglePlay"
@@ -120,6 +119,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { StudentLesson } from '@/types/classes'
 import { isWebLink } from '@/utils/classes'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
 
 type Video = NonNullable<StudentLesson['video']>
@@ -172,10 +172,7 @@ function release(): void {
 }
 
 function shouldRestoreToPrimary(openingFromButton: boolean): boolean {
-  const active = document.activeElement
-  return (
-    openingFromButton && (active === closeButton.value || !active || active === document.body || !active.isConnected)
-  )
+  return openingFromButton && focusStayedOrDropped(closeButton.value)
 }
 
 /** Downloads the file (again, after a failure) and starts it. */

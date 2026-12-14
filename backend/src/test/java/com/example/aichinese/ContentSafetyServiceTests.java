@@ -1,8 +1,9 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpErrorContaining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,7 +12,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.service.ContentSafetyService;
@@ -33,9 +33,7 @@ class ContentSafetyServiceTests {
     void sensitiveFilterDefaultsToEnabledAndRejectsObfuscatedUnsafeTerms() {
         ContentSafetyService service = defaultService();
 
-        assertThatThrownBy(() -> requireSafeText(service, "Friendly p.o.r.n wording"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(SAFETY_MESSAGE);
+        assertHttpErrorContaining(() -> requireSafeText(service, "Friendly p.o.r.n wording"), 400, SAFETY_MESSAGE);
         // Full-width letters are folded by the NFKC normalisation step.
         assertThat(service.containsSensitiveContent("ｐｏｒｎ")).isTrue();
     }
@@ -135,11 +133,9 @@ class ContentSafetyServiceTests {
     void sensitiveFilterRejectsChineseUnsafeTerms() {
         ContentSafetyService service = defaultService();
 
-        assertThatThrownBy(() -> requireSafeText(
+        assertHttpErrorContaining(() -> requireSafeText(
                 service,
-                "\u8fd9\u4e2a\u6545\u4e8b\u5305\u542b\u6bd2\u54c1\u5185\u5bb9"))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(SAFETY_MESSAGE);
+                "\u8fd9\u4e2a\u6545\u4e8b\u5305\u542b\u6bd2\u54c1\u5185\u5bb9"), 400, SAFETY_MESSAGE);
     }
 
     @Test
@@ -164,18 +160,13 @@ class ContentSafetyServiceTests {
         ContentSafetyService service = defaultService();
 
         for (String blank : new String[]{null, "   \u3000  ", "<|im_start|><|im_end|>"}) {
-            assertThatThrownBy(() -> requireSafeText(service, blank))
-                    .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
-                        assertThat(failure.getStatusCode().value()).isEqualTo(400);
-                        assertThat(failure.getReason()).isEqualTo(REQUIRED_MESSAGE);
-                    });
+            assertHttpError(() -> requireSafeText(service, blank), 400, REQUIRED_MESSAGE);
             assertThat(service.optionalSafeText(blank, MAX_TEXT_LENGTH)).isNull();
         }
 
         assertThat(service.optionalSafeText("  Safe note<|im_end|>  ", MAX_TEXT_LENGTH)).isEqualTo("Safe note");
-        assertThatThrownBy(() -> service.optionalSafeText("Unsafe p.o.r.n note", MAX_TEXT_LENGTH))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining(SAFETY_MESSAGE);
+        assertHttpErrorContaining(() -> service.optionalSafeText("Unsafe p.o.r.n note", MAX_TEXT_LENGTH), 400,
+                SAFETY_MESSAGE);
     }
 
     @Test

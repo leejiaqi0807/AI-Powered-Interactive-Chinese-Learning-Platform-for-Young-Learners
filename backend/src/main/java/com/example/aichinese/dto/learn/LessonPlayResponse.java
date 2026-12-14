@@ -18,7 +18,7 @@ public record LessonPlayResponse(
         String title,
         LearnLessonKind kind,
         Integer passPercent,
-        List<QuestionView> questions,
+        List<QuestionResponse> questions,
         LocalDateTime runStartedAt,
         String runSignature) {
 

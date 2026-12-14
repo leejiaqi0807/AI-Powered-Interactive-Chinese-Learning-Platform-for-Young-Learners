@@ -15,7 +15,6 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
-    baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:false}
   servlet:
     multipart:
       resolve-lazily: true
@@ -102,9 +101,12 @@ app:
     max-video-file-size: ${MAX_VIDEO_FILE_SIZE:200MB}
   ai:
     provider: ${AI_PROVIDER:openai}
-    api-base-url: ${AI_API_BASE_URL:https://api.openai.com/v1}
+    # Empty: the provider's own endpoint (OpenAI's, Anthropic's or DeepSeek's API); openai-compatible needs one.
+    api-base-url: ${AI_API_BASE_URL:}
     api-key: ${AI_API_KEY:}
-    model-name: ${AI_MODEL_NAME:gpt-5.6-luna}
+    # Empty: the provider's default model (gpt-5.6-luna for openai, claude-opus-5-5 for anthropic); deepseek and
+    # openai-compatible need one.
+    model-name: ${AI_MODEL_NAME:}
     pronunciation:
       secret-id: ${TENCENT_SOE_SECRET_ID:}
       secret-key: ${TENCENT_SOE_SECRET_KEY:}
@@ -112,7 +114,14 @@ app:
       ffmpeg-path: ${AI_FFMPEG_PATH:ffmpeg}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:30}
     max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:1200}
-    enable-real-provider: ${AI_ENABLE_REAL_PROVIDER:false}
+    # Claude only: low, medium, high, xhigh or max; empty sends none.
+    effort: ${AI_EFFORT:low}
+    # The kill switch of every real AI provider call: false makes every AI feature unavailable, whatever the admin
+    # AI providers page saved. The provider settings above are the server defaults that page can override per feature.
+    enable-real-provider: ${AI_ENABLE_REAL_PROVIDER:true}
+    live-video:
+      # Public Tavus Embed deployment for live calls in Talk with Xiaomei (server default of the LIVE_VIDEO feature).
+      deployment-id: ${TAVUS_DEPLOYMENT_ID:}
     rate-limit:
       requests-per-minute: ${AI_REQUESTS_PER_MINUTE:10}
       requests-per-day: ${AI_REQUESTS_PER_DAY:100}

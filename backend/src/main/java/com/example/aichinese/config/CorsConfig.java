@@ -42,23 +42,21 @@ public class CorsConfig {
     private static final List<String> EXPOSED_HEADERS = List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.CONTENT_DISPOSITION);
 
     /** Immutable, validated browser origins shared by CORS configuration and {@link RefreshCookieOriginFilter}. */
-    record CorsAllowedOrigins(List<String> ordered, Set<String> exact) {
-        static CorsAllowedOrigins of(Set<String> resolved) {
-            return new CorsAllowedOrigins(List.copyOf(resolved), Set.copyOf(resolved));
-        }
+    record CorsAllowedOrigins(List<String> origins) {
     }
 
     private final Environment environment;
 
     @Bean
     CorsAllowedOrigins corsAllowedOrigins(@Value("${app.cors.allowed-origins:}") String allowedOrigins) {
-        return CorsAllowedOrigins.of(resolveExactOrigins(allowedOrigins, ProductionProfiles.isActive(environment)));
+        return new CorsAllowedOrigins(
+                List.copyOf(resolveExactOrigins(allowedOrigins, ProductionProfiles.isActive(environment))));
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(CorsAllowedOrigins allowedOrigins) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(allowedOrigins.ordered());
+        configuration.setAllowedOrigins(allowedOrigins.origins());
         configuration.setAllowedHeaders(ALLOWED_HEADERS);
         configuration.setAllowedMethods(ALLOWED_METHODS);
         configuration.setExposedHeaders(EXPOSED_HEADERS);

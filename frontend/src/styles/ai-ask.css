@@ -3,14 +3,12 @@
 /* Ask SparkBot fills the space below the page navigation without collapsing the thread under notices. */
 .ai-helper-page:has(> .ai-ask) {
   min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
-  min-height: calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
 }
 
 .ai-helper-page > .ai-ask {
   flex: 1 0 0;
   min-height: 28rem;
   max-height: max(30rem, calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 5rem));
-  max-height: max(30rem, calc(100dvh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 5rem));
 }
 
 .ai-ask {
@@ -241,12 +239,6 @@
     height: max(
       24rem,
       calc(100vh - var(--topbar-height) - var(--page-top) - var(--tab-height) - var(--section-gap) - var(--page-bottom))
-    );
-    height: max(
-      24rem,
-      calc(
-        100dvh - var(--topbar-height) - var(--page-top) - var(--tab-height) - var(--section-gap) - var(--page-bottom)
-      )
     );
   }
 }

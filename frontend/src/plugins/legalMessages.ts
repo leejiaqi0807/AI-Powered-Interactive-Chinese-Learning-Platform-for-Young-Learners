@@ -33,13 +33,16 @@ export const legalMessages = {
       purposeCopy:
         'To run your account, deliver lessons, practice and classes, build your learning plan and show your progress, answer support requests and AI reports, keep the platform safe and evaluate the prototype.',
       aiTitle: 'AI provider',
-      // One of these, by the provider the server reports (PrivacyPage).
-      aiOpenAi:
-        'When you use the AI Helper, the text or handwriting photo you submit, plus your level and the lesson topic, is sent to the OpenAI Responses API through our server, never straight from your browser. ' +
-        aiDisclosureMessages.en.openAi,
-      aiOther:
-        'When you use the AI Helper, the text you submit, plus your level and the lesson topic, is sent to {provider} through our server, never straight from your browser. ' +
-        aiDisclosureMessages.en.other,
+      // By the providers the server reports (PrivacyPage). One provider: aiSent when the handwriting photos go to it
+      // too, else aiSentText. Several: aiSentByFeature names them as "… or …", then aiSentPhoto names where handwriting
+      // photos go (when the check works). A paragraph per provider follows (aiDisclosure.openAi / other).
+      aiSent:
+        'When you use the AI Helper, the text or handwriting photo you submit, plus your level and the lesson topic, is sent to {target} through our server, never straight from your browser.',
+      aiSentText:
+        'When you use the AI Helper, the text you submit, plus your level and the lesson topic, is sent to {target} through our server, never straight from your browser.',
+      aiSentByFeature:
+        'When you use the AI Helper, the text you submit, plus your level and the lesson topic, is sent, depending on the feature, to {target} through our server, never straight from your browser.',
+      aiSentPhoto: 'A handwriting photo you submit for a check goes the same way to {target} only.',
       aiUnknown:
         'When the AI Helper is connected to an AI provider, what you submit, plus your level and the lesson topic, is sent to that provider through our server, never straight from your browser.',
       // After the provider's paragraph whenever requests can leave the server (S7.14).
@@ -97,12 +100,14 @@ export const legalMessages = {
       purposeCopy:
         'Untuk mengendalikan akaun anda, menyampaikan pelajaran, latihan dan kelas, membina pelan pembelajaran dan menunjukkan kemajuan anda, menjawab permintaan sokongan dan laporan AI, memastikan platform selamat dan menilai prototaip.',
       aiTitle: 'Penyedia AI',
-      aiOpenAi:
-        'Apabila anda menggunakan Pembantu AI, teks atau foto tulisan tangan yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada OpenAI Responses API melalui pelayan kami, tidak terus daripada pelayar anda. ' +
-        aiDisclosureMessages.ms.openAi,
-      aiOther:
-        'Apabila anda menggunakan Pembantu AI, teks yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada {provider} melalui pelayan kami, tidak terus daripada pelayar anda. ' +
-        aiDisclosureMessages.ms.other,
+      aiSent:
+        'Apabila anda menggunakan Pembantu AI, teks atau foto tulisan tangan yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada {target} melalui pelayan kami, tidak terus daripada pelayar anda.',
+      aiSentText:
+        'Apabila anda menggunakan Pembantu AI, teks yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada {target} melalui pelayan kami, tidak terus daripada pelayar anda.',
+      aiSentByFeature:
+        'Apabila anda menggunakan Pembantu AI, teks yang anda hantar, serta tahap anda dan topik pelajaran, dihantar, bergantung pada ciri, kepada {target} melalui pelayan kami, tidak terus daripada pelayar anda.',
+      aiSentPhoto:
+        'Foto tulisan tangan yang anda hantar untuk semakan dihantar dengan cara yang sama kepada {target} sahaja.',
       aiUnknown:
         'Apabila Pembantu AI disambungkan kepada penyedia AI, apa yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada penyedia itu melalui pelayan kami, tidak terus daripada pelayar anda.',
       aiXiaomei:
@@ -159,12 +164,13 @@ export const legalMessages = {
       purposeCopy:
         '用于运行你的账号、提供课时、练习和课堂、制定学习计划并展示学习进度、回复支持请求和 AI 举报、保障平台安全以及评估原型。',
       aiTitle: 'AI 服务提供方',
-      aiOpenAi:
-        '当你使用 AI 助手时，你提交的文字或书写照片，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送到 OpenAI Responses API。' +
-        aiDisclosureMessages['zh-CN'].openAi,
-      aiOther:
-        '当你使用 AI 助手时，你提交的文字，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送到{provider}。' +
-        aiDisclosureMessages['zh-CN'].other,
+      aiSent:
+        '当你使用 AI 助手时，你提交的文字或书写照片，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}。',
+      aiSentText:
+        '当你使用 AI 助手时，你提交的文字，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}。',
+      aiSentByFeature:
+        '当你使用 AI 助手时，你提交的文字，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}，具体取决于所用的功能。',
+      aiSentPhoto: '你为书写评测提交的照片也会以同样的方式发送，但只发送到 {target}。',
       aiUnknown:
         '当 AI 助手连接到 AI 提供方时，你提交的内容，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送给该提供方。',
       aiXiaomei:

@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnLessonCompletion;
@@ -35,6 +35,7 @@ import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.service.learn.PracticeSetDirectory;
@@ -90,6 +91,9 @@ public abstract class ApiIntegrationTest {
     @Autowired
     protected AuditLogRepository auditLogRepository;
 
+    @Autowired
+    protected RefreshTokenService refreshTokenService;
+
     protected LearningApiTestClient api;
 
     @BeforeEach
@@ -102,8 +106,14 @@ public abstract class ApiIntegrationTest {
         return userRepository.findByEmailWithRoles(email).orElseThrow();
     }
 
+    /** The account registered with {@code email}, signed in on a new browser session, as a request principal. */
     protected SecurityUserDetails principalFor(String email) {
-        return new SecurityUserDetails(user(email));
+        return signedIn(user(email));
+    }
+
+    /** The account signed in on a new browser session, as a request principal ({@link TestPrincipals}). */
+    protected SecurityUserDetails signedIn(User account) {
+        return TestPrincipals.signedIn(refreshTokenService, account);
     }
 
     /** A newly registered student's profile and authenticated principal, for direct service/concurrency tests. */
@@ -175,7 +185,7 @@ public abstract class ApiIntegrationTest {
 
     protected static String wrongOption(PracticeCatalog.Item item) {
         return item.gradable().options().stream()
-                .map(ChoiceOption::text)
+                .map(ChoiceOptionDto::text)
                 .filter(text -> !item.gradable().isCorrect(text))
                 .findFirst()
                 .orElseThrow();

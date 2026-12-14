@@ -1,5 +1,7 @@
 package com.example.aichinese.entity;
 
+import org.hibernate.annotations.Check;
+
 import com.example.aichinese.entity.base.BaseEntity;
 import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 
@@ -15,10 +17,15 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
-/** One message in a support request's thread, from the requester or from support, with an optional screenshot. */
+/**
+ * One message in a support request's thread, from the requester or from support, with an optional screenshot. The
+ * {@code @Check} mirrors V1 so the Hibernate-built test and demo schemas enforce it too.
+ */
 @Getter
 @Setter
 @Entity
+@Check(name = "chk_support_messages_delivery_status", constraints = "(from_support = 1 and delivery_status is not null)"
+        + " or (from_support = 0 and delivery_status is null)")
 @Table(name = "support_messages", indexes = {
         @Index(name = "idx_support_messages_request_created", columnList = "request_id,created_at")
 })
@@ -36,6 +43,7 @@ public class SupportMessage extends BaseEntity {
     @Column(name = "from_support", nullable = false, updatable = false)
     private boolean fromSupport;
 
+    /** The email delivery of a reply from support, set when the reply is saved; null for a requester's message. */
     @Enumerated(EnumType.STRING)
     @Column(name = "delivery_status")
     private SupportDeliveryStatus deliveryStatus;

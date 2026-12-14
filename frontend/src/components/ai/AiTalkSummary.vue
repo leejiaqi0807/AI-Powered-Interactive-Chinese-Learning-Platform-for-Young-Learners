@@ -197,7 +197,6 @@ const emit = defineEmits<{ talkAgain: []; retry: []; report: []; forget: [note: 
 const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiTalkMessages], plan: planSummaryMessages })
 const baseId = useId()
 const { canSpeak: canListen, speak } = useMandarinReadAloud()
-/** "Say it more naturally": the learner's last two lines that have a more natural version. */
 const tips = computed(() => summaryNaturalTips(props.entries))
 const rootEl = ref<HTMLElement | null>(null)
 /** Once a note was forgotten here, the section stays, saying there is nothing left, rather than vanishing. */

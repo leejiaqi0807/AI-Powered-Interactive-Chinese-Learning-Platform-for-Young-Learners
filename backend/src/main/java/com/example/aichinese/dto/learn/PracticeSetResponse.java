@@ -53,7 +53,7 @@ public record PracticeSetResponse(
             String audioText,
             String example,
             String exampleMeaning,
-            List<ChoiceOption> options,
+            List<ChoiceOptionDto> options,
             List<String> tiles) {
     }
 }

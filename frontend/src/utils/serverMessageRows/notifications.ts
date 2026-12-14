@@ -19,13 +19,13 @@ const PRACTICE_TYPE_ROWS: readonly MessageRow[] = (Object.keys(practiceTypeMessa
 )
 
 /**
- * Titles and messages of in-app notifications currently written by the backend (SupportService, AiResponseReportService,
+ * Titles and messages of in-app notifications the backend writes (SupportService, AiResponseReportService,
  * LearnerNotifications, LearnerReminderJobs, AdminUserService, DemoOpsSeeder).
  *
  * Placeholders in braces are kept unchanged from the backend text in each language; rank titles and Practice activity
  * names are derived directly from `xpLevelMessages` and `practiceTypeMessages`.
  */
-export const ACTIVE_NOTIFICATION_MESSAGES: readonly MessageRow[] = [
+export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
   // Help & support (SupportService)
   ['New support request', 'Permintaan sokongan baharu', '新的支持请求'],
   [
@@ -114,45 +114,4 @@ export const ACTIVE_NOTIFICATION_MESSAGES: readonly MessageRow[] = [
     'Pentadbir telah mengaktifkan semula akaun anda. Selamat kembali.',
     '管理员已重新启用你的账号。欢迎回来。',
   ],
-]
-
-/**
- * Retired notification wordings no longer written by the backend that can still exist in existing databases upgraded
- * from earlier releases (admin support replies, admin teacher-application queue entries, and earlier AI-report reply
- * wordings). `serverMessages.test.ts` asserts the backend writes none of these.
- */
-export const RETIRED_NOTIFICATION_MESSAGES: readonly MessageRow[] = [
-  ['Reply on a support request', 'Balasan pada permintaan sokongan', '支持请求有新回复'],
-  [
-    '{name} replied on #{number} “{subject}”.',
-    '{name} membalas pada #{number} “{subject}”.',
-    '{name} 回复了 #{number}“{subject}”。',
-  ],
-  ['New teacher application', 'Permohonan guru baharu', '新的教师申请'],
-  [
-    '{name} submitted verification documents.',
-    '{name} telah menghantar dokumen pengesahan.',
-    '{name} 提交了认证文件。',
-  ],
-  ['Teacher application resubmitted', 'Permohonan guru dihantar semula', '教师申请已重新提交'],
-  [
-    '{name} sent updated verification documents.',
-    '{name} telah menghantar dokumen pengesahan yang dikemas kini.',
-    '{name} 提交了更新后的认证文件。',
-  ],
-  [
-    "Your report was resolved. Read the admin's note in AI Helper, My reports.",
-    'Laporan anda telah diselesaikan. Baca nota pentadbir dalam Pembantu AI, Laporan saya.',
-    '你的举报已处理。请在“AI 助手”的“我的举报”中查看管理员的备注。',
-  ],
-  [
-    "Your report was checked and dismissed. Read the admin's note in AI Helper, My reports.",
-    'Laporan anda telah disemak dan ditolak. Baca nota pentadbir dalam Pembantu AI, Laporan saya.',
-    '你的举报已核查，未予采纳。请在“AI 助手”的“我的举报”中查看管理员的备注。',
-  ],
-]
-
-export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
-  ...ACTIVE_NOTIFICATION_MESSAGES,
-  ...RETIRED_NOTIFICATION_MESSAGES,
 ]

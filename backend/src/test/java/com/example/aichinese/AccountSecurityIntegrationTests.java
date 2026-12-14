@@ -216,6 +216,28 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aBearerTokenThatNamesNoBrowserSessionIsRejected() throws Exception {
+        String email = uniqueEmail("w4-no-session");
+        api.registerStudentAccount(email);
+        User user = user(email);
+        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        Date now = new Date();
+        // Signed with the real key, current session version and not expired, but without the session claims.
+        String withoutSession = Jwts.builder()
+                .subject(email)
+                .claim("sessionVersion", user.getSessionVersion())
+                .id(UUID.randomUUID().toString())
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + 60_000L))
+                .signWith(key)
+                .compact();
+
+        mockMvc.perform(api.authGet("/api/v1/auth/me", withoutSession))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Your session has expired. Please sign in again to continue."));
+    }
+
+    @Test
     void expiredBearerTokenIsRejectedWithUnauthorized() throws Exception {
         String email = uniqueEmail("w4-expired");
         api.registerStudentAccount(email);

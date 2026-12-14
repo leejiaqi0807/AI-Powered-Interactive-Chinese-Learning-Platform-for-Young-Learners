@@ -220,32 +220,34 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void aForgottenLegacyGoalStaysForgottenWhenItsTitleCannotBeShared() throws Exception {
-        String email = uniqueEmail("xiaomei-private-legacy-goal");
+    void aForgottenGoalStaysForgottenWhenARenameMeansItsTitleCannotBeShared() throws Exception {
+        String email = uniqueEmail("xiaomei-private-renamed-goal");
         String token = api.registerStudent(email);
         api.startTravelPlan(token);
         User learner = user(email);
         LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
                 studentProfile(email).getId()).orElseThrow();
-        plan.setGoalTitle("Contact mei@school before travelling");
+        plan.setGoalTitle("Visit Lian in Beijing");
         planRepository.saveAndFlush(plan);
-        XiaomeiMemoryNote archived = new XiaomeiMemoryNote();
-        archived.setStudentUser(learner);
-        archived.setPlanReason(plan.getReason());
-        archived.setText(plan.getGoalTitle());
-        archived.setForgottenAt(LocalDateTime.now());
-        noteRepository.saveAndFlush(archived);
+        Long goalId = api.data(mockMvc.perform(api.authGet(MEMORY, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].text").value("Visit Lian in Beijing")).andReturn())
+                .get(0).path("id").asLong();
+        mockMvc.perform(api.authDelete(MEMORY + "/" + goalId, token)).andExpect(status().isOk());
 
+        // The new name is in the title: the note keeps its id and forgotten state, without the title.
+        mockMvc.perform(api.jsonPut("/api/v1/users/me/profile", token, Map.of("displayName", "Lian")))
+                .andExpect(status().isOk());
         assertThat(memory.chatContext(learner)).isEmpty();
         mockMvc.perform(api.authGet(MEMORY, token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isEmpty());
         assertThat(notesOf(email)).singleElement().satisfies(note -> {
-            assertThat(note.getId()).isEqualTo(archived.getId());
+            assertThat(note.getId()).isEqualTo(goalId);
+            assertThat(note.getForgottenAt()).isNotNull();
             assertThat(note.getText()).isNull();
         });
-        mockMvc.perform(api.authPost(MEMORY + "/" + archived.getId() + "/restore", token))
+        mockMvc.perform(api.authPost(MEMORY + "/" + goalId + "/restore", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].text").doesNotExist());
-        assertThat(memory.chatContext(learner)).contains("learning Chinese for travel").doesNotContain("mei@school");
+        assertThat(memory.chatContext(user(email))).contains("learning Chinese for travel").doesNotContain("Lian");
     }
 
     @Test

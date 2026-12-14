@@ -217,7 +217,6 @@
   min-height: var(--control-height-sm);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: transparent;
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-medium);
 }

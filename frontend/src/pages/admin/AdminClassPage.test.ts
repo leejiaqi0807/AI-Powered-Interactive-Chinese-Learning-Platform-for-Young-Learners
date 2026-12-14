@@ -263,19 +263,6 @@ describe('AdminClassPage', () => {
     expect(confirmDialog(wrapper).text()).toContain(message)
   })
 
-  it('keeps shared units readable and counts only exclusive content in the delete confirmation', async () => {
-    const shared = { ...PUBLISHED_UNITS[0]!, shared: true }
-    api.classPage.mockResolvedValue(draft({ units: [shared, PUBLISHED_UNITS[1]!] }))
-    const { wrapper } = await mountPage()
-    const first = wrapper.get('[data-testid="class-unit"]')
-    expect(first.text()).toContain('Read-only because this unit is shared with another class.')
-    expect(first.find('button').exists()).toBe(false)
-    expect(first.get('a').attributes('aria-label')).toBe('Open Meeting Classmates')
-    await wrapper.get('[data-testid="delete-class"]').trigger('click')
-    expect(confirmDialog(wrapper).text()).toContain('The draft class, its unit and 2 lessons are removed.')
-    expect(confirmDialog(wrapper).text()).toContain('Shared units and their lessons stay in their other classes.')
-  })
-
   it('archives a published class after saying what happens to its learners (A3.12), then shows it read-only (A3.13)', async () => {
     api.archive.mockResolvedValue(classPage(5, { status: 'ARCHIVED' }))
     const { wrapper } = await mountPage()
@@ -459,7 +446,6 @@ describe('AdminClassPage', () => {
   })
 
   it('keeps unsaved details and translates a failed save when the language changes', async () => {
-    api.classPage.mockResolvedValue(classPage(5))
     api.saveDetails.mockRejectedValue(new Error('offline'))
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
     const description = wrapper.get<HTMLTextAreaElement>('form textarea')

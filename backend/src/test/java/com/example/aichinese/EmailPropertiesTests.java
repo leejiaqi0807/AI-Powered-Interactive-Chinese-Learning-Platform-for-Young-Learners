@@ -21,10 +21,7 @@ class EmailPropertiesTests {
 
     @Test
     void resolvesTrimmedFromAndPasswordResetBaseUrl() {
-        EmailProperties properties = new EmailProperties(
-                true,
-                "  " + FROM_ADDRESS + "  ",
-                "  " + PASSWORD_RESET_BASE_URL + "  ");
+        EmailProperties properties = properties("  " + FROM_ADDRESS + "  ", "  " + PASSWORD_RESET_BASE_URL + "  ");
 
         assertThat(properties.resolveFrom(FALLBACK_FROM)).isEqualTo(FROM_ADDRESS);
         assertThat(properties.resolvePasswordResetBaseUrl()).isEqualTo(PASSWORD_RESET_BASE_URL);

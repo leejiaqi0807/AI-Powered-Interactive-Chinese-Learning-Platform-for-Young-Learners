@@ -1,7 +1,6 @@
 import { isCancel } from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
-import { documentLanguage } from '@/utils/locale'
 import { cleanServerMessage, localizeServerMessage, messageKey } from '@/utils/serverMessages'
 
 /** Gives REST envelope and streaming errors the same status and message shape as an HTTP failure. */
@@ -20,6 +19,7 @@ type ApiErrorPayload = {
     status?: number
     data?: {
       message?: unknown
+      fieldErrors?: unknown
     }
   }
   request?: unknown
@@ -46,7 +46,7 @@ export function resolveApiError(reason: unknown, fallback?: string): string {
   const serverMessage = cleanServerMessage(payload?.response?.data?.message)
 
   // FRLANG02: known backend messages are shown in the interface language; others stay as sent.
-  if (serverMessage) return localizeServerMessage(serverMessage, documentLanguage())
+  if (serverMessage) return localizeServerMessage(serverMessage)
 
   const statusMessage = httpStatusMessage(payload?.response?.status, fallback)
   if (statusMessage) return statusMessage
@@ -90,4 +90,19 @@ export function isWriteOutcomeUnknown(reason: unknown): boolean {
 export function hasServerMessage(reason: unknown, message: string): boolean {
   const sent = cleanServerMessage((reason as ApiErrorPayload | null)?.response?.data?.message)
   return sent !== null && messageKey(sent) === messageKey(message)
+}
+
+/**
+ * The server's own message for each field of a rejected form (HTTP 400 `fieldErrors`, English as sent; the first per
+ * field). Empty when the failure names no field.
+ */
+export function apiFieldErrors(reason: unknown): Record<string, string> {
+  const fieldErrors = (reason as ApiErrorPayload | null)?.response?.data?.fieldErrors
+  if (!fieldErrors || typeof fieldErrors !== 'object') return {}
+  const found: Record<string, string> = {}
+  for (const [field, messages] of Object.entries(fieldErrors)) {
+    const first = Array.isArray(messages) ? cleanServerMessage(messages[0]) : null
+    if (first) found[field] = first
+  }
+  return found
 }

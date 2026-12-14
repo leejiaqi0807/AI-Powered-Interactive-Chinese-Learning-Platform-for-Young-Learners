@@ -21,6 +21,9 @@ export const aiHelperMessages = {
     checksUnavailableTitle: 'Pronunciation and handwriting checks are unavailable right now.',
     unavailableMessage:
       'It’s a problem on our side; try again in a few minutes. Lessons, practice and lesson quizzes still work.',
+    // One section's own feature is unavailable while other AI text features still work (it may be switched off).
+    featureUnavailableTitle: '{feature} is unavailable right now.',
+    featureUnavailableMessage: 'Lessons, practice and lesson quizzes still work.',
     limitTitle: 'You’ve used all {limit} daily AI requests.',
     limitReset: 'Your quota resets at {time} (your local time).',
     liveQuotaSeparate: 'Live calls use a separate service.',
@@ -57,6 +60,8 @@ export const aiHelperMessages = {
     checksUnavailableTitle: 'Semakan sebutan dan tulisan tangan tidak tersedia buat masa ini.',
     unavailableMessage:
       'Ini masalah di pihak kami; cuba lagi dalam beberapa minit. Pelajaran, latihan dan kuiz pelajaran masih berfungsi.',
+    featureUnavailableTitle: '{feature} tidak tersedia buat masa ini.',
+    featureUnavailableMessage: 'Pelajaran, latihan dan kuiz pelajaran masih berfungsi.',
     limitTitle: 'Anda telah menggunakan kesemua {limit} permintaan AI harian anda.',
     limitReset: 'Kuota anda tersedia semula pada {time} (waktu tempatan anda).',
     liveQuotaSeparate: 'Panggilan langsung menggunakan perkhidmatan berasingan.',
@@ -93,6 +98,8 @@ export const aiHelperMessages = {
     unavailableTitle: 'SparkBot 和小美暂时无法回答。',
     checksUnavailableTitle: '发音和书写评测暂不可用。',
     unavailableMessage: '这是我们这边的问题，请过几分钟再试。课时、练习和课时测验仍可正常使用。',
+    featureUnavailableTitle: '“{feature}”暂时无法使用。',
+    featureUnavailableMessage: '课时、练习和课时测验仍可正常使用。',
     limitTitle: '你的每日 {limit} 次 AI 请求已用完。',
     limitReset: '按你所在时区的时间，额度将于 {time} 重置。',
     liveQuotaSeparate: '实时通话使用独立服务。',

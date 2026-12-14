@@ -102,38 +102,12 @@
       </section>
 
       <!-- How much Mandarin -->
-      <section v-else-if="step === 'level'" class="focus-stage plan-question" aria-labelledby="plan-level-title">
-        <div class="plan-question-head">
-          <h2 id="plan-level-title" class="focus-headline" tabindex="-1">{{ t('plan.setup.levelTitle') }}</h2>
-        </div>
-        <PlanChoiceGrid
-          :choices="selfLevelChoices"
-          :selected="levelChoice ? [levelChoice] : []"
-          :label="t('plan.setup.levelTitle')"
-          variant="rows"
-          :columns="2"
-          test-id="self-level-choices"
-          @toggle="levelChoice = $event"
-        />
-        <p class="callout is-compact">
-          <IconGlyph name="info" :size="16" /><span>{{ t('plan.setup.checkInfo') }}</span>
-        </p>
-        <!-- Brand new learners start from the first lesson (S1.32); anyone else can still skip the check. -->
-        <p>
-          <button
-            v-if="levelChoice === 'NEW'"
-            class="btn btn-link"
-            type="button"
-            data-testid="take-check"
-            @click="startCheck"
-          >
-            {{ t('plan.setup.takeCheckInstead') }}
-          </button>
-          <button v-else class="btn btn-link" type="button" data-testid="skip-check" @click="skipCheck">
-            {{ t('plan.setup.skipCheck') }}
-          </button>
-        </p>
-      </section>
+      <PlanSetupLevel
+        v-else-if="step === 'level'"
+        v-model="levelChoice"
+        @start-check="startCheck"
+        @skip-check="skipCheck"
+      />
 
       <!-- Level check -->
       <LevelCheckRunner
@@ -322,9 +296,9 @@ import {
   type GoalDraft,
 } from '@/components/plan/goalDraft'
 import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
-import PlanChoiceGrid, { type PlanChoice } from '@/components/plan/PlanChoiceGrid.vue'
 import { FOCUS_FOR_SKILL, LEVEL_KEYS, SELF_LEVELS, type SelfLevelChoice } from '@/components/plan/planLabels'
 import PlanResult from '@/components/plan/PlanResult.vue'
+import PlanSetupLevel from '@/components/plan/PlanSetupLevel.vue'
 import PlanSetupPath from '@/components/plan/PlanSetupPath.vue'
 import { planGoalSubmission, usePlanBuilder, type BuiltPlan } from '@/components/plan/usePlanBuilder'
 import { usePlanOptions } from '@/components/plan/usePlanOptions'
@@ -527,13 +501,6 @@ function reloadPage(): void {
 }
 
 const selfLevel = computed<PlanSelfLevel>(() => (levelChoice.value ? SELF_LEVELS[levelChoice.value].self : 'NOT_SURE'))
-
-const selfLevelChoices = computed<PlanChoice<SelfLevelChoice>[]>(() =>
-  (Object.keys(SELF_LEVELS) as SelfLevelChoice[]).map((value) => {
-    const level = SELF_LEVELS[value]
-    return { value, label: t(level.label), hint: t(level.hint), icon: level.icon, tag: level.tag ? t(level.tag) : null }
-  }),
-)
 
 const suggestedFocus = computed(() => {
   const skill = check.value?.result.newSkills[0]
@@ -832,7 +799,7 @@ function checkProgress(answered: number, max: number): void {
 function checkFinished(
   answers: LevelCheckAnswer[],
   result: NonNullable<LevelCheckStep['result']>,
-  runToken: string | null = null,
+  runToken: string | null,
 ): void {
   check.value = { answers, result, runToken }
   step.value = 'checkDone'

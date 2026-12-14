@@ -118,7 +118,7 @@ import PlanReportLink from './PlanReportLink.vue'
  * close for the plan gets a first milestone instead), and their typical week: the daily time, the daily goal (S1.09)
  * and the focus.
  */
-const props = withDefaults(defineProps<{ plan: LearningPlan; skippedCheck?: boolean }>(), { skippedCheck: false })
+const props = defineProps<{ plan: LearningPlan; skippedCheck?: boolean }>()
 const emit = defineEmits<{ reported: []; dailyGoal: [message: string] }>()
 
 const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] })

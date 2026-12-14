@@ -18,7 +18,7 @@ public interface QuizOptionRepository extends JpaRepository<QuizOption, Long> {
     /** Options of several questions in one query, in display order. */
     @Query("""
             select o from QuizOption o where o.question.id in :questionIds
-            order by o.sortOrder, o.createdAt, o.id
+            order by o.sortOrder, o.id
             """)
     List<QuizOption> findInDisplayOrder(@Param("questionIds") Collection<Long> questionIds);
 

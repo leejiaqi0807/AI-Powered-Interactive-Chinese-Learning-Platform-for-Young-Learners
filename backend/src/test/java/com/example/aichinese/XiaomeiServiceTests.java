@@ -1,7 +1,7 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -15,13 +15,11 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.ai.XiaomeiResponses;
-import com.example.aichinese.dto.ai.XiaomeiTurn;
+import com.example.aichinese.dto.ai.XiaomeiTurnRequest;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.PlanReason;
@@ -90,10 +88,10 @@ class XiaomeiServiceTests {
     @Test
     void aLongEarlierTurnIsSentWhole() {
         answer(Map.of("reply", REPLY_LINE));
-        String longLine = "你".repeat(XiaomeiTurn.MAX_TEXT_LENGTH);
+        String longLine = "你".repeat(XiaomeiTurnRequest.MAX_TEXT_LENGTH);
 
         service.reply(principal, new XiaomeiReplyRequest(XiaomeiScenario.MEET_XIAOMEI,
-                List.of(new XiaomeiTurn(XiaomeiTurn.Speaker.XIAOMEI, longLine)), "好的。", "en"));
+                List.of(new XiaomeiTurnRequest(XiaomeiTurnRequest.Speaker.XIAOMEI, longLine)), "好的。", "en"));
 
         assertThat(sentCall().history()).singleElement()
                 .satisfies(turn -> assertThat(turn.content()).isEqualTo(longLine));
@@ -154,14 +152,10 @@ class XiaomeiServiceTests {
     void summaryRejectsConversationWhoseTurnsSanitizeToEmptyWithoutCallingGateway() {
         XiaomeiConversationRequest emptyAfterSanitizing = new XiaomeiConversationRequest(
                 XiaomeiScenario.MEET_XIAOMEI,
-                List.of(new XiaomeiTurn(XiaomeiTurn.Speaker.STUDENT, "<|im_start|>\u200b<|im_end|>")),
+                List.of(new XiaomeiTurnRequest(XiaomeiTurnRequest.Speaker.STUDENT, "<|im_start|>\u200b<|im_end|>")),
                 "en");
 
-        assertThatThrownBy(() -> service.summary(principal, emptyAfterSanitizing))
-                .isInstanceOfSatisfying(ResponseStatusException.class, error -> {
-                    assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(error.getReason()).isEqualTo("The conversation has no turns yet.");
-                });
+        assertHttpError(() -> service.summary(principal, emptyAfterSanitizing), 400, "The conversation has no turns yet.");
         verifyNoInteractions(gateway);
     }
 
@@ -181,6 +175,6 @@ class XiaomeiServiceTests {
 
     private static XiaomeiConversationRequest conversation() {
         return new XiaomeiConversationRequest(XiaomeiScenario.MEET_XIAOMEI,
-                List.of(new XiaomeiTurn(XiaomeiTurn.Speaker.STUDENT, "我在学校学中文。")), "en");
+                List.of(new XiaomeiTurnRequest(XiaomeiTurnRequest.Speaker.STUDENT, "我在学校学中文。")), "en");
     }
 }

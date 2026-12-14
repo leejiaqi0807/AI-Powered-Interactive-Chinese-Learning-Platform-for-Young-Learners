@@ -7,8 +7,8 @@ import java.util.List;
  * Provider-neutral request passed to an {@link AiProviderClient}.
  *
  * @param image optional learner image (for example a handwriting photo); {@code null} for
- *              text-only requests. Only the OpenAI Responses client sends it; AiAvailabilityService
- *              offers image analysis for that provider only.
+ *              text-only requests. Only the OpenAI Responses and Claude clients send it; AiAvailabilityService
+ *              offers image analysis for those providers only.
  */
 public record AiProviderPrompt(
         String featureKey,

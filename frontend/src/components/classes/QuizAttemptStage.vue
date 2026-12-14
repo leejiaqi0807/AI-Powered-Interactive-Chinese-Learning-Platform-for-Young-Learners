@@ -162,7 +162,7 @@ import { resolveApiError } from '@/utils/apiError'
 import { isTypedQuestion } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
-import { questionShortcut } from '@/utils/questionShortcut'
+import { isImeComposing, questionShortcut } from '@/utils/questionShortcut'
 
 /** A question that already says what to do ("Listen, then choose the phrase you hear.") needs no second line. */
 const SAYS_WHAT_TO_DO = /\b(choose|pick|select|type|write)\b/i
@@ -435,6 +435,11 @@ async function submit(): Promise<void> {
 
 // Keyboard: 1–9 picks an answer, Arrow keys roam radio options, Enter goes on (Next, or Submit once every answer is in).
 
+function goOn(): void {
+  if (isLast.value) void submit()
+  else void goTo(index.value + 1)
+}
+
 function optionTabIndex(optionId: number, optionIndex: number): number {
   const current = question.value
   if (!current) return -1
@@ -447,9 +452,7 @@ function optionTabIndex(optionId: number, optionIndex: number): number {
 
 function onTypedEnter(event: KeyboardEvent): void {
   if (
-    event.isComposing ||
-    event.key === 'Process' ||
-    event.keyCode === 229 ||
+    isImeComposing(event) ||
     event.repeat ||
     props.leaveOpen ||
     event.altKey ||
@@ -459,8 +462,7 @@ function onTypedEnter(event: KeyboardEvent): void {
   )
     return
   event.preventDefault()
-  if (isLast.value) void submit()
-  else void goTo(index.value + 1)
+  goOn()
 }
 
 function onOptionGroupKeydown(event: KeyboardEvent): void {
@@ -503,8 +505,7 @@ function onKeydown(event: KeyboardEvent): void {
     void choose(current.id, option.id)
   } else if (action === 'enter') {
     event.preventDefault()
-    if (isLast.value) void submit()
-    else void goTo(index.value + 1)
+    goOn()
   }
 }
 

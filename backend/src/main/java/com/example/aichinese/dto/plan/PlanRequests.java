@@ -135,7 +135,7 @@ public final class PlanRequests {
 
             @Size(max = 20, message = "Language preference must not exceed 20 characters.")
             String language,
-            @Positive Long basePlanId,
+            @Positive(message = "Base plan id must be positive.") Long basePlanId,
             UUID operationId) {
 
         public UpdateGoalRequest {

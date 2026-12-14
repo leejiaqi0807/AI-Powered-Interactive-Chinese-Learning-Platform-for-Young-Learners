@@ -52,11 +52,9 @@ public class AnswerInsightsService {
             }
         }
         long tracingHints = servedHintRepository.countTracingHintsSince(student.getId(), weekStart);
-        if (tracingHints > 0) {
-            hintsUsed += tracingHints;
-            if (isHigherHintLeader(PracticeType.TRACING, tracingHints, mostHintsIn, topHintCount)) {
-                mostHintsIn = PracticeType.TRACING;
-            }
+        hintsUsed += tracingHints;
+        if (isHigherHintLeader(PracticeType.TRACING, tracingHints, mostHintsIn, topHintCount)) {
+            mostHintsIn = PracticeType.TRACING;
         }
         return new AnswerInsightsResponse(sureAndRight, luckyGuesses, sureButWrong, wrongGuesses, hintsUsed, mostHintsIn);
     }

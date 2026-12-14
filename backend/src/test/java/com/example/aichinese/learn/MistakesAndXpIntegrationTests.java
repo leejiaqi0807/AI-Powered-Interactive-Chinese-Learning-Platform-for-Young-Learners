@@ -58,7 +58,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("mistakes-review"));
         List<LearnQuestion> questions = firstLessonQuestions();
         for (LearnQuestion question : questions.subList(0, 3)) {
-            mockMvc.perform(api.jsonPost(lessonPath(question) + "/check", token,
+            mockMvc.perform(api.jsonPost(firstLessonCheck(), token,
                             Map.of("questionId", question.getId(), "answer", "wrong")))
                     .andExpect(jsonPath("$.data.correct").value(false));
         }
@@ -112,7 +112,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("mistakes-hints"));
         List<LearnQuestion> questions = firstLessonQuestions().subList(0, 3);
         for (LearnQuestion question : questions) {
-            mockMvc.perform(api.jsonPost(lessonPath(question) + "/check", token,
+            mockMvc.perform(api.jsonPost(firstLessonCheck(), token,
                             Map.of("questionId", question.getId(), "answer", "wrong")))
                     .andExpect(status().isOk());
         }
@@ -169,7 +169,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
     void aSkippedFirstReviewAnswerCannotBeReplacedByADuplicateCorrectAnswer() throws Exception {
         String token = api.registerStudent(uniqueEmail("mistakes-first-answer"));
         LearnQuestion question = firstLessonQuestions().get(0);
-        mockMvc.perform(api.jsonPost(lessonPath(question) + "/check", token,
+        mockMvc.perform(api.jsonPost(firstLessonCheck(), token,
                         Map.of("questionId", question.getId(), "answer", "wrong")))
                 .andExpect(status().isOk());
         Long mistakeId = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes", token)).andReturn())
@@ -195,25 +195,6 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(10));
     }
 
-    @Test
-    void aLegacyWhitespaceOnlyAnswerIsSkippedInBothMistakeViews() throws Exception {
-        String email = uniqueEmail("mistakes-legacy-skip");
-        String token = api.registerStudent(email);
-        LearnQuestion question = firstLessonQuestions().get(0);
-        mockMvc.perform(api.jsonPost(lessonPath(question) + "/check", token,
-                        Map.of("questionId", question.getId(), "answer", "wrong")))
-                .andExpect(status().isOk());
-        assertThat(jdbc.update("update learning_mistakes set your_answer = ? where student_id = ?",
-                "\u00a0\u202f", studentProfile(email).getId())).isOne();
-
-        JsonNode list = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes", token))
-                .andExpect(status().isOk()).andReturn());
-        JsonNode review = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token))
-                .andExpect(status().isOk()).andReturn());
-        assertThat(list.at("/page/items/0/yourAnswer").isNull()).isTrue();
-        assertThat(review.at("/context/0/yourAnswer").isNull()).isTrue();
-    }
-
     /** A built answer reads the same in the Mistakes tab and the review as in the lesson's verdict. */
     @Test
     void builtAnswersReadInTheMistakesTabAndTheReviewAsTheLessonShowsThem() throws Exception {
@@ -222,7 +203,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .filter(question -> question.getQuestionKind() == LearnQuestionType.LISTEN_BUILD)
                 .findFirst()
                 .orElseThrow();
-        mockMvc.perform(api.jsonPost(lessonPath(drill) + "/check", token,
+        mockMvc.perform(api.jsonPost(firstLessonCheck(), token,
                         Map.of("questionId", drill.getId(), "answer", "mā mà ma")))
                 .andExpect(jsonPath("$.data.correct").value(false))
                 .andExpect(jsonPath("$.data.correctAnswer").value("mā mǎ ma"));
@@ -256,7 +237,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         String owner = api.registerStudent(uniqueEmail("mistakes-owner"));
         String other = api.registerStudent(uniqueEmail("mistakes-other"));
         LearnQuestion question = firstLessonQuestions().get(0);
-        mockMvc.perform(api.jsonPost(lessonPath(question) + "/check", owner,
+        mockMvc.perform(api.jsonPost(firstLessonCheck(), owner,
                 Map.of("questionId", question.getId(), "answer", "wrong")));
         Long mistakeId = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes", owner)).andReturn())
                 .path("page").path("items").get(0).path("id").asLong();
@@ -478,8 +459,9 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         return completion;
     }
 
-    private String lessonPath(LearnQuestion question) {
-        return "/api/v1/students/learn/lessons/" + question.getLesson().getId();
+    /** Where the first lesson checks one answer. */
+    private String firstLessonCheck() {
+        return "/api/v1/students/learn/lessons/" + learnLesson(FIRST_LESSON).getId() + "/check";
     }
 
     /** A hint request for a mistake, in the run of the review as the server sent it. */
@@ -489,11 +471,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 "runSignature", review.path("runSignature").asText());
     }
 
-    /** The questions of the first lesson, each knowing its lesson. */
     private List<LearnQuestion> firstLessonQuestions() {
-        LearnLesson lesson = learnLesson(FIRST_LESSON);
-        List<LearnQuestion> questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId());
-        questions.forEach(question -> question.setLesson(lesson));
-        return questions;
+        return learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(learnLesson(FIRST_LESSON).getId());
     }
 }

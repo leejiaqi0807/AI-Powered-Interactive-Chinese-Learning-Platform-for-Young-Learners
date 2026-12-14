@@ -2,7 +2,7 @@ package com.example.aichinese.repository;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -31,26 +31,10 @@ public interface PackageItemRepository extends JpaRepository<PackageItem, Long> 
     @Query("select coalesce(max(item.sortOrder), 0) + 1 from PackageItem item where item.coursePackage.id = :classId")
     int nextSortOrder(@Param("classId") Long classId);
 
-    @Query("""
-            select distinct c from PackageItem item join item.coursePackage c
-            where item.module.id = :unitId order by c.id
-            """)
-    List<CoursePackage> findClassesOfUnit(@Param("unitId") Long unitId);
+    /** A unit belongs to exactly one class (uk_package_items_item). */
+    @Query("select item.coursePackage from PackageItem item where item.module.id = :unitId")
+    Optional<CoursePackage> findClassOfUnit(@Param("unitId") Long unitId);
 
-    @Query("""
-            select distinct item.coursePackage.id from PackageItem item
-            where item.module.id = :unitId order by item.coursePackage.id
-            """)
-    List<Long> findClassIdsOfUnit(@Param("unitId") Long unitId);
-
-    /** Legacy units may occur in more than one class; only exclusive units can be deleted with a class. */
-    @Query("""
-            select distinct item.module.id from PackageItem item
-            where item.coursePackage.id = :classId
-              and not exists (
-                  select shared.id from PackageItem shared
-                  where shared.module.id = item.module.id and shared.coursePackage.id <> :classId
-              )
-            """)
-    Set<Long> findExclusiveItemIdsByClassId(@Param("classId") Long classId);
+    @Query("select item.coursePackage.id from PackageItem item where item.module.id = :unitId")
+    Optional<Long> findClassIdOfUnit(@Param("unitId") Long unitId);
 }

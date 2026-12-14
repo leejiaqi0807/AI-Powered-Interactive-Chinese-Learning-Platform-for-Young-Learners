@@ -26,18 +26,18 @@ import com.example.aichinese.dto.auth.LoginRequest;
 import com.example.aichinese.dto.auth.RegisterStudentRequest;
 import com.example.aichinese.dto.auth.ResetPasswordRequest;
 import com.example.aichinese.dto.classes.ClassRequests;
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.communication.NotificationResponse;
-import com.example.aichinese.dto.learn.AdminPracticeSetDetail;
+import com.example.aichinese.dto.learn.AdminPracticeSetDetailResponse;
 import com.example.aichinese.dto.learn.HintDto;
 import com.example.aichinese.dto.learn.LessonPlayResponse;
 import com.example.aichinese.dto.learn.LevelCheckNextResponse;
 import com.example.aichinese.dto.learn.MistakeReviewResponse;
-import com.example.aichinese.dto.learn.PracticeItemAnswer;
+import com.example.aichinese.dto.learn.PracticeItemAnswerRequest;
 import com.example.aichinese.dto.learn.PracticeSetResponse;
 import com.example.aichinese.dto.learn.TypingCandidatesDto;
 import com.example.aichinese.dto.plan.PlanRequests;
-import com.example.aichinese.dto.plan.PlanViews;
+import com.example.aichinese.dto.plan.PlanResponses;
 import com.example.aichinese.dto.support.SupportRequestDetailResponse;
 import com.example.aichinese.dto.support.SupportRequestSummaryResponse;
 import com.example.aichinese.entity.enums.AiRequestStatus;
@@ -162,7 +162,7 @@ class DtoToStringRedactionTests {
     @Test
     void practiceDiagnosticsKeepCatalogKeysWithoutEchoingFreeText() {
         String privateText = "Jane Example";
-        var answer = new PracticeItemAnswer(privateText, null, null, false);
+        var answer = new PracticeItemAnswerRequest(privateText, null, null, false);
         var hint = new HintDto.Request(privateText, null, null);
         var candidates = new TypingCandidatesDto.Request(privateText, "ni");
         assertThat(List.of(answer, hint, candidates)).allSatisfy(request ->
@@ -173,8 +173,8 @@ class DtoToStringRedactionTests {
 
     @Test
     void adminPracticeSetDetailAndHistoryRedactAuthorAndActorPii() {
-        var entry = new AdminPracticeSetDetail.HistoryEntry("UPDATED", "admin.jane@example.com", AT);
-        var detail = new AdminPracticeSetDetail(
+        var entry = new AdminPracticeSetDetailResponse.HistoryEntry("UPDATED", "admin.jane@example.com", AT);
+        var detail = new AdminPracticeSetDetailResponse(
                 4L, PracticeType.FLASHCARDS, "Greetings", LearningStage.GUIDED, 1, 10,
                 ContentStatus.PUBLISHED, "Jane Admin", 15L, List.of(), null, null, List.of(entry), "revision");
 
@@ -204,9 +204,9 @@ class DtoToStringRedactionTests {
 
     @Test
     void planStepIncludesChineseTitleWhileRedactingReason() {
-        var step = new PlanViews.Step(
+        var step = new PlanResponses.Step(
                 1, PlanStepKind.LEARN_UNIT, 10L, "Say hello", "你好", 1, 5, 2, 40,
-                PlanViews.StepStatus.IN_PROGRESS, false, false, 1, 2, null,
+                PlanResponses.StepStatus.IN_PROGRESS, false, false, 1, 2, null,
                 "Tailored for Jane's family trip to Penang", List.of(PlanGoal.INTRODUCE_MYSELF), null);
         assertThat(step.toString())
                 .contains("title=Say hello", "titleZh=你好")
@@ -236,8 +236,8 @@ class DtoToStringRedactionTests {
 
     @Test
     void classAnswerDtosRedactLearnerSubmittedText() {
-        var saved = new LessonViews.SavedAnswer(1L, null, "Jane's personal free-text answer");
-        var reviewed = new LessonViews.ReviewedQuestion(
+        var saved = new LessonResponses.SavedAnswer(1L, null, "Jane's personal free-text answer");
+        var reviewed = new LessonResponses.ReviewedQuestion(
                 1L, 1, "Prompt", "Jane's submitted answer", "你好", false, "Explanation", null);
         var chosen = new ClassRequests.ChosenPair(2L, "Jane's chosen meaning");
 

@@ -2,9 +2,9 @@ package com.example.aichinese;
 
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.support.CreateSupportRequest;
 import com.example.aichinese.dto.support.VisitorSupportRequest;
@@ -174,8 +173,7 @@ class SupportNumberingTests extends ApiIntegrationTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.update("update support_request_numbers set next_number = ? where id = 1", Integer.MAX_VALUE);
             assertThat(visitor()).isEqualTo(Integer.MAX_VALUE);
-            assertThatThrownBy(this::visitor).isInstanceOfSatisfying(ResponseStatusException.class,
-                    failure -> assertThat(failure.getStatusCode().value()).isEqualTo(503));
+            assertHttpError(this::visitor, 503);
             status.setRollbackOnly();
         });
     }

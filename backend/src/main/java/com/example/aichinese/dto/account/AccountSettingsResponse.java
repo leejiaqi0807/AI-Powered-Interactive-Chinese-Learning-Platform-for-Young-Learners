@@ -8,7 +8,7 @@ public record AccountSettingsResponse(
         String email,
         /** The requested address while its confirmation link is valid. */
         String pendingEmail,
-        NotificationPreferences notifications,
+        NotificationPreferencesDto notifications,
         boolean emailDeliveryAvailable) {
 
     @Override

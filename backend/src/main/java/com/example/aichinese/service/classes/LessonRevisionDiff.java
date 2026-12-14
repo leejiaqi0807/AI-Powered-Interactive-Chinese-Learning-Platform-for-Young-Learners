@@ -15,7 +15,7 @@ import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
 
-import com.example.aichinese.dto.classes.LessonViews;
+import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.MatchingGame;
@@ -52,9 +52,6 @@ class LessonRevisionDiff {
 
     /** Published lesson ids whose working copy differs from the live lesson. */
     Set<Long> changedLessonIds(Collection<Lesson> revisions) {
-        if (revisions == null || revisions.isEmpty()) {
-            return Set.of();
-        }
         Set<Long> changed = new HashSet<>();
         List<Lesson> remaining = new ArrayList<>();
         for (Lesson revision : revisions) {
@@ -72,7 +69,7 @@ class LessonRevisionDiff {
             return Set.copyOf(changed);
         }
 
-        Map<Long, List<LessonViews.KeyPhrase>> phrasesByLesson = content.keyPhraseViewsByLesson(lessonAndRevisionIds(remaining));
+        Map<Long, List<LessonResponses.KeyPhrase>> phrasesByLesson = content.keyPhraseViewsByLesson(lessonAndRevisionIds(remaining));
         remaining = partitionChanged(remaining, changed, revision -> !phrasesByLesson
                 .getOrDefault(revision.getRevisionOf().getId(), List.of())
                 .equals(phrasesByLesson.getOrDefault(revision.getId(), List.of())));
@@ -223,11 +220,11 @@ class LessonRevisionDiff {
         if (needingItemCheck.isEmpty() || (flashcardIds.isEmpty() && matchingGameIds.isEmpty())) {
             return needingItemCheck;
         }
-        Map<Long, List<LessonViews.KeyPhrase>> cardsByFlashcard = content.cardViewsByFlashcard(flashcardIds);
-        Map<Long, List<LessonViews.KeyPhrase>> pairsByGame = content.matchPairsByGame(matchingGameIds);
+        Map<Long, List<LessonResponses.KeyPhrase>> cardsByFlashcard = content.cardViewsByFlashcard(flashcardIds);
+        Map<Long, List<LessonResponses.KeyPhrase>> pairsByGame = content.matchPairsByGame(matchingGameIds);
         return partitionChanged(needingItemCheck, changed, revision -> {
             for (ActivityPair pair : itemPairsByRevision.getOrDefault(revision.getId(), List.of())) {
-                Map<Long, List<LessonViews.KeyPhrase>> itemsById =
+                Map<Long, List<LessonResponses.KeyPhrase>> itemsById =
                         pair.copy() instanceof Flashcard ? cardsByFlashcard : pairsByGame;
                 if (!itemsById.getOrDefault(pair.source().getId(), List.of())
                         .equals(itemsById.getOrDefault(pair.copy().getId(), List.of()))) {

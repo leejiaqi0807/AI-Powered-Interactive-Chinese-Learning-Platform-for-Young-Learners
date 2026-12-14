@@ -468,23 +468,17 @@ describe('StudentClassLessonPage', () => {
     await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
     await flushPromises()
     expect(message.element.value).toBe('Still broken.')
-    try {
-      expect(wrapper.get('[data-testid="report-problem-error"]').text()).toContain(
-        'We couldn’t confirm your report was received.',
-      )
-      setLocale('zh-CN')
-      await wrapper.vm.$nextTick()
-      expect(wrapper.get('[data-testid="report-problem-error"]').text()).toContain(
-        '暂时无法确认支持团队是否已收到报告。',
-      )
-      await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
-      await flushPromises()
-      expect(support.create).toHaveBeenCalledTimes(2)
-      expect(support.create.mock.calls[1]).toEqual(support.create.mock.calls[0])
-      expect(wrapper.find('[data-testid="report-problem"]').exists()).toBe(false)
-    } finally {
-      setLocale('en')
-    }
+    expect(wrapper.get('[data-testid="report-problem-error"]').text()).toContain(
+      'We couldn’t confirm your report was received.',
+    )
+    setLocale('zh-CN')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="report-problem-error"]').text()).toContain('暂时无法确认支持团队是否已收到报告。')
+    await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
+    await flushPromises()
+    expect(support.create).toHaveBeenCalledTimes(2)
+    expect(support.create.mock.calls[1]).toEqual(support.create.mock.calls[0])
+    expect(wrapper.find('[data-testid="report-problem"]').exists()).toBe(false)
   })
 
   it('shows a lesson of an archived class read-only: phrases and best score, nothing to play or retake', async () => {

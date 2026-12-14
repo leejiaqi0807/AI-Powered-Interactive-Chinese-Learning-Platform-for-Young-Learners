@@ -34,7 +34,6 @@ import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.FileStorageService;
-import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.service.support.SupportService;
@@ -69,9 +68,6 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     private AuthService authService;
 
     @Autowired
-    private RefreshTokenService refreshTokenService;
-
-    @Autowired
     private FileStorageService fileStorageService;
 
     @Autowired
@@ -82,9 +78,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     void delayedCreationCannotPersistAfterAccountOrSessionRevocation(String revocation) throws Exception {
         String email = uniqueEmail("support-concurrent");
         api.registerStudentAccount(email);
-        SecurityUserDetails requester = "logout".equals(revocation)
-                ? principalFor(email).withSession(true, refreshTokenService.issue(user(email), false).sessionId())
-                : principalFor(email);
+        SecurityUserDetails requester = principalFor(email);
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         CreateSupportRequest form = new CreateSupportRequest(SupportTopic.ACCOUNT,
                 "Private account question", "This personal message must not be saved after revocation.");
@@ -96,8 +90,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         // adding an outer transaction, so the real two-transaction boundary, per-session revocation, and staged file
         // cleanup are all exercised together.
         assertHttpError(() -> withPausedOperation(
-                pause -> withAfterMethod(fileStorageService, "stageSupportScreenshot",
-                        args -> true, true, pause,
+                pause -> withAfterMethod(fileStorageService, "stageSupportScreenshot", pause,
                         () -> supportService.create(requester, form, screenshot)),
                 () -> {
                     switch (revocation) {
@@ -183,8 +176,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     @ValueSource(booleans = { false, true })
     void aDelayedReplyOrSolveCannotActAfterLogout(boolean solve) throws Exception {
         SecurityUserDetails requester = requester();
-        String sessionId = refreshTokenService.issue(user(ADMIN_EMAIL), false).sessionId();
-        SecurityUserDetails admin = principalFor(ADMIN_EMAIL).withSession(true, sessionId);
+        SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long id = createRequest(requester);
 
         assertHttpError(() -> afterRequestRead(id, () -> writeRequest(admin, id, solve), () -> authService.logout(admin)),

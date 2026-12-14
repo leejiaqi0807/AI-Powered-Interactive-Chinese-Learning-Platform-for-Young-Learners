@@ -4,7 +4,6 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -15,12 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.learn.AnswerCheckResponse;
-import com.example.aichinese.dto.learn.ChoiceOption;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.HintDto;
 import com.example.aichinese.dto.learn.PracticeCompleteRequest;
 import com.example.aichinese.dto.learn.PracticeCompleteResponse;
-import com.example.aichinese.dto.learn.PracticeItemAnswer;
-import com.example.aichinese.dto.learn.PracticeItemData;
+import com.example.aichinese.dto.learn.PracticeItemAnswerRequest;
+import com.example.aichinese.dto.learn.PracticeItemDto;
 import com.example.aichinese.dto.learn.PracticeSetResponse;
 import com.example.aichinese.dto.learn.PracticeSetsResponse;
 import com.example.aichinese.dto.learn.TypingCandidatesDto;
@@ -86,7 +85,7 @@ public class PracticeService {
     public PracticeSetResponse set(SecurityUserDetails currentUser, PracticeType type, Long id) {
         StudentProfile student = accessService.requireStudent(currentUser);
         PracticeActivityContent set = published(type, id);
-        SetContent content = playableContent(type, set);
+        SetContent content = catalog.content(type, set);
         List<String> matchingChoices = type == PracticeType.MATCHING
                 ? PracticeCatalog.shuffled(content.items().stream().map(item -> item.data().meaning()).toList(), set.getId())
                 : List.of();
@@ -107,16 +106,16 @@ public class PracticeService {
 
     /**
      * Instant feedback on one answer; a wrong answer is kept as a mistake, at the top of the list when the student
-     * said "Sure". Every check is logged with its confidence and hint steps for the Progress page. The hint steps are
-     * the ones the server gave for the item since its last checked answer (each appearance of an item is answered
-     * once), whatever the request says: an answer after a hint counts as a guess. A hint the student opened in a run
+     * said "Sure". Every check is logged with its confidence and whether a hint came first, for the Progress page. A
+     * hint counts when the server gave it for the item since its last checked answer (each appearance of an item is
+     * answered once), whatever the request says: an answer after a hint counts as a guess. A hint the student opened in a run
      * left before answering still counts for the item's next answer. A Listening skip whose audio did not play
      * ({@link #isUncountedSkip}) only shows the answer: no mistake and nothing logged, so it is like an
      * item left unanswered (a hint opened for it counts for its next answer).
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AnswerCheckResponse check(
-            SecurityUserDetails currentUser, PracticeType type, Long id, PracticeItemAnswer answer, UUID operationId) {
+            SecurityUserDetails currentUser, PracticeType type, Long id, PracticeItemAnswerRequest answer, UUID operationId) {
         if (operationId != null) {
             currentAccount.lock(currentUser);
         }
@@ -127,11 +126,11 @@ public class PracticeService {
     }
 
     private AnswerCheckResponse check(StudentProfile student, PracticeType type, PracticeActivityContent set,
-            PracticeItemAnswer answer) {
+            PracticeItemAnswerRequest answer) {
         if (type == PracticeType.FLASHCARDS || type == PracticeType.TRACING) {
             throw new ResponseStatusException(BAD_REQUEST, "This activity has no answers to check.");
         }
-        Item item = item(playableContent(type, set), answer.itemKey());
+        Item item = item(catalog.content(type, set), answer.itemKey());
         AnswerCheckResponse result = item.gradable().check(answer.answer());
         if (isUncountedSkip(type, answer)) {
             return result;
@@ -142,13 +141,13 @@ public class PracticeService {
         LocalDateTime lastAnswered = answerRepository.findLastAnsweredAt(locked.getId(), itemRef);
         LocalDateTime latestHintAt = servedHintRepository.findLatestCreatedAtAfter(
                 locked.getId(), HINT_REF + itemRef, lastAnswered == null ? NEVER : lastAnswered);
-        int hintSteps = latestHintAt == null ? 0 : 1;
-        AnswerConfidence confidence = type.asksConfidence() ? confidenceAfter(answer, hintSteps) : null;
+        boolean hintUsed = latestHintAt != null;
+        AnswerConfidence confidence = type.asksConfidence() ? confidenceAfter(answer, hintUsed) : null;
         if (!result.correct()) {
             mistakeService.recordLocked(locked, MistakeSource.PRACTICE, itemRef, set.getTitle(),
                     item.gradable(), answer.answer(), confidence == AnswerConfidence.SURE);
         }
-        LocalDateTime now = clock.serverTimeAt(clock.now().truncatedTo(ChronoUnit.MICROS));
+        LocalDateTime now = clock.serverNow();
         // Mirror HintPolicyService's +1µs monotonicity guard so a consumed hint can never match a later unhinted check.
         if (lastAnswered != null && now.isBefore(lastAnswered)) {
             now = lastAnswered;
@@ -162,7 +161,7 @@ public class PracticeService {
         logged.setItemRef(itemRef);
         logged.setCorrect(result.correct());
         logged.setConfidence(confidence);
-        logged.setHintSteps(hintSteps);
+        logged.setHintUsed(hintUsed);
         logged.setCreatedAt(now);
         logged.setUpdatedAt(now);
         answerRepository.save(logged);
@@ -185,7 +184,7 @@ public class PracticeService {
             hintPolicyService.requireHintsOn(student);
             throw new ResponseStatusException(BAD_REQUEST, "There is no further hint for this item.");
         }
-        SetContent content = playableContent(type, set);
+        SetContent content = catalog.content(type, set);
         Item item = item(content, request.itemKey());
         HintPolicyService.Run run = new HintPolicyService.Run(request.runStartedAt(), request.runSignature());
         List<HintDto.Step> ladder = switch (type) {
@@ -201,7 +200,7 @@ public class PracticeService {
             return hintPolicyService.pairInRun(student, scope, itemRef, run, ladder);
         }
         // Scope duplicate-row suppression to after the item's last checked answer (read after locking inside serveInRun)
-        // so retries ("Once more, to make sure") record a fresh post-answer hint for hintSteps and GUESS enforcement.
+        // so retries ("Once more, to make sure") record a fresh post-answer hint for hintUsed and GUESS enforcement.
         // Tracing has no /check endpoint and never writes PracticeAnswer rows, so skip the lookup for it.
         String ref = mistakeRef(type, set, item);
         return hintPolicyService.hintInRun(student, scope, itemRef, run, ladder,
@@ -217,12 +216,12 @@ public class PracticeService {
             SecurityUserDetails currentUser, Long id, TypingCandidatesDto.Request request) {
         accessService.requireStudent(currentUser);
         PracticeActivityContent set = published(PracticeType.TYPING, id);
-        Item item = item(playableContent(PracticeType.TYPING, set), request.itemKey());
+        Item item = item(catalog.content(PracticeType.TYPING, set), request.itemKey());
         String typed = Pinyin.typed(request.pinyin());
         if (typed.isEmpty() || !typed.equals(Pinyin.typed(item.data().pinyin()))) {
             return new TypingCandidatesDto.Response(List.of());
         }
-        return new TypingCandidatesDto.Response(item.gradable().options().stream().map(ChoiceOption::text).toList());
+        return new TypingCandidatesDto.Response(item.gradable().options().stream().map(ChoiceOptionDto::text).toList());
     }
 
     /**
@@ -245,9 +244,9 @@ public class PracticeService {
 
     private PracticeCompleteResponse complete(StudentProfile student, PracticeType type, PracticeActivityContent set,
             PracticeCompleteRequest request) {
-        SetContent content = playableContent(type, set);
+        SetContent content = catalog.content(type, set);
         Map<String, String> answers =
-                LearnAnswers.firstAnswers(request.answers(), PracticeItemAnswer::itemKey, PracticeItemAnswer::answer);
+                LearnAnswers.firstAnswers(request.answers(), PracticeItemAnswerRequest::itemKey, PracticeItemAnswerRequest::answer);
         validateRunAnswers(type, content, answers, request.strokeCount());
 
         int itemCount = content.items().size();
@@ -320,14 +319,14 @@ public class PracticeService {
         return correctCount;
     }
 
-    private static AnswerConfidence confidenceAfter(PracticeItemAnswer answer, int hintSteps) {
+    private static AnswerConfidence confidenceAfter(PracticeItemAnswerRequest answer, boolean hintUsed) {
         if (TextUtils.isBlankOrSpaces(answer.answer())) {
             return null;
         }
-        return hintSteps > 0 ? AnswerConfidence.GUESS : answer.confidence();
+        return hintUsed ? AnswerConfidence.GUESS : answer.confidence();
     }
 
-    private static boolean isUncountedSkip(PracticeType type, PracticeItemAnswer answer) {
+    private static boolean isUncountedSkip(PracticeType type, PracticeItemAnswerRequest answer) {
         return answer.audioFailed() && type == PracticeType.LISTENING && TextUtils.isBlankOrSpaces(answer.answer());
     }
 
@@ -344,14 +343,6 @@ public class PracticeService {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This practice set is not available."));
     }
 
-    private SetContent playableContent(PracticeType type, PracticeActivityContent set) {
-        SetContent content = catalog.content(type, set);
-        if (!catalog.isPlayable(type, content)) {
-            throw new ResponseStatusException(BAD_REQUEST, "This activity has no learning material yet.");
-        }
-        return content;
-    }
-
     /** The key of a Practice item's waiting mistake (one row per item and student). */
     public static String mistakeRef(PracticeType type, PracticeActivityContent set, Item item) {
         return type.name() + "#" + set.getId() + "#" + item.key();
@@ -364,7 +355,7 @@ public class PracticeService {
 
     /** What a student may see of an item before answering it. */
     private static PracticeSetResponse.Item view(PracticeType type, Item item) {
-        PracticeItemData data = item.data();
+        PracticeItemDto data = item.data();
         return switch (type) {
             case FLASHCARDS, TRACING -> new PracticeSetResponse.Item(item.key(), null, data.hanzi(), data.pinyin(),
                     data.meaning(), null, data.example(), data.exampleMeaning(), List.of(), List.of());

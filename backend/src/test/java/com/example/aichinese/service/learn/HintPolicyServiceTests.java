@@ -47,7 +47,9 @@ class HintPolicyServiceTests {
 
     @Test
     void retryingAnAnsweredPracticeItemInTheSameRunRecordsAFreshPostAnswerHint() {
-        StudentProfile student = student(7L);
+        StudentProfile student = new StudentProfile();
+        student.setId(7L);
+        student.setHintMode(HintMode.AUTOMATIC);
         String scope = "PRACTICE#LISTENING#3#";
         String itemRef = scope + "0";
         LocalDateTime startedAt = LocalDateTime.of(2026, 5, 1, 10, 0, 0);
@@ -76,60 +78,9 @@ class HintPolicyServiceTests {
     }
 
     @Test
-    void legacyRunWithoutRunIdDeduplicatesRepeatedHintRequests() {
-        StudentProfile student = student(7L);
-        String scope = "LESSON#42#";
-        String itemRef = scope + "1";
-        LocalDateTime startedAt = LocalDateTime.of(2026, 5, 1, 10, 0, 0);
-        HintPolicyService.Run run = new HintPolicyService.Run(startedAt, "legacy-dotless-sig");
-        List<HintDto.Step> ladder = List.of(new HintDto.Step("nudge", List.of(), List.of(), null, null, List.of()));
-
-        when(runSigner.requireId(7L, scope, startedAt, "legacy-dotless-sig")).thenReturn(null);
-        when(accessService.lockProfile(student)).thenReturn(student);
-        when(planRepository.findActivePlacement(student)).thenReturn(Optional.of(MandarinLevel.BEGINNER_1));
-        when(settingRepository.findValueByKey(HintPolicyService.POLICY_KEY)).thenReturn(Optional.empty());
-        when(servedHintRepository.existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtGreaterThanEqual(
-                7L, itemRef, startedAt))
-                .thenReturn(false)
-                .thenReturn(true);
-
-        HintDto.Step first = service.hintInRun(student, scope, itemRef, run, ladder);
-        HintDto.Step repeat = service.hintInRun(student, scope, itemRef, run, ladder);
-
-        assertThat(first).isEqualTo(ladder.getFirst());
-        assertThat(repeat).isEqualTo(ladder.getFirst());
-        verify(servedHintRepository).save(org.mockito.ArgumentMatchers.any(ServedHint.class));
-    }
-
-    @Test
-    void legacyRunRetryWhenLastAnsweredEqualsRunStartRecordsFreshPostAnswerHint() {
-        StudentProfile student = student(7L);
-        String scope = "PRACTICE#LISTENING#3#";
-        String itemRef = scope + "0";
-        LocalDateTime startedAt = fixedNow;
-        HintPolicyService.Run run = new HintPolicyService.Run(startedAt, "legacy-dotless-sig");
-        List<HintDto.Step> ladder = List.of(new HintDto.Step("nudge", List.of(), List.of(), null, null, List.of()));
-
-        when(runSigner.requireId(7L, scope, startedAt, "legacy-dotless-sig")).thenReturn(null);
-        when(accessService.lockProfile(student)).thenReturn(student);
-        when(planRepository.findActivePlacement(student)).thenReturn(Optional.of(MandarinLevel.BEGINNER_1));
-        when(settingRepository.findValueByKey(HintPolicyService.POLICY_KEY)).thenReturn(Optional.empty());
-        when(servedHintRepository.existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtAfter(7L, itemRef, startedAt))
-                .thenReturn(false);
-
-        service.hintInRun(student, scope, itemRef, run, ladder, studentId -> startedAt);
-
-        ArgumentCaptor<ServedHint> saved = ArgumentCaptor.forClass(ServedHint.class);
-        verify(servedHintRepository).save(saved.capture());
-        assertThat(saved.getValue().getCreatedAt()).isAfter(startedAt);
-        verify(servedHintRepository, never())
-                .existsByStudentIdAndItemRefAndRunIdIsNullAndCreatedAtGreaterThanEqual(7L, itemRef, startedAt);
-    }
-
-    @Test
-    void legacyFourFieldPolicyStillLoadsDelayAndHintsPerSet() {
+    void aStoredPolicyLoadsDelayAndHintsPerSet() {
         when(settingRepository.findValueByKey(HintPolicyService.POLICY_KEY))
-                .thenReturn(Optional.of("HSK1:20:3:2;HSK2:35:2:1"));
+                .thenReturn(Optional.of("HSK1:20:2;HSK2:35:1;HSK3:45:1"));
 
         var policy = service.policy();
 
@@ -158,12 +109,5 @@ class HintPolicyServiceTests {
         String secondId = signer.requireId(7L, scope, start, second);
         assertThat(firstId).isNotNull().isNotEqualTo(secondId);
         assertThat(secondId).isNotNull();
-    }
-
-    private static StudentProfile student(long id) {
-        StudentProfile profile = new StudentProfile();
-        profile.setId(id);
-        profile.setHintMode(HintMode.AUTOMATIC);
-        return profile;
     }
 }

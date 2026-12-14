@@ -8,7 +8,7 @@
     </template>
     <!-- "Use the Contact us form on the Help page…": the words that name the form are the link to it. -->
     <template #report-form>
-      <I18nT keypath="safety.reportForm" :i18n="sentenceScope">
+      <I18nT keypath="safety.reportForm">
         <template #link>
           <RouterLink :to="CONTACT_FORM" data-testid="safety-help-form">{{ t('safety.reportFormLink') }}</RouterLink>
         </template>
@@ -19,7 +19,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { I18nT, type Composer } from 'vue-i18n'
+import { I18nT } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -33,13 +33,7 @@ import { safetyMessages } from '@/plugins/safetyMessages'
  */
 const CONTACT_FORM = '/help?topic=SAFETY#contact'
 
-const i18n = useLocalMessages({ safety: safetyMessages })
-const { t } = i18n
-/**
- * `I18nT` is drawn inside LegalDocument, where it would look up that component's messages: it is handed this page's
- * scope instead (the prop takes the composer without its message types).
- */
-const sentenceScope = i18n as unknown as Composer
+const { t } = useLocalMessages({ safety: safetyMessages })
 
 const SECTIONS = [
   {

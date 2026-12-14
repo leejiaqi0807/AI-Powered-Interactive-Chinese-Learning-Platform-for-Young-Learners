@@ -54,7 +54,6 @@ import jakarta.persistence.EntityManager;
 class LearningPlanIntegrationTests extends ApiIntegrationTest {
 
     private static final String HOME = "/api/v1/students/home";
-    private static final String NEXT = "/api/v1/students/level-check/next";
 
     @Autowired
     private LearningPlanRepository planRepository;
@@ -80,9 +79,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     @Test
     void deferringSetupWithoutADisplayedDraftKeepsAnotherTabsDraft() throws Exception {
         String token = api.registerStudent(uniqueEmail("defer-setup"));
-        JsonNode draft = api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
-                        "goal", goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()), "levelCheck", SKIPPED_CHECK)))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode draft = buildDraft(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()));
         long id = draft.path("id").asLong();
         mockMvc.perform(api.authPost(PLAN + "/skip", token).param("discardDraft", "false"))
                 .andExpect(status().isOk());
@@ -96,9 +93,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     @ValueSource(strings = {"confirm", "skip", "class-pick"})
     void setupActionsStayWithTheDraftShownToTheLearner(String action) throws Exception {
         String token = api.registerStudent(uniqueEmail("stale-plan-action"));
-        JsonNode first = api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
-                        "goal", goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()), "levelCheck", SKIPPED_CHECK)))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode first = buildDraft(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()));
         long firstId = first.path("id").asLong();
         JsonNode replacement = api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of(
                         "goal", goal("WORK", List.of("GREET_CUSTOMERS"), "UNDER_30_MIN", List.of()), "basePlanId", firstId)))
@@ -217,9 +212,9 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Finish the level check first."));
 
-        JsonNode first = next(token, "BEGINNER_1", List.of(), null);
+        JsonNode first = api.levelCheckNext(token, "BEGINNER_1", List.of(), null);
         long questionId = first.path("next").path("id").asLong();
-        JsonNode afterOne = next(token, "BEGINNER_1",
+        JsonNode afterOne = api.levelCheckNext(token, "BEGINNER_1",
                 List.of(levelCheckAnswer(questionId, rightLevelCheckOption(questionId))),
                 first.path("runToken").asText());
         mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
@@ -252,7 +247,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         try (var ignored = hidePublishedQuestions()) {
             // Nothing to ask: the check is over at once, at the level it starts from.
-            JsonNode step = next(token, "BEGINNER_2", List.of(), null);
+            JsonNode step = api.levelCheckNext(token, "BEGINNER_2", List.of(), null);
             assertThat(step.path("done").asBoolean()).isTrue();
             assertThat(step.path("result").path("level").asText()).isEqualTo("BEGINNER_2");
             assertThat(step.path("answeredCount").asInt()).isZero();
@@ -362,10 +357,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     void theSetupsDraftBecomesActiveOnlyWhenTheLearnerStartsIt() throws Exception {
         String email = uniqueEmail("plan-confirm");
         String token = api.registerStudent(email);
-        JsonNode draft = api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
-                        "goal", goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()), "levelCheck", SKIPPED_CHECK)))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode draft = buildDraft(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()));
         assertThat(draft.path("goal").path("reason").asText()).isEqualTo("TRAVEL");
         mockMvc.perform(api.authGet(PLAN, token)).andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
         mockMvc.perform(api.authGet(PLAN + "/overview", token)).andExpect(status().isOk()).andExpect(jsonPath("$.data.plan").doesNotExist());
@@ -422,10 +414,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     void settingUpLaterAfterBuildingDiscardsThePlan() throws Exception {
         String email = uniqueEmail("plan-discard");
         String token = api.registerStudent(email);
-        JsonNode built = api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
-                        "goal", goal("TRAVEL", List.of("ORDER_FOOD"), "UNDER_30_MIN", List.of()),
-                        "levelCheck", SKIPPED_CHECK)))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode built = buildDraft(token, goal("TRAVEL", List.of("ORDER_FOOD"), "UNDER_30_MIN", List.of()));
 
         String draftId = built.path("id").asText();
         mockMvc.perform(api.authPost(PLAN + "/skip", token).param("basePlanId", draftId)).andExpect(status().isOk());
@@ -446,10 +435,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     void aPlanBuiltMoreThanADayAgoIsNotStarted() throws Exception {
         String email = uniqueEmail("plan-stale");
         String token = api.registerStudent(email);
-        mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
-                        "goal", goal("TRAVEL", List.of("ORDER_FOOD"), "UNDER_30_MIN", List.of()),
-                        "levelCheck", SKIPPED_CHECK)))
-                .andExpect(status().isOk());
+        buildDraft(token, goal("TRAVEL", List.of("ORDER_FOOD"), "UNDER_30_MIN", List.of()));
         Long studentId = studentProfile(email).getId();
         LearningPlan draft = planRepository.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId)
                 .orElseThrow();
@@ -613,8 +599,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             api.join(token, joinedClass);
             String membership = "/api/v1/students/classes/catalogue/membership";
             Map<String, Object> goal = goal("EVERYDAY", List.of("ORDER_FOOD", "SHORT_CHATS"), "HOURS_1_TO_2", List.of());
-            JsonNode draft = api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of("goal", goal, "levelCheck", SKIPPED_CHECK)))
-                    .andExpect(status().isOk()).andReturn());
+            JsonNode draft = buildDraft(token, goal);
             assertThat(draft.path("steps").valueStream()
                     .filter(step -> "CLASS".equals(step.path("kind").asText()))
                     .map(step -> step.path("refId").asLong())).contains(joinedClass);
@@ -719,29 +704,6 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                     .noneMatch(step -> step.getStepKind() == PlanStepKind.CLASS && station.equals(step.getRefId()));
             assertThat(dropped.getPickedClassId()).isNull();
         }
-    }
-
-    @Test
-    void aNameRetiredSinceThePlanWasSavedIsPassedOverAndThePlanStillOpens() throws Exception {
-        String email = uniqueEmail("plan-retired");
-        String token = api.registerStudent(email);
-        api.startPlan(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of("LISTENING")),
-                SKIPPED_CHECK);
-        LearningPlan saved = activePlan(email);
-        saved.setFocusSkills("RETIRED_FOCUS,LISTENING");
-        saved.setGoalPicks("RETIRED_GOAL,ORDER_FOOD");
-        saved.setKnownSkills("RETIRED_SKILL");
-        planRepository.save(saved);
-        List<LearningPlanStep> steps = stepRepository.findByPlanIdOrderByPositionAsc(saved.getId());
-        steps.forEach(step -> step.setGoalPicks("RETIRED_GOAL,ORDER_FOOD"));
-        stepRepository.saveAll(steps);
-
-        JsonNode plan = plan(token);
-
-        assertThat(plan.path("goal").path("focus").toString()).isEqualTo("[\"LISTENING\"]");
-        assertThat(plan.path("goal").path("picks").toString()).isEqualTo("[\"ORDER_FOOD\"]");
-        assertThat(plan.path("level").path("knownSkills").toString()).isEqualTo("[]");
-        assertThat(plan.path("steps").get(0).path("goals").toString()).isEqualTo("[\"ORDER_FOOD\"]");
     }
 
     @Test
@@ -998,6 +960,13 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
 
     // Helpers
 
+    /** "Build my plan" with the level check skipped: the draft the setup shows, not started yet. */
+    private JsonNode buildDraft(String token, Map<String, Object> goal) throws Exception {
+        return api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of("goal", goal, "levelCheck", SKIPPED_CHECK)))
+                .andExpect(status().isOk())
+                .andReturn());
+    }
+
     private JsonNode plan(String token) throws Exception {
         return getOk(PLAN, token);
     }
@@ -1127,23 +1096,14 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     /** Answers the adaptive check to the end, optionally alternating "don't know" and right answers. */
     private FinishedCheck finishCheck(String token, String startLevel, boolean alternateUnknown) throws Exception {
         List<Map<String, Object>> answers = new ArrayList<>();
-        JsonNode step = next(token, startLevel, answers, null);
+        JsonNode step = api.levelCheckNext(token, startLevel, answers, null);
         while (!step.path("done").asBoolean()) {
             long questionId = step.path("next").path("id").asLong();
             Long option = alternateUnknown && answers.size() % 2 == 0 ? null : rightLevelCheckOption(questionId);
             answers.add(levelCheckAnswer(questionId, option));
-            step = next(token, startLevel, answers, step.path("runToken").asText());
+            step = api.levelCheckNext(token, startLevel, answers, step.path("runToken").asText());
         }
         return new FinishedCheck(answers, step.path("runToken").asText());
-    }
-
-    private JsonNode next(String token, String startLevel, List<Map<String, Object>> answers, String runToken) throws Exception {
-        Map<String, Object> body = runToken == null
-                ? Map.of("startLevel", startLevel, "answers", answers)
-                : Map.of("startLevel", startLevel, "answers", answers, "runToken", runToken);
-        return api.data(mockMvc.perform(api.jsonPost(NEXT, token, body))
-                .andExpect(status().isOk())
-                .andReturn());
     }
 
     private static Stream<JsonNode> learnSteps(JsonNode plan) {

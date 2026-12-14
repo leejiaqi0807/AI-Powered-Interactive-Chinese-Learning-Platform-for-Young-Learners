@@ -16,7 +16,7 @@ import com.example.aichinese.entity.enums.LearningStage;
 
 /**
  * An admin's new or edited Practice set. The type comes from the URL; each type checks its own items (see
- * {@link PracticeItemData}). A set's XP follows the type's rule (RewardRules.practiceSetXp), never the request.
+ * {@link PracticeItemDto}). A set's XP follows the type's rule (RewardRules.practiceSetXp), never the request.
  * {@code strokeCount} is for tracing, with optionally the strokes of each character ({@code characterStrokes}, one
  * number per character, adding up to {@code strokeCount}).
  */
@@ -32,7 +32,7 @@ public record PracticeSetRequest(
         Integer hskLevel,
 
         @Size(max = 30, message = "A set has at most 30 items.")
-        List<@NotNull(message = "Item is required.") @Valid PracticeItemData> items,
+        List<@NotNull(message = "Item is required.") @Valid PracticeItemDto> items,
 
         @Min(value = 1, message = "Total strokes must be between 1 and 600.")
         @Max(value = PracticeSetRequest.MAX_TOTAL_STROKES, message = "Total strokes must be between 1 and 600.")

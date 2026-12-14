@@ -76,7 +76,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSp
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update AuditLog a set a.targetLabel = :anonymousLabel
-            where a.targetType = :targetType and collate(lower(a.targetLabel) as utf8mb4_0900_bin) = lower(:email)
+            where a.targetType = :targetType and collate(a.targetLabel as utf8mb4_0900_bin) = :email
             """)
     int anonymiseTargetLabelByEmail(
             @Param("targetType") String targetType,

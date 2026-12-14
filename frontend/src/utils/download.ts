@@ -27,21 +27,19 @@ export async function openFileDownload(load: () => Promise<BlobDownloadPayload>,
   let download: BlobDownloadPayload
   try {
     download = await load()
-    if (canPreviewFile(download.blob)) {
+    if (tab && canPreviewFile(download.blob)) {
       // User closed the preview tab before the download finished: cancel instead of forcing a file download.
-      if (tab?.closed) return
-      if (tab) {
-        const url = URL.createObjectURL(download.blob)
-        try {
-          tab.location.href = url
-        } catch (error) {
-          URL.revokeObjectURL(url)
-          throw error
-        }
-        window.setTimeout(() => URL.revokeObjectURL(url), PREVIEW_URL_LIFETIME_MS)
-        previewed = true
-        return
+      if (tab.closed) return
+      const url = URL.createObjectURL(download.blob)
+      try {
+        tab.location.href = url
+      } catch (error) {
+        URL.revokeObjectURL(url)
+        throw error
       }
+      window.setTimeout(() => URL.revokeObjectURL(url), PREVIEW_URL_LIFETIME_MS)
+      previewed = true
+      return
     }
   } finally {
     if (!previewed && tab && !tab.closed) tab.close()

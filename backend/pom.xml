@@ -16,6 +16,7 @@
 	<properties>
 		<java.version>21</java.version>
 		<mandarinspark.build.directory>target</mandarinspark.build.directory>
+		<anthropic-java.version>3.18.0</anthropic-java.version>
 		<commons-lang3.version>3.21.0</commons-lang3.version>
 		<flyway.version>12.6.2</flyway.version>
 		<!-- Keep security patches newer than the Spring Boot 3.5 dependency set aligned. -->
@@ -118,6 +119,12 @@
 			<artifactId>jjwt-jackson</artifactId>
 			<version>${jjwt.version}</version>
 			<scope>runtime</scope>
+		</dependency>
+		<!-- Claude (AI_PROVIDER=anthropic) through the official Anthropic Java SDK. -->
+		<dependency>
+			<groupId>com.anthropic</groupId>
+			<artifactId>anthropic-java</artifactId>
+			<version>${anthropic-java.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

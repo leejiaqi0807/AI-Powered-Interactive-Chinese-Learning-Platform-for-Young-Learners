@@ -37,7 +37,7 @@ public interface PracticeAnswerRepository extends JpaRepository<PracticeAnswer, 
                             then 1 else 0 end) as sureButWrong,
                    sum(case when a.correct = false and a.confidence = com.example.aichinese.entity.enums.AnswerConfidence.GUESS
                             then 1 else 0 end) as wrongGuesses,
-                   sum(case when a.hintSteps > 0 then 1 else 0 end) as hintsUsed
+                   sum(case when a.hintUsed = true then 1 else 0 end) as hintsUsed
             from PracticeAnswer a
             where a.student.id = :studentId and a.createdAt >= :from
             group by a.practiceType

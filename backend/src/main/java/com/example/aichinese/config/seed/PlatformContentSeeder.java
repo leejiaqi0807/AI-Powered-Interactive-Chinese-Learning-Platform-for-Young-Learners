@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.config.seed.LearnPathContent.LessonSpec;
 import com.example.aichinese.config.seed.LearnPathContent.UnitSpec;
-import com.example.aichinese.dto.learn.LevelCheckQuestionData;
+import com.example.aichinese.dto.learn.LevelCheckQuestionDto;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnQuestion;
 import com.example.aichinese.entity.LearnUnit;
@@ -128,9 +128,9 @@ public class PlatformContentSeeder implements CommandLineRunner {
     }
 
     private void seedLevelCheck() {
-        List<LevelCheckQuestionData.Request> questions = LevelCheckContent.questions();
+        List<LevelCheckQuestionDto.Request> questions = LevelCheckContent.questions();
         for (int index = 0; index < questions.size(); index++) {
-            LevelCheckQuestionData.Request data = questions.get(index);
+            LevelCheckQuestionDto.Request data = questions.get(index);
             LevelCheckQuestion question = new LevelCheckQuestion();
             question.setPrompt(data.prompt());
             question.setHanzi(data.hanzi());
@@ -142,10 +142,10 @@ public class PlatformContentSeeder implements CommandLineRunner {
             question.setPublishStatus(data.status());
             entityManager.persist(question);
             // The content lists the right answer first; it moves through the places so it is not always first.
-            List<LevelCheckQuestionData.Option> ordered = new ArrayList<>(data.options());
+            List<LevelCheckQuestionDto.Option> ordered = new ArrayList<>(data.options());
             Collections.rotate(ordered, index % ordered.size());
             for (int position = 0; position < ordered.size(); position++) {
-                LevelCheckQuestionData.Option optionData = ordered.get(position);
+                LevelCheckQuestionDto.Option optionData = ordered.get(position);
                 LevelCheckOption option = new LevelCheckOption();
                 option.setQuestion(question);
                 option.setPosition(position);

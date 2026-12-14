@@ -33,9 +33,6 @@ class AiReportReviewConcurrencyTests extends ApiIntegrationTest {
     private AiResponseReportService reports;
 
     @Autowired
-    private RefreshTokenService refreshTokenService;
-
-    @Autowired
     private AiResponseReportRepository reportRepository;
 
     @Test
