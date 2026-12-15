@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
@@ -6,7 +6,7 @@ import type { AnswerCheck, HintStep, QuestionAnswer, QuestionView } from '@/type
 import { useRequestFailure } from '@/composables/useResource'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
-import { questionShortcut } from '@/utils/questionShortcut'
+import { useAnswerKeys } from '@/utils/questionShortcut'
 
 import { useStuckHint } from './practice/useStuckHint'
 
@@ -34,7 +34,7 @@ interface QuestionRunOptions<TResult> {
 export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   const index = ref(0)
   const answer = ref<string | null>(null)
-  const check = ref<AnswerCheck | null>(null)
+  const check = shallowRef<AnswerCheck | null>(null)
   const result = shallowRef<TResult | null>(null)
   const pending = ref<'answer' | 'result' | null>(null)
   const busy = computed(() => pending.value !== null)
@@ -42,10 +42,9 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   const { failure, error: actionError, errorStatus: actionErrorStatus } = useRequestFailure()
   const completion = retryableSubmission()
   const resultUnconfirmed = ref(false)
-  const answers = ref<QuestionAnswer[]>([])
+  let answers: QuestionAnswer[] = []
   const question = computed(() => options.questions.value[index.value] ?? null)
   const isLast = computed(() => index.value >= options.questions.value.length - 1)
-  let runVersion = 0
 
   const hint = useStuckHint({
     itemKey: computed(() => (question.value ? `${index.value}:${question.value.id}` : null)),
@@ -54,29 +53,52 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   })
   watch(answer, hint.poke)
 
-  async function submit(given: string | null): Promise<void> {
+  /** The batch itself identifies a run. Reset and unmount detach all of its pending replies. */
+  async function send(action: QuestionAnswer | 'result'): Promise<void> {
     const current = question.value
-    if (!current || busy.value || check.value) return
-    const version = runVersion
+    if (!current || busy.value || result.value !== null) return
+    const batch = answers
     const session = getAuthSessionVersion()
-    pending.value = 'answer'
+    const isCurrent = () => answers === batch && session === getAuthSessionVersion()
+    pending.value = action === 'result' ? 'result' : 'answer'
     failure.value = null
-    const sent = { questionId: current.id, answer: given }
     try {
-      const verdict = await options.grade(sent)
-      if (version !== runVersion || session !== getAuthSessionVersion()) return
-      check.value = verdict
-      answer.value = given
-      answers.value.push(sent)
-      options.onChecked?.(current, verdict)
-    } catch (reason) {
-      if (version === runVersion && session === getAuthSessionVersion()) {
-        failure.value = { reason, fallback: () => options.t('learn.checkFailed') }
+      if (action === 'result') {
+        const saved = await completion.send(batch, (key) => options.saveResult(batch, key))
+        if (saved === null || session !== getAuthSessionVersion()) return
+        notifyProgressChanged()
+        if (batch === answers) {
+          resultUnconfirmed.value = false
+          result.value = saved
+        }
+      } else {
+        const verdict = await options.grade(action)
+        if (!isCurrent()) return
+        check.value = verdict
+        answer.value = action.answer
+        batch.push(action)
+        options.onChecked?.(current, verdict)
       }
+    } catch (reason) {
+      if (!isCurrent()) return
+      if (action === 'result') resultUnconfirmed.value ||= isWriteOutcomeUnknown(reason)
+      const key =
+        action !== 'result'
+          ? 'learn.checkFailed'
+          : resultUnconfirmed.value
+            ? 'learn.resultUnconfirmed'
+            : 'learn.completeFailed'
+      failure.value = { reason, fallback: () => options.t(key) }
     } finally {
-      if (version === runVersion) pending.value = null
+      if (batch === answers) pending.value = null
     }
   }
+
+  function submit(given: string | null): void {
+    if (question.value && !check.value) void send({ questionId: question.value.id, answer: given })
+  }
+
+  const complete = () => send('result')
 
   async function next(): Promise<void> {
     if (busy.value || !check.value || result.value !== null) return
@@ -90,37 +112,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     check.value = null
   }
 
-  /** Saves the result with every answer (after the last question, or the page's own last step). */
-  async function complete(): Promise<void> {
-    if (busy.value || result.value !== null) return
-    const version = runVersion
-    const session = getAuthSessionVersion()
-    pending.value = 'result'
-    failure.value = null
-    try {
-      const submitted = answers.value
-      const saved = await completion.send(submitted, (key) => options.saveResult(submitted, key))
-      if (saved === null) return
-      if (session === getAuthSessionVersion()) notifyProgressChanged()
-      if (version === runVersion && session === getAuthSessionVersion()) {
-        resultUnconfirmed.value = false
-        result.value = saved
-      }
-    } catch (reason) {
-      if (version === runVersion && session === getAuthSessionVersion()) {
-        resultUnconfirmed.value ||= isWriteOutcomeUnknown(reason)
-        failure.value = {
-          reason,
-          fallback: () => options.t(resultUnconfirmed.value ? 'learn.resultUnconfirmed' : 'learn.completeFailed'),
-        }
-      }
-    } finally {
-      if (version === runVersion) pending.value = null
-    }
-  }
-
   function reset(): void {
-    runVersion += 1
     index.value = 0
     answer.value = null
     check.value = null
@@ -129,34 +121,22 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     failure.value = null
     resultUnconfirmed.value = false
     completion.reset()
-    answers.value = []
+    answers = []
     hint.reset()
   }
 
-  function onKeydown(event: KeyboardEvent): void {
-    const current = question.value
-    if (busy.value || result.value !== null || options.keysBlocked() || !current) return
-    const shortcut = questionShortcut(event)
-    if (shortcut === null) return
-    if (shortcut === 'enter') {
-      if (check.value) {
-        event.preventDefault()
-        void next()
-      } else if (answer.value !== null) {
-        event.preventDefault()
-        void submit(answer.value)
-      }
-      return
-    }
-    if (check.value || current.answerKind !== 'CHOICE') return
-    const option = current.options[shortcut]
-    if (option && !hint.ruledOut.value.includes(option.text)) answer.value = option.text
-  }
+  useAnswerKeys({
+    question,
+    answer,
+    check,
+    ruledOut: hint.ruledOut,
+    blocked: () => busy.value || result.value !== null || options.keysBlocked(),
+    submit,
+    next,
+  })
 
-  onMounted(() => document.addEventListener('keydown', onKeydown))
   onBeforeUnmount(() => {
-    runVersion += 1
-    document.removeEventListener('keydown', onKeydown)
+    answers = []
   })
 
   return {
@@ -169,7 +149,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     resultUnconfirmed,
     actionError,
     actionErrorStatus,
-    answers,
+    hasProgress: () => answers.length > 0 || answer.value !== null,
     question,
     isLast,
     hint,

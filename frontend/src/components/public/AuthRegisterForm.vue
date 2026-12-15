@@ -186,26 +186,27 @@
 
 <script setup lang="ts">
 import { isCancel } from 'axios'
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { I18nT } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { RouterLink, useRoute, type RouteLocationRaw } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { authApi } from '@/api/services'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { openSessionDestination } from '@/composables/usePageNavigation'
 import { authMessages } from '@/plugins/authMessages'
 import { appLocale } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { signedInDestination } from '@/utils/appRoute'
 import { isValidEmail } from '@/utils/email'
 import { isBlankPassword, isWithinPasswordByteLimit, meetsPasswordMinimum } from '@/utils/password'
 import { defaultRouteForRole } from '@/utils/role'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
+
+import { useAuthForm } from './useAuthForm'
 
 /** The fields of the create-account form (a learner account: the only kind anyone can create), in checking order. */
 const REGISTER_FIELDS = ['fullName', 'email', 'password', 'confirmPassword', 'consent'] as const
@@ -218,14 +219,13 @@ const emit = defineEmits<{
 
 const auth = useAuthStore()
 const route = useRoute()
-const router = useRouter()
 const { t } = useLocalMessages({ auth: authMessages })
 
 const form = reactive({ fullName: '', email: '', password: '', confirmPassword: '', consent: false })
 const address = computed(() => form.email.trim().toLowerCase())
 const errors = reactive<Partial<Record<RegisterField, string>>>({})
 const takenEmails = new Set<string>()
-const registerFailure = shallowRef<{ reason: unknown; navigation?: boolean; email?: string } | null>(null)
+const { submitting, submitButton, failure: registerFailure, isShown, enter, finishSubmit } = useAuthForm()
 const registerError = computed(() => {
   const failure = registerFailure.value
   if (!failure) return null
@@ -235,27 +235,6 @@ const registerError = computed(() => {
 /** Address of an account already created and signed in here if the post-login navigation failed. */
 let signedInEmail: string | null = null
 
-/**
- * `shown` tracks whether this KeepAlive tab is visible, while `disposed` tracks permanent unmount. A registration that
- * finishes after switching tabs skips starting auto-login and suppresses tab-local errors; once auto-login commits a
- * live session, however, navigation still runs unless the route itself has unmounted.
- */
-let shown = true
-let disposed = false
-onActivated(() => {
-  shown = true
-})
-onDeactivated(() => {
-  shown = false
-  registerFailure.value = null
-})
-onBeforeUnmount(() => {
-  shown = false
-  disposed = true
-})
-
-const submitting = ref(false)
-const submitButton = ref<HTMLButtonElement | null>(null)
 const summaryRef = ref<HTMLElement | null>(null)
 const summaryShown = ref(false)
 
@@ -325,7 +304,7 @@ async function showSummary(previous = document.activeElement): Promise<void> {
   if (!errorCount.value) return
   summaryShown.value = true
   await nextTick()
-  if (shown && focusStayedOrDropped(previous)) summaryRef.value?.focus()
+  if (isShown() && focusStayedOrDropped(previous)) summaryRef.value?.focus()
 }
 
 async function registerAndSignIn(
@@ -343,7 +322,7 @@ async function registerAndSignIn(
   try {
     await authApi.registerStudent(account)
   } catch (reason) {
-    if (!shown || isCancel(reason) || sessionVersion !== getAuthSessionVersion()) return false
+    if (!isShown() || isCancel(reason) || sessionVersion !== getAuthSessionVersion()) return false
     if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) {
       takenEmails.add(email)
       validateField('email')
@@ -354,14 +333,14 @@ async function registerAndSignIn(
     return false
   }
 
-  if (!shown || sessionVersion !== getAuthSessionVersion()) return false
+  if (!isShown() || sessionVersion !== getAuthSessionVersion()) return false
   try {
     // Like a sign-in with "Keep me signed in" left off: closing the browser ends the session on a shared computer.
     await auth.login(email, account.password, false)
     signedInEmail = email
     return true
   } catch (reason) {
-    if (shown && !isCancel(reason)) emit('fallbackSignIn', email, true)
+    if (isShown() && !isCancel(reason)) emit('fallbackSignIn', email, true)
     return false
   }
 }
@@ -383,21 +362,9 @@ async function submit(): Promise<void> {
     ) {
       return
     }
-    if (!disposed) {
-      try {
-        await openSessionDestination(router, learnerStartAfterRegister())
-      } catch (reason) {
-        if (shown) registerFailure.value = { reason, navigation: true }
-      }
-    }
+    await enter(learnerStartAfterRegister())
   } finally {
-    submitting.value = false
-    if (registerFailure.value && focusAtSubmit && focusAtSubmit !== document.body) {
-      void restoreFocusIfDropped(
-        () => submitButton.value,
-        () => shown && !disposed,
-      )
-    }
+    finishSubmit(focusAtSubmit, 'failure')
   }
 }
 </script>

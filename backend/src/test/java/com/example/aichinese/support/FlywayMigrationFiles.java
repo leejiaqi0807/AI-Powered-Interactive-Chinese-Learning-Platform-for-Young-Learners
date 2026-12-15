@@ -27,7 +27,7 @@ public final class FlywayMigrationFiles {
     public static List<Path> inVersionOrder() throws IOException {
         try (Stream<Path> files = Files.list(MIGRATION_DIRECTORY)) {
             return files
-                    .filter(path -> MIGRATION_VERSION.matcher(path.getFileName().toString()).matches())
+                    .filter(path -> path.getFileName().toString().endsWith(".sql"))
                     .sorted(Comparator.comparing(path -> MigrationVersion.fromVersion(version(path))))
                     .toList();
         }

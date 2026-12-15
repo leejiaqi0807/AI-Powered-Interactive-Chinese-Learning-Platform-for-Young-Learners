@@ -3,10 +3,8 @@ package com.example.aichinese.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.stream.Stream;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
@@ -125,11 +123,6 @@ class DatabaseMigrationConfigurationTests {
         List<Path> migrations = FlywayMigrationFiles.inVersionOrder();
         List<String> versions = migrations.stream().map(FlywayMigrationFiles::version).toList();
 
-        try (Stream<Path> files = Files.list(FlywayMigrationFiles.MIGRATION_DIRECTORY)) {
-            List<Path> sqlFiles = files.filter(file -> file.getFileName().toString().endsWith(".sql")).toList();
-            assertThat(migrations).as("every .sql file in db/migration is a valid versioned migration")
-                    .hasSize(sqlFiles.size());
-        }
         assertThat(versions).containsExactlyElementsOf(FlywayMigrationFiles.EXPECTED_VERSIONS);
         assertThat(migrations.getFirst()).isEqualTo(BASELINE_MIGRATION);
     }

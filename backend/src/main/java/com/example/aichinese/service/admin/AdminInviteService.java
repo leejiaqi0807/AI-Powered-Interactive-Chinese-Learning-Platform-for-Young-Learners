@@ -182,9 +182,7 @@ public class AdminInviteService {
 
     @Transactional(readOnly = true)
     public LinkTokenResponse check(String rawToken) {
-        AdminInvite invite = requireUsable(rawToken);
-        AccountGuards.requireUnregisteredEmail(userRepository, invite.getEmail());
-        return new LinkTokenResponse(invite.getEmail());
+        return new LinkTokenResponse(requireUsable(rawToken).getEmail());
     }
 
     /**
@@ -195,7 +193,6 @@ public class AdminInviteService {
     public LinkTokenResponse accept(AcceptAdminInviteRequest request) {
         AuthService.validatePasswords(request.password(), request.confirmPassword());
         AdminInvite invite = requireUsable(request.token());
-        AccountGuards.requireUnregisteredEmail(userRepository, invite.getEmail());
         // Pre-encode before acquiring the invite update lock so BCrypt(12) never holds row write locks.
         String encodedPassword = passwordEncoder.encode(request.password());
         LocalDateTime now = LocalDateTime.now();
@@ -222,6 +219,7 @@ public class AdminInviteService {
                 || !invite.getExpiresAt().isAfter(LocalDateTime.now())) {
             throw new ResponseStatusException(BAD_REQUEST, INVALID_INVITE);
         }
+        AccountGuards.requireUnregisteredEmail(userRepository, invite.getEmail());
         return invite;
     }
 }

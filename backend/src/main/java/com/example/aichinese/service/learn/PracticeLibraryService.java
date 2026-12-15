@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -104,16 +105,16 @@ public class PracticeLibraryService {
             throw new ResponseStatusException(CONFLICT, "Restore this set before you edit it.");
         }
         if (expectedRevision != null) {
-            SetContent content = catalog.content(type, set);
-            PracticeSetRequest current = PracticeCatalog.editableRequest(set, content);
+            SetContent content = catalog.content(set);
+            PracticeSetRequest current = content.editableRequest(set);
             if (current.equals(request)) {
-                return toDetail(type, set, content);
+                return toDetail(type, set, content, current);
             }
             if (!expectedRevision.equals(revision(type, set, current))) {
                 throw new ResponseStatusException(CONFLICT, "This activity changed while you were editing it.");
             }
         }
-        catalog.update(type, set, request);
+        catalog.update(set, request);
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
             audit(admin, UPDATE_ACTION, type, set,
                     "Admin edited the published practice set \"" + set.getTitle() + "\".");
@@ -216,16 +217,18 @@ public class PracticeLibraryService {
     }
 
     private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set) {
-        return toDetail(type, set, catalog.content(type, set));
+        SetContent content = catalog.content(set);
+        return toDetail(type, set, content, content.editableRequest(set));
     }
 
-    private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set, SetContent content) {
-        List<AdminPracticeSetDetailResponse.HistoryEntry> history = new ArrayList<>(auditLogRepository
+    private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set,
+            SetContent content, PracticeSetRequest editable) {
+        List<AdminPracticeSetDetailResponse.HistoryEntry> history = auditLogRepository
                 .findByTargetTypeAndTargetIdAndActionTypeInOrderByCreatedAtDescIdDesc(
                         type.referenceType(), set.getId(), HISTORY_ACTIONS.keySet(), Pageable.ofSize(10)).stream()
                 .map(entry -> new AdminPracticeSetDetailResponse.HistoryEntry(
                         HISTORY_ACTIONS.get(entry.getActionType()), AuditLogService.actorName(entry), entry.getCreatedAt()))
-                .toList());
+                .collect(Collectors.toCollection(ArrayList::new));
         if (history.stream().noneMatch(entry -> "CREATED".equals(entry.action()))) {
             history.add(new AdminPracticeSetDetailResponse.HistoryEntry("CREATED", authorName(set), set.getCreatedAt()));
         }
@@ -239,11 +242,11 @@ public class PracticeLibraryService {
                 set.getContentStatus(),
                 authorName(set),
                 completionRepository.countStudentsWhoPlayed(type, set.getId()),
-                content.editableItems(),
+                editable.items(),
                 content.strokeCount(),
                 content.characterStrokes(),
                 history,
-                revision(type, set, PracticeCatalog.editableRequest(set, content)));
+                revision(type, set, editable));
     }
 
     private String revision(PracticeType type, PracticeActivityContent set, PracticeSetRequest editable) {

@@ -11,10 +11,7 @@ import {
   useClassNotice,
 } from './useClassNotice'
 
-function mountConsumer(
-  routeName: string,
-  undoJoin?: { label: string; run: (classId: number, title?: string) => void },
-) {
+function mountConsumer(routeName: string, undoJoin?: { label: string; run: (classId: number) => void }) {
   return withSetup(() => useClassNotice(routeName, undoJoin)).result
 }
 
@@ -59,21 +56,19 @@ describe('useClassNotice', () => {
       message: 'Joined.',
       targetRoute: 'student-classes',
       joinedClassId: 7,
-      joinedClassTitle: 'Mandarin 101',
     })
     reconcileClassNoticeNavigation('student-classes', false)
     const matched = mountConsumer('student-classes', { label: 'Undo', run: undo })
     expect(matched.toast.value).toBe('Joined.')
     expect(matched.toastAction.value).not.toBeNull()
     matched.toastAction.value!.run()
-    expect(undo).toHaveBeenCalledWith(7, 'Mandarin 101')
+    expect(undo).toHaveBeenCalledWith(7)
 
     undo.mockClear()
     queueClassNotice({
       message: 'Joined.',
       targetRoute: 'student-classes',
       joinedClassId: 7,
-      joinedClassTitle: 'Mandarin 101',
     })
     reconcileClassNoticeNavigation('student-classes', false)
     const stale = mountConsumer('student-classes', { label: 'Undo', run: undo })

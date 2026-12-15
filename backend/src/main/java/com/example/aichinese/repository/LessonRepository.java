@@ -10,8 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.lang.NonNull;
 
+import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Lesson;
-import com.example.aichinese.repository.projection.StatusCountProjection;
 
 public interface LessonRepository extends JpaRepository<Lesson, Long> {
 
@@ -20,18 +20,30 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
     @NonNull
     Optional<Lesson> findById(@NonNull Long id);
 
-    /** Lessons per status for the admin analytics; working copies are changes to a lesson, not lessons. */
-    @Query("select l.contentStatus as status, count(l) as count from Lesson l where l.revisionOf is null"
-            + " group by l.contentStatus")
-    List<StatusCountProjection> groupByContentStatus();
+    record StudentLesson(CoursePackage coursePackage, Lesson lesson, boolean joined) {
+    }
+
+    /** Read the lesson, its class and the learner's membership from the same snapshot. */
+    @Query("""
+            select p, l, exists (select 1 from ClassEnrolment e where e.coursePackage = p and e.student.id = :studentId)
+            from Lesson l join PackageItem item on item.module = l.module join item.coursePackage p
+            where l.id = :lessonId and l.revisionOf is null and p.contentStatus in (PUBLISHED, ARCHIVED)
+            """)
+    Optional<StudentLesson> findStudentLesson(@Param("studentId") Long studentId, @Param("lessonId") Long lessonId);
 
     /** The lessons of the given units (no working copies), in unit order. */
     List<Lesson> findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(Collection<Long> moduleIds);
 
+    @Query("""
+            select count(l) from Lesson l join PackageItem item on item.module = l.module
+            where item.coursePackage.id = :classId and l.contentStatus = PUBLISHED and l.revisionOf is null
+            """)
+    long countPublishedInClass(@Param("classId") Long classId);
+
     @Query("select coalesce(max(l.unitPosition), 0) from Lesson l where l.module.id = :unitId and l.revisionOf is null")
     int lastPositionInUnit(@Param("unitId") Long unitId);
 
-    Optional<Lesson> findFirstByRevisionOfIdOrderByIdDesc(Long lessonId);
+    Optional<Lesson> findByRevisionOfId(Long lessonId);
 
     /** Demo histories refer to the original lesson in a named class. Lesson titles can repeat across classes. */
     @Query("""

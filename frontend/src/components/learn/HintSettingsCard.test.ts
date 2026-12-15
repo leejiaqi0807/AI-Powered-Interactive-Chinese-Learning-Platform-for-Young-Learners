@@ -81,6 +81,18 @@ describe('HintSettingsCard', () => {
     expect(wrapper.emitted('saved')![1]).toEqual(['AI hints: automatic.', undefined])
   })
 
+  it('does not undo an earlier choice over a newer setting', async () => {
+    const wrapper = await mountCard()
+    await wrapper.get('[data-testid="hint-mode-off"]').trigger('click')
+    await flushPromises()
+    const [, undo] = wrapper.emitted<[string, { label: string; run: () => void }]>('saved')![0]!
+    await wrapper.get('[data-testid="hint-mode-on-request"]').trigger('click')
+    await flushPromises()
+    undo.run()
+    expect(hintApi.setMode).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="hint-mode-on-request"]').attributes('aria-pressed')).toBe('true')
+  })
+
   it('adds the per-set limit of the level to its rule', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ perSet: 2 }))
     const wrapper = await mountCard()

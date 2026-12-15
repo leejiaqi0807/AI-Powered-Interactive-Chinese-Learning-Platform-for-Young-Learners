@@ -19,9 +19,6 @@ import com.example.aichinese.repository.projection.IdCountProjection;
 
 public interface LearnLessonCompletionRepository extends JpaRepository<LearnLessonCompletion, Long> {
 
-    @Query("select c.lesson.id from LearnLessonCompletion c where c.student.id = :studentId")
-    List<Long> findCompletedLessonIds(@Param("studentId") Long studentId);
-
     /** The student's stops of the given kinds first finished since {@code since}, the latest first. */
     @Query("""
             select c from LearnLessonCompletion c join fetch c.lesson lesson

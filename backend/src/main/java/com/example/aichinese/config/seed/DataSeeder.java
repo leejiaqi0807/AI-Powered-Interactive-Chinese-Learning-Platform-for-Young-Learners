@@ -97,24 +97,23 @@ public class DataSeeder implements CommandLineRunner {
 
     private void seedRoles() {
         for (RoleName name : RoleName.values()) {
-            roleRepository.findByName(name).orElseGet(() -> {
+            if (roleRepository.findByName(name).isEmpty()) {
                 Role role = new Role();
                 role.setName(name);
-                return roleRepository.save(role);
-            });
+                roleRepository.save(role);
+            }
         }
     }
 
     private void seedLearningCategories() {
         for (int i = 0; i < LEARNING_CATEGORIES.size(); i++) {
             String name = LEARNING_CATEGORIES.get(i);
-            int sortOrder = i + 1;
-            learningCategoryRepository.findByName(name).orElseGet(() -> {
+            if (learningCategoryRepository.findByName(name).isEmpty()) {
                 LearningCategory category = new LearningCategory();
                 category.setName(name);
-                category.setSortOrder(sortOrder);
-                return learningCategoryRepository.save(category);
-            });
+                category.setSortOrder(i + 1);
+                learningCategoryRepository.save(category);
+            }
         }
     }
 

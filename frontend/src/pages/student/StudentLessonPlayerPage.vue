@@ -12,7 +12,7 @@
 
     <h1 class="sr-only">{{ lesson.data.value?.title ?? t('learn.lesson') }}</h1>
 
-    <div ref="stageRef" class="focus-stage" :class="{ 'learn-done-stage': result !== null }">
+    <div class="focus-stage" :class="{ 'learn-done-stage': result !== null }">
       <StatePanel
         v-if="lesson.loading.value"
         heading-tag="h2"
@@ -158,8 +158,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
-import { learnMessages } from '@/plugins/learnMessages'
-import { learnSharedMessages } from '@/plugins/learnSharedMessages'
+import { learnBundle } from '@/plugins/learnMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
 import { hasServerMessage } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
@@ -180,14 +179,13 @@ import { finishedLessonState } from './finishedLesson'
  */
 const route = useRoute()
 const router = useRouter()
-const { t } = useLocalMessages({ learn: [learnSharedMessages, learnMessages] })
+const { t } = useLocalMessages({ learn: learnBundle })
 const { toast, showToast } = useToast()
 
 const lessonId = computed(() => parseRecordId(route.params.lessonId))
 const lesson = useRecordById(lessonId, learnApi.lesson)
 
 const leaving = ref(false)
-const stageRef = ref<HTMLElement | null>(null)
 const sayDoneButton = ref<HTMLButtonElement | null>(null)
 const isUnmounted = useIsUnmounted()
 
@@ -229,7 +227,7 @@ const {
   savingResult,
   resultUnconfirmed,
   actionError,
-  answers,
+  hasProgress,
   question,
   isLast,
   hint,
@@ -284,15 +282,6 @@ async function finishSayStep(): Promise<void> {
 /** The rank-up dialog is open: the lesson took the learner past a rank, and Keep going goes on to the map. */
 const rankingUp = ref(false)
 
-watch(result, (next) => {
-  if (!next) return
-  void restoreFocusIfDropped(
-    () => stageRef.value?.querySelector<HTMLElement>('h2[tabindex="-1"]'),
-    () => !isUnmounted() && result.value !== null,
-    { preventScroll: true },
-  )
-})
-
 function resetRun(): void {
   grading.reset()
   reset()
@@ -324,7 +313,7 @@ function requestLeave(): void {
   if (savingResult.value) return
   // A finished lesson is saved: closing is the same as Continue, so the map still says what unlocked.
   if (result.value) finish()
-  else if (!answers.value.length && answer.value === null) leave()
+  else if (!hasProgress()) leave()
   else leaving.value = true
 }
 

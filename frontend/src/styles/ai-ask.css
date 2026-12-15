@@ -2,37 +2,42 @@
 
 /* Ask SparkBot fills the space below the page navigation without collapsing the thread under notices. */
 .ai-helper-page:has(> .ai-ask) {
-  min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
+  min-height: var(--page-content-height);
 }
 
 .ai-helper-page > .ai-ask {
   flex: 1 0 0;
   min-height: 28rem;
-  max-height: max(30rem, calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 5rem));
+  max-height: max(30rem, calc(var(--page-content-height) - 5rem));
 }
 
 .ai-ask {
   grid-template-rows: minmax(0, 1fr);
 }
 
-.ai-ask-chat {
+.ai-ask-chat,
+.ai-ask-rail,
+.ai-thread {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.ai-ask-chat,
+.ai-ask-rail {
+  min-width: 0;
   min-height: 0;
 }
 
-/* The messages rest on the composer and scroll up from there. */
-.ai-thread {
-  display: flex;
+.ai-thread,
+.ai-report-list {
   flex: 1 1 0;
-  flex-direction: column;
-  gap: var(--space-4);
   min-height: 0;
   overflow-y: auto;
   outline-offset: calc(-1 * var(--border-width-focus));
 }
 
+/* The messages rest on the composer and scroll up from there. */
 .ai-thread > :first-child {
   margin-top: auto;
 }
@@ -131,14 +136,6 @@
   }
 }
 
-.ai-ask-rail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
-  min-height: 0;
-}
-
 .ai-reports {
   display: flex;
   flex: 1 1 0;
@@ -153,11 +150,7 @@
 }
 
 .ai-report-list {
-  flex: 1 1 0;
   align-content: start;
-  min-height: 0;
-  overflow-y: auto;
-  outline-offset: calc(-1 * var(--border-width-focus));
 }
 
 .ai-report-list > .ai-report-item {
@@ -236,10 +229,7 @@
 
 @media (max-width: 75rem) {
   .ai-ask-chat {
-    height: max(
-      24rem,
-      calc(100vh - var(--topbar-height) - var(--page-top) - var(--tab-height) - var(--section-gap) - var(--page-bottom))
-    );
+    height: max(24rem, calc(var(--page-content-height) - var(--tab-height) - var(--section-gap)));
   }
 }
 

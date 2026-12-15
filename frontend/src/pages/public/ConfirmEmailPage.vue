@@ -2,14 +2,14 @@
   <section ref="cardRef" class="panel confirm-email" aria-labelledby="confirm-email-title">
     <span
       class="state-icon confirm-email-icon"
-      :class="state === 'retryable' ? 'is-failed' : `is-${state}`"
+      :class="state === 'retryable' ? 'is-failed' : `is-${state ?? 'checking'}`"
       aria-hidden="true"
     >
-      <span v-if="state === 'checking'" class="spinner" />
+      <span v-if="!state || state === 'checking'" class="spinner" />
       <IconGlyph v-else :name="state === 'done' ? 'check' : 'alert'" :size="24" />
     </span>
 
-    <template v-if="state === 'checking'">
+    <template v-if="!state || state === 'checking'">
       <h1 id="confirm-email-title">{{ signup ? t('recovery.signupConfirmTitle') : t('recovery.confirmTitle') }}</h1>
       <p role="status">{{ signup ? t('recovery.signupConfirming') : t('recovery.confirming') }}</p>
     </template>
@@ -98,6 +98,7 @@
         ref="retryButton"
         :class="outcomeUnknown ? 'btn btn-secondary' : 'btn btn-primary btn-lg'"
         type="button"
+        :disabled="signingOut"
         data-testid="confirm-email-retry"
         @click="confirmLink"
       >
@@ -145,7 +146,7 @@ if (route.query.token) {
   void router.replace({ name: 'confirm-email', query: withoutQueryKeys(route.query, 'token') })
 }
 
-const state = ref<'checking' | 'done' | 'failed' | 'retryable'>('checking')
+const state = ref<'checking' | 'done' | 'failed' | 'retryable'>()
 const newEmail = ref('')
 const unconfirmedSession = ref(false)
 const signingOut = ref(false)
@@ -171,7 +172,7 @@ const errorMessage = computed(() => {
 const accountPath = computed(() => (auth.activeRole ? workspacePathForRole(auth.activeRole, 'account') : null))
 const homePath = computed(() => (auth.activeRole ? defaultRouteForRole(auth.activeRole) : null))
 const otherAccountSignedIn = computed(() => !signup && auth.isAuthenticated && !unconfirmedSession.value)
-const studentHomePath = computed(() => (auth.activeRole === 'STUDENT' ? defaultRouteForRole('STUDENT') : null))
+const studentHomePath = computed(() => (auth.activeRole === 'STUDENT' ? homePath.value : null))
 const homeCtaLabel = computed(() => (auth.activeRole === 'ADMIN' ? t('nav.dashboard') : t('recovery.continueLearning')))
 const failedHint = computed(() => {
   if (!signup) return t('recovery.confirmFailedHint')
@@ -179,40 +180,32 @@ const failedHint = computed(() => {
 })
 
 const isUnmounted = useIsUnmounted()
-// Single-use confirmation tokens must never fire overlapping POST requests on rapid Retry clicks.
-let confirming = false
+
+async function checkChangedSession(version: number): Promise<void> {
+  // A link may belong to another account. Only a definite refusal invalidates the current session.
+  if (!auth.isAuthenticated || version !== getAuthSessionVersion()) return
+  const live = await auth.hasLiveSession().catch(() => undefined)
+  if (version !== getAuthSessionVersion()) return
+  if (live === false) {
+    auth.clearSessionInAllTabs()
+    if (isUnmounted()) await finishSessionEndNavigation(router, EMAIL_CHANGED_AUTH_ROUTE, false)
+  } else {
+    unconfirmedSession.value = live === undefined
+  }
+}
 
 async function confirmLink(): Promise<void> {
   if (!token) {
     state.value = 'failed'
     return
   }
-  if (confirming) return
-  confirming = true
+  if (state.value === 'checking' || signingOut.value) return
   const version = getAuthSessionVersion()
   const hadRetryFocus = Boolean(retryButton.value && document.activeElement === retryButton.value)
   state.value = 'checking'
-  unconfirmedSession.value = false
-  failure.value = undefined
   try {
     const confirmed = await (signup ? authApi.confirmSignupEmail(token) : authApi.confirmEmail(token))
-    // The server signed the changed account out everywhere. A session here that still refreshes is another
-    // account's and stays; otherwise this browser is signed out in every tab before we expose the Sign in CTA.
-    if (!signup && auth.isAuthenticated && version === getAuthSessionVersion()) {
-      // A connection failure leaves the identity of the session unconfirmed.
-      const live = await auth.hasLiveSession().catch(() => undefined)
-      if (version === getAuthSessionVersion()) {
-        if (live === false) {
-          auth.clearSessionInAllTabs()
-          if (isUnmounted()) {
-            await finishSessionEndNavigation(router, EMAIL_CHANGED_AUTH_ROUTE, false)
-            return
-          }
-        } else if (live === undefined) {
-          unconfirmedSession.value = true
-        }
-      }
-    }
+    if (!signup) await checkChangedSession(version)
     if (isUnmounted()) return
     newEmail.value = confirmed.email
     state.value = 'done'
@@ -222,8 +215,6 @@ async function confirmLink(): Promise<void> {
     // Once a response is missing, a later refusal may mean that our first request consumed the link.
     if (isWriteOutcomeUnknown(reason)) outcomeUnknown.value = true
     state.value = apiErrorStatus(reason) === 400 ? 'failed' : 'retryable'
-  } finally {
-    confirming = false
   }
   if (!isUnmounted() && hadRetryFocus) {
     await restoreFocusIfDropped(
@@ -234,7 +225,7 @@ async function confirmLink(): Promise<void> {
 }
 
 async function signOutTo(target: RouteLocationRaw): Promise<void> {
-  if (signingOut.value) return
+  if (signingOut.value || state.value === 'checking') return
   const trigger =
     document.activeElement instanceof HTMLElement && cardRef.value?.contains(document.activeElement)
       ? document.activeElement

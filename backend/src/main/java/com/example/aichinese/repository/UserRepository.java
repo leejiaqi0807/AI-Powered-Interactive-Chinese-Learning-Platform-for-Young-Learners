@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.aichinese.dto.admin.AdminAnalyticsResponse.UserCounts;
+import com.example.aichinese.dto.admin.AdminUserListItemResponse;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
 
@@ -60,30 +61,27 @@ public interface UserRepository extends JpaRepository<User, Long> {
             """)
     UserCounts countCurrentAccounts();
 
-    @EntityGraph(attributePaths = { "roles" })
-    List<User> findByIdIn(Collection<Long> ids);
-
     @Query("select distinct u from User u left join fetch u.roles where u.id = :id")
     Optional<User> findWithRolesById(@Param("id") Long id);
 
-    /**
-     * The admin Users list: name or e-mail keyword, role and account state filters. Accounts deleted by their owners are
-     * left out. Callers pass the desired sort order via {@link Pageable}
-     * (e.g. {@link com.example.aichinese.util.PaginationUtils#newestFirst}).
-     */
-    @Query("""
-            select u.id from User u
+    String ADMIN_USER_FILTERS = """
+            from User u
             where u.deletedAt is null
-              and (:roleName is null or exists (
-                  select 1 from User u2 join u2.roles r
-                  where u2 = u and r.name = :roleName
-              ))
+              and (:roleName is null or exists (select 1 from u.roles role where role.name = :roleName))
               and (:keyword is null
-                   or locate(lower(:keyword), lower(u.displayName)) > 0
-                   or locate(lower(:keyword), collate(lower(u.email) as utf8mb4_0900_ai_ci)) > 0)
+                   or locate(:keyword, lower(u.displayName)) > 0
+                   or locate(:keyword, collate(lower(u.email) as utf8mb4_0900_ai_ci)) > 0)
               and (:active is null or u.active = :active)
-            """)
-    Page<Long> findAdminUserIds(
+            """;
+
+    /** A role filter matches either role. Always display the primary role, with ADMIN first as on sign-in. */
+    @Query(value = """
+            select new com.example.aichinese.dto.admin.AdminUserListItemResponse(
+                u.id, u.displayName, u.email,
+                (select r.name from u.roles r order by case when r.name = ADMIN then 0 else 1 end limit 1),
+                u.active, u.createdAt)
+            """ + ADMIN_USER_FILTERS, countQuery = "select count(u) " + ADMIN_USER_FILTERS)
+    Page<AdminUserListItemResponse> findAdminUsers(
             @Param("roleName") RoleName roleName,
             @Param("keyword") String keyword,
             @Param("active") Boolean active,
@@ -105,7 +103,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** Bounded 15-minute bucket count for platform-day registration aggregation across arbitrary timezones and DST. */
     interface QuarterHourCount {
-        String getBucket();
+        LocalDateTime getBucket();
         long getCount();
     }
 
@@ -114,9 +112,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * covering every timezone offset including half/quarter-hour offsets and DST without loading all rows into heap).
      */
     @Query(value = """
-            select concat(date_format(u.created_at, '%Y-%m-%d %H:'),
-                          lpad(floor(minute(u.created_at) / 15) * 15, 2, '0'),
-                          ':00') as bucket,
+            select timestamp(date(u.created_at), maketime(hour(u.created_at), floor(minute(u.created_at) / 15) * 15, 0)) as bucket,
                    count(*) as count
             from users u
             where u.created_at >= :start and u.created_at < :end

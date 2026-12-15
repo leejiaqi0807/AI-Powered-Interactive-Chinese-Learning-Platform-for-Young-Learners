@@ -107,13 +107,6 @@ export interface KeyPhrase {
   meaning: string
 }
 
-/** A flashcard or matching pair read from the server. */
-export interface PhraseCard {
-  chinese: string
-  pinyin: string
-  meaning: string
-}
-
 /** A lesson of an archived class keeps the title and length, with neither path: it no longer plays. */
 interface StudentVideo {
   id: number
@@ -124,9 +117,7 @@ interface StudentVideo {
   watched: boolean
 }
 
-interface ActivityStep {
-  type: ClassActivityType
-  id: number
+interface ActivityStep extends ActivityRef {
   title: string
   number: number
   done: boolean
@@ -175,9 +166,7 @@ export interface TraceCharacter {
   meaning: string | null
 }
 
-export interface ActivityPlay {
-  type: ClassActivityType
-  id: number
+export interface ActivityPlay extends ActivityRef {
   classId: number
   lessonId: number
   title: string
@@ -187,7 +176,7 @@ export interface ActivityPlay {
   activityCount: number
   lessonTitle: string
   next: ActivityRef | null
-  cards: PhraseCard[]
+  cards: KeyPhrase[]
   characters: TraceCharacter[]
   words: MatchWord[]
   meanings: string[]

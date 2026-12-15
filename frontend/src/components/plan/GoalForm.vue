@@ -56,7 +56,7 @@
         :columns="compact ? 2 : 4"
         :compact="compact"
         test-id="goal-choices"
-        @toggle="pickGoal"
+        @toggle="update({ goals: toggledGoals(model.goals, $event) })"
       />
       <div class="field">
         <label class="field-label" :for="`${baseId}-own-words`">
@@ -122,7 +122,7 @@
         :columns="compact ? 2 : 4"
         :compact="compact"
         test-id="pace-choices"
-        @toggle="pickPace"
+        @toggle="update({ pace: $event })"
       />
       <p v-if="studyLine" class="plan-form-note" aria-live="polite" data-testid="study-line">
         <IconGlyph name="calendarCheck" :size="14" />{{ studyLine }}
@@ -160,17 +160,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planSetupBundle } from '@/plugins/planSetupMessages'
 import type { PlanFocus, PlanGoal, PlanOptions, PlanPace, PlanReason } from '@/types/plan'
 import { daysBetween, formatWeekdayLongDate } from '@/utils/format'
 
 import GoalDatePicker from './GoalDatePicker.vue'
-import { MAX_FOCUS, toggledFocus, toggledGoals, type GoalDraft } from './goalDraft'
+import { toggledFocus, toggledGoals, type GoalDraft } from './goalDraft'
 import PlanChoiceGrid, { type PlanChoice } from './PlanChoiceGrid.vue'
 import { studyFormula } from './planFormat'
 import { FOCUS_ICONS, PACES, REASON_ICONS } from './planLabels'
@@ -199,17 +198,10 @@ const props = withDefaults(
 
 const model = defineModel<GoalDraft>({ required: true })
 
-const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages] })
+const { t, locale } = useLocalMessages({ plan: planSetupBundle })
 const baseId = useId()
 const focusLimit = ref(false)
 const calendarOpen = ref(false)
-
-watch(
-  () => model.value.focus.length,
-  (count) => {
-    if (count < MAX_FOCUS) focusLimit.value = false
-  },
-)
 
 const paceBand = computed(() => props.options.paces.find((pace) => pace.key === model.value.pace) ?? null)
 const daysToGo = computed(() => (model.value.deadline ? daysBetween(props.options.today, model.value.deadline) : 0))
@@ -247,21 +239,7 @@ const goalText = textField('goalText')
 const reasonTextRequired = computed(() => !show('goals') || !model.value.goalText.trim())
 
 /** Keep carried-over goals mounted after a reason switch so deselecting one does not unmount the focused chip. */
-const retainedGoals = ref<PlanGoal[]>([...model.value.goals])
-watch(
-  () => model.value.reason,
-  () => {
-    retainedGoals.value = [...model.value.goals]
-  },
-)
-watch(
-  () => model.value.goals,
-  (goals) => {
-    for (const goal of goals) {
-      if (!retainedGoals.value.includes(goal)) retainedGoals.value.push(goal)
-    }
-  },
-)
+const retainedGoals = ref(model.value.goals)
 
 const reasonChoices = computed<PlanChoice<PlanReason>[]>(() =>
   (Object.keys(REASON_ICONS) as PlanReason[]).map((key) => ({
@@ -308,20 +286,13 @@ function update(patch: Partial<GoalDraft>): void {
 
 function pickReason(reason: PlanReason): void {
   // Another reason suggests other goals; the ones already picked stay picked.
+  if (reason !== model.value.reason) retainedGoals.value = model.value.goals
   update({ reason })
-}
-
-function pickGoal(goal: PlanGoal): void {
-  update({ goals: toggledGoals(model.value.goals, goal) })
 }
 
 function chooseDate(deadline: string | null): void {
   calendarOpen.value = false
   update({ deadline })
-}
-
-function pickPace(pace: PlanPace): void {
-  update({ pace })
 }
 
 function pickFocus(focus: PlanFocus): void {

@@ -3,7 +3,7 @@
     <FocusTopBar
       :label="play ? play.lessonTitle : t('classes.loading')"
       :close-label="t('classPlayer.activity.leaveLabel')"
-      :close-disabled="closeDisabled"
+      :close-disabled="saving"
       :progress="progress"
       @close="leave"
     />
@@ -20,7 +20,7 @@
           :title="play.title"
           :cards="play.cards"
           :busy="saving"
-          :done="outcome !== null"
+          :done="done"
           @finish="complete"
         />
         <ClassTracing
@@ -29,7 +29,7 @@
           :title="play.title"
           :characters="play.characters"
           :busy="saving"
-          :done="outcome !== null"
+          :done="done"
           @finish="complete"
         />
         <ClassMatching
@@ -41,13 +41,13 @@
           :words="play.words"
           :meanings="play.meanings"
           :hints-allowed="play.hintsAllowed"
-          :done="outcome !== null"
+          :done="done"
           @outcome="finished"
-          @busy="matchingBusy = $event"
+          @busy="saving = $event"
           @error="actionError = $event"
         />
 
-        <FocusFooter v-if="outcome" tone="done">
+        <FocusFooter v-if="done" tone="done">
           <template #start>
             <button type="button" class="btn btn-secondary btn-lg" @click="practiseAgain">
               {{ t('common.practiseAgain') }}
@@ -128,7 +128,7 @@ import { useRecordById } from '@/composables/useResource'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
-import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay, type ClassActivityType } from '@/types/classes'
+import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay } from '@/types/classes'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { classActivityRoute, classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
@@ -136,8 +136,6 @@ import { formatList, ratioPercent } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import '@/styles/classes.css'
-
-const VALID_ACTIVITY_TYPES: ReadonlySet<string> = new Set(CLASS_ACTIVITY_TYPES)
 
 const { t, locale } = useLocalMessages({
   classPlayer: classPlayerMessages,
@@ -150,19 +148,17 @@ const actionError = ref<string | null>(null)
 const routeClassId = computed(() => parseRecordId(route.params.classId))
 const routeLessonId = computed(() => parseRecordId(route.params.lessonId))
 const activityId = computed(() => parseRecordId(route.params.activityId))
-const activityType = computed<ClassActivityType | null>(() => {
-  const raw = String(route.params.activityType ?? '').toUpperCase()
-  return VALID_ACTIVITY_TYPES.has(raw) ? (raw as ClassActivityType) : null
+const activityType = computed(() => {
+  const raw = String(route.params.activityType).toUpperCase()
+  return CLASS_ACTIVITY_TYPES.find((type) => type === raw)
 })
-const activityKey = computed(() =>
-  route.name === 'student-class-activity' && activityType.value && activityId.value !== null
-    ? `${activityType.value}:${activityId.value}`
+const onActivity = computed(() => route.name === 'student-class-activity')
+const activity = computed(() =>
+  onActivity.value && activityType.value && activityId.value !== null
+    ? { type: activityType.value, id: activityId.value }
     : null,
 )
-const resource = useRecordById(activityKey, (key) => {
-  const [type, id] = key.split(':')
-  return studentClassesApi.activity(type as ClassActivityType, Number(id))
-})
+const resource = useRecordById(activity, ({ type, id }) => studentClassesApi.activity(type, id))
 const play = resource.data
 const classId = computed(() => play.value?.classId ?? routeClassId.value)
 const lessonId = computed(() => play.value?.lessonId ?? routeLessonId.value)
@@ -194,37 +190,29 @@ usePageRedirect(() => {
   }
 })
 
-const outcome = ref<ActivityOutcome | null>(null)
 const stageRef = ref<HTMLElement | null>(null)
-/** Finished once on this visit: Practise again does not take the progress bar back. */
-const finishedOnce = ref(false)
+const phase = ref<'playing' | 'replaying' | 'done' | 'lesson-completed'>('playing')
+const done = computed(() => phase.value === 'done' || phase.value === 'lesson-completed')
 const saving = ref(false)
 const completionNeedsCheck = ref(false)
-const matchingBusy = ref(false)
-const closeDisabled = computed(() => saving.value || matchingBusy.value)
-/** Bumped by Practise again or switching activities, so the player starts over. */
+// A new run remounts the player and invalidates pending saves.
 const run = ref(0)
-let activityVersion = 0
 onBeforeUnmount(() => {
-  activityVersion++
+  run.value++
 })
-
-watch(activityKey, () => {
-  activityVersion++
-  outcome.value = null
-  finishedOnce.value = false
+watch(activity, () => {
+  run.value++
+  phase.value = 'playing'
   completionNeedsCheck.value = false
   saving.value = false
-  matchingBusy.value = false
   actionError.value = null
-  run.value++
 })
 
 /** The activities of the lesson done so far: half an activity while on it, the whole one once finished. */
 const progress = computed(() => {
   const current = play.value
   if (!current) return null
-  return ratioPercent(current.number - (finishedOnce.value ? 0 : 0.5), current.activityCount)
+  return ratioPercent(current.number - (phase.value !== 'playing' ? 0 : 0.5), current.activityCount)
 })
 
 /** "All 5 cards reviewed.", "You traced 名 and 字.", "All 4 pairs are correct." */
@@ -240,9 +228,8 @@ const doneText = computed(() => {
   return t('classPlayer.tracing.doneResult', { characters })
 })
 
-function finished(result: ActivityOutcome): void {
-  outcome.value = result
-  finishedOnce.value = true
+function finished({ lessonCompletedNow }: ActivityOutcome): void {
+  phase.value = lessonCompletedNow ? 'lesson-completed' : 'done'
 }
 
 async function checkCompletion(current: ActivityPlay, isCurrent: () => boolean): Promise<void> {
@@ -253,7 +240,7 @@ async function checkCompletion(current: ActivityPlay, isCurrent: () => boolean):
   completionNeedsCheck.value = false
   if (step.done) {
     // The stored result confirms this activity. Only the write response can say this visit completed the lesson.
-    finished({ done: true, pairs: [], lessonCompletedNow: false })
+    phase.value = 'done'
   } else {
     actionError.value = t('classPlayer.activity.saveError')
   }
@@ -261,10 +248,10 @@ async function checkCompletion(current: ActivityPlay, isCurrent: () => boolean):
 
 async function complete(): Promise<void> {
   const current = play.value
-  if (!current || saving.value || outcome.value) return
-  const version = activityVersion
+  if (!current || saving.value || done.value) return
+  const version = run.value
   const session = getAuthSessionVersion()
-  const isCurrent = () => version === activityVersion && session === getAuthSessionVersion()
+  const isCurrent = () => version === run.value && session === getAuthSessionVersion()
   saving.value = true
   actionError.value = null
   try {
@@ -283,9 +270,9 @@ async function complete(): Promise<void> {
       actionError.value = resolveApiError(reason, t('classPlayer.activity.saveError'))
     }
   } finally {
-    if (version === activityVersion) saving.value = false
+    if (version === run.value) saving.value = false
   }
-  if (isCurrent() && !outcome.value) {
+  if (isCurrent() && !done.value) {
     await restoreFocusIfDropped(
       () => stageRef.value?.querySelector<HTMLElement>('[data-testid="activity-finish"]'),
       isCurrent,
@@ -294,15 +281,15 @@ async function complete(): Promise<void> {
 }
 
 /** True only when finishing this activity completed the lesson on this visit (not on replay or while earlier steps remain). */
-const completesLesson = computed(() => Boolean(outcome.value?.lessonCompletedNow))
+const completesLesson = computed(() => phase.value === 'lesson-completed')
 
 function practiseAgain(): void {
-  outcome.value = null
+  phase.value = 'replaying'
   run.value++
 }
 
 watch(
-  outcome,
+  done,
   (next) => {
     if (document.activeElement && document.activeElement !== document.body) return
     if (next) {
@@ -328,7 +315,7 @@ function finishLesson(event: MouseEvent): void {
 
 /** Each finished activity is saved, so leaving one midway loses nothing worth a question. */
 function leave(): void {
-  if (closeDisabled.value) return
+  if (saving.value) return
   void router.push(lessonRoute.value)
 }
 </script>

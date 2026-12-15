@@ -28,8 +28,11 @@ public interface PackageItemRepository extends JpaRepository<PackageItem, Long> 
             """)
     List<ClassUnit> findUnitsInOrder(@Param("classIds") Collection<Long> classIds);
 
-    @Query("select coalesce(max(item.sortOrder), 0) + 1 from PackageItem item where item.coursePackage.id = :classId")
-    int nextSortOrder(@Param("classId") Long classId);
+    record UnitPositions(long count, int next) {
+    }
+
+    @Query("select count(item), coalesce(max(item.sortOrder), 0) + 1 from PackageItem item where item.coursePackage.id = :classId")
+    UnitPositions unitPositions(@Param("classId") Long classId);
 
     /** A unit belongs to exactly one class (uk_package_items_item). */
     @Query("select item.coursePackage from PackageItem item where item.module.id = :unitId")

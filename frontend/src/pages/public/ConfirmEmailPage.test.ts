@@ -228,6 +228,24 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     },
   )
 
+  it('does not retry a single-use link while signing out after a lost response', async () => {
+    mocks.route.query = { token: 'retry-token' }
+    authStore.isAuthenticated = true
+    const logout = deferred<boolean>()
+    mocks.logout.mockReturnValueOnce(logout.promise)
+    mocks.confirmEmail.mockRejectedValueOnce({ request: {} })
+    const wrapper = await mountPage()
+    const retry = wrapper.get<HTMLButtonElement>('[data-testid="confirm-email-retry"]').element
+    wrapper.get<HTMLButtonElement>('[data-testid="confirm-email-switch-account"]').element.click()
+    retry.click()
+    await flushPromises()
+    expect(retry.disabled).toBe(true)
+    expect(mocks.confirmEmail).toHaveBeenCalledOnce()
+    logout.resolve(false)
+    await flushPromises()
+    expect(retry.disabled).toBe(false)
+  })
+
   it('offers a retry for transient errors without losing the stripped token', async () => {
     mocks.route.query = { token: 'retry-token' }
     mocks.confirmEmail

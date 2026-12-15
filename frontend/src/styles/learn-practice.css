@@ -3,7 +3,7 @@
 
 /* The section fills the content column to the bottom of the window; the stage takes what the tabs and the goal leave. */
 .practice-page {
-  min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
+  min-height: var(--page-content-height);
 }
 
 .practice-goal-line {
@@ -11,17 +11,17 @@
 }
 
 /* The stage: one card that keeps its height between states */
-.practice-stage {
+.practice-stage,
+.practice-player {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-  padding: var(--card-padding);
-  border: 1px solid var(--border-subtle);
+}
+
+.practice-stage {
   border-radius: var(--radius-2xl);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
 }
 
 .practice-done-title {
@@ -89,15 +89,11 @@
   top: calc(var(--topbar-sticky-offset) + var(--space-4));
   display: grid;
   gap: var(--space-4);
-  min-width: 0;
   max-height: calc(100vh - var(--topbar-sticky-offset) - var(--space-8));
   padding: var(--space-4);
   overflow-y: auto;
   scrollbar-width: thin;
-  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xl);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
 }
 
 .practice-set-group {
@@ -229,11 +225,6 @@
 
 /* Players: the counter, the activity, a footer pinned to the bottom of the stage */
 .practice-player {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
   /* Its longest state (four pairs and a feedback bar), so the stage keeps its height in a short window too. */
   min-height: 472px;
 }

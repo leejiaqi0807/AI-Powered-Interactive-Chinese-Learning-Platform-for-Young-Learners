@@ -26,16 +26,13 @@ const LOADERS: Record<ContentCountKey, () => Promise<number | undefined>> = {
 const counts = ref<ContentCounts>({ ...EMPTY_COUNTS })
 export const contentCounts = readonly(counts)
 let countsSessionVersion = getAuthSessionVersion()
-const keyVersion: Record<ContentCountKey, number> = { classes: 0, units: 0, practice: 0 }
-const inFlight: Record<ContentCountKey, boolean> = { classes: false, units: false, practice: false }
+// Only the latest request per tab can update it. A page sync or session reset supersedes it.
+const inFlight = new Map<ContentCountKey, Promise<number | undefined>>()
 
 function resetCounts(sessionVersion: number): void {
   countsSessionVersion = sessionVersion
+  inFlight.clear()
   counts.value = { ...EMPTY_COUNTS }
-  for (const key of CONTENT_COUNT_KEYS) {
-    keyVersion[key] += 1
-    inFlight[key] = false
-  }
 }
 
 /** Clears cached counts from a previous login synchronously before a tab strip renders. */
@@ -50,20 +47,10 @@ if (typeof window !== 'undefined') {
   })
 }
 
-async function count(load: () => Promise<number | undefined>): Promise<number | null> {
-  try {
-    return (await load()) ?? null
-  } catch {
-    // The tab then shows no count; each page reports its own loading errors.
-    return null
-  }
-}
-
 export function syncContentCount(key: ContentCountKey, value: number): void {
   ensureCurrentCountSession()
-  keyVersion[key] += 1
-  inFlight[key] = false
-  counts.value = { ...counts.value, [key]: value }
+  inFlight.delete(key)
+  counts.value[key] = value
 }
 
 /** Keeps an admin Content tab's badge count synced with an unfiltered list or backfilled when filtered. */
@@ -80,7 +67,7 @@ export function useContentTabCount(
     { immediate: true },
   )
   watch(filtered, (isFiltered) => {
-    if (isFiltered && counts.value[key] === null && !inFlight[key]) {
+    if (isFiltered && counts.value[key] === null && !inFlight.has(key)) {
       void reloadContentCounts({ only: key })
     }
   })
@@ -98,15 +85,15 @@ export async function reloadContentCounts(
     ? [options.only]
     : CONTENT_COUNT_KEYS.filter((key) => key !== options.skip && (key !== 'units' || counts.value.units === null))
 
-  const tasks = keys.map((key) => {
-    const version = ++keyVersion[key]
-    inFlight[key] = true
-    return count(LOADERS[key]).then((value) => {
-      if (keyVersion[key] === version && sessionVersion === getAuthSessionVersion()) {
-        inFlight[key] = false
-        counts.value = { ...counts.value, [key]: value }
-      }
-    })
-  })
-  await Promise.all(tasks)
+  await Promise.all(
+    keys.map(async (key) => {
+      const request = LOADERS[key]()
+      inFlight.set(key, request)
+      // A failed count hides just this badge. Its page reports any loading error.
+      const value = await request.catch(() => null)
+      if (inFlight.get(key) !== request || sessionVersion !== getAuthSessionVersion()) return
+      inFlight.delete(key)
+      counts.value[key] = value ?? null
+    }),
+  )
 }

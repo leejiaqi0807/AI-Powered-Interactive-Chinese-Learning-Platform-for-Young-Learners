@@ -19,6 +19,13 @@ public record AuditEntryResponse(
         String description,
         LocalDateTime createdAt) {
 
+    /** Shared projection for the admin log, account history and CSV export. */
+    public AuditEntryResponse(Long id, String actionType, String actorName, String actorEmail, String targetLabel,
+            Long targetUserId, String reason, String description, LocalDateTime createdAt) {
+        this(id, actionType, AuditCategory.of(actionType), actorName, actorEmail, targetLabel, targetUserId,
+                reason, description, createdAt);
+    }
+
     @Override
     public String toString() {
         return "AuditEntryResponse[id=" + id

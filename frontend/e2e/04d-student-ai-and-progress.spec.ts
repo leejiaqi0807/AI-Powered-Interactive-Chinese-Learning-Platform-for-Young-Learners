@@ -3,6 +3,15 @@ import type { Page } from '@playwright/test'
 import { AMIRA, MY_CLASS, numberIn, rankName, sidebarStatus, signInAmira } from './studentSupport'
 import { API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, sidebar, test, toast } from './support'
 
+const AI_OFF = {
+  CHAT_TUTOR: false,
+  XIAOMEI_CONVERSATION: false,
+  QUIZ_GENERATOR: false,
+  STORY_GENERATOR: false,
+  HANDWRITING_CHECK: false,
+  PRONUNCIATION_CHECK: false,
+}
+
 /** Lets the backend answer `url`, with `changes` merged into the `data` of its answer. */
 async function overrideData(page: Page, url: string, changes: Record<string, unknown>): Promise<void> {
   await page.route(url, async (route) => {
@@ -25,14 +34,7 @@ test('the AI endpoints say the AI is unavailable instead of making up an answer'
 
   const status = await request.get(`${API_BASE_URL}/ai/status`, { headers })
   const { features } = ((await status.json()) as { data: { features: Record<string, boolean> } }).data
-  expect(features).toEqual({
-    CHAT_TUTOR: false,
-    XIAOMEI_CONVERSATION: false,
-    QUIZ_GENERATOR: false,
-    STORY_GENERATOR: false,
-    HANDWRITING_CHECK: false,
-    PRONUNCIATION_CHECK: false,
-  })
+  expect(features).toEqual(AI_OFF)
   // The chat answers as a server-sent event stream; its final `complete` event carries the outcome.
   const stream = await request.post(`${API_BASE_URL}/ai/chat/stream`, {
     headers,
@@ -163,14 +165,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
   test('the Quick quiz hint and score agree when punctuation changes the answer', async ({ page }) => {
     // A fixed provider answer makes the punctuation contrast deterministic in the offline demo.
     await overrideData(page, '**/api/v1/ai/status', {
-      features: {
-        CHAT_TUTOR: false,
-        XIAOMEI_CONVERSATION: false,
-        QUIZ_GENERATOR: true,
-        STORY_GENERATOR: false,
-        HANDWRITING_CHECK: false,
-        PRONUNCIATION_CHECK: false,
-      },
+      features: { ...AI_OFF, QUIZ_GENERATOR: true },
     })
     await overrideData(page, '**/api/v1/students/hint-settings', { mode: 'ON_REQUEST' })
     await page.route('**/api/v1/ai/quiz-generator', async (route) => {
@@ -281,119 +276,100 @@ test.describe('Notifications, AI Helper, and Progress', () => {
   test('pronunciation and handwriting handle successful and unreadable practice checks in the browser', async ({
     page,
   }) => {
-    try {
-      await overrideData(page, '**/api/v1/ai/status', {
-        features: {
-          CHAT_TUTOR: false,
-          XIAOMEI_CONVERSATION: false,
-          QUIZ_GENERATOR: false,
-          STORY_GENERATOR: false,
-          HANDWRITING_CHECK: true,
-          PRONUNCIATION_CHECK: true,
-        },
-      })
-      let photosSubmitted = 0
-      const submissions: Array<{
-        type: string | null
-        targetText: string | null
-        languagePreference: string | null
-        fileName: string | null
-      }> = []
-      const multipartField = (body: string, name: string): string | null =>
-        new RegExp(`Content-Disposition:\\s*form-data;\\s*name="${name}"\\r?\\n\\r?\\n([^\\r\\n]+)`).exec(body)?.[1] ??
-        null
-      const multipartFilename = (body: string, name: string): string | null =>
-        new RegExp(`Content-Disposition:\\s*form-data;\\s*name="${name}";\\s*filename="([^"]+)"`).exec(body)?.[1] ??
-        null
+    await overrideData(page, '**/api/v1/ai/status', {
+      features: { ...AI_OFF, HANDWRITING_CHECK: true, PRONUNCIATION_CHECK: true },
+    })
+    let photosSubmitted = 0
+    const submissions: Array<{ type: string; targetText: string; languagePreference: string; fileName: string }> = []
 
-      await page.route(/\/api\/v1\/ai\/practice-checks(?:$|\?)/, async (route) => {
-        if (route.request().method() !== 'POST') return route.continue()
-        const body = route.request().postDataBuffer()?.toString('utf8') ?? ''
-        const submittedType = multipartField(body, 'type')
-        const submittedTarget = multipartField(body, 'targetText')
-        submissions.push({
-          type: submittedType,
-          targetText: submittedTarget,
-          languagePreference: multipartField(body, 'languagePreference'),
-          fileName: multipartFilename(body, 'file'),
-        })
-        const isRecording = submittedType === 'RECORDING'
-        const check = {
-          id: 999,
-          type: isRecording ? 'RECORDING' : 'HANDWRITING',
-          lessonTitle: null,
-          targetText: submittedTarget ?? (isRecording ? '山' : '好'),
-          checkedAt: '2026-11-18T09:00:00',
-          score: 84,
-          headline: 'One small adjustment',
-          tips: [],
-          ...(isRecording
-            ? {
-                pronunciation: {
-                  accuracy: 83,
-                  fluency: 79,
-                  completeness: 100,
-                  issues: [{ text: '山', kind: 'TONE_MISMATCH', expectedTone: 1, detectedTone: 4 }],
-                  toneComparisons: [{ text: '山', expectedTone: 1, detectedTone: 4 }],
-                },
-              }
-            : { feedback: 'The 女 component is wide.', tips: ['Make 女 narrower to leave room for 子.'] }),
-        }
-        const data =
-          !isRecording && ++photosSubmitted === 1
-            ? {
-                status: 'FAILED',
-                message:
-                  'We could not read the handwriting clearly. Retake the photo in good light with the whole character in frame.',
-              }
-            : { status: 'SUCCESS', check }
-        await route.fulfill({ json: { success: true, data } })
-      })
-
-      await signInAmira(page, '/student/ai/voice')
-      const panel = page.getByRole('region', { name: 'Check your speaking or handwriting' })
-      const modes = panel.getByRole('group', { name: 'Type' })
-      await expect(modes.getByRole('button')).toHaveText(['Recording', 'Handwriting'])
-      await panel.getByRole('textbox', { name: 'Target text' }).fill('山')
-      const input = panel.locator('input[type="file"]')
-      await input.setInputFiles({ name: 'voice.webm', mimeType: 'audio/webm', buffer: Buffer.from('audio fixture') })
-      await panel.getByRole('button', { name: 'Check pronunciation' }).click()
-
-      const result = page.getByTestId('ai-check-result')
-      await expect(result).toContainText('Completeness')
-      await expect(result).toContainText('Aim for tone 1. This sounded like tone 4.')
-      await result.getByRole('button', { name: 'Try again' }).click()
-      await modes.getByRole('button', { name: 'Handwriting' }).click()
-      await panel.getByRole('textbox', { name: 'Target text' }).fill('好')
-
-      const photo = {
-        name: 'handwriting.png',
-        mimeType: 'image/png',
-        buffer: Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nm1sAAAAASUVORK5CYII=',
-          'base64',
-        ),
+    await page.route(/\/api\/v1\/ai\/practice-checks(?:$|\?)/, async (route) => {
+      const request = route.request()
+      if (request.method() !== 'POST') return route.continue()
+      const body = new Response(new Uint8Array(request.postDataBuffer()!), { headers: request.headers() })
+      const form = await body.formData()
+      const type = form.get('type')
+      const targetText = form.get('targetText')
+      const languagePreference = form.get('languagePreference')
+      const file = form.get('file')
+      if (
+        typeof type !== 'string' ||
+        typeof targetText !== 'string' ||
+        typeof languagePreference !== 'string' ||
+        !(file instanceof File)
+      ) {
+        throw new Error('Missing practice check fields or file')
       }
-      await input.setInputFiles(photo)
-      await panel.getByRole('button', { name: 'Check with SparkBot' }).click()
-      await expect(panel.getByRole('alert')).toContainText('Retake the photo in good light')
-      await expect(result).toHaveCount(0)
-      await input.setInputFiles(photo)
-      await panel.getByRole('button', { name: 'Check with SparkBot' }).click()
-      await expect(result).toContainText('The 女 component is wide.')
-      await expect(result).toContainText('Make 女 narrower to leave room for 子.')
-      expect(submissions).toEqual([
-        { type: 'RECORDING', targetText: '山', languagePreference: 'en', fileName: 'voice.webm' },
-        { type: 'HANDWRITING', targetText: '好', languagePreference: 'en', fileName: 'handwriting.png' },
-        { type: 'HANDWRITING', targetText: '好', languagePreference: 'en', fileName: 'handwriting.png' },
-      ])
-    } finally {
-      try {
-        await page.unrouteAll({ behavior: 'ignoreErrors' })
-      } catch {
-        // Best-effort teardown so route cleanup never masks the primary test failure.
+      submissions.push({ type, targetText, languagePreference, fileName: file.name })
+      const isRecording = type === 'RECORDING'
+      const check = {
+        id: 999,
+        type: isRecording ? 'RECORDING' : 'HANDWRITING',
+        lessonTitle: null,
+        targetText,
+        checkedAt: '2026-11-18T09:00:00',
+        score: 84,
+        headline: 'One small adjustment',
+        tips: [],
+        ...(isRecording
+          ? {
+              pronunciation: {
+                accuracy: 83,
+                fluency: 79,
+                completeness: 100,
+                issues: [{ text: '山', kind: 'TONE_MISMATCH', expectedTone: 1, detectedTone: 4 }],
+                toneComparisons: [{ text: '山', expectedTone: 1, detectedTone: 4 }],
+              },
+            }
+          : { feedback: 'The 女 component is wide.', tips: ['Make 女 narrower to leave room for 子.'] }),
       }
+      const data =
+        !isRecording && ++photosSubmitted === 1
+          ? {
+              status: 'FAILED',
+              message:
+                'We could not read the handwriting clearly. Retake the photo in good light with the whole character in frame.',
+            }
+          : { status: 'SUCCESS', check }
+      await route.fulfill({ json: { success: true, data } })
+    })
+
+    await signInAmira(page, '/student/ai/voice')
+    const panel = page.getByRole('region', { name: 'Check your speaking or handwriting' })
+    const modes = panel.getByRole('group', { name: 'Type' })
+    await expect(modes.getByRole('button')).toHaveText(['Recording', 'Handwriting'])
+    await panel.getByRole('textbox', { name: 'Target text' }).fill('山')
+    const input = panel.locator('input[type="file"]')
+    await input.setInputFiles({ name: 'voice.webm', mimeType: 'audio/webm', buffer: Buffer.from('audio fixture') })
+    await panel.getByRole('button', { name: 'Check pronunciation' }).click()
+
+    const result = page.getByTestId('ai-check-result')
+    await expect(result).toContainText('Completeness')
+    await expect(result).toContainText('Aim for tone 1. This sounded like tone 4.')
+    await result.getByRole('button', { name: 'Try again' }).click()
+    await modes.getByRole('button', { name: 'Handwriting' }).click()
+    await panel.getByRole('textbox', { name: 'Target text' }).fill('好')
+
+    const photo = {
+      name: 'handwriting.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nm1sAAAAASUVORK5CYII=',
+        'base64',
+      ),
     }
+    await input.setInputFiles(photo)
+    await panel.getByRole('button', { name: 'Check with SparkBot' }).click()
+    await expect(panel.getByRole('alert')).toContainText('Retake the photo in good light')
+    await expect(result).toHaveCount(0)
+    await input.setInputFiles(photo)
+    await panel.getByRole('button', { name: 'Check with SparkBot' }).click()
+    await expect(result).toContainText('The 女 component is wide.')
+    await expect(result).toContainText('Make 女 narrower to leave room for 子.')
+    expect(submissions).toEqual([
+      { type: 'RECORDING', targetText: '山', languagePreference: 'en', fileName: 'voice.webm' },
+      { type: 'HANDWRITING', targetText: '好', languagePreference: 'en', fileName: 'handwriting.png' },
+      { type: 'HANDWRITING', targetText: '好', languagePreference: 'en', fileName: 'handwriting.png' },
+    ])
   })
 
   test('Progress shows her rank, streak and badges', async ({ page }) => {

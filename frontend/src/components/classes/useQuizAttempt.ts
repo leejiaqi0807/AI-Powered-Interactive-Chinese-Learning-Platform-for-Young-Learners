@@ -30,7 +30,8 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   const chosen = ref<Record<number, number>>({})
   const typed = ref<Record<number, string>>({})
   const savingOption = ref(false)
-  const typingTimers = new Map<number, ReturnType<typeof setTimeout>>()
+  // Only one text box is mounted. Changing questions waits for its save.
+  let typingTimer: ReturnType<typeof setTimeout> | undefined
   const pendingTyped = new Map<number, { text: string; promise: Promise<TypedSaveResult> }>()
 
   const { session } = options
@@ -53,9 +54,8 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   const answeredCount = computed(() => session.questions.filter((item) => isAnswered(item.id)).length)
   const remaining = computed(() => session.questions.length - answeredCount.value)
 
-  function stopTimers(): void {
-    typingTimers.forEach((timer) => clearTimeout(timer))
-    typingTimers.clear()
+  function stopTypingTimer(): void {
+    clearTimeout(typingTimer)
   }
 
   const canPersist = (): boolean => options.ownsAttempt() && !options.leaving.value
@@ -84,13 +84,10 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   function typeAnswer(questionId: number, value: string): void {
     if (options.locked.value || !canPersist()) return
     options.onClearSubmitError()
-    typed.value = { ...typed.value, [questionId]: value }
+    typed.value[questionId] = value
     options.onPoke()
-    clearTimeout(typingTimers.get(questionId))
-    typingTimers.set(
-      questionId,
-      setTimeout(() => void saveTyped(questionId), TYPING_SAVE_DELAY_MS),
-    )
+    stopTypingTimer()
+    typingTimer = setTimeout(() => void saveTyped(questionId), TYPING_SAVE_DELAY_MS)
   }
 
   async function persistTyped(questionId: number, value: string): Promise<TypedSaveResult> {
@@ -99,9 +96,9 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     try {
       if (value) await studentClassesApi.saveAnswer(session.attemptId, { questionId, answerText: value })
       else await studentClassesApi.clearAnswer(session.attemptId, questionId)
-      if (!canPersist()) return { ok: false, error: null }
+      // A concurrent discard may fail. Keep the acknowledged value for the resumed attempt.
       savedTyped[questionId] = value
-      return { ok: true }
+      return canPersist() ? { ok: true } : { ok: false, error: null }
     } catch (reason) {
       let error: string | null = null
       if (options.ownsAttempt()) {
@@ -118,8 +115,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
 
   /** Saves what the box holds if it changed; returns `{ ok: false, error }` when that save failed. */
   async function saveTyped(questionId: number): Promise<TypedSaveResult> {
-    clearTimeout(typingTimers.get(questionId))
-    typingTimers.delete(questionId)
+    stopTypingTimer()
     if (!canPersist()) return { ok: false, error: null }
     // Blur, navigation, and debounce may ask to save the same question; serialize them and re-read latest text.
     while (pendingTyped.has(questionId)) {
@@ -155,7 +151,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     isAnswered,
     answeredCount,
     remaining,
-    stopTimers,
+    stopTypingTimer,
     choose,
     typeAnswer,
     saveTyped,

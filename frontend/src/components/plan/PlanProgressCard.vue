@@ -88,15 +88,8 @@ const ended = computed(() => {
 const whenLine = computed(() => {
   const value = summary.value
   if (!value) return ''
-  return planWhenLine(t, locale.value, {
-    ended: ended.value,
-    deadline: value.deadline,
-    milestoneDate: value.milestoneDate,
-    week: value.week,
-    totalWeeks: value.totalWeeks,
-  })
+  return planWhenLine(t, locale.value, { ...value, ended: ended.value })
 })
-
 const statusLine = computed(() => {
   const value = summary.value
   if (!value) return ''

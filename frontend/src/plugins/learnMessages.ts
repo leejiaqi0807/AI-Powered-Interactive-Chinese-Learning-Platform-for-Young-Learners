@@ -1,3 +1,7 @@
+import { extendMessages } from '@/composables/useLocalMessages'
+
+import { learnSharedMessages } from './learnSharedMessages'
+
 /**
  * The Learn path, guidebook, lesson player (including SayStep microphone recording), and Mistakes review.
  * Shared exercise widget strings live in `learnSharedMessages.ts`; badge labels live in `learnBadgeMessages.ts`.
@@ -7,8 +11,6 @@ export const learnMessages = {
     railLabel: 'Your progress on the path',
     pathScrollLabel: 'The learning path',
     pathLoading: 'Loading your learning path',
-    emptyPathTitle: 'The path is being prepared',
-    emptyPathMessage: 'New lessons appear here as soon as they are published.',
     unitNumber: 'Unit {number}',
     youAreHereUnit: 'You are here · Unit {number}',
     unitShort: 'Unit {number} · {title}',
@@ -137,8 +139,6 @@ export const learnMessages = {
     railLabel: 'Kemajuan anda di laluan',
     pathScrollLabel: 'Laluan pembelajaran',
     pathLoading: 'Memuatkan laluan pembelajaran anda',
-    emptyPathTitle: 'Laluan sedang disediakan',
-    emptyPathMessage: 'Pelajaran baharu muncul di sini sebaik sahaja diterbitkan.',
     unitNumber: 'Unit {number}',
     youAreHereUnit: 'Anda di sini · Unit {number}',
     unitShort: 'Unit {number} · {title}',
@@ -268,8 +268,6 @@ export const learnMessages = {
     railLabel: '你的学习路径进度',
     pathScrollLabel: '学习路径',
     pathLoading: '正在加载你的学习路径',
-    emptyPathTitle: '学习路径正在准备中',
-    emptyPathMessage: '新课时发布后会显示在这里。',
     unitNumber: '第 {number} 单元',
     youAreHereUnit: '你在这里 · 第 {number} 单元',
     unitShort: '第 {number} 单元 · {title}',
@@ -393,3 +391,5 @@ export const learnMessages = {
     done: '完成',
   },
 } as const
+
+export const learnBundle = extendMessages(learnSharedMessages, learnMessages)

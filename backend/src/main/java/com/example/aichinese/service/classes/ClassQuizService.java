@@ -26,6 +26,7 @@ import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.RewardBadge;
+import com.example.aichinese.repository.LessonRepository.StudentLesson;
 import com.example.aichinese.repository.QuizAttemptAnswerRepository;
 import com.example.aichinese.repository.QuizAttemptRepository;
 import com.example.aichinese.repository.QuizOptionRepository;
@@ -77,7 +78,7 @@ public class ClassQuizService {
         Quiz quiz = quizRepository.findById(quizId)
                 .filter(ClassContentSupport::isLive)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND));
-        ClassAccessService.StudentLesson found = access.requireOpenLesson(student, quiz.getLesson().getId());
+        StudentLesson found = access.requireOpenLesson(student, quiz.getLesson().getId());
         // Share-lock and refresh the quiz row (student_profiles -> quizzes) so concurrent lesson publishing waits
         // before replacing questions or pruning open answers, and re-verify the quiz row's live state.
         lockLiveQuiz(quiz);
@@ -104,7 +105,7 @@ public class ClassQuizService {
         QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId);
         lockLiveQuiz(attempt.getQuiz());
         QuizQuestion question = requireQuestion(attempt, request.questionId());
-        List<QuizOption> options = request.optionId() == null ? List.of()
+        List<QuizOption> options = request.optionId() == null || !question.getQuestionType().isOptionBased() ? List.of()
                 : optionRepository.findInDisplayOrder(List.of(question.getId()));
         QuizOption selected = QuizScoring.validate(question, options, request);
         QuizAttemptAnswer answer = answerFor(attempt, question);
@@ -148,7 +149,7 @@ public class ClassQuizService {
         }
         Quiz quiz = attempt.getQuiz();
         Lesson lesson = quiz.getLesson();
-        ClassAccessService.StudentLesson found = access.requireOpenLesson(attempt.getStudent(), lesson.getId());
+        StudentLesson found = access.requireOpenLesson(attempt.getStudent(), lesson.getId());
         // Share-lock and refresh the quiz row so a concurrent lesson publish waits before replacing questions or pruning open answers.
         lockLiveQuiz(quiz);
         AttemptContent contents = attemptContent(attempt);
@@ -163,7 +164,7 @@ public class ClassQuizService {
 
     private LessonResponses.QuizResult submittedResult(QuizAttempt attempt) {
         Lesson lesson = attempt.getQuiz().getLesson();
-        ClassAccessService.StudentLesson found = access.requireStudentLesson(attempt.getStudent(), lesson.getId());
+        StudentLesson found = access.requireStudentLesson(attempt.getStudent(), lesson.getId());
         if (!attempt.isSubmitted()) {
             throw new ResponseStatusException(CONFLICT, "This quiz attempt has not been submitted yet.");
         }
@@ -276,7 +277,7 @@ public class ClassQuizService {
     }
 
     private LessonResponses.QuizSession session(
-            ClassAccessService.StudentLesson found, Quiz quiz, QuizAttempt attempt, List<QuizQuestion> questions) {
+            StudentLesson found, Quiz quiz, QuizAttempt attempt, List<QuizQuestion> questions) {
         Map<Long, List<QuizOption>> options = optionRepository.findForQuestions(questions);
         boolean hints = quiz.isHintsAllowed();
         return new LessonResponses.QuizSession(
@@ -299,7 +300,7 @@ public class ClassQuizService {
 
     private LessonResponses.QuizResult result(
             QuizAttempt attempt,
-            ClassAccessService.StudentLesson found,
+            StudentLesson found,
             ClassProgressService.LessonState state,
             AttemptContent contents) {
         Quiz quiz = attempt.getQuiz();
@@ -328,13 +329,13 @@ public class ClassQuizService {
         // The best of the quiz's submitted attempts, this one on a tie, and its right answers out of its questions (every
         // question had an answer when it was submitted).
         int percent = ClassProgressService.attemptPercent(attempt);
-        QuizAttempt best = state.bestAttempt(quiz)
-                .filter(other -> ClassProgressService.attemptPercent(other) > percent)
-                .orElse(attempt);
+        var history = state.quizzes().get(quiz.getId());
+        int bestPercent = percent;
         int bestCorrect = correctCount;
         int bestTotal = contents.questions().size();
-        if (best != attempt) {
-            var counts = answerRepository.countAnswers(best.getId());
+        if (history != null && history.getBestPercent() != null && history.getBestPercent() > percent) {
+            bestPercent = history.getBestPercent();
+            var counts = answerRepository.countAnswers(history.getBestAttemptId());
             bestCorrect = counts.getCorrect();
             bestTotal = counts.getTotal();
         }
@@ -343,7 +344,7 @@ public class ClassQuizService {
                 intro(found.coursePackage(), found.lesson(), quiz),
                 attempt.getCompletedAt(),
                 percent,
-                ClassProgressService.attemptPercent(best),
+                bestPercent,
                 bestCorrect,
                 bestTotal,
                 correctCount,
@@ -358,7 +359,7 @@ public class ClassQuizService {
     }
 
     private static String correctAnswer(QuizQuestion question, List<QuizOption> options) {
-        if (QuizScoring.isOptionBased(question)) {
+        if (question.getQuestionType().isOptionBased()) {
             QuizOption correct = QuizScoring.correctOption(options);
             return correct == null ? null : correct.getOptionText();
         }

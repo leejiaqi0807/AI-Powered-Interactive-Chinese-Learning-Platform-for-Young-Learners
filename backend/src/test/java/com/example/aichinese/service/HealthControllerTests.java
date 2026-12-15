@@ -161,7 +161,7 @@ class HealthControllerTests {
 
     @Test
     void shortCircuitsSubsequentProbesWhilePreviousWorkerIsStalledIgnoringInterrupts() throws Exception {
-        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicBoolean stall = new AtomicBoolean(false);
         Connection valid = mock(Connection.class);
@@ -171,14 +171,14 @@ class HealthControllerTests {
             if (!stall.get()) {
                 return valid;
             }
-            entered.countDown();
             while (true) {
                 try {
                     if (release.await(10, TimeUnit.MILLISECONDS)) {
                         break;
                     }
                 } catch (InterruptedException ignored) {
-                    // Simulate an uninterruptible JDBC driver blocking inside socket connect.
+                    // A stalled driver receives the interrupt but does not stop.
+                    interrupted.countDown();
                 }
             }
             throw new SQLException("Released after test");
@@ -193,7 +193,7 @@ class HealthControllerTests {
             stall.set(true);
 
             assertThat(probe.check().databaseUp()).isFalse();
-            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
 
             // After TTL expires, the stalled worker is still running: must return false without queueing a new connect.
             now.addAndGet(Duration.ofSeconds(4).toNanos());
@@ -232,7 +232,7 @@ class HealthControllerTests {
             assertThat(Thread.interrupted()).isTrue();
 
             release.countDown();
-            // Even if cancellation happened before the worker completed, probeRunning must reset and allow recovery.
+            // Cancellation before the worker starts must also allow recovery.
             assertThat(awaitDatabaseUp(probe, now)).isTrue();
         } finally {
             release.countDown();

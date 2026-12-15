@@ -117,6 +117,10 @@ public class ClassContentSupport {
         return lessonsByUnit.values().stream().flatMap(List::stream).toList();
     }
 
+    long publishedLessonCount(CoursePackage coursePackage) {
+        return lessonRepository.countPublishedInClass(coursePackage.getId());
+    }
+
     /** The position of a new or moved lesson at the end of the unit. */
     int nextLessonPosition(LearningModule unit) {
         return Math.incrementExact(lessonRepository.lastPositionInUnit(unit.getId()));
@@ -130,20 +134,13 @@ public class ClassContentSupport {
 
     /** The working copy of a published lesson, while it has unpublished changes. */
     public Optional<Lesson> revisionOf(Lesson lesson) {
-        return lessonRepository.findFirstByRevisionOfIdOrderByIdDesc(lesson.getId());
-    }
-
-    public List<LessonKeyPhrase> keyPhrases(Long lessonId) {
-        return keyPhraseRepository.findByLessonIdInOrderBySortOrderAscIdAsc(List.of(lessonId));
+        return lessonRepository.findByRevisionOfId(lesson.getId());
     }
 
     /** The lesson's key phrases as the learner and the admin see them. */
     public List<LessonResponses.KeyPhrase> keyPhraseViews(Long lessonId) {
-        return keyPhraseViewsOf(keyPhrases(lessonId));
-    }
-
-    static List<LessonResponses.KeyPhrase> keyPhraseViewsOf(List<LessonKeyPhrase> phrases) {
-        return phrases.stream().map(ClassContentSupport::keyPhraseView).toList();
+        return keyPhraseRepository.findByLessonIdInOrderBySortOrderAscIdAsc(List.of(lessonId)).stream()
+                .map(ClassContentSupport::keyPhraseView).toList();
     }
 
     /** Batch-loads key phrase views for multiple lessons in display order. */
@@ -221,11 +218,7 @@ public class ClassContentSupport {
 
     /** The cards of a Flashcards activity as the editor, the preview and the learner see them (and a revision compares). */
     public List<LessonResponses.KeyPhrase> cardViews(Long flashcardId) {
-        return cardViewsOf(flashcardItems(flashcardId));
-    }
-
-    static List<LessonResponses.KeyPhrase> cardViewsOf(List<FlashcardItem> items) {
-        return items.stream().map(ClassContentSupport::cardView).toList();
+        return flashcardItems(flashcardId).stream().map(ClassContentSupport::cardView).toList();
     }
 
     /** Batch-loads card views for multiple Flashcards activities in display order. */
@@ -245,11 +238,7 @@ public class ClassContentSupport {
 
     /** The pairs of a matching activity as the editor shows them (and a revision compares them). */
     List<LessonResponses.KeyPhrase> matchPairs(Long gameId) {
-        return matchPairViewsOf(matchingItems(gameId));
-    }
-
-    static List<LessonResponses.KeyPhrase> matchPairViewsOf(List<MatchingGameItem> items) {
-        return items.stream().map(ClassContentSupport::matchPairView).toList();
+        return matchingItems(gameId).stream().map(ClassContentSupport::matchPairView).toList();
     }
 
     /** Batch-loads match pairs for multiple Matching activities in display order. */

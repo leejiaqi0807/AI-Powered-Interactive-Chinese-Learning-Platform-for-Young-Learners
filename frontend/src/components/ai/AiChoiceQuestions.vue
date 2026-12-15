@@ -2,18 +2,13 @@
   <ol class="ai-questions" :class="{ 'is-two': columns === 2 }">
     <li v-for="(question, index) in questions" :key="index" class="ai-question">
       <fieldset>
-        <legend class="ai-question-text">{{ index + 1 }}. {{ question.text }}</legend>
+        <legend class="ai-question-text">{{ index + 1 }}. {{ question.question }}</legend>
         <div class="ai-options">
           <label
             v-for="(option, optionIndex) in question.options"
             :key="optionIndex"
             class="ai-option"
-            :class="{
-              'is-selected': !checked && answers[index] === optionIndex,
-              'is-correct': mark(index, optionIndex) === 'correct',
-              'is-incorrect': mark(index, optionIndex) === 'incorrect',
-              'is-ruled-out': !checked && ruledOut[index] === optionIndex,
-            }"
+            :class="marks[index]?.[optionIndex]"
           >
             <input
               v-model="answers[index]"
@@ -24,16 +19,16 @@
               :disabled="checked || ruledOut[index] === optionIndex"
             />
             <!-- One marking everywhere: the right answer has the tick, the learner's wrong pick the cross. -->
-            <template v-if="mark(index, optionIndex) === 'correct'">
+            <template v-if="marks[index]?.[optionIndex] === 'is-correct'">
               <IconGlyph name="check" :size="14" />
               <span class="sr-only">{{ `${t('aiHelper.markCorrectAnswer')} ` }}</span>
             </template>
-            <template v-else-if="mark(index, optionIndex) === 'incorrect'">
+            <template v-else-if="marks[index]?.[optionIndex] === 'is-incorrect'">
               <IconGlyph name="close" :size="14" />
               <span class="sr-only">{{ `${t('aiHelper.markYourAnswer')} ` }}</span>
             </template>
             <span>{{ option }}</span>
-            <span v-if="!checked && ruledOut[index] === optionIndex" class="sr-only">{{
+            <span v-if="marks[index]?.[optionIndex] === 'is-ruled-out'" class="sr-only">{{
               ` ${t('aiHelper.hintRuledOut')}`
             }}</span>
           </label>
@@ -71,6 +66,7 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiGeneratorMessages } from '@/plugins/aiGeneratorMessages'
+import type { ChoiceQuestion } from '@/types/ai'
 import { matchesAnswer } from '@/utils/aiPracticeQuiz'
 
 import AiQuizHint from './AiQuizHint.vue'
@@ -81,14 +77,6 @@ import AiQuizHint from './AiQuizHint.vue'
  * cross, and each question shows its note. The Quick quiz also offers one hint per eligible question, within the
  * learner's hint budget. Checking and ruling out options both happen locally.
  */
-export interface ChoiceQuestion {
-  readonly text: string
-  readonly options: readonly string[]
-  readonly answer: string
-  /** Shown once the answers are checked: the answer is on screen by then. */
-  readonly note?: string | null
-}
-
 const props = defineProps<{
   questions: readonly ChoiceQuestion[]
   /** The Story sets its questions side by side. */
@@ -121,12 +109,20 @@ const correctOptions = computed(() =>
   }),
 )
 
-/** How an option is marked once checked: the right answer whether picked or not, and the wrong pick. */
-function mark(index: number, optionIndex: number): 'correct' | 'incorrect' | null {
-  if (!checked.value || answers.value[index] === null) return null
-  if (correctOptions.value[index]?.includes(optionIndex)) return 'correct'
-  return answers.value[index] === optionIndex ? 'incorrect' : null
-}
+// The icon, screen reader text and colour must always describe the same choice.
+const marks = computed(() =>
+  props.questions.map((question, index) =>
+    question.options.map((_, option) => {
+      const picked = answers.value[index] === option
+      if (checked.value) {
+        if (correctOptions.value[index]?.includes(option)) return 'is-correct'
+        return picked ? 'is-incorrect' : null
+      }
+      if (ruledOut.value[index] === option) return 'is-ruled-out'
+      return picked ? 'is-selected' : null
+    }),
+  ),
+)
 
 const answeredCount = computed(() => answers.value.filter((answer) => answer !== null).length)
 const allAnswered = computed(() => props.questions.length > 0 && answeredCount.value === props.questions.length)

@@ -26,7 +26,7 @@ public interface PracticeAnswerRepository extends JpaRepository<PracticeAnswer, 
         long getHintsUsed();
     }
 
-    /** The week's answer counts per type, with the type that used the most hints first. */
+    /** The week's answer counts per type. */
     @Query("""
             select a.practiceType as practiceType,
                    sum(case when a.correct = true and a.confidence = com.example.aichinese.entity.enums.AnswerConfidence.SURE
@@ -41,7 +41,6 @@ public interface PracticeAnswerRepository extends JpaRepository<PracticeAnswer, 
             from PracticeAnswer a
             where a.student.id = :studentId and a.createdAt >= :from
             group by a.practiceType
-            order by hintsUsed desc, a.practiceType asc
             """)
     List<InsightCounts> countInsightsSince(@Param("studentId") Long studentId, @Param("from") LocalDateTime from);
 

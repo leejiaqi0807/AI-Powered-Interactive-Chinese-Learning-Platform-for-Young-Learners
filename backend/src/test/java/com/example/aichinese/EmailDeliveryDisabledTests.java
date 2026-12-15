@@ -1,8 +1,7 @@
 package com.example.aichinese;
 
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
-import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
-import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
+import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -82,7 +81,7 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
     }
 
     private void expectMailUnavailable(MockHttpServletRequestBuilder request) throws Exception {
-        mockMvc.perform(request.with(fromRemoteAddress(nextClientIp()))).andExpect(status().isConflict())
+        mockMvc.perform(request.with(fromNewClient())).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Email links are currently unavailable. Please try again later."));
     }
 
@@ -90,7 +89,7 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
     void turningOffMailKeepsTheRequestOpenWithoutRecordingASentReply() throws Exception {
         var form = Map.of("email", uniqueEmail("disabled-mail"), "topic", "OTHER", "message", "Please help.");
         int number = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null, form)
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk()).andReturn()).path("number").asInt();
         String admin = api.adminToken();
         String path = "/api/v1/admin/support/" + supportRequestId(number);

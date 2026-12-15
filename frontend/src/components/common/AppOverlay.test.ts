@@ -136,6 +136,45 @@ describe('AppOverlay', () => {
     expect(document.activeElement).toBe(last)
   })
 
+  it('wraps to the selected radio only within its own form and skips hidden groups', async () => {
+    mount(AppOverlay, {
+      attachTo: document.body,
+      props: { title: 'Choose', testId: 'radio-panel' },
+      slots: {
+        default:
+          '<form><input type="radio" name="choice" checked /></form>' +
+          '<form><input type="radio" name="choice" data-testid="selected" checked />' +
+          '<input type="radio" name="choice"/></form>' +
+          '<input type="radio" name="choice" data-testid="outside-form"/>' +
+          '<div hidden><input type="radio" name="other" checked /></div>',
+      },
+    })
+    await flushPromises()
+    const close = byTestId('radio-panel').querySelector('button')!
+    const outside = byTestId('outside-form') as HTMLInputElement
+    close.focus()
+    pressTab(true)
+    expect(document.activeElement).toBe(outside)
+    outside.disabled = true
+    close.focus()
+    pressTab(true)
+    expect(document.activeElement).toBe(byTestId('selected'))
+    expect(pressTab().defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(close)
+  })
+
+  it('respects keys already handled by a control or an input method', async () => {
+    const wrapper = mount(AppOverlay, { attachTo: document.body, props: { title: 'Typing' } })
+    await flushPromises()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }))
+    const consumed = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    consumed.preventDefault()
+    document.dispatchEvent(consumed)
+    expect(wrapper.emitted('close')).toBeUndefined()
+    pressEscape()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
   it('does not move focus out of the top dialog when an underlying drawer closes', async () => {
     const opener = document.createElement('button')
     document.body.append(opener)

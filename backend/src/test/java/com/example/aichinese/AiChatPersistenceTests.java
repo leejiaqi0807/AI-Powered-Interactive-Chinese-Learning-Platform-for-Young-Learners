@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -80,7 +79,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
                 new TransactionRunner(transactionManager));
         when(gateway.execute(any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            return AiExecutionResult.success("A Mandarin answer", Map.of());
+            return AiExecutionResult.success("A Mandarin answer");
         });
     }
 
@@ -115,7 +114,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         long messageCount = messages.count();
         when(gateway.execute(any())).thenAnswer(invocation -> {
             Thread.currentThread().interrupt();
-            return AiExecutionResult.success("A late answer", Map.of());
+            return AiExecutionResult.success("A late answer");
         });
 
         var worker = Executors.newSingleThreadExecutor();
@@ -138,9 +137,9 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         AiChatSession session = newSession();
         when(gateway.execute(any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            AiGateway.AiCall call = invocation.getArgument(0);
+            AiGateway.AiCall<?> call = invocation.getArgument(0);
             boolean first = call.userPrompt().contains("first question");
-            return AiExecutionResult.success(first ? "first answer" : "second answer", Map.of());
+            return AiExecutionResult.success(first ? "first answer" : "second answer");
         });
         var firstAnswerId = new AtomicReference<Long>();
         var secondAnswer = withRowLock(jdbc, "users", pause -> {
@@ -153,8 +152,8 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
             }).when(messageWrites).save(any(AiChatMessage.class));
             firstAnswerId.set(completeTurn(new AiChatRequest("first question", "en", session.getId())).chatMessageId());
         }, () -> completeTurn(new AiChatRequest("second question", "en", session.getId())));
-        assertQuestionBefore(firstAnswerId.get(), session.getId(), "first question");
-        assertQuestionBefore(secondAnswer.chatMessageId(), session.getId(), "second question");
+        assertQuestionBefore(firstAnswerId.get(), "first question");
+        assertQuestionBefore(secondAnswer.chatMessageId(), "second question");
         assertThat(messages.findBySessionIdOrderByCreatedAtDescIdDesc(session.getId(), Pageable.unpaged())).hasSize(4);
     }
 
@@ -174,7 +173,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
 
         completeTurn(new AiChatRequest("Next question", "en", session.getId()));
 
-        ArgumentCaptor<AiGateway.AiCall> sent = ArgumentCaptor.forClass(AiGateway.AiCall.class);
+        ArgumentCaptor<AiGateway.AiCall<String>> sent = ArgumentCaptor.captor();
         verify(gateway).execute(sent.capture());
         List<String> expected = IntStream.range(4, 24).mapToObj(index -> "turn " + index).toList();
         assertThat(sent.getValue().history()).extracting(turn -> turn.content()).containsExactlyElementsOf(expected);
@@ -190,8 +189,8 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         return sessions.save(session);
     }
 
-    private void assertQuestionBefore(Long answerId, Long sessionId, String expectedQuestion) {
+    private void assertQuestionBefore(Long answerId, String expectedQuestion) {
         // This is also how an AI report finds the prompt associated with the selected answer.
-        assertThat(messages.findQuestionBefore(sessionId, answerId)).isEqualTo(expectedQuestion);
+        assertThat(messages.findReportTurn(student.getId(), answerId).orElseThrow().prompt()).isEqualTo(expectedQuestion);
     }
 }

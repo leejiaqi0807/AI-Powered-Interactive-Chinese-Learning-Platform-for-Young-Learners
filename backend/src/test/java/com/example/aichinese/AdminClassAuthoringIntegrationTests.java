@@ -510,7 +510,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPut(lesson + "/content", admin, content("Greetings to throw away")))
                 .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true));
         api.uploadLessonVideo(admin, published.lessonId(), "Working copy video");
-        long draftId = lessonRepository.findFirstByRevisionOfIdOrderByIdDesc(published.lessonId()).orElseThrow().getId();
+        long draftId = lessonRepository.findByRevisionOfId(published.lessonId()).orElseThrow().getId();
         long draftUpload = classContent.video(draftId).orElseThrow().getUploadedFile().getId();
         String storedName = jdbc.queryForObject("select stored_file_name from uploaded_files where id = ?",
                 String.class, draftUpload);
@@ -607,6 +607,40 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(lesson + "/publish", admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.quizzes[0].questions[0].options[*].text").value(contains("mā", "mǎ")));
+    }
+
+    @Test
+    void aRevisionKeepsOrderedItemsAndPublishesOnlyTheEditedActivity() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass course = api.publishedClass(admin, "Ordered items " + uniqueSuffix(), "Before");
+        String path = ADMIN + "/lessons/" + course.lessonId();
+        JsonNode before = api.data(mockMvc.perform(api.authGet(path, admin)).andReturn());
+        JsonNode matching = before.path("activities").get(2);
+        JsonNode originalOptions = before.path("quizzes").get(0).path("questions").get(0).path("options");
+        var edits = Map.of("type", "MATCHING", "title", matching.get("title").asText(), "pairs", List.of(
+                Map.of("chinese", "晚", "pinyin", "wǎn", "meaning", "late"),
+                Map.of("chinese", "早", "pinyin", "zǎo", "meaning", "early")));
+        JsonNode draft = api.data(mockMvc.perform(api.jsonPut(
+                        path + "/activities/MATCHING/" + matching.get("id").asLong(), admin, edits))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true))
+                .andReturn());
+        JsonNode options = draft.at("/quizzes/0/questions/0/options");
+        assertThat(options).isNotEmpty().hasSize(originalOptions.size());
+        for (int i = 0; i < originalOptions.size(); i++) {
+            JsonNode copy = options.get(i);
+            assertThat(copy.get("id")).isNotEqualTo(originalOptions.get(i).get("id"));
+            for (String field : List.of("text", "correct", "feedback")) {
+                assertThat(copy.get(field)).isEqualTo(originalOptions.get(i).get(field));
+            }
+        }
+        JsonNode published = api.data(mockMvc.perform(api.authPost(path + "/publish", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.activities[2].pairs[*].meaning").value(contains("late", "early")))
+                .andReturn());
+        assertThat(published.get("quizzes")).isEqualTo(before.get("quizzes"));
+        assertThat(published.get("keyPhrases")).isEqualTo(before.get("keyPhrases"));
+        assertThat(published.at("/activities/2/id")).isEqualTo(matching.get("id"));
     }
 
     /** Once learners have submitted the quiz, its questions stay as they are; the hint switch still changes. */

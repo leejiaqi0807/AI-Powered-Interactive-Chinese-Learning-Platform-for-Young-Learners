@@ -15,7 +15,7 @@
   <label class="field">
     <span class="field-label">{{ t('adminLearning.question') }}</span>
     <input
-      v-model="prompt"
+      v-model="item.prompt"
       class="input"
       maxlength="300"
       :aria-label="t('adminLearning.questionPromptFor', { number: index + 1 })"
@@ -27,7 +27,7 @@
       {{ t('adminLearning.readAloud') }}<span class="required-mark" aria-hidden="true">*</span>
     </span>
     <input
-      v-model="audioText"
+      v-model="item.audioText"
       class="input cjk-text"
       lang="zh-CN"
       required
@@ -48,15 +48,9 @@
       <span>{{ t('adminLearning.pinyin') }}</span>
       <span />
     </div>
-    <div v-for="(option, optionIndex) in optionModels" :key="optionIndex" class="admin-learning-option" data-row-item>
+    <div v-for="(option, optionIndex) in item.options" :key="optionIndex" class="admin-learning-option" data-row-item>
       <label class="choice">
-        <input
-          type="radio"
-          :name="`${formId}-right-${index}`"
-          :value="optionIndex"
-          :checked="item.correctIndex === optionIndex"
-          @change="patch({ correctIndex: optionIndex })"
-        />
+        <input v-model="item.correctIndex" type="radio" :name="`${formId}-right-${index}`" :value="optionIndex" />
         <span class="sr-only">{{ t('adminLearning.rightAnswerFor', { number: optionIndex + 1 }) }}</span>
       </label>
       <input
@@ -98,7 +92,7 @@
   <label class="field">
     <span class="field-label">{{ t('adminLearning.explanation') }}</span>
     <input
-      v-model="explanation"
+      v-model="item.explanation"
       class="input"
       maxlength="500"
       :aria-label="t('adminLearning.questionExplanationFor', { number: index + 1 })"
@@ -108,97 +102,41 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
-import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMessages'
+import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import type { PracticeItemData } from '@/types/learn'
-import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
+import { focusAfterRowEdit } from '@/utils/focusRowList'
 
-const props = defineProps<{
-  item: PracticeItemData
+const item = defineModel<PracticeItemData>('item', { required: true })
+defineProps<{
   index: number
   formId: string
   canRemove: boolean
 }>()
-const emit = defineEmits<{
-  'update:item': [item: PracticeItemData]
-  remove: []
-}>()
+const emit = defineEmits<{ remove: [] }>()
 
 /** A question has 2 to 6 answers (the server's rule): Remove and Add answer stop at these. */
 const MIN_ANSWERS = 2
 const MAX_ANSWERS = 6
 
-const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
+const { t } = useLocalMessages({ adminLearning: adminPracticeLibraryBundle })
 const optionsContainer = ref<HTMLElement | null>(null)
 const addOptionButton = ref<HTMLButtonElement | null>(null)
 
-const prompt = computed({
-  get: () => props.item.prompt ?? '',
-  set: (value: string) => patch({ prompt: value }),
-})
-const audioText = computed({
-  get: () => props.item.audioText ?? '',
-  set: (value: string) => patch({ audioText: value }),
-})
-const explanation = computed({
-  get: () => props.item.explanation ?? '',
-  set: (value: string) => patch({ explanation: value }),
-})
-const optionModels = computed(() =>
-  props.item.options.map((option, optionIndex) => ({
-    get text() {
-      return option.text
-    },
-    set text(text: string) {
-      updateOption(optionIndex, { text })
-    },
-    get pinyin() {
-      return option.pinyin ?? ''
-    },
-    set pinyin(pinyin: string) {
-      updateOption(optionIndex, { pinyin })
-    },
-  })),
-)
-
-function patch(changes: Partial<PracticeItemData>): void {
-  emit('update:item', { ...props.item, ...changes })
-}
-
-function updateOption(optionIndex: number, changes: Partial<PracticeItemData['options'][number]>): void {
-  const options = props.item.options.map((option, current) =>
-    current === optionIndex ? { ...option, ...changes } : option,
-  )
-  patch({ options })
-}
-
 function addOption(): void {
-  const wasFocused = document.activeElement === addOptionButton.value
-  patch({ options: [...props.item.options, { text: '', pinyin: null }] })
-  focusAfterRowAdd(
-    () => optionsContainer.value,
-    () => addOptionButton.value,
-    wasFocused,
-  )
+  item.value.options.push({ text: '', pinyin: null })
+  focusAfterRowEdit(optionsContainer, addOptionButton)
 }
 
 /** Deleting an option preserves the selected answer, or clears it so the admin picks an explicit replacement. */
 function removeOption(optionIndex: number): void {
-  const wasFocused = Boolean(optionsContainer.value?.contains(document.activeElement))
-  const options = props.item.options.filter((_, current) => current !== optionIndex)
-  let correctIndex = props.item.correctIndex
-  if (correctIndex === optionIndex) correctIndex = null
-  else if (correctIndex !== null && correctIndex > optionIndex) correctIndex -= 1
-  patch({ options, correctIndex })
-  focusAfterRowRemove(
-    () => optionsContainer.value,
-    () => addOptionButton.value,
-    optionIndex,
-    wasFocused,
-  )
+  const { options, correctIndex } = item.value
+  options.splice(optionIndex, 1)
+  if (correctIndex === optionIndex) item.value.correctIndex = null
+  else if (correctIndex !== null && correctIndex > optionIndex) item.value.correctIndex = correctIndex - 1
+  focusAfterRowEdit(optionsContainer, addOptionButton, optionIndex)
 }
 </script>

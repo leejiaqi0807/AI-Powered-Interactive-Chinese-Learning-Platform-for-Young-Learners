@@ -6,7 +6,7 @@
 .notifications-empty {
   display: grid;
   align-content: center;
-  min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
+  min-height: var(--page-content-height);
 }
 
 .notifications-feed {

@@ -20,13 +20,13 @@
     />
 
     <p class="sr-only" role="status" aria-live="polite">
-      {{ candidates.length ? t('answer.candidates', { pinyin: typed.trim() }) : '' }}
+      {{ candidates.length ? t('answer.candidates', { pinyin }) : '' }}
     </p>
     <div
       v-if="candidates.length"
       class="practice-candidates"
       role="group"
-      :aria-label="t('answer.candidates', { pinyin: typed.trim() })"
+      :aria-label="t('answer.candidates', { pinyin })"
       data-testid="candidates"
     >
       <button
@@ -46,7 +46,7 @@
       </button>
     </div>
     <p v-else-if="noMatch" class="practice-typing-nomatch" role="status">
-      {{ t('answer.noCandidates', { pinyin: typed.trim() }) }}
+      {{ t('answer.noCandidates', { pinyin }) }}
     </p>
     <div v-else-if="candidateError" class="btn-group">
       <span class="field-error" role="alert">{{ candidateError }}</span>
@@ -59,10 +59,11 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useId, useTemplateRef, watch } from 'vue'
 
 import { practiceApi } from '@/api/learn'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useResource } from '@/composables/useResource'
 import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import type { AnswerCheck } from '@/types/learn'
 import { resolveApiError } from '@/utils/apiError'
@@ -87,74 +88,39 @@ const { t } = useLocalMessages({ answer: practiceAnswerMessages })
 const baseId = useId()
 const input = useTemplateRef<HTMLInputElement>('input')
 
-const candidates = ref<string[]>([])
-const noMatch = ref(false)
-const candidateError = ref<string | null>(null)
-let lookup: ReturnType<typeof setTimeout> | undefined
-let request = 0
-
-function clearLookup(): void {
-  clearTimeout(lookup)
-  lookup = undefined
-  // Invalidate an in-flight lookup as soon as the input or item changes.
-  request += 1
-  candidates.value = []
-  noMatch.value = false
-  candidateError.value = null
-}
-
-onBeforeUnmount(clearLookup)
-
-watch(typed, (value) => {
-  emit('poke')
-  model.value = null
-  clearLookup()
-  if (value.trim()) lookup = setTimeout(loadCandidates, CANDIDATE_DELAY_MS)
+const pinyin = computed(() => typed.value.trim())
+const lookup = useResource(() => practiceApi.candidates(props.setId, props.itemKey, pinyin.value), false)
+const candidates = computed(() => lookup.data.value ?? [])
+const candidateError = computed(
+  () => lookup.error.value && resolveApiError(lookup.errorReason.value, t('answer.candidatesFailed')),
+)
+const noMatch = computed(() => {
+  if (lookup.data.value?.length !== 0) return false
+  // A short prefix may still become a valid spelling. Han characters need an immediate pinyin prompt.
+  return hasHan(pinyin.value) || pinyin.value.normalize('NFD').replace(/[^a-z]/gi, '').length >= 3
 })
 
-watch([() => props.setId, () => props.itemKey], clearLookup)
-
-watch(
-  () => props.locked,
-  (locked, wasLocked) => {
-    if (
-      wasLocked &&
-      !locked &&
-      typed.value.trim() &&
-      !candidates.value.length &&
-      !noMatch.value &&
-      !candidateError.value
-    ) {
-      void loadCandidates()
-    }
-  },
-)
+watch([typed, () => props.itemKey, () => props.locked], ([text, key, locked], [previous, lastKey], cleanup) => {
+  const changed = text !== previous || key !== lastKey
+  if (changed) {
+    emit('poke')
+    model.value = null
+    lookup.replace(null)
+  }
+  if (locked) {
+    // A skip may arrive before the lookup. Keep settled words for feedback.
+    if (lookup.loading.value) lookup.replace(null)
+    return
+  }
+  if (!pinyin.value || lookup.data.value !== null || lookup.error.value) return
+  if (!changed) return void lookup.reload()
+  const timer = setTimeout(lookup.reload, CANDIDATE_DELAY_MS)
+  cleanup(() => clearTimeout(timer))
+})
 
 function retryCandidates(): void {
   focusInput()
-  void loadCandidates()
-}
-
-async function loadCandidates(): Promise<void> {
-  clearTimeout(lookup)
-  lookup = undefined
-  const mine = ++request
-  const pinyin = typed.value.trim()
-  if (!pinyin || props.locked) return
-  candidateError.value = null
-  try {
-    const words = await practiceApi.candidates(props.setId, props.itemKey, pinyin)
-    if (mine !== request || props.locked) return
-    candidates.value = words
-    // Say "no word" immediately for Chinese characters (expects Pinyin) or for accented/plain spelling long enough to be a word.
-    const latinLength = pinyin
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z]/gi, '').length
-    noMatch.value = words.length === 0 && (hasHan(pinyin) || latinLength >= 3)
-  } catch (reason) {
-    if (mine === request && !props.locked) candidateError.value = resolveApiError(reason, t('answer.candidatesFailed'))
-  }
+  void lookup.reload()
 }
 
 function choose(word: string): void {

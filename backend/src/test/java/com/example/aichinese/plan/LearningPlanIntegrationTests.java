@@ -671,6 +671,13 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.message").value("Pick a class from your plan."));
             assertThat(activePlan(email).getPickedClassId()).isEqualTo(station);
 
+            // Joining a class removes it from the choices, even for an older tab.
+            api.join(token, market);
+            mockMvc.perform(api.jsonPut(PLAN + "/class-pick", token, Map.of("classId", market)))
+                    .andExpect(status().isBadRequest());
+            assertThat(activePlan(email).getPickedClassId()).isEqualTo(station);
+            mockMvc.perform(api.authPost("/api/v1/students/classes/" + market + "/leave", token)).andExpect(status().isOk());
+
             // No pick: the plan's own order again.
             mockMvc.perform(api.jsonPut(PLAN + "/class-pick", token, singletonMap("classId", null)))
                     .andExpect(status().isOk())

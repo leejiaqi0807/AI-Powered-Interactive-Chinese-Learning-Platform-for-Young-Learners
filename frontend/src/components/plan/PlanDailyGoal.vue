@@ -1,7 +1,7 @@
 <template>
-  <div ref="root" class="plan-daily-goal" :aria-busy="saving || undefined">
+  <div class="plan-daily-goal" :aria-busy="saving || undefined">
     <FilterChips
-      ref="chipsRef"
+      ref="dailyGoalChips"
       :model-value="current"
       :options="options"
       :label="t('common.dailyGoal')"
@@ -22,18 +22,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { xpApi } from '@/api/learn'
-import FilterChips, { type FilterChipOption, type FilterChipsHandle } from '@/components/common/FilterChips.vue'
+import FilterChips from '@/components/common/FilterChips.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { useDailyGoalPicker } from '@/composables/useDailyGoalPicker'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useResource } from '@/composables/useResource'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
-import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
-import { DAILY_GOALS } from '@/utils/xpLevel'
+import { restoreFocusIfDropped } from '@/utils/focus'
 
 /**
  * The daily goal on the plan result (S1.09): 10, 20 or 30 XP a day, the learner's current goal picked (20 for a new
@@ -47,58 +45,24 @@ const LESSON_XP = 10
 
 const { t } = useLocalMessages({ plan: planSummaryMessages })
 const resource = useResource(xpApi.dailyGoal)
-const root = ref<HTMLElement | null>(null)
-const chipsRef = ref<FilterChipsHandle | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
-const saving = ref(false)
-const { failure, error } = useRequestFailure()
 const isUnmounted = useIsUnmounted()
 
 const current = computed(() => resource.data.value?.dailyGoalXp ?? null)
 const lessons = computed(() => Math.max(1, Math.round((current.value ?? 0) / LESSON_XP)))
-const options = computed<FilterChipOption<number | null>[]>(() =>
-  DAILY_GOALS.map((xp) => ({ value: xp, label: t('common.dailyGoalOption', { xp }), testId: `daily-goal-${xp}` })),
-)
+const { focusSelected, options, saving, error, choose } = useDailyGoalPicker(t, (saved) => {
+  resource.replace(saved)
+  emit('saved', t('plan.result.dailyGoalSaved', { xp: saved.dailyGoalXp }))
+})
 
 async function retry(): Promise<void> {
   const hadFocus = document.activeElement === retryButton.value
   await resource.reload()
   if (hadFocus) {
     await restoreFocusIfDropped(
-      () => (current.value !== null ? () => chipsRef.value?.focusSelected() : retryButton.value),
+      () => (current.value !== null ? focusSelected : retryButton.value),
       () => !isUnmounted(),
     )
-  }
-}
-
-async function choose(xp: number | null): Promise<void> {
-  if (xp === null || saving.value || current.value === null) return
-  const hadFocus = Boolean(root.value?.contains(document.activeElement))
-  const session = getAuthSessionVersion()
-  saving.value = true
-  failure.value = null
-  try {
-    const saved = await xpApi.setDailyGoal(xp)
-    if (session !== getAuthSessionVersion()) return
-    notifyProgressChanged()
-    if (isUnmounted()) return
-    resource.replace(saved)
-    emit('saved', t('plan.result.dailyGoalSaved', { xp: saved.dailyGoalXp }))
-  } catch (reason) {
-    if (isUnmounted() || session !== getAuthSessionVersion()) return
-    failure.value = { reason, fallback: () => t('plan.result.dailyGoalError') }
-  } finally {
-    if (!isUnmounted()) {
-      saving.value = false
-      if (hadFocus) {
-        void nextTick(() => {
-          if (isUnmounted()) return
-          if (focusStayedOrDropped(null) || root.value?.contains(document.activeElement)) {
-            chipsRef.value?.focusSelected()
-          }
-        })
-      }
-    }
   }
 }
 </script>

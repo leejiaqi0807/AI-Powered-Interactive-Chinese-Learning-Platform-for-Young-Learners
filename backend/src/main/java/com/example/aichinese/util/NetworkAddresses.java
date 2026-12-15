@@ -4,6 +4,7 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.ByteBuffer;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -114,23 +115,17 @@ public final class NetworkAddresses {
                     || b0 >= 240; // 240.0.0.0/4 reserved & 255.255.255.255 broadcast
         }
         if (address instanceof Inet6Address) {
-            int b0 = Byte.toUnsignedInt(bytes[0]);
-            int b1 = Byte.toUnsignedInt(bytes[1]);
-            int b2 = Byte.toUnsignedInt(bytes[2]);
-            int b3 = Byte.toUnsignedInt(bytes[3]);
-            int b4 = Byte.toUnsignedInt(bytes[4]);
-            int b5 = Byte.toUnsignedInt(bytes[5]);
-            // Only IANA Global Unicast (2000::/3) can be a public IPv6 destination; everything outside it
-            // (including ULA fc00::/7, NAT64 64:ff9b::/96, discard 100::/64, IPv4-compatible/translated) is non-public.
-            if ((b0 & 0xE0) != 0x20) {
+            ByteBuffer prefix = ByteBuffer.wrap(bytes);
+            int first32 = prefix.getInt();
+            // Only global unicast (2000::/3) is eligible. Compare reserved prefixes in network byte order.
+            if ((first32 >>> 29) != 1) {
                 return true;
             }
-            boolean teredo = b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00; // 2001::/32
-            boolean benchmarking = b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && b3 == 0x02 && b4 == 0x00 && b5 == 0x00; // 2001:2::/48
-            boolean orchid = b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && ((b3 & 0xF0) == 0x10 || (b3 & 0xF0) == 0x20); // 2001:10::/28, 2001:20::/28
-            boolean documentation = b0 == 0x20 && b1 == 0x01 && b2 == 0x0D && b3 == 0xB8; // 2001:db8::/32
-            boolean sixToFour = b0 == 0x20 && b1 == 0x02; // 2002::/16
-            return teredo || benchmarking || orchid || documentation || sixToFour;
+            return first32 == 0x2001_0000 // Teredo
+                    || (first32 == 0x2001_0002 && prefix.getShort() == 0) // benchmarking 2001:2::/48
+                    || (first32 >>> 4) == 0x2001_001 || (first32 >>> 4) == 0x2001_002 // ORCHID /28
+                    || first32 == 0x2001_0db8 // documentation
+                    || (first32 >>> 16) == 0x2002; // 6to4
         }
         return false;
     }

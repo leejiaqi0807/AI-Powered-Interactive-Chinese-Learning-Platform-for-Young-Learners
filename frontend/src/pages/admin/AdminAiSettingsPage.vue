@@ -165,7 +165,7 @@ import { useToast } from '@/composables/useToast'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { normalizeEditableAiNotice } from '@/plugins/aiSafetyMessages'
 import type { AdminAiSettingsUpdate } from '@/types/ai'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime, formatNumber } from '@/utils/format'
 import '@/styles/admin-shared.css'
@@ -183,13 +183,19 @@ const SAFETY_SWITCHES = [
 
 const { t } = useLocalMessages({ adminAi: adminAiMessages })
 const baseId = useId()
-const { failure: actionFailure, error: actionError } = useRequestFailure((reason) =>
-  resolveApiError(reason, t('adminAi.saveError')),
-)
-const conflict = ref(false)
+const {
+  failure: actionFailure,
+  error: actionError,
+  errorStatus,
+} = useRequestFailure((reason) => resolveApiError(reason, t('adminAi.saveError')))
+const conflict = computed(() => errorStatus.value === 409)
 const { toast, showToast } = useToast()
 
-const settingsResource = useResource(adminAiApi.settings)
+let hintsChanged = false
+const settingsResource = useResource(() => {
+  hintsChanged = false
+  return adminAiApi.settings()
+})
 const settings = settingsResource.data
 // Both forms write the same audit history. Refreshing it must preserve the editable snapshot and its revision.
 const history = useResource(adminAiApi.settings, false)
@@ -198,16 +204,17 @@ const form = reactive<AdminAiSettingsUpdate>({ aiNoticeText: '', sensitiveWordFi
 const noticeField = ref<HTMLTextAreaElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const saving = ref(false)
-const guardRequest = useStaleGuard()
+const { guardRequest } = useStaleGuard()
 const { error: noticeError, validate: validateNotice } = useFieldCheck(toRef(form, 'aiNoticeText'), (text) =>
   text.trim() ? null : t('adminAi.noticeRequired'),
 )
 
-watch(settings, (value, previous) => {
+watch(settings, (value) => {
   if (!value) return
-  if (previous) void history.reload()
+  // A hint save can supersede the audit entry of an overlapping GET or PUT.
+  if (hintsChanged) void history.reload()
   else history.replace(value)
-  conflict.value = false
+  actionFailure.value = null
   form.aiNoticeText = normalizeEditableAiNotice(value.aiNoticeText)
   form.sensitiveWordFilter = value.sensitiveWordFilter
   form.aiSafetyCheck = value.aiSafetyCheck
@@ -224,6 +231,7 @@ const changed = computed(() => {
 })
 
 function hintsSaved(message: string): void {
+  hintsChanged = true
   showToast(message)
   void history.reload()
 }
@@ -237,6 +245,7 @@ async function save(): Promise<void> {
   }
   const isStale = guardRequest()
   const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
+  hintsChanged = false
   saving.value = true
   actionFailure.value = null
   try {
@@ -248,9 +257,7 @@ async function save(): Promise<void> {
     settingsResource.replace(updated)
     showToast(t('adminAi.saved'))
   } catch (reason) {
-    if (isStale()) return
-    conflict.value = apiErrorStatus(reason) === 409
-    if (!conflict.value) actionFailure.value = { reason }
+    if (!isStale()) actionFailure.value = { reason }
   } finally {
     if (!isStale()) {
       saving.value = false

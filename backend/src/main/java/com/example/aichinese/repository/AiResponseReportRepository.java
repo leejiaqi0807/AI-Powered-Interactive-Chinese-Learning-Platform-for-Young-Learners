@@ -49,8 +49,6 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
             countQuery = "select count(report) from AiResponseReport report")
     Page<AiResponseReport> findAllOpenFirst(Pageable pageable);
 
-    long countByStatus(AiResponseReportStatus status);
-
     @Query("select report.id from AiResponseReport report where report.studentUser.id = :studentUserId")
     List<Long> findIdsByStudentUserId(@Param("studentUserId") Long studentUserId);
 

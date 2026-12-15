@@ -1,17 +1,21 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
+import { useRoute } from 'vue-router'
 
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
 import { appLocale } from '@/plugins/i18n'
 import type { PageResponse } from '@/types/api'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { pageFromQuery } from '@/utils/routeQuery'
 
 interface ResourceState<T> {
   readonly data: Ref<T | null>
   readonly error: Readonly<Ref<string | null>>
   readonly errorStatus: Readonly<Ref<number | null>>
   readonly errorReason: Readonly<Ref<unknown>>
-  readonly loading: Ref<boolean>
+  readonly loading: ComputedRef<boolean>
+  /** Includes background refreshes that keep the current data on screen. */
+  readonly pending: ComputedRef<boolean>
   readonly reload: () => Promise<void>
   readonly replace: (value: T | null) => void
 }
@@ -38,42 +42,40 @@ export function useRequestFailure(describe: (reason: unknown, fallback?: string)
 export function useResource<T>(loader: () => Promise<T>, immediate = true): ResourceState<T> {
   const data = shallowRef<T | null>(null)
   const { failure, error, errorStatus, errorReason } = useRequestFailure()
-  const loading = ref(immediate)
-  let executionSequence: number | null = 0
+  // One token per load. Null is idle, undefined means the component has left.
+  const active = shallowRef<{ loading: boolean } | null | undefined>(immediate ? { loading: true } : null)
+  const loading = computed(() => active.value?.loading ?? false)
+  const pending = computed(() => !!active.value)
 
-  async function execute(): Promise<void> {
-    if (executionSequence === null) return
-    const sequence = ++executionSequence
-    loading.value = loading.value || data.value === null || failure.value !== null
+  async function reload(): Promise<void> {
+    if (active.value === undefined) return
+    const request = { loading: loading.value || data.value === null || failure.value !== null }
+    active.value = request
     failure.value = null
-
     try {
       const result = await loader()
-      if (sequence === executionSequence) data.value = result
+      if (active.value === request) data.value = result
     } catch (reason) {
-      if (sequence === executionSequence) {
-        failure.value = { reason }
-      }
+      if (active.value === request) failure.value = { reason }
+    } finally {
+      if (active.value === request) active.value = null
     }
-    if (sequence === executionSequence) loading.value = false
   }
 
   /** Commits authoritative data (or null to clear), dropping any older in-flight load. */
   function replace(value: T | null): void {
-    if (executionSequence === null) return
-    executionSequence += 1
+    if (active.value === undefined) return
+    active.value = null
     data.value = value
     failure.value = null
-    loading.value = false
   }
 
-  if (immediate) onMounted(() => void execute())
+  if (immediate) onMounted(reload)
   onBeforeUnmount(() => {
-    executionSequence = null
-    loading.value = false
+    active.value = undefined
   })
 
-  return { data, error, errorStatus, errorReason, loading, reload: execute, replace }
+  return { data, error, errorStatus, errorReason, loading, pending, reload, replace }
 }
 
 /**
@@ -107,8 +109,10 @@ export function usePageFilters<T>(
   filters: Readonly<Ref<unknown>>[],
   page: Ref<number>,
   resource: Pick<ResourceState<T>, 'data' | 'reload'>,
-  onEdit: () => void,
+  { keys, restore, onEdit }: { keys: string[]; restore: () => void; onEdit: () => void },
 ) {
+  const route = useRoute()
+  const pageName = route.name
   let committed = filters.map((filter) => filter.value)
   let linkedPage: number | null = null
   watch(filters, (values) => {
@@ -120,19 +124,25 @@ export function usePageFilters<T>(
     void resource.reload()
   })
 
-  return function followAddress(nextPage: number, applyFilters: () => void): void {
-    applyFilters()
-    // Compare against the watcher's last committed values so a same-tick change reversed by applyFilters still updates page.
-    if (filters.some((filter, index) => !Object.is(filter.value, committed[index]))) {
-      linkedPage = nextPage
-      void nextTick(() => {
-        if (linkedPage === nextPage) linkedPage = null
-      })
-    } else if (nextPage !== page.value) {
-      page.value = nextPage
-      void resource.reload()
-    }
-  }
+  // Ignore unrelated query changes (such as selecting a row or opening a drawer).
+  watch(
+    [...keys, 'page'].map((key) => () => route.query[key]),
+    () => {
+      if (route.name !== pageName) return
+      const nextPage = pageFromQuery(route.query.page)
+      restore()
+      // Compare against the watcher's last committed values so a same-tick change reversed by restore still updates page.
+      if (filters.some((filter, index) => !Object.is(filter.value, committed[index]))) {
+        linkedPage = nextPage
+        void nextTick(() => {
+          if (linkedPage === nextPage) linkedPage = null
+        })
+      } else if (nextPage !== page.value) {
+        page.value = nextPage
+        void resource.reload()
+      }
+    },
+  )
 }
 
 interface ServerPage<T> {

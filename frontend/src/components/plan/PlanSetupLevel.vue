@@ -38,8 +38,7 @@ import { computed } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planSetupBundle } from '@/plugins/planSetupMessages'
 
 import PlanChoiceGrid, { type PlanChoice } from './PlanChoiceGrid.vue'
 import { SELF_LEVELS, type SelfLevelChoice } from './planLabels'
@@ -51,7 +50,7 @@ import { SELF_LEVELS, type SelfLevelChoice } from './planLabels'
 const choice = defineModel<SelfLevelChoice | null>({ required: true })
 const emit = defineEmits<{ startCheck: []; skipCheck: [] }>()
 
-const { t } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages] })
+const { t } = useLocalMessages({ plan: planSetupBundle })
 
 const choices = computed<PlanChoice<SelfLevelChoice>[]>(() =>
   (Object.keys(SELF_LEVELS) as SelfLevelChoice[]).map((value) => {

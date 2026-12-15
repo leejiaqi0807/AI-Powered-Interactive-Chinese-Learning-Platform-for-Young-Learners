@@ -231,8 +231,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
-import { adminLearningPathMessages } from '@/plugins/adminLearningPathMessages'
-import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
+import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
 import type { LevelCheckQuestionDetail } from '@/types/learn'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatBadgeCount, formatNumber } from '@/utils/format'
@@ -244,18 +243,14 @@ import '@/styles/learn-admin.css'
 /** Eight questions a page (A4.01). */
 const QUESTION_PAGE_SIZE = 8
 
-const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminLearningPathMessages] })
+const { t } = useLocalMessages({ adminLearning: adminLearningPathBundle })
 const { toast, toastAction, showToast, hideToast } = useToast()
 const isUnmounted = useIsUnmounted()
 
 const path = useResource(adminLearningApi.path)
-watch(
-  path.data,
-  (loaded) => {
-    if (loaded) syncContentCount('units', loaded.unitCount)
-  },
-  { immediate: true },
-)
+watch(path.data, (loaded) => {
+  if (loaded) syncContentCount('units', loaded.unitCount)
+})
 
 const questionPage = ref(0)
 const questions = useResource(() => adminLearningApi.questions(questionPage.value, QUESTION_PAGE_SIZE))
@@ -335,12 +330,13 @@ async function setQuestionPublished(id: number, publish: boolean): Promise<void>
   hideToast()
   publishingId.value = id
   questionActionFailure.value = null
-  let succeeded = false
   try {
     await adminLearningApi.setQuestionPublished(id, publish)
     if (isUnmounted()) return
     await questions.reload()
-    succeeded = true
+    if (isUnmounted()) return
+    if (publish) showPublished(id)
+    else showToast(t('adminLearning.questionUnpublished'))
   } catch (reason) {
     if (!isUnmounted()) {
       const failed = publish ? 'adminLearning.questionPublishFailed' : 'adminLearning.saveFailed'
@@ -350,14 +346,9 @@ async function setQuestionPublished(id: number, publish: boolean): Promise<void>
     if (!isUnmounted()) publishingId.value = null
   }
   if (isUnmounted()) return
-  if (succeeded) {
-    if (publish) showPublished(id)
-    else showToast(t('adminLearning.questionUnpublished'))
-  }
   if (hadFocus) {
-    const selector = succeeded
-      ? `tr[data-question-id="${id}"] .admin-questions-actions button:last-child`
-      : `tr[data-question-id="${id}"] .admin-questions-actions button:not(:disabled)`
+    const button = questionActionFailure.value ? 'button:not(:disabled)' : 'button:last-child'
+    const selector = `tr[data-question-id="${id}"] .admin-questions-actions ${button}`
     await restoreFocusIfDropped(
       () => questionsTableRef.value?.querySelector<HTMLButtonElement>(selector) ?? questionsTableRef.value,
       () => !isUnmounted(),

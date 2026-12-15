@@ -5,26 +5,26 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.HttpHeaders;
 
-import com.example.aichinese.config.AiProperties;
+import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * The Chat Completions client ({@code POST /chat/completions}) of the alternative providers ({@code deepseek},
  * {@code openai-compatible}): text only, the instructions sent as the first, {@code system} message.
  */
-public class OpenAiCompatibleAiProviderClient extends HttpAiProviderClient {
+final class ChatCompletions extends AiProtocol {
 
-    public OpenAiCompatibleAiProviderClient(AiProperties aiProperties, RestTemplateBuilder restTemplateBuilder) {
-        super(aiProperties, restTemplateBuilder, "/chat/completions");
+    ChatCompletions() {
+        super("/chat/completions");
     }
 
     @Override
-    Map<String, Object> buildRequestBody(String modelName, int maxOutputTokens, AiProviderPrompt prompt) {
+    Map<String, Object> request(AiTextTarget target, int maxTokens, AiProviderPrompt prompt, HttpHeaders headers) {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", modelName);
+        body.put("model", target.model());
         body.put("messages", buildMessages(prompt));
-        body.put("max_tokens", maxOutputTokens);
+        body.put("max_tokens", maxTokens);
         body.put("temperature", 0.7);
         if (prompt.expectJson()) {
             body.put("response_format", Map.of("type", "json_object"));
@@ -47,27 +47,34 @@ public class OpenAiCompatibleAiProviderClient extends HttpAiProviderClient {
     }
 
     @Override
-    AiProviderResult parseResponse(Map<String, Object> responseBody, AiProviderPrompt prompt) {
-        Integer tokens = extractTokenCount(responseBody.get("usage"));
-        if (!(responseBody.get("choices") instanceof List<?> choices) || choices.isEmpty()) {
+    AiProviderResult parse(JsonNode response, boolean expectJson) {
+        if (!response.isObject()) {
+            return AiProviderResult.failure(response.isNull() ? "Provider returned an empty response body."
+                    : AiGateway.PROVIDER_FAILED_ERROR);
+        }
+        Integer tokens = tokenCount(response.path("usage").path("total_tokens"));
+        JsonNode choices = response.path("choices");
+        if (!choices.isArray() || choices.isEmpty()) {
             return AiProviderResult.failure("Provider response did not contain any choices.", tokens);
         }
-        if (!(choices.get(0) instanceof Map<?, ?> choiceMap)) {
+        JsonNode first = choices.get(0);
+        if (!first.isObject()) {
             return AiProviderResult.failure("Provider response choice format was invalid.", tokens);
         }
-        Object finishReason = choiceMap.get("finish_reason");
-        if ("content_filter".equals(finishReason)) {
-            return AiProviderResult.failure(AiProviderCalls.FILTERED_ERROR, tokens);
+        String finish = first.path("finish_reason").textValue();
+        if ("content_filter".equals(finish)) {
+            return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
-        if ("length".equals(finishReason) && prompt.expectJson()) {
-            return AiProviderResult.failure(AiProviderCalls.INCOMPLETE_ERROR, tokens);
+        if ("length".equals(finish) && expectJson) {
+            return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
         }
-        if (!(choiceMap.get("message") instanceof Map<?, ?> messageMap)) {
+        JsonNode message = first.path("message");
+        if (!message.isObject()) {
             return AiProviderResult.failure("Provider response message format was invalid.", tokens);
         }
-        if (messageMap.get("refusal") instanceof String refusal && !refusal.isBlank()) {
-            return AiProviderResult.failure(AiProviderCalls.FILTERED_ERROR, tokens);
+        if (!message.path("refusal").asText("").isBlank() && message.path("refusal").isTextual()) {
+            return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
-        return AiProviderCalls.textResult(messageMap.get("content") instanceof String text ? text : null, tokens);
+        return textResult(message.path("content").textValue(), tokens);
     }
 }

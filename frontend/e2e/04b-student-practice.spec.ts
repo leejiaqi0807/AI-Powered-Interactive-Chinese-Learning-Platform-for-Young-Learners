@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 
 import { GOAL_BONUS_XP, numberIn, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
-import { expect, expectFocusMode, expectLeaveStep, sidebar, test } from './support'
+import { CONNECTION_RESET, expect, expectFocusMode, expectLeaveStep, sidebar, test } from './support'
 
 test.describe('Practice', () => {
   test.describe.configure({ mode: 'serial' })
@@ -29,9 +29,9 @@ test.describe('Practice', () => {
 
   test('a flashcard set is reviewed card by card, and a card still being learned waits in Mistakes', async ({
     page,
-    allowConsoleError,
+    expectedConsoleErrors,
   }) => {
-    allowConsoleError(/^Failed to load resource: net::ERR_(CONNECTION_RESET|FAILED)/)
+    expectedConsoleErrors.push(CONNECTION_RESET)
     await signInAmira(page)
     const xpBefore = await numberIn(sidebarStatus(page).innerText(), /(\d+) XP/)
     await sidebar(page)
@@ -170,6 +170,15 @@ test.describe('Practice', () => {
     await expect(page.getByRole('link', { name: 'Next set: Greetings' })).toBeVisible()
   })
 
+  async function pairWords(page: Page, pairs: [string, string][]): Promise<void> {
+    const words = page.getByRole('list', { name: 'Words' })
+    const meanings = page.getByRole('list', { name: 'Meanings' })
+    for (const [word, meaning] of pairs) {
+      await words.getByRole('button', { name: new RegExp(word) }).click()
+      await meanings.getByRole('button', { name: meaning, exact: true }).click()
+    }
+  }
+
   test('Matching pairs words with meanings, grades the board and shows the finished result', async ({ page }) => {
     await signInAmira(page, '/student/practice/matching')
     const sets = page.getByRole('navigation', { name: 'Practice sets' })
@@ -178,21 +187,17 @@ test.describe('Practice', () => {
     await expect(page).toHaveURL(/\/student\/practice\/matching\?set=\d+$/)
     await expect(page.getByText('0 of 4 paired · click a word, then its meaning')).toBeVisible()
 
-    const words = page.getByRole('list', { name: 'Words' })
     const meanings = page.getByRole('list', { name: 'Meanings' })
     const check = page.getByTestId('matching-check')
     await expect(check).toBeDisabled()
     await expect(meanings.getByRole('button', { name: 'three', exact: true })).toBeDisabled()
 
-    for (const [hanzi, meaning] of [
+    await pairWords(page, [
       ['三', 'three'],
       ['五', 'five'],
       ['八', 'eight'],
       ['十', 'ten'],
-    ] as const) {
-      await words.getByRole('button', { name: new RegExp(hanzi) }).click()
-      await meanings.getByRole('button', { name: meaning, exact: true }).click()
-    }
+    ])
     await expect(page.getByText('4 of 4 paired · click a word, then its meaning')).toBeVisible()
     await check.click()
     await expect(page.getByRole('status').filter({ hasText: '4 of 4 pairs right' })).toBeVisible()
@@ -214,17 +219,12 @@ test.describe('Practice', () => {
     await second.goto(page.url())
 
     for (const tab of [page, second]) {
-      const words = tab.getByRole('list', { name: 'Words' })
-      const meanings = tab.getByRole('list', { name: 'Meanings' })
-      for (const [word, meaning] of [
+      await pairWords(tab, [
         ['星期一', 'Monday'],
         ['星期三', 'Wednesday'],
         ['星期五', 'Friday'],
         ['星期天', 'Sunday'],
-      ] as const) {
-        await words.getByRole('button', { name: new RegExp(word) }).click()
-        await meanings.getByRole('button', { name: meaning, exact: true }).click()
-      }
+      ])
       await tab.getByTestId('matching-check').click()
       const verdict = tab.getByTestId('check-bar')
       await expect(verdict).toContainText('4 of 4 pairs right')

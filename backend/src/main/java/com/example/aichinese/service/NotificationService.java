@@ -42,6 +42,7 @@ import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.AccountGuards;
+import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.PaginationUtils;
@@ -54,7 +55,7 @@ import com.example.aichinese.util.PaginationUtils;
 public class NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
-    /** Maximum ids per status update, including a single Undo request. */
+    /** Maximum ids per notification update, undo or deletion batch. */
     private static final int STATUS_BATCH_SIZE = 1000;
     /** Recipients locked and persisted per REQUIRES_NEW transaction during bulk learner delivery. */
     private static final int DELIVERY_BATCH_SIZE = 200;
@@ -297,35 +298,54 @@ public class NotificationService {
     /** Marks every unread notification of the user read; returns their ids (for the Undo, {@link #markUnread}). */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<Long> markAllAsRead(SecurityUserDetails currentUser) {
-        Long userId = currentUser.getUserId();
         List<Long> marked = new ArrayList<>();
         LocalDateTime readAt = LocalDateTime.now();
-        long afterId = 0L;
+        forEachLockedBatch(currentUser.getUserId(), NotificationStatus.UNREAD, unread -> {
+            notificationRepository.markLockedRead(unread, readAt);
+            marked.addAll(unread);
+        });
+        return marked;
+    }
+
+    /** Advance by the selected ids even if another writer changed or removed the whole batch before the lock. */
+    private void forEachLockedBatch(Long userId, NotificationStatus status, Consumer<List<Long>> action) {
         Pageable slice = PageRequest.of(0, STATUS_BATCH_SIZE);
+        long afterId = 0;
         while (true) {
-            List<Long> batch = notificationRepository.findUnreadIdsAfter(userId, afterId, slice);
+            List<Long> batch = notificationRepository.findIdsByUserIdAfter(userId, status, afterId, slice);
             if (batch.isEmpty()) {
-                break;
+                return;
             }
-            List<Long> locked = notificationRepository.lockIdsInOrder(batch);
+            List<Long> locked = notificationRepository.lockIdsInOrder(batch, status);
             if (!locked.isEmpty()) {
-                List<Long> unread = notificationRepository.findIdsByUserIdAndStatusIn(
-                        userId, NotificationStatus.UNREAD, locked);
-                if (!unread.isEmpty()) {
-                    notificationRepository.markLockedRead(unread, readAt);
-                    marked.addAll(unread);
-                }
+                action.accept(locked);
             }
             if (batch.size() < STATUS_BATCH_SIZE) {
-                break;
+                return;
             }
-            long nextAfterId = batch.getLast();
-            if (nextAfterId <= afterId) {
-                break;
-            }
-            afterId = nextAfterId;
+            afterId = batch.getLast();
         }
-        return marked;
+    }
+
+    /** Remove the learner's own notices first, then admin notices about their records in global id order. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteForAccount(Long userId, List<Long> requestIds, List<Long> reportIds) {
+        forEachLockedBatch(userId, null, notificationRepository::deleteByIdIn);
+        TreeSet<Long> ids = new TreeSet<>();
+        if (!requestIds.isEmpty()) {
+            ids.addAll(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, requestIds));
+        }
+        if (!reportIds.isEmpty()) {
+            ids.addAll(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, reportIds));
+        }
+        List<Long> ordered = List.copyOf(ids);
+        for (int start = 0; start < ordered.size(); start += STATUS_BATCH_SIZE) {
+            List<Long> batch = ordered.subList(start, Math.min(start + STATUS_BATCH_SIZE, ordered.size()));
+            List<Long> locked = notificationRepository.lockIdsInOrder(batch, null);
+            if (!locked.isEmpty()) {
+                notificationRepository.deleteByIdIn(locked);
+            }
+        }
     }
 
     /**
@@ -347,12 +367,7 @@ public class NotificationService {
         if (candidates.isEmpty()) {
             return List.of();
         }
-        List<Long> locked = notificationRepository.lockIdsInOrder(candidates);
-        if (locked.isEmpty()) {
-            return List.of();
-        }
-        List<Long> read = notificationRepository.findIdsByUserIdAndStatusIn(
-                userId, NotificationStatus.READ, locked);
+        List<Long> read = notificationRepository.lockIdsInOrder(candidates, NotificationStatus.READ);
         if (!read.isEmpty()) {
             notificationRepository.markLockedUnread(read, LocalDateTime.now());
         }

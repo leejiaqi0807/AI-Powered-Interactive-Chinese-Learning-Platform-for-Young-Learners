@@ -190,6 +190,31 @@ describe('StudentProgressPage', () => {
     expect(wrapper.get('[data-testid="streak"]').attributes('aria-busy')).toBeUndefined()
   })
 
+  it('keeps a newer month busy when a previous request settles and retries the latest failed month', async () => {
+    const april = deferred<ReturnType<typeof progressOverview>>()
+    const june = deferred<ReturnType<typeof progressOverview>>()
+    const calendar = { ...progressOverview().calendar, previousMonth: '2026-04', nextMonth: '2026-06' }
+    api.progress
+      .mockResolvedValueOnce(progressOverview({ calendar }))
+      .mockReturnValueOnce(april.promise)
+      .mockReturnValueOnce(june.promise)
+      .mockResolvedValueOnce(progressOverview({ calendar: { ...calendar, month: '2026-06' } }))
+    const wrapper = await mountPage()
+    await wrapper.get('button[aria-label="Previous month"]').trigger('click')
+    await wrapper.get('button[aria-label="Next month"]').trigger('click')
+    april.resolve(progressOverview({ calendar: { ...calendar, month: '2026-04' } }))
+    await flushPromises()
+    const card = wrapper.get('[data-testid="streak"]')
+    expect(card.attributes('aria-busy')).toBe('true')
+    expect(card.get('h3').text()).toContain('May')
+    june.reject(new Error('offline'))
+    await flushPromises()
+    await card.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(api.progress.mock.calls).toEqual([[null], ['2026-04'], ['2026-06'], ['2026-06']])
+    expect(card.get('h3[aria-live="polite"]').text()).toContain('June')
+  })
+
   it('fills earned badges and leaves the rest dashed, and opens a badge to show how it is earned', async () => {
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="badge-FIRST_STEPS"]').classes()).toContain('is-earned')

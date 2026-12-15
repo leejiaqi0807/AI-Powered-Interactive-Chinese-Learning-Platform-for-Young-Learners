@@ -8,11 +8,7 @@
 .ai-summary-rail {
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xl);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
 }
 
 /* The transcript: Talk's rail and the summary's rail. */
@@ -66,7 +62,7 @@
 
 /* Talk stage and rail */
 .ai-helper-page:has(> .ai-talk) {
-  min-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
+  min-height: var(--page-content-height);
 }
 
 /* The avatar and the live call use the same card dimensions below the tabs and notices. */
@@ -79,7 +75,7 @@
   min-width: 0;
   /* Leave room for the voice controls and a transcript entry when a service notice wraps. */
   min-height: 32rem;
-  max-height: max(34rem, calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom) - 6rem));
+  max-height: max(34rem, calc(var(--page-content-height) - 6rem));
 }
 
 .ai-talk-stage,
@@ -664,7 +660,6 @@
 
 .ai-summary-rail {
   gap: var(--space-4);
-  padding: var(--card-padding);
 }
 
 .ai-summary-rail > section + section {

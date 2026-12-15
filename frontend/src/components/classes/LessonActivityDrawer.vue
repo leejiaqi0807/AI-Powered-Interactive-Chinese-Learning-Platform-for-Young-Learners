@@ -42,7 +42,7 @@
             type="button"
             class="btn btn-secondary btn-sm"
             :disabled="busy"
-            @click="addRow($event)"
+            @click="addRow"
           >
             <IconGlyph name="plus" :size="16" />{{ t(rowSet.add) }}
           </button>
@@ -74,7 +74,7 @@
               data-row-remove
               :disabled="busy || rows.length <= rowSet.min"
               :aria-label="t(rowSet.remove, { number: index + 1 })"
-              @click="removeRow(index, $event)"
+              @click="removeRow(index)"
             >
               <IconGlyph name="trash" :size="16" />
             </button>
@@ -101,7 +101,7 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
-import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
+import { focusAfterRowEdit } from '@/utils/focusRowList'
 import type { ActivityPayload, EditorActivity } from '@/types/adminClasses'
 import { CLASS_ACTIVITY_TYPES, type ClassActivityType, type KeyPhrase } from '@/types/classes'
 import { ACTIVITY_ICONS } from '@/utils/classes'
@@ -200,25 +200,14 @@ const rows = ref<DraftRow[]>(
 const addRowButton = ref<HTMLButtonElement | null>(null)
 const rowsBox = ref<HTMLDivElement | null>(null)
 
-function addRow(event: MouseEvent): void {
-  const wasFocused = event.currentTarget === document.activeElement
+function addRow(): void {
   rows.value.push(blankRow())
-  focusAfterRowAdd(
-    () => rowsBox.value,
-    () => addRowButton.value,
-    wasFocused,
-  )
+  focusAfterRowEdit(rowsBox, addRowButton)
 }
 
-function removeRow(index: number, event: MouseEvent): void {
-  const wasFocused = event.currentTarget === document.activeElement
+function removeRow(index: number): void {
   rows.value.splice(index, 1)
-  focusAfterRowRemove(
-    () => rowsBox.value,
-    () => addRowButton.value,
-    index,
-    wasFocused,
-  )
+  focusAfterRowEdit(rowsBox, addRowButton, index)
 }
 
 function save(): void {

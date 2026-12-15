@@ -37,8 +37,7 @@ import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiGeneratorMessages } from '@/plugins/aiGeneratorMessages'
 import { hintChromeMessages } from '@/plugins/hintChromeMessages'
-
-import type { ChoiceQuestion } from './AiChoiceQuestions.vue'
+import type { ChoiceQuestion } from '@/types/ai'
 
 const props = defineProps<{
   questions: readonly ChoiceQuestion[]
@@ -65,13 +64,6 @@ function requestHint(index: number, optionIndex: number): void {
   }
 }
 
-// Replacing a quiz restarts the hint timer even when the first unanswered index stays the same.
-const quizRun = ref(0)
-watch(
-  () => props.questions,
-  () => quizRun.value++,
-)
-
 /** A hint rules out a distinct distractor and leaves at least one other plausible wrong choice. */
 const target = computed(() => {
   if (props.checked) return null
@@ -95,7 +87,9 @@ onDeactivated(() => {
 
 const revealed = computed(() => target.value !== null && props.ruledOut[target.value.index] !== undefined)
 const { offered, poke } = useHintOffer({
-  itemKey: computed(() => (target.value === null ? null : `${quizRun.value}:${target.value.index}`)),
+  settings,
+  // Each new quiz computes a fresh target even if its first unanswered index is unchanged.
+  itemKey: target,
   open: computed(() => {
     const limit = settings.value?.perSet
     return (

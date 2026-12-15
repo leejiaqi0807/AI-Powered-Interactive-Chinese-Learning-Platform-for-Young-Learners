@@ -44,10 +44,7 @@ interface ChoiceOption {
 }
 
 /** A question without its answer; fields that would give the answer away are null for its type. */
-export interface QuestionView {
-  readonly id: number
-  readonly answerKind: AnswerKind
-  readonly type: QuestionType | null
+interface QuestionContent {
   readonly prompt: string | null
   readonly hanzi: string | null
   readonly pinyin: string | null
@@ -55,6 +52,12 @@ export interface QuestionView {
   readonly audioText: string | null
   readonly options: readonly ChoiceOption[]
   readonly tiles: readonly string[]
+}
+
+export interface QuestionView extends QuestionContent {
+  readonly id: number
+  readonly answerKind: AnswerKind
+  readonly type: QuestionType | null
 }
 
 export interface AnswerCheck {
@@ -240,17 +243,10 @@ export interface PracticeSetSummary {
   readonly started: boolean
 }
 
-export interface PracticeItem {
+export interface PracticeItem extends QuestionContent {
   readonly key: string
-  readonly prompt: string | null
-  readonly hanzi: string | null
-  readonly pinyin: string | null
-  readonly meaning: string | null
-  readonly audioText: string | null
   readonly example: string | null
   readonly exampleMeaning: string | null
-  readonly options: readonly ChoiceOption[]
-  readonly tiles: readonly string[]
 }
 
 export interface PracticeSet extends HintRun {
@@ -519,7 +515,7 @@ export interface PracticeSetPayload {
 
 // Level check (student; the plan module's setup uses it)
 
-export type MandarinLevel = 'NEW_TO_MANDARIN' | 'BEGINNER_1' | 'BEGINNER_2'
+export type MandarinLevel = 'NEW_TO_MANDARIN' | LevelCheckLevel
 
 export interface LevelCheckAnswer {
   questionId: number

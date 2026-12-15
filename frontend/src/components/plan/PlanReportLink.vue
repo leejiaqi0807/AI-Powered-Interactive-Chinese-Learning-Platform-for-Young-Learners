@@ -29,9 +29,7 @@ import { computed, ref, watch } from 'vue'
 import AiReportDialog from '@/components/ai/AiReportDialog.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { planPathMessages } from '@/plugins/planPathMessages'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import type { AiReportAttachment } from '@/types/ai'
 import type { LearningPlan } from '@/types/plan'
 
@@ -44,7 +42,7 @@ import { PACES } from './planLabels'
 const props = defineProps<{ plan: LearningPlan }>()
 const emit = defineEmits<{ sent: [] }>()
 
-const { t } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] })
+const { t } = useLocalMessages({ plan: planPathBundle })
 const reporting = ref(false)
 const reported = ref(false)
 

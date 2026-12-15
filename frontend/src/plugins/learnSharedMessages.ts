@@ -1,6 +1,8 @@
-/** Shared interactive exercise chrome (CheckBar, DailyGoalMeter, ListenButtons, QuestionStage, RankUpDialog). */
+/** Shared path and interactive exercise strings (CheckBar, DailyGoalMeter, ListenButtons, QuestionStage, RankUpDialog). */
 export const learnSharedMessages = {
   en: {
+    emptyPathTitle: 'The path is being prepared',
+    emptyPathMessage: 'New lessons appear here as soon as they are published.',
     xpOfGoal: '{xp} / {goal} XP',
     goalReached: 'Goal reached',
     listen: 'Listen',
@@ -39,6 +41,8 @@ export const learnSharedMessages = {
     rankUpNext: 'Rank {next} opens at {nextXp} XP.',
   },
   ms: {
+    emptyPathTitle: 'Laluan sedang disediakan',
+    emptyPathMessage: 'Pelajaran baharu muncul di sini sebaik sahaja diterbitkan.',
     xpOfGoal: '{xp} / {goal} XP',
     goalReached: 'Matlamat dicapai',
     listen: 'Dengar',
@@ -77,6 +81,8 @@ export const learnSharedMessages = {
     rankUpNext: 'Pangkat {next} dibuka pada {nextXp} XP.',
   },
   'zh-CN': {
+    emptyPathTitle: '学习路径正在准备中',
+    emptyPathMessage: '新课时发布后会显示在这里。',
     xpOfGoal: '{xp} / {goal} XP',
     goalReached: '目标已完成',
     listen: '听',

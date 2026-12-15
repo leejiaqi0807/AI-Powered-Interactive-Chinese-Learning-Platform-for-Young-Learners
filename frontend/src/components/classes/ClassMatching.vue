@@ -107,7 +107,7 @@
           :report-context="hintContext"
           :reported="hint !== null && reportedHintIds.has(hint.wordId)"
           :own-toast="false"
-          @show="askHint"
+          @show="hintRequest.reload"
           @reported="onHintReported"
         />
       </template>
@@ -140,12 +140,15 @@ import FocusFooter from '@/components/layout/FocusFooter.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import HintPanel from '@/components/learning/HintPanel.vue'
 import { useHintOffer } from '@/composables/useHintOffer'
+import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
-import type { ActivityOutcome, MatchHint, MatchWord } from '@/types/classes'
+import type { ActivityOutcome, MatchWord } from '@/types/classes'
 import { resolveApiError } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
+import { focusStayedOrDropped } from '@/utils/focus'
 
 /**
  * Match each Chinese word with its meaning, or each question with its answer when the right column is Chinese too. The
@@ -188,11 +191,15 @@ function onHintReported(): void {
 }
 /** The last check of a full board did not reach the server: the same pairs can be sent again. */
 const checkFailed = ref(false)
-const hint = ref<MatchHint | null>(null)
-const hintLoading = ref(false)
-const hintError = ref<string | null>(null)
+const hintRequest = useResource(async () => {
+  const wordId = selectedWord.value ?? props.words.find((word) => !pairs.value[word.id])?.id
+  return wordId === undefined ? null : studentClassesApi.matchingHint(props.activityId, wordId)
+}, false)
+const { data: hint, loading: hintLoading } = hintRequest
+const hintError = computed(() =>
+  hintRequest.error.value ? resolveApiError(hintRequest.errorReason.value, t('classPlayer.hint.error')) : null,
+)
 let active = true
-let hintVersion = 0
 const wordButtons = new Map<number, HTMLButtonElement>()
 function setWordButton(wordId: number, element: HTMLButtonElement | null): void {
   if (element) wordButtons.set(wordId, element)
@@ -200,7 +207,6 @@ function setWordButton(wordId: number, element: HTMLButtonElement | null): void 
 }
 onBeforeUnmount(() => {
   active = false
-  hintVersion++
   if (busy.value) emit('busy', false)
 })
 
@@ -236,13 +242,12 @@ watch(pairedCount, (count) => {
     emit('error', null)
   }
   // The hint offer waits again for the new board, so an earlier hint request or error no longer applies.
-  hintVersion++
-  hintLoading.value = false
-  hintError.value = null
+  hintRequest.replace(hint.value)
   if (count === props.words.length && count > 0 && wrongCount.value === 0 && !props.done) void check()
 })
 
 const offer = useHintOffer({
+  settings: props.hintsAllowed ? useHintSettings().settings : ref(null),
   itemKey: pairedCount,
   open: computed(
     () =>
@@ -316,30 +321,10 @@ function tryAgain(): void {
   }
 }
 
-async function askHint(): Promise<void> {
-  const wordId = selectedWord.value ?? props.words.find((word) => !pairs.value[word.id])?.id ?? null
-  if (wordId === null || hintLoading.value) return
-  const version = ++hintVersion
-  hintLoading.value = true
-  hintError.value = null
-  try {
-    const answer = await studentClassesApi.matchingHint(props.activityId, wordId)
-    if (!active || version !== hintVersion || props.done || pairs.value[answer.wordId] !== undefined) return
-    hint.value = answer
-  } catch (reason) {
-    if (active && version === hintVersion && !props.done && pairs.value[wordId] === undefined) {
-      hintError.value = resolveApiError(reason, t('classPlayer.hint.error'))
-    }
-  } finally {
-    if (active && version === hintVersion) hintLoading.value = false
-  }
-}
-
 async function check(): Promise<void> {
   if (busy.value) return
-  const hadBoardFocus = Boolean(
-    board.value?.contains(document.activeElement) || document.activeElement === checkAgainButton.value,
-  )
+  const focused = document.activeElement
+  const hadBoardFocus = board.value?.contains(focused) || focused === checkAgainButton.value
   busy.value = true
   checkFailed.value = false
   emit('error', null)
@@ -357,20 +342,13 @@ async function check(): Promise<void> {
     checkFailed.value = true
     emit('error', resolveApiError(reason, t('classPlayer.matching.checkError')))
   } finally {
-    if (active) {
-      busy.value = false
-      if (hadBoardFocus && !props.done) {
-        void nextTick(() => {
-          if (!active || props.done) return
-          if (checkFailed.value) {
-            checkAgainButton.value?.focus({ preventScroll: true })
-            return
-          }
-          const firstWrong = props.words.find((word) => results.value[word.id] === false)
-          if (firstWrong) wordButtons.get(firstWrong.id)?.focus({ preventScroll: true })
-        })
-      }
-    }
+    if (active) busy.value = false
   }
+  if (!hadBoardFocus || !active) return
+  await nextTick()
+  if (!active || props.done || !focusStayedOrDropped(focused)) return
+  const firstWrong = props.words.find((word) => results.value[word.id] === false)
+  const target = firstWrong ? wordButtons.get(firstWrong.id) : checkAgainButton.value
+  target?.focus({ preventScroll: true })
 }
 </script>

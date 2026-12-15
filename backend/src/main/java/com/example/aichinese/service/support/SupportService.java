@@ -76,7 +76,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SupportService {
 
-    private static final int AUTO_CLOSE_BATCH_SIZE = 500;
+    private static final PageRequest AUTO_CLOSE_BATCH = PageRequest.of(0, 500);
     private static final int VISITOR_SUBJECT_LENGTH = 80;
     public static final String TARGET_TYPE = "SupportRequest";
     private static final String ADMIN_SUPPORT_PATH = "/admin/support";
@@ -104,19 +104,15 @@ public class SupportService {
     public SupportRequestCreatedResponse create(
             SecurityUserDetails currentUser, CreateSupportRequest form, MultipartFile screenshot) {
         transactions.readOnly(() -> requireLearner(currentAccount.require(currentUser)));
-        try (var staged = stageScreenshot(screenshot)) {
-            var attachmentKey = staged != null && form.operationId() != null ? staged.fingerprint() : List.of();
+        try (var staged = stageScreenshot(screenshot, form.operationId() != null)) {
+            var attachmentKey = staged == null ? List.of() : staged.fingerprint();
             return transactions.writeReadCommitted(() -> {
                 User requester = requireLearner(currentAccount.lock(currentUser));
                 int number = receipts.run(form.operationId(), requester.getId(), List.of("support.student", form, attachmentKey),
                         Integer.class, () -> {
                             UploadedFile attachment = staged == null ? null : fileStorageService.saveStagedUpload(staged, requester);
-                            SupportRequest request = newRequest(requester, requester.getEmail(), null,
-                                    SupportRequesterRole.STUDENT, form.topic(), form.subject());
-                            addMessage(request, requester, false, form.message(), attachment);
-                            notifyAdminsOfNewRequest(request, requester.getDisplayName());
-                            receipts.attachToSupportRequest(form.operationId(), request);
-                            return request.getNumber();
+                            return createTicket(requester, requester.getEmail(), null, form.topic(), form.subject(),
+                                    form.message(), attachment, form.operationId());
                         });
                 return new SupportRequestCreatedResponse(number, requester.getEmail());
             });
@@ -126,7 +122,7 @@ public class SupportService {
     /** Only a learner reports a problem; checked before staging the screenshot and again under the account lock. */
     private static User requireLearner(User user) {
         if (user.requirePrimaryRole() != RoleName.STUDENT) {
-            throw new ResponseStatusException(FORBIDDEN, FriendlyErrorMessageResolver.permissionDeniedMessage());
+            throw new ResponseStatusException(FORBIDDEN, FriendlyErrorMessageResolver.PERMISSION_DENIED);
         }
         return user;
     }
@@ -136,14 +132,9 @@ public class SupportService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SupportRequestCreatedResponse createForVisitor(VisitorSupportRequest form) {
         String email = form.email();
-        int number = receipts.run(form.operationId(), null, List.of("support.visitor", form), Integer.class, () -> {
-            SupportRequest request = newRequest(null, email, form.language(), SupportRequesterRole.VISITOR, form.topic(),
-                    subjectFrom(form.message()));
-            addMessage(request, null, false, form.message(), null);
-            notifyAdminsOfNewRequest(request, "A visitor (" + email + ")");
-            receipts.attachToSupportRequest(form.operationId(), request);
-            return request.getNumber();
-        });
+        int number = receipts.run(form.operationId(), null, List.of("support.visitor", form), Integer.class,
+                () -> createTicket(null, email, form.language(), form.topic(), subjectFrom(form.message()),
+                        form.message(), null, form.operationId()));
         return new SupportRequestCreatedResponse(number, email);
     }
 
@@ -182,40 +173,31 @@ public class SupportService {
      * backlog and concurrent modifications in one slice never prevent draining later expired rows.
      */
     private void closeExpiredRequests(LocalDateTime now) {
-        PageRequest autoCloseBatch = PageRequest.of(0, AUTO_CLOSE_BATCH_SIZE);
-        long afterId = 0L;
+        long afterId = 0;
         while (true) {
             long cursor = afterId;
-            Long nextAfterId = transactions.writeReadCommitted(() -> {
-                List<Long> batch = requestRepository.findExpiredIdsAfter(now, cursor, autoCloseBatch);
-                if (batch.isEmpty()) {
-                    return null;
+            List<Long> batch = transactions.writeReadCommitted(() -> {
+                List<Long> ids = requestRepository.findExpiredIdsAfter(now, cursor, AUTO_CLOSE_BATCH);
+                if (!ids.isEmpty()) {
+                    requestRepository.closeExpired(ids, now);
                 }
-                closeExpiredLocked(batch, now);
-                return batch.size() == AUTO_CLOSE_BATCH_SIZE ? batch.getLast() : null;
+                return ids;
             });
-            if (nextAfterId == null || nextAfterId <= afterId) {
+            if (batch.size() < AUTO_CLOSE_BATCH.getPageSize()) {
                 return;
             }
-            afterId = nextAfterId;
-        }
-    }
-
-    private void closeExpiredLocked(List<Long> candidateIds, LocalDateTime now) {
-        List<Long> lockedIds = requestRepository.lockIdsInOrder(candidateIds);
-        if (lockedIds.isEmpty()) {
-            return;
-        }
-        List<Long> expiredIds = requestRepository.findExpiredIdsIn(lockedIds, now);
-        if (!expiredIds.isEmpty()) {
-            requestRepository.closeLockedByIds(expiredIds, now);
+            afterId = batch.getLast();
         }
     }
 
     /** Commit the attempt before contacting SMTP. A retry can inspect it without sending a second email. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public SupportRequestDetailResponse reply(SecurityUserDetails currentUser, Long requestId, String body, UUID operationId) {
-        Delivery delivery = transactions.writeReadCommitted(() -> prepareReply(currentUser, requestId, body, operationId));
+        Delivery delivery = transactions.writeReadCommitted(() -> {
+            LockedSupportWrite locked = lockForWrite(currentUser, requestId);
+            return receipts.runWithReference(operationId, locked.agent().getId(), List.of("support.reply", requestId, body),
+                    Long.class, () -> prepareReply(locked, body, operationId), Delivery::messageId, storedId -> null);
+        });
         if (delivery != null) {
             boolean accepted = emailDispatcher.send(delivery.mail());
             transactions.writeReadCommitted(() -> finishDelivery(requestId, delivery.messageId(), accepted));
@@ -229,14 +211,8 @@ public class SupportService {
     private record Delivery(long messageId, EmailDeliveryRequested mail) {
     }
 
-    private Delivery prepareReply(SecurityUserDetails currentUser, Long requestId, String body, UUID operationId) {
-        LockedSupportWrite locked = lockForWrite(currentUser, requestId);
-        User agent = locked.agent();
+    private Delivery prepareReply(LockedSupportWrite locked, String body, UUID operationId) {
         SupportRequest request = locked.request();
-        var input = List.of("support.reply", requestId, body);
-        if (receipts.completed(operationId, agent.getId(), input, Long.class).isPresent()) {
-            return null;
-        }
         if (request.getStatus() == SupportRequestStatus.SOLVED) {
             throw new ResponseStatusException(BAD_REQUEST,
                     "This request is solved. Reopen it first if you need to reply.");
@@ -245,19 +221,16 @@ public class SupportService {
             throw new ResponseStatusException(CONFLICT,
                     "Email delivery is turned off. Your reply is still in the editor.");
         }
-        long messageId = receipts.run(operationId, agent.getId(), input, Long.class, () -> {
-            SupportMessage message = addMessage(request, agent, true, body, null);
-            receipts.attachToSupportRequest(operationId, request);
-            request.setStatus(SupportRequestStatus.OPEN);
-            request.setLastSupportReplyAt(null);
-            request.setClosesAt(null);
-            request.setUpdatedAt(LocalDateTime.now());
-            return message.getId();
-        });
+        SupportMessage message = addMessage(request, locked.agent(), true, body, null);
+        receipts.attachToSupportRequest(operationId, request);
+        request.setStatus(SupportRequestStatus.OPEN);
+        request.setLastSupportReplyAt(null);
+        request.setClosesAt(null);
+        request.setUpdatedAt(LocalDateTime.now());
         User requester = request.getRequester();
         String language = requester == null ? request.getRequesterLanguage() : requester.getPreferredLanguage();
         String helpLink = emailProperties.resolveFrontendUrl("help#contact");
-        return new Delivery(messageId, emailDispatcher.supportReply(
+        return new Delivery(message.getId(), emailDispatcher.supportReply(
                 requesterEmail(request), language, request.getNumber(), request.getSubject(), body, helpLink));
     }
 
@@ -376,17 +349,21 @@ public class SupportService {
                 && !request.getClosesAt().isAfter(now);
     }
 
-    private SupportRequest newRequest(User requester, String email, String language, SupportRequesterRole role,
-            SupportTopic topic, String subject) {
+    private int createTicket(User requester, String email, String language, SupportTopic topic,
+            String subject, String message, UploadedFile attachment, UUID operationId) {
         SupportRequest request = new SupportRequest();
         request.setNumber(numberSequence.nextNumber());
         request.setRequester(requester);
         request.setRequesterEmail(email);
         request.setRequesterLanguage(language);
-        request.setRequesterRole(role);
+        request.setRequesterRole(requester == null ? SupportRequesterRole.VISITOR : SupportRequesterRole.STUDENT);
         request.setTopic(topic);
         request.setSubject(subject);
-        return requestRepository.saveAndFlush(request);
+        requestRepository.save(request);
+        addMessage(request, requester, false, message, attachment);
+        notifyAdminsOfNewRequest(request, requester == null ? "A visitor (" + email + ")" : requester.getDisplayName());
+        receipts.attachToSupportRequest(operationId, request);
+        return request.getNumber();
     }
 
     /**
@@ -405,11 +382,11 @@ public class SupportService {
         return messageRepository.save(message);
     }
 
-    private FileStorageService.StagedUpload stageScreenshot(MultipartFile screenshot) {
+    private FileStorageService.StagedUpload stageScreenshot(MultipartFile screenshot, boolean fingerprint) {
         if (screenshot == null || (screenshot.isEmpty() && !StringUtils.hasText(screenshot.getOriginalFilename()))) {
             return null;
         }
-        return fileStorageService.stageSupportScreenshot(screenshot);
+        return fileStorageService.stageSupportScreenshot(screenshot, fingerprint);
     }
 
     /** {@code sender} names who sent the request: the learner, or the visitor with the address. */
@@ -487,7 +464,7 @@ public class SupportService {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(
-                        BAD_REQUEST, FriendlyErrorMessageResolver.validationFailedMessage()));
+                        BAD_REQUEST, FriendlyErrorMessageResolver.VALIDATION_FAILED));
     }
 
     private static AuditTarget target(SupportRequest request) {

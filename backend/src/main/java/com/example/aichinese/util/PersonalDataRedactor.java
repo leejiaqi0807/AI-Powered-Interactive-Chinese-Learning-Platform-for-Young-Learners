@@ -40,7 +40,7 @@ public final class PersonalDataRedactor {
     // Match one local mail domain label without swallowing Chinese prose or the start of a dotted domain.
     private static final String LOCAL_DOMAIN = "(?:[\\p{IsLatin}\\p{M}\\p{Nd}-]{1,63}+(?=\\p{IsHan})|"
             + DOMAIN_CHAR + "{1,63}+(?!" + DOMAIN_CHAR + "|\\." + DOMAIN_CHAR + "))";
-    static final Pattern EMAIL_PATTERN = Pattern.compile(
+    private static final Pattern EMAIL_PATTERN = Pattern.compile(
             "(?:" + QUOTED_MAILBOX + "|(?<!" + MAILBOX_CHAR + ")" + MAILBOX_CHAR + "++|(?<!\\p{IsHan})\\p{IsHan}++)@"
                     + "(?:" + ADDRESS_LITERAL + "|" + DOTTED_DOMAIN + "|" + LOCAL_DOMAIN + ")");
 
@@ -70,8 +70,15 @@ public final class PersonalDataRedactor {
         if (text == null || text.isEmpty()) {
             return text;
         }
-        String withoutEmails = EMAIL_PATTERN.matcher(text).replaceAll(EMAIL_PLACEHOLDER);
+        String withoutEmails = redactEmails(text, EMAIL_PLACEHOLDER);
+        if (withoutEmails.codePoints().noneMatch(Character::isDigit)) {
+            return withoutEmails;
+        }
         String withoutIdNumbers = NRIC.matcher(withoutEmails).replaceAll(ID_NUMBER_PLACEHOLDER);
         return PHONE.matcher(withoutIdNumbers).replaceAll(PHONE_PLACEHOLDER);
+    }
+
+    static String redactEmails(String text, String replacement) {
+        return text.indexOf('@') < 0 ? text : EMAIL_PATTERN.matcher(text).replaceAll(replacement);
     }
 }

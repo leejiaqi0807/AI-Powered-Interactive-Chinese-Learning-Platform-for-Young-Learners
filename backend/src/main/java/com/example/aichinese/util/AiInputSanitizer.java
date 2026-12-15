@@ -69,44 +69,40 @@ public final class AiInputSanitizer {
         if (maxLength < 1) {
             throw new IllegalArgumentException("maxLength must be positive.");
         }
-        String text = cleanText(input);
-        String limited = TextUtils.stripFormSpaces(TextUtils.safeTruncate(text, maxLength));
-        return limited.isEmpty() ? null : limited;
+        String text = sanitizeUnbounded(input);
+        return text == null || text.length() <= maxLength
+                ? text : TextUtils.trimToNull(TextUtils.safeTruncate(text, maxLength));
     }
 
-    /** Sanitise text without applying a length cap, returning {@code null} when nothing remains. */
+    /**
+     * Skip controls before matching tokens, so an invisible character cannot hide a token. Each closing
+     * bracket can finish a nested token in the retained prefix. Ordinary input needs no buffer.
+     */
     public static String sanitizeUnbounded(String input) {
         if (input == null) {
             return null;
         }
-        String text = cleanText(input);
-        return text.isEmpty() ? null : text;
-    }
-
-    private static String cleanText(String input) {
-        // Characters are removed before tokens so that a control or invisible character placed
-        // inside a sentinel (for example a U+200B zero-width space or U+00AD soft hyphen) cannot hide it.
-        String clean = stripUnsafeCharacters(input);
-        return TextUtils.stripFormSpaces(stripChatControlTokens(clean));
-    }
-
-    /** Strips ISO control characters (except tab and line breaks) and Unicode format characters (Cf: bidi, ZW*, tags). */
-    private static String stripUnsafeCharacters(String input) {
         StringBuilder out = null;
         for (int index = 0; index < input.length();) {
-            int codePoint = input.codePointAt(index);
-            int charCount = Character.charCount(codePoint);
-            if (isUnsafeCodePoint(codePoint)) {
-                if (out == null) {
-                    out = new StringBuilder(input.length());
-                    out.append(input, 0, index);
+            int start = index;
+            int cp = input.codePointAt(index);
+            index += Character.charCount(cp);
+            boolean unsafe = isUnsafeCodePoint(cp);
+            boolean closing = cp == '>' || cp == ']';
+            if (out == null) {
+                if (!unsafe && !closing) {
+                    continue;
                 }
-            } else if (out != null) {
-                out.appendCodePoint(codePoint);
+                out = new StringBuilder(input.length()).append(input, 0, start);
             }
-            index += charCount;
+            if (!unsafe) {
+                out.appendCodePoint(cp);
+                if (closing) {
+                    out.setLength(out.length() - trailingChatControlTokenLength(out));
+                }
+            }
         }
-        return out == null ? input : out.toString();
+        return TextUtils.trimToNull(out == null ? input : out.toString());
     }
 
     private static boolean isUnsafeCodePoint(int codePoint) {
@@ -114,25 +110,6 @@ public final class AiInputSanitizer {
             return false;
         }
         return Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT;
-    }
-
-    /**
-     * Removes chat-template tokens in a single linear left-to-right pass so nested fragments (such as
-     * {@code "<|im_<|im_end|>start|>"}) collapse as each closing {@code '>'} or {@code ']'} arrives without O(N^2) rescanning.
-     */
-    private static String stripChatControlTokens(String value) {
-        StringBuilder out = new StringBuilder(value.length());
-        for (int index = 0; index < value.length(); index++) {
-            char ch = value.charAt(index);
-            out.append(ch);
-            if (ch == '>' || ch == ']') {
-                int tokenLength = trailingChatControlTokenLength(out);
-                if (tokenLength > 0) {
-                    out.setLength(out.length() - tokenLength);
-                }
-            }
-        }
-        return out.toString();
     }
 
     private static int trailingChatControlTokenLength(StringBuilder out) {

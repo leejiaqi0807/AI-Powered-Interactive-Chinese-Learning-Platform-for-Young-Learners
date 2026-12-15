@@ -48,9 +48,4 @@ public class TracingExercise extends LessonActivity {
      */
     @Column(name = "character_strokes", length = 100)
     private String characterStrokes;
-
-    @Override
-    public Long getRevisionSourceId() {
-        return revisionSource == null ? null : revisionSource.entityId();
-    }
 }

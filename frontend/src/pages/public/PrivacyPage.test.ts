@@ -24,12 +24,7 @@ async function mountPage(): Promise<ReturnType<typeof mount>> {
 const text = (wrapper: ReturnType<typeof mount>) => wrapper.get('#ai-provider').text()
 
 beforeEach(() => {
-  mocks.platformSettings.mockResolvedValue({
-    aiDisclaimerText: 'x',
-    aiProviders: ['openai'],
-    pronunciationAvailable: true,
-    liveVideoDeploymentId: null,
-  })
+  mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], pronunciationAvailable: true })
 })
 
 describe('PrivacyPage', () => {
@@ -67,12 +62,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('names a Chat Completions provider and promises only what holds for it', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'x',
-      aiProviders: ['deepseek'],
-      pronunciationAvailable: true,
-      liveVideoDeploymentId: null,
-    })
+    mocks.platformSettings.mockResolvedValue({ aiProviders: ['deepseek'] })
 
     const wrapper = await mountPage()
 
@@ -87,13 +77,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('names the Claude API, photos included, and makes no OpenAI promise when the server uses Anthropic', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'x',
-      aiProviders: ['anthropic'],
-      handwritingProvider: 'anthropic',
-      pronunciationAvailable: true,
-      liveVideoDeploymentId: null,
-    })
+    mocks.platformSettings.mockResolvedValue({ aiProviders: ['anthropic'], handwritingProvider: 'anthropic' })
 
     const wrapper = await mountPage()
 
@@ -109,12 +93,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('shows recording handling separately while the text and photo service is unavailable', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'x',
-      aiProviders: [],
-      pronunciationAvailable: true,
-      liveVideoDeploymentId: null,
-    })
+    mocks.platformSettings.mockResolvedValue({ aiProviders: [] })
 
     const wrapper = await mountPage()
 
@@ -137,13 +116,7 @@ describe('PrivacyPage AI provider paragraph', () => {
     'says what Talk with Xiaomei adds and how to forget it (%s)',
     async (provider) => {
       if (provider === 'unknown') mocks.platformSettings.mockRejectedValue(new Error('offline'))
-      else
-        mocks.platformSettings.mockResolvedValue({
-          aiDisclaimerText: 'x',
-          aiProviders: [provider],
-          pronunciationAvailable: true,
-          liveVideoDeploymentId: null,
-        })
+      else mocks.platformSettings.mockResolvedValue({ aiProviders: [provider] })
 
       const wrapper = await mountPage()
 
@@ -158,12 +131,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   )
 
   it('omits Xiaomei’s notes while AI text requests are disabled', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'x',
-      aiProviders: [],
-      pronunciationAvailable: true,
-      liveVideoDeploymentId: null,
-    })
+    mocks.platformSettings.mockResolvedValue({ aiProviders: [] })
 
     const wrapper = await mountPage()
 
@@ -171,12 +139,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('discloses the live call provider independently of the text service', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'x',
-      aiProviders: [],
-      pronunciationAvailable: true,
-      liveVideoDeploymentId: 'example',
-    })
+    mocks.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'example' })
     const wrapper = await mountPage()
     expect(text(wrapper)).toContain('The AI text and photo service is currently unavailable.')
     expect(text(wrapper)).toContain('Tavus receives the call audio and any recent messages')
@@ -185,11 +148,8 @@ describe('PrivacyPage AI provider paragraph', () => {
 
   it('names every provider the AI features use as alternatives, where photos go, and each one’s handling', async () => {
     mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'x',
       aiProviders: ['anthropic', 'deepseek', 'openai'],
       handwritingProvider: 'openai',
-      pronunciationAvailable: true,
-      liveVideoDeploymentId: null,
     })
 
     const wrapper = await mountPage()
@@ -220,13 +180,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('names no photo while the handwriting check is unavailable, whatever the providers can read', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'x',
-      aiProviders: ['anthropic', 'deepseek'],
-      handwritingProvider: null,
-      pronunciationAvailable: true,
-      liveVideoDeploymentId: null,
-    })
+    mocks.platformSettings.mockResolvedValue({ aiProviders: ['anthropic', 'deepseek'], handwritingProvider: null })
 
     const wrapper = await mountPage()
 
@@ -235,12 +189,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('leaves out the recording paragraph once the server says pronunciation checks are unavailable', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'x',
-      aiProviders: ['openai'],
-      pronunciationAvailable: false,
-      liveVideoDeploymentId: null,
-    })
+    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], pronunciationAvailable: false })
 
     const wrapper = await mountPage()
 

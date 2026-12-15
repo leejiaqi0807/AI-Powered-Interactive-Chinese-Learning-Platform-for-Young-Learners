@@ -68,6 +68,7 @@ describe('questionShortcut', () => {
 
     const stage = document.createElement('div')
     expect(questionShortcut(keyEvent('Enter', stage, { isComposing: true }))).toBeNull()
+    expect(questionShortcut(keyEvent('Enter', stage, { keyCode: 229 }))).toBeNull()
     expect(questionShortcut(keyEvent('1', stage, { ctrlKey: true }))).toBeNull()
   })
 })

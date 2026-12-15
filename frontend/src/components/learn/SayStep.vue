@@ -104,8 +104,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { useAudioRecorder } from '@/composables/useAudioRecorder'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
-import { learnMessages } from '@/plugins/learnMessages'
-import { learnSharedMessages } from '@/plugins/learnSharedMessages'
+import { learnBundle } from '@/plugins/learnMessages'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
 import { stopSpeaking } from '@/utils/speech'
@@ -125,7 +124,7 @@ const props = defineProps<{
   meaning: string | null
 }>()
 
-const { t } = useLocalMessages({ learn: [learnSharedMessages, learnMessages] })
+const { t } = useLocalMessages({ learn: learnBundle })
 const baseId = useId()
 const recorder = useAudioRecorder()
 const mic = useMicPermission(recorder.start, { checkOnRequest: true })

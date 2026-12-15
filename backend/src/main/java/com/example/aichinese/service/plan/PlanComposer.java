@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -82,8 +83,12 @@ public final class PlanComposer {
 
         /** The goals the plan works towards: the picks, or the reason's defaults when there are none. */
         public List<PlanGoal> effectiveGoals() {
-            List<PlanGoal> chosen = picks.stream().filter(goal -> goal != PlanGoal.NOT_SURE).toList();
-            return chosen.isEmpty() ? reason.defaultGoals() : chosen;
+            if (picks.isEmpty() || picks.equals(List.of(PlanGoal.NOT_SURE))) {
+                return reason.defaultGoals();
+            }
+            return picks.contains(PlanGoal.NOT_SURE)
+                    ? picks.stream().filter(goal -> goal != PlanGoal.NOT_SURE).toList()
+                    : picks;
         }
 
         /**
@@ -203,21 +208,21 @@ public final class PlanComposer {
     private static List<PlanCatalogue.ClassOption> rankedClasses(
             Goal goal, List<PlanCatalogue.Unit> units, List<PlanCatalogue.ClassOption> classes) {
         Set<PlanGoal> covered = coveredGoals(goal, units);
-        Map<PlanCatalogue.ClassOption, Integer> scores = new LinkedHashMap<>();
+        Map<Long, Integer> scores = new HashMap<>();
         for (PlanCatalogue.ClassOption option : classes) {
             int goalScore = goalsOf(goal, option.text()).stream()
                     .mapToInt(planGoal -> covered.contains(planGoal) ? 1 : 2)
                     .sum();
             boolean focus = goal.focus().stream().anyMatch(skill -> startsAWord(skill.keywords(), option.text()));
-            scores.put(option, goalScore + (focus ? 1 : 0));
+            scores.put(option.id(), goalScore + (focus ? 1 : 0));
         }
-        Comparator<PlanCatalogue.ClassOption> bestFirst = Comparator.comparingInt(option -> -scores.get(option));
+        Comparator<PlanCatalogue.ClassOption> bestFirst = Comparator.comparingInt(option -> -scores.get(option.id()));
         Stream<PlanCatalogue.ClassOption> joined = classes.stream()
                 .filter(PlanCatalogue.ClassOption::joined)
                 .sorted(bestFirst)
                 .limit(MAX_JOINED_CLASSES);
         Stream<PlanCatalogue.ClassOption> others = classes.stream()
-                .filter(option -> !option.joined() && scores.get(option) >= 2)
+                .filter(option -> !option.joined() && scores.get(option.id()) >= 2)
                 .sorted(bestFirst);
         return Stream.concat(joined, others).limit(MAX_CLASS_CANDIDATES).toList();
     }
@@ -256,7 +261,7 @@ public final class PlanComposer {
             Optional<AiDraft> draft,
             LocalDate today) {
         List<PlanCatalogue.Unit> units = candidates.units();
-        Map<StepRef, String> reasons = new LinkedHashMap<>();
+        Map<StepRef, String> reasons = new HashMap<>();
         draft.ifPresent(found -> found.steps().forEach(step -> reasons.put(new StepRef(step.kind(), step.refId()), step.reason())));
 
         // Learn steps, with their weeks from the daily time.
@@ -350,7 +355,7 @@ public final class PlanComposer {
                     .forEach(option -> anchors.put(option, ruleAnchor(goal, candidates.units(), learnSteps, option)));
             return anchors;
         }
-        Map<Long, PlanCatalogue.ClassOption> byId = new LinkedHashMap<>();
+        Map<Long, PlanCatalogue.ClassOption> byId = new HashMap<>();
         int joinedCount = 0;
         for (PlanCatalogue.ClassOption option : candidates.classes()) {
             byId.put(option.id(), option);
@@ -424,7 +429,7 @@ public final class PlanComposer {
      */
     private static MandarinLevel targetLevel(
             Placement placement, List<PlanCatalogue.Unit> units, Optional<AiDraft> draft) {
-        MandarinLevel reached = units.isEmpty() ? placement.level() : levelOfPath(units.get(units.size() - 1).level());
+        MandarinLevel reached = units.isEmpty() ? placement.level() : levelOfPath(units.getLast().level());
         MandarinLevel ceiling = reached.compareTo(placement.level()) > 0 ? reached : placement.level();
         return draft.map(AiDraft::targetLevel)
                 .filter(suggested -> suggested.compareTo(placement.level()) >= 0 && suggested.compareTo(ceiling) <= 0)
@@ -483,6 +488,6 @@ public final class PlanComposer {
     }
 
     /** Unit and class primary keys belong to different tables. */
-    record StepRef(PlanStepKind kind, Long id) {
+    private record StepRef(PlanStepKind kind, Long id) {
     }
 }

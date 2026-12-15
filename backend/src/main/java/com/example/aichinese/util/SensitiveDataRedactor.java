@@ -85,22 +85,15 @@ public final class SensitiveDataRedactor {
 
         String redacted = FORMAT_CHARACTERS.matcher(value).replaceAll("");
         redacted = OTHER_CONTROL_CHARACTERS.matcher(redacted).replaceAll(" ");
-        redacted = JSON_SENSITIVE_VALUE_PATTERN.matcher(redacted)
-                .replaceAll(match -> Matcher.quoteReplacement(match.group(1) + REDACTED + match.group(2)));
-        redacted = JSON_SENSITIVE_NUMERIC_PATTERN.matcher(redacted)
-                .replaceAll(match -> Matcher.quoteReplacement(match.group(1) + "\"" + REDACTED + "\""));
+        redacted = JSON_SENSITIVE_VALUE_PATTERN.matcher(redacted).replaceAll("$1" + REDACTED + "$2");
+        redacted = JSON_SENSITIVE_NUMERIC_PATTERN.matcher(redacted).replaceAll("$1\"" + REDACTED + "\"");
         redacted = ESCAPED_JSON_SENSITIVE_VALUE_PATTERN.matcher(redacted)
-                .replaceAll(match -> Matcher.quoteReplacement(match.group(1) + REDACTED + "\\\""));
-        redacted = AUTHORIZATION_HEADER_PATTERN.matcher(redacted)
-                .replaceAll(match -> Matcher.quoteReplacement(match.group(1) + REDACTED));
-        redacted = COOKIE_HEADER_PATTERN.matcher(redacted)
-                .replaceAll(match -> Matcher.quoteReplacement(match.group(1) + REDACTED));
-        redacted = BEARER_TOKEN_PATTERN.matcher(redacted)
-                .replaceAll("Bearer " + REDACTED);
-        redacted = RESET_LINK_ASSIGNMENT_PATTERN.matcher(redacted)
-                .replaceAll(match -> Matcher.quoteReplacement(match.group(1) + "=" + REDACTED));
-        redacted = SENSITIVE_ASSIGNMENT_PATTERN.matcher(redacted)
-                .replaceAll(match -> Matcher.quoteReplacement(match.group(1) + "=" + REDACTED));
-        return PersonalDataRedactor.EMAIL_PATTERN.matcher(redacted).replaceAll(REDACTED);
+                .replaceAll("$1" + REDACTED + Matcher.quoteReplacement("\\\""));
+        redacted = AUTHORIZATION_HEADER_PATTERN.matcher(redacted).replaceAll("$1" + REDACTED);
+        redacted = COOKIE_HEADER_PATTERN.matcher(redacted).replaceAll("$1" + REDACTED);
+        redacted = BEARER_TOKEN_PATTERN.matcher(redacted).replaceAll("Bearer " + REDACTED);
+        redacted = RESET_LINK_ASSIGNMENT_PATTERN.matcher(redacted).replaceAll("$1=" + REDACTED);
+        redacted = SENSITIVE_ASSIGNMENT_PATTERN.matcher(redacted).replaceAll("$1=" + REDACTED);
+        return PersonalDataRedactor.redactEmails(redacted, REDACTED);
     }
 }

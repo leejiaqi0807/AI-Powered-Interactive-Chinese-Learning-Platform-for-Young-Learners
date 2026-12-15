@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
 import {
+  CONNECTION_RESET,
   API_BASE_URL,
   apiAuthHeaders,
   expect,
@@ -22,9 +23,9 @@ async function expectSidebarItems(page: Page, labels: readonly string[]): Promis
 
 test('a missing reset-request response offers inbox guidance without revealing account status', async ({
   page,
-  allowConsoleError,
+  expectedConsoleErrors,
 }) => {
-  allowConsoleError(/^Failed to load resource: net::ERR_(CONNECTION_RESET|FAILED)/)
+  expectedConsoleErrors.push(CONNECTION_RESET)
   await page.goto('/forgot-password')
   await page.route('**/api/v1/auth/forgot-password', (route) => route.abort('connectionreset'), { times: 1 })
   await page.getByLabel(/^Email address/).fill('reset-receipt@example.test')
@@ -38,9 +39,9 @@ test('a missing reset-request response offers inbox guidance without revealing a
 
 test('retries a protected link after both session restoration and service health are unavailable', async ({
   page,
-  allowConsoleError,
+  expectedConsoleErrors,
 }) => {
-  allowConsoleError(/^Failed to load resource: the server responded with a status of 503\b/)
+  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 503\b/)
   await apiAuthHeaders(page.request, E2E_ACCOUNTS.student)
   const target = '/student/learn?unit=2'
   let offline = true

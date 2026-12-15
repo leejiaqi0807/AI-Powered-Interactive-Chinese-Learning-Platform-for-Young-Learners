@@ -1,5 +1,8 @@
+import { extendMessages } from '@/composables/useLocalMessages'
 import type { LevelCheckSkill } from '@/types/learn'
 import type { PlanFocus, PlanGoal, PlanPace, PlanReason } from '@/types/plan'
+
+import { planSummaryMessages } from './planSummaryMessages'
 
 type SetupReasonKey = `${PlanReason}_${'hint' | 'for'}`
 type SetupPaceKey = PlanPace | 'UNDER_30_MIN_inline' | 'daily'
@@ -755,3 +758,5 @@ export const planSetupMessages = {
     },
   },
 } as const
+
+export const planSetupBundle = extendMessages(planSummaryMessages, planSetupMessages)

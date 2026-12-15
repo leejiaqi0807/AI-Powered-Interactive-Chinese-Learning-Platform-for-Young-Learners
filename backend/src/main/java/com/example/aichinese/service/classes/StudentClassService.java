@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
@@ -23,15 +22,13 @@ import com.example.aichinese.entity.ClassEnrolment;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
-import com.example.aichinese.entity.Quiz;
-import com.example.aichinese.entity.QuizAttempt;
 import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.VideoProgress;
-import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
+import com.example.aichinese.repository.LessonRepository.StudentLesson;
 import com.example.aichinese.repository.RecordedLessonVideoRepository;
 import com.example.aichinese.repository.VideoProgressRepository;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -251,7 +248,7 @@ public class StudentClassService {
     @Transactional(readOnly = true)
     public LessonResponses.StudentLesson lesson(SecurityUserDetails currentUser, Long lessonId) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
-        ClassAccessService.StudentLesson found = access.requireStudentLesson(student, lessonId);
+        StudentLesson found = access.requireStudentLesson(student, lessonId);
         return lessonView(student, found.coursePackage(), found.lesson());
     }
 
@@ -259,7 +256,7 @@ public class StudentClassService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void markVideoWatched(SecurityUserDetails currentUser, Long lessonId, Long expectedVideoId) {
         StudentProfile student = studentAccess.requireLockedStudent(currentUser);
-        ClassAccessService.StudentLesson found = access.requireOpenLesson(student, lessonId);
+        StudentLesson found = access.requireOpenLesson(student, lessonId);
         RecordedLessonVideo video = lockActiveVideo(lessonId);
         if (!video.getId().equals(expectedVideoId)) {
             throw new ResponseStatusException(CONFLICT, "Reload the lesson to confirm the current video.");
@@ -324,12 +321,6 @@ public class StudentClassService {
                         : "/api/v1/students/classes/lessons/" + lesson.getId() + "/video/" + video.getId() + "/stream",
                 video.getDurationSeconds(),
                 state.videoWatched());
-        List<LessonResponses.ActivityStep> activities = new ArrayList<>();
-        int activityNumber = 1;
-        for (LessonActivity activity : state.activities()) {
-            activities.add(new LessonResponses.ActivityStep(ClassContentSupport.typeOf(activity).name(), activity.getId(),
-                    activity.getTitle(), activityNumber++, state.finished(activity)));
-        }
         return new LessonResponses.StudentLesson(
                 coursePackage.getId(),
                 coursePackage.getTitle(),
@@ -337,7 +328,7 @@ public class StudentClassService {
                 true,
                 videoView,
                 content.keyPhraseViews(lesson.getId()),
-                activities,
+                state.activities(),
                 quizCards(state, archived),
                 state.stepsDone(),
                 state.stepsTotal(),
@@ -346,22 +337,11 @@ public class StudentClassService {
     }
 
     private List<LessonResponses.QuizCard> quizCards(ClassProgressService.LessonState state, boolean archived) {
-        Map<Long, Integer> questionCounts = content.questionCounts(state.quizzes().stream().map(Quiz::getId).toList());
-        return state.quizzes().stream()
-                .map(quiz -> quizCard(quiz, questionCounts.getOrDefault(quiz.getId(), 0), state,
-                        !archived && state.openQuizIds().contains(quiz.getId())))
-                .toList();
-    }
-
-    private static LessonResponses.QuizCard quizCard(
-            Quiz quiz, int questionCount, ClassProgressService.LessonState state, boolean inProgress) {
-        Optional<QuizAttempt> best = state.bestAttempt(quiz);
-        return new LessonResponses.QuizCard(
-                quiz.getId(),
-                questionCount,
-                best.map(ClassProgressService::attemptPercent).orElse(null),
-                state.attemptsFor(quiz).size(),
-                best.map(QuizAttempt::getId).orElse(null),
-                inProgress);
+        Map<Long, Integer> questionCounts = content.questionCounts(state.quizzes().keySet());
+        List<LessonResponses.QuizCard> cards = new ArrayList<>();
+        state.quizzes().forEach((id, quiz) -> cards.add(new LessonResponses.QuizCard(
+                id, questionCounts.getOrDefault(id, 0), quiz.getBestPercent(), quiz.getSubmitted(),
+                quiz.getBestAttemptId(), !archived && quiz.isOpen())));
+        return cards;
     }
 }

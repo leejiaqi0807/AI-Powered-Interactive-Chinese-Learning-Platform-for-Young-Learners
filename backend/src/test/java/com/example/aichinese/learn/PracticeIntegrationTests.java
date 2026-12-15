@@ -51,7 +51,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("practice-retry");
         String token = api.registerStudent(email);
         var listening = practiceSet(PracticeType.LISTENING, "At the Café");
-        var item = practiceCatalog.content(PracticeType.LISTENING, listening).items().getFirst();
+        var item = practiceCatalog.content(listening).items().getFirst();
         String checks = "/api/v1/students/practice/listening/sets/" + listening.getId() + "/check?operationId=";
         String firstCheck = checks + UUID.randomUUID();
         var answer = Map.of("itemKey", item.key(), "answer", "一杯茶", "confidence", "SURE");
@@ -91,7 +91,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].hanzi").value("图书馆"))
                 .andExpect(jsonPath("$.data.items[0].meaning").value("library"))
                 .andExpect(jsonPath("$.data.items[0].example").value("我在图书馆看书。"));
-        var stillLearning = practiceCatalog.content(PracticeType.FLASHCARDS, set).items().stream()
+        var stillLearning = practiceCatalog.content(set).items().stream()
                 .map(card -> Map.of("itemKey", card.key(), "answer", "STILL_LEARNING")).toList();
         mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", stillLearning)))
                 .andExpect(status().isOk())
@@ -125,7 +125,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         PracticeActivityContent set = practiceSet(PracticeType.FLASHCARDS, "Greetings");
         String path = "/api/v1/students/practice/flashcards/sets/" + set.getId();
-        List<PracticeCatalog.Item> cards = practiceCatalog.content(PracticeType.FLASHCARDS, set).items();
+        List<PracticeCatalog.Item> cards = practiceCatalog.content(set).items();
         List<Map<String, String>> answers = new ArrayList<>();
         for (int i = 0; i < cards.size(); i++) {
             answers.add(Map.of("itemKey", cards.get(i).key(), "answer", i < 2 ? "STILL_LEARNING" : "GOT_IT"));
@@ -223,7 +223,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         String setsPath = "/api/v1/students/practice/listening/sets";
         String path = setsPath + "/" + set.getId();
         String summary = "$.data.sets[?(@.id == " + set.getId() + ")]";
-        List<PracticeCatalog.Item> items = practiceCatalog.content(PracticeType.LISTENING, set).items();
+        List<PracticeCatalog.Item> items = practiceCatalog.content(set).items();
 
         JsonNode listening = api.data(mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk()).andReturn());
         assertThat(listening.toString()).doesNotContain("correctIndex").doesNotContain("explanation");
@@ -294,7 +294,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
         String path = "/api/v1/students/practice/listening/sets/" + set.getId();
         List<Map<String, String>> answers = new ArrayList<>();
-        for (PracticeCatalog.Item item : practiceCatalog.content(PracticeType.LISTENING, set).items()) {
+        for (PracticeCatalog.Item item : practiceCatalog.content(set).items()) {
             answers.add(Map.of("itemKey", item.key()));
             answers.add(Map.of("itemKey", item.key(), "answer", item.gradable().answer()));
         }
@@ -318,7 +318,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("practice-audio"));
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
         String path = "/api/v1/students/practice/listening/sets/" + set.getId();
-        List<PracticeCatalog.Item> items = practiceCatalog.content(PracticeType.LISTENING, set).items();
+        List<PracticeCatalog.Item> items = practiceCatalog.content(set).items();
         PracticeCatalog.Item first = items.get(0);
         JsonNode run = api.data(mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk()).andReturn());
 
@@ -354,7 +354,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(path + "/check", token, skip(items.get(2), false)))
                 .andExpect(jsonPath("$.data.correct").value(false));
         PracticeActivityContent sentences = practiceSet(PracticeType.DRAG_DROP, "Places on Campus");
-        PracticeCatalog.Item sentence = practiceCatalog.content(PracticeType.DRAG_DROP, sentences).items().get(0);
+        PracticeCatalog.Item sentence = practiceCatalog.content(sentences).items().get(0);
         mockMvc.perform(api.jsonPost("/api/v1/students/practice/drag-drop/sets/" + sentences.getId() + "/check",
                         token, skip(sentence, true)))
                 .andExpect(jsonPath("$.data.correct").value(false));
@@ -395,7 +395,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         String pairsPath = "/api/v1/students/practice/matching/sets/" + pairs.getId();
         JsonNode game = api.data(mockMvc.perform(api.authGet(pairsPath, token)).andReturn());
         assertThat(game.path("matchingChoices").size()).isEqualTo(4);
-        List<Map<String, String>> matches = practiceCatalog.content(PracticeType.MATCHING, pairs).items().stream()
+        List<Map<String, String>> matches = practiceCatalog.content(pairs).items().stream()
                 .map(item -> Map.of("itemKey", item.key(), "answer", item.data().meaning()))
                 .toList();
         mockMvc.perform(api.jsonPost(pairsPath + "/complete", token, Map.of("answers", matches)))

@@ -51,10 +51,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   gap: var(--space-3);
   height: 100%;
   padding: var(--catalogue-inset);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
   transition:
     border-color var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-fast) var(--ease-standard),
@@ -219,11 +215,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-6);
-  padding: var(--card-padding);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
 }
 
 .student-classes-copy {
@@ -234,7 +225,10 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   border-left: 1px solid var(--border-subtle);
 }
 
-.student-classes-head {
+.student-classes-head,
+.student-class-join-copy,
+.class-focus-head,
+.class-focus-band-copy {
   display: grid;
   gap: var(--space-1);
   min-width: 0;
@@ -297,7 +291,9 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 }
 
 /* Public and learner catalogues */
-.class-catalogue-results {
+.class-catalogue-results,
+.student-lesson-content,
+.student-lesson-side {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
@@ -329,12 +325,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-}
-
-.student-class-join-copy {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
 }
 
 .student-class-join-copy > p {
@@ -384,7 +374,8 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 }
 
 /* A lesson row: its title, its status and a chevron; the whole row opens the lesson. */
-.student-class-lessons > li {
+.student-class-lessons > li,
+.row-list > li.student-lesson-activity-row {
   padding: 0;
 }
 
@@ -427,13 +418,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   gap: var(--grid-gap);
 }
 
-.student-lesson-content,
-.student-lesson-side {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
 .student-lesson-side {
   gap: var(--grid-gap);
 }
@@ -447,10 +431,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 }
 
 /* Activities: the step marker, title and type, then a chevron (done) or Start; the whole row is one link. */
-.row-list > li.student-lesson-activity-row {
-  padding: 0;
-}
-
 .student-lesson-activity > .row-list-copy {
   flex: 1;
 }
@@ -707,13 +687,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   --focus-stage-top: clamp(var(--space-6), 5.3vh, 48px);
 }
 
-.class-focus-head,
-.class-focus-band-copy {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
 .class-focus-sub {
   margin: 0;
   color: var(--text-secondary);
@@ -784,7 +757,9 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 }
 
 /* A flashcard: the phrase large on its front; flipped, its meaning. The card keeps its height, so nothing jumps. */
-.class-flashcard-stack {
+.class-flashcard-stack,
+.class-quiz-options,
+.quiz-attempt-summary {
   display: grid;
   gap: var(--space-3);
 }
@@ -989,11 +964,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   min-height: var(--control-height-sm);
 }
 
-.class-quiz-options {
-  display: grid;
-  gap: var(--space-3);
-}
-
 .class-quiz-image {
   max-width: min(280px, 100%);
   border-radius: var(--radius-md);
@@ -1041,11 +1011,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 }
 
 /* An earlier attempt: when it was sent, then its score in a sunken tile. */
-.quiz-attempt-summary {
-  display: grid;
-  gap: var(--space-3);
-}
-
 .quiz-attempt-summary > p {
   margin: 0;
 }

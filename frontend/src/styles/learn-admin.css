@@ -28,7 +28,8 @@
   min-width: 0;
 }
 
-.admin-path-level + .admin-path-level {
+.admin-path-level + .admin-path-level,
+.admin-learning-words + .admin-learning-words {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border-subtle);
 }
@@ -59,15 +60,13 @@
   width: 8rem;
 }
 
-.admin-questions-col-difficulty {
-  width: 7rem;
-}
-
+.admin-questions-col-difficulty,
 .admin-questions-col-level {
   width: 7rem;
 }
 
-.admin-questions-col-status {
+.admin-questions-col-status,
+.admin-library-col-status {
   width: 8.5rem;
 }
 
@@ -92,10 +91,6 @@
   width: 5rem;
 }
 
-.admin-library-col-status {
-  width: 8.5rem;
-}
-
 .admin-library-col-updated {
   width: 6rem;
 }
@@ -116,11 +111,6 @@
   display: grid;
   gap: var(--space-3);
   min-width: 0;
-}
-
-.admin-learning-words + .admin-learning-words {
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
 }
 
 .admin-learning-word-row {

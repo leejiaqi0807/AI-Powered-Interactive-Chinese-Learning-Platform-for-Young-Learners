@@ -1,4 +1,4 @@
-import { computed, readonly, ref, watch, type Ref } from 'vue'
+import { readonly, ref, watchEffect, type Ref } from 'vue'
 
 /**
  * One form field checked the same way on every form: when the field is left and when the form is sent, and again on
@@ -9,11 +9,10 @@ import { computed, readonly, ref, watch, type Ref } from 'vue'
  */
 export function useFieldCheck(value: Ref<string>, check: (value: string) => string | null) {
   const error = ref<string | null>(null)
-  const currentIssue = computed(() => check(value.value))
 
   /** Checks the value now, on blur or submit; true when it is fine. */
   function validate(): boolean {
-    error.value = currentIssue.value
+    error.value = check(value.value)
     return error.value === null
   }
 
@@ -23,8 +22,8 @@ export function useFieldCheck(value: Ref<string>, check: (value: string) => stri
   }
 
   // A displayed message also follows reactive dependencies of the rule, including its language.
-  watch(currentIssue, (issue) => {
-    if (error.value !== null) error.value = issue
+  watchEffect(() => {
+    if (error.value !== null) validate()
   })
 
   return { error: readonly(error), validate, reset }

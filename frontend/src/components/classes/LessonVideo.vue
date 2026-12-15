@@ -111,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 
 import { videoBlob } from '@/api/classes'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -142,25 +142,13 @@ function normalizedDuration(seconds: number | null | undefined): number {
 }
 
 const current = ref(0)
-const length = ref(normalizedDuration(props.video.durationSeconds))
+const measured = ref(0)
+const length = computed(() => measured.value || normalizedDuration(props.video.durationSeconds))
 const durationLabel = computed(() => (length.value > 0 ? formatClock(length.value) : '--:--'))
 const seekProgress = computed(() =>
   length.value > 0 ? Math.min(100, Math.max(0, (current.value / length.value) * 100)) : 0,
 )
 let download: AbortController | null = null
-
-watch(
-  () => [props.video.streamPath, props.video.durationSeconds] as const,
-  ([nextStream, nextDuration], [prevStream]) => {
-    if (nextStream !== prevStream) {
-      release()
-      state.value = 'closed'
-    }
-    if (state.value === 'closed' || !player.value || !Number.isFinite(player.value.duration)) {
-      length.value = normalizedDuration(nextDuration)
-    }
-  },
-)
 
 function release(): void {
   download?.abort()
@@ -168,6 +156,7 @@ function release(): void {
   player.value?.pause()
   if (url.value) URL.revokeObjectURL(url.value)
   url.value = null
+  measured.value = 0
   current.value = 0
 }
 
@@ -249,8 +238,7 @@ function readTime(): void {
   const element = player.value
   if (!element) return
   current.value = Math.floor(element.currentTime)
-  const measured = normalizedDuration(element.duration)
-  if (measured > 0) length.value = measured
+  measured.value = normalizedDuration(element.duration)
 }
 
 function seek(seconds: number): void {

@@ -94,6 +94,19 @@ describe('useAudioRecorder', () => {
     expect(recorder.recording.value?.size).toBeGreaterThan(0)
   })
 
+  it('ignores a queued stop callback from a discarded take during a new recording', async () => {
+    const { recorder, track } = setup()
+    await recorder.start()
+    const stale = FakeMediaRecorder.instances[0]!.onstop!
+    recorder.reset()
+    await recorder.start()
+    stale()
+    expect(recorder.isRecording.value).toBe(true)
+    expect(track.stop).toHaveBeenCalledOnce()
+    recorder.stop()
+    expect(recorder.recording.value?.size).toBeGreaterThan(0)
+  })
+
   it('stops automatically at the maximum length', async () => {
     const { recorder } = setup()
     await recorder.start()

@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -88,49 +87,41 @@ public class AiProviderSettingsService {
 
     @Transactional(readOnly = true)
     public AdminAiProvidersDto.Response overview() {
-        List<AiFeatureConfig> rows = configs.findAllWithEditor();
-        Map<AiFeature, AiFeatureConfig> byFeature = rows.stream()
-                .collect(Collectors.toMap(AiFeatureConfig::getFeature, Function.identity()));
-        Map<AiFeature, AiRoute> routes = availability.routes(rows);
-        AiAvailabilityService.ServerDefaults defaults = availability.serverDefaults();
+        var rows = AiAvailabilityService.byFeature(configs.findAllWithEditor());
+        var defaults = availability.serverText();
         List<AdminAiProvidersDto.Feature> features = Arrays.stream(AiFeature.values())
-                .map(feature -> featureResponse(feature, byFeature.get(feature), routes.get(feature)))
+                .map(feature -> rows.computeIfAbsent(feature, AiProviderSettingsService::newRow))
+                .map(row -> featureResponse(row, availability.route(row.getFeature(), row, defaults)))
                 .toList();
-        return new AdminAiProvidersDto.Response(
-                availability.masterSwitchOn(),
-                new AdminAiProvidersDto.ServerDefaults(
-                        new AdminAiProvidersDto.TextDefaults(defaults.textConfigured(), defaults.textProvider(),
-                                defaults.textModel(), defaults.imageCapable()),
-                        new AdminAiProvidersDto.Configured(defaults.speechConfigured()),
-                        new AdminAiProvidersDto.Configured(defaults.videoConfigured())),
-                features);
+        return new AdminAiProvidersDto.Response(availability.masterSwitchOn(), availability.serverDefaults(defaults), features);
     }
 
-    private AdminAiProvidersDto.Feature featureResponse(AiFeature feature, AiFeatureConfig row, AiRoute route) {
+    private static AdminAiProvidersDto.Feature featureResponse(AiFeatureConfig row, AiRoute route) {
+        AiFeature feature = row.getFeature();
         boolean text = feature.kind().textProvider();
-        boolean secretSet = row != null && row.getSecretCiphertext() != null;
+        boolean secretSet = row.getSecretCiphertext() != null;
         AdminAiProvidersDto.Status status = new AdminAiProvidersDto.Status(
                 route.available(), route.provider(), route.model(),
                 route.problem() == null ? null : route.problem().name());
         return new AdminAiProvidersDto.Feature(
                 feature,
                 feature.kind(),
-                row == null ? AiFeatureSource.DEFAULT : row.getSource(),
+                row.getSource(),
                 revision(row),
-                row == null ? null : row.getProvider(),
-                row == null ? null : row.getApiBaseUrl(),
-                row == null ? null : row.getModelName(),
-                row == null ? null : row.getEffort(),
+                row.getProvider(),
+                row.getApiBaseUrl(),
+                row.getModelName(),
+                row.getEffort(),
                 text && secretSet,
                 text && secretSet ? row.getSecretHint() : null,
-                row == null ? null : row.getAccessId(),
-                row == null ? null : row.getAppId(),
+                row.getAccessId(),
+                row.getAppId(),
                 !text && secretSet,
                 !text && secretSet ? row.getSecretHint() : null,
-                row == null ? null : row.getDeploymentId(),
+                row.getDeploymentId(),
                 status,
-                row == null ? null : row.getUpdatedAt(),
-                row == null || row.getUpdatedByUser() == null ? null : row.getUpdatedByUser().getDisplayName());
+                row.getUpdatedAt(),
+                row.getUpdatedByUser() == null ? null : row.getUpdatedByUser().getDisplayName());
     }
 
     /** 0 for a feature never saved, then 1, 2, ... for each save. */
@@ -142,27 +133,26 @@ public class AiProviderSettingsService {
     public AdminAiProvidersDto.Response update(SecurityUserDetails admin, AiFeature feature,
             AdminAiProvidersDto.UpdateRequest request, Long expectedRevision) {
         lockWrites();
-        AiFeatureConfig row = configs.findLocked(feature).orElse(null);
+        AiFeatureConfig row = configs.findLocked(feature).orElseGet(() -> newRow(feature));
         Errors errors = new Errors();
         Wanted wanted = validate(feature, request, row, errors);
-        boolean current = isCurrent(expectedRevision, row);
-        if (errors.isEmpty()) {
-            if (wanted.matches(row, cipher, needsSecret(feature, wanted))) {
-                return overview();
-            }
-            if (!current) {
-                throw new ResponseStatusException(CONFLICT, STALE_REVISION_MESSAGE);
-            }
-        } else if (!current) {
-            // Errors in the editor's own values; the saved row is not the one it saw.
-            errors.throwIfAny();
+        boolean needsSecret = wanted.source() == AiFeatureSource.CUSTOM && feature.kind() != AiFeature.Kind.VIDEO;
+        String savedSecret = needsSecret ? cipher.decrypt(row.getSecretCiphertext()) : null;
+        if (errors.isEmpty() && wanted.matches(row, needsSecret, savedSecret)) {
+            return overview();
         }
-        checkSavedSecret(feature, wanted, row, errors);
+        if (!isCurrent(expectedRevision, row)) {
+            // Report only problems in the submitted values until the editor sees the current revision.
+            errors.throwIfAny();
+            throw new ResponseStatusException(CONFLICT, STALE_REVISION_MESSAGE);
+        }
+        if (needsSecret && wanted.newSecret() == null) {
+            checkSavedSecret(feature, wanted, row, savedSecret, errors);
+        }
         errors.throwIfAny();
-        AiFeatureConfig saved = row != null ? row : newRow(feature);
-        wanted.applyTo(saved, cipher);
-        saved.setUpdatedByUser(userRepository.getReferenceById(admin.getUserId()));
-        configs.saveAndFlush(saved);
+        wanted.applyTo(row, cipher);
+        row.setUpdatedByUser(userRepository.getReferenceById(admin.getUserId()));
+        configs.saveAndFlush(row);
         auditLogService.record(admin, UPDATE_ACTION,
                 new AuditLogService.AuditTarget(TARGET_TYPE, null, feature.name()), describe(feature, wanted));
         return overview();
@@ -183,8 +173,7 @@ public class AiProviderSettingsService {
         List<AiFeature> textFeatures = Arrays.stream(AiFeature.values())
                 .filter(feature -> feature.kind().textProvider())
                 .toList();
-        Map<AiFeature, AiFeatureConfig> rows = configs.findLockedIn(textFeatures).stream()
-                .collect(Collectors.toMap(AiFeatureConfig::getFeature, Function.identity()));
+        var rows = AiAvailabilityService.byFeature(configs.findLockedIn(textFeatures));
         AiFeatureConfig source = rows.get(from);
         if (!isCurrent(expectedRevision, source)) {
             throw new ResponseStatusException(CONFLICT, STALE_REVISION_MESSAGE);
@@ -192,19 +181,20 @@ public class AiProviderSettingsService {
         if (source == null || source.getSource() != AiFeatureSource.CUSTOM) {
             throw new ResponseStatusException(BAD_REQUEST, "Save this feature with its own (Custom) settings first.");
         }
-        if (cipher.decrypt(source.getSecretCiphertext()) == null) {
+        String sourceKey = cipher.decrypt(source.getSecretCiphertext());
+        if (sourceKey == null) {
             throw new ResponseStatusException(BAD_REQUEST,
                     "The saved key of this feature can no longer be read. Enter it again and save first.");
         }
         boolean readsImages = AiProperties.IMAGE_PROVIDERS.contains(source.getProvider());
         User editor = userRepository.getReferenceById(admin.getUserId());
-        List<String> changed = new ArrayList<>();
+        List<AiFeatureConfig> changed = new ArrayList<>();
         for (AiFeature target : textFeatures) {
             if (target == from || (target.kind() == AiFeature.Kind.IMAGE && !readsImages)) {
                 continue;
             }
             AiFeatureConfig row = rows.get(target);
-            if (row != null && (row.getSource() == AiFeatureSource.OFF || sameTextSettings(row, source))) {
+            if (row != null && (row.getSource() == AiFeatureSource.OFF || sameTextSettings(row, source, sourceKey))) {
                 continue;
             }
             AiFeatureConfig copy = row != null ? row : newRow(target);
@@ -216,26 +206,27 @@ public class AiProviderSettingsService {
             copy.setSecretCiphertext(source.getSecretCiphertext());
             copy.setSecretHint(source.getSecretHint());
             copy.setUpdatedByUser(editor);
-            configs.saveAndFlush(copy);
-            changed.add(target.name());
+            changed.add(copy);
         }
         if (!changed.isEmpty()) {
+            configs.saveAllAndFlush(changed);
+            String names = changed.stream().map(row -> row.getFeature().name()).collect(Collectors.joining(", "));
             auditLogService.record(admin, APPLY_ALL_ACTION,
                     new AuditLogService.AuditTarget(TARGET_TYPE, null, from.name()),
                     "Admin used the " + from.name() + " AI provider settings (" + source.getProvider() + ") for "
-                            + String.join(", ", changed) + ".");
+                            + names + ".");
         }
         return overview();
     }
 
-    private boolean sameTextSettings(AiFeatureConfig row, AiFeatureConfig source) {
+    private boolean sameTextSettings(AiFeatureConfig row, AiFeatureConfig source, String sourceKey) {
         return row.getSource() == AiFeatureSource.CUSTOM
                 && Objects.equals(row.getProvider(), source.getProvider())
                 && Objects.equals(row.getApiBaseUrl(), source.getApiBaseUrl())
                 && Objects.equals(row.getModelName(), source.getModelName())
                 && Objects.equals(row.getEffort(), source.getEffort())
                 // The source's key is readable (checked before), so a row without a readable key never matches.
-                && Objects.equals(cipher.decrypt(row.getSecretCiphertext()), cipher.decrypt(source.getSecretCiphertext()));
+                && sourceKey.equals(cipher.decrypt(row.getSecretCiphertext()));
     }
 
     /**
@@ -291,11 +282,6 @@ public class AiProviderSettingsService {
         return expectedRevision != null && expectedRevision == revision(row);
     }
 
-    /** Saving CUSTOM pronunciation or text settings needs a secret: a new one or a readable saved one. */
-    private static boolean needsSecret(AiFeature feature, Wanted wanted) {
-        return wanted.source() == AiFeatureSource.CUSTOM && feature.kind() != AiFeature.Kind.VIDEO;
-    }
-
     private void lockWrites() {
         systemSettings.lockOrCreateEmpty(WRITE_LOCK_KEY, LocalDateTime.now());
     }
@@ -303,6 +289,7 @@ public class AiProviderSettingsService {
     private static AiFeatureConfig newRow(AiFeature feature) {
         AiFeatureConfig row = new AiFeatureConfig();
         row.setFeature(feature);
+        row.setSource(AiFeatureSource.DEFAULT);
         return row;
     }
 
@@ -332,9 +319,6 @@ public class AiProviderSettingsService {
             String newSecret) {
 
         static Wanted keeping(AiFeatureSource source, AiFeatureConfig row) {
-            if (row == null) {
-                return new Wanted(source, null, null, null, null, null, null, null, null);
-            }
             return new Wanted(source, row.getProvider(), row.getApiBaseUrl(), row.getModelName(), row.getEffort(),
                     row.getAccessId(), row.getAppId(), row.getDeploymentId(), null);
         }
@@ -343,11 +327,7 @@ public class AiProviderSettingsService {
          * Whether saving would change nothing (a retry of the same values, or DEFAULT for a feature never saved). A
          * save without a new secret never matches a row whose secret it needs but cannot read: that save is refused.
          */
-        boolean matches(AiFeatureConfig row, AiCredentialCipher cipher, boolean needsSecret) {
-            if (row == null) {
-                return source == AiFeatureSource.DEFAULT && newSecret == null;
-            }
-            String savedSecret = cipher.decrypt(row.getSecretCiphertext());
+        boolean matches(AiFeatureConfig row, boolean needsSecret, String savedSecret) {
             return source == row.getSource()
                     && Objects.equals(provider, row.getProvider())
                     && Objects.equals(apiBaseUrl, row.getApiBaseUrl())
@@ -434,15 +414,13 @@ public class AiProviderSettingsService {
      * without a new secret need a saved one that can still be read, and a saved API key is only ever sent where it
      * was entered for (the same provider and effective base URL).
      */
-    private void checkSavedSecret(AiFeature feature, Wanted wanted, AiFeatureConfig row, Errors errors) {
-        if (!needsSecret(feature, wanted) || wanted.newSecret() != null) {
-            return;
-        }
+    private static void checkSavedSecret(AiFeature feature, Wanted wanted, AiFeatureConfig row,
+            String savedSecret, Errors errors) {
         boolean text = feature.kind().textProvider();
         String field = text ? "apiKey" : "secretKey";
-        if (row == null || row.getSecretCiphertext() == null) {
+        if (row.getSecretCiphertext() == null) {
             errors.add(field, text ? "Enter the API key." : "Enter the Tencent SecretKey.");
-        } else if (cipher.decrypt(row.getSecretCiphertext()) == null) {
+        } else if (savedSecret == null) {
             errors.add(field, text
                     ? "The saved key can no longer be read. Enter the API key again."
                     : "The saved SecretKey can no longer be read. Enter it again.");
@@ -497,8 +475,7 @@ public class AiProviderSettingsService {
             errors.add("apiKey", "Enter an API key of up to 400 printable characters without spaces.");
         }
         return new Wanted(AiFeatureSource.CUSTOM, provider, apiBaseUrl, modelName, effort,
-                row == null ? null : row.getAccessId(), row == null ? null : row.getAppId(),
-                row == null ? null : row.getDeploymentId(), apiKey);
+                row.getAccessId(), row.getAppId(), row.getDeploymentId(), apiKey);
     }
 
     private static Wanted validateSpeech(String secretId, String secretKey, String appId, Errors errors) {

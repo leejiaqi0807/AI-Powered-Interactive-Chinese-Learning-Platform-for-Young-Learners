@@ -160,8 +160,7 @@ class LessonActivityEditor {
      */
     private void applyCards(Flashcard flashcards, List<LessonResponses.KeyPhrase> cards, boolean isNew) {
         if (!isNew) {
-            flashcardItemRepository.deleteAll(content.flashcardItems(flashcards.getId()));
-            flashcardItemRepository.flush();
+            flashcardItemRepository.deleteByFlashcardId(flashcards.getId());
         }
         int order = 1;
         for (LessonResponses.KeyPhrase card : cards) {
@@ -219,8 +218,7 @@ class LessonActivityEditor {
     /** Replaces the game's matching pairs. */
     private void applyPairs(MatchingGame game, List<LessonResponses.KeyPhrase> pairs, boolean isNew) {
         if (!isNew) {
-            matchingGameItemRepository.deleteAll(content.matchingItems(game.getId()));
-            matchingGameItemRepository.flush();
+            matchingGameItemRepository.deleteByMatchingGameId(game.getId());
         }
         int order = 1;
         for (LessonResponses.KeyPhrase pair : pairs) {

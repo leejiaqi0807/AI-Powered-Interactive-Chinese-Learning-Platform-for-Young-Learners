@@ -161,7 +161,7 @@
               >
                 {{ t('plan.setup.editGoal') }}
               </button>
-              <button class="btn btn-primary" type="button" @click="retryBuild">{{ t('common.retry') }}</button>
+              <button class="btn btn-primary" type="button" @click="build">{{ t('common.retry') }}</button>
             </template>
           </template>
         </StatePanel>
@@ -274,7 +274,7 @@ import '@/styles/learn-shared.css'
 import '@/styles/plan.css'
 import '@/styles/plan-setup.css'
 
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
@@ -300,19 +300,16 @@ import { FOCUS_FOR_SKILL, LEVEL_KEYS, SELF_LEVELS, type SelfLevelChoice } from '
 import PlanResult from '@/components/plan/PlanResult.vue'
 import PlanSetupLevel from '@/components/plan/PlanSetupLevel.vue'
 import PlanSetupPath from '@/components/plan/PlanSetupPath.vue'
-import { planGoalSubmission, usePlanBuilder, type BuiltPlan } from '@/components/plan/usePlanBuilder'
+import { planGoalSubmission } from '@/components/plan/planGoalSubmission'
 import { usePlanOptions } from '@/components/plan/usePlanOptions'
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { usePageActive, usePageRedirect } from '@/composables/usePageNavigation'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
-import { planPathMessages } from '@/plugins/planPathMessages'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LevelCheckAnswer, LevelCheckResult } from '@/types/learn'
 import type { LearningPlan, PlanOptions, PlanSelfLevel } from '@/types/plan'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -379,7 +376,7 @@ const STEP_PROGRESS: Partial<Record<Step, number>> = {
 }
 
 const router = useRouter()
-const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] })
+const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const { toast, showToast } = useToast()
 const options = usePlanOptions()
 /**
@@ -402,7 +399,7 @@ const check = ref<{
   result: LevelCheckResult
   runToken: string | null
 } | null>(null)
-const plan = ref<LearningPlan | null>(null)
+const plan = shallowRef<LearningPlan | null>(null)
 const leaving = ref(false)
 const pendingAction = ref<'confirm' | 'skip' | 'rebuild' | null>(null)
 const starting = computed(() => pendingAction.value === 'confirm')
@@ -418,8 +415,7 @@ const canSaveEdit = computed(
     deadlineReady(editDraft.value) &&
     !sameGoal(editDraft.value, draft.value),
 )
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 watch(
   step,
@@ -443,24 +439,14 @@ watch(
 
 const { picked, togglePick, pickError, whenSaved } = usePlanPick(plan, () => t('plan.path.pickError'))
 
-function applyBuiltPlan({ plan: built, draft: committedDraft }: BuiltPlan): void {
-  if (committedDraft) draft.value = committedDraft
-  editDraft.value = null
-  plan.value = built
-  step.value = 'result'
-}
-
-const builder = usePlanBuilder({
-  isBuilding: () => step.value === 'building' && pendingAction.value === null,
-  canStart: () => pendingAction.value === null && !finished.value,
-  beforeRequest: whenSaved,
-  onStart: () => {
-    step.value = 'building'
-  },
-  onBuilt: applyBuiltPlan,
-  fallbackError: () => t('plan.setup.buildError'),
-})
-const { buildError, buildErrorStatus, buildErrorReason, retry: retryBuild } = builder
+const {
+  failure: buildFailure,
+  error: buildError,
+  errorStatus: buildErrorStatus,
+  errorReason: buildErrorReason,
+} = useRequestFailure((reason) => resolveApiError(reason, t('plan.setup.buildError')))
+const goalSubmission = planGoalSubmission()
+let pendingBuild: Promise<LearningPlan | null> | null = null
 const LEVEL_CHECK_RESTART_MESSAGES = [
   SERVER_MESSAGE.RESTART_LEVEL_CHECK,
   SERVER_MESSAGE.FINISH_LEVEL_CHECK_FIRST,
@@ -625,16 +611,16 @@ async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
   const stillHere = () => !isUnmounted() && version === getAuthSessionVersion()
   const hadPickError = pickError.value !== null
   setupError.value = null
-  let builtDuringSkip: BuiltPlan | null = null
+  let builtDuringSkip: LearningPlan | null = null
   try {
     // Discard after a draft already being built has reached the server, even if that build failed.
-    if (action === 'skip') {
-      builtDuringSkip = await builder.waitForPending()
+    if (action === 'skip' && pendingBuild) {
+      builtDuringSkip = await pendingBuild.catch(() => null)
     }
     await whenSaved()
     if (!stillHere()) return
     if (action === 'confirm' && !hadPickError && pickError.value !== null) return
-    const draftId = builtDuringSkip?.plan.id ?? plan.value?.id
+    const draftId = builtDuringSkip?.id ?? plan.value?.id
     await planApi[action](draftId).catch(async (reason: unknown) => {
       if (!stillHere() || !isWriteOutcomeUnknown(reason)) throw reason
       if (!(await setupActionApplied(action, draftId).catch(() => false))) throw reason
@@ -745,11 +731,8 @@ async function buildAgain(): Promise<void> {
     openGoalEditor(draft.value, { clearDeadline: true, refresh: false })
     return
   }
-  if (check.value) {
-    runGoalRebuild(draft.value)
-  } else {
-    build()
-  }
+  editDraft.value = null
+  void build()
 }
 
 function openGoalEditor(source: GoalDraft, { clearDeadline = false, refresh = true } = {}): void {
@@ -806,11 +789,48 @@ function currentLevelCheck() {
   }
 }
 
-function build(): void {
+function applyBuiltPlan(built: LearningPlan): void {
+  if (editDraft.value) draft.value = editDraft.value
   editDraft.value = null
-  const goal = goalInput(draft.value)
-  const levelCheck = currentLevelCheck()
-  void builder.run(async () => ({ plan: await planApi.build({ goal, levelCheck, language: locale.value }) }))
+  plan.value = built
+  step.value = 'result'
+}
+
+// Save outstanding class choices first. A concurrent skip needs the resulting draft ID even
+// though it takes over the screen. Keep the edit separate until the server accepts it.
+async function build(): Promise<void> {
+  if (pendingBuild || actionBusy.value || finished.value) return
+  const isStale = guardRequest()
+  const stillBuilding = () => !isStale() && step.value === 'building' && !actionBusy.value
+  const target = editDraft.value ?? draft.value
+  const language = locale.value
+  buildFailure.value = null
+  step.value = 'building'
+  try {
+    pendingBuild = whenSaved().then(async () => {
+      if (!stillBuilding()) return null
+      // An edited draft or an expired placement needs the saved level, not a replay of the test.
+      if (plan.value && (editDraft.value || check.value)) {
+        try {
+          return await goalSubmission.send(target, language, plan.value.id)
+        } catch (reason) {
+          if (
+            !stillBuilding() ||
+            apiErrorStatus(reason) !== 409 ||
+            !hasServerMessage(reason, SERVER_MESSAGE.BUILD_PLAN_FIRST)
+          )
+            throw reason
+        }
+      }
+      return planApi.build({ goal: goalInput(target), levelCheck: currentLevelCheck(), language })
+    })
+    const built = await pendingBuild
+    if (built && stillBuilding()) applyBuiltPlan(built)
+  } catch (reason) {
+    if (stillBuilding()) buildFailure.value = { reason }
+  } finally {
+    pendingBuild = null
+  }
 }
 
 function openEdit(): void {
@@ -818,33 +838,10 @@ function openEdit(): void {
   openGoalEditor(editDraft.value ?? draft.value)
 }
 
-const goalSubmission = planGoalSubmission()
-
-function runGoalRebuild(targetDraft: GoalDraft, commitDraft?: GoalDraft): void {
-  if (!commitDraft) editDraft.value = null
-  const goal = goalInput(targetDraft)
-  const levelCheck = currentLevelCheck()
-  const language = locale.value
-  void builder.run(async () => {
-    try {
-      const base = plan.value?.id
-      const updated = await goalSubmission.send(targetDraft, language, base)
-      return { plan: updated, draft: commitDraft }
-    } catch (reason) {
-      if (apiErrorStatus(reason) === 409 && hasServerMessage(reason, SERVER_MESSAGE.BUILD_PLAN_FIRST)) {
-        return { plan: await planApi.build({ goal, levelCheck, language }), draft: commitDraft }
-      }
-      throw reason
-    }
-  })
-}
-
-/** "Save and rebuild": the level check result stays; the plan is rebuilt for the new goal. */
 function rebuild(): void {
-  if (!canSaveEdit.value || !editDraft.value) return
-  const nextDraft = { ...editDraft.value }
+  if (!canSaveEdit.value) return
   editing.value = false
-  runGoalRebuild(nextDraft, nextDraft)
+  void build()
 }
 
 function reported(): void {

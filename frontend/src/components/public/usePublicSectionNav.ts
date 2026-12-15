@@ -16,33 +16,21 @@ export function usePublicSectionNav(
 ) {
   const activeId = ref<string | undefined>(sections()[0]?.id)
   // A linked short section may never reach the top. Keep it selected until scrolling resumes.
-  let pinned = false
-  let settleTimer: ReturnType<typeof setTimeout> | null = null
+  let settleUntil: number | null = null
   let scrollFrame: number | null = null
-
-  function clearSettleTimer(): void {
-    if (settleTimer !== null) {
-      window.clearTimeout(settleTimer)
-      settleTimer = null
-    }
-  }
-
-  function armSettleTimer(): void {
-    clearSettleTimer()
-    settleTimer = window.setTimeout(() => {
-      settleTimer = null
-    }, SCROLL_SETTLE_MS)
-  }
+  const listeners = new AbortController()
 
   function pinSection(id: string): void {
+    if (scrollFrame !== null) {
+      window.cancelAnimationFrame(scrollFrame)
+      scrollFrame = null
+    }
     activeId.value = id
-    pinned = true
-    armSettleTimer()
+    settleUntil = performance.now() + SCROLL_SETTLE_MS
   }
 
   function unpin(): void {
-    pinned = false
-    clearSettleTimer()
+    settleUntil = null
   }
 
   function unpinOnKeydown(event: KeyboardEvent): void {
@@ -51,7 +39,7 @@ export function usePublicSectionNav(
   }
 
   function markSectionInView(): void {
-    if (pinned) return
+    if (settleUntil !== null) return
     const entries = sections()
     const page = document.documentElement
     if (window.scrollY > 0 && window.innerHeight + window.scrollY >= page.scrollHeight - 1) {
@@ -71,13 +59,15 @@ export function usePublicSectionNav(
   }
 
   function onScroll(): void {
-    if (pinned) {
-      if (settleTimer !== null) {
-        armSettleTimer()
+    if (settleUntil !== null) {
+      const now = performance.now()
+      if (now < settleUntil) {
+        settleUntil = now + SCROLL_SETTLE_MS
         return
       }
       unpin()
     }
+
     if (scrollFrame !== null) return
     scrollFrame = window.requestAnimationFrame(() => {
       scrollFrame = null
@@ -104,23 +94,12 @@ export function usePublicSectionNav(
   watch(
     () => sections().map((entry) => entry.id),
     (ids) => {
-      if (ids.length === 0) {
-        unpin()
-        activeId.value = undefined
-        return
-      }
       if (!activeId.value || !ids.includes(activeId.value)) sync()
     },
     { flush: 'post' },
   )
 
-  watch(
-    hash,
-    (next) => {
-      followHash(next)
-    },
-    { flush: 'post' },
-  )
+  watch(hash, followHash, { flush: 'post' })
 
   // A short desktop window can scroll the rail itself. Reveal the current link without moving the article.
   watch(
@@ -144,26 +123,18 @@ export function usePublicSectionNav(
   onMounted(() => {
     // No fragment (or an unknown one) falls through to the section in view.
     followHash(window.location.hash || hash())
-    window.addEventListener('hashchange', onBrowserHashChange)
-    window.addEventListener('popstate', onBrowserHashChange)
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('scrollend', clearSettleTimer)
-    window.addEventListener('wheel', unpin, { passive: true })
-    window.addEventListener('keydown', unpinOnKeydown)
+    const { signal } = listeners
+    window.addEventListener('hashchange', onBrowserHashChange, { signal })
+    window.addEventListener('popstate', onBrowserHashChange, { signal })
+    window.addEventListener('scroll', onScroll, { signal })
+    window.addEventListener('scrollend', unpin, { signal })
+    window.addEventListener('wheel', unpin, { signal, passive: true })
+    window.addEventListener('keydown', unpinOnKeydown, { signal })
   })
 
   onBeforeUnmount(() => {
-    clearSettleTimer()
-    if (scrollFrame !== null) {
-      window.cancelAnimationFrame(scrollFrame)
-      scrollFrame = null
-    }
-    window.removeEventListener('hashchange', onBrowserHashChange)
-    window.removeEventListener('popstate', onBrowserHashChange)
-    window.removeEventListener('scroll', onScroll)
-    window.removeEventListener('scrollend', clearSettleTimer)
-    window.removeEventListener('wheel', unpin)
-    window.removeEventListener('keydown', unpinOnKeydown)
+    listeners.abort()
+    if (scrollFrame !== null) window.cancelAnimationFrame(scrollFrame)
   })
 
   return { activeId, pinSection }

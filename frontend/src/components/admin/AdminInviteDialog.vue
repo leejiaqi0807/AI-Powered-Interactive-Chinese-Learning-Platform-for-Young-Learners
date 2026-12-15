@@ -63,9 +63,9 @@ import { computed, ref, watch } from 'vue'
 import { adminUsersApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -92,12 +92,15 @@ const { error: inviteError, validate: validateInvite } = useFieldCheck(inviteEma
   return isValidEmail(email) ? null : t('adminUsers.inviteEmailInvalid', { example: EMAIL_EXAMPLE })
 })
 /** The outcome of sending the invite, announced separately from address validation. */
-const inviteFailure = ref<string | null>(null)
-const inviteProblem = computed(() => inviteError.value ?? inviteFailure.value)
+const { failure: inviteFailure, error: sendError } = useRequestFailure((reason) =>
+  isWriteOutcomeUnknown(reason)
+    ? t('adminUsers.inviteSendUnconfirmed')
+    : resolveApiError(reason, t('adminUsers.inviteFailed')),
+)
+const inviteProblem = computed(() => inviteError.value ?? sendError.value)
 const submission = retryableSubmission()
 const inviting = ref(false)
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 watch(inviteEmail, () => {
   inviteFailure.value = null
@@ -119,9 +122,7 @@ async function sendInvite(): Promise<void> {
     emit('sent', email)
   } catch (failure) {
     if (isStale()) return
-    inviteFailure.value = isWriteOutcomeUnknown(failure)
-      ? t('adminUsers.inviteSendUnconfirmed')
-      : resolveApiError(failure, t('adminUsers.inviteFailed'))
+    inviteFailure.value = { reason: failure }
   } finally {
     if (!isUnmounted()) inviting.value = false
   }

@@ -8,16 +8,17 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.dto.ai.AiStoryLineResponse;
 import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.ai.XiaomeiResponses;
 import com.example.aichinese.dto.ai.XiaomeiTurnRequest;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeatureKey;
+import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.XiaomeiScenario;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.CurrentAccount;
-import com.example.aichinese.service.ai.AiExecutionResult;
 import com.example.aichinese.service.ai.AiGateway;
 import com.example.aichinese.service.ai.AiJson;
 import com.example.aichinese.service.ai.AiPromptBuilder;
@@ -61,19 +62,25 @@ public class XiaomeiService {
                 + " change; otherwise naturalVersion and tip are null. Never correct a sentence that is already fine."
                 + " Return keys: reply (object with chinese, pinyin and translation in "
                 + AiPromptBuilder.translationLanguage(language) + "), naturalVersion, tip.";
-        AiExecutionResult result = gateway.execute(
-                AiGateway.AiCall.json(user, currentUser.getSessionId(), AiFeatureKey.XIAOMEI_CONVERSATION, language, prompt,
-                                json -> AiJson.translatedLine(AiJson.object(json, "reply")) != null)
-                        .withHistory(history(request.turns())));
-        // A "more natural" version that repeats the student's own line corrects nothing: then there is no tip either.
-        String suggested = AiJson.text(result.json(), "naturalVersion");
-        String naturalVersion = suggested == null || suggested.equals(message) ? null : suggested;
-        return new XiaomeiResponses.Reply(
-                result.status(),
-                result.userMessage(),
-                AiJson.translatedLine(AiJson.object(result.json(), "reply")),
-                naturalVersion,
-                naturalVersion == null ? null : AiJson.text(result.json(), "tip"));
+        var result = gateway.execute(AiGateway.AiCall.json(
+                user, currentUser.getSessionId(), AiFeatureKey.XIAOMEI_CONVERSATION, language, prompt,
+                json -> readReply(json, message)).withHistory(history(request.turns())));
+        return result.succeeded() ? result.value()
+                : new XiaomeiResponses.Reply(result.status(), result.userMessage(), null, null, null);
+    }
+
+    private static XiaomeiResponses.Reply readReply(Map<String, Object> json, String message) {
+        var reply = AiJson.translatedLine(AiJson.object(json, "reply"));
+        if (reply == null) {
+            return null;
+        }
+        // Repeating the learner's own words is not a correction.
+        String suggestion = AiJson.text(json, "naturalVersion");
+        if (message.equals(suggestion)) {
+            suggestion = null;
+        }
+        return new XiaomeiResponses.Reply(AiRequestStatus.SUCCESS, null, reply, suggestion,
+                suggestion == null ? null : AiJson.text(json, "tip"));
     }
 
     /**
@@ -104,19 +111,37 @@ public class XiaomeiService {
                 + " at most 60 characters in the learner's language, such as \"Studies Chinese at school\"; never a name,"
                 + " an e-mail address, a phone number, an address or another contact detail, and nothing Xiaomei already"
                 + " remembers; an empty array when there is nothing worth remembering).";
-        AiExecutionResult result = gateway.execute(
-                AiGateway.AiCall.json(user, currentUser.getSessionId(), AiFeatureKey.XIAOMEI_CONVERSATION, language, prompt,
-                                json -> AiJson.hasText(json, "feedback") && AiJson.translatedLine(AiJson.object(json, "goodbye")) != null)
-                        .withHistory(turns));
-        Map<String, Object> json = result.json();
-        return new XiaomeiResponses.Summary(
-                result.status(),
-                result.userMessage(),
-                AiJson.translatedLine(AiJson.object(json, "goodbye")),
-                AiJson.text(json, "feedback"),
+        var result = gateway.execute(AiGateway.AiCall.json(
+                user, currentUser.getSessionId(), AiFeatureKey.XIAOMEI_CONVERSATION, language, prompt,
+                XiaomeiService::readSummary).withHistory(turns));
+        // Only vetted facts may reach the memory service.
+        var summary = result.value();
+        if (summary == null) {
+            return new XiaomeiResponses.Summary(result.status(), result.userMessage(), null, null, List.of(), List.of(),
+                    memory.remember(currentUser, List.of()));
+        }
+        return new XiaomeiResponses.Summary(result.status(), null, summary.goodbye(), summary.feedback(),
+                summary.expressions(), summary.words(), memory.remember(currentUser, summary.facts()));
+    }
+
+    private record SummaryDraft(AiStoryLineResponse goodbye, String feedback, List<AiStoryLineResponse> expressions,
+            List<AiStoryLineResponse> words, List<String> facts) {
+        @Override
+        public String toString() {
+            return "SummaryDraft[facts=" + facts.size() + "]";
+        }
+    }
+
+    private static SummaryDraft readSummary(Map<String, Object> json) {
+        String feedback = AiJson.text(json, "feedback");
+        var goodbye = AiJson.translatedLine(AiJson.object(json, "goodbye"));
+        if (feedback == null || goodbye == null) {
+            return null;
+        }
+        return new SummaryDraft(goodbye, feedback,
                 AiJson.objects(json, "newExpressions", MAX_EXPRESSIONS, AiJson::translatedLine),
                 AiJson.objects(json, "wordsUsed", MAX_WORDS, AiJson::translatedLine),
-                memory.remember(currentUser, AiJson.strings(json, "remember")));
+                AiJson.strings(json, "remember"));
     }
 
     private static String scenario(XiaomeiScenario scenario) {

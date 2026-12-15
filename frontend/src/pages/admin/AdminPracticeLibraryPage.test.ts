@@ -135,7 +135,13 @@ describe('AdminPracticeLibraryPage', () => {
   it('lists the sets by title, type, level, status and date, and filters them by type on the server', async () => {
     const wrapper = await mountPage()
 
-    expect(api.practiceSets).toHaveBeenCalledWith({ q: '', type: null, status: null, page: 0, size: 10 })
+    expect(api.practiceSets).toHaveBeenCalledWith({
+      q: undefined,
+      type: undefined,
+      status: undefined,
+      page: 0,
+      size: 10,
+    })
     expect(wrapper.findAll('.admin-library-table th').map((cell) => cell.text())).toEqual([
       'Title',
       'Type',
@@ -209,7 +215,13 @@ describe('AdminPracticeLibraryPage', () => {
     api.practiceSets.mockResolvedValue(pageOf([row]))
     await clear().trigger('click')
     await flushPromises()
-    expect(api.practiceSets).toHaveBeenLastCalledWith({ q: '', type: null, status: null, page: 0, size: 10 })
+    expect(api.practiceSets).toHaveBeenLastCalledWith({
+      q: undefined,
+      type: undefined,
+      status: undefined,
+      page: 0,
+      size: 10,
+    })
     expect(wrapper.findAll('[data-testid="library-row"]')).toHaveLength(1)
   })
 

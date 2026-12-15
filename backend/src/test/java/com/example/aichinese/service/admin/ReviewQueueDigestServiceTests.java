@@ -69,7 +69,7 @@ class ReviewQueueDigestServiceTests {
     void eachWaitingQueueIsSentWithItsBadgeNumberAndAnAbsoluteLink() {
         lastRunDay("2031-03-09");
         claims("2031-03-10");
-        when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(3, 2));
+        when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(3L, 2L));
         User admin = admin("admin@example.com");
         when(userRepository.findActiveDigestAdmins()).thenReturn(List.of(admin));
 
@@ -84,7 +84,7 @@ class ReviewQueueDigestServiceTests {
     void emptyQueuesAreOmittedFromTheDigest() {
         lastRunDay("2031-03-09");
         claims("2031-03-10");
-        when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(0, 1));
+        when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(0L, 1L));
         User recipient = admin("on@example.com");
         when(userRepository.findActiveDigestAdmins()).thenReturn(List.of(recipient));
 
@@ -99,7 +99,7 @@ class ReviewQueueDigestServiceTests {
     void nothingWaitingSendsNothingAndUsesUpTheDay() {
         lastRunDay("2031-03-09");
         claims("2031-03-10");
-        when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(0, 0));
+        when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(0L, 0L));
 
         assertThat(service.sendIfDue(Clock.fixed(MORNING, ZoneOffset.UTC))).isZero();
 
@@ -133,7 +133,7 @@ class ReviewQueueDigestServiceTests {
     void theFirstRunEverCreatesTheDayRow() {
         when(settingRepository.findValueByKey(KEY)).thenReturn(Optional.empty());
         claims("2031-03-10");
-        when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(1, 0));
+        when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(1L, 0L));
         when(userRepository.findActiveDigestAdmins()).thenReturn(List.of(admin("admin@example.com")));
 
         assertThat(service.sendIfDue(Clock.fixed(MORNING, ZoneOffset.UTC))).isEqualTo(1);

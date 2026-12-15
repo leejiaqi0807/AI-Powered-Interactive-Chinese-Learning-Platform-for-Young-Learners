@@ -218,12 +218,7 @@ public class XpService {
 
         /** Awards XP once per source: a source that was already paid writes nothing. */
         public void award(String sourceType, Long sourceId, int xp, String title) {
-            if (xp <= 0 || pointsTransactionRepository.existsByStudentIdAndSourceTypeAndSourceId(
-                    student.getId(), sourceType, sourceId)) {
-                return;
-            }
-            write(sourceType, sourceId, xp, title);
-            xpEarned += xp;
+            xpEarned += awardOnce(sourceType, sourceId, xp, title);
         }
 
         /** A lesson or set was finished: First Steps and Lesson Finisher are checked on finish. */
@@ -254,17 +249,10 @@ public class XpService {
             LocalDate today = sessionDay;
             int goal = student.getDailyGoalXp();
             int todayXp = todayXp(student, today);
-            boolean reachedBefore = pointsTransactionRepository.existsByStudentIdAndSourceTypeAndSourceId(
-                    student.getId(), SOURCE_DAILY_GOAL, today.toEpochDay());
-            boolean goalJustReached = !reachedBefore && todayXp >= goal;
-            int bonus = goalJustReached ? RewardRules.DAILY_GOAL_BONUS_XP : 0;
-            int streak;
-            if (goalJustReached) {
-                write(SOURCE_DAILY_GOAL, today.toEpochDay(), bonus, "Daily goal reached");
-                streak = extendStreak(today);
-            } else {
-                streak = streak(student, today).current();
-            }
+            int bonus = todayXp >= goal
+                    ? awardOnce(SOURCE_DAILY_GOAL, today.toEpochDay(), RewardRules.DAILY_GOAL_BONUS_XP, "Daily goal reached")
+                    : 0;
+            int streak = bonus > 0 ? extendStreak(today) : streak(student, today).current();
             int totalXp = student.getTotalPoints();
             if (totalXp >= RewardRules.XP_STARTER_THRESHOLD) {
                 badge(RewardBadge.XP_STARTER);
@@ -297,7 +285,11 @@ public class XpService {
             return new XpResultResponse.RankUp(rank, RewardRules.rankXp(rank), RewardRules.rankXp(rank + 1));
         }
 
-        private void write(String sourceType, Long sourceId, int xp, String title) {
+        private int awardOnce(String sourceType, Long sourceId, int xp, String title) {
+            if (xp <= 0 || pointsTransactionRepository.existsByStudentIdAndSourceTypeAndSourceId(
+                    student.getId(), sourceType, sourceId)) {
+                return 0;
+            }
             PointsTransaction transaction = new PointsTransaction();
             transaction.setStudent(student);
             transaction.setPointsDelta(xp);
@@ -306,8 +298,9 @@ public class XpService {
             transaction.setSourceId(sourceId);
             transaction.setCreatedAt(sessionTimestamp);
             transaction.setUpdatedAt(sessionTimestamp);
-            pointsTransactionRepository.saveAndFlush(transaction);
+            pointsTransactionRepository.save(transaction);
             student.setTotalPoints(student.getTotalPoints() + xp);
+            return xp;
         }
 
         private int extendStreak(LocalDate today) {

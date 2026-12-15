@@ -76,35 +76,21 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
     List<Long> findExpiredIdsAfter(
             @Param("now") LocalDateTime now, @Param("afterId") Long afterId, Pageable pageable);
 
-    /** Acquires primary-key write locks in ascending id order for account deletion and bulk auto-close. */
+    /** Acquires primary-key write locks in ascending id order for account deletion. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r.id from SupportRequest r where r.id in :ids order by r.id asc")
     List<Long> lockIdsInOrder(@Param("ids") Collection<Long> ids);
 
-    /** Re-verifies which already-locked requests are still answered and past their auto-close deadline. */
-    @Query("""
-            select r.id from SupportRequest r
-            where r.id in :ids
-              and r.status = com.example.aichinese.entity.enums.SupportRequestStatus.ANSWERED
-              and r.closesAt <= :now
-            order by r.id asc
-            """)
-    List<Long> findExpiredIdsIn(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
-
     /**
-     * Marks already-locked expired requests solved via primary key only (avoiding secondary-index scans across the
-     * backlog). Relies on MySQL left-to-right {@code SET} evaluation: {@code r.solvedAt = r.closesAt} must stay before
-     * {@code r.closesAt = null}.
+     * Lock by primary key in the same order as account deletion. Recheck the deadline in the write itself:
+     * a reply can extend it after the candidate query. MySQL evaluates solved_at before clearing closes_at.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            update SupportRequest r
-            set r.status = com.example.aichinese.entity.enums.SupportRequestStatus.SOLVED,
-                r.solvedAt = r.closesAt,
-                r.closedBy = com.example.aichinese.entity.enums.SupportClosedBy.AUTO,
-                r.closesAt = null,
-                r.updatedAt = :now
-            where r.id in :ids
-            """)
-    int closeLockedByIds(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
+    @Query(value = """
+            update support_requests force index (primary)
+            set request_status = 'SOLVED', solved_at = closes_at, closed_by = 'AUTO', closes_at = null, updated_at = :now
+            where id in (:ids) and request_status = 'ANSWERED' and closes_at <= :now
+            order by id
+            """, nativeQuery = true)
+    void closeExpired(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
 }

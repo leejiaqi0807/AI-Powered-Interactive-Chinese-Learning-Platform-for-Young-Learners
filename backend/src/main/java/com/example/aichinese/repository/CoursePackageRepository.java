@@ -62,16 +62,35 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
     @Query("select p from CoursePackage p where p.id = :id")
     Optional<CoursePackage> findForEnrolment(@Param("id") Long id);
 
-    @Query("select p.contentStatus as status, count(p) as count from CoursePackage p group by p.contentStatus")
-    List<StatusCountProjection> groupByContentStatus();
+    /** Group each table before combining their counts. Working copies are not separate lessons. */
+    @Query("""
+            select p.contentStatus as status, count(p) as count from CoursePackage p group by p.contentStatus
+            union all
+            select l.contentStatus as status, count(l) as count from Lesson l
+            where l.revisionOf is null group by l.contentStatus
+            """)
+    List<StatusCountProjection> classAndLessonCounts();
 
     /** Published classes with a published lesson. When a learner is supplied, omit classes they already joined. */
     @Query(value = CLASS_CARDS + EXCLUDE_ENROLLED + GROUP_BY_CLASS + " order by p.createdAt desc, p.id desc",
             countQuery = COUNT_CATALOGUE)
     Page<ClassResponses.ClassCard> findCatalogue(@Param("studentId") Long studentId, Pageable pageable);
 
-    @Query(CLASS_CARDS + " and p.id in :ids" + GROUP_BY_CLASS)
-    List<ClassResponses.ClassCard> findCatalogueByIds(@Param("ids") Collection<Long> ids);
+    record PlanClass(Long id, String title, String description, String topicName, Integer bestAfterUnit, boolean joined) {
+    }
+
+    /** Preserve catalogue order for equally ranked classes. The plan needs membership instead of a lesson count. */
+    @Query("""
+            select p.id, p.title, p.description, topic.name, p.bestAfterUnit,
+                   exists (select 1 from ClassEnrolment e where e.coursePackage = p and e.student.id = :studentId)
+            """ + CATALOGUE_ROWS + GROUP_BY_CLASS + " order by p.createdAt desc, p.id desc")
+    List<PlanClass> findPlanClasses(@Param("studentId") Long studentId);
+
+    record OptionalClass(Long id, String title, Integer bestAfterUnit) {
+    }
+
+    @Query("select distinct p.id, p.title, p.bestAfterUnit" + CATALOGUE_BASE + " and p.id in :ids")
+    List<OptionalClass> findOptionalClasses(@Param("ids") Collection<Long> ids);
 
     @Query(COUNT_CATALOGUE)
     long countCatalogue(@Param("studentId") Long studentId);

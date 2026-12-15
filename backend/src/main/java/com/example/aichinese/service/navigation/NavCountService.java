@@ -4,12 +4,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.dto.account.NavCountsResponse;
-import com.example.aichinese.entity.enums.AiResponseReportStatus;
 import com.example.aichinese.entity.enums.RoleName;
-import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.LearningMistakeRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.support.SupportService;
+
+import jakarta.persistence.EntityManager;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,23 +21,17 @@ import lombok.RequiredArgsConstructor;
 public class NavCountService {
 
     private final LearningMistakeRepository mistakeRepository;
-    private final AiResponseReportRepository aiResponseReportRepository;
-    private final SupportService supportService;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public NavCountsResponse countsFor(SecurityUserDetails currentUser) {
-        Long aiReports = null;
-        Long supportOpen = null;
-        Long mistakes = null;
-        if (currentUser.hasRole(RoleName.ADMIN)) {
-            AdminQueueCounts queues = adminQueueCounts();
-            aiReports = queues.aiReports();
-            supportOpen = queues.supportOpen();
+        Long mistakes = currentUser.hasRole(RoleName.STUDENT)
+                ? mistakeRepository.countByStudentUserIdAndClearedAtIsNull(currentUser.getUserId()) : null;
+        if (!currentUser.hasRole(RoleName.ADMIN)) {
+            return new NavCountsResponse(mistakes, null, null);
         }
-        if (currentUser.hasRole(RoleName.STUDENT)) {
-            mistakes = mistakeRepository.countByStudentUserIdAndClearedAtIsNull(currentUser.getUserId());
-        }
-        return new NavCountsResponse(mistakes, aiReports, supportOpen);
+        AdminQueueCounts queues = adminQueueCounts();
+        return new NavCountsResponse(mistakes, queues.aiReports(), queues.supportOpen());
     }
 
     /**
@@ -47,11 +40,12 @@ public class NavCountService {
      */
     @Transactional(readOnly = true)
     public AdminQueueCounts adminQueueCounts() {
-        return new AdminQueueCounts(
-                aiResponseReportRepository.countByStatus(AiResponseReportStatus.PENDING_REVIEW),
-                supportService.countOpen());
+        return entityManager.createQuery("""
+                select (select count(r) from AiResponseReport r where r.status = PENDING_REVIEW),
+                       (select count(s) from SupportRequest s where s.status = OPEN)
+                """, AdminQueueCounts.class).getSingleResult();
     }
 
-    public record AdminQueueCounts(long aiReports, long supportOpen) {
+    public record AdminQueueCounts(Long aiReports, Long supportOpen) {
     }
 }

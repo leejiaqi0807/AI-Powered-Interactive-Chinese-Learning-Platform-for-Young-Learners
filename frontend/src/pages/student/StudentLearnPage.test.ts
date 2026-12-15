@@ -181,6 +181,28 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   })
 
+  it('restores the opener on Escape and dismisses a card on an outside click', async () => {
+    const { wrapper } = await mountAtRoute(StudentLearnPage, '/student/learn', { attachTo: document.body })
+    const opener = wrapper.get('[data-testid="level-13"]')
+    await opener.trigger('click')
+    expect(document.activeElement).toBe(wrapper.get('[role="dialog"]').element)
+    await wrapper.get('[role="dialog"]').trigger('keydown', { key: 'Escape' })
+    expect(document.activeElement).toBe(opener.element)
+    await opener.trigger('click')
+    await wrapper.get('.learn-path-header').trigger('click')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  })
+
+  it('retries the failed path without loading a successful daily summary again', async () => {
+    api.path.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await mountPage()
+    await wrapper.get('.state-panel button').trigger('click')
+    await flushPromises()
+    expect(api.path).toHaveBeenCalledTimes(2)
+    expect(api.today).toHaveBeenCalledOnce()
+    expect(wrapper.get('[data-testid="daily-goal"]').text()).toContain('20 / 30 XP')
+  })
+
   it('shows a finished unit with its guidebook and its whole road walked', async () => {
     const done = withUnit1((unit) => ({
       ...unit,

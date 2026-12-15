@@ -1,9 +1,10 @@
 package com.example.aichinese;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.Test;
@@ -11,31 +12,36 @@ import org.junit.jupiter.api.Test;
 import com.example.aichinese.dto.account.NavCountsResponse;
 import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.User;
-import com.example.aichinese.entity.enums.AiResponseReportStatus;
 import com.example.aichinese.entity.enums.RoleName;
-import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.LearningMistakeRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.navigation.NavCountService;
-import com.example.aichinese.service.support.SupportService;
+import com.example.aichinese.service.navigation.NavCountService.AdminQueueCounts;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 
 /** Each role sees only its own sidebar badges. */
 class NavCountServiceTests {
 
     private static final Long USER_ID = 5L;
     private final LearningMistakeRepository mistakeRepository = mock(LearningMistakeRepository.class);
-    private final AiResponseReportRepository aiResponseReportRepository = mock(AiResponseReportRepository.class);
-    private final SupportService supportService = mock(SupportService.class);
-    private final NavCountService service = new NavCountService(mistakeRepository, aiResponseReportRepository, supportService);
+    private final EntityManager entityManager = mock(EntityManager.class);
+    private final NavCountService service = new NavCountService(mistakeRepository, entityManager);
+
+    private void pendingQueues() {
+        TypedQuery<AdminQueueCounts> query = mock();
+        when(entityManager.createQuery(anyString(), eq(AdminQueueCounts.class))).thenReturn(query);
+        when(query.getSingleResult()).thenReturn(new AdminQueueCounts(1L, 4L));
+    }
 
     @Test
     void adminsSeeTheAiReportsAndSupportRequestsWaitingForThem() {
-        when(aiResponseReportRepository.countByStatus(AiResponseReportStatus.PENDING_REVIEW)).thenReturn(1L);
-        when(supportService.countOpen()).thenReturn(4L);
+        pendingQueues();
 
         assertThat(service.countsFor(user(RoleName.ADMIN))).isEqualTo(new NavCountsResponse(null, 1L, 4L));
         // The admins' daily summary e-mail reports the same numbers as these badges.
-        assertThat(service.adminQueueCounts()).isEqualTo(new NavCountService.AdminQueueCounts(1L, 4L));
+        assertThat(service.adminQueueCounts()).isEqualTo(new AdminQueueCounts(1L, 4L));
     }
 
     @Test
@@ -43,14 +49,13 @@ class NavCountServiceTests {
         when(mistakeRepository.countByStudentUserIdAndClearedAtIsNull(USER_ID)).thenReturn(6L);
 
         assertThat(service.countsFor(user(RoleName.STUDENT))).isEqualTo(new NavCountsResponse(6L, null, null));
-        verify(supportService, never()).countOpen();
+        verifyNoInteractions(entityManager);
     }
 
     @Test
     void anAccountWithBothRolesGetsBadgesForBothWorkspaces() {
         when(mistakeRepository.countByStudentUserIdAndClearedAtIsNull(USER_ID)).thenReturn(6L);
-        when(aiResponseReportRepository.countByStatus(AiResponseReportStatus.PENDING_REVIEW)).thenReturn(1L);
-        when(supportService.countOpen()).thenReturn(4L);
+        pendingQueues();
 
         assertThat(service.countsFor(user(RoleName.ADMIN, RoleName.STUDENT)))
                 .isEqualTo(new NavCountsResponse(6L, 1L, 4L));

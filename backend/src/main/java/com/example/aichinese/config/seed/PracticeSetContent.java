@@ -1,5 +1,8 @@
 package com.example.aichinese.config.seed;
 
+import static com.example.aichinese.dto.learn.PracticeItemDto.flashcard;
+import static com.example.aichinese.dto.learn.PracticeItemDto.withDistractors;
+import static com.example.aichinese.dto.learn.PracticeItemDto.word;
 import static com.example.aichinese.entity.enums.LearningStage.GUIDED;
 import static com.example.aichinese.entity.enums.LearningStage.INDEPENDENT;
 import static com.example.aichinese.entity.enums.LearningStage.SCAFFOLDED;
@@ -34,47 +37,47 @@ final class PracticeSetContent {
     private static List<SetSpec> flashcards() {
         return List.of(
                 set(PracticeType.FLASHCARDS, "Campus Words", GUIDED, 1, List.of(
-                        card("图书馆", "túshūguǎn", "library", "我在图书馆看书。", "I read at the library."),
-                        card("食堂", "shítáng", "canteen", "我们去食堂吃饭。", "We go to the canteen to eat."),
-                        card("宿舍", "sùshè", "dormitory", "我住在宿舍。", "I live in the dorm."),
-                        card("教室", "jiàoshì", "classroom", "教室在二楼。", "The classroom is on the second floor."),
-                        card("老师", "lǎoshī", "teacher", "老师好！", "Hello, teacher!"),
-                        card("同学", "tóngxué", "classmate", "他是我的同学。", "He is my classmate."))),
+                        flashcard("图书馆", "túshūguǎn", "library", "我在图书馆看书。", "I read at the library."),
+                        flashcard("食堂", "shítáng", "canteen", "我们去食堂吃饭。", "We go to the canteen to eat."),
+                        flashcard("宿舍", "sùshè", "dormitory", "我住在宿舍。", "I live in the dorm."),
+                        flashcard("教室", "jiàoshì", "classroom", "教室在二楼。", "The classroom is on the second floor."),
+                        flashcard("老师", "lǎoshī", "teacher", "老师好！", "Hello, teacher!"),
+                        flashcard("同学", "tóngxué", "classmate", "他是我的同学。", "He is my classmate."))),
                 set(PracticeType.FLASHCARDS, "Food and Drink", GUIDED, 1, List.of(
-                        card("米饭", "mǐfàn", "rice", "我要一碗米饭。", "I'd like a bowl of rice."),
-                        card("面条", "miàntiáo", "noodles", "我喜欢吃面条。", "I like noodles."),
-                        card("茶", "chá", "tea", "我喝茶。", "I drink tea."),
-                        card("咖啡", "kāfēi", "coffee", "一杯咖啡，谢谢。", "A coffee, please."),
-                        card("水", "shuǐ", "water", "我要一杯水。", "I'd like a glass of water."),
-                        card("菜单", "càidān", "menu", "请给我菜单。", "The menu, please."))),
+                        flashcard("米饭", "mǐfàn", "rice", "我要一碗米饭。", "I'd like a bowl of rice."),
+                        flashcard("面条", "miàntiáo", "noodles", "我喜欢吃面条。", "I like noodles."),
+                        flashcard("茶", "chá", "tea", "我喝茶。", "I drink tea."),
+                        flashcard("咖啡", "kāfēi", "coffee", "一杯咖啡，谢谢。", "A coffee, please."),
+                        flashcard("水", "shuǐ", "water", "我要一杯水。", "I'd like a glass of water."),
+                        flashcard("菜单", "càidān", "menu", "请给我菜单。", "The menu, please."))),
                 set(PracticeType.FLASHCARDS, "Numbers and Prices", GUIDED, 1, List.of(
-                        card("一", "yī", "one", "一个人", "one person"),
-                        card("二", "èr", "two", "二月", "February"),
-                        card("三", "sān", "three", "三本书", "three books"),
-                        card("十", "shí", "ten", "十块", "ten ringgit"),
-                        card("块", "kuài", "ringgit, dollar", "五块钱", "five ringgit"),
-                        card("多少钱", "duōshao qián", "how much (money)", "这个多少钱？", "How much is this?"))),
+                        flashcard("一", "yī", "one", "一个人", "one person"),
+                        flashcard("二", "èr", "two", "二月", "February"),
+                        flashcard("三", "sān", "three", "三本书", "three books"),
+                        flashcard("十", "shí", "ten", "十块", "ten ringgit"),
+                        flashcard("块", "kuài", "ringgit, dollar", "五块钱", "five ringgit"),
+                        flashcard("多少钱", "duōshao qián", "how much (money)", "这个多少钱？", "How much is this?"))),
                 set(PracticeType.FLASHCARDS, "Family", GUIDED, 1, List.of(
-                        card("爸爸", "bàba", "dad", "我爸爸是医生。", "My dad is a doctor."),
-                        card("妈妈", "māma", "mum", "这是我妈妈。", "This is my mum."),
-                        card("哥哥", "gēge", "older brother", "我有一个哥哥。", "I have an older brother."),
-                        card("姐姐", "jiějie", "older sister", "我姐姐在吉隆坡。", "My older sister is in Kuala Lumpur."),
-                        card("弟弟", "dìdi", "younger brother", "我弟弟十岁。", "My younger brother is ten."),
-                        card("妹妹", "mèimei", "younger sister", "妹妹喜欢猫。", "My younger sister likes cats."))),
+                        flashcard("爸爸", "bàba", "dad", "我爸爸是医生。", "My dad is a doctor."),
+                        flashcard("妈妈", "māma", "mum", "这是我妈妈。", "This is my mum."),
+                        flashcard("哥哥", "gēge", "older brother", "我有一个哥哥。", "I have an older brother."),
+                        flashcard("姐姐", "jiějie", "older sister", "我姐姐在吉隆坡。", "My older sister is in Kuala Lumpur."),
+                        flashcard("弟弟", "dìdi", "younger brother", "我弟弟十岁。", "My younger brother is ten."),
+                        flashcard("妹妹", "mèimei", "younger sister", "妹妹喜欢猫。", "My younger sister likes cats."))),
                 set(PracticeType.FLASHCARDS, "Greetings", GUIDED, 1, List.of(
-                        card("你好", "nǐ hǎo", "hello", "你好！我叫美玲。", "Hello! My name is Mei Ling."),
-                        card("谢谢", "xièxie", "thank you", "谢谢你的帮助。", "Thank you for your help."),
-                        card("再见", "zàijiàn", "goodbye", "明天见，再见！", "See you tomorrow, goodbye!"),
-                        card("对不起", "duìbuqǐ", "sorry", "对不起，我来晚了。", "Sorry, I'm late."),
-                        card("不客气", "bú kèqi", "you're welcome", "不客气！", "You're welcome!"),
-                        card("早上好", "zǎoshang hǎo", "good morning", "老师，早上好！", "Good morning, teacher!"))),
+                        flashcard("你好", "nǐ hǎo", "hello", "你好！我叫美玲。", "Hello! My name is Mei Ling."),
+                        flashcard("谢谢", "xièxie", "thank you", "谢谢你的帮助。", "Thank you for your help."),
+                        flashcard("再见", "zàijiàn", "goodbye", "明天见，再见！", "See you tomorrow, goodbye!"),
+                        flashcard("对不起", "duìbuqǐ", "sorry", "对不起，我来晚了。", "Sorry, I'm late."),
+                        flashcard("不客气", "bú kèqi", "you're welcome", "不客气！", "You're welcome!"),
+                        flashcard("早上好", "zǎoshang hǎo", "good morning", "老师，早上好！", "Good morning, teacher!"))),
                 set(PracticeType.FLASHCARDS, "Travel Words", SCAFFOLDED, 2, List.of(
-                        card("机场", "jīchǎng", "airport", "我们去机场。", "We're going to the airport."),
-                        card("飞机", "fēijī", "plane", "飞机几点起飞？", "What time does the plane take off?"),
-                        card("酒店", "jiǔdiàn", "hotel", "酒店很近。", "The hotel is close."),
-                        card("护照", "hùzhào", "passport", "我的护照在这里。", "My passport is here."),
-                        card("地铁", "dìtiě", "underground train", "我坐地铁去。", "I'm going by underground train."),
-                        card("出租车", "chūzūchē", "taxi", "我们坐出租车吧。", "Let's take a taxi."))));
+                        flashcard("机场", "jīchǎng", "airport", "我们去机场。", "We're going to the airport."),
+                        flashcard("飞机", "fēijī", "plane", "飞机几点起飞？", "What time does the plane take off?"),
+                        flashcard("酒店", "jiǔdiàn", "hotel", "酒店很近。", "The hotel is close."),
+                        flashcard("护照", "hùzhào", "passport", "我的护照在这里。", "My passport is here."),
+                        flashcard("地铁", "dìtiě", "underground train", "我坐地铁去。", "I'm going by underground train."),
+                        flashcard("出租车", "chūzūchē", "taxi", "我们坐出租车吧。", "Let's take a taxi."))));
     }
 
     private static List<SetSpec> listening() {
@@ -154,91 +157,91 @@ final class PracticeSetContent {
     private static List<SetSpec> dragDrop() {
         return List.of(
                 set(PracticeType.DRAG_DROP, "Places on Campus", SCAFFOLDED, 1, List.of(
-                        sentence("我 去 图书馆", "Wǒ qù túshūguǎn.", "I go to the library.", "吃饭 学校"),
-                        sentence("食堂 在 哪儿", "Shítáng zài nǎr?", "Where is the canteen?", "去 是"),
-                        sentence("我 住 在 宿舍", "Wǒ zhù zài sùshè.", "I live in the dorm.", "去 教室"),
-                        sentence("教室 在 二 楼", "Jiàoshì zài èr lóu.", "The classroom is on the second floor.", "三 是"))),
+                        withDistractors("我 去 图书馆", "Wǒ qù túshūguǎn.", "I go to the library.", "吃饭 学校"),
+                        withDistractors("食堂 在 哪儿", "Shítáng zài nǎr?", "Where is the canteen?", "去 是"),
+                        withDistractors("我 住 在 宿舍", "Wǒ zhù zài sùshè.", "I live in the dorm.", "去 教室"),
+                        withDistractors("教室 在 二 楼", "Jiàoshì zài èr lóu.", "The classroom is on the second floor.", "三 是"))),
                 set(PracticeType.DRAG_DROP, "Order a Drink", GUIDED, 1, List.of(
-                        sentence("我 要 一 杯 茶", "Wǒ yào yì bēi chá.", "I'd like a cup of tea.", "碗 咖啡"),
-                        sentence("你 喝 什么", "Nǐ hē shénme?", "What would you like to drink?", "吃 哪里"),
-                        sentence("不 要 冰", "Bú yào bīng.", "No ice, please.", "辣 很"),
-                        sentence("两 杯 咖啡", "Liǎng bēi kāfēi.", "Two coffees.", "二 碗"))),
+                        withDistractors("我 要 一 杯 茶", "Wǒ yào yì bēi chá.", "I'd like a cup of tea.", "碗 咖啡"),
+                        withDistractors("你 喝 什么", "Nǐ hē shénme?", "What would you like to drink?", "吃 哪里"),
+                        withDistractors("不 要 冰", "Bú yào bīng.", "No ice, please.", "辣 很"),
+                        withDistractors("两 杯 咖啡", "Liǎng bēi kāfēi.", "Two coffees.", "二 碗"))),
                 set(PracticeType.DRAG_DROP, "Ask the Way", SCAFFOLDED, 1, List.of(
-                        sentence("银行 在 哪儿", "Yínháng zài nǎr?", "Where is the bank?", "去 是"),
-                        sentence("图书馆 怎么 走", "Túshūguǎn zěnme zǒu?", "How do I get to the library?", "什么 坐"),
-                        sentence("在 左边", "Zài zuǒbian.", "It's on the left.", "右边 是"),
-                        sentence("请 一直 走", "Qǐng yìzhí zǒu.", "Please go straight on.", "坐 去"))),
+                        withDistractors("银行 在 哪儿", "Yínháng zài nǎr?", "Where is the bank?", "去 是"),
+                        withDistractors("图书馆 怎么 走", "Túshūguǎn zěnme zǒu?", "How do I get to the library?", "什么 坐"),
+                        withDistractors("在 左边", "Zài zuǒbian.", "It's on the left.", "右边 是"),
+                        withDistractors("请 一直 走", "Qǐng yìzhí zǒu.", "Please go straight on.", "坐 去"))),
                 set(PracticeType.DRAG_DROP, "Tell the Time", SCAFFOLDED, 2, List.of(
-                        sentence("现在 几 点", "Xiànzài jǐ diǎn?", "What time is it now?", "多少 号"),
-                        sentence("现在 三 点 半", "Xiànzài sān diǎn bàn.", "It's half past three.", "号 星期"),
-                        sentence("我 八 点 上课", "Wǒ bā diǎn shàngkè.", "I have class at eight.", "下课 号"),
-                        sentence("我们 七 点 见", "Wǒmen qī diǎn jiàn.", "See you at seven.", "看 半"))),
+                        withDistractors("现在 几 点", "Xiànzài jǐ diǎn?", "What time is it now?", "多少 号"),
+                        withDistractors("现在 三 点 半", "Xiànzài sān diǎn bàn.", "It's half past three.", "号 星期"),
+                        withDistractors("我 八 点 上课", "Wǒ bā diǎn shàngkè.", "I have class at eight.", "下课 号"),
+                        withDistractors("我们 七 点 见", "Wǒmen qī diǎn jiàn.", "See you at seven.", "看 半"))),
                 set(PracticeType.DRAG_DROP, "Make Plans", INDEPENDENT, 2, List.of(
-                        sentence("你 明天 有空 吗", "Nǐ míngtiān yǒu kòng ma?", "Are you free tomorrow?", "昨天 呢"),
-                        sentence("我们 一起 看 电影 吧", "Wǒmen yìqǐ kàn diànyǐng ba.", "Let's watch a film together.", "吃 吗"),
-                        sentence("周末 去 海边", "Zhōumò qù hǎibiān.", "Go to the beach at the weekend.", "明天 吃"),
-                        sentence("好 主意", "Hǎo zhǔyi!", "Good idea!", "坏 问题"))));
+                        withDistractors("你 明天 有空 吗", "Nǐ míngtiān yǒu kòng ma?", "Are you free tomorrow?", "昨天 呢"),
+                        withDistractors("我们 一起 看 电影 吧", "Wǒmen yìqǐ kàn diànyǐng ba.", "Let's watch a film together.", "吃 吗"),
+                        withDistractors("周末 去 海边", "Zhōumò qù hǎibiān.", "Go to the beach at the weekend.", "明天 吃"),
+                        withDistractors("好 主意", "Hǎo zhǔyi!", "Good idea!", "坏 问题"))));
     }
 
     private static List<SetSpec> matching() {
         return List.of(
                 set(PracticeType.MATCHING, "Numbers Match", GUIDED, 1, List.of(
-                        pair("三", "sān", "three"), pair("五", "wǔ", "five"), pair("八", "bā", "eight"),
-                        pair("十", "shí", "ten"))),
+                        word("三", "sān", "three"), word("五", "wǔ", "five"), word("八", "bā", "eight"),
+                        word("十", "shí", "ten"))),
                 set(PracticeType.MATCHING, "Family Words", GUIDED, 1, List.of(
-                        pair("爸爸", "bàba", "dad"), pair("妈妈", "māma", "mum"), pair("哥哥", "gēge", "older brother"),
-                        pair("妹妹", "mèimei", "younger sister"))),
+                        word("爸爸", "bàba", "dad"), word("妈妈", "māma", "mum"), word("哥哥", "gēge", "older brother"),
+                        word("妹妹", "mèimei", "younger sister"))),
                 set(PracticeType.MATCHING, "Places on Campus", SCAFFOLDED, 1, List.of(
-                        pair("图书馆", "túshūguǎn", "library"), pair("食堂", "shítáng", "canteen"),
-                        pair("宿舍", "sùshè", "dormitory"), pair("教室", "jiàoshì", "classroom"))),
+                        word("图书馆", "túshūguǎn", "library"), word("食堂", "shítáng", "canteen"),
+                        word("宿舍", "sùshè", "dormitory"), word("教室", "jiàoshì", "classroom"))),
                 set(PracticeType.MATCHING, "Colours", SCAFFOLDED, 2, List.of(
-                        pair("红色", "hóngsè", "red"), pair("白色", "báisè", "white"), pair("黑色", "hēisè", "black"),
-                        pair("蓝色", "lánsè", "blue"))),
+                        word("红色", "hóngsè", "red"), word("白色", "báisè", "white"), word("黑色", "hēisè", "black"),
+                        word("蓝色", "lánsè", "blue"))),
                 set(PracticeType.MATCHING, "Days of the Week", SCAFFOLDED, 2, List.of(
-                        pair("星期一", "xīngqīyī", "Monday"), pair("星期三", "xīngqīsān", "Wednesday"),
-                        pair("星期五", "xīngqīwǔ", "Friday"), pair("星期天", "xīngqītiān", "Sunday"))));
+                        word("星期一", "xīngqīyī", "Monday"), word("星期三", "xīngqīsān", "Wednesday"),
+                        word("星期五", "xīngqīwǔ", "Friday"), word("星期天", "xīngqītiān", "Sunday"))));
     }
 
     /** Pinyin to characters: the meaning is shown, the student types the pinyin and picks the word. */
     private static List<SetSpec> typing() {
         return List.of(
                 set(PracticeType.TYPING, "Greetings", GUIDED, 1, List.of(
-                        word("Thank you", "谢谢", "xièxie", "写写 歇歇 谢 写"),
-                        word("Hello", "你好", "nǐ hǎo", "你 尼好 拟好"),
-                        word("Goodbye", "再见", "zàijiàn", "在见 再 在"),
-                        word("Sorry", "对不起", "duìbuqǐ", "对 不起 队不起"),
-                        word("Teacher", "老师", "lǎoshī", "老是 老实 老"),
-                        word("Classmate", "同学", "tóngxué", "同 同穴 铜学"))),
+                        typingWord("Thank you", "谢谢", "xièxie", "写写 歇歇 谢 写"),
+                        typingWord("Hello", "你好", "nǐ hǎo", "你 尼好 拟好"),
+                        typingWord("Goodbye", "再见", "zàijiàn", "在见 再 在"),
+                        typingWord("Sorry", "对不起", "duìbuqǐ", "对 不起 队不起"),
+                        typingWord("Teacher", "老师", "lǎoshī", "老是 老实 老"),
+                        typingWord("Classmate", "同学", "tóngxué", "同 同穴 铜学"))),
                 set(PracticeType.TYPING, "Numbers", GUIDED, 1, List.of(
-                        word("Three", "三", "sān", "伞 散 山"),
-                        word("Ten", "十", "shí", "是 时 石"),
-                        word("Four", "四", "sì", "是 死 寺"),
-                        word("How much (money)", "多少钱", "duōshao qián", "多少 多 朵少钱"),
-                        word("Ringgit, dollar", "块", "kuài", "快 会 筷"),
-                        word("Two (of something)", "两", "liǎng", "量 亮 凉"))),
+                        typingWord("Three", "三", "sān", "伞 散 山"),
+                        typingWord("Ten", "十", "shí", "是 时 石"),
+                        typingWord("Four", "四", "sì", "是 死 寺"),
+                        typingWord("How much (money)", "多少钱", "duōshao qián", "多少 多 朵少钱"),
+                        typingWord("Ringgit, dollar", "块", "kuài", "快 会 筷"),
+                        typingWord("Two (of something)", "两", "liǎng", "量 亮 凉"))),
                 set(PracticeType.TYPING, "Food", SCAFFOLDED, 1, List.of(
-                        word("Tea", "茶", "chá", "查 差 叉"),
-                        word("Rice", "米饭", "mǐfàn", "米 迷饭 米范"),
-                        word("Water", "水", "shuǐ", "谁 睡 税"),
-                        word("Menu", "菜单", "càidān", "菜 才单 彩单"),
-                        word("Coffee", "咖啡", "kāfēi", "卡飞 咖 卡"),
-                        word("Noodles", "面条", "miàntiáo", "面 免条 棉条"))),
+                        typingWord("Tea", "茶", "chá", "查 差 叉"),
+                        typingWord("Rice", "米饭", "mǐfàn", "米 迷饭 米范"),
+                        typingWord("Water", "水", "shuǐ", "谁 睡 税"),
+                        typingWord("Menu", "菜单", "càidān", "菜 才单 彩单"),
+                        typingWord("Coffee", "咖啡", "kāfēi", "卡飞 咖 卡"),
+                        typingWord("Noodles", "面条", "miàntiáo", "面 免条 棉条"))),
                 set(PracticeType.TYPING, "Campus", SCAFFOLDED, 2, List.of(
-                        word("Library", "图书馆", "túshūguǎn", "图书 涂书馆 图"),
-                        word("Canteen", "食堂", "shítáng", "实堂 食 时堂"),
-                        word("Dormitory", "宿舍", "sùshè", "宿 速舍 诉舍"),
-                        word("Classroom", "教室", "jiàoshì", "叫是 教 交室"),
-                        word("Exam", "考试", "kǎoshì", "考 靠试 烤试"),
-                        word("Homework", "作业", "zuòyè", "做业 作 坐业"))),
+                        typingWord("Library", "图书馆", "túshūguǎn", "图书 涂书馆 图"),
+                        typingWord("Canteen", "食堂", "shítáng", "实堂 食 时堂"),
+                        typingWord("Dormitory", "宿舍", "sùshè", "宿 速舍 诉舍"),
+                        typingWord("Classroom", "教室", "jiàoshì", "叫是 教 交室"),
+                        typingWord("Exam", "考试", "kǎoshì", "考 靠试 烤试"),
+                        typingWord("Homework", "作业", "zuòyè", "做业 作 坐业"))),
                 set(PracticeType.TYPING, "Mixed Words", INDEPENDENT, 1, List.of(
-                        word("Home, family", "家", "jiā", "加 佳 夹"),
-                        word("Book", "书", "shū", "输 叔 舒"),
-                        word("Money", "钱", "qián", "前 潜 钳"),
-                        word("Friend", "朋友", "péngyou", "朋 碰友 朋有"),
-                        word("To like", "喜欢", "xǐhuan", "喜 洗欢 西欢"),
-                        word("To eat (a meal)", "吃饭", "chīfàn", "吃 迟饭 吃反"),
-                        word("Student", "学生", "xuésheng", "学 雪生 学声"),
-                        word("Tomorrow", "明天", "míngtiān", "明 名天 鸣天"))));
+                        typingWord("Home, family", "家", "jiā", "加 佳 夹"),
+                        typingWord("Book", "书", "shū", "输 叔 舒"),
+                        typingWord("Money", "钱", "qián", "前 潜 钳"),
+                        typingWord("Friend", "朋友", "péngyou", "朋 碰友 朋有"),
+                        typingWord("To like", "喜欢", "xǐhuan", "喜 洗欢 西欢"),
+                        typingWord("To eat (a meal)", "吃饭", "chīfàn", "吃 迟饭 吃反"),
+                        typingWord("Student", "学生", "xuésheng", "学 雪生 学声"),
+                        typingWord("Tomorrow", "明天", "míngtiān", "明 名天 鸣天"))));
     }
 
     private static SetSpec set(PracticeType type, String title, LearningStage stage, int hsk, List<PracticeItemDto> items) {
@@ -249,11 +252,7 @@ final class PracticeSetContent {
             Integer... strokesPerCharacter) {
         List<Integer> strokes = List.of(strokesPerCharacter);
         return new SetSpec(PracticeType.TRACING, new PracticeSetRequest(title, stage, 1,
-                List.of(pair(characters, pinyin, meaning)), strokes.stream().mapToInt(Integer::intValue).sum(), strokes));
-    }
-
-    private static PracticeItemDto card(String hanzi, String pinyin, String meaning, String example, String exampleMeaning) {
-        return PracticeItemDto.flashcard(hanzi, pinyin, meaning, example, exampleMeaning);
+                List.of(word(characters, pinyin, meaning)), strokes.stream().mapToInt(Integer::intValue).sum(), strokes));
     }
 
     private static PracticeItemDto listen(String prompt, String audio, String explanation, int correct,
@@ -261,17 +260,9 @@ final class PracticeSetContent {
         return PracticeItemDto.listening(prompt, audio, List.of(options), correct, explanation);
     }
 
-    private static PracticeItemDto sentence(String tiles, String pinyin, String meaning, String distractors) {
-        return PracticeItemDto.withDistractors(tiles, pinyin, meaning, distractors);
-    }
-
     /** A typing word: the meaning shown, the answer and its pinyin, and look-alike words typed the same way. */
-    private static PracticeItemDto word(String meaning, String hanzi, String pinyin, String decoys) {
+    private static PracticeItemDto typingWord(String meaning, String hanzi, String pinyin, String decoys) {
         return PracticeItemDto.withDistractors(hanzi, pinyin, meaning, decoys);
-    }
-
-    private static PracticeItemDto pair(String hanzi, String pinyin, String meaning) {
-        return PracticeItemDto.word(hanzi, pinyin, meaning);
     }
 
     private static ChoiceOptionDto text(String text) {

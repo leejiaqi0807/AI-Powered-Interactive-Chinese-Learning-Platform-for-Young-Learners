@@ -135,6 +135,10 @@ class CorsConfigTests {
             "https://100.64.0.1",
             "https://255.255.255.255",
             "https://[2001:db8::1]",
+            "https://[2001::1]",
+            "https://[2001:2::1]",
+            "https://[2001:1f::1]",
+            "https://[2001:20::1]",
             "https://[::127.0.0.1]",
             "https://[::ffff:0:127.0.0.1]",
             "https://[2002:7f00:0001::1]"
@@ -146,10 +150,10 @@ class CorsConfigTests {
                 .hasMessageContaining("public host");
     }
 
-    @Test
-    void aNumberedDnsLabelRemainsAHostName() {
+    @ParameterizedTest
+    @ValueSource(strings = {"https://127.campus.example.test", "https://[2001:2:1::1]", "https://[2001:30::1]"})
+    void acceptsDnsWithNumericLabelAndGlobalAddressesOutsideReservedPrefixes(String origin) {
         CorsConfig prod = new CorsConfig(environment("prod"));
-        String origin = "https://127.campus.example.test";
         UrlBasedCorsConfigurationSource source = corsConfigurationSource(prod, origin);
         assertThat(source.getCorsConfigurations().get("/api/**").checkOrigin(origin)).isEqualTo(origin);
     }

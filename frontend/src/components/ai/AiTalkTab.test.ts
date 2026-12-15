@@ -718,6 +718,31 @@ describe('AiTalkTab voice replies', () => {
     api.xiaomeiReply.mockResolvedValue(replyWith('真不错！'))
   })
 
+  it('handles a full recognition cycle completed before start returns exactly once', async () => {
+    vi.spyOn(FakeRecognition.prototype, 'start').mockImplementationOnce(function (this: FakeRecognition) {
+      this.hear('我很好')
+      this.stop()
+      this.stop()
+    })
+    const wrapper = mountTalk()
+    await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
+    await flushPromises()
+    expect(api.xiaomeiReply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: '我很好' }))
+    expect(wrapper.find('.ai-talk-type').exists()).toBe(false)
+  })
+
+  it('does not submit partial speech when the browser aborts recognition', async () => {
+    const wrapper = mountTalk()
+    await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
+    const recognition = FakeRecognition.last!
+    recognition.hear('我')
+    recognition.onerror?.({ error: 'aborted' })
+    recognition.stop()
+    await flushPromises()
+    expect(api.xiaomeiReply).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="ai-talk-listening"]').exists()).toBe(false)
+  })
+
   it('sends what the browser heard when the student clicks Send', async () => {
     const wrapper = mountTalk()
 

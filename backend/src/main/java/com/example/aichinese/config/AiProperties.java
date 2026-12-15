@@ -33,7 +33,7 @@ public class AiProperties {
     /** OpenAI Responses API (GPT-5.6 Luna), the provider named in the project proposal. */
     public static final String OPENAI = "openai";
 
-    /** Anthropic's Claude Messages API through the official Anthropic Java SDK; text and images. */
+    /** Anthropic's Claude Messages API; text and images. */
     public static final String ANTHROPIC = "anthropic";
 
     /** DeepSeek: the one Chat Completions alternative with an endpoint of its own. */
@@ -112,12 +112,8 @@ public class AiProperties {
     private boolean enableRealProvider;
 
     public void setProvider(String provider) {
-        this.provider = TextUtils.trimToNull(provider);
-    }
-
-    /** The provider in lower case, {@link #OPENAI} when unset. */
-    public String normalizedProvider() {
-        return provider == null ? OPENAI : provider.toLowerCase(Locale.ROOT);
+        String name = TextUtils.trimToNull(provider);
+        this.provider = name == null ? OPENAI : name.toLowerCase(Locale.ROOT);
     }
 
     public void setApiBaseUrl(String apiBaseUrl) {
@@ -130,7 +126,7 @@ public class AiProperties {
      * provider's host.
      */
     public String getApiBaseUrl() {
-        return apiBaseUrl != null ? apiBaseUrl : defaultApiBaseUrl(normalizedProvider());
+        return apiBaseUrl != null ? apiBaseUrl : defaultApiBaseUrl(provider);
     }
 
     /**
@@ -253,7 +249,7 @@ public class AiProperties {
      * {@code AI_PROVIDER} alone never sends one provider's model name to another provider.
      */
     public String getModelName() {
-        return modelName != null ? modelName : defaultModel(normalizedProvider());
+        return modelName != null ? modelName : defaultModel(provider);
     }
 
     /** The model a provider uses when none is named: none for deepseek and openai-compatible. */

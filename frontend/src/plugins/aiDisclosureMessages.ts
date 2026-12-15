@@ -1,3 +1,9 @@
+import type { DeepReadonly } from 'vue'
+
+import { AI_PROVIDER_BRANDS } from '@/types/ai'
+import type { PublicPlatformSettingsResponse } from '@/types/api'
+import { formatList } from '@/utils/format'
+
 /** Shared AI-provider and data-handling disclosures reused by Privacy Notice and Responsible AI guidance. */
 export const aiDisclosureMessages = {
   en: {
@@ -9,8 +15,6 @@ export const aiDisclosureMessages = {
       'When you submit a pronunciation check, our server sends the recording and the target text to Tencent Cloud for assessment. MandarinSpark saves the result.',
     liveVideo:
       'When you start a live call with Xiaomei, your browser connects directly to Tavus, and Tavus receives the call audio and any recent messages from the current conversation. Your camera starts off.',
-    providerDeepseek: 'DeepSeek',
-    providerAnthropic: 'Anthropic',
     otherCompatible:
       'How long an OpenAI-compatible AI service keeps requests, and whether it uses them for training, is set by its own terms.',
     // Where a provider's requests go; with several providers the pages say "depending on the feature, … or …".
@@ -31,8 +35,6 @@ export const aiDisclosureMessages = {
       'Apabila anda menghantar semakan sebutan, pelayan kami menghantar rakaman dan teks sasaran kepada Tencent Cloud untuk dinilai. MandarinSpark menyimpan hasil penilaian.',
     liveVideo:
       'Apabila anda memulakan panggilan langsung dengan Xiaomei, pelayar anda bersambung terus ke Tavus, dan Tavus menerima audio panggilan serta mesej terkini daripada perbualan semasa. Kamera anda dimatikan apabila panggilan bermula.',
-    providerDeepseek: 'DeepSeek',
-    providerAnthropic: 'Anthropic',
     otherCompatible:
       'Tempoh perkhidmatan AI yang serasi dengan OpenAI menyimpan permintaan, dan sama ada ia menggunakannya untuk latihan, ditentukan oleh termanya sendiri.',
     targetOpenAi: 'OpenAI Responses API',
@@ -50,8 +52,6 @@ export const aiDisclosureMessages = {
     pronunciation: '提交发音评测时，我们的服务器会将录音和目标文字发送给腾讯云进行评测。MandarinSpark 会保存评测结果。',
     liveVideo:
       '开始和小美实时通话时，你的浏览器会直接连接 Tavus，Tavus 会收到通话语音和当前聊天的近期消息。通话开始时，你的摄像头默认关闭。',
-    providerDeepseek: 'DeepSeek',
-    providerAnthropic: 'Anthropic',
     otherCompatible: '兼容 OpenAI 的 AI 服务保存请求的时长以及是否将其用于训练，由其自身条款决定。',
     targetOpenAi: 'OpenAI Responses API',
     targetAnthropic: 'Anthropic 的 Claude API',
@@ -60,3 +60,71 @@ export const aiDisclosureMessages = {
     piiFilter: '过滤器会移除文字中能够识别的邮箱地址、电话号码和类似身份证号码的数字，但可能遗漏个人信息。',
   },
 } as const
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** Where a provider's requests go ("the OpenAI Responses API"), with the `aiDisclosure` messages. */
+function aiProviderTarget(provider: string, t: Translate): string {
+  if (provider === 'openai') return t('aiDisclosure.targetOpenAi')
+  if (provider === 'anthropic') return t('aiDisclosure.targetAnthropic')
+  if (provider === 'openai-compatible') return t('aiDisclosure.targetCompatible')
+  return t('aiDisclosure.targetOther', { provider: AI_PROVIDER_BRANDS.get(provider) ?? provider })
+}
+
+/** What a provider does with the requests (OpenAI's store=false, or its own terms). */
+function aiProviderPolicy(provider: string, t: Translate): string {
+  if (provider === 'openai') return t('aiDisclosure.openAi')
+  if (provider === 'openai-compatible') return t('aiDisclosure.otherCompatible')
+  return t('aiDisclosure.other', { provider: AI_PROVIDER_BRANDS.get(provider) ?? provider })
+}
+
+/** These pages use different sentences but must agree on destinations, photo support and provider policies. */
+export function aiDisclosureParagraphs(
+  page: 'privacy' | 'guidance',
+  settings: DeepReadonly<PublicPlatformSettingsResponse> | null,
+  t: Translate,
+  locale: string,
+  liveVideo = Boolean(settings?.liveVideoDeploymentId),
+): string[] {
+  const providers = settings?.aiProviders
+  const lines: string[] = []
+  if (!providers) {
+    // Until settings arrive we cannot name a provider or promise any provider-specific handling.
+    if (page === 'privacy') lines.push(t('legal.privacy.aiUnknown'))
+    else lines.push(t('responsibleAi.dataWhat'), t('responsibleAi.dataUnknown'), t('responsibleAi.dataMinimise'))
+  } else if (!providers.length) {
+    lines.push(t('aiDisclosure.off'))
+  } else {
+    const photo = settings?.handwritingProvider
+    const byFeature = providers.length > 1
+    const target = formatList(
+      providers.map((provider) => aiProviderTarget(provider, t)),
+      locale,
+      'disjunction',
+    )
+    const separatePhoto = photo && (byFeature || photo !== providers[0]) ? aiProviderTarget(photo, t) : null
+
+    if (page === 'privacy') {
+      const key = byFeature
+        ? 'legal.privacy.aiSentByFeature'
+        : photo && !separatePhoto
+          ? 'legal.privacy.aiSent'
+          : 'legal.privacy.aiSentText'
+      lines.push(t(key, { target }))
+      if (separatePhoto) lines.push(t('legal.privacy.aiSentPhoto', { target: separatePhoto }))
+    } else {
+      lines.push(
+        t(photo ? 'responsibleAi.dataWhat' : 'responsibleAi.dataWhatText'),
+        t(byFeature ? 'responsibleAi.dataTargetByFeature' : 'responsibleAi.dataTarget', { target }),
+      )
+      if (separatePhoto) lines.push(t('responsibleAi.dataPhotoTarget', { target: separatePhoto }))
+      lines.push(t('responsibleAi.dataMinimise'))
+    }
+    for (const provider of providers) lines.push(aiProviderPolicy(provider, t))
+  }
+  // Pronunciation and live calls operate independently of text and photo features.
+  if (settings?.pronunciationAvailable !== false) lines.push(t('aiDisclosure.pronunciation'))
+  if (liveVideo) lines.push(t('aiDisclosure.liveVideo'))
+  if (page === 'privacy' && providers?.length !== 0) lines.push(t('legal.privacy.aiXiaomei'))
+  return lines
+}

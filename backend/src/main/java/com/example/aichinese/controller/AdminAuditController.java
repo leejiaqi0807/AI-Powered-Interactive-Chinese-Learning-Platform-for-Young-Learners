@@ -1,12 +1,8 @@
 package com.example.aichinese.controller;
 
-import static com.example.aichinese.entity.AuditLog.MAX_ACTION_TYPE_LENGTH;
-
-import java.time.LocalDate;
 import java.util.List;
 
 import org.springdoc.core.annotations.ParameterObject;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,13 +15,12 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.audit.AuditEntryResponse;
+import com.example.aichinese.dto.audit.AuditQueryParams;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.admin.AuditLogQueryService;
-import com.example.aichinese.service.admin.AuditLogQueryService.AuditFilter;
 import com.example.aichinese.service.learn.LearnClock;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Size;
 
 import lombok.RequiredArgsConstructor;
 
@@ -38,28 +33,6 @@ public class AdminAuditController {
     private final AuditLogQueryService auditLogQueryService;
     private final LearnClock clock;
 
-    /** Shared query filters for audit search and CSV export. */
-    public record AuditQueryParams(
-            @Size(max = 200, message = "Keyword must not exceed 200 characters.")
-            String keyword,
-            @Size(max = 100, message = "Choose at most {max} action types.")
-            List<@Size(max = MAX_ACTION_TYPE_LENGTH, message = "Action type must not exceed {max} characters.") String>
-                    matchedActions,
-            @Size(max = MAX_ACTION_TYPE_LENGTH, message = "Action type must not exceed {max} characters.")
-            String actionType,
-            @Size(max = 200, message = "Actor must not exceed 200 characters.")
-            String actor,
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-            LocalDate from,
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-            LocalDate to,
-            Long userId) {
-
-        AuditFilter toFilter() {
-            return new AuditFilter(keyword, actionType, actor, from, to, userId, matchedActions);
-        }
-    }
-
     /** {@code userId}: only the entries by or about that account (the Users page's "View all"). */
     @GetMapping
     public ApiResponse<PageResponse<AuditEntryResponse>> search(
@@ -68,7 +41,7 @@ public class AdminAuditController {
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ApiResponse.success(
                 "Audit logs retrieved successfully.",
-                auditLogQueryService.search(query.toFilter(), page, size));
+                auditLogQueryService.search(query, page, size));
     }
 
     @GetMapping("/actions")
@@ -87,7 +60,7 @@ public class AdminAuditController {
     public ResponseEntity<byte[]> export(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @ParameterObject @Valid @ModelAttribute AuditQueryParams query) {
-        String csv = auditLogQueryService.exportCsv(currentUser, query.toFilter());
+        String csv = auditLogQueryService.exportCsv(currentUser, query);
         return FileDownloadResponseBuilder.csvAttachment("audit-log-" + clock.today() + ".csv", csv);
     }
 }

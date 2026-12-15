@@ -57,7 +57,7 @@ public final class AccountGuards {
     /** 401 when the account was deactivated, deleted or signed out since the request's token was issued. */
     public static void requireCurrent(User user, long sessionVersion) {
         if (!isAvailable(user) || user.getSessionVersion() != sessionVersion) {
-            throw new ResponseStatusException(UNAUTHORIZED, FriendlyErrorMessageResolver.sessionExpiredMessage());
+            throw new ResponseStatusException(UNAUTHORIZED, FriendlyErrorMessageResolver.SESSION_EXPIRED);
         }
     }
 }

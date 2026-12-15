@@ -18,10 +18,10 @@
             class="btn btn-ghost btn-sm"
             type="button"
             :disabled="busy !== null"
-            :aria-busy="busy?.invite.id === invite.id && busy.action === 'resend'"
+            :aria-busy="busy?.id === invite.id && busy.action === 'resend'"
             :aria-label="t('adminUsers.resendInviteLabel', { email: invite.email })"
             data-testid="admin-users-resend-invite"
-            @click="resendInvite(invite)"
+            @click="changeInvite(invite, 'resend')"
           >
             {{ t('adminUsers.resendInvite') }}
           </button>
@@ -29,10 +29,10 @@
             class="btn btn-ghost btn-sm"
             type="button"
             :disabled="busy !== null"
-            :aria-busy="busy?.invite.id === invite.id && busy.action === 'cancel'"
+            :aria-busy="busy?.id === invite.id && busy.action === 'cancel'"
             :aria-label="t('adminUsers.cancelInviteLabel', { email: invite.email })"
             data-testid="admin-users-cancel-invite"
-            @click="cancelInvite(invite)"
+            @click="changeInvite(invite, 'cancel')"
           >
             {{ t('adminUsers.cancelInvite') }}
           </button>
@@ -59,7 +59,6 @@ import { computed, ref } from 'vue'
 import { adminUsersApi } from '@/api/ops'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -71,10 +70,7 @@ import { formatDateTime } from '@/utils/format'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
-interface InviteChange {
-  invite: AdminInvite
-  action: 'resend' | 'cancel' | 'restore'
-}
+type InviteAction = 'resend' | 'cancel' | 'restore'
 
 const emit = defineEmits<{
   toast: [message: string, action?: { readonly label: string; readonly run: () => void }]
@@ -88,13 +84,12 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ adminUsers: adminUsersMessages })
 
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 const invites = useResource(adminUsersApi.invites)
 const resend = retryableSubmission()
 const pendingInvites = computed(() => invites.data.value ?? [])
-const busy = ref<InviteChange | null>(null)
+const busy = ref<{ id: number; action: InviteAction } | null>(null)
 const { failure: actionFailure, error: actionError } = useRequestFailure()
 const stripRef = ref<HTMLElement | null>(null)
 const errorRef = ref<HTMLElement | null>(null)
@@ -112,58 +107,57 @@ function reloadAfterInvite(): void {
 
 defineExpose({ reloadAfterInvite })
 
-/** An uncertain write is checked against the specific invitation and the link's original send time. */
-async function verifyChange(pending: InviteChange, done: () => void, stale: () => boolean): Promise<void> {
-  const actual = await adminUsersApi.inviteStatus(pending.invite.id).catch(() => null)
-  if (stale()) return
-  await invites.reload()
-  if (stale()) return
-
-  const sameLink = actual?.sentAt === pending.invite.sentAt
-  const confirmed =
-    pending.action === 'cancel'
-      ? actual?.state === 'CANCELLED' && sameLink
-      : actual?.state === 'PENDING' && (pending.action === 'restore' ? sameLink : !sameLink)
-  if (confirmed) {
-    done()
-  } else {
-    actionFailure.value = { reason: null, fallback: () => t('adminUsers.inviteUnconfirmed') }
-    if (actual?.state === 'REGISTERED') emit('accepted')
-  }
-}
-
-async function changeInvite(
-  pending: InviteChange,
-  change: () => Promise<unknown>,
-  done: () => void,
-  errorKey: string,
-): Promise<void> {
+async function changeInvite(invite: AdminInvite, action: InviteAction): Promise<void> {
   if (busy.value !== null) return
+  const { id, email, sentAt } = invite
   const stale = guardRequest()
   emit('hideToast')
-  busy.value = pending
+  busy.value = { id, action }
   actionFailure.value = null
   try {
-    await change()
+    try {
+      if (action === 'resend') await resend.send(id, (key) => adminUsersApi.invite(email, key))
+      else if (action === 'cancel') await adminUsersApi.cancelInvite(id)
+      else await adminUsersApi.restoreInvite(id)
+    } catch (failure) {
+      if (stale()) return
+      if (!isWriteOutcomeUnknown(failure)) {
+        actionFailure.value = { reason: failure, fallback: () => t(`adminUsers.${action}InviteFailed`) }
+        const status = apiErrorStatus(failure)
+        const registered = status === 400 && hasServerMessage(failure, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
+        const accepted = status === 409 && hasServerMessage(failure, SERVER_MESSAGE.INVITE_ACCEPTED)
+        if (status === 404 || status === 409 || registered) await invites.reload()
+        if (!stale() && (accepted || registered)) emit('accepted')
+        return
+      }
+
+      // A cancellation or undo must affect the original link. A resend must issue a different one.
+      const actual = await adminUsersApi.inviteStatus(id).catch(() => null)
+      if (stale()) return
+      const expectedState = action === 'cancel' ? 'CANCELLED' : 'PENDING'
+      const expectedLink = action === 'resend' ? actual?.sentAt !== sentAt : actual?.sentAt === sentAt
+      if (actual?.state !== expectedState || !expectedLink) {
+        await invites.reload()
+        if (stale()) return
+        actionFailure.value = { reason: null, fallback: () => t('adminUsers.inviteUnconfirmed') }
+        if (actual?.state === 'REGISTERED') emit('accepted')
+        return
+      }
+    }
     if (stale()) return
     await invites.reload()
     if (stale()) return
-    done()
-  } catch (failure) {
-    if (stale()) return
-    if (isWriteOutcomeUnknown(failure)) {
-      await verifyChange(pending, done, stale)
-      return
+    if (action === 'cancel') {
+      emit('toast', t('adminUsers.inviteCancelled'), {
+        label: t('common.undo'),
+        run: () => void changeInvite(invite, 'restore'),
+      })
+    } else if (action === 'resend') {
+      resend.reset()
+      emit('toast', t('adminUsers.inviteResent'))
+    } else {
+      emit('toast', t('adminUsers.inviteRestored'))
     }
-    actionFailure.value = { reason: failure, fallback: () => t(errorKey) }
-    // Gone (404), conflict (409: accepted or expired), or already registered (400): refresh the strip.
-    const status = apiErrorStatus(failure)
-    const alreadyRegistered = status === 400 && hasServerMessage(failure, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
-    const alreadyAccepted = status === 409 && hasServerMessage(failure, SERVER_MESSAGE.INVITE_ACCEPTED)
-    if (status === 404 || status === 409 || alreadyRegistered) await invites.reload()
-    if (stale()) return
-    // Only an accepted/registered invite adds an account to the users table; an expired invite does not.
-    if (alreadyAccepted || alreadyRegistered) emit('accepted')
   } finally {
     if (!isUnmounted()) {
       busy.value = null
@@ -177,40 +171,5 @@ async function changeInvite(
       )
     }
   }
-}
-
-function resendInvite(invite: AdminInvite): Promise<void> {
-  return changeInvite(
-    { invite, action: 'resend' },
-    () => resend.send(invite.id, (key) => adminUsersApi.invite(invite.email, key)),
-    () => {
-      resend.reset()
-      emit('toast', t('adminUsers.inviteResent'))
-    },
-    'adminUsers.resendInviteFailed',
-  )
-}
-
-/** Cancelling runs at once: its link stops working, and Undo in the toast brings the same link back (X1.19). */
-function cancelInvite(invite: AdminInvite): Promise<void> {
-  return changeInvite(
-    { invite, action: 'cancel' },
-    () => adminUsersApi.cancelInvite(invite.id),
-    () =>
-      emit('toast', t('adminUsers.inviteCancelled'), {
-        label: t('common.undo'),
-        run: () => void restoreInvite(invite),
-      }),
-    'adminUsers.cancelInviteFailed',
-  )
-}
-
-function restoreInvite(invite: AdminInvite): Promise<void> {
-  return changeInvite(
-    { invite, action: 'restore' },
-    () => adminUsersApi.restoreInvite(invite.id),
-    () => emit('toast', t('adminUsers.inviteRestored')),
-    'adminUsers.restoreInviteFailed',
-  )
 }
 </script>

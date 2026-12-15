@@ -9,7 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
 import com.example.aichinese.entity.LearnUnit;
-import com.example.aichinese.entity.enums.PublishStatus;
 
 public interface LearnUnitRepository extends JpaRepository<LearnUnit, Long> {
 
@@ -17,6 +16,4 @@ public interface LearnUnitRepository extends JpaRepository<LearnUnit, Long> {
     Optional<LearnUnit> findLockedById(Long id);
 
     List<LearnUnit> findAllByOrderByPositionAsc();
-
-    List<LearnUnit> findByPublishStatusOrderByPositionAsc(PublishStatus publishStatus);
 }

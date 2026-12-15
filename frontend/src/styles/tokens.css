@@ -210,6 +210,7 @@
   --page-max: 1320px;
   --sidebar-width: 248px;
   --topbar-height: 64px;
+  --page-content-height: calc(100vh - var(--topbar-height) - var(--page-top) - var(--page-bottom));
   /* Sticky/scroll-padding offset matching the topbar while pinned; drops to 0px when it scrolls with the page. */
   --topbar-sticky-offset: var(--topbar-height);
   --topbar-control-size: 36px;

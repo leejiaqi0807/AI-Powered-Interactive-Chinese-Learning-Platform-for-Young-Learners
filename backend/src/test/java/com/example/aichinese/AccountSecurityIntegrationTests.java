@@ -16,8 +16,6 @@ import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
 
-import javax.crypto.SecretKey;
-
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,6 +29,7 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.WithEmailDelivery;
 
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
@@ -215,21 +214,24 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         }
     }
 
+    private JwtBuilder signedToken(User user) {
+        return Jwts.builder()
+                .subject(user.getEmail())
+                .claim("sessionVersion", user.getSessionVersion())
+                .id(UUID.randomUUID().toString())
+                .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)));
+    }
+
     @Test
     void aBearerTokenThatNamesNoBrowserSessionIsRejected() throws Exception {
         String email = uniqueEmail("w4-no-session");
         api.registerStudentAccount(email);
         User user = user(email);
-        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
         Date now = new Date();
         // Signed with the real key, current session version and not expired, but without the session claims.
-        String withoutSession = Jwts.builder()
-                .subject(email)
-                .claim("sessionVersion", user.getSessionVersion())
-                .id(UUID.randomUUID().toString())
+        String withoutSession = signedToken(user)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + 60_000L))
-                .signWith(key)
                 .compact();
 
         mockMvc.perform(api.authGet("/api/v1/auth/me", withoutSession))
@@ -242,15 +244,12 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("w4-expired");
         api.registerStudentAccount(email);
         User user = user(email);
-        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
         Date past = new Date(System.currentTimeMillis() - 120_000L);
-        String expired = Jwts.builder()
-                .subject(email)
-                .claim("sessionVersion", user.getSessionVersion())
-                .id(UUID.randomUUID().toString())
+        String expired = signedToken(user)
+                .claim("sid", refreshTokenService.issue(user, true).sessionId())
+                .claim("persistent", true)
                 .issuedAt(new Date(past.getTime() - 60_000L))
                 .expiration(past)
-                .signWith(key)
                 .compact();
 
         mockMvc.perform(api.authGet("/api/v1/auth/me", expired))

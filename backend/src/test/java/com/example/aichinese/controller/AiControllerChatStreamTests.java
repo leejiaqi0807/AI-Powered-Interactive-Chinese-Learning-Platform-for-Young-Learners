@@ -185,6 +185,45 @@ class AiControllerChatStreamTests {
     }
 
     @Test
+    void cancellingBlockedStreamsDoesNotReleaseCapacityUntilTheirWorkersExit() throws Exception {
+        CountDownLatch started = new CountDownLatch(32);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
+        CountDownLatch release = new CountDownLatch(1);
+        when(aiService.completeChat(any(), any())).thenAnswer(invocation -> {
+            started.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException cancelled) {
+                interrupted.countDown();
+                release.await(10, TimeUnit.SECONDS);
+                Thread.currentThread().interrupt();
+            }
+            return new AiChatResponse(1L, 2L, "Done", AiRequestStatus.SUCCESS);
+        });
+        try {
+            var stream = mockMvc.perform(MockMvcRequestBuilders.post(LearningApiTestClient.AI_CHAT_STREAM_PATH)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .accept(MediaType.TEXT_EVENT_STREAM)
+                            .content("{\"message\":\"Hello\"}"))
+                    .andExpect(MockMvcResultMatchers.request().asyncStarted())
+                    .andReturn();
+            for (long id = 1; id < 32; id++) {
+                User learner = new User();
+                learner.setId(id);
+                streamRunner.stream(new SecurityUserDetails(learner),
+                        new AiService.PreparedChat(learner, "en", "Hello", null, List.of()));
+            }
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            stream.getRequest().getAsyncContext().complete();
+            assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertHttpError(() -> streamRunner.stream(null, PREPARED), 429);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     void otherFailuresStayGeneric() throws Exception {
         when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         when(aiService.completeChat(any(), any())).thenThrow(new IllegalStateException("database detail"));

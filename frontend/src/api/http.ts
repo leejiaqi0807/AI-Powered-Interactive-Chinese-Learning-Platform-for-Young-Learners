@@ -6,7 +6,7 @@
 import axios, { CanceledError, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
-import { ApiEnvelopeError } from '@/utils/apiError'
+import { ApiEnvelopeError, apiErrorStatus } from '@/utils/apiError'
 import { safeSetItem, sessionOwner, storageKeys } from '@/utils/storage'
 import type { ApiResponse, AuthResponse } from '@/types/api'
 
@@ -160,7 +160,7 @@ async function refreshOnce(version: number): Promise<string | null> {
   } catch (error) {
     if (version !== authSessionVersion) return null
     const otherTabRefreshedRecently = Date.now() - otherTabRefreshAt <= RECENT_OTHER_TAB_REFRESH_MS
-    if (!axios.isAxiosError(error) || error.response?.status !== 401 || !otherTabRefreshedRecently) throw error
+    if (apiErrorStatus(error) !== 401 || !otherTabRefreshedRecently) throw error
     await new Promise((resolve) => setTimeout(resolve, OTHER_TAB_COOKIE_SETTLE_MS))
     return version === authSessionVersion ? postRefresh() : null
   }
@@ -218,36 +218,29 @@ export async function refreshAccessToken(
   ) {
     return sessionOwner() === null ? null : accessToken
   }
-  const pending = withRefreshLock(() => refreshOnce(version))
-    .then((token) => {
-      if (version !== authSessionVersion) return null
-      if (sessionOwner() === null) {
-        accessToken = null
-        return null
-      }
-      // Guard against silent cross-account credential swap when another tab overwrote the shared refresh cookie
-      // and localStorage notifications were unavailable, delayed, or cleared.
-      const nextSubject = jwtSubject(token)
-      if (sessionSubject !== null && nextSubject !== null && sessionSubject !== nextSubject) {
-        accessToken = null
-        return null
-      }
-      if (nextSubject !== null) sessionSubject ??= nextSubject
-      accessToken = token
-      return accessToken
-    })
-    .catch((error: unknown) => {
-      if (version !== authSessionVersion) return null
-      if (!axios.isAxiosError(error) || error.response?.status !== 401) throw error
-      accessToken = null
-      return null
-    })
-    .finally(() => {
-      if (refreshPromise === pending) refreshPromise = null
-    })
-
+  const pending = renewAccessToken(version).finally(() => {
+    if (refreshPromise === pending) refreshPromise = null
+  })
   refreshPromise = pending
   return pending
+}
+
+async function renewAccessToken(version: number): Promise<string | null> {
+  const token = await withRefreshLock(() => refreshOnce(version)).catch((error: unknown) => {
+    if (version !== authSessionVersion || apiErrorStatus(error) === 401) return null
+    throw error
+  })
+  if (version !== authSessionVersion) return null
+
+  // A delayed storage event may leave this tab using another account's refresh cookie.
+  const subject = jwtSubject(token)
+  if (sessionOwner() === null || (sessionSubject && subject && subject !== sessionSubject)) {
+    accessToken = null
+    return null
+  }
+  sessionSubject ??= subject
+  accessToken = token
+  return token
 }
 
 http.interceptors.request.use(

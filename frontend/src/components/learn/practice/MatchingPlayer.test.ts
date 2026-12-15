@@ -1,4 +1,4 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
@@ -21,6 +21,13 @@ const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
 vi.mock('@/api/learn', () => ({ practiceApi: api, hintApi }))
 
 import MatchingPlayer from './MatchingPlayer.vue'
+
+async function pairWords(wrapper: VueWrapper) {
+  await wrapper.get('[data-testid="word-1"]').trigger('click')
+  await wrapper.get('[data-testid="meaning-mum"]').trigger('click')
+  await wrapper.get('[data-testid="word-2"]').trigger('click')
+  await wrapper.get('[data-testid="meaning-dad"]').trigger('click')
+}
 
 describe('MatchingPlayer', () => {
   beforeEach(() => {
@@ -51,6 +58,7 @@ describe('MatchingPlayer', () => {
     await wrapper.get('[data-testid="meaning-mum"]').trigger('click')
     await wrapper.get('[data-testid="word-2"]').trigger('click')
     await wrapper.get('[data-testid="meaning-mum"]').trigger('click')
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="word-1"]').element)
     // Pairing a meaning again moves it to the new word.
     expect(wrapper.text()).toContain('1 of 3 paired')
     await wrapper.get('[data-testid="word-1"]').trigger('click')
@@ -60,6 +68,7 @@ describe('MatchingPlayer', () => {
     await wrapper.get('[data-testid="word-3"]').trigger('click')
     await wrapper.get('[data-testid="meaning-student"]').trigger('click')
 
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="matching-check"]').element)
     const progressBefore = progressVersion.value
     await wrapper.get('[data-testid="matching-check"]').trigger('click')
     await flushPromises()
@@ -119,10 +128,7 @@ describe('MatchingPlayer', () => {
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
     const elsewhere = document.body.appendChild(document.createElement('button'))
     try {
-      await wrapper.get('[data-testid="word-1"]').trigger('click')
-      await wrapper.get('[data-testid="meaning-mum"]').trigger('click')
-      await wrapper.get('[data-testid="word-2"]').trigger('click')
-      await wrapper.get('[data-testid="meaning-dad"]').trigger('click')
+      await pairWords(wrapper)
       const submit = wrapper.get<HTMLButtonElement>('[data-testid="matching-check"]')
       submit.element.focus()
       await submit.trigger('click')
@@ -136,17 +142,28 @@ describe('MatchingPlayer', () => {
     }
   })
 
+  it('discards late grades and prevents an old board from submitting as another learner', async () => {
+    const pending = deferred<AnswerCheck>()
+    api.check.mockReturnValue(pending.promise)
+    const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
+    await pairWords(wrapper)
+    const submit = wrapper.get('[data-testid="matching-check"]')
+    await submit.trigger('click')
+    const before = progressVersion.value
+    setAccessToken('another-learner')
+    pending.resolve(answerCheck({ correct: false }))
+    await flushPromises()
+    expect(progressVersion.value).toBe(before)
+    expect(wrapper.find('[data-testid="continue"]').exists()).toBe(false)
+    await submit.trigger('click')
+    expect(api.check).toHaveBeenCalledTimes(2)
+  })
+
   it('finishes the pending pair before retrying just the check that failed', async () => {
     const accepted = deferred<AnswerCheck>()
     api.check.mockReturnValueOnce(accepted.promise).mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
-    for (const [key, meaning] of [
-      ['1', 'mum'],
-      ['2', 'dad'],
-    ]) {
-      await wrapper.get(`[data-testid="word-${key}"]`).trigger('click')
-      await wrapper.get(`[data-testid="meaning-${meaning}"]`).trigger('click')
-    }
+    await pairWords(wrapper)
     const check = wrapper.get('[data-testid="matching-check"]')
     await check.trigger('click')
     await flushPromises()
@@ -173,13 +190,7 @@ describe('MatchingPlayer', () => {
     const checked = deferred<AnswerCheck>()
     api.check.mockReturnValue(checked.promise)
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
-    for (const [key, meaning] of [
-      ['1', 'mum'],
-      ['2', 'dad'],
-    ]) {
-      await wrapper.get(`[data-testid="word-${key}"]`).trigger('click')
-      await wrapper.get(`[data-testid="meaning-${meaning}"]`).trigger('click')
-    }
+    await pairWords(wrapper)
     await wrapper.get('[data-testid="matching-check"]').trigger('click')
     if (action === 'reset') await wrapper.get('[data-testid="reset"]').trigger('click')
     else {

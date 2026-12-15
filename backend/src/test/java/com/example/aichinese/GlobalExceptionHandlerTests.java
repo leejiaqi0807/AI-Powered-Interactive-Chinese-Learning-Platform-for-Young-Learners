@@ -110,17 +110,17 @@ class GlobalExceptionHandlerTests {
                         "Internal error: account is currently unavailable while loading shard 2"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-        assertThat(body(response).message()).isEqualTo(FriendlyErrorMessageResolver.serverUnavailableMessage());
+        assertThat(body(response).message()).isEqualTo(FriendlyErrorMessageResolver.SERVER_UNAVAILABLE);
     }
 
     @Test
     void blankStatusExceptionMessagesUseStatusSpecificFriendlyFallbacks() {
         assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.UNAUTHORIZED, null))
-                .isEqualTo(FriendlyErrorMessageResolver.sessionExpiredMessage());
+                .isEqualTo(FriendlyErrorMessageResolver.SESSION_EXPIRED);
         assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.FORBIDDEN, " "))
-                .isEqualTo(FriendlyErrorMessageResolver.permissionDeniedMessage());
+                .isEqualTo(FriendlyErrorMessageResolver.PERMISSION_DENIED);
         assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.NOT_FOUND, null))
-                .isEqualTo(FriendlyErrorMessageResolver.notFoundMessage());
+                .isEqualTo(FriendlyErrorMessageResolver.NOT_FOUND);
         assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.TOO_MANY_REQUESTS, null))
                 .isEqualTo(TOO_MANY_REQUESTS_MESSAGE);
     }
@@ -152,7 +152,7 @@ class GlobalExceptionHandlerTests {
         assertThat(body(response).message()).isEqualTo(message);
         assertThat(body(handler.handleResponseStatusException(new ResponseStatusException(
                 HttpStatus.FORBIDDEN, "Internal ownership check failed for lesson 42.")))
-                .message()).isEqualTo(FriendlyErrorMessageResolver.permissionDeniedMessage());
+                .message()).isEqualTo(FriendlyErrorMessageResolver.PERMISSION_DENIED);
     }
 
     @Test
@@ -190,7 +190,7 @@ class GlobalExceptionHandlerTests {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         ApiResponse<Void> body = body(response);
         assertThat(body.success()).isFalse();
-        assertThat(body.message()).isEqualTo(FriendlyErrorMessageResolver.serverUnavailableMessage());
+        assertThat(body.message()).isEqualTo(FriendlyErrorMessageResolver.SERVER_UNAVAILABLE);
         assertThat(body.message()).doesNotContain("select", "secret", "token");
     }
 
@@ -200,7 +200,7 @@ class GlobalExceptionHandlerTests {
                 new MissingServletRequestPartException("file"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(body(response).message()).isEqualTo(FriendlyErrorMessageResolver.uploadFailedMessage());
+        assertThat(body(response).message()).isEqualTo(FriendlyErrorMessageResolver.UPLOAD_FAILED);
     }
 
     @Test
@@ -254,7 +254,7 @@ class GlobalExceptionHandlerTests {
     void authenticatedValidationReturnsSafeFieldErrors() throws Exception {
         bindRequestPath(PROFILE_PATH);
 
-        ResponseEntity<ApiResponse<Void>> response = handler.handleMethodArgumentNotValidException(
+        ResponseEntity<ApiResponse<Void>> response = handler.handleValidation(
                 validationException(
                         fieldError("displayName", "Display name is required."),
                         fieldError("email", "Email is required.")));
@@ -270,7 +270,7 @@ class GlobalExceptionHandlerTests {
     void validationDropsOverlongFieldKeys() throws Exception {
         bindRequestPath(PROFILE_PATH);
 
-        ApiResponse<Void> body = body(handler.handleMethodArgumentNotValidException(validationException(
+        ApiResponse<Void> body = body(handler.handleValidation(validationException(
                 fieldError("a".repeat(81), "Too long."),
                 fieldError("b".repeat(80), "Kept."))));
 
@@ -281,7 +281,7 @@ class GlobalExceptionHandlerTests {
     void validationFlattensNestedFieldKeysAndStripsUnsafeCharacters() throws Exception {
         bindRequestPath(PROFILE_PATH);
 
-        ApiResponse<Void> body = body(handler.handleMethodArgumentNotValidException(validationException(
+        ApiResponse<Void> body = body(handler.handleValidation(validationException(
                 fieldError("items[0].name", "Nested."),
                 fieldError("bad<key>", "Unsafe."),
                 fieldError("[]", "Nothing left."))));
@@ -296,7 +296,7 @@ class GlobalExceptionHandlerTests {
         request.setContextPath(contextPath);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
 
-        ApiResponse<Void> body = body(handler.handleMethodArgumentNotValidException(
+        ApiResponse<Void> body = body(handler.handleValidation(
                 validationException(fieldError("email", "Email address is required."))));
 
         assertThat(body.fieldErrors()).isEmpty();
@@ -315,7 +315,7 @@ class GlobalExceptionHandlerTests {
         MethodValidationResult result = MethodValidationResult.create(
                 new Object(), parameter.getMethod(), List.<ParameterValidationResult>of(paramErrors));
 
-        ApiResponse<Void> body = body(handler.handleMethodValidationException(new HandlerMethodValidationException(result)));
+        ApiResponse<Void> body = body(handler.handleValidation(new HandlerMethodValidationException(result)));
 
         assertThat(body.fieldErrors()).containsOnlyKeys("message");
         assertThat(body.fieldErrors().get("message")).containsExactly("Message is required.");
@@ -329,11 +329,11 @@ class GlobalExceptionHandlerTests {
         ConstraintViolationException exception = new ConstraintViolationException(Set.of(violation));
 
         bindRequestPath(PROFILE_PATH);
-        ApiResponse<Void> authenticated = body(handler.handleConstraintViolationException(exception));
+        ApiResponse<Void> authenticated = body(handler.handleValidation(exception));
         assertThat(authenticated.fieldErrors()).containsEntry("pageSize", List.of("Must be at least 1."));
 
         bindRequestPath("/api/v1/auth/login");
-        ApiResponse<Void> publicAuth = body(handler.handleConstraintViolationException(exception));
+        ApiResponse<Void> publicAuth = body(handler.handleValidation(exception));
         assertThat(publicAuth.fieldErrors()).isEmpty();
     }
 

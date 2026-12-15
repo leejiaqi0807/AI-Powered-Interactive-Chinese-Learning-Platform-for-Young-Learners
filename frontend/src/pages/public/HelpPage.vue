@@ -247,10 +247,6 @@ const { activeId, pinSection } = usePublicSectionNav(
   useTemplateRef<HTMLElement>('rail'),
   () => route.hash,
 )
-const shownQuery = computed(() =>
-  query.value.length > SHOWN_QUERY_LENGTH ? `${truncateText(query.value, SHOWN_QUERY_LENGTH)}…` : query.value,
-)
-
 // The live-call disclosure follows the live video deployment the server names.
 const { liveVideoDeploymentId } = usePublicPlatformSettings()
 
@@ -302,13 +298,12 @@ const visibleTopics = computed(() => {
     }))
     .filter((topic) => topic.items.length > 0)
 })
-const matchCount = computed(() => visibleTopics.value.reduce((count, topic) => count + topic.items.length, 0))
-/** "1 result for “xp”", or what to do when nothing matches; empty without a search. */
 const searchSummary = computed(() => {
-  if (!query.value) return ''
-  return matchCount.value
-    ? t('help.searchResults', { query: shownQuery.value }, matchCount.value)
-    : t('help.searchEmpty', { query: shownQuery.value })
+  const text = query.value
+  if (!text) return ''
+  const count = visibleTopics.value.reduce((total, topic) => total + topic.items.length, 0)
+  const shown = text.length > SHOWN_QUERY_LENGTH ? `${truncateText(text, SHOWN_QUERY_LENGTH)}…` : text
+  return count ? t('help.searchResults', { query: shown }, count) : t('help.searchEmpty', { query: shown })
 })
 
 const searchInput = useTemplateRef<HTMLInputElement>('searchInput')
@@ -369,12 +364,11 @@ const sendError = computed(() => {
   return t(sendFailure.value.outcomeUnknown ? 'help.sendFailed' : 'help.sendRefused', { reason: cause })
 })
 const sendButtonDescribedBy = computed(() => {
-  const ids = [
-    emailError.value ? 'help-email-error' : null,
-    messageError.value ? 'help-message-error' : null,
-    sendError.value ? 'help-send-error' : null,
-  ].filter((id): id is string => id !== null)
-  return ids.length ? ids.join(' ') : undefined
+  const ids = []
+  if (emailError.value) ids.push('help-email-error')
+  if (messageError.value) ids.push('help-message-error')
+  if (sendError.value) ids.push('help-send-error')
+  return ids.join(' ') || undefined
 })
 const sendLabel = computed(() => {
   if (sending.value) return t('common.sending')

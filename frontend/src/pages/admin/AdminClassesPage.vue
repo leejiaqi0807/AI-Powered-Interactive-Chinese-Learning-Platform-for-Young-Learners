@@ -165,7 +165,7 @@
         <DataNotice :error="topicsError" @retry="reloadTopics" />
         <ClassDetailsFields
           ref="newClassFields"
-          v-model="newClass"
+          v-model="form"
           :themes="themes"
           :learn-units="learnUnits"
           :disabled="creating"
@@ -205,7 +205,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, watch } from 'vue'
+import { onMounted, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { adminClassesApi } from '@/api/adminClasses'
@@ -215,7 +215,7 @@ import { reloadContentCounts } from '@/components/admin/adminContentCounts'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
 import { useAdminContentList } from '@/components/admin/useAdminContentList'
-import { useClassFormOptions } from '@/components/admin/useClassFormOptions'
+import { useClassForm } from '@/components/admin/useClassForm'
 import ClassDetailsFields from '@/components/classes/ClassDetailsFields.vue'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
@@ -224,7 +224,6 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
-import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useToast } from '@/composables/useToast'
@@ -232,12 +231,10 @@ import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminContentRow, AdminContentType } from '@/types/adminClasses'
 import { CONTENT_STATUSES } from '@/types/api'
 import { resolveApiError } from '@/utils/apiError'
-import { classDetailsForm, classDetailsPayload } from '@/utils/classes'
 import { formatShortDate } from '@/utils/format'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
-const PAGE_SIZE = 10
 const TYPES: readonly AdminContentType[] = ['CLASS', 'LESSON']
 
 const { t } = useLocalMessages({ adminClasses: adminClassesMessages })
@@ -261,17 +258,9 @@ const {
   searchOnly,
   clearFilters,
 } = useAdminContentList<AdminContentType, AdminContentRow>({
-  routeName: 'admin-classes',
   types: TYPES,
   tabKey: 'classes',
-  load: (query) =>
-    adminClassesApi.list({
-      keyword: query.keyword || undefined,
-      type: query.type || undefined,
-      status: query.status || undefined,
-      page: query.page,
-      size: PAGE_SIZE,
-    }),
+  load: adminClassesApi.list,
 })
 
 function openRow(row: AdminContentRow): void {
@@ -303,23 +292,25 @@ const newClassOpen = ref(false)
 const creating = ref(false)
 const createError = ref<string | null>(null)
 const pageError = ref<string | null>(null)
-const newClass = ref(classDetailsForm())
-const { themes, topicsError, reloadTopics, learnUnits, load: loadFormOptions } = useClassFormOptions()
-const newClassTitle = computed(() => newClass.value.title)
 const {
-  error: titleError,
-  validate: validateTitle,
-  reset: resetTitleError,
-} = useFieldCheck(newClassTitle, (value) => (value.trim() ? null : t('adminClasses.form.titleMissing')))
-
-watch(newClass, () => {
+  form,
+  payload: detailsPayload,
+  reset: resetForm,
+  titleError,
+  validateTitle,
+  themes,
+  topicsError,
+  reloadTopics,
+  learnUnits,
+  load: loadFormOptions,
+} = useClassForm(() => t('adminClasses.form.titleMissing'))
+watch(form, () => {
   createError.value = null
 })
 
 function openNewClass(): void {
   submission.reset()
-  newClass.value = classDetailsForm()
-  resetTitleError()
+  resetForm()
   createError.value = null
   pageError.value = null
   loadFormOptions()
@@ -332,7 +323,7 @@ async function createClass(): Promise<void> {
     newClassFields.value?.focusTitle()
     return
   }
-  const payload = classDetailsPayload(newClass.value)
+  const payload = detailsPayload.value
   const authSession = getAuthSessionVersion()
   creating.value = true
   createError.value = null

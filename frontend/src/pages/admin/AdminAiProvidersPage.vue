@@ -17,12 +17,12 @@
       tone="error"
       :title="t('adminAi.providers.loadError')"
       :message="resource.error.value"
-      @retry="reloadProviders"
+      @retry="resource.reload"
     />
 
     <template v-else-if="providers">
       <!-- A reload that fails keeps every card and its draft on screen. -->
-      <DataNotice :error="resource.error.value" :on-retry="reloadProviders" />
+      <DataNotice :error="resource.error.value" :on-retry="retryLoad" />
 
       <section class="panel admin-detail" :aria-labelledby="`${baseId}-title`">
         <div class="admin-detail-heading">
@@ -143,13 +143,21 @@ const GROUPS = [
 const { t } = useLocalMessages({ adminAi: adminAiMessages })
 const baseId = useId()
 const { toast, showToast } = useToast()
-const guardRequest = useStaleGuard()
+const { guardRequest } = useStaleGuard()
 
 const resource = useResource(adminAiApi.providers)
 const providers = resource.data
+const byFeature = computed(() => new Map(providers.value?.features.map((config) => [config.feature, config])))
 
-function reloadProviders(): void {
-  void resource.reload()
+// Retry only the requested reload. A later save must never complete an earlier request to discard a draft.
+const retryLoad = shallowRef<() => void>()
+async function reloadProviders(onLoaded?: () => void): Promise<void> {
+  const retry = () => void reloadProviders(onLoaded)
+  retryLoad.value = retry
+  await resource.reload()
+  if (retryLoad.value !== retry || resource.error.value) return
+  retryLoad.value = undefined
+  onLoaded?.()
 }
 
 /**
@@ -157,22 +165,22 @@ function reloadProviders(): void {
  * older versions of features saved meanwhile: per feature the higher revision wins (a tie takes the answer), the master
  * switch and server defaults come from the answer.
  */
-function merge(updated: AdminAiProviders): void {
-  const known = new Map((providers.value?.features ?? []).map((config) => [config.feature, config]))
+function saved(updated: AdminAiProviders, message: string): void {
+  showToast(message)
+  retryLoad.value = undefined
   resource.replace({
     ...updated,
     features: updated.features.map((next) => {
-      const kept = known.get(next.feature)
+      const kept = byFeature.value.get(next.feature)
       return kept && kept.revision > next.revision ? kept : next
     }),
   })
 }
 
 const groups = computed(() => {
-  const byFeature = new Map((providers.value?.features ?? []).map((config) => [config.feature, config]))
   return GROUPS.map((group) => ({
     ...group,
-    features: group.features.flatMap((feature) => byFeature.get(feature) ?? []),
+    features: group.features.flatMap((feature) => byFeature.value.get(feature) ?? []),
   })).filter((group) => group.features.length > 0)
 })
 
@@ -209,11 +217,6 @@ const { leaveTarget, leaveWithoutSaving, trackSave } = useEditorLeaveGuard(
   dirty,
 )
 
-function saved(updated: AdminAiProviders, message: string): void {
-  merge(updated)
-  showToast(message)
-}
-
 // "Use these settings for all text features", after a confirmation.
 const applyFrom = shallowRef<AdminAiFeatureConfig | null>(null)
 const applying = ref(false)
@@ -240,16 +243,15 @@ async function applyAll(): Promise<void> {
   try {
     const updated = await adminAiApi.applyProviderToAll(from.feature, from.revision)
     if (isStale()) return
-    merge(updated)
+    saved(updated, t('adminAi.providers.applyAllDone'))
     applyFrom.value = null
-    showToast(t('adminAi.providers.applyAllDone'))
   } catch (reason) {
     if (isStale()) return
     if (apiErrorStatus(reason) === 409) {
       // The source feature was saved meanwhile: nothing was copied. The cards show the saved values again.
       applyFrom.value = null
       showToast(t('adminAi.providers.applyAllConflict', { feature: t(`adminAi.providers.feature.${from.feature}`) }))
-      reloadProviders()
+      void reloadProviders()
     } else {
       applyFailure.value = { reason }
     }

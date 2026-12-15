@@ -175,7 +175,7 @@
           :disabled="saving"
           :aria-busy="saving"
           data-testid="publish-class-confirm"
-          @click="publish"
+          @click="changeStatus('publish')"
         >
           {{ t('adminClasses.page.publish') }}
         </button>
@@ -192,7 +192,7 @@
       :busy="saving"
       :error="dialogError"
       @cancel="dialog = null"
-      @confirm="archive"
+      @confirm="changeStatus('archive')"
     />
     <ConfirmDialog
       :open="dialog === 'delete'"
@@ -225,7 +225,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { adminClassesApi } from '@/api/adminClasses'
 import AdminClassUnits from '@/components/admin/AdminClassUnits.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
-import { useClassFormOptions } from '@/components/admin/useClassFormOptions'
+import { useClassForm } from '@/components/admin/useClassForm'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import ClassDetailsFields from '@/components/classes/ClassDetailsFields.vue'
 import AppBreadcrumb from '@/components/common/AppBreadcrumb.vue'
@@ -239,12 +239,11 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
-import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
-import type { AdminClassPage, AdminUnit, ClassDetailsPayload } from '@/types/adminClasses'
+import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { classDetailsForm, classDetailsPayload } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
@@ -274,19 +273,32 @@ const tab = computed(() => (route.params.tab === 'details' ? 'details' : 'lesson
 
 const resource = useRecordById(classId, adminClassesApi.classPage)
 const page = resource.data
-const { themes, topicsError, reloadTopics, learnUnits, load: loadFormOptions } = useClassFormOptions()
+const {
+  form,
+  payload: detailsPayload,
+  reset: resetForm,
+  titleError,
+  validateTitle,
+  themes,
+  topicsError,
+  reloadTopics,
+  learnUnits,
+  load: loadFormOptions,
+} = useClassForm(() => t('adminClasses.form.titleMissing'))
 const themeOptions = computed(() => {
   const current = page.value?.category
   if (!current || themes.value.some((topic) => topic.id === current.id)) return themes.value
   return [current, ...themes.value]
 })
 
+let detailsBase: AdminClassPage | undefined
 let pageVersion = 0
 onBeforeUnmount(() => pageVersion++)
 watch(
   classId,
   () => {
     pageVersion++
+    detailsBase = undefined
     detailsConflict.value = false
     saving.value = false
     dialog.value = null
@@ -344,20 +356,10 @@ const archiveClassButton = ref<HTMLButtonElement | null>(null)
 const publishClassButton = ref<HTMLButtonElement | null>(null)
 const deleteClassButton = ref<HTMLButtonElement | null>(null)
 const restoreClassButton = ref<HTMLButtonElement | null>(null)
-const form = ref(classDetailsForm())
-let detailsBase: AdminClassPage | undefined
-const formTitle = computed(() => form.value.title)
-const {
-  error: titleError,
-  validate: validateTitle,
-  reset: resetTitleError,
-} = useFieldCheck(formTitle, (value) => (value.trim() ? null : t('adminClasses.form.titleMissing')))
-
 function fillDetails(current: AdminClassPage): void {
   detailsBase = current
   detailsConflict.value = false
-  form.value = classDetailsForm(current)
-  resetTitleError()
+  resetForm(current)
 }
 
 function detailsSnapshotOf(current: AdminClassPage): string {
@@ -365,7 +367,6 @@ function detailsSnapshotOf(current: AdminClassPage): string {
 }
 
 /** Details typed but not saved, compared as the server stores them: trimmed, an empty description is none. */
-const detailsPayload = computed(() => classDetailsPayload(form.value))
 const detailsSnapshot = computed(() => JSON.stringify(detailsPayload.value))
 const savedDetailsSnapshot = computed(() => (page.value ? detailsSnapshotOf(page.value) : null))
 const detailsDirty = computed(() => editable.value && detailsSnapshot.value !== savedDetailsSnapshot.value)
@@ -377,10 +378,7 @@ const archiveMessage = computed(() => {
     : message
 })
 
-let selfSyncedPage: AdminClassPage | null = null
-
 function replaceFromDetailsSave(saved: AdminClassPage, syncForm: boolean): void {
-  selfSyncedPage = saved
   detailsBase = saved
   resource.replace(saved)
   if (syncForm) fillDetails(saved)
@@ -391,10 +389,8 @@ function replaceFromDetailsSave(saved: AdminClassPage, syncForm: boolean): void 
  * it had no local edits relative to the previous snapshot, while keeping genuine unsaved edits intact.
  */
 watch(page, (current, previous) => {
-  const skipped = current === selfSyncedPage
-  selfSyncedPage = null
-  if (!current || skipped) return
-  if (previous?.id !== current.id || (previous != null && detailsSnapshot.value === detailsSnapshotOf(previous))) {
+  if (!current || current === detailsBase) return
+  if (previous?.id !== current.id || detailsSnapshot.value === detailsSnapshotOf(previous)) {
     fillDetails(current)
   }
 })
@@ -459,13 +455,11 @@ async function run(
 }
 
 /** Keep the revision the form was filled from even when a separate unit or lesson refreshes the page. */
-async function writeDetails(
-  id: number,
-  payload: ClassDetailsPayload,
-  isCurrent: () => boolean,
-): Promise<AdminClassPage> {
+async function writeDetails(id: number, isCurrent: () => boolean): Promise<void> {
+  const submitted = detailsSnapshot.value
   try {
-    return await adminClassesApi.saveDetails(id, payload, detailsBase?.detailsRevision ?? '')
+    const saved = await adminClassesApi.saveDetails(id, detailsPayload.value, detailsBase?.detailsRevision ?? '')
+    if (isCurrent()) replaceFromDetailsSave(saved, detailsSnapshot.value === submitted)
   } catch (reason) {
     if (isCurrent() && apiErrorStatus(reason) === 409) {
       detailsConflict.value = true
@@ -502,13 +496,9 @@ async function saveDetails(): Promise<void> {
   const hadFocus = document.activeElement === saveDetailsButton.value
   const version = pageVersion
   const submittedSnapshot = detailsSnapshot.value
-  const payload = detailsPayload.value
   const save = run('adminClasses.details.error', async (id, isCurrent) => {
-    const saved = await writeDetails(id, payload, isCurrent)
-    if (!isCurrent()) return
-    // Preserve newer edits while applying the server's saved details.
-    replaceFromDetailsSave(saved, detailsSnapshot.value === submittedSnapshot)
-    showToast(t('adminClasses.details.saved'))
+    await writeDetails(id, isCurrent)
+    if (isCurrent()) showToast(t('adminClasses.details.saved'))
   })
   await trackSave(save, () => detailsSnapshot.value === submittedSnapshot)
   if (hadFocus && version === pageVersion) {
@@ -548,35 +538,25 @@ async function saveDirtyDetails(id: number, isCurrent: () => boolean): Promise<b
     return false
   }
   try {
-    const saved = await writeDetails(id, detailsPayload.value, isCurrent)
+    await writeDetails(id, isCurrent)
     if (!isCurrent()) return false
-    replaceFromDetailsSave(saved, true)
-    return true
+    if (detailsDirty.value) dialogError.value = t('adminClasses.details.saveFirst')
+    return !detailsDirty.value
   } catch (reason) {
     if (isCurrent()) dialogError.value = resolveApiError(reason, t('adminClasses.details.error'))
     return false
   }
 }
 
-async function publish(): Promise<void> {
-  await run('adminClasses.publish.error', async (id, isCurrent) => {
-    if (!(await saveDirtyDetails(id, isCurrent))) return
-    const published = await adminClassesApi.publish(id)
+async function changeStatus(action: 'publish' | 'archive'): Promise<void> {
+  const publishing = action === 'publish'
+  await run(publishing ? 'adminClasses.publish.error' : 'adminClasses.archive.error', async (id, isCurrent) => {
+    if (!(await saveDirtyDetails(id, isCurrent)) || !isCurrent()) return
+    const updated = await adminClassesApi[action](id)
     if (!isCurrent()) return
-    resource.replace(published)
+    resource.replace(updated)
     dialog.value = null
-    showToast(t('adminClasses.publish.done', { title: published.title }))
-  })
-}
-
-async function archive(): Promise<void> {
-  await run('adminClasses.archive.error', async (id, isCurrent) => {
-    if (!(await saveDirtyDetails(id, isCurrent))) return
-    const archived = await adminClassesApi.archive(id)
-    if (!isCurrent()) return
-    resource.replace(archived)
-    dialog.value = null
-    showToast(t('adminClasses.archive.done'))
+    showToast(publishing ? t('adminClasses.publish.done', { title: updated.title }) : t('adminClasses.archive.done'))
   })
 }
 

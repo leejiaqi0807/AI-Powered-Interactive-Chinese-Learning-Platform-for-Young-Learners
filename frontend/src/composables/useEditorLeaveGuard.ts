@@ -11,7 +11,7 @@ export function useEditorLeaveGuard(
 ) {
   const router = useRouter()
   const leaveTarget = ref<string | null>(null)
-  let confirmed = false
+  let confirmedPath: string | null = null
   let pendingSave: { result: Promise<boolean>; matchesDraft: () => boolean } | null = null
 
   watch(dirty, (isDirty) => {
@@ -28,7 +28,7 @@ export function useEditorLeaveGuard(
   }
 
   const removeGuard = router.beforeEach(async (to, from) => {
-    if (confirmed || !isEditorRoute(from) || isEditorRoute(to)) return
+    if (to.fullPath === confirmedPath || !isEditorRoute(from) || isEditorRoute(to)) return
     // The app's own redirects (session ended, access denied, service down) never wait for an answer.
     if (to.name === 'auth' || to.name === 'unauthorized' || to.name === 'maintenance') return
     const save = pendingSave
@@ -53,11 +53,12 @@ export function useEditorLeaveGuard(
   })
 
   async function leaveTo(target: RouteLocationRaw): Promise<void> {
-    confirmed = true
+    const path = router.resolve(target).fullPath
+    confirmedPath = path
     try {
       await router.push(target)
     } finally {
-      confirmed = false
+      if (confirmedPath === path) confirmedPath = null
     }
   }
 

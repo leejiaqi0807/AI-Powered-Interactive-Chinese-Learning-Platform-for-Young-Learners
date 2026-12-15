@@ -36,6 +36,7 @@ export function useMicPermission(start: () => void | Promise<void>, { checkOnReq
   }
   let requestVersion = 0
 
+  // Keep a visible question with its cached tab, but drop permission reads that could start the mic offscreen.
   function invalidateRequest(): void {
     requestVersion++
   }
@@ -58,8 +59,7 @@ export function useMicPermission(start: () => void | Promise<void>, { checkOnReq
   }
 
   function confirm(): void {
-    invalidateRequest()
-    asking.value = false
+    cancel()
     allowed = true
     void start()
   }

@@ -63,7 +63,20 @@ class UploadStorageSupportTests {
             }
         };
         assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
-                upload, tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE), 500, STORAGE_FAILED_MESSAGE);
+                upload, tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE, null), 500, STORAGE_FAILED_MESSAGE);
+        assertThat(tempDir.resolve(STORED_FILE_NAME)).doesNotExist();
+    }
+
+    @Test
+    void aPrematureEndOfStreamAlsoRemovesThePartialFile() {
+        MockMultipartFile upload = new MockMultipartFile("file", new byte[] { 1 }) {
+            @Override
+            public long getSize() {
+                return 2;
+            }
+        };
+        assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
+                upload, tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE, null), 500, STORAGE_FAILED_MESSAGE);
         assertThat(tempDir.resolve(STORED_FILE_NAME)).doesNotExist();
     }
 
@@ -71,7 +84,7 @@ class UploadStorageSupportTests {
     void failedCopyDoesNotOverwriteOrDeleteAnExistingTarget() throws IOException {
         Path existing = Files.writeString(tempDir.resolve(STORED_FILE_NAME), CONTENT);
         assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
-                new MockMultipartFile("file", new byte[] {1, 2}), tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE),
+                new MockMultipartFile("file", new byte[] {1, 2}), tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE, null),
                 500, STORAGE_FAILED_MESSAGE);
         assertThat(existing).hasContent(CONTENT);
     }
@@ -117,7 +130,7 @@ class UploadStorageSupportTests {
                 multipartFile,
                 tempDir,
                 STORED_FILE_NAME,
-                STORAGE_FAILED_MESSAGE);
+                STORAGE_FAILED_MESSAGE, null);
 
         assertThat(Files.readString(storedPath, StandardCharsets.UTF_8)).isEqualTo(CONTENT);
         assertThat(multipartFile.openedStreams).hasSize(1);
@@ -132,7 +145,7 @@ class UploadStorageSupportTests {
                 multipartFile,
                 tempDir,
                 ESCAPING_FILE_NAME,
-                STORAGE_FAILED_MESSAGE),
+                STORAGE_FAILED_MESSAGE, null),
                 400, UploadStorageSupport.INVALID_UPLOAD_TARGET_MESSAGE);
 
         assertThat(multipartFile.openedStreams).isEmpty();

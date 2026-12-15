@@ -3,20 +3,12 @@ import { computed, onDeactivated, onScopeDispose, readonly, ref, shallowRef } fr
 import { mandarinVoice, speakChinese, stopSpeaking as cancelSpeech, type SpeechStateListener } from '@/utils/speech'
 
 /** The parts of the Web Speech API recognition object used here (it is still prefixed in Chrome and Edge). */
-interface RecognitionResultLike {
-  readonly 0: { readonly transcript: string }
-}
-
-interface RecognitionEventLike {
-  readonly results: ArrayLike<RecognitionResultLike>
-}
-
 interface RecognitionLike {
   lang: string
   interimResults: boolean
   continuous: boolean
   maxAlternatives: number
-  onresult: ((event: RecognitionEventLike) => void) | null
+  onresult: ((event: SpeechRecognitionEvent) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
   start(): void
@@ -93,19 +85,23 @@ export function useMandarinSpeech() {
   const recognition = shallowRef<RecognitionLike | null>(null)
   /** What was heard so far: the final part followed by the part the browser may still change. */
   const heard = ref('')
-  const recognitionError = ref<RecognitionError | null>(null)
   onDeactivated(cancelListening)
   onScopeDispose(cancelListening)
   const voice = useMandarinReadAloud()
 
   /** Starts listening; `heard` fills in as the student speaks. Returns false when the browser cannot listen. */
-  function listen(): boolean {
+  function listen(onFinish?: (error: RecognitionError | null) => void): boolean {
     if (!Recognition || recognition.value) return false
     // Opening the microphone intentionally silences any active read-aloud across the page.
     cancelSpeech()
     heard.value = ''
-    recognitionError.value = null
-    const created = new Recognition()
+    let created: RecognitionLike
+    try {
+      created = new Recognition()
+    } catch {
+      onFinish?.('failed')
+      return false
+    }
     created.lang = 'zh-CN'
     created.interimResults = true
     created.continuous = true
@@ -117,28 +113,24 @@ export function useMandarinSpeech() {
         .join('')
         .trim()
     }
-    created.onerror = (event) => {
-      if (recognition.value !== created || event.error === 'aborted') return
-      const mapped = RECOGNITION_ERRORS.get(event.error) ?? 'failed'
-      recognition.value = null
-      if (mapped !== 'noSpeech') heard.value = ''
-      try {
-        created.abort()
-      } catch {
-        // Browser recognition instances may throw InvalidStateError if already stopped.
-      }
-      recognitionError.value = mapped
+    function finish(problem: RecognitionError | null): void {
+      if (recognition.value !== created) return
+      if (problem) abortRecognition(problem === 'noSpeech')
+      else recognition.value = null
+      onFinish?.(problem)
     }
-    created.onend = () => {
-      if (recognition.value === created) recognition.value = null
+    created.onerror = ({ error }) => {
+      if (recognition.value !== created) return
+      if (error === 'aborted') cancelListening()
+      else finish(RECOGNITION_ERRORS.get(error) ?? 'failed')
     }
+    created.onend = () => finish(null)
     // Assign before start() so synchronous onerror/onend callbacks from start() observe this active instance.
     recognition.value = created
     try {
       created.start()
     } catch {
-      if (recognition.value === created) recognition.value = null
-      if (recognitionError.value === null) recognitionError.value = 'failed'
+      finish('failed')
       return false
     }
     return recognition.value === created
@@ -146,9 +138,13 @@ export function useMandarinSpeech() {
 
   /** Stops listening and forgets what was heard. */
   function cancelListening(): void {
+    abortRecognition(false)
+  }
+
+  function abortRecognition(keepText: boolean): void {
     const active = recognition.value
     recognition.value = null
-    heard.value = ''
+    if (!keepText) heard.value = ''
     try {
       active?.abort()
     } catch {
@@ -161,7 +157,6 @@ export function useMandarinSpeech() {
     canListen,
     listening: computed(() => recognition.value !== null),
     heard: readonly(heard),
-    recognitionError: readonly(recognitionError),
     listen,
     cancelListening,
   }

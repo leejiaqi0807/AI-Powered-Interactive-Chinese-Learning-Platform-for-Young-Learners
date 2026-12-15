@@ -5,7 +5,7 @@ import { shiftDay } from '@/utils/format'
 /** "1–2 hours", the band most learners gave in Shen & Wu (2026): chosen until the learner picks another. */
 const DEFAULT_PACE: PlanPace = 'HOURS_1_TO_2'
 
-export const MAX_FOCUS = 2
+const MAX_FOCUS = 2
 
 /** The latest goal date the server accepts, in days after the platform's today (two years). */
 const LATEST_DEADLINE_DAYS = 730

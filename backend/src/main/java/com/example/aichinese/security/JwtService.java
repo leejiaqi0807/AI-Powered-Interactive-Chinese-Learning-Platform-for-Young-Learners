@@ -63,35 +63,23 @@ public class JwtService {
                 .compact();
     }
 
-    /**
-     * Checks the subject, expiry, session version and browser-session claims of claims the caller has already verified
-     * with {@link #extractAllClaims(String)}, so a request's token is parsed only once. Every token this service issues
-     * names its browser session and its "Keep me signed in" choice; a token without them is refused.
-     */
-    boolean isTokenValid(Claims claims, String email, long sessionVersion) {
+    /** Attach a verified token's session only to the current, enabled account it was issued to. */
+    SecurityUserDetails verifiedPrincipal(Claims claims, SecurityUserDetails account) {
         try {
             Date expiration = claims.getExpiration();
-            Long tokenSessionVersion = claims.get(CLAIM_SESSION_VERSION, Long.class);
-            return expiration != null
-                    && expiration.after(new Date())
-                    && TextUtils.sameEmail(email, claims.getSubject())
-                    && tokenSessionVersion != null
-                    && tokenSessionVersion == sessionVersion
-                    && claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class) != null
-                    && StringUtils.hasText(sessionId(claims));
-        } catch (JwtException | IllegalArgumentException exception) {
-            return false;
+            Long version = claims.get(CLAIM_SESSION_VERSION, Long.class);
+            Boolean persistent = claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class);
+            String sessionId = claims.get(CLAIM_SESSION_ID, String.class);
+            if (account.isEnabled() && expiration != null && expiration.after(new Date())
+                    && TextUtils.sameEmail(account.getUsername(), claims.getSubject())
+                    && version != null && version == account.getSessionVersion()
+                    && persistent != null && StringUtils.hasText(sessionId)) {
+                return account.withSession(persistent, sessionId);
+            }
+        } catch (JwtException | IllegalArgumentException invalidClaim) {
+            // A missing or wrongly typed session claim cannot authenticate a request.
         }
-    }
-
-    /** The "Keep me signed in" choice the claims carry (present in every valid token, {@link #isTokenValid}). */
-    boolean isPersistentSession(Claims claims) {
-        return Boolean.TRUE.equals(claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class));
-    }
-
-    /** The browser session the claims name (present in every valid token, {@link #isTokenValid}). */
-    String sessionId(Claims claims) {
-        return claims.get(CLAIM_SESSION_ID, String.class);
+        return null;
     }
 
     /** Parses and verifies the signed token; throws {@link JwtException} or {@link IllegalArgumentException} if it is invalid. */

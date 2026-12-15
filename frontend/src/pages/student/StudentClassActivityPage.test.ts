@@ -133,6 +133,7 @@ describe('StudentClassActivityPage', () => {
       '/student/classes/9/lessons/8/activities/flashcards/6?from=saved#activity',
     )
     expect(router.currentRoute.value.fullPath).toBe(`${PATH}?from=saved#activity`)
+    expect(api.activity).toHaveBeenCalledExactlyOnceWith(play.type, play.id)
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/student/classes/1/lessons/1')

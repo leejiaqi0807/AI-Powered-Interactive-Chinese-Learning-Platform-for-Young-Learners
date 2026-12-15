@@ -8,13 +8,19 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.aichinese.entity.LearningPlanStep;
-import com.example.aichinese.entity.enums.PlanStepKind;
 
 public interface LearningPlanStepRepository extends JpaRepository<LearningPlanStep, Long> {
 
     List<LearningPlanStep> findByPlanIdOrderByPositionAsc(Long planId);
 
-    boolean existsByPlanIdAndStepKindAndRefId(Long planId, PlanStepKind stepKind, Long refId);
+    /** Only a current catalogue class on this plan that the learner has not joined can be picked. */
+    @Query("select exists (select 1" + CoursePackageRepository.CATALOGUE_BASE + CoursePackageRepository.EXCLUDE_ENROLLED + """
+            and p.id = :classId and exists (
+                select 1 from LearningPlanStep step
+                where step.plan.id = :planId and step.stepKind = CLASS and step.refId = p.id
+            ))
+            """)
+    boolean canPickClass(@Param("planId") Long planId, @Param("studentId") Long studentId, @Param("classId") Long classId);
 
     /** Class badges on the catalogue belong to the same active plan as the learner's overview. */
     @Query("""

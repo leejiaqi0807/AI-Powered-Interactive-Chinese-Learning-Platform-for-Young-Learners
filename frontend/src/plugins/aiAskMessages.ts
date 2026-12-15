@@ -1,9 +1,12 @@
+import { extendMessages } from '@/composables/useLocalMessages'
+
+import { aiHelperMessages } from './aiHelperMessages'
+
 /** Ask SparkBot (free-form Q&A, prompt starters and report labels). */
 export const aiAskMessages = {
   en: {
     blockedPlaceholder: 'SparkBot is unavailable right now',
     limitPlaceholder: 'Daily AI request limit reached.',
-    askTitle: 'Ask SparkBot',
     askEmptyTitle: 'No questions yet',
     askEmpty: 'Ask about a word, a sentence or how to say something. SparkBot answers with pinyin and an example.',
     sampleHello: 'How do you say hello in Mandarin?',
@@ -30,7 +33,6 @@ export const aiAskMessages = {
   ms: {
     blockedPlaceholder: 'SparkBot tidak tersedia buat masa ini',
     limitPlaceholder: 'Had permintaan AI harian dicapai.',
-    askTitle: 'Tanya SparkBot',
     askEmptyTitle: 'Belum ada soalan',
     askEmpty: 'Tanya tentang perkataan, ayat atau cara menyebut sesuatu. SparkBot menjawab dengan pinyin dan contoh.',
     sampleHello: 'Bagaimana menyebut helo dalam bahasa Mandarin?',
@@ -57,7 +59,6 @@ export const aiAskMessages = {
   'zh-CN': {
     blockedPlaceholder: 'SparkBot 暂时无法使用',
     limitPlaceholder: '已达到每日 AI 请求上限。',
-    askTitle: '问 SparkBot',
     askEmptyTitle: '还没有提问',
     askEmpty: '问一个词、一个句子或怎么说某句话。SparkBot 会用拼音和例句回答。',
     sampleHello: '“你好”怎么用？',
@@ -82,3 +83,5 @@ export const aiAskMessages = {
     reportLeadHere: '管理员会在“我的举报”中回复。',
   },
 } as const
+
+export const aiAskBundle = extendMessages(aiHelperMessages, aiAskMessages)

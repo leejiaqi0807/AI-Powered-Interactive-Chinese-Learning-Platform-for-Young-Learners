@@ -306,10 +306,10 @@ public class DemoClassesSeeder implements CommandLineRunner {
         }
         // The parts share the lesson's status: those of a draft lesson go live when it is published.
         RecordedLessonVideo video = video(lesson, spec.video());
-        Flashcard flashcards = flashcards(lesson, spec.flashcards(), status, author);
-        TracingExercise tracing = tracing(lesson, spec.trace(), status, author);
-        MatchingGame matching = matching(lesson, spec.matching(), spec.pairs(), status, author);
-        Quiz quiz = quiz(lesson, spec.title(), status);
+        Flashcard flashcards = activity(new Flashcard(), lesson, spec.flashcards(), author);
+        TracingExercise tracing = tracing(lesson, spec.trace(), author);
+        MatchingGame matching = matching(lesson, spec.matching(), spec.pairs(), author);
+        Quiz quiz = quiz(lesson);
         List<SeededQuestion> questions = new ArrayList<>();
         int questionOrder = 1;
         for (Question question : DemoClassContent.quiz(spec)) {
@@ -328,34 +328,25 @@ public class DemoClassesSeeder implements CommandLineRunner {
         return persist(video);
     }
 
-    private Flashcard flashcards(Lesson lesson, String title, ContentStatus status, User author) {
-        Flashcard card = new Flashcard();
-        card.setTitle(title);
-        card.setCreatedByUser(author);
-        card.setContentStatus(status);
-        card.setLesson(lesson);
-        return persist(card);
+    private <T extends LessonActivity> T activity(T activity, Lesson lesson, String title, User author) {
+        activity.setTitle(title);
+        activity.setCreatedByUser(author);
+        activity.setContentStatus(lesson.getContentStatus());
+        activity.setLesson(lesson);
+        return persist(activity);
     }
 
-    private TracingExercise tracing(Lesson lesson, List<Word> characters, ContentStatus status, User author) {
+    private TracingExercise tracing(Lesson lesson, List<Word> characters, User author) {
         TracingExercise tracing = new TracingExercise();
-        tracing.setTitle("Trace " + String.join(" and ", characters.stream().map(Word::chinese).toList()));
-        tracing.setCreatedByUser(author);
-        tracing.setContentStatus(status);
-        tracing.setLesson(lesson);
+        String title = "Trace " + String.join(" and ", characters.stream().map(Word::chinese).toList());
         TracingCharacters.write(tracing, characters.stream()
                 .map(word -> new ClassRequests.TraceCharacter(word.chinese(), word.pinyin(), word.meaning()))
                 .toList());
-        return persist(tracing);
+        return activity(tracing, lesson, title, author);
     }
 
-    private MatchingGame matching(Lesson lesson, String title, List<Word> pairs, ContentStatus status, User author) {
-        MatchingGame matching = new MatchingGame();
-        matching.setTitle(title);
-        matching.setCreatedByUser(author);
-        matching.setContentStatus(status);
-        matching.setLesson(lesson);
-        entityManager.persist(matching);
+    private MatchingGame matching(Lesson lesson, String title, List<Word> pairs, User author) {
+        MatchingGame matching = activity(new MatchingGame(), lesson, title, author);
         int order = 1;
         for (Word pair : pairs) {
             MatchingGameItem item = new MatchingGameItem();
@@ -370,12 +361,12 @@ public class DemoClassesSeeder implements CommandLineRunner {
     }
 
     /** The lesson quiz, with "Allow SparkBot hints" on (A3.25 shows it on for the demo lessons). */
-    private Quiz quiz(Lesson lesson, String title, ContentStatus status) {
+    private Quiz quiz(Lesson lesson) {
         Quiz quiz = new Quiz();
         quiz.setLesson(lesson);
-        quiz.setTitle(title);
+        quiz.setTitle(lesson.getTitle());
         quiz.setHintsAllowed(true);
-        quiz.setContentStatus(status);
+        quiz.setContentStatus(lesson.getContentStatus());
         return persist(quiz);
     }
 

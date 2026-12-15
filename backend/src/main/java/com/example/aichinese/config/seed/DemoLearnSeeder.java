@@ -134,8 +134,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
 
         // 你好 and 谢谢 still being learned: the review pays the set's XP all the same.
         history.practice(PracticeType.FLASHCARDS, "Greetings", 4, 4, 6);
-        history.stillLearning("Greetings", 0, 4);
-        history.stillLearning("Greetings", 1, 4);
+        history.stillLearning("Greetings", 4, 0, 1);
         history.practice(PracticeType.MATCHING, "Colours", 4, 4, 4);
 
         history.practice(PracticeType.DRAG_DROP, "Tell the Time", 3, 4, 4);
@@ -150,7 +149,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
         history.practice(PracticeType.MATCHING, "Family Words", 1, 4, 4);
         // 菜单 still being learned.
         history.practice(PracticeType.FLASHCARDS, "Food and Drink", 1, 5, 6);
-        history.stillLearning("Food and Drink", 5, 1);
+        history.stillLearning("Food and Drink", 1, 5);
 
         history.practice(PracticeType.TRACING, "Write 学", 0, 1, 1);
         history.practice(PracticeType.FLASHCARDS, "Family", 0, 6, 6);
@@ -222,7 +221,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
         private final Map<Integer, Integer> earnedByDay = new TreeMap<>(Comparator.reverseOrder());
         private final Set<RewardBadge> awardedBadges = EnumSet.noneOf(RewardBadge.class);
         private final Set<Long> completedLessonIds = new HashSet<>();
-        private final Set<String> finishedPracticeSets = new HashSet<>();
+        private final Set<PracticeActivityContent> finishedPracticeSets = new HashSet<>();
         private int totalXp;
 
         History(StudentProfile student, SeedCatalog catalog) {
@@ -261,7 +260,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
             entityManager.persist(completion);
             // A flashcard set is a review: its first one pays the XP whatever the ratings.
             if (items > 0 && (correct == items || type == PracticeType.FLASHCARDS)
-                    && finishedPracticeSets.add(type.name() + ":" + set.getId())) {
+                    && finishedPracticeSets.add(set)) {
                 xp(type.referenceType(), set.getId(), set.getXpReward(), set.getTitle(), daysAgo);
             }
         }
@@ -313,19 +312,23 @@ public class DemoLearnSeeder implements CommandLineRunner {
         /** A wrong answer kept from a Practice set. */
         void practiceMistake(PracticeType type, String title, int itemIndex, int daysAgo) {
             PracticeActivityContent set = set(type, title);
-            PracticeCatalog.Item item = practiceCatalog.content(type, set).items().get(itemIndex);
+            PracticeCatalog.Item item = practiceCatalog.content(set).items().get(itemIndex);
             mistake(MistakeSource.PRACTICE, PracticeService.mistakeRef(type, set, item), set.getTitle(), item.gradable(), daysAgo);
         }
 
         /** A flashcard marked "Still learning", kept as Flashcards keeps it and dated back. */
-        void stillLearning(String title, int cardIndex, int daysAgo) {
+        void stillLearning(String title, int daysAgo, int... cardIndexes) {
             PracticeActivityContent set = set(PracticeType.FLASHCARDS, title);
-            PracticeCatalog.SetContent content = practiceCatalog.content(PracticeType.FLASHCARDS, set);
-            PracticeCatalog.Item card = content.items().get(cardIndex);
+            PracticeCatalog.SetContent content = practiceCatalog.content(set);
             LocalDateTime when = clock.onDayAgo(daysAgo, 12);
-            var recorded = mistakeService.recordStillLearning(student, PracticeService.mistakeRef(PracticeType.FLASHCARDS, set, card),
-                    set.getTitle(), PracticeCatalog.flashcardQuestion(content, card));
-            recorded.setLastWrongAt(when);
+            for (int index : cardIndexes) {
+                PracticeCatalog.Item card = content.items().get(index);
+                var recorded = mistakeService.record(student, MistakeSource.PRACTICE,
+                        PracticeService.mistakeRef(PracticeType.FLASHCARDS, set, card), set.getTitle(),
+                        PracticeCatalog.flashcardQuestion(content, card), null, false);
+                recorded.setStillLearning(true);
+                recorded.setLastWrongAt(when);
+            }
         }
 
         /** Recorded as Learn and Practice record a wrong answer, then dated back (the row is flushed with the seeder). */

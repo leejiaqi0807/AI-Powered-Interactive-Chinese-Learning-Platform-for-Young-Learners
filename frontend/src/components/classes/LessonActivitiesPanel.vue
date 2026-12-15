@@ -101,7 +101,7 @@ const busy = ref(false)
 const drawer = ref<{ type: ClassActivityType; activity: EditorActivity | null } | null>(null)
 const drawerError = ref<string | null>(null)
 
-const guard = useLessonPanelGuard({
+const panelSignal = useLessonPanelGuard({
   lessonId: () => props.editor.lessonId,
   saving: busy,
   onSaving: (saving) => emit('saving', saving),
@@ -125,24 +125,19 @@ async function save(payload: ActivityPayload): Promise<void> {
   const lessonId = props.editor.lessonId
   busy.value = true
   drawerError.value = null
-  await guard.run(
-    async (isCurrent) => {
-      const next = activity
-        ? await lessonEditorApi.updateActivity(lessonId, activity.type, activity.id, payload)
-        : await creation.send([lessonId, payload], (key) => lessonEditorApi.addActivity(lessonId, payload, key))
-      if (!isCurrent()) return
-      emit('updated', next)
-      emit('notice', t('lessonEditor.activities.saved'))
-      drawer.value = null
-    },
-    {
-      onError: (reason) => {
-        drawerError.value = resolveApiError(reason, t('lessonEditor.activities.error'))
-      },
-      onFinally: () => {
-        busy.value = false
-      },
-    },
-  )
+  const signal = panelSignal()
+  try {
+    const next = activity
+      ? await lessonEditorApi.updateActivity(lessonId, activity.type, activity.id, payload)
+      : await creation.send([lessonId, payload], (key) => lessonEditorApi.addActivity(lessonId, payload, key))
+    if (signal.aborted) return
+    emit('updated', next)
+    emit('notice', t('lessonEditor.activities.saved'))
+    drawer.value = null
+  } catch (reason) {
+    if (!signal.aborted) drawerError.value = resolveApiError(reason, t('lessonEditor.activities.error'))
+  } finally {
+    if (!signal.aborted) busy.value = false
+  }
 }
 </script>

@@ -336,6 +336,28 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
 
+  it('drops a late failed confirmation even after revisiting the same lesson', async () => {
+    const previous = deferred<StudentLesson>()
+    api.lesson
+      .mockResolvedValueOnce(lesson({ video: externalVideo }))
+      .mockReturnValueOnce(previous.promise)
+      .mockResolvedValueOnce(lesson({ title: 'Second lesson' }))
+      .mockResolvedValueOnce(lesson({ video: externalVideo }))
+    api.markVideoWatched.mockRejectedValueOnce(new Error('lost response'))
+    const { wrapper, router } = await mountLesson()
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    await flushPromises()
+    await router.push('/student/classes/1/lessons/2')
+    await flushPromises()
+    await router.push('/student/classes/1/lessons/1')
+    await flushPromises()
+    previous.reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    expect(api.markVideoWatched).toHaveBeenCalledTimes(2)
+  })
+
   it('refreshes a replaced video without marking the replacement as watched', async () => {
     const replacement = { ...externalVideo, id: 8, title: 'New recording', externalUrl: 'https://example.test/new' }
     api.lesson

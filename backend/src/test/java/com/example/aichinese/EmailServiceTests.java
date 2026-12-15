@@ -16,7 +16,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
-import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.service.SmtpEmailService;
 
 import ch.qos.logback.classic.Level;
@@ -28,8 +27,6 @@ class EmailServiceTests {
 
     private static final String STUDENT_EMAIL = "student@example.com";
     private static final String FROM_ADDRESS = "no-reply@example.com";
-    private static final String SMTP_USERNAME = "smtp-user@example.com";
-    private static final String PASSWORD_RESET_BASE_URL = "https://example.com/reset-password";
     private static final String WELCOME_SUBJECT = "Welcome";
     private static final String WELCOME_BODY = "Hello from MandarinSpark";
 
@@ -96,10 +93,6 @@ class EmailServiceTests {
     }
 
     private static SmtpEmailService smtpEmailService(JavaMailSender mailSender) {
-        EmailProperties emailProperties = new EmailProperties(
-                true,
-                " " + FROM_ADDRESS + " ",
-                PASSWORD_RESET_BASE_URL);
-        return new SmtpEmailService(mailSender, emailProperties, SMTP_USERNAME);
+        return new SmtpEmailService(mailSender, FROM_ADDRESS);
     }
 }

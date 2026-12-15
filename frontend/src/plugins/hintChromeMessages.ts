@@ -6,8 +6,6 @@ export const hintChromeMessages = {
     showHint: 'Show hint',
     hintTitle: 'SparkBot hint',
     hintReportTitle: 'Report this hint',
-    hintReasonWrong: 'Hint seems wrong',
-    hintReasonUnclear: 'Hint is unclear',
     hintReportAttached: 'The question and this hint are attached to the report.',
   },
   ms: {
@@ -16,8 +14,6 @@ export const hintChromeMessages = {
     showHint: 'Tunjuk petunjuk',
     hintTitle: 'Petunjuk SparkBot',
     hintReportTitle: 'Laporkan petunjuk ini',
-    hintReasonWrong: 'Petunjuk kelihatan salah',
-    hintReasonUnclear: 'Petunjuk tidak jelas',
     hintReportAttached: 'Soalan dan petunjuk ini dilampirkan pada laporan.',
   },
   'zh-CN': {
@@ -26,8 +22,6 @@ export const hintChromeMessages = {
     showHint: '看提示',
     hintTitle: 'SparkBot 提示',
     hintReportTitle: '举报这条提示',
-    hintReasonWrong: '提示似乎不对',
-    hintReasonUnclear: '提示不清楚',
     hintReportAttached: '这道题和这条提示会附在举报里。',
   },
 } as const

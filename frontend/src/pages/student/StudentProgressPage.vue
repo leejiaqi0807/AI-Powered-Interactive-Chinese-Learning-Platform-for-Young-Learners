@@ -102,10 +102,10 @@
       <section
         class="panel progress-streak"
         aria-labelledby="progress-streak-title"
-        :aria-busy="pendingMonth !== null || undefined"
+        :aria-busy="overview.pending.value || undefined"
         data-testid="streak"
       >
-        <DataNotice :error="overview.error.value" @retry="retryMonth" />
+        <DataNotice :error="overview.error.value" @retry="overview.reload" />
         <StreakCalendar :calendar="data.calendar" @month="showMonth">
           <div class="progress-streak-head">
             <strong class="progress-stat-figure" aria-hidden="true">{{ data.currentStreak }}</strong>
@@ -145,17 +145,17 @@
 
     <!-- A badge: when it was earned (or that it is not yet) and how it is earned. -->
     <AppOverlay
-      :open="openBadge !== null"
-      :title="openBadge ? t(BADGES[openBadge.key].nameKey) : ''"
+      v-if="openBadge"
+      :title="t(BADGES[openBadge.key].nameKey)"
       :subtitle="
-        openBadge?.earned
+        openBadge.earned
           ? t('progress.badgeEarnedOn', { date: formatDate(openBadge.earnedAt) })
           : t('progress.notEarned')
       "
       test-id="badge-detail"
       @close="openBadge = null"
     >
-      <div v-if="openBadge" class="progress-badge-rule" :class="{ 'is-earned': openBadge.earned }">
+      <div class="progress-badge-rule" :class="{ 'is-earned': openBadge.earned }">
         <span class="progress-badge-icon is-lg" aria-hidden="true">
           <IconGlyph :name="BADGES[openBadge.key].icon" :size="32" />
         </span>
@@ -208,11 +208,10 @@ const SKILLS: Readonly<Record<ProgressSkill, { label: string; action: string; pr
   SENTENCES: { label: 'progress.skillSentences', action: 'progress.practiseSentences', practice: 'DRAG_DROP' },
 }
 
-const { t } = useLocalMessages({ progress: progressMessages, learn: learnBadgeMessages })
+const { t } = useLocalMessages({ progress: progressMessages, badges: learnBadgeMessages })
 
-const month = ref<string | null>(null)
-const pendingMonth = ref<string | null>(null)
-const overview = useResource(() => xpApi.progress(month.value))
+let month: string | null = null
+const overview = useResource(() => xpApi.progress(month))
 const skills = useResource(xpApi.progressSkills)
 const data = overview.data
 
@@ -237,27 +236,9 @@ const streakHint = computed(() => {
     : t('progress.best', { days: value.bestStreak }, value.bestStreak)
 })
 
-let monthRequest = 0
-
-async function reloadMonth(target: string): Promise<void> {
-  const request = ++monthRequest
-  pendingMonth.value = target
-  try {
-    await overview.reload()
-  } finally {
-    if (request === monthRequest) pendingMonth.value = null
-  }
-}
-
-async function showMonth(next: string): Promise<void> {
-  if (next === pendingMonth.value) return
-  if (next === data.value?.calendar.month && !overview.error.value && pendingMonth.value === null) return
-  month.value = next
-  await reloadMonth(next)
-}
-
-async function retryMonth(): Promise<void> {
-  if (pendingMonth.value !== null) return
-  await reloadMonth(month.value ?? data.value?.calendar.month ?? '')
+function showMonth(next: string): void {
+  if (overview.pending.value ? next === month : next === data.value?.calendar.month && !overview.error.value) return
+  month = next
+  void overview.reload()
 }
 </script>

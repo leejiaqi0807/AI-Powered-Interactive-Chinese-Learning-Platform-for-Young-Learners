@@ -46,44 +46,29 @@
   </div>
   <slot v-else />
 
-  <AiReportForm
+  <AiReportDialog
     v-if="visible && reporting && text"
-    test-id-prefix="hint-report"
     :title="t('hintChrome.hintReportTitle')"
     :attached="t('hintChrome.hintReportAttached')"
-    initial-reason="INCORRECT_CONTENT"
     :payload="hintReportTarget()"
     @close="reporting = false"
     @sent="onReported"
-  >
-    <option v-for="option in HINT_REPORT_REASONS" :key="option.value" :value="option.value">
-      {{ t(option.labelKey) }}
-    </option>
-  </AiReportForm>
+  />
   <AppToast v-if="ownToast" :message="toast" />
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 
-import AiReportForm from '@/components/ai/AiReportForm.vue'
+import AiReportDialog from '@/components/ai/AiReportDialog.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useToast } from '@/composables/useToast'
 import { hintChromeMessages } from '@/plugins/hintChromeMessages'
 import type { AiReportAttachment } from '@/types/ai'
-import type { AiResponseReportReason } from '@/types/api'
 
 import CjkText from './CjkText.vue'
-
-/** The reasons of an AI report (the server's `AiResponseReportReason`), worded for a hint. */
-const HINT_REPORT_REASONS: readonly { value: AiResponseReportReason; labelKey: string }[] = [
-  { value: 'INCORRECT_CONTENT', labelKey: 'hintChrome.hintReasonWrong' },
-  { value: 'UNCLEAR_EXPLANATION', labelKey: 'hintChrome.hintReasonUnclear' },
-  { value: 'INAPPROPRIATE_CONTENT', labelKey: 'aiSafety.reasonInappropriate' },
-  { value: 'OTHER', labelKey: 'aiSafety.reasonOther' },
-]
 
 const VARIANT_UI = {
   practice: {

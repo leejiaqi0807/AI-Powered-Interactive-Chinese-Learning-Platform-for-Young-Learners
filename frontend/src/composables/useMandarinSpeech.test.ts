@@ -146,10 +146,11 @@ describe('useMandarinSpeech', () => {
   it('reports a blocked microphone and forgets what was heard on cancel', () => {
     const { result: speech } = withSetup(useMandarinSpeech)
 
-    expect(speech.listen()).toBe(true)
+    const finished = vi.fn()
+    expect(speech.listen(finished)).toBe(true)
     const recognition = FakeRecognition.last!
     recognition.onerror?.({ error: 'not-allowed' })
-    expect(speech.recognitionError.value).toBe('denied')
+    expect(finished).toHaveBeenCalledExactlyOnceWith('denied')
     expect(speech.listening.value).toBe(false)
 
     expect(speech.listen()).toBe(true)
@@ -167,9 +168,10 @@ describe('useMandarinSpeech', () => {
     ['audio-capture', 'failed'],
   ])('reports the recognition error %s as %s', (error, reported) => {
     const { result: speech } = withSetup(useMandarinSpeech)
-    speech.listen()
+    const finished = vi.fn()
+    speech.listen(finished)
     FakeRecognition.last!.onerror?.({ error })
-    expect(speech.recognitionError.value).toBe(reported)
+    expect(finished).toHaveBeenCalledExactlyOnceWith(reported)
   })
 
   it('says it cannot listen when the browser has no speech recognition', () => {
@@ -201,23 +203,40 @@ describe('useMandarinSpeech', () => {
 
   it('ignores late results, errors and end events from a cancelled session', () => {
     const { result: speech } = withSetup(useMandarinSpeech)
-    speech.listen()
+    const finished = vi.fn()
+    speech.listen(finished)
     const old = FakeRecognition.last!
     speech.cancelListening()
     old.hear('旧的')
     expect(speech.heard.value).toBe('')
 
-    speech.listen()
+    speech.listen(finished)
     const current = FakeRecognition.last!
     current.onresult?.({ resultIndex: 0, results: [{ isFinal: false, 0: { transcript: '新的' } }] })
     old.onerror?.({ error: 'not-allowed' })
     old.onend?.()
     expect(speech.listening.value).toBe(true)
-    expect(speech.recognitionError.value).toBeNull()
+    expect(finished).not.toHaveBeenCalled()
     expect(speech.heard.value).toBe('新的')
 
     speech.cancelListening()
     expect(current.aborted).toBe(true)
+  })
+
+  it('reports a constructor failure without leaving the microphone busy', () => {
+    vi.stubGlobal(
+      'webkitSpeechRecognition',
+      class {
+        constructor() {
+          throw new Error('Recognition disabled')
+        }
+      },
+    )
+    const { result: speech } = withSetup(useMandarinSpeech)
+    const finished = vi.fn()
+    expect(speech.listen(finished)).toBe(false)
+    expect(finished).toHaveBeenCalledExactlyOnceWith('failed')
+    expect(speech.listening.value).toBe(false)
   })
 
   it('ignores recognition events after unmounting', () => {

@@ -136,8 +136,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planSetupBundle } from '@/plugins/planSetupMessages'
 import type { LevelCheckAnswer } from '@/types/learn'
 import type { RetakeResult } from '@/types/plan'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -151,7 +150,7 @@ import { ratioPercent } from '@/utils/format'
  * what it means for the plan; back on the plan a changed level is confirmed.
  */
 const router = useRouter()
-const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages] })
+const { t, locale } = useLocalMessages({ plan: planSetupBundle })
 const overview = useResource(planApi.overview)
 
 type RetakePhase =

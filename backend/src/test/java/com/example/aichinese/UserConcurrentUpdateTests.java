@@ -249,7 +249,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
 
         assertHttpError(() -> withEarlierAccountRead(change, () -> authService.changePassword(principal,
                 new ChangePasswordRequest(USER_PASSWORD, NEW_PASSWORD, NEW_PASSWORD),
-                "203.0.113.124")), 401, FriendlyErrorMessageResolver.sessionExpiredMessage());
+                "203.0.113.124")), 401, FriendlyErrorMessageResolver.SESSION_EXPIRED);
         assertThat(passwordEncoder.matches(NEW_PASSWORD, user(student.getEmail()).getPasswordHash())).isTrue();
         assertThat(emailChangeTokenRepository.findPendingEmail(student.getId(), LocalDateTime.now()))
                 .isEmpty();
@@ -339,7 +339,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         assertHttpError(() -> withEarlierAccountRead(
                 () -> accountDeletionService.delete(principal, student.getEmail()),
                 () -> changeAccountStatus(admin, student.getId(), false)),
-                401, FriendlyErrorMessageResolver.sessionExpiredMessage());
+                401, FriendlyErrorMessageResolver.SESSION_EXPIRED);
         User kept = userRepository.findById(student.getId()).orElseThrow();
         assertThat(kept.isActive()).isFalse();
         assertThat(kept.getDeletedAt()).isNull();
@@ -370,7 +370,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
                 () -> {
                     if (deactivated) adminUserService.deactivate(otherAdmin, admin.getUserId(), "Account unavailable");
                     else authService.logout(admin);
-                }), 401, FriendlyErrorMessageResolver.sessionExpiredMessage());
+                }), 401, FriendlyErrorMessageResolver.SESSION_EXPIRED);
         assertThat(userRepository.findById(student.getId()).orElseThrow().isActive()).isTrue();
     }
 

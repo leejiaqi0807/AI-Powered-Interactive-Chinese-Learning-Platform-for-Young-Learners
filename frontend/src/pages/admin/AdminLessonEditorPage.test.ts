@@ -185,6 +185,21 @@ describe('AdminLessonEditorPage', () => {
     expect(publishButton(wrapper).element.disabled).toBe(true)
   })
 
+  it('updates only the editable copy of a phrase when Chinese composition ends', async () => {
+    const source = lesson(13)
+    api.get.mockResolvedValue(source)
+    const { wrapper } = await mountEditor()
+    const phrase = wrapper.get<HTMLInputElement>('.lesson-phrase-field input')
+    await phrase.trigger('compositionstart')
+    phrase.element.value = 'ni'
+    await phrase.trigger('input')
+    expect(saveDraftButton(wrapper).element.disabled).toBe(true)
+    phrase.element.value = '你'
+    await phrase.trigger('compositionend')
+    expect(saveDraftButton(wrapper).element.disabled).toBe(false)
+    expect(source.keyPhrases[0]!.chinese).toBe('我是大学生。')
+  })
+
   it('saves a draft of a published lesson that learners don’t see until it is published (X1.03)', async () => {
     api.saveContent.mockResolvedValue(lesson(13, { title: 'University Life 2', hasUnpublishedChanges: true }))
     const { wrapper } = await mountEditor()

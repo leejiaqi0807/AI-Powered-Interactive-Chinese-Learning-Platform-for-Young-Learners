@@ -5,7 +5,7 @@
  * types) stay in types/classes.ts.
  */
 import type { ClassTopic, ContentStatus, QuizQuestionType } from './api'
-import type { ClassActivityType, KeyPhrase, PhraseCard, TraceCharacter } from './classes'
+import type { ClassActivityType, KeyPhrase, TraceCharacter } from './classes'
 
 /** What a row of Content › Classes is: a class, or a lesson of a class. */
 export type AdminContentType = 'CLASS' | 'LESSON'
@@ -85,9 +85,9 @@ export interface EditorActivity {
   title: string
   number: number
   characters: TraceCharacter[]
-  pairs: PhraseCard[]
+  pairs: KeyPhrase[]
   /** The Flashcards cards (Chinese · Pinyin · Meaning); none on an older activity, whose learners review the key phrases. */
-  cards: PhraseCard[]
+  cards: KeyPhrase[]
 }
 
 interface EditorQuestionOption {

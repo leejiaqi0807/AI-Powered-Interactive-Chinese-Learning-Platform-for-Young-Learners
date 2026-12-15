@@ -573,6 +573,20 @@ describe('StudentPracticePage', () => {
     expect(wrapper.find('[data-testid="set-4"]').exists()).toBe(true)
   })
 
+  it('keeps the saved receipt usable when a guard refuses to pin the default set', async () => {
+    api.sets.mockResolvedValue([summary(5, 'Greetings cards'), summary(6, 'Food cards')])
+    api.set.mockResolvedValue(oneCardSet())
+    api.complete.mockResolvedValue(practiceResult())
+    const { wrapper, router } = await mountAt('/student/practice/flashcards')
+    router.beforeEach(() => false)
+    await rateFlashcard(wrapper, 'known')
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
+    expect(api.sets).toHaveBeenCalledOnce()
+    await wrapper.get('[data-testid="practise-again"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="flashcards-player"]').exists()).toBe(true)
+  })
+
   it('does not show the previous result on a new set when its pinning navigation is cancelled', async () => {
     api.sets.mockResolvedValue([summary(5, 'Greetings cards'), summary(6, 'Food cards')])
     api.set.mockImplementation((_type, id: number) => Promise.resolve(oneCardSet({ id })))

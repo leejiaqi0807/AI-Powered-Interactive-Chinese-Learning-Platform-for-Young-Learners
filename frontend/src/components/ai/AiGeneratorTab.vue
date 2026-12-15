@@ -74,14 +74,13 @@
         }}
       </p>
       <div v-if="generation" v-show="!making" class="ai-panel-body">
-        <AiChoiceQuestions v-if="isQuiz" :questions="questions" :paused="making" hints />
         <AiStoryResult
-          v-else-if="story"
+          v-if="generation.story"
           ref="storyResultRef"
-          :story="story"
+          :story="generation.story"
           :topic="generation.topic"
-          :questions="questions"
         />
+        <AiChoiceQuestions v-else :questions="generation.questions" :paused="making" hints />
       </div>
       <template v-if="!making && !generation">
         <StatePanel
@@ -113,19 +112,16 @@ import { aiHelperApi } from '@/api/ai'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useStaleGuard } from '@/composables/useStaleGuard'
-import { aiGeneratorMessages } from '@/plugins/aiGeneratorMessages'
-import { aiHelperMessages } from '@/plugins/aiHelperMessages'
+import { aiGeneratorBundle } from '@/plugins/aiGeneratorMessages'
 import { appLocale } from '@/plugins/i18n'
-import type { AiStoryGeneratorResponse } from '@/types/ai'
-import type { AiQuizGeneratorResponse } from '@/types/api'
+import type { AiStoryGeneratorResponse, ChoiceQuestion } from '@/types/ai'
 import { storyVocabularyRows } from '@/utils/aiPracticeQuiz'
 import { resolveApiError } from '@/utils/apiError'
 import { serverMessageOr } from '@/utils/serverMessages'
 
-import AiChoiceQuestions, { type ChoiceQuestion } from './AiChoiceQuestions.vue'
+import AiChoiceQuestions from './AiChoiceQuestions.vue'
 import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
 import AiResultLabel from './AiResultLabel.vue'
@@ -167,7 +163,7 @@ const STORY_TOPICS = [
   'aiHelper.topicHariRaya',
 ] as const
 
-const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiGeneratorMessages] })
+const { t } = useLocalMessages({ aiHelper: aiGeneratorBundle })
 const baseId = useId()
 const isQuiz = computed(() => props.kind === 'quiz')
 const errorKey = computed(() => (isQuiz.value ? 'aiHelper.quizError' : 'aiHelper.storyError'))
@@ -177,15 +173,17 @@ const count = ref(3)
 const making = ref(false)
 const locked = computed(() => Boolean(props.blocked) || making.value)
 const error = ref<string | null>(null)
-const generation = shallowRef<{ topic: string; result: AiQuizGeneratorResponse | AiStoryGeneratorResponse } | null>(
-  null,
-)
+const generation = shallowRef<{
+  topic: string
+  title: string | null
+  story: AiStoryGeneratorResponse | null
+  questions: ChoiceQuestion[]
+} | null>(null)
 const reported = ref(false)
-const reportTarget = ref<AiReportTarget | null>(null)
+const reportTarget = shallowRef<AiReportTarget | null>(null)
 const resultEl = ref<HTMLElement | null>(null)
 const storyResultRef = ref<InstanceType<typeof AiStoryResult> | null>(null)
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 const topicOptions = computed(() =>
   (isQuiz.value ? QUIZ_TOPICS : STORY_TOPICS).map((key) => {
@@ -193,28 +191,6 @@ const topicOptions = computed(() =>
     return { value: label, label }
   }),
 )
-const story = computed(() => {
-  const result = generation.value?.result
-  return result && 'lines' in result ? result : null
-})
-const questions = computed<ChoiceQuestion[]>(() => {
-  const result = generation.value?.result
-  if (!result) return []
-  if ('questions' in result) {
-    return result.questions.map((question) => ({
-      text: question.questionText,
-      options: question.options,
-      answer: question.correctAnswer,
-      note: question.explanation,
-    }))
-  }
-  return result.comprehensionQuestions.map((question) => ({
-    text: question.question,
-    options: question.options,
-    answer: question.answer,
-  }))
-})
-
 async function make(): Promise<void> {
   const cleanTopic = topic.value.trim()
   if (!cleanTopic || locked.value) return
@@ -233,7 +209,20 @@ async function make(): Promise<void> {
       error.value = serverMessageOr(result.message, fallback)
       return
     }
-    generation.value = { topic: cleanTopic, result }
+    generation.value = {
+      topic: cleanTopic,
+      title: result.title,
+      story: 'lines' in result ? result : null,
+      questions:
+        'questions' in result
+          ? result.questions.map(({ questionText, options, correctAnswer, explanation }) => ({
+              question: questionText,
+              options,
+              answer: correctAnswer,
+              note: explanation,
+            }))
+          : result.comprehensionQuestions,
+    }
     reported.value = false
   } catch (reason) {
     if (!isStale()) error.value = resolveApiError(reason, t(errorKey.value))
@@ -248,9 +237,8 @@ async function make(): Promise<void> {
 
 function report(): void {
   if (!generation.value) return
-  const { result, topic: resultTopic } = generation.value
-  const storyResult = story.value
-  const titleLine = [result.title, storyResult?.titleTranslation].filter(Boolean).join(' · ')
+  const { topic: resultTopic, title, story: storyResult, questions } = generation.value
+  const titleLine = [title, storyResult?.titleTranslation].filter(Boolean).join(' · ')
   const storyLines =
     storyResult?.lines.map((line) => [line.chinese, line.pinyin, line.translation].filter(Boolean).join(' | ')) ?? []
   const vocabularyLines = storyResult
@@ -258,9 +246,9 @@ function report(): void {
         [word.chineseWord, word.pinyin, word.meaning].filter(Boolean).join(' — '),
       )
     : []
-  const questionLines = questions.value.map((question, index) => {
-    const base = `${index + 1}. ${question.text} [${question.options.join(' / ')}] → ${question.answer}`
-    return question.note ? `${base} (${question.note})` : base
+  const questionLines = questions.map(({ question, options, answer, note }, index) => {
+    const base = `${index + 1}. ${question} [${options.join(' / ')}] → ${answer}`
+    return note ? `${base} (${note})` : base
   })
   reportTarget.value = {
     payload: {

@@ -60,7 +60,7 @@ import type { PracticeResult, PracticeSet } from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { tracingGlyphs } from '@/utils/tracing'
 
-import type { RunTally } from './practiceTypes'
+import type { PracticeCompletion } from './practiceTypes'
 
 /**
  * A finished set, in the place of its player: the stage's counter complete, the Complete card (a check stamp when every
@@ -69,20 +69,17 @@ import type { RunTally } from './practiceTypes'
  * offers none (every set done and this the last). Today's goal is in the strip above the stage. A run of answered items
  * (Listening, Drag & Drop, Typing) counts the items answered and, when nothing went to Mistakes, the items correct.
  */
-const props = defineProps<{
-  result: PracticeResult
-  /**
-   * The set as played: its XP, whether it was done (every item right once) before this run, so its XP was paid then,
-   * and a traced set's characters and strokes.
-   */
-  set: PracticeSet
-  /** What the set covered ("三 three · 五 five"), from the player. */
-  recap?: string
-  /** What the player of answered items counted of its run; null for the other activities. */
-  tally?: RunTally | null
-  /** Practise again is reading the set again. */
-  busy?: boolean
-}>()
+const props = defineProps<
+  PracticeCompletion & {
+    /**
+     * The set as played: its XP, whether it was done (every item right once) before this run, so its XP was paid then,
+     * and a traced set's characters and strokes.
+     */
+    set: PracticeSet
+    /** Practise again is reading the set again. */
+    busy?: boolean
+  }
+>()
 const emit = defineEmits<{ again: [] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages })
@@ -149,11 +146,7 @@ const subtitle = computed(() => {
     return again > 0 ? `${known} · ${t('practice.cardsAddedToMistakes', { count: again })}` : known
   }
   if (result.type === 'TRACING') return result.allCorrect ? (props.recap ?? '') : ''
-  if (result.type === 'MATCHING') {
-    return result.allCorrect
-      ? (props.recap ?? '')
-      : t('practice.mistakesSaved', { count: mistakesAdded.value }, mistakesAdded.value)
-  }
+  if (result.type === 'MATCHING' && result.allCorrect) return props.recap ?? ''
   return mistakesAdded.value === 0
     ? t('practice.noNewMistakes')
     : t('practice.mistakesSaved', { count: mistakesAdded.value }, mistakesAdded.value)

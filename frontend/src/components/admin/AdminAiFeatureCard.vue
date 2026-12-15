@@ -34,8 +34,8 @@
         <p v-if="draft.source !== 'CUSTOM'" class="field-hint">{{ t(sourceHint) }}</p>
       </fieldset>
 
-      <div v-if="draft.source === 'CUSTOM' && textLike" class="form-grid two">
-        <div class="field">
+      <div v-if="draft.source === 'CUSTOM'" :class="{ 'form-grid two': config.kind !== 'VIDEO' }">
+        <div v-if="textLike" class="field">
           <label class="field-label" :for="fieldId('provider')">
             {{ t('adminAi.providers.provider') }}<span class="required-mark" aria-hidden="true">*</span>
           </label>
@@ -59,54 +59,31 @@
           </p>
         </div>
 
-        <div class="field">
-          <label class="field-label" :for="fieldId('modelName')">
-            {{ t('adminAi.providers.model')
-            }}<span v-if="modelRequired" class="required-mark" aria-hidden="true">*</span>
+        <div v-for="field in inputFields" :key="field.key" class="field">
+          <label class="field-label" :for="fieldId(field.key)">
+            {{ t(field.label) }}<span v-if="field.required" class="required-mark" aria-hidden="true">*</span>
           </label>
           <input
-            v-model="draft.modelName"
+            v-model="draft[field.key]"
             class="input"
-            type="text"
-            maxlength="120"
+            :type="field.key === 'apiBaseUrl' ? 'url' : 'text'"
+            :maxlength="field.maxlength"
+            :inputmode="field.key === 'appId' ? 'numeric' : undefined"
             autocomplete="off"
             spellcheck="false"
-            :required="modelRequired"
-            v-bind="fieldAttrs('modelName', !modelRequired)"
+            :placeholder="field.key === 'apiBaseUrl' ? 'https://' : undefined"
+            :required="field.required"
+            v-bind="fieldAttrs(field.key, Boolean(field.hint))"
           />
-          <p v-if="!modelRequired" :id="`${fieldId('modelName')}-hint`" class="field-hint">
-            {{ t('adminAi.providers.modelOptionalHint') }}
+          <p v-if="field.hint" :id="`${fieldId(field.key)}-hint`" class="field-hint">
+            {{ t(field.hint) }}
           </p>
-          <p v-if="fieldError('modelName')" :id="`${fieldId('modelName')}-error`" class="field-error" role="alert">
-            {{ fieldError('modelName') }}
+          <p v-if="fieldError(field.key)" :id="`${fieldId(field.key)}-error`" class="field-error" role="alert">
+            {{ fieldError(field.key) }}
           </p>
         </div>
 
-        <div class="field">
-          <label class="field-label" :for="fieldId('apiBaseUrl')">
-            {{ t('adminAi.providers.baseUrl')
-            }}<span v-if="baseUrlRequired" class="required-mark" aria-hidden="true">*</span>
-          </label>
-          <input
-            v-model="draft.apiBaseUrl"
-            class="input"
-            type="url"
-            maxlength="500"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="https://"
-            :required="baseUrlRequired"
-            v-bind="fieldAttrs('apiBaseUrl', true)"
-          />
-          <p :id="`${fieldId('apiBaseUrl')}-hint`" class="field-hint">
-            {{ t(baseUrlRequired ? 'adminAi.providers.baseUrlRequiredHint' : 'adminAi.providers.baseUrlHint') }}
-          </p>
-          <p v-if="fieldError('apiBaseUrl')" :id="`${fieldId('apiBaseUrl')}-error`" class="field-error" role="alert">
-            {{ fieldError('apiBaseUrl') }}
-          </p>
-        </div>
-
-        <div v-if="draft.provider === 'anthropic'" class="field">
+        <div v-if="textLike && draft.provider === 'anthropic'" class="field">
           <label class="field-label" :for="fieldId('effort')">{{ t('adminAi.providers.effort') }}</label>
           <select v-model="draft.effort" class="select" v-bind="fieldAttrs('effort', true)">
             <option value="">{{ t('adminAi.providers.effortDefault') }}</option>
@@ -119,119 +96,34 @@
             {{ fieldError('effort') }}
           </p>
         </div>
-
-        <div class="field admin-ai-provider-wide">
-          <label class="field-label" :for="fieldId('apiKey')">
-            {{ t('adminAi.providers.apiKey') }}<span v-if="keyNeeded" class="required-mark" aria-hidden="true">*</span>
+        <div v-if="config.kind !== 'VIDEO'" class="field admin-ai-provider-wide">
+          <label class="field-label" :for="fieldId(keyField)">
+            {{ t(textLike ? 'adminAi.providers.apiKey' : 'adminAi.providers.secretKey') }}
+            <span v-if="keyNeeded" class="required-mark" aria-hidden="true">*</span>
           </label>
-          <!-- Not a sign-in password: browsers and password managers must not fill the admin's own password here. -->
+          <!-- Keep the admin's sign-in password out of provider credentials. -->
           <PasswordInput
-            v-model="draft.apiKey"
-            name="ai-api-key"
+            v-model="draft[keyField]"
+            :name="textLike ? 'ai-api-key' : 'ai-secret-key'"
             autocomplete="new-password"
             data-1p-ignore
             data-lpignore="true"
             maxlength="400"
             :required="keyNeeded"
             :toggle-label="t('adminAi.providers.showKey')"
-            v-bind="fieldAttrs('apiKey', true)"
+            v-bind="fieldAttrs(keyField, true)"
           />
-          <p :id="`${fieldId('apiKey')}-hint`" class="field-hint" data-testid="ai-provider-key-hint">
+          <p :id="`${fieldId(keyField)}-hint`" class="field-hint" data-testid="ai-provider-key-hint">
             {{ keyHint }}
           </p>
-          <p v-if="fieldError('apiKey')" :id="`${fieldId('apiKey')}-error`" class="field-error" role="alert">
-            {{ fieldError('apiKey') }}
+          <p v-if="fieldError(keyField)" :id="`${fieldId(keyField)}-error`" class="field-error" role="alert">
+            {{ fieldError(keyField) }}
           </p>
         </div>
-      </div>
-
-      <div v-else-if="draft.source === 'CUSTOM' && config.kind === 'SPEECH'" class="form-grid two">
-        <div class="field">
-          <label class="field-label" :for="fieldId('secretId')">
-            {{ t('adminAi.providers.secretId') }}<span class="required-mark" aria-hidden="true">*</span>
-          </label>
-          <input
-            v-model="draft.secretId"
-            class="input"
-            type="text"
-            maxlength="200"
-            autocomplete="off"
-            spellcheck="false"
-            required
-            v-bind="fieldAttrs('secretId')"
-          />
-          <p v-if="fieldError('secretId')" :id="`${fieldId('secretId')}-error`" class="field-error" role="alert">
-            {{ fieldError('secretId') }}
-          </p>
-        </div>
-        <div class="field">
-          <label class="field-label" :for="fieldId('appId')">
-            {{ t('adminAi.providers.appId') }}<span class="required-mark" aria-hidden="true">*</span>
-          </label>
-          <input
-            v-model="draft.appId"
-            class="input"
-            type="text"
-            inputmode="numeric"
-            maxlength="20"
-            autocomplete="off"
-            required
-            v-bind="fieldAttrs('appId', true)"
-          />
-          <p :id="`${fieldId('appId')}-hint`" class="field-hint">{{ t('adminAi.providers.appIdHint') }}</p>
-          <p v-if="fieldError('appId')" :id="`${fieldId('appId')}-error`" class="field-error" role="alert">
-            {{ fieldError('appId') }}
-          </p>
-        </div>
-        <div class="field admin-ai-provider-wide">
-          <label class="field-label" :for="fieldId('secretKey')">
-            {{ t('adminAi.providers.secretKey')
-            }}<span v-if="secretKeyNeeded" class="required-mark" aria-hidden="true">*</span>
-          </label>
-          <PasswordInput
-            v-model="draft.secretKey"
-            name="ai-secret-key"
-            autocomplete="new-password"
-            data-1p-ignore
-            data-lpignore="true"
-            maxlength="400"
-            :required="secretKeyNeeded"
-            :toggle-label="t('adminAi.providers.showKey')"
-            v-bind="fieldAttrs('secretKey', true)"
-          />
-          <p :id="`${fieldId('secretKey')}-hint`" class="field-hint" data-testid="ai-provider-key-hint">
-            {{ secretKeyHint }}
-          </p>
-          <p v-if="fieldError('secretKey')" :id="`${fieldId('secretKey')}-error`" class="field-error" role="alert">
-            {{ fieldError('secretKey') }}
-          </p>
-        </div>
-      </div>
-
-      <div v-else-if="draft.source === 'CUSTOM' && config.kind === 'VIDEO'" class="field">
-        <label class="field-label" :for="fieldId('deploymentId')">
-          {{ t('adminAi.providers.deploymentId') }}<span class="required-mark" aria-hidden="true">*</span>
-        </label>
-        <input
-          v-model="draft.deploymentId"
-          class="input"
-          type="text"
-          maxlength="100"
-          autocomplete="off"
-          spellcheck="false"
-          required
-          v-bind="fieldAttrs('deploymentId', true)"
-        />
-        <p :id="`${fieldId('deploymentId')}-hint`" class="field-hint">
-          {{ t('adminAi.providers.deploymentHint') }}
-        </p>
-        <p v-if="fieldError('deploymentId')" :id="`${fieldId('deploymentId')}-error`" class="field-error" role="alert">
-          {{ fieldError('deploymentId') }}
-        </p>
       </div>
     </fieldset>
 
-    <DataNotice v-if="conflict" :error="t('adminAi.editConflict')">
+    <DataNotice v-if="conflict && !saving" :error="t('adminAi.editConflict')">
       <template #actions>
         <button type="button" class="btn btn-secondary btn-sm" data-testid="ai-provider-load-saved" @click="loadSaved">
           {{ t('adminAi.loadSaved') }}
@@ -315,7 +207,6 @@ import { adminAiApi } from '@/api/ai'
 import DataNotice from '@/components/common/DataNotice.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -348,7 +239,7 @@ const emit = defineEmits<{
   saved: [providers: AdminAiProviders, message: string]
   saving: [result: Promise<boolean>, matchesDraft: () => boolean]
   dirty: [feature: AdminAiFeatureConfig['feature'], dirty: boolean]
-  reload: []
+  reload: [onLoaded: () => void]
   applyAll: [config: AdminAiFeatureConfig]
 }>()
 
@@ -374,37 +265,26 @@ const DEPLOYMENT_PATTERN = /^[A-Za-z0-9_-]{1,100}$/
 const APP_ID_PATTERN = /^\d{1,20}$/
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-type FieldName =
-  | 'provider'
-  | 'apiBaseUrl'
-  | 'modelName'
-  | 'effort'
-  | 'apiKey'
-  | 'secretId'
-  | 'secretKey'
-  | 'appId'
-  | 'deploymentId'
-
-interface Draft {
-  source: AiProviderSource
-  provider: string
-  apiBaseUrl: string
-  modelName: string
-  effort: string
-  apiKey: string
-  secretId: string
-  secretKey: string
-  appId: string
-  deploymentId: string
-}
+const FIELD_ORDER = [
+  'provider',
+  'modelName',
+  'apiBaseUrl',
+  'effort',
+  'apiKey',
+  'secretId',
+  'appId',
+  'secretKey',
+  'deploymentId',
+] as const satisfies readonly (keyof AdminAiFeatureUpdate)[]
+type FieldName = (typeof FIELD_ORDER)[number]
+type Draft = { source: AiProviderSource } & Record<FieldName, string>
 
 const { t } = useLocalMessages({ adminAi: adminAiMessages })
 const baseId = useId()
 const formRef = ref<HTMLFormElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const testButton = ref<HTMLButtonElement | null>(null)
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 function draftFrom(config: AdminAiFeatureConfig): Draft {
   return {
@@ -430,6 +310,48 @@ const providerOptions = computed<readonly string[]>(() =>
 const modelRequired = computed(() => MODEL_REQUIRED.has(draft.provider))
 const baseUrlRequired = computed(() => draft.provider === 'openai-compatible')
 
+const inputFields = computed(() => {
+  if (props.config.kind === 'VIDEO') {
+    return [
+      {
+        key: 'deploymentId',
+        label: 'adminAi.providers.deploymentId',
+        maxlength: 100,
+        required: true,
+        hint: 'adminAi.providers.deploymentHint',
+      },
+    ] as const
+  }
+  if (props.config.kind === 'SPEECH') {
+    return [
+      { key: 'secretId', label: 'adminAi.providers.secretId', maxlength: 200, required: true, hint: null },
+      {
+        key: 'appId',
+        label: 'adminAi.providers.appId',
+        maxlength: 20,
+        required: true,
+        hint: 'adminAi.providers.appIdHint',
+      },
+    ] as const
+  }
+  return [
+    {
+      key: 'modelName',
+      label: 'adminAi.providers.model',
+      maxlength: 120,
+      required: modelRequired.value,
+      hint: modelRequired.value ? null : 'adminAi.providers.modelOptionalHint',
+    },
+    {
+      key: 'apiBaseUrl',
+      label: 'adminAi.providers.baseUrl',
+      maxlength: 500,
+      required: baseUrlRequired.value,
+      hint: baseUrlRequired.value ? 'adminAi.providers.baseUrlRequiredHint' : 'adminAi.providers.baseUrlHint',
+    },
+  ] as const
+})
+
 /** Where a key is really sent: the base URL (no trailing slash), or the provider's own endpoint when it is empty. */
 function effectiveBaseUrl(provider: string, url: string): string {
   return url.trim().replace(/\/+$/, '') || DEFAULT_BASE_URLS[provider] || ''
@@ -446,20 +368,15 @@ const keyMustChange = computed(
       effectiveBaseUrl(draft.provider, draft.apiBaseUrl) !==
         effectiveBaseUrl(props.config.provider ?? '', props.config.apiBaseUrl ?? '')),
 )
-const keyNeeded = computed(() => !props.config.apiKeySet || keyUnreadable.value || keyMustChange.value)
+const keyField = computed(() => (textLike.value ? 'apiKey' : 'secretKey'))
+const keySaved = computed(() => (textLike.value ? props.config.apiKeySet : props.config.secretKeySet))
+const keyNeeded = computed(() => !keySaved.value || keyUnreadable.value || keyMustChange.value)
 const keyHint = computed(() => {
-  if (props.config.apiKeySet && keyUnreadable.value) return t('adminAi.providers.keyUnreadable')
+  if (!keySaved.value) return t('adminAi.providers.keyNewHint')
+  if (keyUnreadable.value) return t('adminAi.providers.keyUnreadable')
   if (keyMustChange.value) return t('adminAi.providers.keyAgain')
-  if (props.config.apiKeySet) return t('adminAi.providers.keySavedHint', { hint: props.config.apiKeyHint ?? '' })
-  return t('adminAi.providers.keyNewHint')
-})
-const secretKeyNeeded = computed(() => !props.config.secretKeySet || keyUnreadable.value)
-const secretKeyHint = computed(() => {
-  if (props.config.secretKeySet && keyUnreadable.value) return t('adminAi.providers.keyUnreadable')
-  if (props.config.secretKeySet) {
-    return t('adminAi.providers.keySavedHint', { hint: props.config.secretKeyHint ?? '' })
-  }
-  return t('adminAi.providers.keyNewHint')
+  const hint = textLike.value ? props.config.apiKeyHint : props.config.secretKeyHint
+  return t('adminAi.providers.keySavedHint', { hint: hint ?? '' })
 })
 
 const sourceHint = computed(() =>
@@ -470,7 +387,7 @@ const providerLabel = (provider: string) => adminAiProviderLabel(provider, t)
 
 /** A card that switches to Anthropic starts with the server default's effort; a saved Anthropic effort stays. */
 function onProviderChange(): void {
-  checkField('provider')
+  checked.add('provider')
   if (draft.provider === 'anthropic' && !draft.effort && props.config.provider !== 'anthropic') {
     draft.effort = DEFAULT_ANTHROPIC_EFFORT
   }
@@ -517,17 +434,10 @@ function differsFrom(config: AdminAiFeatureConfig): boolean {
   const saved = draftFrom(config)
   if (draft.source !== saved.source) return true
   if (draft.source !== 'CUSTOM') return false
-  return (
-    draft.provider !== saved.provider ||
-    draft.apiBaseUrl.trim() !== saved.apiBaseUrl ||
-    draft.modelName.trim() !== saved.modelName ||
-    (draft.provider === 'anthropic' && draft.effort !== saved.effort) ||
-    draft.apiKey.trim() !== '' ||
-    draft.secretId.trim() !== saved.secretId ||
-    draft.secretKey.trim() !== '' ||
-    draft.appId.trim() !== saved.appId ||
-    draft.deploymentId.trim() !== saved.deploymentId
-  )
+  return FIELD_ORDER.some((field) => {
+    if (field === 'effort' && draft.provider !== 'anthropic') return false
+    return draft[field].trim() !== saved[field]
+  })
 }
 const dirty = computed(() => differsFrom(props.config))
 watch(dirty, (value) => emit('dirty', props.config.feature, value), { immediate: true })
@@ -558,38 +468,27 @@ const issues = computed<Partial<Record<FieldName, string>>>(() => {
     const model = draft.modelName.trim()
     if (model && !MODEL_PATTERN.test(model)) found.modelName = t('adminAi.providers.modelInvalid')
     else if (!model && modelRequired.value) found.modelName = t('adminAi.providers.modelRequired')
-    const key = draft.apiKey.trim()
-    if (key && !SECRET_PATTERN.test(key)) found.apiKey = t('adminAi.providers.keyInvalid')
-    else if (!key && keyNeeded.value)
-      found.apiKey = props.config.apiKeySet ? keyHint.value : t('adminAi.providers.keyRequired')
   } else if (kind === 'SPEECH') {
     if (!draft.secretId.trim()) found.secretId = t('adminAi.providers.secretIdRequired')
-    const secret = draft.secretKey.trim()
-    if (secret && !SECRET_PATTERN.test(secret)) found.secretKey = t('adminAi.providers.keyInvalid')
-    else if (!secret && secretKeyNeeded.value) {
-      found.secretKey = props.config.secretKeySet ? secretKeyHint.value : t('adminAi.providers.secretKeyRequired')
-    }
     if (!APP_ID_PATTERN.test(draft.appId.trim())) found.appId = t('adminAi.providers.appIdInvalid')
   } else {
     const deployment = draft.deploymentId.trim()
     if (!deployment) found.deploymentId = t('adminAi.providers.deploymentRequired')
     else if (!DEPLOYMENT_PATTERN.test(deployment)) found.deploymentId = t('adminAi.providers.deploymentInvalid')
   }
+  if (kind !== 'VIDEO') {
+    const field = keyField.value
+    const key = draft[field].trim()
+    if (key && !SECRET_PATTERN.test(key)) found[field] = t('adminAi.providers.keyInvalid')
+    else if (!key && keyNeeded.value) {
+      found[field] = keySaved.value
+        ? keyHint.value
+        : t(textLike.value ? 'adminAi.providers.keyRequired' : 'adminAi.providers.secretKeyRequired')
+    }
+  }
   return found
 })
 const checked = reactive(new Set<FieldName>())
-const FIELD_ORDER: readonly FieldName[] = [
-  'provider',
-  'modelName',
-  'apiBaseUrl',
-  'effort',
-  'apiKey',
-  'secretId',
-  'appId',
-  'secretKey',
-  'deploymentId',
-]
-
 function fieldId(field: FieldName): string {
   return `${baseId}-${field}`
 }
@@ -598,7 +497,7 @@ function fieldId(field: FieldName): string {
  * What the server said about each field of the last save, kept while the field still holds the value it was sent
  * with (English as sent; shown in the page language).
  */
-const serverErrors = shallowRef<{ messages: Partial<Record<FieldName, string>>; sent: Draft } | null>(null)
+const serverErrors = shallowRef<{ messages: Record<string, string>; sent: Draft; unplaced: string[] } | null>(null)
 
 function serverError(field: FieldName): string | null {
   const current = serverErrors.value
@@ -612,10 +511,6 @@ function fieldError(field: FieldName): string | null {
   return (checked.has(field) ? issues.value[field] : null) ?? serverError(field)
 }
 
-function checkField(field: FieldName): void {
-  checked.add(field)
-}
-
 function fieldAttrs(field: FieldName, hasHint = false) {
   const error = fieldError(field)
   const describedBy = [error ? `${fieldId(field)}-error` : null, hasHint ? `${fieldId(field)}-hint` : null]
@@ -625,7 +520,7 @@ function fieldAttrs(field: FieldName, hasHint = false) {
     id: fieldId(field),
     'aria-invalid': error ? ('true' as const) : undefined,
     'aria-describedby': describedBy || undefined,
-    onBlur: () => checkField(field),
+    onBlur: () => checked.add(field),
   }
 }
 
@@ -643,28 +538,9 @@ function validateAll(): FieldName | null {
   return FIELD_ORDER.find((field) => issues.value[field]) ?? null
 }
 
-/**
- * Field messages of a rejected save: the fields on screen show theirs, any other goes to the card's error line.
- * Answers false when the answer had no field messages, else the first field on screen to fix (or null).
- */
-function showServerErrors(reason: unknown, sent: Draft): FieldName | null | false {
-  const byField = apiFieldErrors(reason)
-  const messages: Partial<Record<FieldName, string>> = {}
-  const others: string[] = []
-  for (const [field, message] of Object.entries(byField)) {
-    if ((FIELD_ORDER as readonly string[]).includes(field)) messages[field as FieldName] = message
-    else others.push(message)
-  }
-  if (!Object.keys(byField).length) return false
-  serverErrors.value = { messages, sent }
-  const first = FIELD_ORDER.find((field) => messages[field] && fieldElement(field)) ?? null
-  unplacedErrors.value = first ? others : [...others, ...Object.values(messages)]
-  return first
-}
-const unplacedErrors = ref<string[]>([])
 const unplacedError = computed(() => {
   void appLocale.value
-  return unplacedErrors.value.map((message) => localizeServerMessage(message)).join(' ') || null
+  return serverErrors.value?.unplaced.map((message) => localizeServerMessage(message)).join(' ')
 })
 
 const trimmedOrNull = (value: string) => value.trim() || null
@@ -704,17 +580,12 @@ const { failure: testFailure, error: testError } = useRequestFailure((reason) =>
 )
 
 /** The draft becomes these saved settings; every message about the old draft goes. */
-function resetDraft(config: AdminAiFeatureConfig, revisionChanged: boolean): void {
-  Object.assign(draft, draftFrom(config))
+function resetDraft(): void {
+  Object.assign(draft, draftFrom(props.config))
   conflict.value = false
   saveFailure.value = null
   serverErrors.value = null
-  unplacedErrors.value = []
   checked.clear()
-  if (revisionChanged) {
-    testOutcome.value = null
-    testFailure.value = null
-  }
 }
 
 /** The card's first control, where focus goes when the control that had it disappears. */
@@ -722,33 +593,30 @@ function firstControl(): HTMLElement | null {
   return formRef.value?.querySelector<HTMLElement>('input[type="radio"]:checked') ?? null
 }
 
-/** This card's own save or "Load saved values" is landing: the next settings replace the draft whatever it holds. */
-let ownUpdate = false
-/** "Load saved values" removes its own button: the focus then goes back into the card. */
-let focusAfterLoad = false
-
 watch(
   () => props.config,
   (next, previous) => {
-    const own = ownUpdate
-    ownUpdate = false
-    if (own || !differsFrom(previous)) {
-      resetDraft(next, next.revision !== previous.revision)
-      if (own && focusAfterLoad) {
-        focusAfterLoad = false
-        void restoreFocusIfDropped(firstControl, () => !isUnmounted())
-      }
-      return
+    const changed = next.revision !== previous.revision
+    if (changed) {
+      testOutcome.value = null
+      testFailure.value = null
     }
-    // Someone else saved this feature under an unsaved draft: keep the draft and say so (the leave guard stays on).
-    if (next.revision !== previous.revision) conflict.value = true
+    if (!differsFrom(previous)) resetDraft()
+    else if (changed) conflict.value = true
   },
 )
 
+function matchesDraft(sent: Draft): boolean {
+  return draft.source === sent.source && FIELD_ORDER.every((field) => draft[field] === sent[field])
+}
+
 function loadSaved(): void {
-  ownUpdate = true
-  focusAfterLoad = true
-  emit('reload')
+  const sent = { ...draft }
+  emit('reload', () => {
+    if (isUnmounted() || !matchesDraft(sent)) return
+    resetDraft()
+    void restoreFocusIfDropped(firstControl, () => !isUnmounted())
+  })
 }
 
 async function save(): Promise<void> {
@@ -760,44 +628,47 @@ async function save(): Promise<void> {
   }
   const isStale = guardRequest()
   const sent = { ...draft }
-  const submitted = JSON.stringify(sent)
   const feature = props.config.feature
   const focusedBefore = document.activeElement
   let invalidField: FieldName | null = null
   saving.value = true
   saveFailure.value = null
   serverErrors.value = null
-  unplacedErrors.value = []
   const result = (async () => {
     try {
       const updated = await adminAiApi.saveProvider(feature, payload(), props.config.revision)
       if (isStale()) return false
-      // The answer replaces the draft even when nothing changed (same revision): the key field empties.
-      ownUpdate = true
       emit('saved', updated, t('adminAi.providers.saved', { feature: name.value }))
+      // Use the page's merged revision, including a newer answer from a concurrent save.
+      await nextTick()
+      if (isStale()) return false
+      resetDraft()
       return true
     } catch (reason) {
       if (isStale()) return false
       conflict.value = apiErrorStatus(reason) === 409
       if (!conflict.value) {
-        const shown = showServerErrors(reason, sent)
-        if (shown === false) saveFailure.value = { reason }
-        else invalidField = shown
+        const messages = apiFieldErrors(reason)
+        if (Object.keys(messages).length) {
+          const unplaced = { ...messages }
+          for (const field of FIELD_ORDER) {
+            if (messages[field] && fieldElement(field)) {
+              invalidField ??= field
+              delete unplaced[field]
+            }
+          }
+          serverErrors.value = { messages, sent, unplaced: Object.values(unplaced) }
+        } else saveFailure.value = { reason }
       }
       return false
     }
   })()
-  emit('saving', result, () => JSON.stringify(draft) === submitted)
-  const ok = await result
+  emit('saving', result, () => matchesDraft(sent))
+  await result
   if (isStale()) return
   saving.value = false
   await nextTick()
   if (isStale()) return
-  if (ok && ownUpdate) {
-    // The page kept a newer version of this feature than the answer: the draft still becomes the saved settings.
-    ownUpdate = false
-    resetDraft(props.config, false)
-  }
   // The fields are enabled again: the first one the server rejected gets the focus (unless the admin moved on).
   if (invalidField) {
     if (focusStayedOrDropped(focusedBefore)) focusField(invalidField)
@@ -830,15 +701,16 @@ const testDetail = computed(() => {
 async function runTest(): Promise<void> {
   if (testing.value) return
   const isStale = guardRequest()
+  const { feature, revision } = props.config
   testing.value = true
   testOutcome.value = null
   testFailure.value = null
   try {
-    const outcome = await adminAiApi.testProvider(props.config.feature)
-    if (isStale()) return
+    const outcome = await adminAiApi.testProvider(feature)
+    if (isStale() || props.config.revision !== revision) return
     testOutcome.value = outcome
   } catch (reason) {
-    if (isStale()) return
+    if (isStale() || props.config.revision !== revision) return
     testFailure.value = { reason }
   } finally {
     if (!isUnmounted()) testing.value = false

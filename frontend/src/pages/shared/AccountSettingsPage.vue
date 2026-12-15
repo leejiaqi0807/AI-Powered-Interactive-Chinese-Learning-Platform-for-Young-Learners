@@ -271,7 +271,7 @@ import AccountDeleteDialog from '@/components/account/AccountDeleteDialog.vue'
 import AccountEmailChangeDialog from '@/components/account/AccountEmailChangeDialog.vue'
 import AccountPasswordCard from '@/components/account/AccountPasswordCard.vue'
 import AppToast from '@/components/common/AppToast.vue'
-import FilterChips, { type FilterChipOption, type FilterChipsHandle } from '@/components/common/FilterChips.vue'
+import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import HintSettingsCard from '@/components/learn/HintSettingsCard.vue'
@@ -290,7 +290,7 @@ import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/util
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
-import { DAILY_GOALS } from '@/utils/xpLevel'
+import { dailyGoalChoices } from '@/utils/xpLevel'
 import '@/styles/ops-account.css'
 
 const BROWSERS = [
@@ -322,13 +322,8 @@ function canUpdatePage(version: number): boolean {
   return !isUnmounted() && version === getAuthSessionVersion()
 }
 
-const grantedRoles = ref<readonly UserRole[]>(auth.roles)
-watch(
-  () => auth.roles,
-  (next) => {
-    if (next.length) grantedRoles.value = next
-  },
-)
+// Keep the last roles during sign-out so controls don't change while the page is leaving.
+const grantedRoles = computed<readonly UserRole[]>((previous) => (auth.roles.length ? auth.roles : (previous ?? [])))
 const isLearner = computed(() => grantedRoles.value.includes('STUDENT'))
 const isAdmin = computed(() => grantedRoles.value.includes('ADMIN'))
 
@@ -358,13 +353,7 @@ const pendingEmail = ref<string | null>(null)
 const profile = reactive<{ name: string; dailyGoal: number | null }>({ name: '', dailyGoal: null })
 const dailySummary = ref(false)
 
-const dailyGoalOptions = computed<FilterChipOption<number | null>[]>(() =>
-  DAILY_GOALS.map((xp) => ({
-    value: xp,
-    label: t('common.dailyGoalOption', { xp }),
-    testId: `account-goal-${xp}`,
-  })),
-)
+const dailyGoalOptions = computed(() => dailyGoalChoices(t, 'account-goal'))
 
 watch(
   settings,
@@ -516,12 +505,11 @@ async function toggleDailySummary(enabled: boolean): Promise<void> {
     }
   } catch (reason) {
     if (!isUnmounted()) dailySummary.value = previous
-    if (canUpdatePage(version)) {
-      const fresh = await accountOpsApi.settings().catch(() => null)
-      if (!canUpdatePage(version)) return
-      if (fresh) dailySummary.value = Boolean(fresh.notifications.reviewQueues)
-      if (!fresh || dailySummary.value !== enabled) preferencesFailure.value = { reason }
-    }
+    if (!canUpdatePage(version)) return
+    const fresh = isWriteOutcomeUnknown(reason) ? await accountOpsApi.settings().catch(() => null) : null
+    if (!canUpdatePage(version)) return
+    if (fresh) dailySummary.value = Boolean(fresh.notifications.reviewQueues)
+    if (!fresh || dailySummary.value !== enabled) preferencesFailure.value = { reason }
   } finally {
     if (!isUnmounted()) savingSummary.value = false
   }

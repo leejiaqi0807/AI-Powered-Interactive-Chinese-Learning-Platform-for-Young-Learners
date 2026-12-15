@@ -4,18 +4,16 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
+import org.springframework.data.util.Lazy;
 import org.springframework.stereotype.Service;
 
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.config.ProductionProfiles;
+import com.example.aichinese.dto.ai.AdminAiProvidersDto;
 import com.example.aichinese.entity.AiFeatureConfig;
 import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureSource;
@@ -65,12 +63,6 @@ public class AiAvailabilityService {
         this.hostResolver = hostResolver;
     }
 
-    /** The server's defaults for the admin AI providers page, whatever the master switch says. */
-    public record ServerDefaults(
-            boolean textConfigured, String textProvider, String textModel, boolean imageCapable,
-            boolean speechConfigured, boolean videoConfigured) {
-    }
-
     public boolean masterSwitchOn() {
         return aiProperties.isEnableRealProvider();
     }
@@ -107,12 +99,18 @@ public class AiAvailabilityService {
 
     /** One feature's settings for one request: a primary-key lookup. */
     public AiRoute resolve(AiFeature feature) {
-        return route(feature, configs.findById(feature).orElse(null));
+        return route(feature, configs.findById(feature).orElse(null), serverText());
     }
 
     /** Every feature's settings, in enum order. */
     public Map<AiFeature, AiRoute> resolveAll() {
-        return routes(configs.findAll());
+        var saved = byFeature(configs.findAll());
+        var defaults = serverText();
+        Map<AiFeature, AiRoute> routes = new EnumMap<>(AiFeature.class);
+        for (AiFeature feature : AiFeature.values()) {
+            routes.put(feature, route(feature, saved.get(feature), defaults));
+        }
+        return routes;
     }
 
     /** Whether at least one text or image feature can reach its provider now (the public health check). */
@@ -120,26 +118,28 @@ public class AiAvailabilityService {
         if (!masterSwitchOn()) {
             return false;
         }
-        return resolveAll().values().stream()
-                .anyMatch(route -> route.feature().kind().textProvider() && route.available());
+        var saved = byFeature(configs.findAll());
+        var defaults = serverText();
+        for (AiFeature feature : AiFeature.values()) {
+            if (feature.kind().textProvider() && route(feature, saved.get(feature), defaults).available()) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    public Map<AiFeature, AiRoute> routes(List<AiFeatureConfig> rows) {
-        Map<AiFeature, AiFeatureConfig> saved = rows.stream()
-                .collect(Collectors.toMap(AiFeatureConfig::getFeature, Function.identity()));
-        Map<AiFeature, AiRoute> routes = new EnumMap<>(AiFeature.class);
-        for (AiFeature feature : AiFeature.values()) {
-            routes.put(feature, route(feature, saved.get(feature)));
-        }
-        return routes;
+    static Map<AiFeature, AiFeatureConfig> byFeature(Iterable<AiFeatureConfig> configs) {
+        Map<AiFeature, AiFeatureConfig> rows = new EnumMap<>(AiFeature.class);
+        configs.forEach(row -> rows.put(row.getFeature(), row));
+        return rows;
     }
 
     /** {@code saved} is the feature's row, or null when it was never saved. */
-    public AiRoute route(AiFeature feature, AiFeatureConfig saved) {
+    AiRoute route(AiFeature feature, AiFeatureConfig saved, Lazy<AiTextTarget> defaults) {
         AiFeatureSource source = saved == null ? AiFeatureSource.DEFAULT : saved.getSource();
         AiRoute route = switch (source) {
             case OFF -> AiRoute.unavailable(feature, AiFeatureProblem.OFF, null, null);
-            case DEFAULT -> serverRoute(feature);
+            case DEFAULT -> serverRoute(feature, defaults);
             case CUSTOM -> customRoute(feature, saved);
         };
         if (!masterSwitchOn()) {
@@ -148,24 +148,26 @@ public class AiAvailabilityService {
         return route;
     }
 
-    public ServerDefaults serverDefaults() {
-        String provider = aiProperties.normalizedProvider();
-        String videoId = aiProperties.getLiveVideo().getDeploymentId();
-        return new ServerDefaults(
-                serverRoute(AiFeature.CHAT_TUTOR).available(),
-                provider,
-                aiProperties.getModelName(),
-                AiProperties.IMAGE_PROVIDERS.contains(provider),
-                aiProperties.getPronunciation().configured(),
-                videoId != null);
+    /** Resolve the server URL and key file at most once per lookup, including misses. */
+    Lazy<AiTextTarget> serverText() {
+        return Lazy.of(() -> new AiTextTarget(aiProperties.getProvider(), aiProperties.normalizedApiBaseUrl(),
+                aiProperties.getApiKey(), aiProperties.getModelName(), aiProperties.getEffort()));
     }
 
-    private AiRoute serverRoute(AiFeature feature) {
+    /** Report the configured defaults independently of the master switch. */
+    AdminAiProvidersDto.ServerDefaults serverDefaults(Lazy<AiTextTarget> defaults) {
+        AiRoute text = serverRoute(AiFeature.CHAT_TUTOR, defaults);
+        return new AdminAiProvidersDto.ServerDefaults(
+                new AdminAiProvidersDto.TextDefaults(text.available(), text.provider(), text.model(),
+                        AiProperties.IMAGE_PROVIDERS.contains(text.provider())),
+                new AdminAiProvidersDto.Configured(aiProperties.getPronunciation().configured()),
+                new AdminAiProvidersDto.Configured(aiProperties.getLiveVideo().getDeploymentId() != null));
+    }
+
+    private AiRoute serverRoute(AiFeature feature, Lazy<AiTextTarget> defaults) {
         return switch (feature.kind()) {
             // The server configuration is the operator's: its URL was checked at startup (AiProductionGuard).
-            case TEXT, IMAGE -> textRoute(feature, AiFeatureSource.DEFAULT, aiProperties.normalizedProvider(),
-                    aiProperties.getApiBaseUrl(), aiProperties.getApiKey(), false, aiProperties.getModelName(),
-                    aiProperties.getEffort(), url -> true);
+            case TEXT, IMAGE -> textRoute(feature, AiFeatureSource.DEFAULT, defaults.get(), false);
             case SPEECH -> {
                 AiProperties.Pronunciation speech = aiProperties.getPronunciation();
                 yield speech.configured()
@@ -186,9 +188,10 @@ public class AiAvailabilityService {
             case TEXT, IMAGE -> {
                 String provider = saved.getProvider();
                 String model = saved.getModelName() != null ? saved.getModelName() : AiProperties.defaultModel(provider);
-                yield textRoute(feature, AiFeatureSource.CUSTOM, provider, customBaseUrl(provider, saved.getApiBaseUrl()),
-                        secret, unreadable, model, AiProperties.ANTHROPIC.equals(provider) ? saved.getEffort() : null,
-                        this::customUrlAllowed);
+                String url = AiProperties.normalizeApiBaseUrl(customBaseUrl(provider, saved.getApiBaseUrl()));
+                String effort = AiProperties.ANTHROPIC.equals(provider) ? saved.getEffort() : null;
+                yield textRoute(feature, AiFeatureSource.CUSTOM,
+                        new AiTextTarget(provider, url, secret, model, effort), unreadable);
             }
             case SPEECH -> {
                 String provider = TencentPronunciationClient.PROVIDER;
@@ -214,29 +217,28 @@ public class AiAvailabilityService {
         return savedUrl != null ? savedUrl : AiProperties.defaultApiBaseUrl(provider);
     }
 
-    /** {@code urlAllowed} is asked last, once everything else is complete (it may look the host up). */
-    private static AiRoute textRoute(AiFeature feature, AiFeatureSource source, String provider, String rawBaseUrl,
-            String apiKey, boolean keyUnreadable, String model, String effort, Predicate<String> urlAllowed) {
+    /** Check saved hosts last because validation can require a DNS lookup. */
+    private AiRoute textRoute(AiFeature feature, AiFeatureSource source, AiTextTarget target, boolean keyUnreadable) {
         AiFeatureProblem problem = null;
-        String baseUrl = AiProperties.normalizeApiBaseUrl(rawBaseUrl);
+        String provider = target.provider();
+        String baseUrl = target.baseUrl();
         if (provider == null || !AiProperties.SUPPORTED_PROVIDERS.contains(provider)) {
             problem = AiFeatureProblem.NOT_CONFIGURED;
         } else if (feature.kind() == AiFeature.Kind.IMAGE && !AiProperties.IMAGE_PROVIDERS.contains(provider)) {
             problem = AiFeatureProblem.NO_IMAGE_SUPPORT;
         } else if (keyUnreadable) {
             problem = AiFeatureProblem.KEY_UNREADABLE;
-        } else if (apiKey == null) {
+        } else if (target.apiKey() == null) {
             problem = source == AiFeatureSource.DEFAULT ? AiFeatureProblem.NOT_CONFIGURED : AiFeatureProblem.MISSING_KEY;
-        } else if (model == null) {
+        } else if (target.model() == null) {
             problem = AiFeatureProblem.MISSING_MODEL;
-        } else if (baseUrl == null || !urlAllowed.test(baseUrl)) {
+        } else if (baseUrl == null || (source == AiFeatureSource.CUSTOM && !customUrlAllowed(baseUrl))) {
             problem = AiFeatureProblem.INVALID_URL;
         }
         if (problem != null) {
-            return AiRoute.unavailable(feature, problem, provider, model);
+            return AiRoute.unavailable(feature, problem, provider, target.model());
         }
-        return new AiRoute(feature, null, provider, model, new AiTextTarget(provider, baseUrl, apiKey, model, effort),
-                null, null);
+        return new AiRoute(feature, null, provider, target.model(), target, null, null);
     }
 
     private static AiRoute speechRoute(AiFeature feature, TencentPronunciationClient.Credentials credentials) {

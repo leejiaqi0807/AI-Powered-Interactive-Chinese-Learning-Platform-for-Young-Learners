@@ -1,7 +1,7 @@
 package com.example.aichinese.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.springframework.web.server.ResponseStatusException;
@@ -12,22 +12,17 @@ public final class HttpErrorAssertions {
     private HttpErrorAssertions() {
     }
 
-    public static void assertHttpError(ThrowingCallable call, int status) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class,
-                failure -> assertThat(failure.getStatusCode().value()).isEqualTo(status));
+    public static ResponseStatusException assertHttpError(ThrowingCallable call, int status) {
+        var failure = assertThrows(ResponseStatusException.class, call::call);
+        assertThat(failure.getStatusCode().value()).isEqualTo(status);
+        return failure;
     }
 
     public static void assertHttpError(ThrowingCallable call, int status, String reason) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
-            assertThat(failure.getStatusCode().value()).isEqualTo(status);
-            assertThat(failure.getReason()).isEqualTo(reason);
-        });
+        assertThat(assertHttpError(call, status).getReason()).isEqualTo(reason);
     }
 
     public static void assertHttpErrorContaining(ThrowingCallable call, int status, String fragment) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
-            assertThat(failure.getStatusCode().value()).isEqualTo(status);
-            assertThat(failure.getReason()).contains(fragment);
-        });
+        assertThat(assertHttpError(call, status).getReason()).contains(fragment);
     }
 }

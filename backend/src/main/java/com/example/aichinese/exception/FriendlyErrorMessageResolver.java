@@ -9,6 +9,31 @@ import com.example.aichinese.util.TextUtils;
 
 public final class FriendlyErrorMessageResolver {
 
+    public static final String SESSION_EXPIRED =
+            "Your session has expired. Please sign in again to continue.";
+    public static final String SIGN_IN_REQUIRED =
+            "Please sign in to continue.";
+    public static final String PERMISSION_DENIED =
+            "You do not have permission to perform this action. Contact an administrator if needed.";
+    public static final String NOT_FOUND =
+            "We could not find the item you requested. Please refresh and try again.";
+    public static final String VALIDATION_FAILED =
+            "The information you entered is incomplete or invalid. Please check it and try again.";
+    public static final String INVALID_REQUEST =
+            "The request could not be processed. Please check the input and try again.";
+    public static final String UPLOAD_FAILED =
+            "The file upload did not work. Please check the file type and size, then try again.";
+    public static final String UPLOAD_TOO_LARGE =
+            "The file is too large. Please choose a smaller file and try again.";
+    public static final String SERVER_UNAVAILABLE =
+            "The service is temporarily unavailable. Please try again later.";
+    private static final String TOO_MANY_REQUESTS =
+            "You are doing that too often. Please wait a moment and try again.";
+    public static final String CONFLICT =
+            "The request conflicts with the current state. Please refresh and try again.";
+    private static final String OPERATION_FAILED =
+            "We could not complete that action. Please try again shortly.";
+
     private static final int MAX_VERBATIM_LENGTH = 400;
 
     /**
@@ -31,17 +56,17 @@ public final class FriendlyErrorMessageResolver {
     public static String resolve(HttpStatusCode statusCode, String rawMessage) {
         int status = statusCode.value();
         if (status >= 500) {
-            return serverUnavailableMessage();
+            return SERVER_UNAVAILABLE;
         }
 
         String message = TextUtils.collapseWhitespaceToNull(rawMessage);
         return switch (status) {
-            case 401 -> isExplicitPassthrough(message, true) ? passthrough(message) : sessionExpiredMessage();
-            case 403 -> isExplicitPassthrough(message, false) ? passthrough(message) : permissionDeniedMessage();
-            case 429 -> isExplicitPassthrough(message, false) ? passthrough(message) : tooManyRequestsMessage();
-            case 404 -> message != null ? passthrough(message) : notFoundMessage();
+            case 401 -> isExplicitPassthrough(message, true) ? passthrough(message) : SESSION_EXPIRED;
+            case 403 -> isExplicitPassthrough(message, false) ? passthrough(message) : PERMISSION_DENIED;
+            case 429 -> isExplicitPassthrough(message, false) ? passthrough(message) : TOO_MANY_REQUESTS;
+            case 404 -> message != null ? passthrough(message) : NOT_FOUND;
             // Other 4xx messages (validation, uploads, conflicts) are written for users and shown as they are.
-            default -> message != null ? passthrough(message) : operationFailedMessage();
+            default -> message != null ? passthrough(message) : OPERATION_FAILED;
         };
     }
 
@@ -52,55 +77,6 @@ public final class FriendlyErrorMessageResolver {
         String normalized = message.toLowerCase(Locale.ROOT);
         return (allowBadCredentials && normalized.contains(BAD_CREDENTIALS_HINT))
                 || EXPLICIT_PASSTHROUGH_HINTS.stream().anyMatch(normalized::contains);
-    }
-
-    public static String sessionExpiredMessage() {
-        return "Your session has expired. Please sign in again to continue.";
-    }
-
-    /** A request that carries no credentials at all (nothing expired). */
-    public static String signInRequiredMessage() {
-        return "Please sign in to continue.";
-    }
-
-    public static String permissionDeniedMessage() {
-        return "You do not have permission to perform this action. Contact an administrator if needed.";
-    }
-
-    public static String notFoundMessage() {
-        return "We could not find the item you requested. Please refresh and try again.";
-    }
-
-    public static String validationFailedMessage() {
-        return "The information you entered is incomplete or invalid. Please check it and try again.";
-    }
-
-    public static String invalidRequestMessage() {
-        return "The request could not be processed. Please check the input and try again.";
-    }
-
-    public static String uploadFailedMessage() {
-        return "The file upload did not work. Please check the file type and size, then try again.";
-    }
-
-    public static String uploadTooLargeMessage() {
-        return "The file is too large. Please choose a smaller file and try again.";
-    }
-
-    public static String serverUnavailableMessage() {
-        return "The service is temporarily unavailable. Please try again later.";
-    }
-
-    private static String tooManyRequestsMessage() {
-        return "You are doing that too often. Please wait a moment and try again.";
-    }
-
-    public static String conflictMessage() {
-        return "The request conflicts with the current state. Please refresh and try again.";
-    }
-
-    private static String operationFailedMessage() {
-        return "We could not complete that action. Please try again shortly.";
     }
 
     private static String passthrough(String collapsedMessage) {

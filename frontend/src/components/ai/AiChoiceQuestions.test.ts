@@ -1,13 +1,19 @@
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import type { ChoiceQuestion } from '@/types/ai'
 import { pickAiQuizOption } from '@/test/helpers'
 
-import AiChoiceQuestions, { type ChoiceQuestion } from './AiChoiceQuestions.vue'
+import AiChoiceQuestions from './AiChoiceQuestions.vue'
 
 const QUESTIONS: ChoiceQuestion[] = [
-  { text: 'What does 米饭 mean?', options: ['rice', 'noodles', 'tea'], answer: 'rice', note: '米饭 is cooked rice.' },
-  { text: 'Which word means tea?', options: ['水', '茶', '汤'], answer: '茶。', note: '茶 (chá) is tea.' },
+  {
+    question: 'What does 米饭 mean?',
+    options: ['rice', 'noodles', 'tea'],
+    answer: 'rice',
+    note: '米饭 is cooked rice.',
+  },
+  { question: 'Which word means tea?', options: ['水', '茶', '汤'], answer: '茶。', note: '茶 (chá) is tea.' },
 ]
 
 function mountQuestions(questions: readonly ChoiceQuestion[] = QUESTIONS) {
@@ -32,7 +38,7 @@ function checkButton(wrapper: VueWrapper) {
 describe('AiChoiceQuestions', () => {
   it('grades the exact punctuation chosen by the question when two options otherwise read the same', async () => {
     const wrapper = mountQuestions([
-      { text: 'Which asks a question?', options: ['你来。', '你来？', '再见。'], answer: '你来？' },
+      { question: 'Which asks a question?', options: ['你来。', '你来？', '再见。'], answer: '你来？' },
     ])
     await pickAiQuizOption(wrapper, 0, 0)
     await checkButton(wrapper).trigger('click')
@@ -117,7 +123,7 @@ describe('AiChoiceQuestions', () => {
   })
 
   it('does not invent a right answer when the answer key names none of the options', async () => {
-    const wrapper = mountQuestions([{ text: 'Which word means tea?', options: ['水', '茶', '汤'], answer: 'B' }])
+    const wrapper = mountQuestions([{ question: 'Which word means tea?', options: ['水', '茶', '汤'], answer: 'B' }])
     await pickAiQuizOption(wrapper, 0, 0)
     await checkButton(wrapper).trigger('click')
 

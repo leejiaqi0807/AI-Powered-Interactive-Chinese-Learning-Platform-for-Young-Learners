@@ -4,7 +4,8 @@ import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Predicate;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -18,6 +19,7 @@ import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.service.AiLogService;
+import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.TextUtils;
@@ -27,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * The one path every AI request takes, whatever the feature: the feature's effective provider settings
  * ({@link AiAvailabilityService}, read per request so an admin's change applies to the next one), the admin word filter and AI
- * safety check on the student's words ({@link AiSafetyGuard}), the per-user quota, the provider call, and one
+ * safety check on the student's words ({@link ContentSafetyService}), the per-user quota, the provider call, and one
  * AI-usage log row for the outcome. Text and image features also validate and screen the generated response.
  *
  * <p>Availability and request text are checked before reserving quota. The usage log stores prompt and reply lengths
@@ -36,6 +38,17 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 public class AiGateway {
+
+    public static final String BLOCKED_INPUT_MESSAGE =
+            "This request was not sent to the AI helper because it may contain unsafe content. "
+                    + "Please keep AI requests to Mandarin learning.";
+
+    public static final String BLOCKED_OUTPUT_MESSAGE =
+            "The AI reply was withheld by the safety check. Please rephrase your Mandarin-learning question.";
+
+    public static final String BLOCKED_INPUT_LOG = "Blocked by the AI safety check before the provider call.";
+
+    public static final String BLOCKED_OUTPUT_LOG = "AI reply withheld by the AI safety check.";
 
     private static final String QUOTA_EXCEEDED_ERROR = "Platform AI request quota exceeded.";
     static final String PROVIDER_FAILED_ERROR = "Provider request failed or timed out.";
@@ -46,59 +59,52 @@ public class AiGateway {
     private static final Logger log = LoggerFactory.getLogger(AiGateway.class);
 
     private final AiAvailabilityService availabilityService;
-    private final AiSafetyGuard safetyGuard;
+    private final ContentSafetyService safetyGuard;
     private final AiUsageLimiter usageLimiter;
     private final AiProviderClient providerClient;
     private final TencentPronunciationClient pronunciationClient;
     private final AiLogService aiLogService;
 
-    /**
-     * One AI request. {@code userPrompt} holds the student's words with the feature's instructions; {@code history}
-     * earlier turns of a conversation; {@code complete} decides whether a JSON reply has what the feature shows
-     * (null for a text reply).
-     */
-    public record AiCall(
+    /** The decoder builds the feature's result once, without side effects. Null means an incomplete reply. */
+    public record AiCall<T>(
             User user,
             String sessionId,
             AiFeatureKey feature,
             String language,
             String userPrompt,
-            Predicate<Map<String, Object>> complete,
+            boolean expectsJson,
+            BiFunction<String, Map<String, Object>, T> decode,
             List<AiProviderPrompt.AiMessage> history,
             AiProviderPrompt.AiImageInput image) {
 
-        /** A request whose reply is a JSON object that {@code complete} accepts. */
-        public static AiCall json(
+        public static <T> AiCall<T> json(
                 User user, String sessionId, AiFeatureKey feature, String language, String userPrompt,
-                Predicate<Map<String, Object>> complete) {
-            return new AiCall(user, sessionId, feature, language, userPrompt, complete, List.of(), null);
+                Function<Map<String, Object>, T> decode) {
+            return new AiCall<>(user, sessionId, feature, language, userPrompt, true,
+                    (text, json) -> decode.apply(json), List.of(), null);
         }
 
-        /** A request whose reply is plain text. */
-        public static AiCall text(User user, String sessionId, AiFeatureKey feature, String language, String userPrompt) {
-            return new AiCall(user, sessionId, feature, language, userPrompt, null, List.of(), null);
+        public static AiCall<String> text(User user, String sessionId, AiFeatureKey feature, String language, String userPrompt) {
+            return new AiCall<>(user, sessionId, feature, language, userPrompt, false,
+                    (text, json) -> text, List.of(), null);
         }
 
-        public AiCall withHistory(List<AiProviderPrompt.AiMessage> turns) {
-            return new AiCall(user, sessionId, feature, language, userPrompt, complete, turns, image);
+        public AiCall<T> withHistory(List<AiProviderPrompt.AiMessage> turns) {
+            return new AiCall<>(user, sessionId, feature, language, userPrompt, expectsJson, decode, turns, image);
         }
 
-        public AiCall withImage(AiProviderPrompt.AiImageInput photo) {
-            return new AiCall(user, sessionId, feature, language, userPrompt, complete, history, photo);
+        public AiCall<T> withImage(AiProviderPrompt.AiImageInput photo) {
+            return new AiCall<>(user, sessionId, feature, language, userPrompt, expectsJson, decode, history, photo);
         }
 
         @Override
         public String toString() {
-            return "AiCall[feature=" + feature + ", expectsJson=" + expectsJson() + "]";
-        }
-
-        boolean expectsJson() {
-            return complete != null;
+            return "AiCall[feature=" + feature + ", expectsJson=" + expectsJson + "]";
         }
     }
 
     /** Provider failures are returned; quota exhaustion (429) and an ended account/session (401) are rejected. */
-    public AiExecutionResult execute(AiCall call) {
+    public <T> AiExecutionResult<T> execute(AiCall<T> call) {
         AiRoute route = availabilityService.resolve(AiFeature.of(call.feature(), call.image() != null));
         Usage usage = new Usage(call.user(), call.sessionId(), call.feature(), call.language(), route.provider(),
                 route.model(), contentLength(call.userPrompt()));
@@ -106,9 +112,9 @@ public class AiGateway {
             return unavailable(usage, route.unavailableReason());
         }
         // Admin word filter / AI safety check: unsafe student words never reach the provider or the quota.
-        if (safetyGuard.blocksRequest(call.userPrompt())
-                || call.history().stream().anyMatch(turn -> safetyGuard.blocksRequest(turn.content()))) {
-            return failed(usage, null, AiSafetyGuard.BLOCKED_INPUT_MESSAGE, AiSafetyGuard.BLOCKED_INPUT_LOG);
+        if (safetyGuard.blocksAiRequest(call.userPrompt())
+                || call.history().stream().anyMatch(turn -> safetyGuard.blocksAiRequest(turn.content()))) {
+            return failed(usage, null, BLOCKED_INPUT_MESSAGE, BLOCKED_INPUT_LOG);
         }
 
         reserveQuota(usage);
@@ -128,7 +134,7 @@ public class AiGateway {
     }
 
     /** Checks and screens the reply the provider returned, and logs the outcome. */
-    private AiExecutionResult finish(AiCall call, Usage usage, AiProviderResult result) {
+    private <T> AiExecutionResult<T> finish(AiCall<T> call, Usage usage, AiProviderResult result) {
         if (!result.success()) {
             return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, result.errorSummary());
         }
@@ -140,28 +146,25 @@ public class AiGateway {
             return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, EMPTY_REPLY_ERROR);
         }
 
-        Map<String, Object> json = Map.of();
-        if (call.expectsJson()) {
-            json = AiJson.parse(rawText);
-            if (json.isEmpty()) {
-                return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, INVALID_JSON_ERROR);
-            }
-            if (!call.complete().test(json)) {
-                return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, INCOMPLETE_JSON_ERROR);
-            }
+        Map<String, Object> json = call.expectsJson() ? AiJson.parse(rawText) : Map.of();
+        if (call.expectsJson() && json.isEmpty()) {
+            return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, INVALID_JSON_ERROR);
         }
-
+        T answer = call.decode().apply(sanitizedReply, json);
+        if (answer == null) {
+            return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, INCOMPLETE_JSON_ERROR);
+        }
         // Screen each decoded JSON leaf value individually for JSON replies (avoiding cross-leaf boundary false
         // positives while catching JSON unicode escapes like \u200b), or the sanitised text directly for plain replies.
         boolean blocked = call.expectsJson()
-                ? AiJson.anyTextMatches(json, safetyGuard::blocksReply)
-                : safetyGuard.blocksReply(sanitizedReply);
+                ? AiJson.anyTextMatches(json, safetyGuard::blocksAiReply)
+                : safetyGuard.blocksAiReply(sanitizedReply);
         if (blocked) {
-            return failed(usage, result.tokenCount(), AiSafetyGuard.BLOCKED_OUTPUT_MESSAGE, AiSafetyGuard.BLOCKED_OUTPUT_LOG);
+            return failed(usage, result.tokenCount(), BLOCKED_OUTPUT_MESSAGE, BLOCKED_OUTPUT_LOG);
         }
 
         logUsage(usage.entry(AiRequestStatus.SUCCESS, result.tokenCount(), sanitizedReply, null));
-        return AiExecutionResult.success(sanitizedReply, json);
+        return AiExecutionResult.success(answer);
     }
 
     public record PronunciationOutcome(AiRequestStatus status, Integer score, PronunciationFeedback feedback, String message) {
@@ -178,8 +181,8 @@ public class AiGateway {
             return new PronunciationOutcome(AiRequestStatus.UNAVAILABLE, null, null,
                     AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
         }
-        if (safetyGuard.blocksRequest(target)) {
-            return pronunciationFailed(usage, AiSafetyGuard.BLOCKED_INPUT_MESSAGE, AiSafetyGuard.BLOCKED_INPUT_LOG);
+        if (safetyGuard.blocksAiRequest(target)) {
+            return pronunciationFailed(usage, BLOCKED_INPUT_MESSAGE, BLOCKED_INPUT_LOG);
         }
         // A target the assessment would refuse uses none of the day's requests, like any request text.
         if (!TencentPronunciationClient.acceptsTarget(target)) {
@@ -217,13 +220,13 @@ public class AiGateway {
         }
     }
 
-    private AiExecutionResult unavailable(Usage usage, String reason) {
+    private <T> AiExecutionResult<T> unavailable(Usage usage, String reason) {
         logUsage(usage.entry(AiRequestStatus.UNAVAILABLE, null, null, reason));
         return AiExecutionResult.unavailable(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
     }
 
     /** Logs a FAILED request and returns it: {@code userMessage} for the student, {@code errorSummary} for the log. */
-    private AiExecutionResult failed(Usage usage, Integer tokenCount, String userMessage, String errorSummary) {
+    private <T> AiExecutionResult<T> failed(Usage usage, Integer tokenCount, String userMessage, String errorSummary) {
         logUsage(usage.entry(AiRequestStatus.FAILED, tokenCount, null, errorSummary));
         return AiExecutionResult.failed(userMessage);
     }

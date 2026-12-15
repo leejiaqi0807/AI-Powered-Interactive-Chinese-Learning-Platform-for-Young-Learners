@@ -1,6 +1,6 @@
 package com.example.aichinese.entity.enums;
 
-/** Difficulty tier of a level-check placement question within its Mandarin level (easy, medium, or hard). */
+/** Within each Mandarin level the adaptive level check ranks difficulties in declaration order. */
 public enum LevelCheckDifficulty {
     EASY,
     MEDIUM,

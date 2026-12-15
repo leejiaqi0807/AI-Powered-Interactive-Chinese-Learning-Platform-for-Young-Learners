@@ -35,9 +35,6 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
     @Query("select count(e) from ClassEnrolment e join e.coursePackage p " + VISIBLE_TO_MEMBER)
     long countVisibleClasses(@Param("studentId") Long studentId);
 
-    @Query("select e.coursePackage.id from ClassEnrolment e where e.student.id = :studentId")
-    List<Long> findClassIdsByStudentId(@Param("studentId") Long studentId);
-
     /** Bounded ascending slice of active learner user ids who joined the class ("Lesson updated"). */
     @Query("""
             select e.student.user.id from ClassEnrolment e

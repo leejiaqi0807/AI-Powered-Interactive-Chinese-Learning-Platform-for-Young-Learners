@@ -188,11 +188,10 @@
 
           <ListeningQuestionCard
             v-else
-            :item="item"
+            v-model:item="form.items[index]!"
             :index="index"
             :form-id="formId"
             :can-remove="form.items.length > 1"
-            @update:item="(updated) => updateItem(index, updated)"
             @remove="removeItem(index)"
           />
         </div>
@@ -253,11 +252,10 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { PRACTICE_TYPES } from '@/config/practiceActivities'
-import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
-import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMessages'
+import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import type { AdminPracticeSetDetail, PracticeItemData, PracticeType } from '@/types/learn'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
-import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
+import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { formatNumber } from '@/utils/format'
 import { localizeServerMessage } from '@/utils/serverMessages'
 
@@ -273,7 +271,7 @@ const emit = defineEmits<{ close: []; inspect: []; saved: [set: AdminPracticeSet
 /** A set has at most 30 items (the server's rule): Add stops there. */
 const MAX_ITEMS = 30
 
-const { t, locale } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
+const { t, locale } = useLocalMessages({ adminLearning: adminPracticeLibraryBundle })
 const serverRule = (message: string) => localizeServerMessage(message, locale.value)
 const formId = `set-${useId()}`
 const isUnmounted = useIsUnmounted()
@@ -297,13 +295,11 @@ const formElement = ref<HTMLFormElement | null>(null)
 const itemsFieldset = ref<HTMLFieldSetElement | null>(null)
 const addItemButton = ref<HTMLButtonElement | null>(null)
 const titleField = ref<HTMLInputElement | null>(null)
-const tracing = useTracingSetFields({
-  active: computed(() => type.value === 'TRACING'),
-  hanzi: computed(() => form.items[0]?.hanzi ?? ''),
-  initialStrokeCount: props.existing?.strokeCount ?? null,
-  initialCharacterStrokes: props.existing?.characterStrokes ?? [],
+const tracing = useTracingSetFields(
+  () => (type.value === 'TRACING' ? (form.items[0]?.hanzi ?? '') : null),
+  props.existing,
   serverRule,
-})
+)
 const { error: titleError, validate: validateTitle } = useFieldCheck(
   computed(() => form.title),
   (title) => (title.trim() ? null : t('adminLearning.titleRequired')),
@@ -357,36 +353,19 @@ function emptyItem(forType: PracticeType): PracticeItemData {
 }
 
 function addItem(): void {
-  const wasFocused = document.activeElement === addItemButton.value
   formError.value = null
   form.items.push(emptyItem(type.value))
-  focusAfterRowAdd(
-    () => itemsFieldset.value,
-    () => addItemButton.value,
-    wasFocused,
-  )
-}
-
-function updateItem(index: number, updated: PracticeItemData): void {
-  formError.value = null
-  form.items[index] = updated
+  focusAfterRowEdit(itemsFieldset, addItemButton)
 }
 
 function removeItem(index: number): void {
-  const wasFocused = Boolean(itemsFieldset.value?.contains(document.activeElement))
   formError.value = null
   form.items.splice(index, 1)
-  focusAfterRowRemove(
-    () => itemsFieldset.value,
-    () => addItemButton.value,
-    index,
-    wasFocused,
-  )
+  focusAfterRowEdit(itemsFieldset, addItemButton, index)
 }
 
 function changeType(): void {
   form.items = [emptyItem(type.value)]
-  tracing.reset()
   formError.value = null
 }
 
@@ -413,8 +392,7 @@ async function save(): Promise<void> {
       title: form.title.trim(),
       stage: props.existing ? props.existing.stage : 'GUIDED',
       hskLevel: form.hskLevel,
-      strokeCount: tracingData.strokeCount,
-      characterStrokes: tracingData.characterStrokes,
+      ...tracingData,
       items: form.items,
     })
     if (!isUnmounted()) emit('saved', saved)

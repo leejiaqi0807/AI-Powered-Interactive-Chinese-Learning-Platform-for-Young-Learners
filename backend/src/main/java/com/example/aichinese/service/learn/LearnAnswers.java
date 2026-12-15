@@ -45,17 +45,14 @@ public final class LearnAnswers {
      * sentence "我 叫 小美" matches "我叫小美。"). Blank answers never match.
      */
     public static boolean matches(String expected, String given) {
-        String normalizedExpected = normalize(expected);
-        return !normalizedExpected.isEmpty() && normalizedExpected.equals(normalize(given));
+        return isCorrect(null, expected, given);
     }
 
     public static boolean isCorrect(LearnQuestionType type, String expected, String given) {
-        if (type != LearnQuestionType.TRANSLATE_BUILD) {
-            return matches(expected, given);
-        }
         String key = normalize(expected);
         String response = normalize(given);
-        return !response.isEmpty() && (response.equals(key) || response.equals(TRANSLATION_ALTERNATIVES.get(key)));
+        return !response.isEmpty() && (response.equals(key)
+                || (type == LearnQuestionType.TRANSLATE_BUILD && response.equals(TRANSLATION_ALTERNATIVES.get(key))));
     }
 
     public static String normalize(String value) {

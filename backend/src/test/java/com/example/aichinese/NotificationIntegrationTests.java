@@ -285,7 +285,7 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         // the higher-ID lock via admin bulk marks. An AB-BA lock-order inversion in deletion would deadlock InnoDB here.
         withRowLock(jdbc, "notifications",
                 pause -> readCommitted(transactions).executeWithoutResult(status -> {
-                    notificationRepository.lockIdsInOrder(List.of(adminReportNoticeId));
+                    notificationRepository.lockIdsInOrder(List.of(adminReportNoticeId), null);
                     pause.run();
                     if (undo) {
                         notificationService.markUnread(admin, bothAdminNoticeIds);

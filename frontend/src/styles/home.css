@@ -68,13 +68,10 @@
 .home-next {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr);
-  min-width: 0;
   min-height: clamp(21rem, 43vh, 27.5rem);
+  padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xl);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
 }
 
 .home-next-body {
@@ -218,12 +215,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  min-width: 0;
-  padding: var(--card-padding);
-  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xl);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
 }
 
 .home-rail-section {

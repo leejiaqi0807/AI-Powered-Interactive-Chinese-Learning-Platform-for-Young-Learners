@@ -216,7 +216,7 @@
           :disabled="saving"
           :aria-busy="pendingAction === 'publish'"
           data-testid="publish-confirm"
-          @click="publish"
+          @click="confirmAction"
         >
           {{ t('lessonEditor.publish.action') }}
         </button>
@@ -233,7 +233,7 @@
       :busy="saving"
       :error="dialogError"
       @cancel="dialog = null"
-      @confirm="discardChanges"
+      @confirm="confirmAction"
     />
 
     <ConfirmDialog
@@ -253,7 +253,7 @@
       :busy="saving"
       :error="dialogError"
       @cancel="dialog = null"
-      @confirm="archiveLesson"
+      @confirm="confirmAction"
     />
 
     <ConfirmDialog
@@ -551,8 +551,8 @@ async function persistContent(
   isCurrent: () => boolean,
   submittedSnapshot = formSnapshot.value,
 ): Promise<boolean> {
-  const submittedDraft = draft.value
-  const payload = { ...submittedDraft, unitId: content.value.unitId }
+  const submittedDraft = draftJson.value
+  const payload = { ...draft.value, unitId: content.value.unitId }
   let next: LessonEditor
   try {
     next = await lessonEditorApi.saveContent(id, payload)
@@ -562,7 +562,7 @@ async function persistContent(
     const saved = await lessonEditorApi.get(id).catch(() => null)
     if (!isCurrent()) return false
     if (!saved || !saved.editable || saved.lessonId !== id || saved.unitId !== payload.unitId) throw reason
-    if (JSON.stringify(lessonDraftFields(saved)) !== JSON.stringify(submittedDraft)) throw reason
+    if (JSON.stringify(lessonDraftFields(saved)) !== submittedDraft) throw reason
     next = saved
   }
   if (!isCurrent()) return false
@@ -696,78 +696,43 @@ watch(dialog, () => {
   dialogError.value = null
 })
 
-async function runDialogAction(
-  action: 'publish' | 'discard' | 'archive',
-  work: (id: number, isCurrent: () => boolean) => Promise<void>,
-  errorKey: string,
-): Promise<boolean> {
+async function confirmAction(): Promise<void> {
   const id = lessonId.value
-  if (id === null || writePending.value) return false
-  dialogError.value = null
-  return runPageAction(
-    action,
-    (isCurrent) => work(id, isCurrent),
-    (reason) => {
-      dialogError.value = resolveApiError(reason, t(errorKey))
-    },
-  )
-}
-
-async function publish(): Promise<void> {
-  if (!editor.value?.editable) return
-  await runDialogAction(
-    'publish',
-    async (id, isCurrent) => {
-      if (dirty.value && !(await persistContent(id, isCurrent))) return
-      if (editor.value?.status === 'PUBLISHED' && !editor.value.hasUnpublishedChanges) {
-        dialog.value = null
-        showToast(t('lessonEditor.saved'))
-        return
-      }
-      const next = await lessonEditorApi.publish(id)
-      if (!isCurrent()) return
-      applyEditor(next)
-      justPublished.value = true
-      dialog.value = null
-      await nextTick()
-      if (isCurrent()) statusRef.value?.focus()
-    },
-    'lessonEditor.publish.error',
-  )
-}
-
-async function discardChanges(): Promise<void> {
-  await runDialogAction(
-    'discard',
-    async (id, isCurrent) => {
-      const next = await lessonEditorApi.discardChanges(id)
-      if (!isCurrent()) return
-      applyEditor(next, false)
-      dialog.value = null
-      showToast(t('lessonEditor.discard.done'))
-    },
-    'lessonEditor.discard.error',
-  )
-}
-
-async function archiveLesson(): Promise<void> {
-  if (!editor.value?.editable) return
+  const action = dialog.value
+  if (!action || id === null || writePending.value || !editor.value?.editable) return
   const version = pageVersion
-  const archived = await runDialogAction(
-    'archive',
-    async (id, isCurrent) => {
-      const next = await lessonEditorApi.archive(id)
-      if (!isCurrent()) return
-      applyEditor(next, false)
+  dialogError.value = null
+  const done = await runPageAction(
+    action,
+    async (isCurrent) => {
+      if (action === 'publish') {
+        if (dirty.value && !(await persistContent(id, isCurrent))) return
+        if (editor.value?.status === 'PUBLISHED' && !editor.value.hasUnpublishedChanges) {
+          dialog.value = null
+          showToast(t('lessonEditor.saved'))
+          return
+        }
+        const next = await lessonEditorApi.publish(id)
+        if (!isCurrent()) return
+        applyEditor(next)
+        justPublished.value = true
+      } else {
+        const next = action === 'archive' ? await lessonEditorApi.archive(id) : await lessonEditorApi.discardChanges(id)
+        if (!isCurrent()) return
+        applyEditor(next, false)
+        showToast(t(`lessonEditor.${action}.done`))
+      }
       dialog.value = null
-      showToast(t('lessonEditor.archive.done'))
     },
-    'lessonEditor.archive.error',
+    (reason) => {
+      dialogError.value = resolveApiError(reason, t(`lessonEditor.${action}.error`))
+    },
   )
-  if (archived && version === pageVersion) {
-    await nextTick()
-    if (version === pageVersion) (restoreLessonButton.value ?? statusRef.value)?.focus()
-  }
+  if (!done || action === 'discard') return
+  await nextTick()
+  if (version !== pageVersion) return
+  if (action === 'archive') (restoreLessonButton.value ?? statusRef.value)?.focus()
+  else if (justPublished.value) statusRef.value?.focus()
 }
 
 async function restoreLesson(): Promise<void> {

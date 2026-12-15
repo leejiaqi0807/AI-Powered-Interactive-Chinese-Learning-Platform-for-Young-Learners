@@ -1,7 +1,17 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
 import { AMIRA, GOAL_BONUS_XP, numberIn, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
-import { API_BASE_URL, apiAuthHeaders, expect, expectFocusMode, expectLeaveStep, sidebar, test, toast } from './support'
+import {
+  CONFLICT,
+  API_BASE_URL,
+  apiAuthHeaders,
+  expect,
+  expectFocusMode,
+  expectLeaveStep,
+  sidebar,
+  test,
+  toast,
+} from './support'
 
 const NEXT_LESSON = 'Initials 1 · b p m f and more'
 const LOCKED_LESSON = 'Initials 2 · zh ch sh and more'
@@ -127,7 +137,7 @@ test.describe('Home and Learn', () => {
   test('Learn maps the units and the current level, and a locked lesson cannot be opened', async ({
     page,
     request,
-    allowConsoleError,
+    expectedConsoleErrors,
   }) => {
     await signInAmira(page)
     await sidebar(page).getByRole('link', { name: 'Learn' }).click()
@@ -176,7 +186,7 @@ test.describe('Home and Learn', () => {
     await expect(card).toBeHidden()
 
     // Its address does not open it either: the server refuses it and the player says why.
-    allowConsoleError(/^Failed to load resource: the server responded with a status of 409\b/)
+    expectedConsoleErrors.push(CONFLICT)
     const lockedId = await learnLessonId(request, LOCKED_LESSON)
     const refused = page.waitForResponse((response) =>
       response.url().endsWith(`/api/v1/students/learn/lessons/${lockedId}`),

@@ -173,16 +173,8 @@ public class ClassAuthoringService {
         }
         List<LearningModule> units = content.units(coursePackage);
         List<Lesson> lessons = ClassContentSupport.allLessons(content.lessonsByUnit(units));
-        if (!lessons.isEmpty()) {
-            List<Lesson> workingCopies = lessonRepository.findByRevisionOfIdIn(
-                    lessons.stream().map(Lesson::getId).toList());
-            for (Lesson workingCopy : workingCopies) {
-                revisions.deleteLessonTree(workingCopy);
-            }
-            for (Lesson lesson : lessons) {
-                revisions.deleteLessonTree(lesson);
-            }
-        }
+        workingCopies(lessons).forEach(revisions::deleteLessonTree);
+        lessons.forEach(revisions::deleteLessonTree);
         packageItemRepository.deleteByCoursePackage(coursePackage);
         packageItemRepository.flush();
         learningModuleRepository.deleteAll(units);
@@ -206,7 +198,8 @@ public class ClassAuthoringService {
 
     private AdminClassResponses.ClassPage createUnit(SecurityUserDetails currentUser, CoursePackage coursePackage, ClassRequests.UnitTitle request) {
         ClassAuthoringAccess.requireNotArchived(coursePackage);
-        if (content.units(coursePackage).size() >= UNITS_PER_CLASS) {
+        var positions = packageItemRepository.unitPositions(coursePackage.getId());
+        if (positions.count() >= UNITS_PER_CLASS) {
             throw new ResponseStatusException(CONFLICT, UNITS_FULL);
         }
         LearningModule unit = new LearningModule();
@@ -215,7 +208,7 @@ public class ClassAuthoringService {
         PackageItem item = new PackageItem();
         item.setCoursePackage(coursePackage);
         item.setModule(saved);
-        item.setSortOrder(packageItemRepository.nextSortOrder(coursePackage.getId()));
+        item.setSortOrder(positions.next());
         packageItemRepository.save(item);
         touch(coursePackage);
         auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_UNIT_ADD",
@@ -256,7 +249,7 @@ public class ClassAuthoringService {
         lesson.setTitle(contentSafetyService.requireSafeText(request.title(), 200, "Lesson title is required."));
         lesson.setUnitPosition(content.nextLessonPosition(locked.unit()));
         lesson.setContentStatus(ContentStatus.DRAFT);
-        Lesson saved = lessonRepository.saveAndFlush(lesson);
+        Lesson saved = lessonRepository.save(lesson);
         touch(locked.coursePackage());
         return saved.getId();
     }
@@ -269,6 +262,11 @@ public class ClassAuthoringService {
         }
     }
 
+    private List<Lesson> workingCopies(List<Lesson> lessons) {
+        return lessons.isEmpty() ? List.of()
+                : lessonRepository.findByRevisionOfIdIn(lessons.stream().map(Lesson::getId).toList());
+    }
+
     private AdminClassResponses.ClassPage page(CoursePackage coursePackage) {
         List<LearningModule> units = content.units(coursePackage);
         return page(coursePackage, units, content.lessonsByUnit(units));
@@ -279,9 +277,7 @@ public class ClassAuthoringService {
         List<Lesson> lessons = ClassContentSupport.allLessons(lessonsByUnit);
         // As in the lesson editor: a working copy counts only while it differs in something learners would see (edits to
         // questions that learners have since locked can no longer be published).
-        List<Lesson> workingCopies = lessons.isEmpty() ? List.of()
-                : lessonRepository.findByRevisionOfIdIn(lessons.stream().map(Lesson::getId).toList());
-        Set<Long> changedLessonIds = revisionDiff.changedLessonIds(workingCopies);
+        Set<Long> changedLessonIds = revisionDiff.changedLessonIds(workingCopies(lessons));
         List<AdminClassResponses.Unit> unitViews = new ArrayList<>();
         for (LearningModule unit : units) {
             List<AdminClassResponses.LessonRow> rows = lessonsByUnit.getOrDefault(unit.getId(), List.of()).stream()

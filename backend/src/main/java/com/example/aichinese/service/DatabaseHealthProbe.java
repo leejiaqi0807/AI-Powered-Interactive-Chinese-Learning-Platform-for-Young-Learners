@@ -1,13 +1,15 @@
 package com.example.aichinese.service;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
@@ -41,73 +43,18 @@ public class DatabaseHealthProbe {
     private final BooleanSupplier aiCheck;
     private final LongSupplier nanoClock;
     private final long probeWaitTimeoutMillis;
-    private final ExecutorService probeExecutor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "db-health-probe");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ExecutorService probeExecutor = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("db-health-probe").factory());
 
-    private final Object probeLock = new Object();
-    private volatile CachedProbe cachedProbe;
-    /** Tracks whether a probe task is queued or still executing JDBC I/O even after cancellation. */
-    private final AtomicBoolean probeRunning = new AtomicBoolean(false);
-    private boolean hadFailure;
+    private Snapshot cached;
+    private long expiresAtNanos;
+    private Future<?> worker;
 
     /** What the public health check reports: the database answers, and an AI text feature is available. */
     public record Snapshot(boolean databaseUp, boolean aiAvailable) {
     }
 
     private static final Snapshot DOWN = new Snapshot(false, false);
-
-    private record ProbeOutcome(boolean up, boolean aiAvailable, String failureWarning) {
-    }
-
-    /** Plain Runnable so the single-threaded executor always runs its outer finally and resets {@link #probeRunning}. */
-    private final class ProbeTask implements Runnable {
-        final CompletableFuture<ProbeOutcome> outcome = new CompletableFuture<>();
-        private final Object cancelLock = new Object();
-        private boolean cancelled;
-        private Thread worker;
-
-        @Override
-        public void run() {
-            synchronized (cancelLock) {
-                if (cancelled) {
-                    probeRunning.set(false);
-                    return;
-                }
-                worker = Thread.currentThread();
-            }
-            ProbeOutcome result = null;
-            Throwable failure = null;
-            try {
-                result = probeDatabase();
-            } catch (Throwable thrown) {
-                failure = thrown;
-            } finally {
-                synchronized (cancelLock) {
-                    worker = null;
-                }
-                // Clear any late interrupt before releasing probeRunning so the next probe starts clean.
-                Thread.interrupted();
-                probeRunning.set(false);
-            }
-            if (failure != null) {
-                outcome.completeExceptionally(failure);
-            } else {
-                outcome.complete(result);
-            }
-        }
-
-        void cancel() {
-            synchronized (cancelLock) {
-                cancelled = true;
-                if (worker != null) {
-                    worker.interrupt();
-                }
-            }
-        }
-    }
 
     @Autowired
     public DatabaseHealthProbe(DataSource dataSource, AiAvailabilityService aiAvailability) {
@@ -131,89 +78,61 @@ public class DatabaseHealthProbe {
         probeExecutor.shutdownNow();
     }
 
-    private record CachedProbe(Snapshot snapshot, long expiresAtNanos) {
-        boolean isFresh(long now) {
-            return expiresAtNanos - now > 0;
-        }
-    }
-
     /** The cached result when it is fresh, otherwise one bounded probe shared by every concurrent caller. */
-    public Snapshot check() {
-        long now = nanoClock.getAsLong();
-        CachedProbe cached = cachedProbe;
-        if (cached != null && cached.isFresh(now)) {
-            return cached.snapshot();
+    public synchronized Snapshot check() {
+        if (cached != null && expiresAtNanos - nanoClock.getAsLong() > 0) {
+            return cached;
         }
-        synchronized (probeLock) {
-            now = nanoClock.getAsLong();
-            cached = cachedProbe;
-            if (cached != null && cached.isFresh(now)) {
-                return cached.snapshot();
-            }
-            Snapshot snapshot = probeBounded();
-            if (snapshot == null) {
-                return DOWN;
-            }
-            cachedProbe = new CachedProbe(snapshot, nanoClock.getAsLong() + CACHE_TTL_NANOS);
-            return snapshot;
+        Snapshot snapshot = probeBounded();
+        if (snapshot == null) {
+            return DOWN;
         }
+        cached = snapshot;
+        expiresAtNanos = nanoClock.getAsLong() + CACHE_TTL_NANOS;
+        return snapshot;
     }
 
     /** Returns {@code null} when the caller thread was interrupted so an interrupted request never poisons the cache. */
     private Snapshot probeBounded() {
-        if (!probeRunning.compareAndSet(false, true)) {
+        if (worker != null && !worker.isDone()) {
             return recordFailure("Health check database probe is still stalled waiting for a database connection.");
         }
-        ProbeTask task = new ProbeTask();
-        boolean submitted = false;
+        // Cancel the inner task to interrupt JDBC. Only the outer future tells us when run() really exits,
+        // even if the driver ignores interruption or the task was cancelled before the worker started.
+        FutureTask<Snapshot> task = new FutureTask<>(this::probeDatabase);
         try {
-            probeExecutor.execute(task);
-            submitted = true;
-        } catch (RuntimeException rejected) {
-            return recordFailure("Health check database probe failed: " + ExceptionLogUtils.safeSummary(rejected));
-        } finally {
-            if (!submitted) {
-                probeRunning.set(false);
-            }
-        }
-        try {
-            ProbeOutcome outcome = task.outcome.get(probeWaitTimeoutMillis, TimeUnit.MILLISECONDS);
-            if (!outcome.up()) {
-                return recordFailure(outcome.failureWarning());
-            }
-            hadFailure = false;
-            return new Snapshot(true, outcome.aiAvailable());
+            worker = probeExecutor.submit(task);
+            worker.get(probeWaitTimeoutMillis, TimeUnit.MILLISECONDS);
+            Snapshot snapshot = task.get();
+            return snapshot.databaseUp() ? snapshot : recordFailure("Health check database probe returned invalid connection.");
         } catch (TimeoutException timedOut) {
-            task.cancel();
+            task.cancel(true);
             return recordFailure("Health check database probe timed out after " + probeWaitTimeoutMillis + " ms.");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            task.cancel();
+            task.cancel(true);
             return null;
         } catch (Exception unavailable) {
-            return recordFailure("Health check database probe failed: " + ExceptionLogUtils.safeSummary(unavailable));
+            Throwable cause = unavailable instanceof ExecutionException ? unavailable.getCause() : unavailable;
+            return recordFailure("Health check database probe failed: " + ExceptionLogUtils.safeSummary(cause));
         }
     }
 
     private Snapshot recordFailure(String warning) {
-        if (!hadFailure) {
+        if (cached == null || cached.databaseUp()) {
             log.warn(warning);
         }
-        hadFailure = true;
         return DOWN;
     }
 
-    private ProbeOutcome probeDatabase() {
+    private Snapshot probeDatabase() throws SQLException {
         try (Connection connection = dataSource.getConnection()) {
             if (!connection.isValid(DATABASE_CHECK_TIMEOUT_SECONDS)) {
-                return new ProbeOutcome(false, false, "Health check database probe returned invalid connection.");
+                return DOWN;
             }
-        } catch (Exception unavailable) {
-            return new ProbeOutcome(
-                    false, false, "Health check database probe failed: " + ExceptionLogUtils.safeSummary(unavailable));
         }
         // After the probe's connection is back in the pool: the settings read borrows its own.
-        return new ProbeOutcome(true, aiAvailable(), null);
+        return new Snapshot(true, aiAvailable());
     }
 
     /** A failed settings read (a transaction that cannot start, a query error) only makes AI unavailable. */

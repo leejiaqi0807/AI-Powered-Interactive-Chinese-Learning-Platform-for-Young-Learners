@@ -60,7 +60,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
 
-import type { LearnUnitOption } from '@/components/admin/useClassFormOptions'
+import type { LearnUnitOption } from '@/components/admin/useClassForm'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { ClassDetailsForm } from '@/types/adminClasses'

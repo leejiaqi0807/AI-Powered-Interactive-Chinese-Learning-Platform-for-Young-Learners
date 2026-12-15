@@ -123,6 +123,24 @@ describe('LandingPage (FRPUB01)', () => {
     expect(wrapper.get('.landing-tones[role="img"]').attributes('aria-label')).toContain('mǎ dips and rises')
   })
 
+  it('does not preload or rotate another city until motion is enabled', async () => {
+    vi.useFakeTimers()
+    const motion = Object.assign(new EventTarget(), { matches: true })
+    vi.stubGlobal('matchMedia', () => motion)
+    const preload = vi.fn(function () {
+      return document.createElement('img')
+    })
+    vi.stubGlobal('Image', preload)
+    const wrapper = mountPage()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(wrapper.get('.postcard-origin strong').text()).toBe('Shanghai')
+    expect(preload).not.toHaveBeenCalled()
+    await wrapper.get('[aria-label="Play postcards"]').trigger('click')
+    expect(preload).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(wrapper.get('.postcard-origin strong').text()).toBe('Beijing')
+  })
+
   it('rotates cities, pauses for reading and wraps when browsing by hand', async () => {
     vi.useFakeTimers()
     const wrapper = mountPage()

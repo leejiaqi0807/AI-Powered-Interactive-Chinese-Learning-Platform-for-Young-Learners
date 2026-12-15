@@ -8,7 +8,7 @@
       :type="type"
     />
 
-    <section class="practice-stage" :aria-labelledby="selected ? `${baseId}-title` : undefined">
+    <section class="panel practice-stage" :aria-labelledby="selected ? `${baseId}-title` : undefined">
       <StatePanel
         v-if="sets.loading.value && !setList.length"
         class="practice-stage-state"
@@ -92,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, useId, watch, type Component } from 'vue'
+import { computed, shallowRef, useId, watch, type Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { practiceApi } from '@/api/learn'
@@ -151,12 +151,7 @@ const detail = useRecordById(selectedId, (id) => practiceApi.set(props.type, id)
 const completion = shallowRef<PracticeCompletion | null>(null)
 const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => completion.value?.result.xp ?? null)
 /** Practise again is reading the set again. */
-const restarting = ref(false)
-let restartVersion = 0
-onBeforeUnmount(() => {
-  restartVersion += 1
-})
-
+const restarting = detail.pending
 /** "Flashcards · 6 cards · HSK 1 · +10 XP"; a traced set counts strokes, which only the set itself knows. */
 const meta = computed(() => {
   const set = selected.value
@@ -171,22 +166,21 @@ const meta = computed(() => {
 })
 
 watch(selectedId, () => {
-  restartVersion += 1
-  restarting.value = false
   completion.value = null
 })
 
 /** A player sends its result with what only it saw: a recap (Matching, Tracing) or a tally (answered items). */
 async function onFinished(done: PracticeCompletion): Promise<void> {
   // Keep the finished set on screen: the reloaded list marks it done, which would move the default choice on.
-  const finishedId = selected.value!.id
-  if (parseRecordId(route.query.set) !== finishedId) {
-    const failure = await router.replace({ query: { ...route.query, set: finishedId } })
-    if (failure) return
+  const finished = detail.data.value
+  if (!finished) return
+  if (parseRecordId(route.query.set) !== finished.id) {
+    await router.replace({ query: { ...route.query, set: finished.id } })
   }
-  if (selectedId.value !== finishedId) return
+  if (detail.data.value !== finished || selectedId.value !== finished.id) return
   completion.value = done
-  void sets.reload()
+  // If a guard kept us on the default route, reloading would immediately hide the receipt.
+  if (parseRecordId(route.query.set) === finished.id) void sets.reload()
 }
 
 /**
@@ -195,16 +189,12 @@ async function onFinished(done: PracticeCompletion): Promise<void> {
  */
 async function practiseAgain(): Promise<void> {
   if (restarting.value) return
-  const setId = selected.value!.id
-  const version = ++restartVersion
+  const previous = completion.value
   dismissRankUp()
-  restarting.value = true
   await detail.reload()
-  if (version !== restartVersion) return
-  restarting.value = false
+  if (completion.value !== previous) return
   // A failed read shows its panel (Try again comes back here); another set opened meanwhile has its own run.
-  if (selectedId.value !== setId || detail.error.value) return
-  completion.value = null
+  if (!detail.error.value) completion.value = null
 }
 
 /** Try again after a failed read: a failed Practise again tries that again, so its run still starts on a fresh copy. */

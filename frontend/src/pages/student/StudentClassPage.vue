@@ -263,10 +263,13 @@ const archivedBanner = computed(() => {
 
 /** The lesson to continue with is not begun yet: "Start: University Life" instead of "Continue: …". */
 const nextNotStarted = computed(() => {
-  const next = page.value?.nextStep
-  if (!next) return false
-  const row = page.value?.units.flatMap((unit) => unit.lessons).find((lesson) => lesson.id === next.lessonId)
-  return row ? row.status === 'NOT_STARTED' : next.stepsDone === 0
+  if (!page.value?.nextStep) return false
+  const next = page.value.nextStep
+  for (const unit of page.value.units) {
+    const row = unit.lessons.find((lesson) => lesson.id === next.lessonId)
+    if (row) return row.status === 'NOT_STARTED'
+  }
+  return next.stepsDone === 0
 })
 
 /** "Meeting Classmates · 3 of 4 steps done", "University Life · not started yet", or all done. */
@@ -296,15 +299,6 @@ function closeLeave(): void {
   membershipFailure.value = null
 }
 
-async function returnToMyClasses(isCurrent: () => boolean): Promise<void> {
-  await router.push({ name: 'student-classes' }).catch(() => undefined)
-  if (isCurrent() && router.currentRoute.value.name === 'student-class') {
-    clearClassNotice()
-    await resource.reload()
-    if (isCurrent() && resource.error.value) page.value = null
-  }
-}
-
 /** A join can be undone from My classes. Leaving is confirmed in the dialog. */
 async function changeMembership(action: 'join' | 'leave'): Promise<void> {
   if (busy.value || !page.value) return
@@ -313,7 +307,6 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
   const isCurrent = () => version === pageVersion && session === getAuthSessionVersion()
   const { id, title } = page.value.summary
   const isJoin = action === 'join'
-  let refocusJoin = false
   busy.value = true
   membershipFailure.value = null
   membershipCheckFailed.value = false
@@ -333,7 +326,6 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
       if (page.value.joined !== isJoin) {
         const key = isJoin ? 'studentClasses.classPage.preview.joinError' : 'studentClasses.classPage.leaveError'
         membershipFailure.value = { reason, fallback: () => t(key) }
-        refocusJoin = isJoin
         return
       }
     }
@@ -346,15 +338,23 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
               message: t('studentClasses.classPage.preview.joined', { title }),
               targetRoute: 'student-classes',
               joinedClassId: id,
-              joinedClassTitle: title,
             }
           : { message: t('studentClasses.classPage.left', { title }), targetRoute: 'student-classes' },
       )
-      await returnToMyClasses(isCurrent)
+      await router.push({ name: 'student-classes' }).catch(() => undefined)
+      if (!isCurrent() || route.name !== 'student-class') return
+      clearClassNotice()
+    }
+    // A pending or cancelled navigation can leave us here. Reuse any successful readback.
+    if (page.value?.joined !== isJoin) {
+      await resource.reload()
+      if (isCurrent() && resource.error.value) page.value = null
     }
   } finally {
-    if (version === pageVersion) busy.value = false
-    if (refocusJoin) await restoreFocusIfDropped(() => joinButton.value, isCurrent)
+    if (version === pageVersion) {
+      busy.value = false
+      if (isJoin && membershipFailure.value) await restoreFocusIfDropped(() => joinButton.value, isCurrent)
+    }
   }
 }
 </script>

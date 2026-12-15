@@ -1,5 +1,7 @@
 import { nextTick, onBeforeUnmount, onMounted, readonly, ref, watch, type Ref } from 'vue'
 
+import { isImeComposing } from '@/utils/questionShortcut'
+
 const FOCUSABLE_SELECTOR =
   'a[href],button,input,select,textarea,audio[controls],video[controls],details>summary:first-of-type,[contenteditable]:not([contenteditable="false"]),[tabindex]'
 
@@ -26,6 +28,7 @@ function updateModalLayers(): void {
   for (const overlay of openOverlays) overlay.container.value?.toggleAttribute('inert', overlay !== top)
   document.documentElement.classList.toggle(SCROLL_LOCK_CLASS, Boolean(top))
   if (!top) {
+    document.removeEventListener('keydown', handleKeydown)
     lockedApp?.removeAttribute('inert')
     lockedApp = null
     return
@@ -52,18 +55,59 @@ function isHiddenByStyle(node: HTMLElement): boolean {
   return false
 }
 
-function isSkippedUncheckedRadio(node: HTMLElement, container: HTMLElement): boolean {
-  if (!(node instanceof HTMLInputElement) || node.type !== 'radio' || node.checked || !node.name) return false
-  const scope: ParentNode = node.form ?? container
-  return Array.from(scope.querySelectorAll<HTMLInputElement>('input[type="radio"]')).some(
-    (radio) =>
-      radio !== node &&
-      radio.name === node.name &&
-      radio.checked &&
-      !radio.matches(':disabled') &&
-      !radio.closest('[inert]') &&
-      !isHiddenByStyle(radio),
+function focusables(container: HTMLElement | null): HTMLElement[] {
+  if (!container) return []
+  // A missing layout box already covers display:none on any ancestor.
+  const nodes = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (node) =>
+      node.tabIndex >= 0 &&
+      !node.matches(':disabled') &&
+      !node.closest('[inert], [hidden]') &&
+      node.getClientRects().length > 0 &&
+      getComputedStyle(node).visibility === 'visible',
   )
+  // Only the selected radio in each named group is a Tab stop. Names are scoped to the owning form.
+  const selected = new Map<HTMLFormElement | null, Set<string>>()
+  for (const node of nodes) {
+    if (!(node instanceof HTMLInputElement) || node.type !== 'radio' || !node.checked || !node.name) continue
+    const names = selected.get(node.form) ?? new Set<string>()
+    names.add(node.name)
+    selected.set(node.form, names)
+  }
+  if (!selected.size) return nodes
+  return nodes.filter(
+    (node) =>
+      !(
+        node instanceof HTMLInputElement &&
+        node.type === 'radio' &&
+        !node.checked &&
+        selected.get(node.form)?.has(node.name)
+      ),
+  )
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  const top = openOverlays.at(-1)
+  if (!top || event.defaultPrevented) return
+  if (event.key === 'Escape') {
+    if (isImeComposing(event)) return
+    event.preventDefault()
+    top.onClose()
+    return
+  }
+  if (event.key !== 'Tab') return
+
+  const container = top.container.value
+  const items = focusables(container)
+  const first = items[0]
+  const last = items.at(-1)
+  const active = document.activeElement
+  const boundary = event.shiftKey ? first : last
+  if (active instanceof HTMLElement && items.includes(active) && active !== boundary) return
+
+  event.preventDefault()
+  const target = (event.shiftKey ? last : first) ?? container
+  target?.focus()
 }
 
 /**
@@ -76,53 +120,16 @@ export function useOverlayFocus(options: OverlayFocusOptions): void {
   let returnTarget: HTMLElement | null = null
   let openVersion = 0
 
-  function focusables(): HTMLElement[] {
-    const container = options.container.value
-    if (!container) return []
-    const nodes = container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-    return Array.from(nodes).filter(
-      (node) =>
-        node.tabIndex >= 0 &&
-        !node.matches(':disabled') &&
-        !node.closest('[inert]') &&
-        !isHiddenByStyle(node) &&
-        !isSkippedUncheckedRadio(node, container) &&
-        node.getClientRects().length > 0,
-    )
-  }
-
-  function handleKeydown(event: KeyboardEvent): void {
-    if (openOverlays.at(-1) !== options) return
-    if (event.key === 'Escape') {
-      if (event.isComposing || event.defaultPrevented) return
-      event.preventDefault()
-      options.onClose()
-      return
-    }
-    if (event.key !== 'Tab') return
-
-    const items = focusables()
-    const first = items[0]
-    const last = items[items.length - 1]
-    const active = document.activeElement as HTMLElement
-    const boundary = event.shiftKey ? first : last
-    if (items.includes(active) && active !== boundary) return
-
-    event.preventDefault()
-    const target = event.shiftKey ? last : first
-    ;(target ?? options.container.value)?.focus()
-  }
-
   async function open(): Promise<void> {
     if (openOverlays.includes(options)) return
     const version = ++openVersion
     returnTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null
     openOverlays.push(options)
-    document.addEventListener('keydown', handleKeydown)
+    if (openOverlays.length === 1) document.addEventListener('keydown', handleKeydown)
     await nextTick()
     if (version !== openVersion || openOverlays.at(-1) !== options) return
     updateModalLayers()
-    const items = focusables()
+    const items = focusables(options.container.value)
     const autofocus = items.find((node) => node.hasAttribute('data-autofocus'))
     ;(autofocus ?? items[0] ?? options.container.value)?.focus()
   }
@@ -132,7 +139,6 @@ export function useOverlayFocus(options: OverlayFocusOptions): void {
     options.container.value?.removeAttribute('inert')
     const index = openOverlays.indexOf(options)
     if (index === -1) return
-    document.removeEventListener('keydown', handleKeydown)
     const wasTop = index === openOverlays.length - 1
     openOverlays.splice(index, 1)
     updateModalLayers()

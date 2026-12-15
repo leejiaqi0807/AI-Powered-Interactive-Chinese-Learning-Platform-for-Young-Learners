@@ -81,8 +81,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (!StringUtils.hasText(email)) {
             return;
         }
-        String sessionId = jwtService.sessionId(claims);
-        boolean persistent = jwtService.isPersistentSession(claims);
 
         UserDetails userDetails;
         try {
@@ -91,13 +89,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             log.debug("Token references an unknown principal; continuing unauthenticated.");
             return;
         }
-        // Only SecurityUserDetails carries the session version that revokes old tokens (SDD 3.4); fail closed otherwise.
-        // A token of a browser that signed out (its session ended) is refused, and so is one that names no session.
-        if (userDetails instanceof SecurityUserDetails account
-                && account.isEnabled()
-                && jwtService.isTokenValid(claims, account.getUsername(), account.getSessionVersion())
-                && refreshTokenService.isSessionActive(account.getUserId(), sessionId)) {
-            SecurityUserDetails principal = account.withSession(persistent, sessionId);
+        if (!(userDetails instanceof SecurityUserDetails account)) {
+            return;
+        }
+        SecurityUserDetails principal = jwtService.verifiedPrincipal(claims, account);
+        if (principal != null && refreshTokenService.isSessionActive(principal.getUserId(), principal.getSessionId())) {
             UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
                     principal,
                     null,

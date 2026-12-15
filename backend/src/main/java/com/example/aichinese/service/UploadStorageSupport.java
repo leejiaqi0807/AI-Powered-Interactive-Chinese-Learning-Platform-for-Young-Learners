@@ -8,6 +8,7 @@ import static org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -16,6 +17,8 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -82,23 +85,31 @@ final class UploadStorageSupport {
         }
 
         if (multipartFile.getSize() > maxFileSize.toBytes()) {
-            throw new ResponseStatusException(PAYLOAD_TOO_LARGE, FriendlyErrorMessageResolver.uploadTooLargeMessage());
+            throw new ResponseStatusException(PAYLOAD_TOO_LARGE, FriendlyErrorMessageResolver.UPLOAD_TOO_LARGE);
         }
 
         String originalFileName = extractSafeOriginalFileName(multipartFile.getOriginalFilename());
         String extension = getRequiredExtension(originalFileName, policy.missingExtensionMessage());
-        if (policy.allowedSignatures().stream().noneMatch(signature -> signature.supportsExtension(extension))) {
+        String contentType = normalizeContentType(multipartFile.getContentType());
+        boolean knownExtension = false;
+        boolean knownType = false;
+        for (FileSignature format : policy.allowedSignatures()) {
+            boolean acceptsExtension = format.extensions.contains(extension);
+            boolean acceptsType = format.contentTypes.contains(contentType);
+            if (acceptsExtension && acceptsType) {
+                if (!format.matches(readPrefix(multipartFile))) {
+                    throw new ResponseStatusException(BAD_REQUEST, policy.signatureMismatchMessage());
+                }
+                return new ValidatedUpload(originalFileName, extension, contentType);
+            }
+            knownExtension |= acceptsExtension;
+            knownType |= acceptsType;
+        }
+        if (!knownExtension) {
             throw new ResponseStatusException(BAD_REQUEST, policy.unsupportedExtensionMessage());
         }
-
-        String contentType = normalizeContentType(multipartFile.getContentType());
-        if (policy.allowedSignatures().stream().noneMatch(signature -> signature.supportsContentType(contentType))) {
-            throw new ResponseStatusException(BAD_REQUEST, policy.unsupportedContentTypeMessage());
-        }
-
-        validateFileSignature(multipartFile, extension, contentType, policy);
-
-        return new ValidatedUpload(originalFileName, extension, contentType);
+        throw new ResponseStatusException(BAD_REQUEST,
+                knownType ? policy.signatureMismatchMessage() : policy.unsupportedContentTypeMessage());
     }
 
     static String extractSafeOriginalFileName(String originalFileName) {
@@ -132,25 +143,6 @@ final class UploadStorageSupport {
         return mediaType.strip().toLowerCase(Locale.ROOT);
     }
 
-    /** The content must match a signature that accepts both the extension and the content type. */
-    private static void validateFileSignature(
-            MultipartFile multipartFile,
-            String extension,
-            String contentType,
-            UploadPolicy policy) {
-        List<FileSignature> candidates = policy.allowedSignatures().stream()
-                .filter(signature -> signature.supportsExtension(extension))
-                .filter(signature -> signature.supportsContentType(contentType))
-                .toList();
-        if (candidates.isEmpty()) {
-            throw new ResponseStatusException(BAD_REQUEST, policy.signatureMismatchMessage());
-        }
-        byte[] prefix = readPrefix(multipartFile);
-        if (candidates.stream().noneMatch(signature -> signature.matches(prefix))) {
-            throw new ResponseStatusException(BAD_REQUEST, policy.signatureMismatchMessage());
-        }
-    }
-
     static Path resolveBaseDirectory(String configuredDirectory) {
         return Path.of(configuredDirectory).toAbsolutePath().normalize();
     }
@@ -159,7 +151,8 @@ final class UploadStorageSupport {
             MultipartFile multipartFile,
             Path baseDirectory,
             String storedFileName,
-            String storageFailureMessage) {
+            String storageFailureMessage,
+            MessageDigest digest) {
         try {
             Files.createDirectories(baseDirectory);
 
@@ -171,7 +164,10 @@ final class UploadStorageSupport {
             // CREATE_NEW establishes ownership before cleanup can run; an existing target is never removed.
             OutputStream output = Files.newOutputStream(targetPath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             try (output; InputStream inputStream = multipartFile.getInputStream()) {
-                inputStream.transferTo(output);
+                long bytes = inputStream.transferTo(digest == null ? output : new DigestOutputStream(output, digest));
+                if (bytes != multipartFile.getSize()) {
+                    throw new IOException("Incomplete upload");
+                }
             } catch (IOException | RuntimeException exception) {
                 deleteQuietly(targetPath);
                 throw exception;
@@ -364,10 +360,7 @@ final class UploadStorageSupport {
         if (bytes.length < 16 || !hasAsciiAt(bytes, 4, "ftyp")) {
             return false;
         }
-        long boxSize = ((bytes[0] & 0xFFL) << 24)
-                | ((bytes[1] & 0xFFL) << 16)
-                | ((bytes[2] & 0xFFL) << 8)
-                | (bytes[3] & 0xFFL);
+        long boxSize = Integer.toUnsignedLong(ByteBuffer.wrap(bytes).getInt());
         if (boxSize < 16 || (boxSize - 16) % 4 != 0) {
             return false;
         }
@@ -442,14 +435,6 @@ final class UploadStorageSupport {
             this.extensions = extensions;
             this.contentTypes = contentTypes;
             this.signature = signature;
-        }
-
-        boolean supportsExtension(String extension) {
-            return extensions.contains(extension);
-        }
-
-        boolean supportsContentType(String contentType) {
-            return contentTypes.contains(contentType);
         }
 
         boolean matches(byte[] prefix) {

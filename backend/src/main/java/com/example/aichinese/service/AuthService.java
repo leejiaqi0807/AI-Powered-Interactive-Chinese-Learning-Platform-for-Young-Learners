@@ -5,8 +5,6 @@ import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.Set;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -53,6 +51,8 @@ import com.example.aichinese.util.TextUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
+import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -83,12 +83,13 @@ public class AuthService {
     private final EntityManager entityManager;
 
     /** Lazily encoded once with the active PasswordEncoder so unknown-email logins match real BCrypt timing. */
-    private volatile String dummyPasswordHash;
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final String dummyPasswordHash = passwordEncoder.encode("timing-parity-placeholder");
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LinkTokenResponse registerStudent(RegisterStudentRequest request) {
         validatePasswords(request.password(), request.confirmPassword());
-        String email = TextUtils.normalizeEmail(request.email());
+        String email = request.email();
         AccountGuards.requireUnregisteredEmail(userRepository, email);
         // Pre-encode before acquiring row locks so BCrypt(12) never holds write locks on admin_invites or users.
         String encodedPassword = passwordEncoder.encode(request.password());
@@ -128,21 +129,20 @@ public class AuthService {
         user.setEmail(normalizedEmail);
         user.setPasswordHash(encodedPassword);
         user.setPreferredLanguage(language);
-        user.setActive(true);
-        user.setRoles(new HashSet<>(Set.of(roleRepository.findByName(roleName)
-                .orElseThrow(() -> new IllegalStateException(roleName + " role is not available.")))));
+        user.getRoles().add(roleRepository.findByName(roleName)
+                .orElseThrow(() -> new IllegalStateException(roleName + " role is not available.")));
         return userRepository.save(user);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AuthSessionResponse login(LoginRequest request, String clientIp) {
-        String email = TextUtils.normalizeEmail(request.email());
+        String email = request.email();
         requireNotLockedOut(email, clientIp);
 
         // Verify BCrypt before locking the account row so repeated wrong passwords cannot hold write locks.
         User user = userRepository.findByEmail(email).orElse(null);
         if (user == null) {
-            passwordEncoder.matches(request.password(), timingParityHash());
+            passwordEncoder.matches(request.password(), getDummyPasswordHash());
             throw invalidCredentials(email, clientIp);
         }
         String checkedHash = user.getPasswordHash();
@@ -167,19 +167,6 @@ public class AuthService {
         RefreshTokenIssue refreshToken = refreshTokenService.issue(user, request.keepSignedIn());
         AfterCommit.run(() -> loginAttemptLimiter.recordSuccess(email, clientIp));
         return sessionWithAccessToken(user, refreshToken);
-    }
-
-    private String timingParityHash() {
-        String cached = dummyPasswordHash;
-        if (cached != null) {
-            return cached;
-        }
-        synchronized (this) {
-            if (dummyPasswordHash == null) {
-                dummyPasswordHash = passwordEncoder.encode("timing-parity-placeholder");
-            }
-            return dummyPasswordHash;
-        }
     }
 
     public AuthSessionResponse refreshSession(String rawRefreshToken) {
@@ -228,7 +215,7 @@ public class AuthService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void forgotPassword(ForgotPasswordRequest request) {
-        String email = TextUtils.normalizeEmail(request.email());
+        String email = request.email();
         User user = userRepository.findByEmail(email).orElse(null);
         if (user == null) {
             return;
@@ -380,15 +367,12 @@ public class AuthService {
         AccountGuards.requireAvailable(user);
         AccountGuards.requireCurrent(user, currentUser.getSessionVersion());
         if (!refreshTokenService.isSessionActive(user.getId(), currentUser.getSessionId())) {
-            throw new ResponseStatusException(UNAUTHORIZED, FriendlyErrorMessageResolver.sessionExpiredMessage());
+            throw new ResponseStatusException(UNAUTHORIZED, FriendlyErrorMessageResolver.SESSION_EXPIRED);
         }
         String limiterKey = user.getEmail();
         requireNotLockedOut(limiterKey, clientIp);
         String checkedHash = user.getPasswordHash();
-        if (!passwordEncoder.matches(currentPassword, checkedHash)) {
-            recordLoginFailure(limiterKey, clientIp);
-            throw new ResponseStatusException(BAD_REQUEST, CURRENT_PASSWORD_INCORRECT);
-        }
+        checkCurrentPassword(currentPassword, checkedHash, limiterKey, clientIp);
         return checkedHash;
     }
 
@@ -404,13 +388,18 @@ public class AuthService {
         currentAccount.requireActiveSession(user.getId(), currentUser.getSessionId());
         String limiterKey = user.getEmail();
         requireNotLockedOut(limiterKey, clientIp);
-        if (!checkedHash.equals(user.getPasswordHash())
-                && !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
-            recordLoginFailure(limiterKey, clientIp);
-            throw new ResponseStatusException(BAD_REQUEST, CURRENT_PASSWORD_INCORRECT);
+        if (!checkedHash.equals(user.getPasswordHash())) {
+            checkCurrentPassword(currentPassword, user.getPasswordHash(), limiterKey, clientIp);
         }
         AfterCommit.run(() -> loginAttemptLimiter.recordSuccess(limiterKey, clientIp));
         return user;
+    }
+
+    private void checkCurrentPassword(String supplied, String hash, String email, String clientIp) {
+        if (!passwordEncoder.matches(supplied, hash)) {
+            recordLoginFailure(email, clientIp);
+            throw new ResponseStatusException(BAD_REQUEST, CURRENT_PASSWORD_INCORRECT);
+        }
     }
 
     private void requireNotLockedOut(String email, String clientIp) {

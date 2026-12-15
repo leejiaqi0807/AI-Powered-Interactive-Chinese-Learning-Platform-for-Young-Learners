@@ -66,7 +66,7 @@
           class="option-row"
           :aria-checked="chosen[question.id] === option.id"
           :aria-disabled="savingOption || undefined"
-          :tabindex="optionTabIndex(option.id, optionIndex)"
+          :tabindex="optionIndex === tabStop ? 0 : -1"
           :data-testid="`quiz-option-${option.id}`"
           :disabled="locked"
           @click="choose(question.id, option.id)"
@@ -144,7 +144,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'
@@ -155,6 +155,7 @@ import FocusFooter from '@/components/layout/FocusFooter.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import HintPanel from '@/components/learning/HintPanel.vue'
 import { useHintOffer } from '@/composables/useHintOffer'
+import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { QuizResult, QuizSession } from '@/types/classes'
@@ -162,7 +163,7 @@ import { resolveApiError } from '@/utils/apiError'
 import { isTypedQuestion } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
-import { isImeComposing, questionShortcut } from '@/utils/questionShortcut'
+import { isPlainKey, useQuestionShortcuts } from '@/utils/questionShortcut'
 
 /** A question that already says what to do ("Listen, then choose the phrase you hear.") needs no second line. */
 const SAYS_WHAT_TO_DO = /\b(choose|pick|select|type|write)\b/i
@@ -245,7 +246,7 @@ const {
   isAnswered,
   answeredCount,
   remaining,
-  stopTimers: stopTypingTimers,
+  stopTypingTimer,
   choose,
   typeAnswer,
   saveTyped,
@@ -309,6 +310,7 @@ const optionDisplay = computed(() =>
 )
 
 const offer = useHintOffer({
+  settings: props.session.questions.some((item) => item.hasHint) ? useHintSettings().settings : ref(null),
   itemKey: computed(() => question.value?.id ?? null),
   open: computed(() => {
     const current = question.value
@@ -325,7 +327,7 @@ function stopAudio(): void {
 }
 
 function stopTimersAndAudio(): void {
-  stopTypingTimers()
+  stopTypingTimer()
   stopAudio()
 }
 
@@ -380,7 +382,7 @@ async function showHint(questionId: number): Promise<void> {
   try {
     const hint = await studentClassesApi.hint(props.session.attemptId, questionId)
     if (!ownsAttempt() || props.leaving) return
-    hints.value = { ...hints.value, [questionId]: hint.hint }
+    hints.value[questionId] = hint.hint
   } catch (reason) {
     if (ownsAttempt() && !props.leaving && question.value?.id === questionId && !isAnswered(questionId)) {
       hintError.value = resolveApiError(reason, t('classPlayer.hint.error'))
@@ -447,35 +449,24 @@ function goOn(): void {
   else void goTo(index.value + 1)
 }
 
-function optionTabIndex(optionId: number, optionIndex: number): number {
+const tabStop = computed(() => {
   const current = question.value
-  if (!current) return -1
-  const selected = chosen.value[current.id]
-  if (selected !== undefined && current.options.some((opt) => opt.id === selected)) {
-    return selected === optionId ? 0 : -1
-  }
-  return optionIndex === 0 ? 0 : -1
-}
+  if (!current) return 0
+  return Math.max(
+    0,
+    current.options.findIndex((option) => option.id === chosen.value[current.id]),
+  )
+})
 
 function onTypedEnter(event: KeyboardEvent): void {
-  if (
-    isImeComposing(event) ||
-    event.repeat ||
-    props.leaveOpen ||
-    event.altKey ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.shiftKey
-  )
-    return
+  if (event.repeat || props.leaveOpen || !isPlainKey(event)) return
   event.preventDefault()
   goOn()
 }
 
 function onOptionGroupKeydown(event: KeyboardEvent): void {
   const current = question.value
-  if (!current || props.leaveOpen || busy.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
-    return
+  if (!current || props.leaveOpen || busy.value || !isPlainKey(event)) return
   const step = ARROW_STEPS.get(event.key)
   if (!step || !current.options.length) return
   event.preventDefault()
@@ -483,23 +474,16 @@ function onOptionGroupKeydown(event: KeyboardEvent): void {
     (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button[role="radio"]'),
   )
   const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement)
-  const baseIndex =
-    activeIndex >= 0
-      ? activeIndex
-      : Math.max(
-          0,
-          current.options.findIndex((opt) => opt.id === chosen.value[current.id]),
-        )
+  const baseIndex = activeIndex >= 0 ? activeIndex : tabStop.value
   const nextIndex = (baseIndex + step + current.options.length) % current.options.length
   const nextOption = current.options[nextIndex]
   buttons[nextIndex]?.focus()
   if (nextOption) void choose(current.id, nextOption.id)
 }
 
-function onKeydown(event: KeyboardEvent): void {
+useQuestionShortcuts((action, event) => {
   const current = question.value
   if (!current || props.leaveOpen) return
-  const action = questionShortcut(event)
   if (typeof action === 'number' && !isTypedQuestion(current.type)) {
     const option = current.options[action]
     if (!option) return
@@ -509,12 +493,10 @@ function onKeydown(event: KeyboardEvent): void {
     event.preventDefault()
     goOn()
   }
-}
+})
 
-onMounted(() => document.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
   active = false
-  document.removeEventListener('keydown', onKeydown)
   stopTimersAndAudio()
   if (submitting.value) emit('submitting', false)
 })

@@ -70,7 +70,7 @@
             :disabled="busy"
             type="button"
             class="btn btn-secondary btn-sm"
-            @click="addOption($event)"
+            @click="addOption"
           >
             <IconGlyph name="plus" :size="16" />{{ t('lessonEditor.question.addOption') }}
           </button>
@@ -137,7 +137,7 @@
               data-row-remove
               :disabled="busy || activeDraft.options.length <= 2"
               :aria-label="t('lessonEditor.question.removeOption', { number: index + 1 })"
-              @click="removeOption(index, $event)"
+              @click="removeOption(index)"
             >
               <IconGlyph name="trash" :size="16" />
             </button>
@@ -190,7 +190,7 @@ import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { EditorQuestion, QuestionPayload } from '@/types/adminClasses'
 import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
 import { isTypedQuestion, normalizeQuestionType, questionTypeKey } from '@/utils/classes'
-import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
+import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DEFAULT_QUESTION_POINTS } from '@/utils/lessonEditor'
 
 /**
@@ -277,27 +277,16 @@ const missingRequired = computed(() => {
   return !right || options.some((option) => requiresAnswerText(option) && !option.text.trim())
 })
 
-function addOption(event: MouseEvent): void {
-  const wasFocused = event.currentTarget === document.activeElement
+function addOption(): void {
   activeDraft.value.options.push(blankOption())
-  focusAfterRowAdd(
-    () => optionsBox.value,
-    () => addOptionButton.value,
-    wasFocused,
-  )
+  focusAfterRowEdit(optionsBox, addOptionButton)
 }
 
-function removeOption(index: number, event: MouseEvent): void {
-  const wasFocused = event.currentTarget === document.activeElement
+function removeOption(index: number): void {
   const draft = activeDraft.value
   if (draft.options[index] === draft.right) draft.right = null
   draft.options.splice(index, 1)
-  focusAfterRowRemove(
-    () => optionsBox.value,
-    () => addOptionButton.value,
-    index,
-    wasFocused,
-  )
+  focusAfterRowEdit(optionsBox, addOptionButton, index)
 }
 
 function save(): void {

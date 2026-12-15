@@ -141,6 +141,11 @@ function usageParams(filters: AdminAiUsageFilters): Record<string, string> {
   return Object.fromEntries(Object.entries(filters).filter(([, value]) => Boolean(value)))
 }
 
+interface AdminHintPolicy {
+  levels: HintPolicyLevel[]
+  revision: string
+}
+
 export const adminAiApi = {
   /** Every report, open ones first. */
   reports(query: { page: number; size: number }) {
@@ -196,13 +201,9 @@ export const adminAiApi = {
   },
   /** Hint delay and per-set budget rules per HSK tier (AdminAiController). */
   hintPolicy() {
-    return apiGet<{ levels: HintPolicyLevel[]; revision: string }>('/admin/ai/hints')
+    return apiGet<AdminHintPolicy>('/admin/ai/hints')
   },
   saveHintPolicy(levels: readonly HintPolicyLevel[], expectedRevision: string) {
-    return apiPut<{ levels: HintPolicyLevel[]; revision: string }>(
-      '/admin/ai/hints',
-      { levels },
-      { params: { expectedRevision } },
-    )
+    return apiPut<AdminHintPolicy>('/admin/ai/hints', { levels }, { params: { expectedRevision } })
   },
 }

@@ -4,12 +4,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,12 +59,8 @@ public class AdminUserService {
     public PageResponse<AdminUserListItemResponse> list(String keyword, String role, Boolean active, int page, int size) {
         RoleName roleName = parseRole(role);
         String search = TextUtils.lowerCaseOrNull(keyword);
-        Page<Long> idPage = PaginationUtils.readPage(PaginationUtils.newestFirst(page, size),
-                request -> userRepository.findAdminUserIds(roleName, search, active, request));
-        List<Long> ids = idPage.getContent();
-        Map<Long, User> users = ids.isEmpty() ? Map.of() : userRepository.findByIdIn(ids).stream()
-                .collect(Collectors.toMap(User::getId, Function.identity()));
-        return PageResponse.from(idPage, id -> toListItem(users.get(id)));
+        return PageResponse.from(PaginationUtils.readPage(PaginationUtils.newestFirst(page, size),
+                request -> userRepository.findAdminUsers(roleName, search, active, request)));
     }
 
     @Transactional(readOnly = true)
@@ -132,16 +123,6 @@ public class AdminUserService {
                 new AuditTarget(AuditLogService.TARGET_USER, target.getId(), target.getDisplayName()), reason,
                 "Admin reactivated the account; it can sign in again.");
         return toDetail(currentUser, target);
-    }
-
-    private static AdminUserListItemResponse toListItem(User user) {
-        return new AdminUserListItemResponse(
-                user.getId(),
-                user.getDisplayName(),
-                user.getEmail(),
-                user.requirePrimaryRole(),
-                user.isActive(),
-                user.getCreatedAt());
     }
 
     private AdminUserDetailResponse toDetail(SecurityUserDetails currentUser, User user) {

@@ -48,17 +48,26 @@ class FileStorageServiceTests {
         FileStorageService storage = storageService();
         assertStoredObjectDeletedWhenMetadataSaveFails(() -> {
             var screenshot = multipart("screen.png", "image/png", TestUploadFixtures.minimalPng());
-            try (var staged = storage.stageSupportScreenshot(screenshot)) {
+            try (var staged = storage.stageSupportScreenshot(screenshot, false)) {
                 storage.saveStagedUpload(staged, new User());
             }
         });
     }
 
     @Test
+    void screenshotFingerprintMatchesTheBytesWrittenDuringStaging() throws IOException {
+        byte[] image = TestUploadFixtures.minimalPng();
+        try (var staged = storageService().stageSupportScreenshot(multipart("keep.png", "image/png", image), true)) {
+            assertThat(staged.fingerprint()).containsExactly("keep.png", SecureTokens.sha256Hex(image));
+        }
+        assertNoStoredFiles();
+    }
+
+    @Test
     void discardedStagedSupportScreenshotLeavesNoStoredFile() throws IOException {
         FileStorageService storage = storageService();
         var staged = storage
-                .stageSupportScreenshot(multipart("screen.png", "image/png", TestUploadFixtures.minimalPng()));
+                .stageSupportScreenshot(multipart("screen.png", "image/png", TestUploadFixtures.minimalPng()), false);
         staged.close();
         assertNoStoredFiles();
     }
@@ -117,7 +126,7 @@ class FileStorageServiceTests {
 
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
             try (var staged = storage.stageSupportScreenshot(
-                    multipart("screen.png", "image/png", TestUploadFixtures.minimalPng()))) {
+                    multipart("screen.png", "image/png", TestUploadFixtures.minimalPng()), false)) {
                 storage.saveStagedUpload(staged, new User());
             }
             throw new IllegalStateException("later write failed");
@@ -135,7 +144,7 @@ class FileStorageServiceTests {
 
         UploadedFile committed = transaction.execute(status -> {
             try (var staged = storage.stageSupportScreenshot(
-                    multipart("keep.png", "image/png", TestUploadFixtures.minimalPng()))) {
+                    multipart("keep.png", "image/png", TestUploadFixtures.minimalPng()), false)) {
                 return storage.saveStagedUpload(staged, new User());
             }
         });

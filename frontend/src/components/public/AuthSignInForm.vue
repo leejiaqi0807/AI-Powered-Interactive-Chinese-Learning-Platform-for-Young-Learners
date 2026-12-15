@@ -108,23 +108,24 @@
 
 <script setup lang="ts">
 import { isCancel } from 'axios'
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { I18nT } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { openSessionDestination } from '@/composables/usePageNavigation'
 import { authMessages } from '@/plugins/authMessages'
 import { useAuthStore } from '@/stores/auth'
 import { apiErrorStatus, hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { signedInDestination } from '@/utils/appRoute'
 import { isPlausibleAccountEmail } from '@/utils/email'
-import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { isBlankPassword, isWithinPasswordByteLimit } from '@/utils/password'
 import { getSessionStorage, safeSetItem, storageKeys } from '@/utils/storage'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
+
+import { useAuthForm } from './useAuthForm'
 
 /** The sign-in lockout lasts 15 minutes; the server's Retry-After header says how much of it is left. */
 const DEFAULT_LOCK_SECONDS = 15 * 60
@@ -149,7 +150,6 @@ const props = withDefaults(
 
 const auth = useAuthStore()
 const route = useRoute()
-const router = useRouter()
 const { t } = useLocalMessages({ auth: authMessages })
 
 const form = reactive({
@@ -159,7 +159,14 @@ const form = reactive({
 })
 const address = computed(() => form.email.trim().toLowerCase())
 const addressValid = computed(() => isPlausibleAccountEmail(address.value))
-const loginFailure = shallowRef<'fields' | 'credentials' | { reason: unknown; navigation?: boolean } | null>(null)
+const {
+  submitting,
+  failure: loginFailure,
+  isShown,
+  isUnmounted,
+  enter,
+  finishSubmit,
+} = useAuthForm<'fields' | 'credentials'>()
 const loginError = computed(() => {
   const failure = loginFailure.value
   if (!failure) return null
@@ -175,8 +182,6 @@ const lockedMinutes = ref<number | null>(null)
 const lockTicked = ref(false)
 const deactivated = ref(false)
 let unlockTimer: ReturnType<typeof setTimeout> | undefined
-let shown = true
-let disposed = false
 
 const notice = computed(() => {
   if (props.accountCreated) return NOTICES.created
@@ -214,14 +219,6 @@ watch(
     }
   },
 )
-onActivated(() => {
-  shown = true
-})
-onDeactivated(() => {
-  shown = false
-  loginFailure.value = null
-})
-
 /** "Forgot password?" takes the address typed here along (session storage, read once). */
 function rememberRecoveryEmail(): void {
   if (addressValid.value) safeSetItem(storageKeys.recoveryEmail, address.value, getSessionStorage())
@@ -252,20 +249,14 @@ function pauseSignIn(seconds: number): void {
   updateRemaining(false)
 }
 
-onBeforeUnmount(() => {
-  shown = false
-  disposed = true
-  clearTimeout(unlockTimer)
-})
+onBeforeUnmount(() => clearTimeout(unlockTimer))
 
 function focusField(id: 'login-email' | 'login-password', previous = document.activeElement): void {
   void nextTick(() => {
-    if (shown && focusStayedOrDropped(previous)) document.getElementById(id)?.focus()
+    if (isShown() && focusStayedOrDropped(previous)) document.getElementById(id)?.focus()
   })
 }
 
-const submitting = ref(false)
-const submitButton = ref<HTMLButtonElement | null>(null)
 const busy = computed(() => auth.loading || submitting.value)
 
 async function submit(): Promise<void> {
@@ -295,46 +286,31 @@ async function submit(): Promise<void> {
         await auth.login(currentAddress, password, keepSignedIn)
         signedIn = { email: currentAddress, keepSignedIn }
       } catch (reason) {
-        if (disposed || currentAddress !== address.value || isCancel(reason)) return
-        const status = apiErrorStatus(reason)
-        // Clear the typed password only when credentials/account/rate-limit rejected it; preserve it on transient 5xx/network hiccups.
-        if ((status === 401 || status === 403 || status === 429) && form.password === password) form.password = ''
-        // The server sends 403 ACCOUNT_UNAVAILABLE only after the password matched, avoiding account-state enumeration.
-        if (status === 403 && hasServerMessage(reason, SERVER_MESSAGE.ACCOUNT_UNAVAILABLE)) {
-          deactivated.value = true
-          if (shown) focusField('login-email', focusAtSubmit)
-          return
-        }
-        if (status === 429) {
-          pauseSignIn(retryAfterSeconds(reason))
-          if (shown) focusField('login-email', focusAtSubmit)
-          return
-        }
-        if (!shown) return
-        loginFailure.value = status === 401 ? 'credentials' : { reason }
-        focusField('login-password', focusAtSubmit)
+        if (isUnmounted() || currentAddress !== address.value || isCancel(reason)) return
+        handleLoginFailure(reason, password, focusAtSubmit)
         return
       }
     }
-    if (disposed) return
-    try {
-      await openSessionDestination(router, signedInDestination(route.query.redirect, auth.roles))
-    } catch (reason) {
-      if (shown) loginFailure.value = { reason, navigation: true }
-    }
+    await enter(signedInDestination(route.query.redirect, auth.roles))
   } finally {
-    submitting.value = false
-    if (
-      focusAtSubmit &&
-      focusAtSubmit !== document.body &&
-      typeof loginFailure.value === 'object' &&
-      loginFailure.value?.navigation
-    ) {
-      void restoreFocusIfDropped(
-        () => submitButton.value,
-        () => shown && !disposed,
-      )
-    }
+    finishSubmit(focusAtSubmit, 'navigation')
   }
+}
+
+function handleLoginFailure(reason: unknown, password: string, previous: Element | null): void {
+  const status = apiErrorStatus(reason)
+  // Keep the password on transient failures and never clear a newer edit.
+  if ((status === 401 || status === 403 || status === 429) && form.password === password) form.password = ''
+  if (status === 403 && hasServerMessage(reason, SERVER_MESSAGE.ACCOUNT_UNAVAILABLE)) {
+    deactivated.value = true
+  } else if (status === 429) {
+    pauseSignIn(retryAfterSeconds(reason))
+  } else {
+    if (!isShown()) return
+    loginFailure.value = status === 401 ? 'credentials' : { reason }
+    focusField('login-password', previous)
+    return
+  }
+  if (isShown()) focusField('login-email', previous)
 }
 </script>

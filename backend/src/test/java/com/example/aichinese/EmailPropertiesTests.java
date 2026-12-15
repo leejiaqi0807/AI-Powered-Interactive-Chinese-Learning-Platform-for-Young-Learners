@@ -24,7 +24,7 @@ class EmailPropertiesTests {
         EmailProperties properties = properties("  " + FROM_ADDRESS + "  ", "  " + PASSWORD_RESET_BASE_URL + "  ");
 
         assertThat(properties.resolveFrom(FALLBACK_FROM)).isEqualTo(FROM_ADDRESS);
-        assertThat(properties.resolvePasswordResetBaseUrl()).isEqualTo(PASSWORD_RESET_BASE_URL);
+        assertThat(properties.resolvePasswordResetBaseUri().toString()).isEqualTo(PASSWORD_RESET_BASE_URL);
         assertThat(properties("  ", null).resolveFrom("  " + FALLBACK_FROM + "  ")).isEqualTo(FALLBACK_FROM);
         assertThat(properties(null, null).resolveFrom("  ")).isEqualTo("no-reply@example.com");
     }
@@ -36,6 +36,9 @@ class EmailPropertiesTests {
                 .isEqualTo("https://app.example.com/confirm-email");
         assertThat(trailingSlash.resolveFrontendUrl("admin/ai"))
                 .isEqualTo("https://app.example.com/admin/ai");
+
+        EmailProperties nested = properties(FROM_ADDRESS, "https://app.example.com/a%20b//reset-password/?token=old#form");
+        assertThat(nested.resolveFrontendUrl("help#contact")).isEqualTo("https://app.example.com/a%20b/help#contact");
 
         EmailProperties doubleSlash = properties(FROM_ADDRESS, "https://app.example.com//reset-password");
         assertThat(doubleSlash.passwordPageLink("token", "abc123"))
@@ -82,7 +85,7 @@ class EmailPropertiesTests {
     }
 
     private static void assertInvalidPasswordResetBaseUrl(String passwordResetBaseUrl) {
-        assertThatThrownBy(() -> properties(FROM_ADDRESS, passwordResetBaseUrl).resolvePasswordResetBaseUrl())
+        assertThatThrownBy(() -> properties(FROM_ADDRESS, passwordResetBaseUrl).resolvePasswordResetBaseUri().toString())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(PASSWORD_RESET_BASE_URL_ERROR);
     }

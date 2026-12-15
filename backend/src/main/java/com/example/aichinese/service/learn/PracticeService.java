@@ -4,6 +4,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,7 +38,6 @@ import com.example.aichinese.repository.ServedHintRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.OperationReceipts;
-import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.learn.PracticeCatalog.Item;
 import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
 import com.example.aichinese.util.TextUtils;
@@ -63,7 +63,6 @@ public class PracticeService {
 
     private final PracticeCatalog catalog;
     private final OperationReceipts receipts;
-    private final CurrentAccount currentAccount;
     private final PracticeSetDirectory directory;
     private final PracticeCompletionRepository completionRepository;
     private final PracticeAnswerRepository answerRepository;
@@ -85,7 +84,7 @@ public class PracticeService {
     public PracticeSetResponse set(SecurityUserDetails currentUser, PracticeType type, Long id) {
         StudentProfile student = accessService.requireStudent(currentUser);
         PracticeActivityContent set = published(type, id);
-        SetContent content = catalog.content(type, set);
+        SetContent content = catalog.content(set);
         List<String> matchingChoices = type == PracticeType.MATCHING
                 ? PracticeCatalog.shuffled(content.items().stream().map(item -> item.data().meaning()).toList(), set.getId())
                 : List.of();
@@ -116,10 +115,7 @@ public class PracticeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AnswerCheckResponse check(
             SecurityUserDetails currentUser, PracticeType type, Long id, PracticeItemAnswerRequest answer, UUID operationId) {
-        if (operationId != null) {
-            currentAccount.lock(currentUser);
-        }
-        StudentProfile student = accessService.requireStudent(currentUser);
+        StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
         PracticeActivityContent set = published(type, id);
         return receipts.run(operationId, currentUser.getUserId(), List.of("practice.check", type, id, answer),
                 AnswerCheckResponse.class, () -> check(student, type, set, answer));
@@ -130,10 +126,10 @@ public class PracticeService {
         if (type == PracticeType.FLASHCARDS || type == PracticeType.TRACING) {
             throw new ResponseStatusException(BAD_REQUEST, "This activity has no answers to check.");
         }
-        Item item = item(catalog.content(type, set), answer.itemKey());
-        AnswerCheckResponse result = item.gradable().check(answer.answer());
+        Item item = item(catalog.content(set), answer.itemKey());
+        GradableItem question = item.gradable();
         if (isUncountedSkip(type, answer)) {
-            return result;
+            return question.check(answer.answer());
         }
         // Serialize with PracticeService.hint() on the student row so an earlier hint cannot race with this check.
         StudentProfile locked = accessService.lockProfile(student);
@@ -143,9 +139,10 @@ public class PracticeService {
                 locked.getId(), HINT_REF + itemRef, lastAnswered == null ? NEVER : lastAnswered);
         boolean hintUsed = latestHintAt != null;
         AnswerConfidence confidence = type.asksConfidence() ? confidenceAfter(answer, hintUsed) : null;
+        AnswerCheckResponse result = question.check(answer.answer(), confidence);
         if (!result.correct()) {
             mistakeService.recordLocked(locked, MistakeSource.PRACTICE, itemRef, set.getTitle(),
-                    item.gradable(), answer.answer(), confidence == AnswerConfidence.SURE);
+                    question, answer.answer(), confidence == AnswerConfidence.SURE);
         }
         LocalDateTime now = clock.serverNow();
         // Mirror HintPolicyService's +1µs monotonicity guard so a consumed hint can never match a later unhinted check.
@@ -165,7 +162,7 @@ public class PracticeService {
         logged.setCreatedAt(now);
         logged.setUpdatedAt(now);
         answerRepository.save(logged);
-        return result.withEffectiveConfidence(confidence);
+        return result;
     }
 
     /**
@@ -184,7 +181,7 @@ public class PracticeService {
             hintPolicyService.requireHintsOn(student);
             throw new ResponseStatusException(BAD_REQUEST, "There is no further hint for this item.");
         }
-        SetContent content = catalog.content(type, set);
+        SetContent content = catalog.content(set);
         Item item = item(content, request.itemKey());
         HintPolicyService.Run run = new HintPolicyService.Run(request.runStartedAt(), request.runSignature());
         List<HintDto.Step> ladder = switch (type) {
@@ -216,7 +213,7 @@ public class PracticeService {
             SecurityUserDetails currentUser, Long id, TypingCandidatesDto.Request request) {
         accessService.requireStudent(currentUser);
         PracticeActivityContent set = published(PracticeType.TYPING, id);
-        Item item = item(catalog.content(PracticeType.TYPING, set), request.itemKey());
+        Item item = item(catalog.content(set), request.itemKey());
         String typed = Pinyin.typed(request.pinyin());
         if (typed.isEmpty() || !typed.equals(Pinyin.typed(item.data().pinyin()))) {
             return new TypingCandidatesDto.Response(List.of());
@@ -233,10 +230,7 @@ public class PracticeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PracticeCompleteResponse complete(
             SecurityUserDetails currentUser, PracticeType type, Long id, PracticeCompleteRequest request, UUID operationId) {
-        if (operationId != null) {
-            currentAccount.lock(currentUser);
-        }
-        StudentProfile student = accessService.requireStudent(currentUser);
+        StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
         PracticeActivityContent set = published(type, id);
         return receipts.run(operationId, currentUser.getUserId(), List.of("practice.complete", type, id, request),
                 PracticeCompleteResponse.class, () -> complete(student, type, set, request));
@@ -244,28 +238,28 @@ public class PracticeService {
 
     private PracticeCompleteResponse complete(StudentProfile student, PracticeType type, PracticeActivityContent set,
             PracticeCompleteRequest request) {
-        SetContent content = catalog.content(type, set);
+        SetContent content = catalog.content(set);
         Map<String, String> answers =
                 LearnAnswers.firstAnswers(request.answers(), PracticeItemAnswerRequest::itemKey, PracticeItemAnswerRequest::answer);
-        validateRunAnswers(type, content, answers, request.strokeCount());
-
         int itemCount = content.items().size();
-        int correctCount = countCorrect(type, content, answers, request.strokeCount());
+        int correctCount = grade(type, content, answers, request.strokeCount());
         boolean allCorrect = correctCount == itemCount;
 
         XpService.XpSession session = xpService.begin(student);
-        String setTitle = TextUtils.isBlankOrSpaces(set.getTitle()) ? "Practice set" : set.getTitle();
+        String setTitle = TextUtils.defaultIfBlank(set.getTitle(), "Practice set");
         boolean finishedSet = allCorrect || type == PracticeType.FLASHCARDS;
         if (finishedSet) {
             session.award(type.referenceType(), set.getId(), set.getXpReward(), setTitle);
+            session.finishedLessonOrSet();
         }
-        if (type == PracticeType.FLASHCARDS) {
-            List<MistakeService.StillLearningEntry> stillLearning = content.items().stream()
-                    .filter(card -> STILL_LEARNING.equals(answers.get(card.key())))
-                    .map(card -> new MistakeService.StillLearningEntry(
-                            mistakeRef(type, set, card), PracticeCatalog.flashcardQuestion(content, card)))
-                    .toList();
-            mistakeService.recordStillLearningBatchLocked(session.student(), setTitle, stillLearning);
+        if (type == PracticeType.FLASHCARDS && !allCorrect) {
+            Map<String, GradableItem> cards = new LinkedHashMap<>();
+            for (Item card : content.items()) {
+                if (STILL_LEARNING.equals(answers.get(card.key()))) {
+                    cards.put(mistakeRef(type, set, card), PracticeCatalog.flashcardQuestion(content, card));
+                }
+            }
+            mistakeService.recordStillLearningBatchLocked(session.student(), setTitle, cards);
         }
         PracticeCompletion completion = new PracticeCompletion();
         completion.setStudent(session.student());
@@ -276,58 +270,46 @@ public class PracticeService {
         completion.setCreatedAt(session.sessionTimestamp());
         completion.setUpdatedAt(session.sessionTimestamp());
         completionRepository.saveAndFlush(completion);
-        if (finishedSet) {
-            session.finishedLessonOrSet();
-        }
 
         PracticeCompleteResponse.NextSet nextSet = directory.nextSet(type, student.getId(), set).orElse(null);
         return new PracticeCompleteResponse(type, correctCount, itemCount, allCorrect, nextSet, session.finish());
     }
 
-    private static void validateRunAnswers(
-            PracticeType type, SetContent content, Map<String, String> answers, Integer strokeCount) {
+    private static int grade(PracticeType type, SetContent content, Map<String, String> answers, Integer strokeCount) {
         if (type == PracticeType.TRACING) {
             if (strokeCount == null) {
                 throw new ResponseStatusException(BAD_REQUEST, "Draw the character before you finish.");
             }
-            return;
+            return strokeCount >= content.strokeCount() ? content.items().size() : 0;
         }
-        boolean allPresent = content.items().stream().allMatch(item -> answers.containsKey(item.key()));
-        if (type == PracticeType.FLASHCARDS && (!allPresent || content.items().stream()
-                .map(item -> answers.get(item.key()))
-                .anyMatch(rating -> !GOT_IT.equals(rating) && !STILL_LEARNING.equals(rating)))) {
-            throw new ResponseStatusException(BAD_REQUEST, "Rate each card Got it or Still learning.");
-        }
-        if (!allPresent) {
-            throw new ResponseStatusException(BAD_REQUEST, "Answer or skip every item before you finish the set.");
-        }
-    }
-
-    private static int countCorrect(
-            PracticeType type, SetContent content, Map<String, String> answers, Integer strokeCount) {
-        int correctCount = 0;
+        int correct = 0;
         for (Item item : content.items()) {
-            boolean correct = switch (type) {
-                case FLASHCARDS -> GOT_IT.equals(answers.get(item.key()));
-                case TRACING -> strokeCount >= content.strokeCount();
-                default -> item.gradable().isCorrect(answers.get(item.key()));
-            };
-            if (correct) {
-                correctCount++;
+            String answer = answers.get(item.key());
+            if (type == PracticeType.FLASHCARDS) {
+                if (GOT_IT.equals(answer)) {
+                    correct++;
+                } else if (!STILL_LEARNING.equals(answer)) {
+                    throw new ResponseStatusException(BAD_REQUEST, "Rate each card Got it or Still learning.");
+                }
+            } else if (!answers.containsKey(item.key())) {
+                // A present null is a skip. An absent answer means the run is incomplete.
+                throw new ResponseStatusException(BAD_REQUEST, "Answer or skip every item before you finish the set.");
+            } else if (item.gradable().isCorrect(answer)) {
+                correct++;
             }
         }
-        return correctCount;
+        return correct;
     }
 
     private static AnswerConfidence confidenceAfter(PracticeItemAnswerRequest answer, boolean hintUsed) {
-        if (TextUtils.isBlankOrSpaces(answer.answer())) {
+        if (answer.answer() == null) {
             return null;
         }
         return hintUsed ? AnswerConfidence.GUESS : answer.confidence();
     }
 
     private static boolean isUncountedSkip(PracticeType type, PracticeItemAnswerRequest answer) {
-        return answer.audioFailed() && type == PracticeType.LISTENING && TextUtils.isBlankOrSpaces(answer.answer());
+        return answer.audioFailed() && type == PracticeType.LISTENING && answer.answer() == null;
     }
 
     private static Item item(SetContent content, String itemKey) {
@@ -360,7 +342,7 @@ public class PracticeService {
             case FLASHCARDS, TRACING -> new PracticeSetResponse.Item(item.key(), null, data.hanzi(), data.pinyin(),
                     data.meaning(), null, data.example(), data.exampleMeaning(), List.of(), List.of());
             case LISTENING -> new PracticeSetResponse.Item(item.key(), data.prompt(), null, null, null,
-                    data.audioText(), null, null, item.gradable().options(), List.of());
+                    data.audioText(), null, null, data.options(), List.of());
             case DRAG_DROP -> new PracticeSetResponse.Item(item.key(), null, null, null, data.meaning(), null, null,
                     null, List.of(), item.gradable().tiles());
             case MATCHING -> new PracticeSetResponse.Item(item.key(), null, data.hanzi(), data.pinyin(), null, null,

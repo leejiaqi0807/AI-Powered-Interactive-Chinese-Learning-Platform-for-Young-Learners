@@ -83,41 +83,39 @@
 </template>
 
 <script lang="ts">
-import { computed, reactive, ref, watch, type ComputedRef } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
+import type { AdminPracticeSetDetail } from '@/types/learn'
 import { tracingGlyphs } from '@/utils/tracing'
 
 const MAX_CHARACTERS = 10
 const MAX_STROKES_PER_CHARACTER = 60
 const MAX_TOTAL_STROKES = MAX_CHARACTERS * MAX_STROKES_PER_CHARACTER
 
-interface TracingSetFieldsOptions {
-  active: ComputedRef<boolean>
-  hanzi: ComputedRef<string>
-  initialStrokeCount: number | null
-  initialCharacterStrokes: readonly number[]
-  serverRule: (message: string) => string
-}
-
-/**
- * Keeps the stroke counts and their validation together so the fields and the editor submit the same values.
- */
-export function useTracingSetFields(options: TracingSetFieldsOptions) {
-  const strokeCount = ref(options.initialStrokeCount)
+// null denotes another activity type. The editor owns the draft across field renders.
+export function useTracingSetFields(
+  hanzi: () => string | null,
+  existing: AdminPracticeSetDetail | null,
+  serverRule: (message: string) => string,
+) {
+  const strokeCount = ref(existing?.strokeCount ?? null)
   const submitted = ref(false)
-  const characters = computed(() => (options.active.value ? tracingGlyphs(options.hanzi.value) : []))
+  const characters = computed(() => tracingGlyphs(hanzi() ?? ''))
   const characterLimitError = computed(() => {
-    if (!options.active.value) return null
-    if (characters.value.length > MAX_CHARACTERS) return options.serverRule('A tracing set has at most 10 characters.')
-    if (submitted.value && characters.value.length === 0) return options.serverRule('Add the characters to write.')
+    if (characters.value.length > MAX_CHARACTERS) return serverRule('A tracing set has at most 10 characters.')
+    if (submitted.value && characters.value.length === 0) return serverRule('Add the characters to write.')
     return null
   })
-  const characterStrokes = ref<(number | null)[]>([...options.initialCharacterStrokes])
+  const characterStrokes = ref<(number | null)[]>([...(existing?.characterStrokes ?? [])])
   const strokesChecked = ref(false)
 
   watch(
     characters,
     (next, previous) => {
+      if (hanzi() === null) {
+        strokeCount.value = null
+        submitted.value = false
+      }
       const previousCharacters = previous ?? next
       characterStrokes.value =
         next.length > 1
@@ -140,43 +138,41 @@ export function useTracingSetFields(options: TracingSetFieldsOptions) {
       : MAX_TOTAL_STROKES,
   )
 
-  const totalStrokesProblem = computed(() => {
-    if (!options.active.value) return null
+  const totalStrokesError = computed(() => {
+    if (!submitted.value && !strokesChecked.value) return null
     if (strokeCount.value === null) {
-      return submitted.value ? options.serverRule('Enter how many strokes the characters have.') : null
+      return submitted.value ? serverRule('Enter how many strokes the characters have.') : null
     }
     const count = characters.value.length
     const value = strokeCount.value
     if (count === 1) {
       return !Number.isInteger(value) || value < 1 || value > MAX_STROKES_PER_CHARACTER
-        ? options.serverRule('Strokes must be between 1 and 60.')
+        ? serverRule('Strokes must be between 1 and 60.')
         : null
     }
     if (!Number.isInteger(value) || value < 1 || value > MAX_TOTAL_STROKES) {
-      return options.serverRule('Total strokes must be between 1 and 600.')
+      return serverRule('Total strokes must be between 1 and 600.')
     }
     if (count > 1 && count <= MAX_CHARACTERS && (value < count || value > count * MAX_STROKES_PER_CHARACTER)) {
-      return options.serverRule('Each character needs 1 to 60 strokes.')
+      return serverRule('Each character needs 1 to 60 strokes.')
     }
     return null
   })
 
-  const characterStrokesProblem = computed(() => {
-    if (!options.active.value || characters.value.length < 2) return null
+  const characterStrokesError = computed(() => {
+    if (!strokesChecked.value || characters.value.length < 2) return null
     const given = strokeValues.value
     if (!given.length) return null
     if (given.some((strokes) => !Number.isInteger(strokes) || strokes < 1 || strokes > MAX_STROKES_PER_CHARACTER)) {
-      return options.serverRule('Each character needs 1 to 60 strokes.')
+      return serverRule('Each character needs 1 to 60 strokes.')
     }
     if (strokeCount.value === null || !Number.isFinite(strokeCount.value)) return null
     const total = given.reduce((sum, strokes) => sum + strokes, 0)
     return given.length === characterStrokes.value.length && total === strokeCount.value
       ? null
-      : options.serverRule('Give the strokes of each character, adding up to the total.')
+      : serverRule('Give the strokes of each character, adding up to the total.')
   })
 
-  const totalStrokesError = computed(() => (strokesChecked.value || submitted.value ? totalStrokesProblem.value : null))
-  const characterStrokesError = computed(() => (strokesChecked.value ? characterStrokesProblem.value : null))
   const blocked = computed(
     () =>
       Boolean(characterLimitError.value) || totalStrokesError.value !== null || characterStrokesError.value !== null,
@@ -190,26 +186,12 @@ export function useTracingSetFields(options: TracingSetFieldsOptions) {
     characterStrokes.value[index] = raw === '' ? null : Number(raw)
   }
 
-  function checkStrokes(): void {
-    strokesChecked.value = true
-  }
-
-  function reset(): void {
-    strokeCount.value = null
-    characterStrokes.value = []
-    strokesChecked.value = false
-    submitted.value = false
-  }
-
-  function validate(): { strokeCount: number | null; characterStrokes: number[] } | null {
-    if (!options.active.value) return { strokeCount: null, characterStrokes: [] }
+  function validate() {
+    if (hanzi() === null) return { strokeCount: null, characterStrokes: [] }
     submitted.value = true
     strokesChecked.value = true
-    if (characterLimitError.value || totalStrokesProblem.value || characterStrokesProblem.value) return null
-    return {
-      strokeCount: strokeCount.value,
-      characterStrokes: characters.value.length > 1 ? strokeValues.value : [],
-    }
+    if (blocked.value) return null
+    return { strokeCount: strokeCount.value, characterStrokes: strokeValues.value }
   }
 
   return reactive({
@@ -224,8 +206,9 @@ export function useTracingSetFields(options: TracingSetFieldsOptions) {
     blocked,
     setStrokeCount,
     setCharacterStroke,
-    checkStrokes,
-    reset,
+    checkStrokes() {
+      strokesChecked.value = true
+    },
     validate,
   })
 }
@@ -235,8 +218,7 @@ type TracingSetFieldsState = ReturnType<typeof useTracingSetFields>
 
 <script setup lang="ts">
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
-import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMessages'
+import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 
 const hanzi = defineModel<string | null>('hanzi', { required: true })
 const pinyin = defineModel<string | null>('pinyin', { required: true })
@@ -248,5 +230,5 @@ defineProps<{
   tracing: TracingSetFieldsState
 }>()
 
-const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
+const { t } = useLocalMessages({ adminLearning: adminPracticeLibraryBundle })
 </script>

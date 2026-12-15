@@ -4,54 +4,56 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.util.StringUtils;
+
+import com.example.aichinese.service.EmailService;
+import com.example.aichinese.service.SmtpEmailService;
 
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Configuration(proxyBeanMethods = false)
 public class EmailConfiguration {
 
     private static final Set<String> SUPPORTED_PROD_PROTOCOLS = Set.of("smtp", "smtps");
-    /** Custom socket factories bypass the default certificate validation of the TLS connection. */
-    private static final List<String> SOCKET_FACTORY_SUFFIXES = List.of(
-            ".ssl.socketFactory.class",
-            ".socketFactory.class");
+    private static final List<String> TLS_OVERRIDES = List.of(
+            ".ssl.trust", ".ssl.socketFactory.class", ".socketFactory.class");
 
     @Bean
-    InitializingBean emailConfigurationValidator(Environment environment, EmailProperties emailProperties) {
-        return () -> {
-            boolean productionProfileActive = ProductionProfiles.isActive(environment);
-            if (productionProfileActive && !emailProperties.enabled()) {
-                throw new IllegalStateException("SMTP_ENABLED must be true when the prod profile is active.");
-            }
-            if (emailProperties.enabled()) {
-                validateSmtpConfiguration(environment, emailProperties, productionProfileActive);
-            }
-            // Validate the configured frontend URL at startup, including profiles with delivery paused.
-            String passwordResetBaseUrl = emailProperties.resolvePasswordResetBaseUrl();
-            if (productionProfileActive) { // e-mail is on here (checked above)
-                HttpUrlValidation.requirePublicHttpsUrl(
-                        passwordResetBaseUrl,
-                        "app.email.password-reset-base-url",
-                        "when app.email.enabled=true and the prod profile is active");
-            }
-        };
+    EmailService emailService(Environment environment, EmailProperties properties, ObjectProvider<JavaMailSender> sender) {
+        boolean production = ProductionProfiles.isActive(environment);
+        if (production && !properties.enabled()) {
+            throw new IllegalStateException("SMTP_ENABLED must be true when the prod profile is active.");
+        }
+        // Account links must be valid even when delivery is paused.
+        var resetPage = properties.resolvePasswordResetBaseUri();
+        if (!properties.enabled()) {
+            return (recipient, subject, body) -> {
+                log.info("Email sending skipped because SMTP is disabled.");
+                return false;
+            };
+        }
+        String from = validateSmtpConfiguration(environment, properties, production);
+        if (production) {
+            HttpUrlValidation.requirePublicHttpsUrl(resetPage, "app.email.password-reset-base-url",
+                    "when app.email.enabled=true and the prod profile is active");
+        }
+        return new SmtpEmailService(sender.getObject(), from);
     }
 
-    private static void validateSmtpConfiguration(
-            Environment environment,
-            EmailProperties emailProperties,
-            boolean productionProfileActive) {
-        String rawProtocol = environment.getProperty("spring.mail.protocol");
+    private static String validateSmtpConfiguration(
+            Environment environment, EmailProperties emailProperties, boolean productionProfileActive) {
         // Jakarta Mail resolves transport providers case-sensitively and without trimming ("smtp" / "smtps").
-        String protocol = rawProtocol == null ? "smtp" : rawProtocol;
+        String protocol = environment.getProperty("spring.mail.protocol", "smtp");
         if (productionProfileActive && !SUPPORTED_PROD_PROTOCOLS.contains(protocol)) {
             throw new IllegalStateException(
                     "spring.mail.protocol must be lowercase smtp or smtps when the prod profile is active.");
@@ -77,7 +79,7 @@ public class EmailConfiguration {
         // Refuses a From address (or its SMTP username fallback) that is not one clean header line.
         String resolvedFrom = emailProperties.resolveFrom(username);
         if (!productionProfileActive) {
-            return;
+            return resolvedFrom;
         }
         rejectPlaceholder("spring.mail.host", host);
         if (smtpAuth) {
@@ -91,6 +93,7 @@ public class EmailConfiguration {
         }
         validateInternetAddress(resolvedFrom);
         requireVerifiedTls(mailProperties, protocol, keyPrefix);
+        return resolvedFrom;
     }
 
     /**
@@ -98,19 +101,12 @@ public class EmailConfiguration {
      * no setting that skips the certificate checks.
      */
     private static void requireVerifiedTls(Map<String, String> mailProperties, String protocol, String keyPrefix) {
-        boolean encryptedTransport;
-        boolean checkServerIdentity;
-        if ("smtps".equals(protocol)) {
-            encryptedTransport = true;
-            // Angus Mail defaults mail.smtps.ssl.checkserveridentity to true for implicit TLS.
-            checkServerIdentity = jakartaBoolean(mailProperties, keyPrefix + ".ssl.checkserveridentity", true);
-        } else {
-            boolean startTlsEnabled = jakartaBoolean(mailProperties, keyPrefix + ".starttls.enable", false);
-            boolean startTlsRequired = jakartaBoolean(mailProperties, keyPrefix + ".starttls.required", false);
-            boolean sslEnabled = jakartaBoolean(mailProperties, keyPrefix + ".ssl.enable", false);
-            encryptedTransport = (startTlsEnabled && startTlsRequired) || sslEnabled;
-            checkServerIdentity = jakartaBoolean(mailProperties, keyPrefix + ".ssl.checkserveridentity", false);
-        }
+        boolean implicitTls = "smtps".equals(protocol);
+        boolean encryptedTransport = implicitTls || jakartaBoolean(mailProperties, keyPrefix + ".ssl.enable", false)
+                || (jakartaBoolean(mailProperties, keyPrefix + ".starttls.enable", false)
+                        && jakartaBoolean(mailProperties, keyPrefix + ".starttls.required", false));
+        // Angus checks the server identity by default on the smtps transport.
+        boolean checkServerIdentity = jakartaBoolean(mailProperties, keyPrefix + ".ssl.checkserveridentity", implicitTls);
         if (!encryptedTransport || !checkServerIdentity) {
             throw new IllegalStateException(
                     "SMTP TLS with server identity verification must remain enabled when the prod profile is active.");
@@ -119,11 +115,7 @@ public class EmailConfiguration {
         // chain, and a socket factory replaces the certificate checks altogether: either would leave at most the
         // host-name check.
         String propertyPrefix = "spring.mail.properties." + keyPrefix;
-        if (StringUtils.hasText(mailProperties.get(keyPrefix + ".ssl.trust"))) {
-            throw new IllegalStateException(
-                    propertyPrefix + ".ssl.trust must not be set when the prod profile is active.");
-        }
-        for (String suffix : SOCKET_FACTORY_SUFFIXES) {
+        for (String suffix : TLS_OVERRIDES) {
             if (StringUtils.hasText(mailProperties.get(keyPrefix + suffix))) {
                 throw new IllegalStateException(
                         propertyPrefix + suffix + " must not be set when the prod profile is active.");

@@ -16,6 +16,7 @@ import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LessonRepository;
+import com.example.aichinese.repository.LessonRepository.StudentLesson;
 
 import lombok.RequiredArgsConstructor;
 
@@ -33,11 +34,11 @@ public class ClassAccessService {
     private final CoursePackageRepository coursePackageRepository;
     private final LessonRepository lessonRepository;
     private final ClassEnrolmentRepository enrolmentRepository;
-    private final ClassContentSupport content;
 
     /** A published class, or an archived one (only a published class is archived); never a draft. */
     private static boolean isOpenToJoinedStudents(CoursePackage coursePackage) {
-        return coursePackage.getContentStatus() != ContentStatus.DRAFT;
+        return coursePackage.getContentStatus() == ContentStatus.PUBLISHED
+                || coursePackage.getContentStatus() == ContentStatus.ARCHIVED;
     }
 
     EnrolmentState lockForJoin(StudentProfile student, Long classId) {
@@ -74,14 +75,13 @@ public class ClassAccessService {
      */
     @Transactional(readOnly = true)
     public StudentLesson requireStudentLesson(StudentProfile student, Long lessonId) {
-        Lesson lesson = lessonRepository.findById(lessonId)
-                .filter(ClassAccessService::isVisibleToJoinedStudents)
+        StudentLesson found = lessonRepository.findStudentLesson(student.getId(), lessonId)
+                .filter(row -> isVisibleToJoinedStudents(row.lesson()))
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND));
-        CoursePackage coursePackage = content.requireClassOfLesson(lesson);
-        if (hasJoined(student, coursePackage)) {
-            return new StudentLesson(coursePackage, lesson);
+        if (found.joined()) {
+            return found;
         }
-        if (ClassContentSupport.isLessonLive(lesson) && coursePackage.getContentStatus() == ContentStatus.PUBLISHED) {
+        if (ClassContentSupport.isLessonLive(found.lesson()) && found.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
             throw new ResponseStatusException(CONFLICT, "Join this class to open its lessons.");
         }
         throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND);
@@ -111,9 +111,6 @@ public class ClassAccessService {
             throw new ResponseStatusException(CONFLICT, CLASS_ARCHIVED_READ_ONLY);
         }
         return found;
-    }
-
-    public record StudentLesson(CoursePackage coursePackage, Lesson lesson) {
     }
 
     record EnrolmentState(CoursePackage coursePackage, ClassEnrolment existing) {

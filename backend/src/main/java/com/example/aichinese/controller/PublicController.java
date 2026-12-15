@@ -43,7 +43,7 @@ public class PublicController {
     public ApiResponse<PageResponse<ClassResponses.ClassCard>> listClasses(
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "12") int size) {
-        return ApiResponse.success("Classes retrieved successfully.", classCatalogue.publicClasses(page, size));
+        return ApiResponse.success("Classes retrieved successfully.", classCatalogue.search(null, page, size));
     }
 
     @GetMapping("/classes/{classId:\\d+}")

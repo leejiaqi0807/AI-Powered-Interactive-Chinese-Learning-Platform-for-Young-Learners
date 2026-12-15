@@ -50,29 +50,35 @@ class TencentSoeSocketTests {
         var context = tomcat.addContext("", serverDirectory.toString());
         Tomcat.addServlet(context, "fallback", new HttpServlet() {}).addMapping("/");
         context.addServletContainerInitializer(new WsSci(), Set.of(RecordingEndpoint.class));
-        tomcat.start();
         server = tomcat;
+        tomcat.start();
         client = new TencentSoeSocket(new ObjectMapper());
         endpointUrl = "ws://127.0.0.1:" + tomcat.getConnector().getLocalPort() + "/oral-evaluation";
     }
 
     @AfterAll
     static void stopServer() throws Exception {
-        try (AutoCloseable destroy = () -> {
-            if (server != null) {
-                server.destroy();
-            }
-        }; AutoCloseable stop = () -> {
-            if (server != null) {
-                server.stop();
-            }
-        }; AutoCloseable closeClient = () -> {
+        try {
             if (client != null) {
                 client.close();
             }
-        }) {
-            // Resources close in reverse order: client first, then stop, then destroy.
+        } finally {
+            if (server != null) {
+                try {
+                    server.stop();
+                } finally {
+                    server.destroy();
+                }
+            }
         }
+    }
+
+    @Test
+    void closingAnUnusedClientPreventsLaterConnections() {
+        var unused = new TencentSoeSocket(new ObjectMapper());
+        unused.close();
+        assertThatThrownBy(() -> unused.assess(URI.create(endpointUrl), SMALL_PCM, true, 5))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

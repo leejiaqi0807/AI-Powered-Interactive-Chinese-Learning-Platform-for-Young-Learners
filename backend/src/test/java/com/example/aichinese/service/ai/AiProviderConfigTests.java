@@ -1,4 +1,4 @@
-package com.example.aichinese;
+package com.example.aichinese.service.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -9,40 +9,26 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.entity.enums.AiFeature;
-import com.example.aichinese.service.ai.AiAvailabilityService;
-import com.example.aichinese.service.ai.AiTestSupport;
-import com.example.aichinese.service.ai.AiProviderClient;
-import com.example.aichinese.service.ai.AiProviderConfig;
-import com.example.aichinese.service.ai.AnthropicAiProviderClient;
-import com.example.aichinese.service.ai.OpenAiCompatibleAiProviderClient;
-import com.example.aichinese.service.ai.OpenAiResponsesAiProviderClient;
-
-/**
- * The default "openai" provider uses the OpenAI Responses API client named in the proposal; "anthropic" uses the
- * Claude client; alternative Chat Completions providers use the compatible client (one stateless client per provider,
- * chosen per request by the router). An unknown name is rejected by the availability check and the production guard ({@code OpenAiCompatibleAiProviderClientTests},
- * {@code AiProductionGuardTests}).
- */
+/** The selected wire protocol, endpoint and model defaults must agree for each provider. */
 class AiProviderConfigTests {
 
     @Test
     void defaultProviderUsesOpenAiResponsesClient() {
-        assertThat(client(new AiProperties().normalizedProvider())).isInstanceOf(OpenAiResponsesAiProviderClient.class);
-        assertThat(client("openai")).isInstanceOf(OpenAiResponsesAiProviderClient.class);
-        assertThat(client("unknown-provider")).isNull();
-        assertThat(client(null)).isNull();
+        assertThat(AiProtocol.forProvider(new AiProperties().getProvider())).isInstanceOf(OpenAiResponses.class);
+        assertThat(AiProtocol.forProvider("openai")).isInstanceOf(OpenAiResponses.class);
+        assertThat(AiProtocol.forProvider("unknown-provider")).isNull();
+        assertThat(AiProtocol.forProvider(null)).isNull();
     }
 
     @Test
     void anthropicProviderUsesClaudeClientWithItsOwnEndpointAndReadsPhotos() {
-        assertThat(client("anthropic")).isInstanceOf(AnthropicAiProviderClient.class);
+        assertThat(AiProtocol.forProvider("anthropic")).isInstanceOf(AnthropicMessages.class);
 
         AiProperties properties = new AiProperties();
-        properties.setProvider("anthropic");
+        properties.setProvider(" Anthropic ");
         properties.setApiBaseUrl(" ");
         properties.setApiKey("test-key");
         properties.setModelName("claude-opus-5-5");
@@ -71,8 +57,8 @@ class AiProviderConfigTests {
 
     @Test
     void alternativeProvidersUseOpenAiCompatibleClient() {
-        assertThat(client("deepseek")).isInstanceOf(OpenAiCompatibleAiProviderClient.class);
-        assertThat(client("openai-compatible")).isInstanceOf(OpenAiCompatibleAiProviderClient.class);
+        assertThat(AiProtocol.forProvider("deepseek")).isInstanceOf(ChatCompletions.class);
+        assertThat(AiProtocol.forProvider("openai-compatible")).isInstanceOf(ChatCompletions.class);
     }
 
     @Test
@@ -116,9 +102,5 @@ class AiProviderConfigTests {
         AiProperties properties = new AiProperties();
         properties.setProvider("deepseek");
         assertThat(properties.normalizedApiBaseUrl()).isEqualTo("https://api.deepseek.com");
-    }
-
-    private static AiProviderClient client(String provider) {
-        return new AiProviderConfig().aiProviderClient(new AiProperties(), new RestTemplateBuilder()).clientFor(provider);
     }
 }

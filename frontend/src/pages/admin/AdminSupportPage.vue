@@ -180,7 +180,12 @@
           <p v-if="statusNote" class="admin-meta">{{ statusNote }}</p>
 
           <!-- A solved request takes no reply; a reply goes to the requester by e-mail (A1.03, A1.04). -->
-          <form v-if="current.request.status !== 'SOLVED'" class="admin-section" novalidate @submit.prevent="sendReply">
+          <form
+            v-if="current.request.status !== 'SOLVED'"
+            class="admin-section"
+            novalidate
+            @submit.prevent="changeRequest('reply', current.request.id)"
+          >
             <div class="field">
               <label class="field-label" for="admin-support-reply">{{ t('adminSupport.yourReply') }}</label>
               <textarea
@@ -202,7 +207,7 @@
                 :disabled="pendingAction !== null"
                 :aria-busy="pendingAction === 'solve'"
                 data-testid="admin-support-solve"
-                @click="markSolved"
+                @click="changeRequest('solve', current.request.id)"
               >
                 {{ t('adminSupport.markSolved') }}
               </button>
@@ -224,7 +229,7 @@
               :disabled="pendingAction !== null"
               :aria-busy="pendingAction === 'reopen'"
               data-testid="admin-support-reopen"
-              @click="reopen(current.request.id, true)"
+              @click="changeRequest('reopen', current.request.id)"
             >
               {{ t('adminSupport.reopen') }}
             </button>
@@ -238,7 +243,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
@@ -331,15 +336,7 @@ const {
   onPageChange: writeAddress,
 })
 
-const counts = shallowRef<Record<SupportStatus, number> | null>(null)
-watch(
-  queue.data,
-  (loaded) => {
-    if (loaded) counts.value = loaded.counts
-  },
-  { immediate: true },
-)
-
+const counts = computed<Record<SupportStatus, number> | undefined>((previous) => queue.data.value?.counts ?? previous)
 const filterOptions = computed(() =>
   SUPPORT_STATUSES.map((value) => ({
     value,
@@ -428,9 +425,6 @@ watch(selectedId, (next) => {
   }
   reply.value = ''
 })
-onBeforeUnmount(() => {
-  selectionVersion += 1
-})
 
 async function selectRequest(id: number): Promise<void> {
   preserveErrorOnSelectionChange = false
@@ -502,20 +496,17 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
   }
 }
 
-/**
- * Runs a change of the request; its answer replaces the detail, and the queue's tabs and counts and the sidebar badge
- * catch up. `announce` shows its toast once it worked (with its Undo, if any).
- */
-async function changeRequest(options: {
-  targetId: number
-  action: SupportAction
-  change: () => Promise<SupportRequestDetail>
-  failureKey: string
-  clearReply?: boolean
-  announce?: (updated: SupportRequestDetail) => void
-}): Promise<void> {
-  const { targetId, action, change, failureKey, clearReply = false, announce } = options
-  if (pendingActions.has(targetId)) return
+async function submitReply(targetId: number, body: string) {
+  const submission = replySubmissions.get(targetId) ?? retryableSubmission()
+  replySubmissions.set(targetId, submission)
+  const updated = await submission.send(body, (key) => adminSupportApi.reply(targetId, body, key))
+  replySubmissions.delete(targetId)
+  return updated
+}
+
+async function changeRequest(action: SupportAction, targetId: number, undo = false): Promise<void> {
+  const body = action === 'reply' ? reply.value.trim() : ''
+  if (pendingActions.has(targetId) || (action === 'reply' && !body)) return
   const hadDetailFocus = Boolean(detailRef.value?.contains(document.activeElement))
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   hideToast()
@@ -525,7 +516,8 @@ async function changeRequest(options: {
   preserveErrorOnSelectionChange = false
   if (selectedId.value === targetId || action === 'reopen') actionFailure.value = null
   try {
-    const updated = await change()
+    const updated =
+      action === 'reply' ? await submitReply(targetId, body) : await updateStatus(targetId, action, authSession)
     // The sidebar badge counts outlive this page: they catch up even when the admin has already moved on.
     if (authSession !== getAuthSessionVersion()) return
     notifyProgressChanged()
@@ -533,10 +525,18 @@ async function changeRequest(options: {
     // Update the open pane and deliver feedback whenever the modified request is currently displayed (including after switching back).
     if (selectedId.value === updated.request.id) {
       detail.replace(updated)
-      announce?.(updated)
+      const { number } = updated.request
+      if (action === 'solve') {
+        showToast(t('adminSupport.solvedToast', { number }), {
+          label: t('common.undo'),
+          run: () => void changeRequest('reopen', targetId, true),
+        })
+      } else if (!undo) {
+        showToast(t(action === 'reply' ? 'adminSupport.replyRecorded' : 'adminSupport.reopenedToast', { number }))
+      }
     }
     void queue.reload()
-    if (clearReply && version === selectionVersion) reply.value = ''
+    if (action !== 'reopen' && version === selectionVersion) reply.value = ''
   } catch (failure) {
     const httpStatus = apiErrorStatus(failure)
     const stateDrift = httpStatus === 400 || httpStatus === 404 || httpStatus === 409
@@ -544,7 +544,7 @@ async function changeRequest(options: {
     if (stateDrift) notifyProgressChanged()
     if (isUnmounted()) return
     if (selectedId.value === targetId || (action === 'reopen' && version === selectionVersion)) {
-      actionFailure.value = { reason: failure, fallback: () => t(failureKey) }
+      actionFailure.value = { reason: failure, fallback: () => t(`adminSupport.${action}Failed`) }
     }
     if (stateDrift) reconcileStateDrift(targetId, httpStatus)
   } finally {
@@ -564,28 +564,7 @@ async function changeRequest(options: {
   }
 }
 
-async function sendReply(): Promise<void> {
-  const request = current.value?.request
-  const body = reply.value.trim()
-  if (!request || !body) return
-  const submission = replySubmissions.get(request.id) ?? retryableSubmission()
-  replySubmissions.set(request.id, submission)
-  await changeRequest({
-    targetId: request.id,
-    action: 'reply',
-    change: async () => {
-      const updated = await submission.send(body, (id) => adminSupportApi.reply(request.id, body, id))
-      replySubmissions.delete(request.id)
-      return updated
-    },
-    failureKey: 'adminSupport.replyFailed',
-    clearReply: true,
-    announce: () => showToast(t('adminSupport.replyRecorded', { number: request.number })),
-  })
-}
-
-async function updateStatus(id: number, action: 'solve' | 'reopen'): Promise<SupportRequestDetail> {
-  const session = getAuthSessionVersion()
+async function updateStatus(id: number, action: 'solve' | 'reopen', session: number): Promise<SupportRequestDetail> {
   try {
     return await adminSupportApi[action](id)
   } catch (failure) {
@@ -608,40 +587,6 @@ async function updateStatus(id: number, action: 'solve' | 'reopen'): Promise<Sup
   }
 }
 
-/**
- * Marks the request solved at once (A1.07, A1.08): it leaves the Open or Answered list, the counts change, and the
- * reply being written is dropped. The toast's Undo reopens it.
- */
-async function markSolved(): Promise<void> {
-  const request = current.value?.request
-  if (!request) return
-  await changeRequest({
-    targetId: request.id,
-    action: 'solve',
-    change: () => updateStatus(request.id, 'solve'),
-    failureKey: 'adminSupport.solveFailed',
-    clearReply: true,
-    announce: () =>
-      showToast(t('adminSupport.solvedToast', { number: request.number }), {
-        label: t('common.undo'),
-        run: () => void reopen(request.id),
-      }),
-  })
-}
-
-/** Reopens a solved request (either from Undo or from the Solved detail footer): back to Answered or Open. */
-async function reopen(id: number, announce = false): Promise<void> {
-  await changeRequest({
-    targetId: id,
-    action: 'reopen',
-    change: () => updateStatus(id, 'reopen'),
-    failureKey: 'adminSupport.reopenFailed',
-    announce: announce
-      ? (updated) => showToast(t('adminSupport.reopenedToast', { number: updated.request.number }))
-      : undefined,
-  })
-}
-
 const openingAttachments = reactive(new Set<number>())
 
 async function openAttachment(messageId: number): Promise<void> {
@@ -652,7 +597,7 @@ async function openAttachment(messageId: number): Promise<void> {
   try {
     await openFileDownload(() => adminSupportApi.attachment(messageId), 'screenshot')
   } catch (failure) {
-    if (version === selectionVersion)
+    if (!isUnmounted() && version === selectionVersion)
       actionFailure.value = { reason: failure, fallback: () => t('adminSupport.attachmentFailed') }
   } finally {
     openingAttachments.delete(messageId)

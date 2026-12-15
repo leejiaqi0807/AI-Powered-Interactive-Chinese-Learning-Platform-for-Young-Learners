@@ -88,11 +88,13 @@ const sidebarProps = computed(() => ({
 
 watch(
   [() => route.path, progressVersion],
-  () => {
+  ([path], [previousPath]) => {
     if (route.meta.focus || !auth.isAuthenticated) return
     if (role.value === 'STUDENT') void reloadRewardSummary()
     void navCountsResource.reload()
-    void unreadNotifications.reload()
+    // The feed already includes the account-wide unread count when it opens.
+    const onFeed = route.name === 'student-notifications' || route.name === 'admin-notifications'
+    if (!onFeed || path === previousPath) void unreadNotifications.reload()
     if (role.value === 'ADMIN') void reloadHealth()
   },
   { immediate: true },

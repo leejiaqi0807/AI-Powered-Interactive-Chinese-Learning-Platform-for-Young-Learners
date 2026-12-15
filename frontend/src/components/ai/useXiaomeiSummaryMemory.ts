@@ -10,8 +10,7 @@ import { serverMessageOr } from '@/utils/serverMessages'
 
 interface UseXiaomeiSummaryMemoryOptions {
   getConversation: () => number
-  getScenario: () => XiaomeiScenario
-  getTurns: () => XiaomeiTurn[]
+  getContext: () => { scenario: XiaomeiScenario; turns: XiaomeiTurn[] }
   isEndedOnScreen: () => boolean
   hasSummaryView: () => boolean
   t: (key: string) => string
@@ -26,7 +25,8 @@ interface UseXiaomeiSummaryMemoryOptions {
 export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions) {
   const owner = getAuthSessionVersion()
   const ownsSession = () => getAuthSessionVersion() === owner
-  const summary = ref<XiaomeiSummary | null>(null)
+  const currentConversation = (id: number) => ownsSession() && id === options.getConversation()
+  const summary = shallowRef<XiaomeiSummary | null>(null)
   const summaryLoading = ref(false)
   const summaryError = ref<string | null>(null)
   const summaryReported = ref(false)
@@ -54,7 +54,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
     const previous = remembered.value
     try {
       const notes = await aiHelperApi.xiaomeiMemory()
-      if (ownsSession() && mine === options.getConversation() && remembered.value === previous) remembered.value = notes
+      if (currentConversation(mine) && remembered.value === previous) remembered.value = notes
     } catch {
       // Nothing is known about the notes: the summary goes on without them.
     }
@@ -69,17 +69,16 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
     summary.value = null
     try {
       const result = await aiHelperApi.xiaomeiSummary({
-        scenario: options.getScenario(),
-        turns: options.getTurns(),
+        ...options.getContext(),
         languagePreference: appLocale.value,
       })
-      if (!ownsSession() || mine !== options.getConversation()) return
+      if (!currentConversation(mine)) return
       if (result.status === 'SUCCESS') summary.value = result
       else summaryError.value = serverMessageOr(result.message, options.t('aiHelper.summaryError'))
       if (result.memory && remembered.value === previousNotes) remembered.value = result.memory
       else void loadMemory(mine)
     } catch (reason) {
-      if (!ownsSession() || mine !== options.getConversation()) return
+      if (!currentConversation(mine)) return
       summaryError.value = resolveApiError(reason, options.t('aiHelper.summaryError'))
       void loadMemory(mine)
     } finally {
@@ -128,10 +127,10 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
     forgetting.add(note.id)
     try {
       const forgotten = await changeMemory(note.id, 'forget')
-      if (!forgotten || mine !== options.getConversation()) return
+      if (!forgotten || !currentConversation(mine)) return
       options.onToast(options.t('aiHelper.memoryForgotten'), undo)
     } catch (reason) {
-      if (!ownsSession() || mine !== options.getConversation()) return
+      if (!currentConversation(mine)) return
       if (isWriteOutcomeUnknown(reason))
         options.onToast({ text: options.t('aiHelper.memoryForgetUnconfirmed'), tone: 'info' }, undo)
       else memoryError.value = resolveApiError(reason, options.t('aiHelper.memoryForgetError'))

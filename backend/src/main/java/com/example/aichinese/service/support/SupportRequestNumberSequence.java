@@ -54,7 +54,7 @@ public class SupportRequestNumberSequence implements CommandLineRunner {
     int nextNumber() {
         SupportRequestNumber counter = lockedCounter();
         if (counter == null || counter.getNextNumber() > Integer.MAX_VALUE) {
-            throw new ResponseStatusException(SERVICE_UNAVAILABLE, FriendlyErrorMessageResolver.serverUnavailableMessage());
+            throw new ResponseStatusException(SERVICE_UNAVAILABLE, FriendlyErrorMessageResolver.SERVER_UNAVAILABLE);
         }
         int number = (int) counter.getNextNumber();
         counter.setNextNumber((long) number + 1);

@@ -15,7 +15,6 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.RequiredTypeException;
 import io.jsonwebtoken.security.Keys;
 
 /**
@@ -40,39 +39,34 @@ class JwtServiceTests {
         String token = JWT_SERVICE.generateToken(buildUser(email), true, "session-1");
 
         assertThat(JWT_SERVICE.extractAllClaims(token).getSubject()).isEqualTo(email);
-        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(token), email, 0L)).isTrue();
+        assertThat(principal(token, buildUser(email))).isNotNull();
     }
 
     /** The token names its browser session (sign-out of one device). */
     @Test
     void shouldNameTheBrowserSessionOfTheSignIn() {
-        assertThat(JWT_SERVICE.sessionId(JWT_SERVICE.extractAllClaims(
-                JWT_SERVICE.generateToken(buildUser(VALIDATION_EMAIL), true, "family-42")))).isEqualTo("family-42");
+        User user = buildUser(VALIDATION_EMAIL);
+        assertThat(principal(JWT_SERVICE.generateToken(user, true, "family-42"), user).getSessionId())
+                .isEqualTo("family-42");
     }
 
     /** Every token this service issues names its session and "Keep me signed in" choice; one without them is refused. */
     @Test
     void aTokenWithoutTheBrowserSessionClaimsIsInvalid() {
         Date expiry = new Date(System.currentTimeMillis() + TOKEN_TTL_MS);
-        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, null, null)),
-                VALIDATION_EMAIL, 0L)).isFalse();
-        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, true, null)),
-                VALIDATION_EMAIL, 0L)).isFalse();
-        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, true, " ")),
-                VALIDATION_EMAIL, 0L)).isFalse();
-        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, null, "session-1")),
-                VALIDATION_EMAIL, 0L)).isFalse();
-        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(signedToken(0L, expiry, false, "session-1")),
-                VALIDATION_EMAIL, 0L)).isTrue();
+        User user = buildUser(VALIDATION_EMAIL);
+        assertThat(principal(signedToken(0L, expiry, null, null), user)).isNull();
+        assertThat(principal(signedToken(0L, expiry, true, null), user)).isNull();
+        assertThat(principal(signedToken(0L, expiry, true, " "), user)).isNull();
+        assertThat(principal(signedToken(0L, expiry, null, "session-1"), user)).isNull();
+        assertThat(principal(signedToken(0L, expiry, false, "session-1"), user)).isNotNull();
     }
 
-    /** A session that replaces the token's (a password change) keeps the sign-in's "Keep me signed in" choice. */
     @Test
     void shouldCarryTheKeepMeSignedInChoiceOfTheSignIn() {
-        assertThat(JWT_SERVICE.isPersistentSession(
-                JWT_SERVICE.extractAllClaims(JWT_SERVICE.generateToken(buildUser(VALIDATION_EMAIL), false, "session-1")))).isFalse();
-        assertThat(JWT_SERVICE.isPersistentSession(
-                JWT_SERVICE.extractAllClaims(JWT_SERVICE.generateToken(buildUser(VALIDATION_EMAIL), true, "session-1")))).isTrue();
+        User user = buildUser(VALIDATION_EMAIL);
+        assertThat(principal(JWT_SERVICE.generateToken(user, false, "session-1"), user).isPersistentSession()).isFalse();
+        assertThat(principal(JWT_SERVICE.generateToken(user, true, "session-1"), user).isPersistentSession()).isTrue();
     }
 
     @Test
@@ -83,8 +77,17 @@ class JwtServiceTests {
 
         String token = JWT_SERVICE.generateToken(user, true, "session-1");
 
-        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(token), email, 2L)).isTrue();
-        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(token), email, 3L)).isFalse();
+        assertThat(principal(token, user)).isNotNull();
+        user.setSessionVersion(3L);
+        assertThat(principal(token, user)).isNull();
+    }
+
+    @Test
+    void disabledAccountCannotUseAnOtherwiseCurrentToken() {
+        User user = buildUser(VALIDATION_EMAIL);
+        String token = JWT_SERVICE.generateToken(user, true, "session-1");
+        user.setActive(false);
+        assertThat(principal(token, user)).isNull();
     }
 
     @Test
@@ -102,27 +105,27 @@ class JwtServiceTests {
     }
 
     @Test
-    void shouldReturnFalseForInvalidSessionVersionClaimType() {
+    void shouldRejectInvalidSessionVersionClaimType() {
         // A fractional version must not be rounded down to the account's current version.
         for (Object version : new Object[]{"not-a-number", 0.5}) {
             String token = signedToken(version, new Date(System.currentTimeMillis() + TOKEN_TTL_MS));
-            assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(token), VALIDATION_EMAIL, 0L)).isFalse();
+            assertThat(principal(token, buildUser(VALIDATION_EMAIL))).isNull();
         }
     }
 
     @Test
     void browserSessionClaimsRequireTheirDeclaredTypes() {
-        Claims claims = Jwts.claims().add("persistent", "false").add("sid", 42).build();
-
-        assertThatThrownBy(() -> JWT_SERVICE.isPersistentSession(claims)).isInstanceOf(RequiredTypeException.class);
-        assertThatThrownBy(() -> JWT_SERVICE.sessionId(claims)).isInstanceOf(RequiredTypeException.class);
+        Date expiry = new Date(System.currentTimeMillis() + TOKEN_TTL_MS);
+        User user = buildUser(VALIDATION_EMAIL);
+        assertThat(principal(signedToken(0L, expiry, "false", "session-1"), user)).isNull();
+        assertThat(principal(signedToken(0L, expiry, true, 42), user)).isNull();
     }
 
     @Test
-    void shouldReturnFalseWhenTheSessionVersionClaimIsMissing() {
+    void shouldRejectMissingSessionVersion() {
         String token = signedToken(null, new Date(System.currentTimeMillis() + TOKEN_TTL_MS));
 
-        assertThat(JWT_SERVICE.isTokenValid(JWT_SERVICE.extractAllClaims(token), VALIDATION_EMAIL, 0L)).isFalse();
+        assertThat(principal(token, buildUser(VALIDATION_EMAIL))).isNull();
     }
 
     @Test
@@ -155,10 +158,8 @@ class JwtServiceTests {
     @Test
     void shouldValidateSubjectCaseInsensitivelyAndRejectDifferentEmail() {
         String token = JWT_SERVICE.generateToken(buildUser(VALIDATION_EMAIL), true, "session-1");
-        Claims claims = JWT_SERVICE.extractAllClaims(token);
-
-        assertThat(JWT_SERVICE.isTokenValid(claims, VALIDATION_EMAIL.toUpperCase(), 0L)).isTrue();
-        assertThat(JWT_SERVICE.isTokenValid(claims, "other@example.com", 0L)).isFalse();
+        assertThat(principal(token, buildUser(VALIDATION_EMAIL.toUpperCase()))).isNotNull();
+        assertThat(principal(token, buildUser("other@example.com"))).isNull();
     }
 
     @Test
@@ -167,14 +168,21 @@ class JwtServiceTests {
         Claims parsedWithoutExp = JWT_SERVICE.extractAllClaims(withoutExp);
 
         assertThat(parsedWithoutExp.getExpiration()).isNull();
-        assertThat(JWT_SERVICE.isTokenValid(parsedWithoutExp, VALIDATION_EMAIL, 0L)).isFalse();
+        SecurityUserDetails account = new SecurityUserDetails(buildUser(VALIDATION_EMAIL));
+        assertThat(JWT_SERVICE.verifiedPrincipal(parsedWithoutExp, account)).isNull();
 
         Claims expiredClaims = Jwts.claims()
                 .subject(VALIDATION_EMAIL)
                 .add("sessionVersion", 0L)
+                .add("persistent", true)
+                .add("sid", "session-1")
                 .expiration(new Date(System.currentTimeMillis() - 60_000L))
                 .build();
-        assertThat(JWT_SERVICE.isTokenValid(expiredClaims, VALIDATION_EMAIL, 0L)).isFalse();
+        assertThat(JWT_SERVICE.verifiedPrincipal(expiredClaims, account)).isNull();
+    }
+
+    private static SecurityUserDetails principal(String token, User user) {
+        return JWT_SERVICE.verifiedPrincipal(JWT_SERVICE.extractAllClaims(token), new SecurityUserDetails(user));
     }
 
     private static JwtService jwtService(String secret) {
@@ -186,7 +194,7 @@ class JwtServiceTests {
         return signedToken(sessionVersion, expiry, true, "session-1");
     }
 
-    private static String signedToken(Object sessionVersion, Date expiry, Boolean persistent, String sessionId) {
+    private static String signedToken(Object sessionVersion, Date expiry, Object persistent, Object sessionId) {
         return Jwts.builder()
                 .subject(VALIDATION_EMAIL)
                 .claim("sessionVersion", sessionVersion)

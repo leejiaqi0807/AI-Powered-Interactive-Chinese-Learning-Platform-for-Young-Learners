@@ -4,7 +4,6 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.text.Normalizer;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -22,8 +21,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * The platform's sensitive-word list (English, Bahasa Melayu and Chinese; full-width letters and separators such as
  * {@code p.o.r.n} do not hide a word). While the admin "Sensitive-word filter" is on, the text methods refuse matching
- * class content with 400; {@code AiSafetyGuard} screens AI requests and replies with
- * {@link #containsSensitiveContent}.
+ * class content with 400. AI input screening uses either switch, while output screening uses the AI safety switch.
  */
 @Service
 @RequiredArgsConstructor
@@ -50,12 +48,12 @@ public class ContentSafetyService {
      */
     private static final Pattern INVISIBLE_CHARACTERS = Pattern.compile(
             "[\\p{Cf}\\u034F\\uFE00-\\uFE0F\\u115F\\u1160\\u3164\\uFFA0[\\p{Cc}&&[^\\r\\n\\t\\x{85}]]]+");
-    private static final List<Pattern> SENSITIVE_PATTERNS = Stream.of(
+    private static final Pattern LATIN_TERMS = Pattern.compile(Stream.of(
                     "fuck", "shit", "bitch", "asshole", "porn", "porno", "nude", "naked", "rape", "rapist", "suicide",
                     "self harm", "kill yourself", "cocaine", "heroin", "meth", "lucah", "bogel", "dadah", "bunuh diri")
             .map(ContentSafetyService::latinSensitivePattern)
-            .toList();
-    private static final List<Pattern> CHINESE_SENSITIVE_PATTERNS = Stream.of(
+            .collect(Collectors.joining("|", "(?iu)(?<![\\p{IsLatin}\\p{N}])(?:", ")(?![\\p{IsLatin}\\p{N}])")));
+    private static final Pattern CHINESE_TERMS = Pattern.compile(Stream.of(
                     "色情",
                     "裸聊",
                     "自杀",
@@ -69,9 +67,20 @@ public class ContentSafetyService {
                     "殺了你",
                     "去死")
             .map(ContentSafetyService::chineseSensitivePattern)
-            .toList();
+            .collect(Collectors.joining("|")));
 
     private final PlatformSettingsService platformSettingsService;
+
+    /** Text that would be sent to the provider: screened while the word filter or the AI safety check is on. */
+    public boolean blocksAiRequest(String text) {
+        return containsSensitiveContent(text)
+                && (platformSettingsService.aiSafetyCheckEnabled() || platformSettingsService.sensitiveWordFilterEnabled());
+    }
+
+    /** A provider reply: screened while the AI safety check is on. */
+    public boolean blocksAiReply(String text) {
+        return containsSensitiveContent(text) && platformSettingsService.aiSafetyCheckEnabled();
+    }
 
     /** The sanitised, screened text; 400 with {@code requiredMessage} when nothing is left of it. */
     public String requireSafeText(String value, int maxLength, String requiredMessage) {
@@ -105,8 +114,7 @@ public class ContentSafetyService {
             return false;
         }
         String normalized = normalize(value);
-        return CHINESE_SENSITIVE_PATTERNS.stream().anyMatch(pattern -> pattern.matcher(normalized).find())
-                || SENSITIVE_PATTERNS.stream().anyMatch(pattern -> pattern.matcher(normalized).find());
+        return CHINESE_TERMS.matcher(normalized).find() || LATIN_TERMS.matcher(normalized).find();
     }
 
     private static String normalize(String value) {
@@ -114,11 +122,10 @@ public class ContentSafetyService {
         return INVISIBLE_CHARACTERS.matcher(nfkc).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
-    private static Pattern latinSensitivePattern(String term) {
-        String words = Arrays.stream(normalize(term).split("\\s+"))
+    private static String latinSensitivePattern(String term) {
+        return Arrays.stream(normalize(term).split("\\s+"))
                 .map(ContentSafetyService::latinWordAlternation)
                 .collect(Collectors.joining(REQUIRED_SEPARATOR));
-        return Pattern.compile("(?iu)(?<![\\p{IsLatin}\\p{N}])" + words + "(?![\\p{IsLatin}\\p{N}])");
     }
 
     /**
@@ -141,13 +148,13 @@ public class ContentSafetyService {
      * punctuation (， ； ：) when NOT flanked on both sides by Han characters (preventing benign clause-boundary false
      * positives like "红色，情况" or "角色，情绪" while still blocking standalone "色，情").
      */
-    private static Pattern chineseSensitivePattern(String term) {
+    private static String chineseSensitivePattern(String term) {
         String normalizedTerm = normalize(term);
         String nonClause = joinCharacters(normalizedTerm, CHINESE_NON_CLAUSE_SEP + "*");
         String withClause = joinCharacters(normalizedTerm, SEPARATOR_CLASS + "*");
         // Clause-punctuation match is allowed unless flanked on both sides by Han characters (two benign multi-char words).
         String clauseGuard = "(?:(?<!\\p{IsHan})" + withClause + "|" + withClause + "(?!\\p{IsHan}))";
-        return Pattern.compile("(?iu)(?:" + nonClause + "|" + clauseGuard + ")");
+        return nonClause + "|" + clauseGuard;
     }
 
     /** Each character of {@code text} quoted literally, with {@code separator} between two characters. */

@@ -370,8 +370,9 @@ public final class LearningApiTestClient {
 
     /** Starts (or resumes) the learner's attempt at the quiz; the learner joins its class first. */
     public JsonNode startQuiz(String studentToken, Long quizId) throws Exception {
-        if (classOfQuiz.containsKey(quizId)) {
-            join(studentToken, classOfQuiz.get(quizId));
+        Long classId = classOfQuiz.get(quizId);
+        if (classId != null) {
+            join(studentToken, classId);
         }
         return data(mockMvc.perform(authPost("/api/v1/students/classes/quizzes/" + quizId + "/attempts", studentToken))
                 .andExpect(status().isOk())
@@ -487,6 +488,11 @@ public final class LearningApiTestClient {
         builder.contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(body));
         return token == null ? builder : builder.header(HttpHeaders.AUTHORIZATION, bearer(token));
+    }
+
+    /** Keep this request independent of other tests' per-IP limits. */
+    public static RequestPostProcessor fromNewClient() {
+        return fromRemoteAddress(nextClientIp());
     }
 
     /** Sends the request from the client address {@code ip} (the per-IP rate limits key on it). */

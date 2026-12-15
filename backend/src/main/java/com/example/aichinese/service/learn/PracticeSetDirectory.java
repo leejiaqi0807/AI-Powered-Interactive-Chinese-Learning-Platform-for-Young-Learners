@@ -3,8 +3,8 @@ package com.example.aichinese.service.learn;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -66,31 +66,23 @@ public class PracticeSetDirectory {
         }
     }
 
-    private static Source source(PracticeType type) {
-        return switch (type) {
-            case FLASHCARDS -> new Source(Flashcard.class, "flashcards", childCount("flashcard_items", "flashcard_id"));
-            case LISTENING -> new Source(ListeningExercise.class, "listening_exercises",
-                    jsonCount("question_payload", "questions"));
-            case TRACING -> new Source(TracingExercise.class, "tracing_exercises", "1");
-            case DRAG_DROP -> new Source(DragDropActivity.class, "drag_drop_activities",
-                    childCount("drag_drop_items", "drag_drop_activity_id"));
-            case MATCHING -> new Source(MatchingGame.class, "matching_games",
-                    childCount("matching_game_items", "matching_game_id"));
-            case TYPING -> new Source(TypingExercise.class, "typing_exercises", jsonCount("word_payload", "words"));
-        };
-    }
+    private static final Map<PracticeType, Source> SOURCES = Map.of(
+            PracticeType.FLASHCARDS, new Source(Flashcard.class, "flashcards", childCount("flashcard_items", "flashcard_id")),
+            PracticeType.LISTENING, new Source(ListeningExercise.class, "listening_exercises",
+                    "json_length(a.question_payload, '$.questions')"),
+            PracticeType.TRACING, new Source(TracingExercise.class, "tracing_exercises", "1"),
+            PracticeType.DRAG_DROP, new Source(DragDropActivity.class, "drag_drop_activities",
+                    childCount("drag_drop_items", "drag_drop_activity_id")),
+            PracticeType.MATCHING, new Source(MatchingGame.class, "matching_games",
+                    childCount("matching_game_items", "matching_game_id")),
+            PracticeType.TYPING, new Source(TypingExercise.class, "typing_exercises", "json_length(a.word_payload, '$.words')"));
 
     private static String childCount(String table, String parent) {
         return "(select count(*) from " + table + " i where i." + parent + " = a.id)";
     }
 
-    /** The items of a set kept in a JSON payload ({@code {"questions":[...]}}, as {@link PracticeCatalog} writes it). */
-    private static String jsonCount(String column, String key) {
-        return "json_length(a.%1$s, '$.%2$s')".formatted(column, key);
-    }
-
     Optional<PracticeActivityContent> find(PracticeType type, Long id) {
-        Source source = source(type);
+        Source source = SOURCES.get(type);
         return entityManager.unwrap(Session.class)
                 .createNativeQuery("select a.*" + source.from() + source.where("a.id = :id"), source.entity)
                 .addSynchronizedEntityClass(source.entity)
@@ -103,7 +95,7 @@ public class PracticeSetDirectory {
 
     /** Platform sets for the demo fixtures, oldest first. */
     public List<PracticeActivityContent> sets(PracticeType type, ContentStatus status) {
-        Source source = source(type);
+        Source source = SOURCES.get(type);
         var query = entityManager.unwrap(Session.class).createNativeQuery(
                 "select a.*" + source.from() + source.where(status == null ? null : "a.content_status = :status")
                         + " order by a.id", source.entity)
@@ -115,7 +107,7 @@ public class PracticeSetDirectory {
     }
 
     List<PracticeSetsResponse.Summary> studentSets(PracticeType type, Long studentId) {
-        Source source = source(type);
+        Source source = SOURCES.get(type);
         String query = "select a.id, a.title, a.hsk_level, " + source.itemCount + " as item_count, a.xp_reward,"
                 + " (p.first_success is not null) as done, (p.first_success is null and p.activity_id is not null) as started"
                 + publishedWithProgress(type) + STUDENT_ORDER;
@@ -151,7 +143,7 @@ public class PracticeSetDirectory {
 
     /** Published library sets (a) and the student's first fully correct run of each set (p.first_success). */
     static String publishedWithProgress(PracticeType type) {
-        Source source = source(type);
+        Source source = SOURCES.get(type);
         return source.from() + """
                  left join (
                      select activity_id, min(case when item_count > 0 and correct_count = item_count
@@ -162,10 +154,13 @@ public class PracticeSetDirectory {
                 """.formatted(type.name()) + source.where("a.content_status = 'PUBLISHED'");
     }
 
-    /** How many platform Practice library sets currently exist for {@code type}. */
-    public long countPlatformSets(PracticeType type) {
-        Source source = source(type);
-        return jdbc.sql("select count(*)" + source.from() + source.where()).query(Long.class).single();
+    /** Check all six types at startup without counting every set or including class activities. */
+    public List<PracticeType> missingPlatformTypes() {
+        String query = SOURCES.entrySet().stream().map(entry -> {
+            Source source = entry.getValue();
+            return "select '" + entry.getKey().name() + "' where not exists (select 1" + source.from() + source.where() + ")";
+        }).collect(Collectors.joining(" union all "));
+        return jdbc.sql(query).query(PracticeType.class).list();
     }
 
     public PageResponse<AdminPracticeSetRowResponse> adminSets(
@@ -183,9 +178,7 @@ public class PracticeSetDirectory {
         if (filterKeyword) {
             parameters.addValue("keyword", normalizedKeyword);
         }
-        List<PracticeType> types = Arrays.stream(PracticeType.values())
-                .filter(type -> practiceType == null || type == practiceType)
-                .toList();
+        List<PracticeType> types = practiceType == null ? List.of(PracticeType.values()) : List.of(practiceType);
         String countUnion = types.stream()
                 .map(type -> adminCountRows(type, filterStatus, filterKeyword))
                 .collect(Collectors.joining(" union all "));
@@ -204,13 +197,13 @@ public class PracticeSetDirectory {
     }
 
     private static String adminRows(PracticeType type, boolean filterStatus, boolean filterKeyword) {
-        Source source = source(type);
+        Source source = SOURCES.get(type);
         return "select a.id, '" + type.name() + "' as type, a.title, a.hsk_level, a.content_status as status,"
                 + " a.updated_at, " + type.ordinal() + " as type_order" + adminFilterFrom(source, filterStatus, filterKeyword);
     }
 
     private static String adminCountRows(PracticeType type, boolean filterStatus, boolean filterKeyword) {
-        return "select count(*) as cnt" + adminFilterFrom(source(type), filterStatus, filterKeyword);
+        return "select count(*) as cnt" + adminFilterFrom(SOURCES.get(type), filterStatus, filterKeyword);
     }
 
     private static String adminFilterFrom(Source source, boolean filterStatus, boolean filterKeyword) {

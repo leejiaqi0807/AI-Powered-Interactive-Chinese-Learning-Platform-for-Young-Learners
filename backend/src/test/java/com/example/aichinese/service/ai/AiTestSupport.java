@@ -77,7 +77,7 @@ public final class AiTestSupport {
      * tests, without the route checks of {@link AiAvailabilityService}.
      */
     public static AiTextTarget target(AiProperties properties) {
-        return new AiTextTarget(properties.normalizedProvider(), properties.normalizedApiBaseUrl(),
+        return new AiTextTarget(properties.getProvider(), properties.normalizedApiBaseUrl(),
                 properties.getApiKey(), properties.getModelName(), properties.getEffort());
     }
 

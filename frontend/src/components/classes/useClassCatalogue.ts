@@ -14,7 +14,10 @@ const CATALOGUE_PAGE_SIZE = 100
  * the order the API lists them), the selected theme (null is All) and the page of matching cards.
  */
 export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>) {
-  const baseResource = useResource(async () => {
+  const topics = useResource(publicClassesApi.topics, false)
+  const resource = useResource(async () => {
+    // Topic order is optional. Never block browsing or refetch it during a retry in flight.
+    if (!topics.data.value && !topics.loading.value) void topics.reload()
     const first = await loader({ page: 0, size: CATALOGUE_PAGE_SIZE })
     if (first.totalPages <= 1) return first.items
     const rest = await Promise.all(
@@ -29,32 +32,26 @@ export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<Pag
     }
     return [...cards.values()]
   })
-  const topics = useResource(publicClassesApi.topics)
-  const resource = {
-    ...baseResource,
-    async reload(): Promise<void> {
-      await Promise.all([baseResource.reload(), topics.data.value === null ? topics.reload() : undefined])
-    },
-  }
   const theme = ref<string | null>(null)
   const page = ref(0)
 
   const allCards = computed(() => resource.data.value ?? [])
 
-  const themes = computed(() => {
-    const counts = new Map<string, number>()
+  const byTheme = computed(() => {
+    const groups = new Map<string, ClassCard[]>()
+    for (const topic of topics.data.value ?? []) groups.set(topic.name, [])
     for (const card of allCards.value) {
-      if (card.topicName) counts.set(card.topicName, (counts.get(card.topicName) ?? 0) + 1)
+      if (!card.topicName) continue
+      const group = groups.get(card.topicName)
+      if (group) group.push(card)
+      else groups.set(card.topicName, [card])
     }
-    const order = new Map((topics.data.value ?? []).map((topic, index) => [topic.name, index]))
-    return [...counts.entries()]
-      .sort(([a], [b]) => (order.get(a) ?? Number.MAX_SAFE_INTEGER) - (order.get(b) ?? Number.MAX_SAFE_INTEGER))
-      .map(([name, count]) => ({ name, count }))
+    return groups
   })
-
-  const matching = computed(() =>
-    theme.value === null ? allCards.value : allCards.value.filter((card) => card.topicName === theme.value),
+  const themes = computed(() =>
+    [...byTheme.value].flatMap(([name, cards]) => (cards.length ? [{ name, count: cards.length }] : [])),
   )
+  const matching = computed(() => (theme.value === null ? allCards.value : (byTheme.value.get(theme.value) ?? [])))
   const totalItems = computed(() => matching.value.length)
   const totalPages = computed(() => Math.ceil(totalItems.value / PAGE_SIZE))
   const items = computed(() => matching.value.slice(page.value * PAGE_SIZE, (page.value + 1) * PAGE_SIZE))

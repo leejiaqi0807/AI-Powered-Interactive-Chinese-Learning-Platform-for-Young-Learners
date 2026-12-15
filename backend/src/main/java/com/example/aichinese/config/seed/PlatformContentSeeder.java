@@ -2,9 +2,7 @@ package com.example.aichinese.config.seed;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -132,26 +130,14 @@ public class PlatformContentSeeder implements CommandLineRunner {
         for (int index = 0; index < questions.size(); index++) {
             LevelCheckQuestionDto.Request data = questions.get(index);
             LevelCheckQuestion question = new LevelCheckQuestion();
-            question.setPrompt(data.prompt());
-            question.setHanzi(data.hanzi());
-            question.setPinyin(data.pinyin());
-            question.setAudioText(data.audioText());
-            question.setSkill(data.skill());
-            question.setDifficulty(data.difficulty());
-            question.setMandarinLevel(data.level());
-            question.setPublishStatus(data.status());
+            data.applyTo(question);
             entityManager.persist(question);
             // The content lists the right answer first; it moves through the places so it is not always first.
             List<LevelCheckQuestionDto.Option> ordered = new ArrayList<>(data.options());
             Collections.rotate(ordered, index % ordered.size());
             for (int position = 0; position < ordered.size(); position++) {
-                LevelCheckQuestionDto.Option optionData = ordered.get(position);
                 LevelCheckOption option = new LevelCheckOption();
-                option.setQuestion(question);
-                option.setPosition(position);
-                option.setOptionText(optionData.text());
-                option.setCorrect(optionData.correct());
-                option.setExplanation(optionData.explanation());
+                ordered.get(position).applyTo(option, question, position);
                 entityManager.persist(option);
             }
         }
@@ -159,12 +145,7 @@ public class PlatformContentSeeder implements CommandLineRunner {
     }
 
     private void seedMissingPracticeSets() {
-        Set<PracticeType> missingTypes = EnumSet.noneOf(PracticeType.class);
-        for (PracticeType type : PracticeType.values()) {
-            if (practiceSetDirectory.countPlatformSets(type) == 0) {
-                missingTypes.add(type);
-            }
-        }
+        List<PracticeType> missingTypes = practiceSetDirectory.missingPlatformTypes();
         if (missingTypes.isEmpty()) {
             return;
         }

@@ -74,30 +74,22 @@ const Y_MIN = 130
 
 const viewBox = `0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`
 
-/** Horizontal position (0–1) shared by both the SVG plot and the X-axis labels beneath it. */
-function pointRatio(index: number, count: number): number {
-  return count <= 1 ? 0.5 : index / (count - 1)
-}
-
 const points = computed(() => {
   if (!props.values.length) return []
   const values = props.values.map((item) => item.value)
   const min = Math.min(...values)
-  const span = Math.max(...values) - min
-  const spread = span > 0 ? span : 1
+  const spread = Math.max(...values) - min || 1
   const count = values.length
 
   return props.values.map((item, index) => {
-    const ratio = pointRatio(index, count)
+    const ratio = count === 1 ? 0.5 : index / (count - 1)
     const normalized = (item.value - min) / spread
     const y = Y_MIN - normalized * (Y_MIN - Y_MAX)
     return {
-      key: item.key,
+      ...item,
       ratio,
       x: ratio * SVG_WIDTH,
       y,
-      axisLabel: item.axisLabel,
-      quiet: Boolean(item.quiet),
     }
   })
 })

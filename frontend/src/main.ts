@@ -4,18 +4,34 @@ import { createApp } from 'vue'
 import { AUTH_INVALIDATED_EVENT, SERVICE_UNAVAILABLE_EVENT } from './api/http'
 import { systemApi } from './api/services'
 import App from './App.vue'
+import { clearClassNotice, reconcileClassNoticeNavigation } from './composables/useClassNotice'
 import { openSessionDestination } from './composables/usePageNavigation'
 import { i18n } from './plugins/i18n'
 import { router } from './router'
+import { resolveNavigation } from './router/guard'
+import { applyDocumentTitle } from './router/pageTitle'
 import { createMaintenanceCheck, sessionExpiredRedirect } from './router/redirects'
 import { useAuthStore } from './stores/auth'
 import { storageKeys } from './utils/storage'
 import './styles/main.css'
 
 const pinia = createPinia()
+const auth = useAuthStore(pinia)
 
-function handleAuthInvalidated(): void {
-  const auth = useAuthStore(pinia)
+router.beforeEach((to) => resolveNavigation(to, auth))
+
+// Defense in depth: if another tab signs out or a background 401 invalidates the session while a protected
+// route's lazy chunk is still downloading, catch it right before commit instead of mounting DashboardLayout unauthenticated.
+router.beforeResolve((to) => (auth.isAuthenticated ? true : (sessionExpiredRedirect(to) ?? true)))
+
+// FRLANG02: the tab title follows the committed route and the interface language (App.vue re-applies it on change).
+router.afterEach((to, _from, failure) => {
+  reconcileClassNoticeNavigation(to.name, Boolean(failure))
+  if (!failure) applyDocumentTitle(to)
+})
+router.onError(clearClassNotice)
+
+window.addEventListener(AUTH_INVALIDATED_EVENT, () => {
   // Read before the session is cleared: a signed-in page sends its user to sign in again, a public page stays open.
   const redirect = sessionExpiredRedirect(router.currentRoute.value)
 
@@ -24,19 +40,17 @@ function handleAuthInvalidated(): void {
   if (redirect) {
     void openSessionDestination(router, redirect, true).catch(() => undefined)
   }
-}
-
-window.addEventListener(AUTH_INVALIDATED_EVENT, handleAuthInvalidated)
+})
 
 // A sign-in or sign-out in another tab: a tab still showing the previous account ends its session (stores/auth.ts).
 window.addEventListener('storage', (event) => {
-  if (event.key === storageKeys.sessionOwner) useAuthStore(pinia).followOtherTabSession(event.newValue)
+  if (event.key === storageKeys.sessionOwner) auth.followOtherTabSession(event.newValue)
 })
 
 const checkMaintenance = createMaintenanceCheck(router, () => systemApi.health())
 window.addEventListener(SERVICE_UNAVAILABLE_EVENT, () => {
   // The route guard and retry button handle restoration errors and preserve the requested page.
-  if (!useAuthStore(pinia).isRestoringSession()) void checkMaintenance()
+  if (!auth.isRestoringSession()) void checkMaintenance()
 })
 
 createApp(App).use(pinia).use(i18n).use(router).mount('#app')

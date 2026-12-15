@@ -7,7 +7,7 @@ import type {
   QuestionPayload,
 } from '@/types/adminClasses'
 import type { AiQuizGeneratorResponse, QuizQuestionType } from '@/types/api'
-import { CLASS_ACTIVITY_TYPES, type KeyPhrase, type PhraseCard } from '@/types/classes'
+import { CLASS_ACTIVITY_TYPES, type KeyPhrase } from '@/types/classes'
 import { draftAnswerIndex } from '@/utils/aiPracticeQuiz'
 import { normalizeAnswerText } from '@/utils/answerText'
 import { isTypedQuestion, normalizeQuestionType } from '@/utils/classes'
@@ -54,7 +54,7 @@ export function lessonDraftFields(form: Pick<LessonContentPayload, 'title' | 'ke
 }
 
 /** Matching choices use the same width, case and spacing rules as the server checks when marking them. */
-function distinctMatchingChoices(pairs: readonly PhraseCard[], field: 'chinese' | 'meaning'): boolean {
+function distinctMatchingChoices(pairs: readonly KeyPhrase[], field: 'chinese' | 'meaning'): boolean {
   const choices = pairs.map((pair) => normalizeAnswerText(pair[field]))
   return !choices.includes('') && new Set(choices).size === pairs.length
 }

@@ -725,14 +725,10 @@
 .learn-rail {
   display: grid;
   gap: var(--space-4);
-  min-width: 0;
   max-height: calc(100% - var(--space-6));
   padding: var(--space-6);
   overflow-y: auto;
-  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xl);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
 }
 
 .learn-rail-section {

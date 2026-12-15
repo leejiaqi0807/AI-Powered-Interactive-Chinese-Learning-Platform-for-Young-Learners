@@ -3,7 +3,17 @@ package com.example.aichinese.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +57,22 @@ class SchemaResetTests {
         assertThat(tables()).isEmpty();
         // Foreign key checks are back on for the connection that did the reset.
         assertThat(database.jdbc().queryForObject("select @@foreign_key_checks", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void failedDropRestoresForeignKeyChecksOnTheSameConnection() throws Exception {
+        DataSource source = mock(DataSource.class);
+        try (Connection connection = spy(database.dataSource().getConnection());
+                Statement statement = spy(connection.createStatement())) {
+            doReturn(connection).when(source).getConnection();
+            doReturn(statement).when(connection).createStatement();
+            doThrow(new SQLException("drop denied")).when(statement).execute("DROP TABLE `users`");
+
+            assertThatThrownBy(() -> new SchemaResetConfig.SchemaReset(source, database.name(), false).afterPropertiesSet())
+                    .isInstanceOf(SQLException.class)
+                    .hasMessage("drop denied");
+            assertThat(database.jdbc().queryForObject("select @@foreign_key_checks", Integer.class)).isEqualTo(1);
+        }
     }
 
     @Test

@@ -41,26 +41,20 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     Optional<Notification> findLockedByIdAndUserId(Long id, Long userId);
 
     /** Bounded ascending slice of the user's notification ids for deterministic primary-key locking. */
-    @Query("select n.id from Notification n where n.user.id = :userId and n.id > :afterId order by n.id asc")
+    @Query("""
+            select n.id from Notification n
+            where n.user.id = :userId and (:status is null or n.notificationStatus = :status) and n.id > :afterId
+            order by n.id asc
+            """)
     List<Long> findIdsByUserIdAfter(
             @Param("userId") Long userId,
+            @Param("status") NotificationStatus status,
             @Param("afterId") Long afterId,
             Pageable pageable);
 
     /** Everyone's notifications about these records (they name the account that made them). */
     @Query("select n.id from Notification n where n.targetType = :targetType and n.targetId in :targetIds order by n.id asc")
     List<Long> findIdsByTarget(@Param("targetType") String targetType, @Param("targetIds") Collection<Long> targetIds);
-
-    /** Bounded ascending slice of the user's unread notification ids for batched mark-all-read. */
-    @Query("""
-            select n.id from Notification n
-            where n.user.id = :userId and n.notificationStatus = UNREAD and n.id > :afterId
-            order by n.id asc
-            """)
-    List<Long> findUnreadIdsAfter(
-            @Param("userId") Long userId,
-            @Param("afterId") Long afterId,
-            Pageable pageable);
 
     @Query("""
             select n.id from Notification n
@@ -74,11 +68,16 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     /**
      * Acquires primary-key write locks in strictly ascending id order so concurrent bulk marks and account deletions
-     * cannot form AB-BA deadlocks or depend on secondary-index scan order.
+     * cannot form AB-BA deadlocks or depend on secondary-index scan order. Ownership is immutable and checked
+     * when selecting the ids. The locking read checks the current status after waiting for concurrent edits.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select n.id from Notification n where n.id in :ids order by n.id asc")
-    List<Long> lockIdsInOrder(@Param("ids") Collection<Long> ids);
+    @Query("""
+            select n.id from Notification n
+            where n.id in :ids and (:status is null or n.notificationStatus = :status)
+            order by n.id asc
+            """)
+    List<Long> lockIdsInOrder(@Param("ids") Collection<Long> ids, @Param("status") NotificationStatus status);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

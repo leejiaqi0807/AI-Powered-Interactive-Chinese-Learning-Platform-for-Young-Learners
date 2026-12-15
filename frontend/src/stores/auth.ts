@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import axios from 'axios'
 
 import {
   bearer,
@@ -183,21 +182,20 @@ export const useAuthStore = defineStore('auth', () => {
   async function savePreferredLanguage(locale: AppLanguage): Promise<void> {
     if (!isAuthenticated.value) return
     queuedLanguage = { locale, sessionVersion: getAuthSessionVersion() }
-    if (languageSave) return languageSave
-
-    const saveQueuedChoices = async () => {
-      try {
-        while (queuedLanguage) {
-          const choice = queuedLanguage
-          queuedLanguage = null
-          await persistLanguageChoice(choice)
-        }
-      } finally {
-        languageSave = null
-      }
-    }
-    languageSave = saveQueuedChoices()
+    languageSave ??= saveQueuedChoices()
     return languageSave
+  }
+
+  async function saveQueuedChoices(): Promise<void> {
+    try {
+      while (queuedLanguage) {
+        const choice = queuedLanguage
+        queuedLanguage = null
+        await persistLanguageChoice(choice)
+      }
+    } finally {
+      languageSave = null
+    }
   }
 
   /**
@@ -223,10 +221,8 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await authApi.logout()
     } catch (error) {
-      // After 15 minutes of inactivity, the short-lived access token expires while the 7-day HttpOnly refresh cookie
-      // is still active. Refresh once so /auth/logout can actually revoke the server session and clear the cookie.
-      const isUnauthorized = axios.isAxiosError(error) && error.response?.status === 401
-      if (!isUnauthorized || generation !== sessionGeneration) return
+      // An expired access token may still have a live refresh cookie. Retry once to revoke it.
+      if (apiErrorStatus(error) !== 401 || generation !== sessionGeneration) return
       const refreshed = await refreshAccessToken(sentToken ? bearer(sentToken) : null).catch(() => null)
       if (!refreshed || generation !== sessionGeneration) return
       await authApi.logout().catch(() => undefined)
@@ -238,14 +234,11 @@ export const useAuthStore = defineStore('auth', () => {
     const generation = sessionGeneration
     const signingOutUserId = currentUser.value?.id ?? null
 
-    if (isAuthenticated.value || getAccessToken() !== null) {
+    const hasSession = () => isAuthenticated.value || getAccessToken() !== null
+    if (hasSession()) {
       await requestServerLogout(generation)
       // An in-place password change rotated the token without switching sessions: revoke the rotated session too.
-      if (
-        generation === sessionGeneration &&
-        version !== getAuthSessionVersion() &&
-        (isAuthenticated.value || getAccessToken() !== null)
-      ) {
+      if (generation === sessionGeneration && version !== getAuthSessionVersion() && hasSession()) {
         await requestServerLogout(generation)
       }
     }

@@ -3,7 +3,7 @@
     <h2 id="account-hints-title" class="card-title">{{ t('account.hintsTitle') }}</h2>
 
     <template v-if="settings">
-      <p class="account-hints-intro">{{ intro }}</p>
+      <p class="account-hints-intro">{{ t(`account.hintsIntro${settings.mode}`) }}</p>
       <FilterChips
         ref="chipsRef"
         :model-value="settings.mode"
@@ -49,7 +49,7 @@ import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
 import { accountMessages } from '@/plugins/accountMessages'
-import type { HintMode, HintTier } from '@/types/learn'
+import type { HintMode } from '@/types/learn'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 
@@ -58,9 +58,6 @@ import { restoreFocusIfDropped } from '@/utils/focus'
  * the rule of their level means. A change saves straight away and says what hints do now, with Undo (S14.14, S14.15).
  */
 const emit = defineEmits<{ saved: [message: string, undo?: { label: string; run: () => void }] }>()
-
-/** The level of a hint rule, as the short HSK code a sentence uses ("At your level (HSK 1)"). */
-const TIER_CODES: Readonly<Record<HintTier, string>> = { HSK1: 'HSK 1', HSK2: 'HSK 2', HSK3: 'HSK 3' }
 
 const { t } = useLocalMessages({ account: accountMessages })
 const { settings, failed: loadFailed, remember, reload } = useHintSettings()
@@ -88,17 +85,6 @@ const modes = computed<FilterChipOption<HintMode>[]>(() => [
   { value: 'OFF', label: t('account.hintsOff'), testId: 'hint-mode-off' },
 ])
 
-const intro = computed(() => {
-  switch (settings.value?.mode) {
-    case 'ON_REQUEST':
-      return t('account.hintsIntroOnRequest')
-    case 'OFF':
-      return t('account.hintsIntroOff')
-    default:
-      return t('account.hintsIntroAutomatic')
-  }
-})
-
 /** What the chosen mode means at the learner's level, and that it saves at once. */
 const ruleText = computed(() => {
   const current = settings.value
@@ -107,7 +93,7 @@ const ruleText = computed(() => {
   return [
     current.mode === 'ON_REQUEST'
       ? t('account.hintsRuleOnRequest')
-      : t('account.hintsRuleAutomatic', { level: TIER_CODES[current.tier], seconds: current.delaySeconds }),
+      : t('account.hintsRuleAutomatic', { level: current.tier.replace('HSK', 'HSK '), seconds: current.delaySeconds }),
     current.perSet > 0 ? t('account.hintsPerSet', { count: current.perSet }, current.perSet) : '',
     t('account.hintsNoLevelCheck'),
     t('account.hintsSaveNote'),
@@ -122,11 +108,12 @@ async function change(mode: HintMode, undoable = true): Promise<void> {
   if (saving.value || before === undefined || (before === mode && !saveError.value)) return
   const hadChipFocus = Boolean(chipsRef.value?.$el?.contains(document.activeElement))
   const version = getAuthSessionVersion()
+  const isCurrent = () => !isUnmounted() && version === getAuthSessionVersion()
   saving.value = true
   saveFailure.value = null
   try {
     const saved = await hintApi.setMode(mode).catch(async (reason) => {
-      if (isUnmounted() || version !== getAuthSessionVersion()) throw reason
+      if (!isCurrent()) throw reason
       const confirmed = await hintApi.settings().catch(() => null)
       if (!confirmed || confirmed.mode !== mode || !isWriteOutcomeUnknown(reason)) {
         if (confirmed) remember(confirmed, version)
@@ -135,17 +122,18 @@ async function change(mode: HintMode, undoable = true): Promise<void> {
       return confirmed
     })
     if (!remember(saved, version) || isUnmounted()) return
-    const undo = undoable
-      ? {
-          label: t('common.undo'),
-          run: () => {
-            if (!isUnmounted() && getAuthSessionVersion() === version) void change(before, false)
-          },
-        }
-      : undefined
+    const undo =
+      undoable && before !== saved.mode
+        ? {
+            label: t('common.undo'),
+            run: () => {
+              if (isCurrent() && settings.value?.mode === saved.mode) void change(before, false)
+            },
+          }
+        : undefined
     emit('saved', t(`account.hintsSaved${saved.mode}`), undo)
   } catch (reason) {
-    if (!isUnmounted() && version === getAuthSessionVersion()) {
+    if (isCurrent()) {
       saveFailure.value = { reason, fallback: () => t('account.hintsSaveFailed') }
     }
   } finally {

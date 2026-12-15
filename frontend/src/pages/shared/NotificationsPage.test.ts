@@ -57,7 +57,7 @@ async function mountPage(attachTo?: HTMLElement) {
   const wrapper = mount(
     {
       setup() {
-        provide(unreadNotificationsKey, useResource(notificationsApi.unreadCount))
+        provide(unreadNotificationsKey, useResource(notificationsApi.unreadCount, false))
         return () => h(NotificationsPage)
       },
     },
@@ -247,7 +247,7 @@ describe('NotificationsPage', () => {
     await flushPromises()
 
     expect(notificationsApi.markAsRead).toHaveBeenCalledWith(1)
-    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(2)
+    expect(notificationsApi.unreadCount).toHaveBeenCalledOnce()
     expect(rows(wrapper)[0].text()).not.toContain('Unread')
     expect(rows(wrapper)[1].text()).toContain('Unread')
     expect(chip(wrapper, 'unread')).toBe('Unread · 1')
@@ -261,7 +261,7 @@ describe('NotificationsPage', () => {
     expect(notificationsApi.markUnread).toHaveBeenCalledWith([1])
     expect(unreadPills(wrapper)).toHaveLength(2)
     expect(chip(wrapper, 'unread')).toBe('Unread · 2')
-    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(3)
+    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
@@ -401,7 +401,7 @@ describe('NotificationsPage', () => {
     await flushPromises()
 
     expect(notificationsApi.markAsRead).toHaveBeenCalledWith(1)
-    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(2)
+    expect(notificationsApi.unreadCount).toHaveBeenCalledOnce()
     expect(router.push).toHaveBeenCalledWith('/student/progress')
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
@@ -464,7 +464,7 @@ describe('NotificationsPage', () => {
 
     expect(notificationsApi.markAllRead).toHaveBeenCalledTimes(1)
     expect(unreadPills(wrapper)).toHaveLength(0)
-    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(2)
+    expect(notificationsApi.unreadCount).not.toHaveBeenCalled()
     expect(chip(wrapper, 'unread')).toBe('Unread · 0')
     // Nothing is left to mark.
     expect(wrapper.find('[data-testid="notifications-mark-all"]').exists()).toBe(false)
@@ -477,7 +477,7 @@ describe('NotificationsPage', () => {
     // Only the two it marked are unread again; the one read before stays read.
     expect(notificationsApi.markUnread).toHaveBeenCalledWith([1, 3])
     expect(rows(wrapper).map((row) => row.text().includes('Unread'))).toEqual([true, false, true])
-    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(3)
+    expect(notificationsApi.unreadCount).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="notifications-mark-all"]').exists()).toBe(true)
   })
 
@@ -549,7 +549,7 @@ describe('NotificationsPage', () => {
     await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
     await flushPromises()
 
-    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(2)
+    expect(notificationsApi.unreadCount).not.toHaveBeenCalled()
     expect(wrapper.get('.data-notice').text()).toContain(
       'Could not confirm that all notifications were marked as read.',
     )
@@ -669,6 +669,7 @@ describe('NotificationsPage', () => {
     notificationsApi.page.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
 
+    expect(notificationsApi.unreadCount).toHaveBeenCalledOnce()
     expect(wrapper.get('.state-panel').text()).toContain('We couldn’t load your notifications')
     await wrapper.get('.state-panel button').trigger('click')
     await flushPromises()

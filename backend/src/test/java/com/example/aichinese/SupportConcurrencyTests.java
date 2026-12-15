@@ -140,8 +140,8 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         Runnable fail = () -> {
             throw new IllegalStateException("Test callback failure");
         };
-        withAfterMethod(messageRepository, "save", args -> true, false,
-                afterCommit ? () -> AfterCommit.run(fail) : fail,
+        Runnable onSave = afterCommit ? () -> AfterCommit.run(fail) : fail;
+        withAfterMethod(messageRepository, "save", args -> onSave.run(),
                 () -> assertThatThrownBy(() -> supportService.create(requester,
                         new CreateSupportRequest(SupportTopic.CLASSES, "Video playback", "The video did not load."),
                         new MockMultipartFile("screenshot", "screen.png", "image/png", image)))
@@ -243,6 +243,27 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     }
 
     @Test
+    void queueRechecksDeadlinesAfterSelectingExpiredTickets() throws Exception {
+        SecurityUserDetails requester = requester();
+        Long due = createRequest(requester);
+        Long extended = createRequest(requester);
+        LocalDateTime deadline = LocalDateTime.now().minusDays(1).withNano(0);
+        jdbc.update("update support_requests set request_status = 'ANSWERED', closes_at = ? where id in (?, ?)",
+                Timestamp.valueOf(deadline), due, extended);
+        withPausedOperation(pause -> withAfterMethod(requestRepository, "findExpiredIdsAfter", pause,
+                () -> supportService.queue(SupportRequestStatus.SOLVED, 0, 20)),
+                () -> jdbc.update("update support_requests set closes_at = ? where id = ?",
+                        Timestamp.valueOf(deadline.plusDays(7)), extended));
+        var closed = requestRepository.findById(due).orElseThrow();
+        assertThat(closed.getClosedBy()).isEqualTo(SupportClosedBy.AUTO);
+        assertThat(closed.getSolvedAt()).isEqualTo(deadline);
+        assertThat(closed.getClosesAt()).isNull();
+        var pending = requestRepository.findById(extended).orElseThrow();
+        assertThat(pending.getStatus()).isEqualTo(SupportRequestStatus.ANSWERED);
+        assertThat(pending.getClosesAt()).isEqualTo(deadline.plusDays(7));
+    }
+
+    @Test
     void solvingAnExpiredAnswerPreservesItsAutomaticClosingTime() throws Exception {
         SecurityUserDetails requester = requester();
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
@@ -292,7 +313,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     private void afterRequestRead(Long id, Runnable delayedWrite, Runnable concurrentWrite) throws Exception {
         // Pause the real service transaction after its repository read, without adding an outer transaction.
         withPausedOperation(pause -> withAfterMethod(requestRepository, "findDetailedById",
-                args -> id.equals(args[0]), true, pause, delayedWrite), concurrentWrite);
+                args -> id.equals(args[0]), pause, delayedWrite), concurrentWrite);
     }
 
     private void writeRequest(SecurityUserDetails admin, Long id, boolean solve) {

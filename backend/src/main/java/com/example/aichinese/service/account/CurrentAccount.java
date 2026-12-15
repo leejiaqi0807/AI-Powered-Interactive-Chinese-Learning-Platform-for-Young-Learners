@@ -114,6 +114,6 @@ public class CurrentAccount {
     }
 
     private static ResponseStatusException sessionExpired() {
-        return new ResponseStatusException(UNAUTHORIZED, FriendlyErrorMessageResolver.sessionExpiredMessage());
+        return new ResponseStatusException(UNAUTHORIZED, FriendlyErrorMessageResolver.SESSION_EXPIRED);
     }
 }

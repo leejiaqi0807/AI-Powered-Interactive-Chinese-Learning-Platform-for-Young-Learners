@@ -3,7 +3,7 @@
  * plan (the setup's draft too, which "Start my path" makes the plan), so Home shows the same class on any device
  * (S3.19/S3.20). It counts only while the plan offers that class among others.
  */
-import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
@@ -40,77 +40,72 @@ export function bestAfterUnit(plan: LearningPlan, step: PlanStep): number | null
  * page passes its own message: a composable must not open a second local i18n scope in the page's component.
  */
 export function usePlanPick(plan: Ref<LearningPlan | null>, unconfirmedMessage: () => string) {
-  /** The pick on screen while its save runs; undefined once the plan has it. */
-  const pending = ref<number | null | undefined>(undefined)
+  /** The pick on screen while its save runs; null once the plan has it. */
+  const pending = shallowRef<{ classId: number | null } | null>(null)
   const { failure: pickFailure, error: pickError } = useRequestFailure((reason) =>
     isWriteOutcomeUnknown(reason) ? unconfirmedMessage() : resolveApiError(reason),
   )
-  let latest = 0
   let planEpoch = 0
   let saving = Promise.resolve()
-  let active = true
   let patching = false
 
-  onScopeDispose(() => {
-    active = false
-    latest += 1
-    planEpoch += 1
-  })
-
+  function reset() {
+    planEpoch++
+    pending.value = null
+    pickFailure.value = null
+  }
+  onScopeDispose(reset)
   watch(
     plan,
     () => {
-      if (patching) return
-      planEpoch += 1
-      latest += 1
-      pending.value = undefined
-      pickFailure.value = null
+      if (!patching) reset()
     },
     { flush: 'sync' },
   )
 
   /** Only a class of this plan, and only when there is a choice to make. */
   const picked = computed<number | null>(() => {
-    const value = pending.value === undefined ? (plan.value?.pickedClassId ?? null) : pending.value
-    const options = plan.value ? optionalClassSteps(plan.value) : []
+    const value = pending.value ? pending.value.classId : plan.value?.pickedClassId
+    if (value == null || !plan.value) return null
+    const options = optionalClassSteps(plan.value)
     return options.length > 1 && options.some((step) => step.refId === value) ? value : null
   })
 
   function togglePick(classId: number): void {
     const basePlanId = plan.value?.id
     if (basePlanId === undefined) return
-    const next = picked.value === classId ? null : classId
-    const request = ++latest
+    const request = { classId: picked.value === classId ? null : classId }
     const epoch = planEpoch
     const session = getAuthSessionVersion()
-    pending.value = next
+    pending.value = request
     pickFailure.value = null
-    const samePlan = () => active && epoch === planEpoch && session === getAuthSessionVersion()
+
+    const samePlan = () => epoch === planEpoch && session === getAuthSessionVersion()
+    function confirm(saved: LearningPlan) {
+      if (!samePlan() || !plan.value || saved.id !== basePlanId) return
+      patching = true
+      try {
+        plan.value = { ...plan.value, pickedClassId: saved.pickedClassId }
+      } finally {
+        patching = false
+      }
+    }
+
     saving = saving.then(async () => {
       try {
-        if (!samePlan() || request !== latest) return
-        let failure: { reason: unknown } | undefined
-        const saved = await planApi.pickClass(next, basePlanId).catch(async (reason) => {
-          if (!samePlan() || request !== latest || !isWriteOutcomeUnknown(reason)) throw reason
-          failure = { reason }
+        if (samePlan() && request === pending.value) confirm(await planApi.pickClass(request.classId, basePlanId))
+      } catch (reason) {
+        if (!samePlan() || request !== pending.value) return
+        if (isWriteOutcomeUnknown(reason)) {
           const current = await planApi.plan(true).catch(() => null)
-          return current?.id === basePlanId ? current : null
-        })
-        if (samePlan() && plan.value && saved) {
-          patching = true
-          try {
-            plan.value = { ...plan.value, pickedClassId: saved.pickedClassId }
-          } finally {
-            patching = false
+          if (current?.id === basePlanId) {
+            confirm(current)
+            if (current.pickedClassId === request.classId) return
           }
         }
-        if (failure && (!saved || saved.pickedClassId !== next)) throw failure.reason
-      } catch (reason) {
-        if (samePlan() && request === latest) {
-          pickFailure.value = { reason }
-        }
+        if (samePlan() && request === pending.value) pickFailure.value = { reason }
       } finally {
-        if (active && request === latest && epoch === planEpoch) pending.value = undefined
+        if (request === pending.value) pending.value = null
       }
     })
   }

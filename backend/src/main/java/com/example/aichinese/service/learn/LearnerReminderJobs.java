@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
 
@@ -52,7 +51,7 @@ public class LearnerReminderJobs {
     private static final int ACTIVE_DAYS = 7;
     /** The mistakes reminder waits for this many. */
     private static final long MIN_MISTAKES = 5;
-    private static final int REMINDER_BATCH_SIZE = 500;
+    private static final PageRequest BATCH = PageRequest.of(0, 500);
 
     private final StudentProfileRepository studentProfileRepository;
     private final LearningMistakeRepository mistakeRepository;
@@ -87,9 +86,8 @@ public class LearnerReminderJobs {
         LocalDateTime activeSince = learnClock.startOf(today.minusDays(ACTIVE_DAYS - 1L));
         LocalDateTime dayStart = learnClock.startOf(today);
         LocalDateTime dayEnd = learnClock.startOf(today.plusDays(1));
-        return jobs.runBatches(DAILY_GOAL_LAST_RUN_KEY, today, clock, cursor -> dispatchPage(cursor,
-                (afterUserId, batchPage) -> studentProfileRepository.findDailyGoalsForReminder(
-                        activeSince, dayStart, dayEnd, afterUserId, batchPage),
+        return jobs.runBatches(DAILY_GOAL_LAST_RUN_KEY, today, clock, cursor -> dispatchPage(
+                studentProfileRepository.findDailyGoalsForReminder(activeSince, dayStart, dayEnd, cursor, BATCH),
                 StudentProfileRepository.DailyGoal::learnerId,
                 goal -> LearnerNotifications.dailyGoalReminderDraft(goal.remainingXp())));
     }
@@ -101,22 +99,19 @@ public class LearnerReminderJobs {
         if (now.toLocalDate().equals(monday) && now.toLocalTime().isBefore(MISTAKES_FROM)) {
             return 0;
         }
-        return jobs.runBatches(MISTAKES_LAST_RUN_KEY, monday, clock, cursor -> dispatchPage(cursor,
-                (afterUserId, batchPage) -> mistakeRepository.findLearnersWithWaitingMistakes(
-                        MIN_MISTAKES, afterUserId, batchPage),
+        return jobs.runBatches(MISTAKES_LAST_RUN_KEY, monday, clock, cursor -> dispatchPage(
+                mistakeRepository.findLearnersWithWaitingMistakes(MIN_MISTAKES, cursor, BATCH),
                 LearningMistakeRepository.Waiting::userId,
                 waiting -> LearnerNotifications.mistakesToReviewDraft(waiting.waiting())));
     }
 
-    private <T> ScheduledJobRunner.Batch dispatchPage(long afterUserId,
-            BiFunction<Long, PageRequest, List<T>> fetchSlice, ToLongFunction<T> userIdOf,
+    private <T> ScheduledJobRunner.Batch dispatchPage(List<T> slice, ToLongFunction<T> userIdOf,
             Function<T, Notification> draftOf) {
-        List<T> slice = fetchSlice.apply(afterUserId, PageRequest.of(0, REMINDER_BATCH_SIZE));
         Map<Long, Notification> reminders = new LinkedHashMap<>(slice.size());
         for (T item : slice) {
             reminders.put(userIdOf.applyAsLong(item), draftOf.apply(item));
         }
-        Long next = slice.size() == REMINDER_BATCH_SIZE ? userIdOf.applyAsLong(slice.getLast()) : null;
+        Long next = slice.size() == BATCH.getPageSize() ? userIdOf.applyAsLong(slice.getLast()) : null;
         return new ScheduledJobRunner.Batch(notificationService.persistReminderBatch(reminders), next);
     }
 }

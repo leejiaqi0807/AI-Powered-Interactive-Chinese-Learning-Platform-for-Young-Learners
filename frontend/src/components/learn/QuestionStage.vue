@@ -17,12 +17,12 @@
       <ListenButtons v-if="listenText" :text="listenText" prompt />
       <div class="learn-question-word">
         <p class="hanzi learn-question-hanzi" lang="zh-CN">{{ question.hanzi }}</p>
-        <p v-if="showCaption" class="learn-question-pinyin">
-          <template v-if="contextAfterPinyin">
-            <span lang="zh-Latn">{{ question.pinyin }}</span> · <CjkText :text="context" />
+        <p v-if="question.type === 'PINYIN' || question.pinyin" class="learn-question-pinyin">
+          <template v-if="question.type === 'PINYIN'">{{ t('learn.hintPinyin') }}</template>
+          <template v-else>
+            <span lang="zh-Latn">{{ question.pinyin }}</span>
+            <template v-if="context"> · <CjkText :text="context" /></template>
           </template>
-          <span v-else-if="question.type !== 'PINYIN' && question.pinyin" lang="zh-Latn">{{ question.pinyin }}</span>
-          <template v-else>{{ t('learn.hintPinyin') }}</template>
         </p>
       </div>
     </div>
@@ -40,10 +40,10 @@
             'is-ruled-out': option.ruledOut,
           }"
           type="button"
-          :aria-pressed="modelValue === option.text"
+          :aria-pressed="answer === option.text"
           :disabled="locked || option.ruledOut"
           :data-testid="`option-${index}`"
-          @click="emit('update:modelValue', option.text)"
+          @click="answer = option.text"
         >
           <span class="option-keycap" aria-hidden="true">{{ index + 1 }}</span>
           <span class="learn-option-text">
@@ -74,7 +74,7 @@
         :aria-label="t('learn.yourSentence')"
         data-testid="build-answer"
         @dragover="allowDrop"
-        @drop="dropOnAnswer"
+        @drop.prevent="drop(true)"
       >
         <span v-if="!placed.length" class="learn-build-placeholder">{{ t('learn.clickTilesHint') }}</span>
         <button
@@ -99,7 +99,7 @@
         role="group"
         :aria-label="t('learn.wordTiles')"
         @dragover="allowDrop"
-        @drop="dropOnBank"
+        @drop.prevent="drop(false)"
       >
         <button
           v-for="(tile, index) in tiles"
@@ -146,7 +146,6 @@ import { isListeningQuestion } from './listeningQuestion'
  */
 interface Props {
   question: QuestionView
-  modelValue: string | null
   /** After the check: nothing can change any more. */
   locked: boolean
   check: AnswerCheck | null
@@ -164,9 +163,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), { context: '', ruledOut: () => [] })
 const audioFailed = defineModel<boolean>('audioFailed', { default: false })
 
-const emit = defineEmits<{
-  'update:modelValue': [value: string | null]
-}>()
+const answer = defineModel<string | null>({ required: true })
 
 const { t } = useLocalMessages({ learn: learnSharedMessages })
 const baseId = useId()
@@ -209,9 +206,6 @@ const contextAfterPinyin = computed(() =>
   ),
 )
 
-/** The line under the word: its pinyin (and the context), or, when the pinyin is the answer, a nudge to listen first. */
-const showCaption = computed(() => props.question.type === 'PINYIN' || Boolean(props.question.pinyin))
-
 // The button that went on (Continue, Next) left with the last question, and the focus with it: the new question takes
 // it, so the keyboard and a screen reader go on from its instruction. A focus kept anywhere else stays there.
 const heading = ref<HTMLHeadingElement | null>(null)
@@ -242,7 +236,7 @@ const choiceOptions = computed(() => {
   return props.question.options.map((option) => {
     let mark: 'correct' | 'incorrect' | null = null
     if (props.check) {
-      if (props.modelValue === option.text) mark = props.check.correct ? 'correct' : 'incorrect'
+      if (answer.value === option.text) mark = props.check.correct ? 'correct' : 'incorrect'
       else if (option.text === correctChoice.value) mark = 'correct'
     }
     return { ...option, mark, han: hasHan(option.text), ruledOut: isRuledOut(option.text) }
@@ -267,7 +261,7 @@ let dragged: number | null = null
 
 // Every caller clears the answer on the next question, on Skip and on Reset. Also clear placed tiles on question switch.
 watch(
-  [() => props.modelValue, () => props.question, () => props.locked, () => props.draggableTiles],
+  [answer, () => props.question, () => props.locked, () => props.draggableTiles],
   ([value, nextQuestion], [, previousQuestion]) => {
     if (value === null || nextQuestion !== previousQuestion) placed.value = []
     dragged = null
@@ -280,7 +274,7 @@ watch(
   (ruledOut) => {
     if (props.locked || props.check) return
     if (props.question.answerKind === 'CHOICE') {
-      if (props.modelValue !== null && ruledOut.includes(props.modelValue)) emit('update:modelValue', null)
+      if (answer.value !== null && ruledOut.includes(answer.value)) answer.value = null
       return
     }
     const kept = placed.value.filter((index) => !ruledOut.includes(props.question.tiles[index]))
@@ -291,10 +285,12 @@ watch(
 )
 
 function sync(): void {
-  emit(
-    'update:modelValue',
-    placed.value.length ? placed.value.map((index) => props.question.tiles[index]).join(' ') : null,
-  )
+  answer.value = placed.value.length ? placed.value.map((index) => props.question.tiles[index]).join(' ') : null
+}
+
+function focusBankTile(index: number): void {
+  const button = bankRow.value?.children[index]
+  if (button instanceof HTMLButtonElement) button.focus()
 }
 
 function add(index: number, event?: MouseEvent): void {
@@ -309,12 +305,11 @@ function add(index: number, event?: MouseEvent): void {
     for (let offset = 1; offset <= total; offset++) {
       const candidate = (index + offset) % total
       if (tiles.value[candidate]?.available) {
-        bankRow.value?.querySelector<HTMLButtonElement>(`[data-testid="tile-${candidate}"]`)?.focus()
+        focusBankTile(candidate)
         return
       }
     }
-    const placedButtons = answerRow.value?.querySelectorAll<HTMLButtonElement>('button.learn-tile')
-    placedButtons?.[placedButtons.length - 1]?.focus()
+    answerRow.value?.querySelector<HTMLButtonElement>('button:last-child')?.focus()
   })
 }
 
@@ -326,13 +321,8 @@ function remove(position: number, event?: MouseEvent): void {
   if (!moveFocus) return
   void nextTick(() => {
     const placedButtons = answerRow.value?.querySelectorAll<HTMLButtonElement>('button.learn-tile')
-    if (placedButtons?.length) {
-      placedButtons[Math.min(position, placedButtons.length - 1)]?.focus()
-      return
-    }
-    if (removedIndex !== undefined) {
-      bankRow.value?.querySelector<HTMLButtonElement>(`[data-testid="tile-${removedIndex}"]`)?.focus()
-    }
+    if (placedButtons?.length) placedButtons[Math.min(position, placedButtons.length - 1)]?.focus()
+    else if (removedIndex !== undefined) focusBankTile(removedIndex)
   })
 }
 
@@ -347,16 +337,14 @@ function allowDrop(event: DragEvent): void {
   if (dragged !== null) event.preventDefault()
 }
 
-function dropOnAnswer(event: DragEvent): void {
-  event.preventDefault()
-  if (dragged !== null) add(dragged)
+function drop(onAnswer: boolean): void {
+  if (dragged === null) return
+  const index = dragged
   dragged = null
-}
-
-function dropOnBank(event: DragEvent): void {
-  event.preventDefault()
-  const position = dragged === null ? -1 : placed.value.indexOf(dragged)
-  if (position >= 0) remove(position)
-  dragged = null
+  if (onAnswer) add(index)
+  else {
+    const position = placed.value.indexOf(index)
+    if (position >= 0) remove(position)
+  }
 }
 </script>

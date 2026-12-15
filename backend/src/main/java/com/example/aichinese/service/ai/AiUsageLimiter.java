@@ -2,7 +2,6 @@ package com.example.aichinese.service.ai;
 
 import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,7 +33,6 @@ public class AiUsageLimiter {
     /** The answer to too many requests at once; the chat stream gives the same answer for too many open streams. */
     static final String MINUTE_LIMIT_MESSAGE = "AI request limit reached. Please wait a minute before trying again.";
 
-    private final Clock clock;
     private final LearnClock learnClock;
     private final int requestsPerMinute;
     private final int requestsPerDay;
@@ -47,23 +45,18 @@ public class AiUsageLimiter {
             CurrentAccount currentAccount,
             AiUsageQuotaCounterRepository quotaCounterRepository,
             LearnClock learnClock) {
-        this(Clock.systemDefaultZone(), learnClock,
+        this(learnClock,
                 aiProperties.getRateLimit().getRequestsPerMinute(),
                 aiProperties.getRateLimit().getRequestsPerDay(),
                 currentAccount, quotaCounterRepository);
     }
 
     AiUsageLimiter(
-            Clock clock,
             LearnClock learnClock,
             int requestsPerMinute,
             int requestsPerDay,
             CurrentAccount currentAccount,
             AiUsageQuotaCounterRepository quotaCounterRepository) {
-        if (requestsPerMinute < 1 || requestsPerDay < 1) {
-            throw new IllegalArgumentException("AI rate limits must be positive.");
-        }
-        this.clock = clock;
         this.learnClock = learnClock;
         this.requestsPerMinute = requestsPerMinute;
         this.requestsPerDay = requestsPerDay;
@@ -80,17 +73,27 @@ public class AiUsageLimiter {
     public void checkProviderCallAllowed(User requestUser, String sessionId) {
         User user = currentAccount.lock(requestUser.getId(), requestUser.getSessionVersion(), sessionId);
         // The minute window stays in server-local time (as stored); the day is the platform day.
-        Instant instant = clock.instant();
-        LocalDateTime now = LocalDateTime.ofInstant(instant, clock.getZone());
+        Instant instant = learnClock.now();
+        LocalDateTime now = learnClock.serverTimeAt(instant);
         LocalDate today = learnClock.dayAt(instant);
         AiUsageQuotaCounter counter = quotaCounterRepository.findLockedByUserId(user.getId())
-                .orElseGet(() -> createCounter(user, now, today));
-
-        rollForward(counter, now, today);
+                .orElseGet(AiUsageQuotaCounter::new);
+        LocalDateTime start = counter.getMinuteStartedAt();
+        if (start == null || now.isBefore(start) || !now.isBefore(start.plusMinutes(1))) {
+            counter.setMinuteStartedAt(now);
+            counter.setMinuteCount(0);
+        }
+        if (!today.equals(counter.getUsageDay())) {
+            counter.setUsageDay(today);
+            counter.setDayCount(0);
+        }
         enforceLimits(counter);
         counter.setMinuteCount(counter.getMinuteCount() + 1);
         counter.setDayCount(counter.getDayCount() + 1);
-        quotaCounterRepository.save(counter);
+        if (counter.getId() == null) {
+            counter.setUser(user);
+            quotaCounterRepository.save(counter);
+        }
     }
 
     public record DailyUsage(int used, Instant resetsAt) {
@@ -99,7 +102,7 @@ public class AiUsageLimiter {
     /** The count and its next reset refer to the same platform day, even if a read spans midnight. */
     @Transactional(readOnly = true)
     public DailyUsage dailyUsage(Long userId) {
-        LocalDate today = learnClock.dayAt(clock.instant());
+        LocalDate today = learnClock.today();
         int used = quotaCounterRepository.findDayCount(userId, today).orElse(0);
         return new DailyUsage(used, learnClock.startOfDayInstant(today.plusDays(1)));
     }
@@ -119,26 +122,6 @@ public class AiUsageLimiter {
         }
         if (counter.getMinuteCount() >= requestsPerMinute) {
             throw new ResponseStatusException(TOO_MANY_REQUESTS, MINUTE_LIMIT_MESSAGE);
-        }
-    }
-
-    private AiUsageQuotaCounter createCounter(User user, LocalDateTime now, LocalDate today) {
-        AiUsageQuotaCounter counter = new AiUsageQuotaCounter();
-        counter.setUser(user);
-        counter.setMinuteStartedAt(now);
-        counter.setUsageDay(today);
-        return counter;
-    }
-
-    private static void rollForward(AiUsageQuotaCounter counter, LocalDateTime now, LocalDate today) {
-        if (!counter.getMinuteStartedAt().plusMinutes(1).isAfter(now) || now.isBefore(counter.getMinuteStartedAt())) {
-            counter.setMinuteStartedAt(now);
-            counter.setMinuteCount(0);
-        }
-
-        if (!counter.getUsageDay().equals(today)) {
-            counter.setUsageDay(today);
-            counter.setDayCount(0);
         }
     }
 }

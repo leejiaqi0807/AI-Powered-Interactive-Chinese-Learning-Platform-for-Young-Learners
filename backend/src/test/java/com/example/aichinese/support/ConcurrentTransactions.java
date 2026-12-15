@@ -2,17 +2,14 @@ package com.example.aichinese.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -46,12 +43,11 @@ public final class ConcurrentTransactions {
     /** Start the competing request at the first operation's chosen boundary and prove it blocked before continuing. */
     public static <T> T withRowLock(JdbcTemplate jdbc, String table, Consumer<Runnable> first, Callable<T> second)
             throws Exception {
-        var started = new AtomicBoolean();
         var waiting = new AtomicReference<Future<T>>();
         var worker = Executors.newSingleThreadExecutor();
         try {
             first.accept(() -> {
-                if (started.compareAndSet(false, true)) {
+                if (waiting.get() == null) {
                     Future<T> request = worker.submit(second);
                     waiting.set(request);
                     awaitRowLock(jdbc, table, request);
@@ -103,15 +99,6 @@ public final class ConcurrentTransactions {
         throw new AssertionError("No concurrent request waited for a row lock on " + table);
     }
 
-    private static void await(CountDownLatch latch) {
-        try {
-            assertThat(latch.await(20, TimeUnit.SECONDS)).as("transaction reached its expected step").isTrue();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(interrupted);
-        }
-    }
-
     public static void withEarlierRead(PlatformTransactionManager transactionManager,
             Runnable read, Runnable delayedSave, Runnable concurrentSave) throws Exception {
         withPausedOperation(pause -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
@@ -121,52 +108,41 @@ public final class ConcurrentTransactions {
         }), concurrentSave);
     }
 
-    /**
-     * Runs {@code hook} once after {@code methodName} returns on the calling thread while {@code action} executes
-     * against a Spring AOP proxy, clearing this thread's hook in {@code finally}.
-     */
-    public static void withAfterMethod(Object advisedBean, String methodName, Runnable hook, Runnable action) {
-        withAfterMethod(advisedBean, methodName, args -> true, true, hook, action);
+    /** Pause after the first matching call, even when the transaction invokes the same method again. */
+    public static void withAfterMethod(Object bean, String method, Runnable hook, Runnable action) {
+        withAfterMethod(bean, method, args -> true, hook, action);
     }
 
-    public static void withAfterMethod(
-            Object advisedBean,
-            String methodName,
-            Consumer<Object[]> onArgs,
-            Runnable action) {
-        withAfterMethod(advisedBean, methodName, args -> true, false, onArgs, action);
+    public static void withAfterMethod(Object bean, String method, Predicate<Object[]> matches,
+            Runnable hook, Runnable action) {
+        AtomicBoolean fired = new AtomicBoolean();
+        withAfterMethod(bean, method, args -> {
+            if (matches.test(args) && fired.compareAndSet(false, true)) {
+                hook.run();
+            }
+        }, action);
     }
 
-    /**
-     * Runs {@code hook} immediately after matching calls to {@code methodName} return on the calling thread while
-     * {@code action} executes against a Spring AOP proxy. Uses a single permanent {@link ThreadLocal}-dispatched
-     * interceptor per proxy so concurrent worker threads never observe unsynchronized {@code AdvisedSupport} advisor
-     * or {@code methodCache} mutations.
-     */
-    public static void withAfterMethod(
-            Object advisedBean,
-            String methodName,
-            Predicate<Object[]> argsMatch,
-            boolean once,
-            Runnable hook,
-            Runnable action) {
-        withAfterMethod(advisedBean, methodName, argsMatch, once, args -> hook.run(), action);
-    }
-
-    private static void withAfterMethod(
-            Object advisedBean,
-            String methodName,
-            Predicate<Object[]> argsMatch,
-            boolean once,
-            Consumer<Object[]> hook,
-            Runnable action) {
-        ThreadLocalAfterMethodInterceptor interceptor = getOrInstallInterceptor((Advised) advisedBean);
-        AfterHook registration = new AfterHook(methodName, argsMatch, once, hook, new AtomicBoolean());
-        interceptor.push(registration);
+    /** Observe every matching return on this thread. Install the proxy interceptor only once, before competing calls. */
+    public static void withAfterMethod(Object bean, String method, Consumer<Object[]> hook, Runnable action) {
+        var callbacks = getOrInstallInterceptor((Advised) bean).callbacks;
+        var previous = callbacks.get();
+        callbacks.set(invocation -> {
+            if (method.equals(invocation.getMethod().getName())) {
+                hook.accept(invocation.getArguments());
+            }
+            if (previous != null) {
+                previous.accept(invocation);
+            }
+        });
         try {
             action.run();
         } finally {
-            interceptor.pop(registration);
+            if (previous == null) {
+                callbacks.remove();
+            } else {
+                callbacks.set(previous);
+            }
         }
     }
 
@@ -183,75 +159,40 @@ public final class ConcurrentTransactions {
         }
     }
 
-    private record AfterHook(
-            String methodName,
-            Predicate<Object[]> argsMatch,
-            boolean once,
-            Consumer<Object[]> hook,
-            AtomicBoolean fired) {
-        boolean matches(String invokedName, Object[] args) {
-            return methodName.equals(invokedName)
-                    && argsMatch.test(args)
-                    && (!once || fired.compareAndSet(false, true));
-        }
-    }
-
     private static final class ThreadLocalAfterMethodInterceptor implements MethodInterceptor {
-        private final ThreadLocal<Deque<AfterHook>> hooks = new ThreadLocal<>();
+        private final ThreadLocal<Consumer<MethodInvocation>> callbacks = new ThreadLocal<>();
 
         @Override
         public Object invoke(MethodInvocation invocation) throws Throwable {
             Object result = invocation.proceed();
-            Deque<AfterHook> stack = hooks.get();
-            if (stack != null && !stack.isEmpty()) {
-                String name = invocation.getMethod().getName();
-                Object[] args = invocation.getArguments();
-                for (AfterHook hook : List.copyOf(stack)) {
-                    if (hook.matches(name, args)) {
-                        hook.hook().accept(args);
-                    }
-                }
+            var callback = callbacks.get();
+            if (callback != null) {
+                callback.accept(invocation);
             }
             return result;
-        }
-
-        void push(AfterHook hook) {
-            Deque<AfterHook> stack = hooks.get();
-            if (stack == null) {
-                stack = new ArrayDeque<>();
-                hooks.set(stack);
-            }
-            stack.push(hook);
-        }
-
-        void pop(AfterHook hook) {
-            Deque<AfterHook> stack = hooks.get();
-            if (stack == null) {
-                return;
-            }
-            stack.remove(hook);
-            if (stack.isEmpty()) {
-                hooks.remove();
-            }
         }
     }
 
     /** The first operation chooses its pause boundary, with or without a surrounding transaction. */
     public static void withPausedOperation(Consumer<Runnable> operation, Runnable concurrentSave) throws Exception {
         CompletableFuture<Boolean> reachedPause = new CompletableFuture<>();
-        CountDownLatch continueSave = new CountDownLatch(1);
-        AtomicBoolean aborted = new AtomicBoolean();
+        CompletableFuture<Boolean> resume = new CompletableFuture<>();
         var executor = Executors.newSingleThreadExecutor();
         try {
             var delayed = executor.submit(() -> {
                 try {
                     operation.accept(() -> {
                         reachedPause.complete(true);
-                        await(continueSave);
-                        if (aborted.get()) {
-                            throw new AssertionError("Concurrent test aborted before post-pause writes.");
-                        }
-                    });
+                        try {
+                        assertThat(resume.get(20, TimeUnit.SECONDS))
+                                .as("the competing request completed before the delayed write").isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(interrupted);
+                    } catch (ExecutionException | TimeoutException failure) {
+                        throw new AssertionError(failure);
+                    }
+                });
                 } finally {
                     // Wake the test even if the worker failed or returned before reaching its pause.
                     reachedPause.complete(false);
@@ -267,11 +208,10 @@ public final class ConcurrentTransactions {
                 throw new AssertionError("The first operation returned before reaching its pause");
             }
             concurrentSave.run();
-            continueSave.countDown();
+            resume.complete(true);
             awaitUnwrapped(delayed, 10, TimeUnit.SECONDS);
         } finally {
-            aborted.set(true);
-            continueSave.countDown();
+            resume.complete(false);
             executor.shutdown();
             try {
                 if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {

@@ -20,7 +20,7 @@
       </div>
 
       <div class="practice-trace-board">
-        <div class="practice-trace-pad" :class="{ 'is-scrollable': glyphs.length > 2 }" :style="padFrameStyle">
+        <div class="practice-trace-pad" :class="{ 'is-scrollable': scrollable }" :style="padFrameStyle">
           <TracingPad
             v-model:strokes="strokes"
             class="practice-trace-canvas"
@@ -76,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
 import { practiceApi } from '@/api/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -103,32 +103,23 @@ const PAD_CELL = 300
 const MIN_MULTI_CELL = 180
 
 const { t } = useLocalMessages({ practice: practiceMessages })
-const run = usePracticeRun(() => props.set, t)
+const run = usePracticeRun(props.set, t)
 
 // The server only keeps a traced set with its characters and at least one stroke, as one item.
-const item = computed(() => props.set.items[0]!)
-const glyphs = computed(() => tracingGlyphs(item.value.hanzi!))
-const characters = computed(() => glyphs.value.join(''))
-const required = computed(() => props.set.strokeCount!)
-const strokes = ref<StrokePoint[][]>([])
-const completed = ref(false)
-const locked = computed(() => run.busy.value || completed.value)
+const item = props.set.items[0]!
+const glyphs = tracingGlyphs(item.hanzi!)
+const characters = glyphs.join('')
+const required = props.set.strokeCount!
+const strokes = shallowRef<StrokePoint[][]>([])
+const { locked } = run
 
-// Keep multi-character sets (3–10 glyphs) at a usable writing size by scrolling horizontally instead of shrinking cells.
-const padFrameStyle = computed(() =>
-  glyphs.value.length > 2
-    ? { maxWidth: `${glyphs.value.length * PAD_CELL}px` }
-    : { aspectRatio: `${glyphs.value.length} / 1`, maxWidth: `${glyphs.value.length * PAD_CELL}px` },
-)
-const canvasStyle = computed(() =>
-  glyphs.value.length > 2
-    ? {
-        minWidth: `${glyphs.value.length * MIN_MULTI_CELL}px`,
-        aspectRatio: `${glyphs.value.length} / 1`,
-        height: 'auto',
-      }
-    : undefined,
-)
+// Leave long phrases scrollable instead of shrinking each writing cell.
+const scrollable = glyphs.length > 2
+const aspectRatio = String(glyphs.length)
+const padFrameStyle = { maxWidth: `${glyphs.length * PAD_CELL}px`, aspectRatio: scrollable ? undefined : aspectRatio }
+const canvasStyle = scrollable
+  ? { minWidth: `${glyphs.length * MIN_MULTI_CELL}px`, aspectRatio, height: 'auto' }
+  : undefined
 
 /**
  * A word of several characters counts its strokes per character ("Character 1 of 2 · 0 of 4 strokes") when the set
@@ -137,35 +128,33 @@ const canvasStyle = computed(() =>
  */
 const byCharacter = computed(() => {
   const counts = props.set.characterStrokes
-  if (!counts || glyphs.value.length < 2 || counts.length !== glyphs.value.length) return null
+  if (!counts || glyphs.length < 2 || counts.length !== glyphs.length) return null
   const drawn = counts.map(() => 0)
   for (const [first] of strokes.value) {
     if (first) drawn[Math.min(counts.length - 1, Math.max(0, Math.floor(first.x / PAD_CELL)))] += 1
   }
   const open = counts.findIndex((needed, at) => drawn[at] < needed)
   const at = open < 0 ? counts.length - 1 : open
-  return { character: at + 1, characters: counts.length, drawn: Math.min(drawn[at], counts[at]), total: counts[at] }
+  return {
+    complete: open < 0,
+    character: at + 1,
+    characters: counts.length,
+    drawn: Math.min(drawn[at], counts[at]),
+    total: counts[at],
+  }
 })
 
-const ready = computed(() => {
-  const progress = byCharacter.value
-  return progress
-    ? progress.character === progress.characters && progress.drawn === progress.total
-    : strokes.value.length >= required.value
-})
+const ready = computed(() => byCharacter.value?.complete ?? strokes.value.length >= required)
 
 const hint = useStuckHint({
-  itemKey: computed(() => `${props.set.id}:${item.value.key}`),
+  itemKey: computed(() => `${props.set.id}:${item.key}`),
   open: computed(() => !run.busy.value && !ready.value),
   perSetBudget: false,
-  load: () => practiceApi.hint('TRACING', props.set.id, item.value.key, props.set),
+  load: () => practiceApi.hint('TRACING', props.set.id, item.key, props.set),
 })
 
 // A stroke is progress: the student is not stuck.
-watch(
-  () => strokes.value.length,
-  () => hint.poke(),
-)
+watch(() => strokes.value.length, hint.poke)
 
 // With no stroke to take back, Undo and Clear stay focusable (aria-disabled) and do nothing.
 function undo(): void {
@@ -183,8 +172,7 @@ async function finish(): Promise<void> {
   if (!ready.value || locked.value) return
   const result = await run.complete([], strokes.value.length)
   if (!result) return
-  completed.value = true
-  const recap = [item.value.pinyin, item.value.meaning].filter(Boolean).join(' · ')
+  const recap = [item.pinyin, item.meaning].filter(Boolean).join(' · ')
   emit('finished', { result, recap })
 }
 </script>

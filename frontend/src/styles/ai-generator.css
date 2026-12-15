@@ -23,19 +23,17 @@
   min-width: 128px;
 }
 
-.ai-panel {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--surface-sunken);
-}
-
+.ai-panel,
 .ai-panel-body {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
+}
+
+.ai-panel {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
 }
 
 .ai-panel-head {
