@@ -16,5 +16,6 @@ public record PublicPlatformSettingsResponse(
         List<String> aiProviders,
         String handwritingProvider,
         boolean pronunciationAvailable,
-        String liveVideoDeploymentId) {
+        String liveVideoDeploymentId,
+        boolean emailDeliveryAvailable) {
 }

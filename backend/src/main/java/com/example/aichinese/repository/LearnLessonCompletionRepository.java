@@ -13,11 +13,25 @@ import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 
+import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnLessonCompletion;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.repository.projection.IdCountProjection;
 
 public interface LearnLessonCompletionRepository extends JpaRepository<LearnLessonCompletion, Long> {
+
+    /** Least recently studied first. Exclude drafts, newly finished lessons and today's credited reviews. */
+    @Query("""
+            select l from LearnLessonCompletion c join c.lesson l
+            where c.student.id = :studentId and c.firstCompletedAt < :dayStart
+              and l.lessonKind in :kinds and l.unit.publishStatus = com.example.aichinese.entity.enums.PublishStatus.PUBLISHED
+              and exists (select q.id from LearnQuestion q where q.lesson = l)
+              and not exists (select p.id from PointsTransaction p
+                  where p.student = c.student and p.sourceType = :source and p.sourceId = l.id)
+            order by c.lastCompletedAt, l.id
+            """)
+    List<LearnLesson> reviewCandidates(Long studentId, LocalDateTime dayStart,
+            Collection<LearnLessonKind> kinds, String source, Pageable page);
 
     /** The student's stops of the given kinds first finished since {@code since}, the latest first. */
     @Query("""

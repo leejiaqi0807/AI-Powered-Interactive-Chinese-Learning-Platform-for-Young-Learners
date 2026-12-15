@@ -32,6 +32,8 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
     @Test
     void pausedMailLeavesTheDigestDayAvailableAndExposesTheSettingToTheAccountPage() throws Exception {
         String key = ReviewQueueDigestService.LAST_RUN_DAY_KEY;
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/public/platform-settings"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.emailDeliveryAvailable").value(false));
         var before = systemSettings.findValueByKey(key);
         var morning = Clock.fixed(Instant.parse("2099-03-10T01:00:00Z"), ZoneOffset.UTC);
         assertThat(digest.sendIfDue(morning)).isZero();
@@ -83,6 +85,50 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
     private void expectMailUnavailable(MockHttpServletRequestBuilder request) throws Exception {
         mockMvc.perform(request.with(fromNewClient())).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Email links are currently unavailable. Please try again later."));
+    }
+
+    @Test
+    void learnersReceiveOneInAppReplyAndCanFollowUpWithoutMail() throws Exception {
+        String email = uniqueEmail("in-app-support");
+        String token = api.registerStudent(email);
+        String admin = api.adminToken();
+        String own = "/api/v1/users/me/support";
+        int number = api.data(mockMvc.perform(api.authMultipart(own, token)
+                .param("topic", "ACCOUNT").param("subject", "My profile").param("message", "Help"))
+                .andExpect(status().isOk()).andReturn()).path("number").asInt();
+        String staff = "/api/v1/admin/support/" + supportRequestId(number);
+        long initial = api.data(mockMvc.perform(api.authGet(staff, admin)).andReturn())
+                .path("messages").get(0).required("id").asLong();
+        String reply = staff + "/replies?lastMessageId=" + initial + "&operationId=" + UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(api.jsonPost(reply, admin, Map.of("body", "Try again")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.request.status").value("ANSWERED"))
+                    .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("IN_APP"));
+        }
+        assertThat(notificationsOf(email)).hasSize(1);
+        long answered = api.data(mockMvc.perform(api.authGet(staff, admin)).andReturn())
+                .path("messages").get(1).required("id").asLong();
+        String followUp = own + "/" + number + "/replies?operationId=" + UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(api.jsonPost(followUp, token, Map.of("body", "Still stuck")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                    .andExpect(jsonPath("$.data.request.closesAt").doesNotExist())
+                    .andExpect(jsonPath("$.data.messages[1].body").value("Try again"))
+                    .andExpect(jsonPath("$.data.messages[2].fromSupport").value(false))
+                    .andExpect(jsonPath("$.data.messages.length()").value(3));
+        }
+        mockMvc.perform(api.jsonPost(own + "/" + number + "/replies?operationId=" + UUID.randomUUID(),
+                token, Map.of("body", "Again"))).andExpect(status().isConflict());
+        mockMvc.perform(api.authPost(staff + "/solve?lastMessageId=" + answered, admin))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost(staff + "/replies?lastMessageId=" + answered, admin, Map.of("body", "Stale")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(staff, admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                .andExpect(jsonPath("$.data.messages.length()").value(3))
+                .andExpect(jsonPath("$.data.messages[2].body").value("Still stuck"));
     }
 
     @Test

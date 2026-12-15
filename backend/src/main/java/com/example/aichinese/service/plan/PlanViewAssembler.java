@@ -119,7 +119,7 @@ class PlanViewAssembler {
                 new PlanResponses.Level(plan.getPlacedLevel(), plan.getTargetLevel(),
                         PlanCodec.skills(plan.getKnownSkills()), PlanCodec.skills(plan.getNewSkills())),
                 weeks(plan, live.today()),
-                progress(student, plan, steps, live.joined(), live.today()),
+                progress(student, plan, steps, live.today()),
                 PlanResponses.PaceBand.of(plan.getPace()),
                 steps,
                 PlanCodec.lines(plan.getOutcomes()),
@@ -154,13 +154,13 @@ class PlanViewAssembler {
     PlanResponses.Summary summary(StudentProfile student, LearningPlan plan, Live live) {
         List<PlanResponses.Step> steps = steps(live);
         PlanResponses.Weeks weeks = weeks(plan, live.today());
-        PlanResponses.Progress progress = progress(student, plan, steps, live.joined(), live.today());
+        PlanResponses.Progress progress = progress(student, plan, steps, live.today());
         // The class the learner picked comes first (S3.19/S3.20); the others keep the plan's order.
         Long picked = plan.getPickedClassId();
         PlanResponses.OptionalClass optionalClass = steps.stream()
                 .filter(step -> step.status() == PlanResponses.StepStatus.OPTIONAL)
                 .min(Comparator.comparing(step -> !Objects.equals(step.refId(), picked)))
-                .map(step -> new PlanResponses.OptionalClass(step.title(), step.weekFrom(), step.bestAfterUnit()))
+                .map(step -> new PlanResponses.OptionalClass(step.refId(), step.title(), step.weekFrom(), step.bestAfterUnit()))
                 .orElse(null);
         PlanResponses.Milestone milestone = milestone(plan, steps);
         return new PlanResponses.Summary(
@@ -258,7 +258,7 @@ class PlanViewAssembler {
                     unit.titleZh(), unit.number(), unit.lessonCount(), unit.completedCount(),
                     percent(unit.completedCount(), unit.lessonCount()), status, false, step.isQuickReview(),
                     step.getWeekFrom(), step.getWeekTo(), null, step.getReason(), goals,
-                    nextLesson(unit, current ? checkpoint : Optional.empty())));
+                    current ? nextLesson(live.path(), checkpoint) : null));
         }
         return steps;
     }
@@ -279,9 +279,12 @@ class PlanViewAssembler {
                     step.getWeekFrom(), step.getWeekTo(), option.bestAfterUnit(), step.getReason(), goals, null);
         }
         int lessons = joined.summary().lessonCount();
-        PlanResponses.StepStatus status = lessons > 0 && joined.completedLessons() >= lessons
-                ? PlanResponses.StepStatus.DONE
-                : PlanResponses.StepStatus.IN_MY_CLASSES;
+        PlanResponses.StepStatus status = PlanResponses.StepStatus.IN_MY_CLASSES;
+        if (joined.archived()) {
+            status = PlanResponses.StepStatus.ARCHIVED;
+        } else if (lessons > 0 && joined.completedLessons() >= lessons) {
+            status = PlanResponses.StepStatus.DONE;
+        }
         ClassResponses.NextStep next = joined.nextStep();
         return new PlanResponses.Step(step.getPosition(), step.getStepKind(), step.getRefId(),
                 joined.summary().title(), null, null, lessons, joined.completedLessons(),
@@ -299,13 +302,12 @@ class PlanViewAssembler {
     }
 
     /**
-     * The first open lesson in road order, or the open level checkpoint for the plan's current unit behind it.
+     * Use the path’s actual next prerequisite even when an earlier unit returned after the plan was built.
      */
     private static PlanResponses.NextLesson nextLesson(
-            LearnPathResponse.Unit unit, Optional<OpenCheckpoint> checkpoint) {
-        return unit.lessons().stream()
-                .filter(stop -> stop.state() == StopState.AVAILABLE && stop.kind() != LearnLessonKind.BONUS)
-                .findFirst()
+            LearnPathResponse path, Optional<OpenCheckpoint> checkpoint) {
+        return Optional.ofNullable(path.nextLesson())
+                .filter(stop -> stop.kind() != LearnLessonKind.BONUS)
                 .map(stop -> new PlanResponses.NextLesson(stop.id(), stop.title(), stop.kind()))
                 .or(() -> checkpoint.map(open -> new PlanResponses.NextLesson(
                         open.checkpoint().id(), open.checkpoint().title(), LearnLessonKind.CHECKPOINT)))
@@ -329,7 +331,6 @@ class PlanViewAssembler {
             StudentProfile student,
             LearningPlan plan,
             List<PlanResponses.Step> steps,
-            Map<Long, ClassResponses.MyClassCard> joined,
             LocalDate today) {
         int done = 0;
         int total = 0;
@@ -337,8 +338,7 @@ class PlanViewAssembler {
             if (step.kind() == PlanStepKind.LEARN_UNIT || step.joined()) {
                 // An archived joined class is read-only so its unfinished lessons can never be completed: keep
                 // credit for lessons already finished without permanently blocking 100% / COMPLETE.
-                ClassResponses.MyClassCard joinedCard = step.joined() ? joined.get(step.refId()) : null;
-                boolean archivedJoined = joinedCard != null && joinedCard.archived();
+                boolean archivedJoined = step.status() == PlanResponses.StepStatus.ARCHIVED;
                 int stepDone = step.completedCount();
                 done += stepDone;
                 total += archivedJoined ? stepDone : step.lessonCount();

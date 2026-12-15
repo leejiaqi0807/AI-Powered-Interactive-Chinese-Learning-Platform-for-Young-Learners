@@ -119,9 +119,10 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         assertThat(reply.getSubject()).isEqualTo("Re: #" + number + " 视频无法播放");
         assertThat(reply.getText())
                 .startsWith("Try another browser.")
-                .contains("如需跟进请求 #" + number + "，请通过 MandarinSpark 联系表单留言。")
-                .endsWith("http://localhost:5174/help#contact");
-        assertThat(notificationsOf(studentEmail)).isEmpty();
+                .contains("请登录查看或跟进工单 #" + number + "。")
+                .endsWith("http://localhost:5174/student/support?request=" + number);
+        assertThat(notificationsOf(studentEmail)).singleElement().satisfies(note ->
+                assertThat(note.getTargetPath()).isEqualTo("/student/support?request=" + number));
     }
 
     @Test

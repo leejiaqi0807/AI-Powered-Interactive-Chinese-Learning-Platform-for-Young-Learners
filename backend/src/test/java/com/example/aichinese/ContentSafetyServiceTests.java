@@ -206,7 +206,7 @@ class ContentSafetyServiceTests {
 
     /** The settings service over the given rows; the two toggles read nothing else. */
     private static PlatformSettingsService settings(SystemSettingRepository repository) {
-        return new PlatformSettingsService(repository, null, null, null, null, null);
+        return new PlatformSettingsService(repository, null, null, null, null, null, null);
     }
 
     private static String requireSafeText(ContentSafetyService service, String text) {

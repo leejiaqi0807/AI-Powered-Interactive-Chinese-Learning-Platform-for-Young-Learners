@@ -42,8 +42,33 @@
   margin-top: auto;
 }
 
+/* A notice or a wrapping composer can leave little vertical room. Keep the sample buttons reachable. */
 .ai-thread-empty {
+  flex-shrink: 0;
   margin-bottom: auto;
+}
+
+@media (min-height: 37.51rem) {
+  .ai-thread {
+    container-type: size;
+  }
+}
+
+@container (max-height: 17rem) {
+  .state-panel.ai-thread-empty {
+    min-height: 0;
+    padding-block: 0;
+    gap: var(--space-2);
+  }
+
+  .ai-thread-empty .state-actions {
+    gap: var(--space-1);
+    margin-top: 0;
+  }
+
+  .ai-thread-empty .state-icon {
+    display: none;
+  }
 }
 
 .ai-message {
@@ -145,7 +170,10 @@
 }
 
 .ai-reports-head {
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-1);
 }
 

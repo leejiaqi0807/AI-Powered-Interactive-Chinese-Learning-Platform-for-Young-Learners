@@ -101,6 +101,7 @@
         <HomeNextTile
           :has-published-lessons="home.hasPublishedLessons"
           :next="home.next"
+          :review="home.today.dailyReview ?? null"
           :has-plan="planRunning"
           :first-time="home.firstTime"
         />
@@ -362,7 +363,9 @@ const todayItems = computed<TimelineItem[]>(() => {
         meta: optional.bestAfterUnit
           ? t('studentHome.classBestAfter', { unit: optional.bestAfterUnit })
           : t('studentHome.classFromWeek', { week: optional.weekFrom }),
-        action: { label: t('studentHome.findClasses'), to: { name: 'student-classes-find' } },
+        action: optional.classId
+          ? { label: t('studentHome.viewClass'), to: { name: 'student-class', params: { classId: optional.classId } } }
+          : { label: t('studentHome.findClass'), to: { name: 'student-classes-find' } },
       })
     }
   } else {

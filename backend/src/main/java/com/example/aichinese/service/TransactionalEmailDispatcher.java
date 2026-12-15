@@ -77,9 +77,10 @@ public class TransactionalEmailDispatcher {
      * is the learner's language, or the one the visitor sent the request in (null when not known: English).
      */
     public EmailDeliveryRequested supportReply(String email, String language, int requestNumber, String subject,
-            String reply, String helpLink) {
-        return compose(email, language, "supportReply",
-                Map.of("number", Integer.toString(requestNumber), "subject", subject, "reply", reply, "helpLink", helpLink));
+            String reply, String helpLink, boolean learner) {
+        var values = Map.of("number", Integer.toString(requestNumber), "subject", subject, "reply", reply, "helpLink", helpLink);
+        return new EmailDeliveryRequested(email, singleLine(texts.text(language, "supportReply.subject", values)),
+                texts.text(language, learner ? "supportReply.learnerBody" : "supportReply.body", values));
     }
 
     /** The admins' daily summary e-mail: each queue with something waiting, its count and a link to it. */

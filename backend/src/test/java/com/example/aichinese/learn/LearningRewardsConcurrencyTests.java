@@ -5,11 +5,14 @@ import static com.example.aichinese.support.ConcurrentTransactions.withPausedOpe
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.example.aichinese.dto.learn.LessonCompleteRequest;
@@ -41,10 +44,17 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
     @Autowired
     private StudentLearningAccessService accessService;
 
-    @Test
-    void overlappingLessonCompletionsAwardXpOnce() throws Exception {
+    @Autowired
+    private com.example.aichinese.repository.LearnLessonCompletionRepository completions;
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void overlappingLessonCompletionsAwardXpOnce(boolean review) throws Exception {
         Learner student = registerLearner("xp-overlap");
         LearnLesson lesson = learnLesson("The four tones · 声调");
+        if (review) {
+            completions.save(completion(student.profile(), lesson, LocalDateTime.now().minusDays(2)));
+        }
         List<QuestionAnswerRequest> answers = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId()).stream()
                 .map(question -> new QuestionAnswerRequest(question.getId(), question.getAnswer()))
                 .toList();

@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.support.CreateSupportRequest;
+import com.example.aichinese.dto.support.LearnerSupport;
 import com.example.aichinese.dto.support.SupportQueueResponse;
 import com.example.aichinese.dto.support.SupportRequestCreatedResponse;
 import com.example.aichinese.dto.support.SupportRequestDetailResponse;
@@ -64,13 +65,11 @@ import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Support requests: a learner's "Report a problem" and a visitor's message on the public Help page, answered by admins
- * in the Support queue. Support's replies go to the requester by e-mail (learners have no support pages).
+ * Learners share a private thread with staff, including for requests sent from lessons. Visitors receive email only.
  *
- * <p>A request is OPEN while it waits for support, ANSWERED after a support reply and SOLVED when support marks it
- * solved (with or without a reply; a solved request can be reopened, the Undo of "Mark as solved"). An answered request
- * closes 7 days after the last support reply. Reading the queue closes expired requests in bounded batches. A write
- * checks the expiry of the request it locks.</p>
+ * <p>New requests and follow-ups are OPEN. An answer starts a seven-day window in ANSWERED. The owner or an
+ * admin can close a request sooner. Admins can reopen a SOLVED request. Queue maintenance expires requests
+ * in batches, and reads and writes also check the individual deadline.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -121,10 +120,93 @@ public class SupportService {
 
     /** Only a learner reports a problem; checked before staging the screenshot and again under the account lock. */
     private static User requireLearner(User user) {
-        if (user.requirePrimaryRole() != RoleName.STUDENT) {
+        if (user.orderedRoleNames().noneMatch(role -> role == RoleName.STUDENT)) {
             throw new ResponseStatusException(FORBIDDEN, FriendlyErrorMessageResolver.PERMISSION_DENIED);
         }
         return user;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<LearnerSupport.Ticket> mine(SecurityUserDetails currentUser, int page, int size) {
+        Long owner = requireLearner(currentAccount.require(currentUser)).getId();
+        var requests = PaginationUtils.readPage(PaginationUtils.newestFirst(page, size),
+                pageable -> requestRepository.findByRequesterId(owner, pageable));
+        LocalDateTime now = LocalDateTime.now();
+        return PageResponse.from(requests, request -> ticket(request, now));
+    }
+
+    @Transactional(readOnly = true)
+    public LearnerSupport.Conversation conversation(SecurityUserDetails currentUser, int number) {
+        User owner = requireLearner(currentAccount.require(currentUser));
+        return conversation(requireOwned(owner, number));
+    }
+
+    // A follow-up returns an answered ticket to the queue. An old tab cannot revive a closed conversation,
+    // or overwrite a later staff decision. Replaying a lost acknowledgement just reads the current thread.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public LearnerSupport.Conversation followUp(SecurityUserDetails currentUser, int number, String body, UUID operationId) {
+        User owner = requireLearner(currentAccount.lock(currentUser));
+        SupportRequest request = requireOwned(owner, number);
+        refreshWithWriteLock(request);
+        receipts.run(operationId, owner.getId(), List.of("support.followUp", number, body), Long.class, () -> {
+            if (request.getStatus() != SupportRequestStatus.ANSWERED || isAutoCloseDue(request, LocalDateTime.now())) {
+                throw new ResponseStatusException(CONFLICT, "This request has changed. Refresh it before replying.");
+            }
+            SupportMessage message = addMessage(request, owner, false, body, null);
+            receipts.attachToSupportRequest(operationId, request);
+            markWaiting(request);
+            notifyAdminsOfNewRequest(request, owner.getDisplayName());
+            return message.getId();
+        });
+        return conversation(request);
+    }
+
+    /** Learners can withdraw a pending request or confirm that an answer helped. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public LearnerSupport.Conversation solveMine(
+            SecurityUserDetails currentUser, int number, long lastMessageId, UUID operationId) {
+        User owner = requireLearner(currentAccount.lock(currentUser));
+        SupportRequest request = requireOwned(owner, number);
+        refreshWithWriteLock(request);
+        expireIfDue(request);
+        receipts.run(operationId, owner.getId(), List.of("support.solve", number, lastMessageId), Long.class, () -> {
+            if (request.getStatus() != SupportRequestStatus.SOLVED) {
+                // A hidden SMTP attempt must neither disclose a staff message nor prevent withdrawal.
+                List<LearnerSupport.Message> messages = conversation(request).messages();
+                if (messages.isEmpty() || messages.getLast().id() != lastMessageId) {
+                    throw new ResponseStatusException(CONFLICT, "There are new messages. Read them before continuing.");
+                }
+                request.markSolved(SupportClosedBy.REQUESTER, LocalDateTime.now());
+                auditLogService.record(owner, "SUPPORT_REQUEST_SOLVED", target(request), null,
+                        "The learner closed request #" + number + ".");
+            }
+            receipts.attachToSupportRequest(operationId, request);
+            return request.getId();
+        });
+        return conversation(request);
+    }
+
+    private SupportRequest requireOwned(User owner, int number) {
+        return requestRepository.findByRequesterIdAndNumber(owner.getId(), number)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, NOT_FOUND_MESSAGE));
+    }
+
+    // Queue maintenance may not have run yet. The deadline still applies, even on read-only pages.
+    private static LearnerSupport.Ticket ticket(SupportRequest request, LocalDateTime now) {
+        boolean expired = isAutoCloseDue(request, now);
+        return new LearnerSupport.Ticket(request.getNumber(), request.getSubject(), request.getTopic(),
+                request.getCreatedAt(), expired ? SupportRequestStatus.SOLVED : request.getStatus(),
+                expired ? null : request.getClosesAt());
+    }
+
+    private LearnerSupport.Conversation conversation(SupportRequest request) {
+        var messages = messageRepository.findByRequestIdOrderByCreatedAtAscIdAsc(request.getId()).stream()
+                .filter(message -> !message.isFromSupport() || message.getDeliveryStatus() == SupportDeliveryStatus.ACCEPTED
+                        || message.getDeliveryStatus() == SupportDeliveryStatus.IN_APP)
+                .map(message -> new LearnerSupport.Message(message.getId(), message.isFromSupport(),
+                        message.getBody(), message.getCreatedAt()))
+                .toList();
+        return new LearnerSupport.Conversation(ticket(request, LocalDateTime.now()), messages);
     }
 
     // Visitor (the public Help page)
@@ -192,13 +274,17 @@ public class SupportService {
 
     /** Commit the attempt before contacting SMTP. A retry can inspect it without sending a second email. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public SupportRequestDetailResponse reply(SecurityUserDetails currentUser, Long requestId, String body, UUID operationId) {
+    public SupportRequestDetailResponse reply(SecurityUserDetails currentUser, Long requestId, String body,
+            UUID operationId, Long lastMessageId) {
         Delivery delivery = transactions.writeReadCommitted(() -> {
             LockedSupportWrite locked = lockForWrite(currentUser, requestId);
             return receipts.runWithReference(operationId, locked.agent().getId(), List.of("support.reply", requestId, body),
-                    Long.class, () -> prepareReply(locked, body, operationId), Delivery::messageId, storedId -> null);
+                    Long.class, () -> {
+                        checkLastMessage(requestId, lastMessageId);
+                        return prepareReply(locked, body, operationId);
+                    }, Delivery::messageId, storedId -> null);
         });
-        if (delivery != null) {
+        if (delivery != null && delivery.mail() != null) {
             boolean accepted = emailDispatcher.send(delivery.mail());
             transactions.writeReadCommitted(() -> finishDelivery(requestId, delivery.messageId(), accepted));
         }
@@ -217,21 +303,46 @@ public class SupportService {
             throw new ResponseStatusException(BAD_REQUEST,
                     "This request is solved. Reopen it first if you need to reply.");
         }
-        if (!emailProperties.enabled()) {
+        User requester = request.getRequester();
+        if (!emailProperties.enabled() && requester == null) {
             throw new ResponseStatusException(CONFLICT,
                     "Email delivery is turned off. Your reply is still in the editor.");
         }
         SupportMessage message = addMessage(request, locked.agent(), true, body, null);
         receipts.attachToSupportRequest(operationId, request);
+        if (!emailProperties.enabled()) {
+            message.setDeliveryStatus(SupportDeliveryStatus.IN_APP);
+            auditLogService.record(locked.agent(), "SUPPORT_REPLY_SENT", target(request), null,
+                    "Published a reply in the learner's support inbox for request #" + request.getNumber() + ".");
+            publishAnswer(request);
+            return new Delivery(message.getId(), null);
+        }
+        markWaiting(request);
+        String language = requester == null ? request.getRequesterLanguage() : requester.getPreferredLanguage();
+        String helpLink = emailProperties.resolveFrontendUrl(requester == null ? "help#contact" : learnerPath(request));
+        return new Delivery(message.getId(), emailDispatcher.supportReply(
+                requesterEmail(request), language, request.getNumber(), request.getSubject(), body, helpLink, requester != null));
+    }
+
+    private static String learnerPath(SupportRequest request) {
+        return "/student/support?request=" + request.getNumber();
+    }
+
+    private static void markWaiting(SupportRequest request) {
         request.setStatus(SupportRequestStatus.OPEN);
         request.setLastSupportReplyAt(null);
         request.setClosesAt(null);
         request.setUpdatedAt(LocalDateTime.now());
-        User requester = request.getRequester();
-        String language = requester == null ? request.getRequesterLanguage() : requester.getPreferredLanguage();
-        String helpLink = emailProperties.resolveFrontendUrl("help#contact");
-        return new Delivery(message.getId(), emailDispatcher.supportReply(
-                requesterEmail(request), language, request.getNumber(), request.getSubject(), body, helpLink));
+    }
+
+    private void publishAnswer(SupportRequest request) {
+        request.recordSupportReply(LocalDateTime.now());
+        if (request.getRequester() != null) {
+            notificationService.safeCreateNotification(request.getRequester(),
+                    NotificationService.draft(NotificationType.SUPPORT_REQUEST, "Support replied",
+                            "Read the reply to request #" + request.getNumber() + " in Support.",
+                            TARGET_TYPE, request.getId(), learnerPath(request)));
+        }
     }
 
     private void finishDelivery(Long requestId, long messageId, boolean accepted) {
@@ -244,21 +355,29 @@ public class SupportService {
         if (accepted) {
             auditLogService.record(message.getAuthor(), "SUPPORT_REPLY_SENT", target(request), null,
                     "Email transport accepted the reply to request #" + request.getNumber() + ".");
-            if (Objects.equals(messageId, messageRepository.latestReplyId(requestId))) {
-                request.recordSupportReply(LocalDateTime.now());
+            if (Objects.equals(messageId, messageRepository.latestMessageId(requestId))) {
+                publishAnswer(request);
             }
+        }
+    }
+
+    // The request row is locked. Check after receipt lookup so retrying a committed reply stays idempotent.
+    private void checkLastMessage(Long requestId, Long lastMessageId) {
+        if (lastMessageId != null && !lastMessageId.equals(messageRepository.latestMessageId(requestId))) {
+            throw new ResponseStatusException(CONFLICT, "There are new messages. Read them before continuing.");
         }
     }
 
     /** Marks the request solved, answered or not; solving it again changes nothing. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public SupportRequestDetailResponse solve(SecurityUserDetails currentUser, Long requestId) {
+    public SupportRequestDetailResponse solve(SecurityUserDetails currentUser, Long requestId, Long lastMessageId) {
         LockedSupportWrite locked = lockForWrite(currentUser, requestId);
         User agent = locked.agent();
         SupportRequest request = locked.request();
         if (request.getStatus() == SupportRequestStatus.SOLVED) {
             return toDetail(request);
         }
+        checkLastMessage(requestId, lastMessageId);
         request.markSolved(SupportClosedBy.SUPPORT, LocalDateTime.now());
         auditLogService.record(agent, "SUPPORT_REQUEST_SOLVED", target(request), null,
                 "Support marked request #" + request.getNumber() + " as solved.");

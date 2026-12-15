@@ -85,7 +85,7 @@ const ROLES = [
     role: 'learner',
     account: E2E_ACCOUNTS.student,
     home: '/student/home',
-    sidebar: ['Home', 'Learn', 'Practice', 'AI Helper', 'Classes', 'Progress'],
+    sidebar: ['Home', 'Learn', 'Practice', 'AI Helper', 'Classes', 'Progress', 'Support'],
     pages: [
       ['/student/home', 'Welcome back, Amira'],
       ['/student/learn', 'Learn'],
@@ -94,6 +94,7 @@ const ROLES = [
       ['/student/classes', 'My classes'],
       ['/student/classes/find', 'Find classes'],
       ['/student/progress', 'Progress'],
+      ['/student/support', 'Support'],
     ],
   },
   {

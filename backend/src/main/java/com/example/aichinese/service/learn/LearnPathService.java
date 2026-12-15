@@ -219,9 +219,14 @@ public class LearnPathService {
                 || correct * 100L >= (long) RewardRules.CHECKPOINT_PASS_PERCENT * questions.size();
 
         LessonCompleteResponse.NextStop next = null;
+        boolean dailyReviewRewarded = false;
         if (passed) {
-            recordCompletion(session.student(), lesson, accuracy, session.sessionTimestamp());
-            session.award(XpService.SOURCE_LEARN_LESSON, lesson.getId(), lesson.getXpReward(), lesson.getTitle());
+            LearnLessonCompletion completion = recordCompletion(session.student(), lesson, accuracy, session.sessionTimestamp());
+            if (stop.state() != StopState.DONE) {
+                session.award(XpService.SOURCE_LEARN_LESSON, lesson.getId(), lesson.getXpReward(), lesson.getTitle());
+            } else if (stop.countsAsLesson() && correct == questions.size()) {
+                dailyReviewRewarded = session.rewardReview(lesson.getId(), completion.getFirstCompletedAt(), lesson.getTitle());
+            }
             session.finishedLessonOrSet();
             LearnPathModel after = stop.state() == StopState.DONE ? before : new LearnPathModel(entries, lesson.getId());
             // The unit's last lesson makes it done; the level checkpoint after it is not part of the unit.
@@ -241,6 +246,7 @@ public class LearnPathService {
                 checkpoint ? RewardRules.CHECKPOINT_PASS_PERCENT : null,
                 accuracy,
                 next,
+                dailyReviewRewarded,
                 xp);
     }
 
@@ -294,15 +300,12 @@ public class LearnPathService {
         LearnUnit unit = node.unit();
         // The road shows the bonus chests too; the counts are of lessons only.
         List<StopNode> road = node.roadStops();
-        // The first unit of a level behind a checkpoint waits for the checkpoint, not for the unit before it (done).
-        boolean waitsForCheckpoint = road.stream().findFirst()
-                .map(StopNode::unlockAfter)
-                .map(after -> after.getLessonKind() == LearnLessonKind.CHECKPOINT)
-                .orElse(false);
         UnitState state = node.state();
-        Integer unlockAfterUnit = state == UnitState.LOCKED && node.previousUnit() != null && !waitsForCheckpoint
-                ? node.previousUnit().getPosition()
-                : null;
+        Integer unlockAfterUnit = state == UnitState.LOCKED ? road.stream().findFirst()
+                .map(StopNode::unlockAfter)
+                .filter(after -> after.getLessonKind() != LearnLessonKind.CHECKPOINT)
+                .map(after -> after.getUnit().getPosition())
+                .orElse(null) : null;
         return new LearnPathResponse.Unit(
                 unit.getId(),
                 unit.getPosition(),
@@ -345,7 +348,7 @@ public class LearnPathService {
         return stop;
     }
 
-    private void recordCompletion(StudentProfile student, LearnLesson lesson, int accuracy, LocalDateTime now) {
+    private LearnLessonCompletion recordCompletion(StudentProfile student, LearnLesson lesson, int accuracy, LocalDateTime now) {
         LearnLessonCompletion completion = completionRepository
                 .findLockedByStudentIdAndLessonId(student.getId(), lesson.getId())
                 .orElseGet(() -> {
@@ -360,7 +363,7 @@ public class LearnPathService {
         completion.setBestAccuracy(Math.max(completion.getBestAccuracy(), accuracy));
         completion.setLastCompletedAt(now);
         completion.setUpdatedAt(now);
-        completionRepository.save(completion);
+        return completionRepository.save(completion);
     }
 
     /** The key of a Learn question's waiting mistake (one row per question and student). */

@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.dto.ai.AdminAiSettingsResponse;
 import com.example.aichinese.dto.ai.AdminAiSettingsUpdateRequest;
 import com.example.aichinese.dto.system.PublicPlatformSettingsResponse;
@@ -69,6 +70,7 @@ public class PlatformSettingsService {
     private final CurrentAccount currentAccount;
     private final AiUsageLimiter aiUsageLimiter;
     private final AiAvailabilityService aiAvailabilityService;
+    private final EmailProperties emailProperties;
 
     @Transactional(readOnly = true)
     public AdminAiSettingsResponse getAiSettings() {
@@ -135,7 +137,8 @@ public class PlatformSettingsService {
                 providers,
                 handwriting.available() ? handwriting.provider() : null,
                 routes.get(AiFeature.PRONUNCIATION_CHECK).available(),
-                routes.get(AiFeature.LIVE_VIDEO).deploymentId());
+                routes.get(AiFeature.LIVE_VIDEO).deploymentId(),
+                emailProperties.enabled());
     }
 
     /** Applies to class content and AI input. */

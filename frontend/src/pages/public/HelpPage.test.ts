@@ -6,9 +6,10 @@ import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { deferred, toastMessageStub } from '@/test/helpers'
 
-const mocks = vi.hoisted(() => ({ sendHelpMessage: vi.fn(), platformSettings: vi.fn() }))
+const mocks = vi.hoisted(() => ({ sendHelpMessage: vi.fn(), platformSettings: vi.fn(), roles: [] as string[] }))
 const router = vi.hoisted(() => ({ route: { query: {} as Record<string, unknown>, hash: '' } }))
 
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ roles: mocks.roles }) }))
 vi.mock('vue-router', async () => ({
   RouterLink: (await import('@/test/helpers')).routerLinkStub,
   useRoute: () => router.route,
@@ -54,12 +55,35 @@ function questions(wrapper: VueWrapper): string[] {
 }
 
 beforeEach(() => {
+  mocks.roles = []
   mocks.sendHelpMessage.mockReset()
   mocks.platformSettings.mockReset().mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: null })
   router.route = reactive({ query: {}, hash: '' })
 })
 
 describe('HelpPage (FRSUP01)', () => {
+  it('offers the private inbox to a learner with both roles and hides it from admin-only accounts', async () => {
+    mocks.roles = ['ADMIN']
+    expect(mountPage().find('a[href="/student/support"]').exists()).toBe(false)
+    mocks.roles = ['ADMIN', 'STUDENT']
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.findAll('a[href="/student/support"]')).toHaveLength(1)
+  })
+
+  it('keeps visitor requests open without promising a delivery time when mail is paused', async () => {
+    mocks.platformSettings.mockResolvedValue({ emailDeliveryAvailable: false })
+    mocks.sendHelpMessage.mockResolvedValue({ number: 1001, email: 'mei@example.com' })
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.get('#contact').text()).toContain('Email replies are paused')
+    await fillForm(wrapper)
+    await wrapper.get('form.help-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="help-sent"]').text()).toContain('mei@example.com')
+    expect(wrapper.text()).not.toContain('within 2 working days')
+  })
+
   it('lists the questions by topic, with a link to each topic, as a top-level page without a breadcrumb', () => {
     const wrapper = mountPage()
 

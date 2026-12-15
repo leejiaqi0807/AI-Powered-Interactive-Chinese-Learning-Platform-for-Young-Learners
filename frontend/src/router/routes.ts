@@ -161,6 +161,7 @@ export const routes: readonly RouteRecordRaw[] = [
         component: () => import('@/pages/student/StudentLevelCheckPage.vue'),
         meta: { focus: true },
       },
+      { path: 'support', name: 'student-support', component: () => import('@/pages/student/StudentSupportPage.vue') },
       { path: 'notifications', name: 'student-notifications', component: NotificationsPage },
       { path: 'account', name: 'student-account', component: AccountSettingsPage },
     ],

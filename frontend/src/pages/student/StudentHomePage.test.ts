@@ -50,6 +50,20 @@ describe('StudentHomePage', () => {
     expect(tile.get('a').attributes('href')).toBe('/student/practice')
   })
 
+  it('keeps an actionable review on Home after the last lesson', async () => {
+    api.home.mockResolvedValue(
+      homeView({
+        next: null,
+        hasPublishedLessons: true,
+        today: today({ dailyReview: { lessonId: 12, title: 'Tones', xp: 10, dailyLimit: 3 } }),
+      }),
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="home-next"] [data-testid="daily-review"] a').attributes('href')).toBe(
+      '/student/learn/lessons/12',
+    )
+  })
+
   it('keeps a working Practice entry when no Xiaomei conversation is available', async () => {
     api.home.mockResolvedValue(homeView({ textConversationAvailable: false, today: FIRST_DAY, firstTime: false }))
     const { wrapper } = await mountPage()
@@ -255,8 +269,8 @@ describe('StudentHomePage', () => {
     expect(todayPlan.text()).toContain('Travel Mandarin')
     expect(todayPlan.text()).toContain('Class · best after Unit 3 · no XP')
     const find = todayPlan.findAll('a').at(-1)!
-    expect(find.text()).toBe('Find classes')
-    expect(find.attributes('href')).toBe('/student/classes/find')
+    expect(find.text()).toBe('View class')
+    expect(find.attributes('href')).toBe('/student/classes/22')
   })
 
   it.each([

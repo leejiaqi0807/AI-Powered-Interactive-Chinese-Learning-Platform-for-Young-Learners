@@ -41,7 +41,7 @@ public final class PlanResponses {
     public enum PlanStatus { STARTS_TODAY, ON_TRACK, BEHIND, COMPLETE }
 
     /** UNAVAILABLE: a unit or class that left the catalogue since the plan was built. */
-    public enum StepStatus { DONE, IN_PROGRESS, NEXT, LATER, IN_MY_CLASSES, OPTIONAL, UNAVAILABLE }
+    public enum StepStatus { DONE, IN_PROGRESS, NEXT, LATER, IN_MY_CLASSES, OPTIONAL, ARCHIVED, UNAVAILABLE }
 
     /** This week's to-dos: Learn lessons done this plan week, the next lesson, a practice set and Xiaomei. */
     public enum TaskKind { LEARN_DONE, LEARN_NEXT, PRACTICE, XIAOMEI }
@@ -329,7 +329,7 @@ public final class PlanResponses {
      * "Optional · Everyday Conversations"; {@code bestAfterUnit} is the class's own "Best after Unit N" (null when it has
      * none).
      */
-    public record OptionalClass(String title, int weekFrom, Integer bestAfterUnit) {
+    public record OptionalClass(Long classId, String title, int weekFrom, Integer bestAfterUnit) {
     }
 
     /** A Practice set from the student's focus that is not done yet. */

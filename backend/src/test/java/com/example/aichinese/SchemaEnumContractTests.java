@@ -89,7 +89,8 @@ class SchemaEnumContractTests {
             Map.entry("request_topic", SupportTopic.values()),
             Map.entry("requester_role", SupportRequesterRole.values()),
             Map.entry("closed_by", SupportClosedBy.values()),
-            Map.entry("delivery_status", SupportDeliveryStatus.values()),
+            Map.entry("delivery_status", new SupportDeliveryStatus[] {
+                    SupportDeliveryStatus.PENDING, SupportDeliveryStatus.ACCEPTED, SupportDeliveryStatus.UNCONFIRMED }),
             Map.entry("lesson_kind", LearnLessonKind.values()),
             Map.entry("question_kind", LearnQuestionType.values()),
             Map.entry("publish_status", PublishStatus.values()),
@@ -147,6 +148,13 @@ class SchemaEnumContractTests {
         assertThat(checks).contains("chk_admin_invites_not_accepted_and_cancelled", "chk_ai_response_reports_snapshot_source");
         assertThat(practiceChecks).containsExactlyInAnyOrder(
                 "chk_ai_practice_checks_scores", "chk_ai_practice_checks_pronunciation");
+    }
+
+    @Test
+    void upgradedDeliveryColumnMatchesApplicationAndPreservesExistingOrdinals() throws IOException {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V2__support_in_app.sql"));
+        assertThat(extractEnumValues(sql)).containsExactlyElementsOf(
+                Arrays.stream(SupportDeliveryStatus.values()).map(Enum::name).toList());
     }
 
     private void verifyTable(String statement) {

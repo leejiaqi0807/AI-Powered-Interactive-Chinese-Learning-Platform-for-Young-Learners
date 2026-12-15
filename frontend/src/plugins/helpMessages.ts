@@ -22,7 +22,7 @@ export const helpMessages = {
       'Learn is the platform’s step-by-step path. Practice has short sets by activity type: flashcards, listening, matching and more. Classes are themed courses made by the MandarinSpark team.',
     xpQuestion: 'How do I earn XP?',
     xpAnswer:
-      'Earn XP in Learn and Practice. Reaching your daily goal keeps your streak going. Your total XP determines your rank.',
+      'Earn XP in Learn and Practice. A perfect review of a lesson finished before today earns 10 XP for each of up to three different lessons a day. Reaching your daily goal keeps your streak going. Your total XP determines your rank.',
     forgotQuestion: 'I forgot my password',
     forgotAnswer: 'Use Forgot password on the sign-in page. The emailed link works once, for 60 minutes.',
     changeEmailQuestion: 'How do I change my email?',
@@ -56,6 +56,8 @@ export const helpMessages = {
     sendRefused: 'Your message was not sent. {reason} What you wrote is still here.',
     checkConnection: 'Check your connection and try again.',
     sendFailedRetry: 'Try again in a moment.',
+    personal: 'Learners can send and track requests in Support.',
+    paused: 'Email replies are paused. We can save your message, but can only email you once delivery resumes.',
     sentTitle: 'Message sent',
     sentCopy: 'We’ll reply to {email} within 2 working days.',
     sentToast: 'Message sent. We’ll reply by email within 2 working days.',
@@ -83,7 +85,7 @@ export const helpMessages = {
       'Belajar ialah laluan langkah demi langkah platform. Latihan mempunyai set pendek mengikut jenis aktiviti: kad imbas, mendengar, padanan dan banyak lagi. Kelas ialah kursus bertema yang dibuat oleh pasukan MandarinSpark.',
     xpQuestion: 'Bagaimana saya mendapat XP?',
     xpAnswer:
-      'Kumpul XP dalam Belajar dan Latihan. Capai matlamat harian untuk mengekalkan rentetan anda. Jumlah XP anda menentukan pangkat anda.',
+      'Kumpul XP dalam Belajar dan Latihan. Ulang kaji pelajaran yang selesai sebelum hari ini dengan semua jawapan betul untuk memperoleh 10 XP setiap satu, sehingga tiga pelajaran berbeza sehari. Capai matlamat harian untuk mengekalkan rentetan anda. Jumlah XP anda menentukan pangkat anda.',
     forgotQuestion: 'Saya terlupa kata laluan',
     forgotAnswer:
       'Gunakan Lupa kata laluan di halaman log masuk. Pautan yang dihantar melalui e-mel berfungsi sekali, selama 60 minit.',
@@ -118,6 +120,9 @@ export const helpMessages = {
     sendRefused: 'Mesej anda tidak dihantar. {reason} Apa yang anda tulis masih ada.',
     checkConnection: 'Semak sambungan anda dan cuba lagi.',
     sendFailedRetry: 'Cuba lagi sebentar lagi.',
+    personal: 'Pelajar boleh menghantar dan menyemak permintaan dalam Sokongan.',
+    paused:
+      'Balasan e-mel dijeda. Kami boleh menyimpan mesej anda dan membalas melalui e-mel apabila penghantaran disambung semula.',
     sentTitle: 'Mesej dihantar',
     sentCopy: 'Kami akan membalas ke {email} dalam masa 2 hari bekerja.',
     sentToast: 'Mesej dihantar. Kami akan membalas melalui e-mel dalam masa 2 hari bekerja.',
@@ -142,7 +147,8 @@ export const helpMessages = {
     differenceAnswer:
       '“学习”是平台循序渐进的学习路径。“练习”按活动类型提供简短练习：闪卡、听力、配对等。“课堂”是 MandarinSpark 团队制作的主题课程。',
     xpQuestion: '如何获得 XP？',
-    xpAnswer: '在“学习”和“练习”中可以获得 XP。达成每日目标可以延续连续学习记录，累计 XP 决定你的段位。',
+    xpAnswer:
+      '在“学习”和“练习”中可以获得 XP。复习今天之前完成的课时，全对可得 10 XP，每天最多奖励三个不同课时。达成每日目标可以延续连续学习记录，累计 XP 决定你的段位。',
     forgotQuestion: '我忘记了密码',
     forgotAnswer: '在登录页面使用“忘记密码”。邮件中的链接只能使用一次，有效期 60 分钟。',
     changeEmailQuestion: '如何更改我的邮箱？',
@@ -174,6 +180,8 @@ export const helpMessages = {
     sendRefused: '留言未发送。{reason}你写的内容都还在。',
     checkConnection: '请检查网络连接后重试。',
     sendFailedRetry: '请稍后再试。',
+    personal: '学员可以在“支持”中提交请求并查看回复。',
+    paused: '邮件回复已暂停。留言可以正常提交，邮件服务恢复后才能通过邮箱回复。',
     sentTitle: '留言已发送',
     sentCopy: '我们会在 2 个工作日内回复到 {email}。',
     sentToast: '留言已发送。我们会在 2 个工作日内通过邮件回复。',

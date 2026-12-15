@@ -279,6 +279,8 @@ test.describe('Home and Learn', () => {
   test('the Say step is not graded, and a blocked microphone does not stop it', async ({ page }) => {
     await signInAmira(page, '/student/learn')
     const xpBefore = await numberIn(sidebarStatus(page).innerText(), /(\d+) XP/)
+    const before = await numberIn(page.getByTestId('daily-goal').innerText(), /(\d+) \/ 30 XP/)
+    await expect(page.getByTestId('daily-review')).toContainText('The four tones')
     await mapLevel(page, 1, 'The four tones · 声调', 'done').click()
     await page
       .getByRole('dialog', { name: 'The four tones · 声调' })
@@ -312,13 +314,15 @@ test.describe('Home and Learn', () => {
     await expect(say.getByRole('alert')).toContainText('say it out loud and continue')
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
 
-    // A lesson practised again is checked as usual but earns nothing the second time.
+    // A perfect replay of an earlier day's lesson earns daily review XP. This test may run on its own.
+    const earned = 10 + (before < 30 && before + 10 >= 30 ? GOAL_BONUS_XP : 0)
     await expect(page.getByRole('heading', { name: 'Lesson complete!', level: 2 })).toBeVisible()
-    await expect(page.getByRole('definition').first()).toHaveText('+0')
-    await expect(page.getByText('You earned this lesson’s XP the first time.')).toBeVisible()
+    await expect(page.getByRole('definition').first()).toHaveText('+' + earned)
+    await expect(page.getByText('Perfect daily review · +10 XP')).toBeVisible()
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await passRankUp(page, xpBefore, earned)
     await expect(page).toHaveURL(/\/student\/learn$/)
-    await expect(toast(page, 'Lesson complete')).toContainText('Lesson complete.')
-    await expect(sidebarStatus(page)).toContainText(`${xpBefore} XP`)
+    await expect(toast(page, 'Lesson complete')).toContainText('Lesson complete: +' + earned + ' XP')
+    await expect(sidebarStatus(page)).toContainText(xpBefore + earned + ' XP')
   })
 })

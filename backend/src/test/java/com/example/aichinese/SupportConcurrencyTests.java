@@ -165,8 +165,8 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         Long id = createRequest(requester);
 
         assertHttpError(() -> afterRequestRead(id,
-                () -> supportService.reply(admin, id, "Late answer", null),
-                () -> supportService.solve(admin, id)), 400);
+                () -> supportService.reply(admin, id, "Late answer", null, null),
+                () -> supportService.solve(admin, id, null)), 400);
 
         assertThat(requestRepository.findById(id).orElseThrow().getStatus()).isEqualTo(SupportRequestStatus.SOLVED);
         assertThat(messageCount(id)).isEqualTo(1);
@@ -268,12 +268,12 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails requester = requester();
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long id = createRequest(requester);
-        supportService.reply(admin, id, "An earlier answer", null);
+        supportService.reply(admin, id, "An earlier answer", null, null);
         LocalDateTime deadline = LocalDateTime.now().minusDays(1).withNano(0);
         // Bound as a Timestamp, as Hibernate binds it, so the connection's time-zone conversion applies.
         jdbc.update("update support_requests set closes_at = ? where id = ?", Timestamp.valueOf(deadline), id);
 
-        supportService.solve(admin, id);
+        supportService.solve(admin, id, null);
 
         var saved = requestRepository.findById(id).orElseThrow();
         assertThat(saved.getStatus()).isEqualTo(SupportRequestStatus.SOLVED);
@@ -318,9 +318,9 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
 
     private void writeRequest(SecurityUserDetails admin, Long id, boolean solve) {
         if (solve) {
-            supportService.solve(admin, id);
+            supportService.solve(admin, id, null);
         } else {
-            supportService.reply(admin, id, "Support reply", null);
+            supportService.reply(admin, id, "Support reply", null, null);
         }
     }
 

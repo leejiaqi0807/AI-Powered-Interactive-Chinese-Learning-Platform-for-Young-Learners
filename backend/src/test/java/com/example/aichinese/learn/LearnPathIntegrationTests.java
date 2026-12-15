@@ -48,6 +48,46 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
     private NamedParameterJdbcTemplate namedJdbc;
 
     @Test
+    void perfectReviewsKeepTheDailyGoalReachableWithoutInflatingPathProgress() throws Exception {
+        String email = uniqueEmail("daily-review");
+        String token = api.registerStudent(email);
+        StudentProfile student = studentProfile(email);
+        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 30)))
+                .andExpect(status().isOk());
+        List<LearnLesson> lessons = learnLessonRepository.findPathInOrder().stream()
+                .filter(lesson -> lesson.getLessonKind().countsAsLesson()).limit(4).toList();
+        LocalDateTime prior = LocalDateTime.now().minusDays(2);
+        completionRepository.saveAll(lessons.stream().map(lesson -> completion(student, lesson, prior)).toList());
+        String today = "/api/v1/students/today";
+        mockMvc.perform(api.authGet(today, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.dailyReview.title").value(FIRST))
+                .andExpect(jsonPath("$.data.dailyReview.xp").value(10))
+                .andExpect(jsonPath("$.data.dailyReview.dailyLimit").value(3));
+
+        LearnLesson first = lessons.getFirst();
+        String finish = LESSONS + first.getId() + "/complete";
+        mockMvc.perform(api.jsonPost(finish, token, Map.of("answers", skipAll(rightAnswers(first)))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0));
+        String submission = finish + "?operationId=" + UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(api.jsonPost(submission, token, Map.of("answers", rightAnswers(first))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.dailyReviewRewarded").value(true))
+                    .andExpect(jsonPath("$.data.xp.xpEarned").value(10));
+        }
+        assertThat(complete(token, first).path("xp").path("xpEarned").asInt()).isZero();
+        mockMvc.perform(api.authGet(today, token)).andExpect(jsonPath("$.data.dailyReview.title").value(SECOND));
+        complete(token, lessons.get(1));
+        JsonNode third = complete(token, lessons.get(2)).path("xp");
+        assertThat(third.path("goalReached").asBoolean()).isTrue();
+        assertThat(third.path("bonusXp").asInt()).isEqualTo(5);
+        assertThat(third.path("currentStreak").asInt()).isEqualTo(1);
+        assertThat(complete(token, lessons.get(3)).path("xp").path("xpEarned").asInt()).isZero();
+        mockMvc.perform(api.authGet(today, token)).andExpect(jsonPath("$.data.dailyReview").doesNotExist())
+                .andExpect(jsonPath("$.data.todayXp").value(35));
+        mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath("$.data.completedLessons").value(4));
+    }
+
+    @Test
     void aNewStudentStartsAtTheFirstLessonAndDraftUnitsAreHidden() throws Exception {
         String token = api.registerStudent(uniqueEmail("path-new"));
         JsonNode path = api.data(mockMvc.perform(api.authGet(PATH, token))
@@ -87,6 +127,25 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             }
         }
         assertThat(pathLessons).isEqualTo(publishedLessons);
+    }
+
+    @Test
+    void anEarlierGapBlocksNewLessonsWithoutTakingAwayLaterCompletions() throws Exception {
+        String email = uniqueEmail("path-gap");
+        String token = api.registerStudent(email);
+        List<LearnLesson> lessons = learnLessonRepository.findPathInOrder().stream()
+                .filter(lesson -> lesson.getLessonKind().countsAsLesson()).limit(3).toList();
+        LearnLesson done = lessons.get(1);
+        String next = LESSONS + lessons.get(2).getId();
+        completionRepository.save(completion(studentProfile(email), done, LocalDateTime.now().minusDays(1)));
+        mockMvc.perform(api.authGet(LESSONS + done.getId(), token)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(next, token)).andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost(next + "/complete", token, Map.of("answers", rightAnswers(lessons.get(2)))))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(PATH, token))
+                .andExpect(jsonPath("$.data.levels[0].units[0].lessons[2].unlockAfter").value(FIRST));
+        complete(token, lessons.getFirst());
+        mockMvc.perform(api.authGet(next, token)).andExpect(status().isOk());
     }
 
     @Test

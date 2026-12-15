@@ -12,6 +12,7 @@ public record LessonCompleteResponse(
         Integer passPercent,
         int accuracy,
         NextStop nextLesson,
+        boolean dailyReviewRewarded,
         XpResultResponse xp) {
 
     public record NextStop(String title, boolean unlockedNow) {

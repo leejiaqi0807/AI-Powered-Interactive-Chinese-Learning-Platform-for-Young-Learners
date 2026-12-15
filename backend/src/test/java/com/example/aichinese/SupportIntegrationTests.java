@@ -136,7 +136,9 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 notification.getNotificationType() == NotificationType.SUPPORT_REQUEST
                         && "New support request".equals(notification.getTitle())
                         && id.equals(notification.getTargetId()));
-        mockMvc.perform(api.authGet(OWN, token)).andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(api.authGet(OWN, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].number").value(created.path("number").asInt()))
+                .andExpect(jsonPath("$.data.items[0].requesterEmail").doesNotExist());
     }
 
     @Test
@@ -149,7 +151,36 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         assertThat(second).isEqualTo(first + 1);
     }
 
-    /** Support's reply makes the request Answered and goes to the learner by e-mail (no notification). */
+    /** Support's reply makes the request Answered and goes to the learner by e-mail and in the private thread. */
+    @Test
+    void onlyTheOwnerCanCloseAndARetryCannotCloseAReopenedThread() throws Exception {
+        String token = api.registerStudent(uniqueEmail("close-mine"));
+        String other = api.registerStudent(uniqueEmail("close-other"));
+        String admin = api.adminToken();
+        int number = createRequest(token, "Already fixed");
+        String mine = OWN + "/" + number;
+        String staff = ADMIN + "/" + supportRequestId(number);
+        long original = api.data(mockMvc.perform(api.authGet(mine, token)).andReturn())
+                .path("messages").get(0).required("id").asLong();
+        String close = mine + "/solve?operationId=" + UUID.randomUUID() + "&lastMessageId=" + original;
+        mockMvc.perform(api.authPost(close, other)).andExpect(status().isNotFound());
+        mockMvc.perform(api.authPost(close, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("SOLVED"));
+        mockMvc.perform(api.authGet(staff, admin)).andExpect(jsonPath("$.data.request.closedBy").value("REQUESTER"));
+        mockMvc.perform(api.authPost(staff + "/reopen", admin)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(close, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("OPEN"));
+        mockMvc.perform(api.jsonPost(staff + "/replies", admin, Map.of("body", "An update")))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authPost(mine + "/solve?operationId=" + UUID.randomUUID() + "&lastMessageId=" + original, token))
+                .andExpect(status().isConflict());
+        long latest = api.data(mockMvc.perform(api.authGet(mine, token)).andReturn())
+                .path("messages").get(1).required("id").asLong();
+        mockMvc.perform(api.authPost(mine + "/solve?operationId=" + UUID.randomUUID() + "&lastMessageId=" + latest, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.request.status").value("SOLVED"))
+                .andExpect(jsonPath("$.data.messages[1].body").value("An update"));
+    }
+
     @Test
     void supportRepliesByEmailToTheLearner() throws Exception {
         String email = uniqueEmail("support-flow");
@@ -182,7 +213,13 @@ class SupportIntegrationTests extends ApiIntegrationTest {
             assertThat(reply.getSubject()).isEqualTo("Re: #" + number + " Lesson video won't play");
             assertThat(reply.getText()).startsWith("Try another browser.");
         });
-        assertThat(notificationsOf(email)).isEmpty();
+        assertThat(notificationsOf(email)).singleElement().satisfies(note ->
+                assertThat(note.getTargetPath()).isEqualTo("/student/support?request=" + number));
+        mockMvc.perform(api.authGet(OWN + "/" + number, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages[1].body").value("Try another browser."))
+                .andExpect(jsonPath("$.data.messages[1].authorName").doesNotExist())
+                .andExpect(jsonPath("$.data.messages[1].deliveryStatus").doesNotExist());
         mockMvc.perform(api.authGet("/api/v1/users/me/nav-counts", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.mistakes").isNumber())
@@ -202,6 +239,11 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         request.setClosesAt(LocalDateTime.now().minusMinutes(1));
         supportRequestRepository.save(request);
 
+        mockMvc.perform(api.authGet(OWN + "/" + request.getNumber(), token))
+                .andExpect(jsonPath("$.data.request.status").value("SOLVED"))
+                .andExpect(jsonPath("$.data.request.closesAt").doesNotExist());
+        mockMvc.perform(api.jsonPost(OWN + "/" + request.getNumber() + "/replies?operationId=" + UUID.randomUUID(),
+                token, Map.of("body", "Too late"))).andExpect(status().isConflict());
         mockMvc.perform(api.authGet(ADMIN + "/" + id, adminToken))
                 .andExpect(jsonPath("$.data.request.status").value("SOLVED"))
                 .andExpect(jsonPath("$.data.request.closedBy").value("AUTO"));
@@ -298,17 +340,44 @@ class SupportIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void inboxIsScopedToTheSignedInAccountEvenWhenAVisitorUsesTheSameAddress() throws Exception {
+        String email = uniqueEmail("own-requests");
+        String token = api.registerStudent(email);
+        String other = api.registerStudent(uniqueEmail("other-requests"));
+        int number = createRequest(token, "My request");
+        int anonymous = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
+                Map.of("email", email, "topic", "ACCOUNT", "message", "Another request")).with(fromNewClient()))
+                .andExpect(status().isOk()).andReturn()).path("number").asInt();
+        mockMvc.perform(api.authGet(OWN, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalItems").value(1))
+                .andExpect(jsonPath("$.data.items[0].number").value(number));
+        mockMvc.perform(api.authGet(OWN + "/" + anonymous, token)).andExpect(status().isNotFound());
+        mockMvc.perform(api.authGet(OWN + "/" + number, other)).andExpect(status().isNotFound());
+        mockMvc.perform(api.jsonPost(OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID(),
+                other, Map.of("body", "Not mine"))).andExpect(status().isNotFound());
+        mockMvc.perform(api.authGet(OWN, api.adminToken())).andExpect(status().isForbidden());
+    }
+
+    @Test
     void learnersSendRequestsAndOnlyAdminsUseTheQueue() throws Exception {
         String ownerToken = api.registerStudent(uniqueEmail("support-owner"));
-        Long id = supportRequestId(createRequest(ownerToken, "Private"));
+        int number = createRequest(ownerToken, "Private");
+        Long id = supportRequestId(number);
         String adminToken = api.adminToken();
 
         mockMvc.perform(api.authGet(ADMIN, ownerToken)).andExpect(status().isForbidden());
         mockMvc.perform(api.authGet(ADMIN + "/" + id, ownerToken)).andExpect(status().isForbidden());
         mockMvc.perform(api.authPost(ADMIN + "/" + id + "/solve", ownerToken)).andExpect(status().isForbidden());
         mockMvc.perform(api.authPost(ADMIN + "/" + id + "/reopen", ownerToken)).andExpect(status().isForbidden());
-        mockMvc.perform(api.authPost(OWN + "/" + id + "/solve", ownerToken)).andExpect(status().isNotFound());
-        // Admins answer requests; they don't send them.
+        // Closing requires a version and an operation ID, and the learner endpoint uses public ticket numbers.
+        mockMvc.perform(api.authPost(OWN + "/" + number + "/solve", ownerToken)).andExpect(status().isBadRequest());
+        String solve = "/solve?lastMessageId=1&operationId=" + UUID.randomUUID();
+        mockMvc.perform(api.authPost(OWN + "/" + Integer.MAX_VALUE + solve, ownerToken))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(api.authPost(OWN + "/" + number + solve, adminToken)).andExpect(status().isForbidden());
+        mockMvc.perform(api.authGet(OWN + "/" + number, ownerToken))
+                .andExpect(jsonPath("$.data.request.status").value("OPEN"));
+        // An admin without the learner role only has access to the staff queue.
         mockMvc.perform(newRequest(adminToken, "From an admin")).andExpect(status().isForbidden());
     }
 
@@ -374,7 +443,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
     void failedDeliveryKeepsTheTicketOpenAndRetryDoesNotSendAgain() throws Exception {
         String email = uniqueEmail("reply-retry");
         String token = api.registerStudent(email);
-        long requestId = supportRequestId(createRequest(token, "Need help"));
+        int number = createRequest(token, "Need help");
+        long requestId = supportRequestId(number);
         String admin = api.adminToken();
         String route = ADMIN + "/" + requestId + "/replies?operationId=" + UUID.randomUUID();
         var reply = Map.of("body", "Please check your inbox.");
@@ -387,6 +457,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.messages.length()").value(2))
                     .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("UNCONFIRMED"));
         }
+        mockMvc.perform(api.authGet(OWN + "/" + number, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages.length()").value(1));
         mockMvc.perform(api.jsonPost(route, admin, Map.of("body", "Another answer"))).andExpect(status().isConflict());
         assertThat(supportReplies(mailSender, email)).hasSize(1);
         assertThat(jdbc.queryForObject("select count(*) from audit_logs where action_type = 'SUPPORT_REPLY_SENT' and target_id = ?",

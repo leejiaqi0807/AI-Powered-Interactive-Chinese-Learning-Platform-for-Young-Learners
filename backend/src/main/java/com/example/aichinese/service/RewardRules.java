@@ -18,6 +18,9 @@ public final class RewardRules {
     public static final int DAILY_GOAL_BONUS_XP = 5;
     /** Once a day, for a review that clears at least one mistake. */
     public static final int MISTAKES_REVIEW_XP = 10;
+    /** A perfect replay of a lesson first finished on an earlier platform day. */
+    public static final int DAILY_REVIEW_XP = 10;
+    public static final int DAILY_REVIEW_LIMIT = 3;
 
     public static final int STREAK_EXPLORER_DAYS = 3;
     public static final int TEN_DAY_STREAK_DAYS = 10;

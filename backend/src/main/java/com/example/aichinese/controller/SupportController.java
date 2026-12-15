@@ -1,17 +1,25 @@
 package com.example.aichinese.controller;
 
+import java.util.UUID;
+
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.example.aichinese.dto.ApiResponse;
+import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.support.CreateSupportRequest;
+import com.example.aichinese.dto.support.LearnerSupport;
+import com.example.aichinese.dto.support.SupportReplyRequest;
 import com.example.aichinese.dto.support.SupportRequestCreatedResponse;
 import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -21,7 +29,7 @@ import jakarta.validation.Valid;
 
 import lombok.RequiredArgsConstructor;
 
-/** A learner's "Report a problem" (for example under a class video that does not load); support replies by e-mail. */
+/** Account-bound support requests and replies, identified by the ticket number shown to the learner. */
 @RestController
 @RequestMapping("/api/v1/users/me/support")
 @RequiredArgsConstructor
@@ -29,6 +37,36 @@ public class SupportController {
 
     private final SupportService supportService;
     private final PublicAuthRequestLimiter rateLimiter;
+
+    @GetMapping
+    public ApiResponse<PageResponse<LearnerSupport.Ticket>> list(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        return ApiResponse.success("Support requests retrieved.", supportService.mine(currentUser, page, size));
+    }
+
+    @GetMapping("/{number}")
+    public ApiResponse<LearnerSupport.Conversation> conversation(
+            @AuthenticationPrincipal SecurityUserDetails currentUser, @PathVariable int number) {
+        return ApiResponse.success("Support request retrieved.", supportService.conversation(currentUser, number));
+    }
+
+    @PostMapping("/{number}/replies")
+    public ApiResponse<LearnerSupport.Conversation> followUp(
+            @AuthenticationPrincipal SecurityUserDetails currentUser, @PathVariable int number,
+            @RequestParam UUID operationId, @Valid @RequestBody SupportReplyRequest reply) {
+        rateLimiter.checkLearnerSupportAllowed(currentUser.getUserId());
+        return ApiResponse.success("Support request sent.",
+                supportService.followUp(currentUser, number, reply.body(), operationId));
+    }
+
+    @PostMapping("/{number}/solve")
+    public ApiResponse<LearnerSupport.Conversation> solve(
+            @AuthenticationPrincipal SecurityUserDetails currentUser, @PathVariable int number,
+            @RequestParam long lastMessageId, @RequestParam UUID operationId) {
+        return ApiResponse.success("Marked as solved.",
+                supportService.solveMine(currentUser, number, lastMessageId, operationId));
+    }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<SupportRequestCreatedResponse> create(

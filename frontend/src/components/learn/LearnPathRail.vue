@@ -28,6 +28,10 @@
       <DataNotice :error="todayError" :on-retry="onRetryToday" />
     </section>
 
+    <section v-if="today?.dailyReview" class="learn-rail-section">
+      <DailyReviewLink :review="today.dailyReview" />
+    </section>
+
     <section v-if="today && today.mistakesWaiting > 0" class="learn-rail-section" data-testid="practise-card">
       <h2 class="learn-rail-heading">{{ t('learn.practiseWhatYouLearned') }}</h2>
       <p class="learn-rail-note">
@@ -50,6 +54,7 @@ import { learnMessages } from '@/plugins/learnMessages'
 import type { LearnPath, PathCheckpoint, TodaySummary } from '@/types/learn'
 
 import DailyGoalMeter from './DailyGoalMeter.vue'
+import DailyReviewLink from './DailyReviewLink.vue'
 
 /**
  * The Learn page's fixed side column: what the next lessons unlock, today's goal and the mistakes to practise (only

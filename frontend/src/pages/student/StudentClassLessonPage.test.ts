@@ -452,9 +452,7 @@ describe('StudentClassLessonPage', () => {
     )
     expect(sent.message).toContain('Browser: ')
     expect(wrapper.find('[data-testid="report-problem"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="toast"]').text()).toBe(
-      'Message sent. We’ll reply by email within 2 working days.',
-    )
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Message sent. Track it in Support.')
   })
 
   it('attaches the lesson path without query parameters or fragments to a video ticket', async () => {

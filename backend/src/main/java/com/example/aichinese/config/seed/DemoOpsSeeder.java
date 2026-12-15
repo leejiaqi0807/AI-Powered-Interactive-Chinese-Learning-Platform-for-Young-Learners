@@ -143,7 +143,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
         goalRequest.recordSupportReply(clock.daysAgo(1, 10, 5));
         save(goalRequest, "I finished a lesson last night, but my daily goal still showed 10 of 20 XP this morning.",
                 admin, "Thanks for telling us. You finished the lesson after midnight, so its XP counts for the next day. "
-                        + "If it happens again, use the Help form and include your request number.");
+                        + "If this happens again, reply here before the request closes.");
 
         SupportRequest emailRequest = request(1039, null, SupportTopic.ACCOUNT,
                 "How do I change my email address?", OTHER_VISITOR_EMAIL, clock.daysAgo(1, 13, 20));

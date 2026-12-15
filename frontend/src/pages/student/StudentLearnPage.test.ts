@@ -255,6 +255,15 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.findAll('[data-testid="guidebook-2"]')).toHaveLength(1)
   })
 
+  it('links to the daily review and shows the reward and daily limit supplied by the server', async () => {
+    api.today.mockResolvedValue(today({ dailyReview: { lessonId: 12, title: 'Tones', xp: 10, dailyLimit: 3 } }))
+    const card = (await mountPage()).get('[data-testid="daily-review"]')
+    expect(card.text()).toContain('Daily review · Tones')
+    expect(card.text()).toContain('+10 XP')
+    expect(card.text()).toContain('3 different lessons')
+    expect(card.get('a').attributes('href')).toBe('/student/learn/lessons/12')
+  })
+
   it('shows the next goal, the daily goal and the waiting mistakes in the side column', async () => {
     const wrapper = await mountPage()
 

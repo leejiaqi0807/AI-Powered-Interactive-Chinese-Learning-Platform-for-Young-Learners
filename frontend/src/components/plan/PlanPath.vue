@@ -68,7 +68,8 @@
           >
           <span class="tag is-sm">{{ step.percent }}%</span>
         </p>
-        <p v-if="step.nextLesson" class="plan-road-meta">
+        <p v-if="step.status === 'ARCHIVED'" class="plan-road-meta">{{ statusLabel(step) }}</p>
+        <p v-else-if="step.nextLesson" class="plan-road-meta">
           {{ t('plan.path.classNext', { title: step.nextLesson.title }) }}
         </p>
         <RouterLink

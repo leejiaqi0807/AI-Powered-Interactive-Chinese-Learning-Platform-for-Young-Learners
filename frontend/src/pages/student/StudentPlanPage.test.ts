@@ -69,6 +69,19 @@ describe('StudentPlanPage', () => {
     },
   )
 
+  it('keeps archived classes and results reachable as read only', async () => {
+    const plan = learningPlan()
+    api.plan.mockResolvedValue({
+      ...plan,
+      steps: plan.steps.map((step) => (step.joined ? { ...step, status: 'ARCHIVED', nextLesson: null } : step)),
+    })
+    const { wrapper } = await mountPage()
+    const joined = wrapper.get('[data-testid="plan-step-2"]')
+    expect(joined.text()).toContain('Archived · read only')
+    expect(joined.text()).toContain('40%')
+    expect(joined.get('a').attributes('href')).toBe('/student/classes/21')
+  })
+
   it('shows the goal, the stats, this week and the road from You to the goal', async () => {
     const { wrapper } = await mountPage()
 

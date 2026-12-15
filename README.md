@@ -5,8 +5,8 @@ team). Learners get a learning path with XP, ranks, streaks and badges, a level 
 practice library (flashcards, listening, tracing, drag & drop, matching, typing and a mistakes review), an AI helper
 (talk partner, Ask SparkBot, quick quiz and story generators, pronunciation and handwriting checks), themed
 classes made by the MandarinSpark team, and notifications. Admins create and publish the classes and lessons, run the
-learning path and practice library, answer support requests (from the Help page and from learners' "Contact support"
-dialog; replies go by e-mail), review AI reports and settings, manage users and read analytics and the audit log. The
+learning path and practice library, answer support requests from Help, the learner inbox and class lessons, review
+AI reports and settings, manage users and read analytics and the audit log. The
 interface is available in English, Bahasa Melayu and Simplified Chinese, and every e-mail is written in its reader's
 language: an account's preferred language (set at sign-up and kept current by the language switch), the inviting
 admin's language for an admin invite, and for support's reply to a visitor the language of the Help page they wrote
@@ -27,8 +27,9 @@ The frontend calls the REST API under `/api/v1`; in development Vite proxies `/a
 
 ## Backend profiles
 
-All profiles use Flyway to apply `backend/src/main/resources/db/migration/V1__schema.sql` and Hibernate to
-validate the mappings. For a new installation, point `DB_NAME` at an empty database. Persistent profiles preserve
+All profiles apply the versioned Flyway migrations in `backend/src/main/resources/db/migration/` in order.
+V2 adds the `IN_APP` delivery status for support replies and preserves existing delivery records. Hibernate
+validates the mappings after migration. For a new installation, point `DB_NAME` at an empty database. Persistent profiles preserve
 the data on restart. If Flyway reports a conflicting schema or checksum, keep that database intact and choose a
 separate empty database for this installation.
 
@@ -333,4 +334,19 @@ The admin AI settings and hint rules each have their own revision; so does each 
   later" discards it.
 - Operation receipts make retries safe for practice answers and completion, creating classes, units, lessons, activities, quizzes and questions, goal edits, support submissions, learner reports of AI answers, and requests to send or resend admin invitations. The web client supplies the same UUID while retrying an unconfirmed action. A new submission gets a new UUID.
 - When email is disabled, requesting a password reset, email address change or administrator invitation leaves existing links valid. Both known and unknown addresses receive the same password-reset response. The daily admin summary keeps the day available until mail resumes, and the Account page shows the pause while retaining the saved preference.
-- Every support reply records its email transport outcome. SMTP acceptance starts the seven-day closing period. An unconfirmed attempt stays visible for staff follow-up.
+- A perfect review of a lesson or unit review first completed before the current platform day earns 10 XP. The
+  server awards this once per lesson for up to three different lessons per day. Checkpoints and bonus chests are
+  excluded. Daily reviews count toward the goal and streak and leave first-completion progress unchanged.
+- If an earlier unit returns to the published path, completed lessons stay available for review. New lessons
+  require all earlier mandatory stops. Home, Learn and the plan use the same next prerequisite. Archived joined
+  classes retain completed credit and read-only access, with no unfinished work scheduled.
+- Learners can read their own requests at `/student/support`, including those sent from a lesson. The public Help
+  form always creates a visitor request, even when the email matches an account. Visitors receive replies by email.
+  With mail enabled, SMTP acceptance publishes a learner reply to the inbox. Unconfirmed email attempts remain
+  open for staff attention. With mail disabled, learners receive replies in the inbox and visitor replies wait.
+- An answered request closes automatically after seven days. A learner follow-up before the deadline reopens the
+  same request in the support queue. Learners can also close their own requests and read the history afterwards.
+  Staff replies and solves send `lastMessageId` to prevent acting on an
+  outdated conversation. Retrying an acknowledged reply with the same `operationId` returns the current thread.
+- Learner notifications link to the specific support request or reviewed AI report. A report remains readable
+  under `/student/ai/ask?report=<id>` when the AI provider is off or the report is past the first history page.

@@ -187,6 +187,6 @@ class PlatformSettingsServiceTests {
 
     private PlatformSettingsService service(AiProperties aiProperties) {
         return new PlatformSettingsService(repository, auditLogRepository, auditLogService, currentAccount, limiter,
-                AiTestSupport.availability(aiProperties));
+                AiTestSupport.availability(aiProperties), new com.example.aichinese.config.EmailProperties(false, null, null));
     }
 }

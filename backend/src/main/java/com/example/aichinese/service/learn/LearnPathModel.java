@@ -16,7 +16,7 @@ import com.example.aichinese.repository.LearnLessonRepository.PathEntry;
 
 /**
  * One student's view of the published path: which stops are done, open or locked. Stops unlock in order: a lesson,
- * review or checkpoint opens when the required stop before it is done; a bonus chest opens with the stop after it
+ * review or checkpoint opens once all earlier required stops are done; a bonus chest opens with the stop after it
  * but is optional, so nothing waits for it. Level 2 therefore opens with the Level 1 checkpoint.
  *
  * <p>What counts as a lesson is the same everywhere a student (or the admin editor) sees a count: a unit's lessons and
@@ -37,8 +37,9 @@ final class LearnPathModel {
         var byUnit = entries.stream().collect(Collectors.groupingBy(
                 entry -> entry.unit().getId(), LinkedHashMap::new, Collectors.toList()));
         List<UnitNode> nodes = new ArrayList<>();
-        StopNode previousRequired = null;
-        LearnUnit previousUnit = null;
+        // A republished unit can put unfinished lessons before existing completions. Keep those
+        // completions playable without letting them open new stops beyond a missing prerequisite.
+        LearnLesson prerequisite = null;
         for (List<PathEntry> rows : byUnit.values()) {
             LearnUnit unit = rows.getFirst().unit();
             List<StopNode> stops = new ArrayList<>();
@@ -56,18 +57,16 @@ final class LearnPathModel {
                         completedCount++;
                     }
                 }
-                boolean open = previousRequired == null || previousRequired.state() == StopState.DONE;
+                boolean open = prerequisite == null;
                 StopState state = done ? StopState.DONE : open ? StopState.AVAILABLE : StopState.LOCKED;
-                StopNode stop = new StopNode(lesson, lessonCount, state,
-                        previousRequired == null ? null : previousRequired.lesson());
+                StopNode stop = new StopNode(lesson, lessonCount, state, prerequisite);
                 stops.add(stop);
                 stopsById.put(lesson.getId(), stop);
-                if (stop.required()) {
-                    previousRequired = stop;
+                if (stop.required() && !done) {
+                    prerequisite = lesson;
                 }
             }
-            nodes.add(new UnitNode(unit, stops, lessonCount, completedCount, previousUnit));
-            previousUnit = unit;
+            nodes.add(new UnitNode(unit, stops, lessonCount, completedCount));
         }
         units = List.copyOf(nodes);
     }
@@ -125,10 +124,10 @@ final class LearnPathModel {
     }
 
     /**
-     * A unit with its stops; {@code previousUnit} must be finished before it opens. The last unit of a level also holds
+     * A unit with its stops. The last unit of a level also holds
      * the level's checkpoint, which is not part of its state.
      */
-    record UnitNode(LearnUnit unit, List<StopNode> stops, int lessonCount, int completedCount, LearnUnit previousUnit) {
+    record UnitNode(LearnUnit unit, List<StopNode> stops, int lessonCount, int completedCount) {
 
         UnitState state() {
             if (lessonCount > 0 && completedCount == lessonCount) {

@@ -62,7 +62,7 @@ export interface SupportMessage {
   id: number
   fromSupport: boolean
   /** The email delivery of a reply from support; null for a requester's message. */
-  deliveryStatus: 'PENDING' | 'ACCEPTED' | 'UNCONFIRMED' | null
+  deliveryStatus: 'PENDING' | 'ACCEPTED' | 'UNCONFIRMED' | 'IN_APP' | null
   authorName: string | null
   body: string
   createdAt: string
@@ -88,8 +88,18 @@ export interface NewSupportRequest {
   screenshot?: File | null
 }
 
-/** The address support's e-mail reply goes to after a request is created. */
+export type LearnerTicket = Pick<
+  SupportRequestSummary,
+  'number' | 'subject' | 'topic' | 'status' | 'createdAt' | 'closesAt'
+>
+
+export interface LearnerConversation {
+  request: LearnerTicket
+  messages: Pick<SupportMessage, 'id' | 'body' | 'fromSupport' | 'createdAt'>[]
+}
+
 export interface SupportRequestCreated {
+  number: number
   email: string
 }
 

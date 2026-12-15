@@ -15,6 +15,7 @@ const EXPECTED_SIDEBARS = {
     '/student/ai',
     '/student/classes',
     '/student/progress',
+    '/student/support',
   ],
   ADMIN: [
     '/admin/dashboard',

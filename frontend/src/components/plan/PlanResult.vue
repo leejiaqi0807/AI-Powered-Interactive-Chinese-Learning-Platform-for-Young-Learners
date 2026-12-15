@@ -190,7 +190,9 @@ const toLearn = computed(() => {
 
 /** What the daily time is for: Learn lessons, and the first class from its week, or optional classes after the milestone. */
 const dailyTimeFor = computed(() => {
-  const classes = props.plan.steps.filter((step) => step.kind === 'CLASS' && step.status !== 'UNAVAILABLE')
+  const classes = props.plan.steps.filter(
+    (step) => step.kind === 'CLASS' && step.status !== 'UNAVAILABLE' && step.status !== 'ARCHIVED',
+  )
   const firstClass = classes[0]
   if (!firstClass) return t('plan.result.weekLearn')
   const hasOptionalClass = classes.some((step) => !step.joined)

@@ -14,6 +14,8 @@ import type {
   AuditEntry,
   AuditQuery,
   EmailChangeResponse,
+  LearnerConversation,
+  LearnerTicket,
   NewSupportRequest,
   NotificationPreferences,
   SupportQueueResponse,
@@ -70,11 +72,22 @@ export const accountOpsApi = {
   },
 }
 
-/**
- * A signed-in learner's "Contact support" (S11.03, X2.21): support answers by e-mail, so the answer is the address the
- * reply goes to.
- */
+/** Private requests made in the learner workspace, including those sent from a lesson. */
 export const supportApi = {
+  list(page: number) {
+    return apiGet<PageResponse<LearnerTicket>>('/users/me/support', { params: { page, size: 8 } })
+  },
+  get(number: number) {
+    return apiGet<LearnerConversation>(`/users/me/support/${number}`)
+  },
+  solve(number: number, lastMessageId: number, operationId: string) {
+    return apiPost<LearnerConversation>(`/users/me/support/${number}/solve`, undefined, {
+      params: { lastMessageId, operationId },
+    })
+  },
+  followUp(number: number, body: string, operationId: string) {
+    return apiPost<LearnerConversation>(`/users/me/support/${number}/replies`, { body }, withOperationId(operationId))
+  },
   create(request: NewSupportRequest, operationId?: string) {
     const form = new FormData()
     form.append('topic', request.topic)
@@ -131,11 +144,15 @@ export const adminSupportApi = {
   get(id: number) {
     return apiGet<SupportRequestDetail>(`/admin/support/${id}`)
   },
-  reply(id: number, body: string, operationId?: string) {
-    return apiPost<SupportRequestDetail>(`/admin/support/${id}/replies`, { body }, withOperationId(operationId))
+  reply(id: number, body: string, operationId?: string, lastMessageId?: number) {
+    return apiPost<SupportRequestDetail>(
+      `/admin/support/${id}/replies`,
+      { body },
+      { params: { operationId, lastMessageId } },
+    )
   },
-  solve(id: number) {
-    return apiPost<SupportRequestDetail>(`/admin/support/${id}/solve`)
+  solve(id: number, lastMessageId?: number) {
+    return apiPost<SupportRequestDetail>(`/admin/support/${id}/solve`, undefined, { params: { lastMessageId } })
   },
   /** The Undo of Mark as solved: back to Answered after a reply, otherwise Open. */
   reopen(id: number) {

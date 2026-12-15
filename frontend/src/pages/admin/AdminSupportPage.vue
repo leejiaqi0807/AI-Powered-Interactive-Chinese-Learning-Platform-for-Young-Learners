@@ -142,7 +142,11 @@
                   {{ t('adminSupport.refreshDelivery') }}
                 </button>
                 <button
-                  v-if="message.deliveryStatus !== 'ACCEPTED' && current.request.status !== 'SOLVED' && !reply"
+                  v-if="
+                    (message.deliveryStatus === 'PENDING' || message.deliveryStatus === 'UNCONFIRMED') &&
+                    current.request.status !== 'SOLVED' &&
+                    !reply
+                  "
                   class="btn btn-secondary btn-sm"
                   type="button"
                   :disabled="pendingAction !== null"
@@ -173,7 +177,7 @@
 
           <p v-if="statusNote" class="admin-meta">{{ statusNote }}</p>
 
-          <!-- A solved request takes no reply; a reply goes to the requester by e-mail (A1.03, A1.04). -->
+          <!-- A solved request takes no reply. -->
           <form
             v-if="current.request.status !== 'SOLVED'"
             class="admin-section"
@@ -288,6 +292,7 @@ const EMPTY_KEYS: Record<SupportStatus, { title: string; hint: string }> = {
 const DELIVERY_STATUS_KEYS: Readonly<Record<NonNullable<SupportMessage['deliveryStatus']>, string>> = {
   PENDING: 'adminSupport.deliveryPending',
   ACCEPTED: 'adminSupport.deliveryAccepted',
+  IN_APP: 'adminSupport.deliveryInApp',
   UNCONFIRMED: 'adminSupport.deliveryUnconfirmed',
 }
 
@@ -492,10 +497,12 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
   }
 }
 
+const lastMessageId = computed(() => current.value?.messages.at(-1)?.id)
+
 async function submitReply(targetId: number, body: string) {
   const submission = replySubmissions.get(targetId) ?? retryableSubmission()
   replySubmissions.set(targetId, submission)
-  const updated = await submission.send(body, (key) => adminSupportApi.reply(targetId, body, key))
+  const updated = await submission.send(body, (key) => adminSupportApi.reply(targetId, body, key, lastMessageId.value))
   replySubmissions.delete(targetId)
   return updated
 }
@@ -562,7 +569,7 @@ async function changeRequest(action: SupportAction, targetId: number, undo = fal
 
 async function updateStatus(id: number, action: 'solve' | 'reopen', session: number): Promise<SupportRequestDetail> {
   try {
-    return await adminSupportApi[action](id)
+    return action === 'solve' ? await adminSupportApi.solve(id, lastMessageId.value) : await adminSupportApi.reopen(id)
   } catch (failure) {
     if (!isWriteOutcomeUnknown(failure) || session !== getAuthSessionVersion()) throw failure
     const latest = await adminSupportApi.get(id).catch(() => null)

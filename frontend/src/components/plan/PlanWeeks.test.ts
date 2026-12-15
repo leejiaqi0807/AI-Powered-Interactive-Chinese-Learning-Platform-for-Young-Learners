@@ -23,6 +23,12 @@ describe('PlanWeeks', () => {
     ])
   })
 
+  it('leaves archived classes out of the weekly workload', () => {
+    const base = learningPlan()
+    const steps = base.steps.map((step) => (step.joined ? { ...step, status: 'ARCHIVED' as const } : step))
+    expect(weekSchedule({ ...base, steps }).rows[0]).toEqual(['Wk 1', 'Review Unit 1 · Say hello'])
+  })
+
   it('names the optional classes in the order the learner picked, and leaves out one no longer available', () => {
     const base = learningPlan()
     const optional = base.steps[3]!
