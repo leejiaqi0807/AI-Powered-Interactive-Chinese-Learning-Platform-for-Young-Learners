@@ -109,7 +109,7 @@ describe('LessonActivityDrawer', () => {
     expect(wrapper.find('.lesson-rows-head button').exists()).toBe(false)
   })
 
-  it('keeps an older Flashcards activity without cards on the key phrases until cards are added', async () => {
+  it('keeps the lesson’s key phrases selected until the admin adds custom cards', async () => {
     const activity = editorActivity('FLASHCARDS', 1, 'University Life Phrases')
     const wrapper = mountDrawer({ type: 'FLASHCARDS', activity })
 

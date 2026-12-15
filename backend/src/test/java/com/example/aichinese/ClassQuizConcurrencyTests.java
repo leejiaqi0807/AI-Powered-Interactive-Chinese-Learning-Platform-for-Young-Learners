@@ -195,7 +195,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
     private void editThirdQuestion(String adminToken, long lessonId, String prompt) throws Exception {
         String lesson = "/api/v1/admin/lessons/" + lessonId;
         long thirdQuestion = api.data(mockMvc.perform(api.authGet(lesson, adminToken)).andReturn())
-                .path("quizzes").get(0).path("questions").get(2).path("id").asLong();
+                .required("quiz").path("questions").get(2).path("id").asLong();
         Map<String, Object> changed = new HashMap<>(LearningApiTestClient.quizQuestions().get(2));
         changed.put("questionText", prompt);
         mockMvc.perform(api.jsonPut(lesson + "/questions/" + thirdQuestion, adminToken, changed))

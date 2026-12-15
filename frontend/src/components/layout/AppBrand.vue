@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 
-const brandMarkUrl = `${import.meta.env.BASE_URL}favicon.svg?v=starbook`
+const brandMarkUrl = `${import.meta.env.BASE_URL}favicon.svg`
 
 /** The brand links home: the public landing page, or the role's home in the sidebar. */
 defineProps<{ to: string }>()

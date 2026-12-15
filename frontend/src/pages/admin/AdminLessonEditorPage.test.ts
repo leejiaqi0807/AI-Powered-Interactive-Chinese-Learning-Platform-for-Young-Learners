@@ -43,7 +43,7 @@ function question(number: number, aiDraft = false): EditorQuestion {
   })
 }
 
-function quiz(count = 5): LessonEditor['quizzes'][number] {
+function quiz(count = 5): NonNullable<LessonEditor['quiz']> {
   return {
     id: 3,
     hintsAllowed: true,
@@ -54,8 +54,8 @@ function quiz(count = 5): LessonEditor['quizzes'][number] {
 
 /** A complete published lesson: what A3.22 shows. */
 function lesson(id = 13, overrides: Partial<LessonEditor> = {}): LessonEditor {
-  const quizzes = overrides.quizzes ?? [quiz()]
-  const questionCount = quizzes[0]?.questions.length ?? 0
+  const lessonQuiz = overrides.quiz === undefined ? quiz() : overrides.quiz
+  const questionCount = lessonQuiz?.questions.length ?? 0
   return draftLesson({
     lessonId: id,
     classTitle: 'Mandarin for Campus Life',
@@ -81,12 +81,12 @@ function lesson(id = 13, overrides: Partial<LessonEditor> = {}): LessonEditor {
         ],
       }),
     ],
-    quizzes,
+    quiz: lessonQuiz,
     checklist: {
       videoAdded: true,
       keyPhrasesAdded: true,
       activitiesComplete: true,
-      quizzesReady: questionCount === 5,
+      quizReady: questionCount === 5,
       pinyinComplete: true,
     },
     ...overrides,
@@ -145,7 +145,7 @@ describe('AdminLessonEditorPage', () => {
   })
 
   it('says how many questions the quiz still needs when the rest is there', async () => {
-    api.get.mockResolvedValue(lesson(13, { status: 'DRAFT', quizzes: [quiz(4)] }))
+    api.get.mockResolvedValue(lesson(13, { status: 'DRAFT', quiz: quiz(4) }))
     const { wrapper } = await mountEditor()
 
     expect(publishHint(wrapper).text()).toBe('Add 1 question to publish. A lesson quiz has exactly 5.')
@@ -610,7 +610,7 @@ describe('AdminLessonEditorPage', () => {
   it('deletes a question at once and puts it back in its place with Undo (A3.36)', async () => {
     const full = lesson(13, { hasUnpublishedChanges: true })
     api.get.mockResolvedValue(full)
-    api.deleteQuestion.mockResolvedValue(lesson(13, { hasUnpublishedChanges: true, quizzes: [quiz(4)] }))
+    api.deleteQuestion.mockResolvedValue(lesson(13, { hasUnpublishedChanges: true, quiz: quiz(4) }))
     api.addQuestion.mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce(full)
     const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/quiz')
 
@@ -652,7 +652,7 @@ describe('AdminLessonEditorPage', () => {
   })
 
   it('lets the admin keep or explicitly leave unconfirmed AI questions when switching tabs', async () => {
-    api.get.mockResolvedValue(lesson(13, { status: 'DRAFT', quizzes: [quiz(4)] }))
+    api.get.mockResolvedValue(lesson(13, { status: 'DRAFT', quiz: quiz(4) }))
     api.addQuestion.mockRejectedValueOnce(new Error('lost reply'))
     const path = '/admin/content/classes/5/lessons/13'
     const { wrapper, router } = await mountEditor(path + '/quiz')
@@ -687,9 +687,9 @@ describe('AdminLessonEditorPage', () => {
 
   it('puts a deleted AI draft back as one, so publishing still waits for it', async () => {
     const full = lesson(13, { status: 'DRAFT' })
-    full.quizzes[0]!.questions[4] = question(5, true)
+    full.quiz!.questions[4] = question(5, true)
     api.get.mockResolvedValue(full)
-    api.deleteQuestion.mockResolvedValue(lesson(13, { status: 'DRAFT', quizzes: [quiz(4)] }))
+    api.deleteQuestion.mockResolvedValue(lesson(13, { status: 'DRAFT', quiz: quiz(4) }))
     api.addQuestion.mockResolvedValue(full)
     const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/quiz')
 
@@ -709,10 +709,10 @@ describe('AdminLessonEditorPage', () => {
 
   it('waits to publish until every AI draft is kept or edited (A3.28, A3.37)', async () => {
     const drafted = lesson(13, { status: 'DRAFT' })
-    drafted.quizzes[0]!.questions[3] = question(4, true)
-    drafted.quizzes[0]!.questions[4] = question(5, true)
+    drafted.quiz!.questions[3] = question(4, true)
+    drafted.quiz!.questions[4] = question(5, true)
     const oneLeft = lesson(13, { status: 'DRAFT' })
-    oneLeft.quizzes[0]!.questions[4] = question(5, true)
+    oneLeft.quiz!.questions[4] = question(5, true)
     api.get.mockResolvedValue(drafted)
     api.keepQuestion.mockResolvedValueOnce(oneLeft).mockResolvedValueOnce(lesson(13, { status: 'DRAFT' }))
     const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/quiz')
@@ -766,7 +766,7 @@ describe('AdminLessonEditorPage', () => {
   })
 
   it('points an empty lesson to Content even when quiz settings already exist (A3.21)', async () => {
-    api.get.mockResolvedValue(draftLesson({ quizzes: [quiz(0)] }))
+    api.get.mockResolvedValue(draftLesson({ quiz: quiz(0) }))
     const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/21/preview')
 
     expect(wrapper.text()).toContain('Nothing to preview yet')
@@ -778,7 +778,7 @@ describe('AdminLessonEditorPage', () => {
 
   it.each<[string, Partial<LessonEditor>, string]>([
     ['activity', { activities: [editorActivity('FLASHCARDS', 1, 'Campus greetings')] }, 'Campus greetings'],
-    ['quiz', { quizzes: [quiz(1)] }, '1 question'],
+    ['quiz', { quiz: quiz(1) }, '1 question'],
   ])('previews a saved %s before a video or key phrases have been added', async (_, parts, expected) => {
     api.get.mockResolvedValue(draftLesson(parts))
     const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/21/preview')
@@ -803,7 +803,7 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.text()).toContain('Activity 2 · Tracing')
     expect(wrapper.text()).toContain('5 questions')
     expect(buttonNamed(wrapper, 'Start quiz').element.disabled).toBe(true)
-    // An older Flashcards activity without cards uses the key phrases.
+    // An empty card list selects the lesson’s key phrases.
     expect(wrapper.text()).toContain('Cards from the lesson’s key phrases')
   })
 

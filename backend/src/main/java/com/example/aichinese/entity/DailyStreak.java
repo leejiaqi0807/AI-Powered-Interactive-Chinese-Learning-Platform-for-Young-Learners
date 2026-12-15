@@ -10,7 +10,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import lombok.Getter;
 import lombok.Setter;
@@ -18,9 +17,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "daily_streaks", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_daily_streaks_student", columnNames = { "student_id" })
-})
+@Table(name = "daily_streaks")
 public class DailyStreak extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

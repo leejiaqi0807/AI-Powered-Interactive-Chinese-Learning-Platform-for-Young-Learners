@@ -122,7 +122,6 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { LessonEditor } from '@/types/adminClasses'
-import { lessonQuiz } from '@/utils/lessonEditor'
 
 import KeyPhraseCards from './KeyPhraseCards.vue'
 
@@ -135,7 +134,7 @@ const { t } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: cl
 const headingId = useId()
 
 const hasLessonContent = computed(() => Boolean(props.editor.video || props.editor.keyPhrases.length))
-const quiz = computed(() => lessonQuiz(props.editor))
+const quiz = computed(() => props.editor.quiz)
 const facts = computed(() =>
   t(quiz.value ? 'lessonEditor.preview.facts' : 'lessonEditor.preview.factsNoQuiz', props.editor.activities.length),
 )

@@ -3,7 +3,6 @@ package com.example.aichinese.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -22,10 +21,7 @@ import com.example.aichinese.entity.base.BaseEntity;
 @Getter
 @Setter
 @Entity
-@Table(name = "served_hints", indexes = {
-        @Index(name = "idx_served_hints_student_item", columnList = "student_id,item_ref,created_at"),
-        @Index(name = "idx_served_hints_student_run", columnList = "student_id,run_id,item_ref")
-})
+@Table(name = "served_hints")
 public class ServedHint extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

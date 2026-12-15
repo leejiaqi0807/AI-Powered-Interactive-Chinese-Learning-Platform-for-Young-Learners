@@ -307,7 +307,6 @@ import {
   QUIZ_SIZE,
   lessonDraftFields,
   lessonPublishBlocker,
-  lessonQuiz,
   questionPayload,
   savedLessonContent,
   type LessonMissingPart,
@@ -349,7 +348,7 @@ const contentRoute = computed<RouteLocationRaw>(() =>
     : classRoute.value,
 )
 
-const quiz = computed(() => (editor.value ? lessonQuiz(editor.value) : null))
+const quiz = computed(() => editor.value?.quiz ?? null)
 const lessonQuizCount = computed(() => quiz.value?.questions.length ?? 0)
 
 const tabs = computed<RouteTab[]>(() => {

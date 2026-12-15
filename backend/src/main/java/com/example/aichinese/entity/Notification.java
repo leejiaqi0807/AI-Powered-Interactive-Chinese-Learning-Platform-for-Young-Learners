@@ -11,7 +11,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
@@ -22,11 +21,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "notifications", indexes = {
-        @Index(name = "idx_notifications_user_created_id", columnList = "user_id,created_at,id"),
-        @Index(name = "idx_notifications_user_status_created_id", columnList = "user_id,notification_status,created_at,id"),
-        @Index(name = "idx_notifications_target", columnList = "target_type,target_id")
-})
+@Table(name = "notifications")
 public class Notification extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

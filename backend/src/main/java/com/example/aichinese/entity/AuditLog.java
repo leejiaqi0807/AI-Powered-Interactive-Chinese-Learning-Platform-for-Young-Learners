@@ -5,7 +5,6 @@ import com.example.aichinese.entity.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
@@ -16,12 +15,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "audit_logs", indexes = {
-        @Index(name = "idx_audit_logs_action_created_at", columnList = "action_type,created_at"),
-        @Index(name = "idx_audit_logs_created_at", columnList = "created_at"),
-        @Index(name = "idx_audit_logs_target_created", columnList = "target_type,target_id,created_at"),
-        @Index(name = "idx_audit_logs_actor_created", columnList = "actor_user_id,created_at")
-})
+@Table(name = "audit_logs")
 public class AuditLog extends BaseEntity {
 
     public static final int MAX_ACTION_TYPE_LENGTH = 100;

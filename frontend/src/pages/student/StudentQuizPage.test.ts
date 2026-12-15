@@ -122,16 +122,14 @@ function lesson(overrides: Partial<StudentLesson> = {}): StudentLesson {
       { type: 'FLASHCARDS', id: 6, title: 'Classmate Phrases', number: 1, done: true },
       { type: 'MATCHING', id: 8, title: 'Match the Answers', number: 2, done: false },
     ],
-    quizzes: [
-      {
-        id: 9,
-        questionCount: 2,
-        bestPercent: 80,
-        attemptCount: 1,
-        bestAttemptId: 39,
-        inProgress: true,
-      },
-    ],
+    quiz: {
+      id: 9,
+      questionCount: 2,
+      bestPercent: 80,
+      attemptCount: 1,
+      bestAttemptId: 39,
+      inProgress: true,
+    },
     stepsDone: 1,
     stepsTotal: 3,
     status: 'IN_PROGRESS',
@@ -362,7 +360,7 @@ describe('StudentQuizPage', () => {
   })
 
   it('keeps a first attempt open when discarding fails, and leaves once the retry succeeds', async () => {
-    api.lesson.mockResolvedValue(lesson({ quizzes: [{ ...lesson().quizzes[0]!, bestPercent: null, attemptCount: 0 }] }))
+    api.lesson.mockResolvedValue(lesson({ quiz: { ...lesson().quiz!, bestPercent: null, attemptCount: 0 } }))
     api.discardAttempt.mockRejectedValueOnce(new Error('offline'))
     const { wrapper, router } = await mountQuiz()
 

@@ -687,7 +687,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
         String rawToken = SecureTokens.newHexToken();
         Long userId = user(email).getId();
-        int updated = jdbc.update("update password_reset_tokens set token = ? where user_id = ? and used_at is null",
+        int updated = jdbc.update("update password_reset_tokens set token_hash = ? where user_id = ? and used_at is null",
                 SecureTokens.sha256Hex(rawToken), userId);
         assertThat(updated).isEqualTo(1);
 

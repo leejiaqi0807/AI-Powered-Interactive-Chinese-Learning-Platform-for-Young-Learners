@@ -116,7 +116,7 @@ public class LessonEditorService {
     @Transactional(readOnly = true)
     public AdminClassResponses.LessonEditor editor(Long lessonId) {
         Lesson lesson = access.requireLesson(lessonId);
-        return assembler.view(content.requireClassOfLesson(lesson), lesson);
+        return assembler.view(lesson.getModule().getCoursePackage(), lesson);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -212,7 +212,7 @@ public class LessonEditorService {
         transactions.readOnly(() -> {
             access.requireAdmin(currentUser);
             Lesson lesson = access.requireLesson(lessonId);
-            ClassAuthoringAccess.requireNotArchived(content.requireClassOfLesson(lesson));
+            ClassAuthoringAccess.requireNotArchived(lesson.getModule().getCoursePackage());
             requireLessonEditable(lesson);
         });
         try (var staged = fileStorageService.stageRecordedVideo(file)) {
@@ -227,7 +227,6 @@ public class LessonEditorService {
                 video.setUploadedFile(uploadedFile);
                 video.setTitle(safeTitle);
                 video.setDurationSeconds(durationSeconds);
-                video.setActive(true);
                 videoRepository.save(video);
                 return saved(target);
             });
@@ -401,7 +400,7 @@ public class LessonEditorService {
     @Transactional(readOnly = true)
     public int openQuestionSlots(Long lessonId) {
         Lesson lesson = access.requireLesson(lessonId);
-        ClassAuthoringAccess.requireNotArchived(content.requireClassOfLesson(lesson));
+        ClassAuthoringAccess.requireNotArchived(lesson.getModule().getCoursePackage());
         requireLessonEditable(lesson);
         return quizEditor.openQuestionSlots(content.revisionOf(lesson).orElse(lesson));
     }

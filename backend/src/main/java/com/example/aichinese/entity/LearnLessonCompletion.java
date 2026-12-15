@@ -5,11 +5,9 @@ import java.time.LocalDateTime;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -19,13 +17,7 @@ import com.example.aichinese.entity.base.BaseEntity;
 @Getter
 @Setter
 @Entity
-@Table(name = "learn_lesson_completions", indexes = {
-        @Index(name = "idx_learn_lesson_completions_first_completed", columnList = "first_completed_at"),
-        @Index(name = "idx_learn_lesson_completions_last_completed", columnList = "last_completed_at"),
-        @Index(name = "idx_learn_lesson_completions_student_first", columnList = "student_id,first_completed_at")
-}, uniqueConstraints = {
-        @UniqueConstraint(name = "uk_learn_lesson_completions_student_lesson", columnNames = { "student_id", "lesson_id" })
-})
+@Table(name = "learn_lesson_completions")
 public class LearnLessonCompletion extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

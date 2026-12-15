@@ -302,7 +302,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 && !body.contains("LISTEN_CHOOSE") && !body.contains("MATCH_WORD_IMAGE"));
 
         // The quiz holds 3 of its 5 questions: the draft writes the 2 places left.
-        JsonNode questions = api.readyLesson(adminToken, lessonId).path("quizzes").get(0).path("questions");
+        JsonNode questions = api.readyLesson(adminToken, lessonId).required("quiz").path("questions");
         for (int index = 0; index < 2; index++) {
             mockMvc.perform(api.authDelete("/api/v1/admin/lessons/" + lessonId + "/questions/"
                             + questions.get(index).path("id").asLong(), adminToken))

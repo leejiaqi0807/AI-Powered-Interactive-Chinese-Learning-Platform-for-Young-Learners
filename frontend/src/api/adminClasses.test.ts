@@ -43,9 +43,25 @@ describe('admin class authoring API', () => {
         'POST /admin/lessons/11/video',
       ],
       [() => lessonEditorApi.removeVideo(11), 'DELETE /admin/lessons/11/video'],
-      [() => lessonEditorApi.addActivity(11, { type: 'TRACING', title: 'Trace' }), 'POST /admin/lessons/11/activities'],
       [
-        () => lessonEditorApi.updateActivity(11, 'MATCHING', 5, { type: 'MATCHING', title: 'Match' }),
+        () =>
+          lessonEditorApi.addActivity(11, {
+            type: 'TRACING',
+            title: 'Trace',
+            characters: [{ character: '好', pinyin: 'hǎo', meaning: null }],
+          }),
+        'POST /admin/lessons/11/activities',
+      ],
+      [
+        () =>
+          lessonEditorApi.updateActivity(11, 5, {
+            type: 'MATCHING',
+            title: 'Match',
+            pairs: [
+              { chinese: '好', pinyin: 'hǎo', meaning: 'good' },
+              { chinese: '茶', pinyin: 'chá', meaning: 'tea' },
+            ],
+          }),
         'PUT /admin/lessons/11/activities/matching/5',
       ],
       [() => lessonEditorApi.addQuiz(11, { title: 'T', hintsAllowed: false }), 'POST /admin/lessons/11/quizzes'],

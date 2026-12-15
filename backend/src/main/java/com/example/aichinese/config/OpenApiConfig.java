@@ -44,13 +44,12 @@ public class OpenApiConfig {
     }
 
     @Bean
-    public OpenAPI aiChineseLearningOpenApi(SecurityProperties security) {
+    public OpenAPI mandarinSparkOpenApi(SecurityProperties security) {
         return new OpenAPI()
                 .info(new Info()
-                        .title("AI-Powered Interactive Chinese Learning Platform for Young Adults in Malaysia API")
+                        .title("MandarinSpark API")
                         .version("v1")
-                        .description("REST API for the AI-Powered Interactive Chinese Learning Platform"
-                                + " for Young Adults in Malaysia (MandarinSpark). Authenticate via "
+                        .description("MandarinSpark helps beginners learn Mandarin. Authenticate via "
                                 + LOGIN_ENDPOINT + " and pass the returned token via the"
                                 + " Authorize button (use just the raw JWT; the UI prefixes"
                                 + " 'Bearer ' for you). Successful responses documented as application/json also support"

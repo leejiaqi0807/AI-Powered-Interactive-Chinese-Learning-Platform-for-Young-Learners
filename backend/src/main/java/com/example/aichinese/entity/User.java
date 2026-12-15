@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import org.hibernate.annotations.Collate;
 import org.hibernate.annotations.DynamicUpdate;
 
 import com.example.aichinese.entity.base.BaseEntity;
@@ -16,12 +15,10 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -30,19 +27,10 @@ import lombok.Setter;
 @Entity
 // A profile/preference edit must not write stale passwords, session versions or account status from its earlier read.
 @DynamicUpdate
-@Table(
-        name = "users",
-        indexes = {
-                @Index(name = "idx_users_created_at", columnList = "created_at")
-        },
-        uniqueConstraints = {
-                @UniqueConstraint(name = "idx_users_email", columnNames = "email")
-        }
-)
+@Table(name = "users")
 public class User extends BaseEntity {
 
     /** Changed only through a confirmed e-mail change link (AccountEmailService). */
-    @Collate("utf8mb4_0900_bin")
     @Column(name = "email", nullable = false, length = 150)
     private String email;
 

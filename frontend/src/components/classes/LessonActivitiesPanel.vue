@@ -128,7 +128,7 @@ async function save(payload: ActivityPayload): Promise<void> {
   const signal = panelSignal()
   try {
     const next = activity
-      ? await lessonEditorApi.updateActivity(lessonId, activity.type, activity.id, payload)
+      ? await lessonEditorApi.updateActivity(lessonId, activity.id, payload)
       : await creation.send([lessonId, payload], (key) => lessonEditorApi.addActivity(lessonId, payload, key))
     if (signal.aborted) return
     emit('updated', next)

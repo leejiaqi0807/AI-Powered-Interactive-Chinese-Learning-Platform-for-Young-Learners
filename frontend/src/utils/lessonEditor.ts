@@ -21,11 +21,6 @@ export const QUIZ_SIZE = 5
 /** Admins do not set marks: every new question is worth the same, and an edited one keeps what it had. */
 export const DEFAULT_QUESTION_POINTS = 2
 
-/** The quiz of a lesson: a lesson has one, made with its first question or its hint setting. */
-export function lessonQuiz(editor: LessonEditor): EditorQuiz | null {
-  return editor.quizzes[0] ?? null
-}
-
 /** Trims each phrase field and drops blank rows so Save draft and dirty detection compare the same payload. */
 export function normalizeKeyPhrases(phrases: readonly KeyPhrase[]): KeyPhrase[] {
   return phrases
@@ -140,11 +135,11 @@ export function lessonPublishBlocker(
   if (!keyPhrasesReady) missing.push('phrases')
   if (activityPart) missing.push(activityPart)
   if (missing.length) {
-    if (!checklist.quizzesReady) missing.push('quiz')
+    if (!checklist.quizReady) missing.push('quiz')
     return { kind: 'missingParts', parts: missing }
   }
-  const quiz = lessonQuiz(editor)
-  if (!checklist.quizzesReady) {
+  const quiz = editor.quiz
+  if (!checklist.quizReady) {
     const count = quiz?.questions.length ?? 0
     if (count > 0 && count < QUIZ_SIZE) return { kind: 'questionsShort', missing: QUIZ_SIZE - count }
     if (count > QUIZ_SIZE) return { kind: 'questionsOver', extra: count - QUIZ_SIZE }

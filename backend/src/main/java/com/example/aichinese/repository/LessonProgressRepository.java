@@ -23,13 +23,10 @@ public interface LessonProgressRepository extends JpaRepository<LessonProgress, 
             where p.student.user.id = :userId
               and l.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
               and l.revisionOf is null
+              and l.module.coursePackage.contentStatus in (PUBLISHED, ARCHIVED)
               and exists (
-                  select 1 from PackageItem item
-                  join ClassEnrolment e on e.coursePackage = item.coursePackage
-                  where item.module = l.module
-                    and e.student = p.student
-                    and item.coursePackage.contentStatus in (com.example.aichinese.entity.enums.ContentStatus.PUBLISHED,
-                                                             com.example.aichinese.entity.enums.ContentStatus.ARCHIVED)
+                  select 1 from ClassEnrolment e
+                  where e.coursePackage = l.module.coursePackage and e.student = p.student
               )
             """;
 

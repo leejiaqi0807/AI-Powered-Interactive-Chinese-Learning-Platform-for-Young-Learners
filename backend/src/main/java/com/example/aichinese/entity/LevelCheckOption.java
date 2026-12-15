@@ -3,7 +3,6 @@ package com.example.aichinese.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -16,9 +15,7 @@ import com.example.aichinese.entity.base.BaseEntity;
 @Getter
 @Setter
 @Entity
-@Table(name = "level_check_options", indexes = {
-        @Index(name = "idx_level_check_options_question", columnList = "question_id,position")
-})
+@Table(name = "level_check_options")
 public class LevelCheckOption extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

@@ -221,7 +221,7 @@ public final class LearningApiTestClient {
                 .andExpect(status().isOk());
         uploadLessonVideo(adminToken, lessonId, "Saying hello");
         mockMvc.perform(jsonPost(base + "/activities", adminToken, Map.of(
-                        "type", "FLASHCARDS", "title", "Greeting cards")))
+                        "type", "FLASHCARDS", "title", "Greeting cards", "cards", List.of())))
                 .andExpect(status().isOk());
         mockMvc.perform(jsonPost(base + "/activities", adminToken, Map.of(
                         "type", "TRACING", "title", "Trace 你",
@@ -237,7 +237,7 @@ public final class LearningApiTestClient {
                         Map.of("title", "Lesson quiz", "hintsAllowed", hintsAllowed)))
                 .andExpect(status().isOk())
                 .andReturn());
-        long quizId = editor.path("quizzes").get(0).path("id").asLong();
+        long quizId = editor.required("quiz").path("id").asLong();
         for (Map<String, ?> question : quizQuestions(hint)) {
             editor = data(mockMvc.perform(jsonPost(base + "/quizzes/" + quizId + "/questions", adminToken, question))
                     .andExpect(status().isOk())
@@ -321,7 +321,7 @@ public final class LearningApiTestClient {
         publishedLesson(adminToken, secondUnitId, lessonTitle + " 3");
         publishedLesson(adminToken, secondUnitId, lessonTitle + " 4");
         publishClass(adminToken, classId);
-        Long quizId = first.path("quizzes").get(0).path("id").asLong();
+        Long quizId = first.required("quiz").path("id").asLong();
         classOfQuiz.put(quizId, classId);
         return new PublishedClass(classId, unitId, first.path("lessonId").asLong(), quizId);
     }

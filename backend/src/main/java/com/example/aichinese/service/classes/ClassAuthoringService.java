@@ -23,14 +23,12 @@ import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearningCategory;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
-import com.example.aichinese.entity.PackageItem;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.LearningModuleRepository;
 import com.example.aichinese.repository.LessonRepository;
-import com.example.aichinese.repository.PackageItemRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.OperationReceipts;
@@ -70,7 +68,6 @@ public class ClassAuthoringService {
     private final LearningCategoryRepository learningCategoryRepository;
     private final CoursePackageRepository coursePackageRepository;
     private final LearningModuleRepository learningModuleRepository;
-    private final PackageItemRepository packageItemRepository;
     private final LessonRepository lessonRepository;
     private final ContentSafetyService contentSafetyService;
 
@@ -175,8 +172,6 @@ public class ClassAuthoringService {
         List<Lesson> lessons = ClassContentSupport.allLessons(content.lessonsByUnit(units));
         workingCopies(lessons).forEach(revisions::deleteLessonTree);
         lessons.forEach(revisions::deleteLessonTree);
-        packageItemRepository.deleteByCoursePackage(coursePackage);
-        packageItemRepository.flush();
         learningModuleRepository.deleteAll(units);
         coursePackageRepository.delete(coursePackage);
         access.audit(admin, "ADMIN_CLASS_DELETE", coursePackage, "Admin deleted a draft class.");
@@ -198,21 +193,18 @@ public class ClassAuthoringService {
 
     private AdminClassResponses.ClassPage createUnit(SecurityUserDetails currentUser, CoursePackage coursePackage, ClassRequests.UnitTitle request) {
         ClassAuthoringAccess.requireNotArchived(coursePackage);
-        var positions = packageItemRepository.unitPositions(coursePackage.getId());
+        var positions = learningModuleRepository.unitPositions(coursePackage.getId());
         if (positions.count() >= UNITS_PER_CLASS) {
             throw new ResponseStatusException(CONFLICT, UNITS_FULL);
         }
         LearningModule unit = new LearningModule();
         unit.setTitle(contentSafetyService.requireSafeText(request.title(), 200, "Unit title is required."));
-        LearningModule saved = learningModuleRepository.save(unit);
-        PackageItem item = new PackageItem();
-        item.setCoursePackage(coursePackage);
-        item.setModule(saved);
-        item.setSortOrder(positions.next());
-        packageItemRepository.save(item);
+        unit.setCoursePackage(coursePackage);
+        unit.setSortOrder(positions.next());
+        learningModuleRepository.save(unit);
         touch(coursePackage);
         auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_UNIT_ADD",
-                "Admin added the unit \"" + saved.getTitle() + "\" to a published class.");
+                "Admin added the unit \"" + unit.getTitle() + "\" to a published class.");
         return page(coursePackage);
     }
 

@@ -233,7 +233,7 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
     private long activeVideoId(long lessonId) {
         return jdbc.queryForObject(
-                "select id from recorded_lesson_videos where lesson_id = ? and active = true order by sort_order asc, id asc limit 1",
+                "select id from recorded_lesson_videos where lesson_id = ? and active = true",
                 Long.class, lessonId);
     }
 

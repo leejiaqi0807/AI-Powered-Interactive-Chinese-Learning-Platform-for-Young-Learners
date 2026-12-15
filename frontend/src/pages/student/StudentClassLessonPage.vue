@@ -265,7 +265,7 @@ const stateLine = computed(() => {
 })
 
 /** A lesson has one quiz. */
-const quiz = computed(() => lesson.value?.quizzes[0] ?? null)
+const quiz = computed(() => lesson.value?.quiz ?? null)
 
 const nextAction = computed(() => {
   if (lesson.value?.archived) return { to: classRoute.value, label: t('studentClasses.lesson.backToClass') }

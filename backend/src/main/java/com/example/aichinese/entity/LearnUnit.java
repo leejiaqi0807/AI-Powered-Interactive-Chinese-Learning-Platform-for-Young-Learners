@@ -4,10 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.Index;
 import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -22,11 +20,7 @@ import com.example.aichinese.entity.enums.PublishStatus;
 @Getter
 @Setter
 @Entity
-@Table(name = "learn_units", indexes = {
-        @Index(name = "idx_learn_units_status", columnList = "publish_status")
-}, uniqueConstraints = {
-        @UniqueConstraint(name = "uk_learn_units_position", columnNames = { "position" })
-})
+@Table(name = "learn_units")
 public class LearnUnit extends BaseEntity {
 
     @Column(name = "position", nullable = false)

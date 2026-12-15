@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.entity.AuditLog;
-import com.example.aichinese.entity.PackageItem;
+import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.service.classes.ClassAuthoringService;
 import com.example.aichinese.service.classes.ClassContentSupport;
@@ -77,6 +77,9 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                                 Map.of("chinese", "爸爸", "pinyin", "bàba", "meaning", "dad")))))
                 .andExpect(status().isOk());
         mockMvc.perform(api.jsonPost(activities, admin, Map.of("type", "FLASHCARDS", "title", "Cards")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Choose flashcards or the lesson’s key phrases."));
+        mockMvc.perform(api.jsonPost(activities, admin, Map.of("type", "FLASHCARDS", "title", "Cards", "cards", List.of())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.activities[*].type", contains("FLASHCARDS", "MATCHING")))
                 .andExpect(jsonPath("$.data.activities[*].number", contains(1, 3)));
@@ -299,14 +302,14 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         long classId = authoring.createClass(admin,
                 new ClassRequests.ClassDetails("Temporary class", null, null, null), null).id();
         authoring.addUnit(admin, classId, new ClassRequests.UnitTitle("Temporary unit"), null);
-        long linkId = jdbc.queryForObject("select id from package_items where course_package_id = ?", Long.class, classId);
-        PackageItem link = entityManager.find(PackageItem.class, linkId);
-        assertThat(entityManager.contains(link)).isTrue();
+        long moduleId = jdbc.queryForObject("select id from learning_modules where course_package_id = ?", Long.class, classId);
+        LearningModule unit = entityManager.find(LearningModule.class, moduleId);
+        assertThat(entityManager.contains(unit)).isTrue();
 
         authoring.deleteClass(admin, classId);
         entityManager.flush();
 
-        assertThat(entityManager.find(PackageItem.class, linkId)).isNull();
+        assertThat(entityManager.find(LearningModule.class, moduleId)).isNull();
     }
 
     /**
@@ -333,7 +336,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
 
         JsonNode ready = api.readyLesson(admin, lessonId);
         assertThat(ready.path("checklist").path("missing")).isEmpty();
-        JsonNode quiz = ready.path("quizzes").get(0);
+        JsonNode quiz = ready.required("quiz");
         assertThat(quiz.path("questions").size()).isEqualTo(5);
         String quizQuestionsPath = lesson + "/quizzes/" + quiz.path("id").asLong() + "/questions";
         List<Map<String, ?>> sampleQuestions = LearningApiTestClient.quizQuestions();
@@ -354,7 +357,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         // Four questions: the quiz is not ready.
         mockMvc.perform(api.authDelete(lesson + "/questions/" + quiz.path("questions").get(4).path("id").asLong(), admin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].questions.length()").value(4))
+                .andExpect(jsonPath("$.data.quiz.questions.length()").value(4))
                 .andExpect(jsonPath("$.data.checklist.missing[0]").value("QUIZ"));
 
         // A question taken from the AI draft is an unchecked AI draft: publishing waits until an admin keeps it.
@@ -362,19 +365,19 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         drafted.put("aiDraft", true);
         JsonNode withDraft = api.data(mockMvc.perform(api.jsonPost(quizQuestionsPath, admin, drafted))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].questions[4].aiDraft").value(true))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[0].aiDraft").value(false))
+                .andExpect(jsonPath("$.data.quiz.questions[4].aiDraft").value(true))
+                .andExpect(jsonPath("$.data.quiz.questions[0].aiDraft").value(false))
                 .andExpect(jsonPath("$.data.checklist.missing").value(contains("AI_DRAFTS")))
                 .andReturn());
         mockMvc.perform(api.authPost(lesson + "/publish", admin))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(
                         "Check the AI-drafted quiz questions before you publish: keep or edit each one."));
-        long draftedId = withDraft.path("quizzes").get(0).path("questions").get(4).path("id").asLong();
+        long draftedId = withDraft.required("quiz").path("questions").get(4).path("id").asLong();
         mockMvc.perform(api.authPost(lesson + "/questions/" + draftedId + "/keep", admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Question kept."))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[4].aiDraft").value(false))
+                .andExpect(jsonPath("$.data.quiz.questions[4].aiDraft").value(false))
                 .andExpect(jsonPath("$.data.checklist.missing").isEmpty());
 
         mockMvc.perform(api.authPost(lesson + "/publish", admin))
@@ -393,7 +396,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit"), "Media questions");
         String lesson = ADMIN + "/lessons/" + lessonId;
         JsonNode editor = api.readyLesson(admin, lessonId);
-        long questionId = editor.path("quizzes").get(0).path("questions").get(0).path("id").asLong();
+        long questionId = editor.required("quiz").path("questions").get(0).path("id").asLong();
 
         for (String type : List.of("LISTEN_CHOOSE", "MATCH_WORD_IMAGE")) {
             jdbc.update("update quiz_questions set question_type = ?, audio_url = null, image_url = null where id = ?",
@@ -426,7 +429,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         Long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit 1"), "Draft questions");
         JsonNode ready = api.readyLesson(admin, lessonId);
         String lesson = ADMIN + "/lessons/" + lessonId;
-        JsonNode quiz = ready.path("quizzes").get(0);
+        JsonNode quiz = ready.required("quiz");
         long quizId = quiz.path("id").asLong();
         JsonNode second = quiz.path("questions").get(1);
         Map<String, ?> original = LearningApiTestClient.quizQuestions().get(1);
@@ -438,20 +441,20 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         putBack.put("aiDraft", true);
         JsonNode editor = api.data(mockMvc.perform(api.jsonPost(lesson + "/quizzes/" + quizId + "/questions", admin, putBack))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].questions[1].text").value("Complete: nǐ ____ (hello)"))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[1].number").value(2))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[2].text").value("Which word means goodbye?"))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[1].aiDraft").value(true))
+                .andExpect(jsonPath("$.data.quiz.questions[1].text").value("Complete: nǐ ____ (hello)"))
+                .andExpect(jsonPath("$.data.quiz.questions[1].number").value(2))
+                .andExpect(jsonPath("$.data.quiz.questions[2].text").value("Which word means goodbye?"))
+                .andExpect(jsonPath("$.data.quiz.questions[1].aiDraft").value(true))
                 .andReturn());
 
         Map<String, Object> edited = new HashMap<>(original);
         edited.put("questionText", "Complete: nǐ ____ (hi)");
         edited.put("aiDraft", true);
         mockMvc.perform(api.jsonPut(lesson + "/questions/"
-                        + editor.path("quizzes").get(0).path("questions").get(1).path("id").asLong(), admin, edited))
+                        + editor.required("quiz").path("questions").get(1).path("id").asLong(), admin, edited))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].questions[1].text").value("Complete: nǐ ____ (hi)"))
-                .andExpect(jsonPath("$.data.quizzes[0].questions[1].aiDraft").value(false))
+                .andExpect(jsonPath("$.data.quiz.questions[1].text").value("Complete: nǐ ____ (hi)"))
+                .andExpect(jsonPath("$.data.quiz.questions[1].aiDraft").value(false))
                 .andExpect(jsonPath("$.data.checklist.missing").isEmpty());
     }
 
@@ -590,7 +593,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         long classId = api.draftClass(admin, "Answer labels " + uniqueSuffix());
         long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit"), "Pinyin tones");
         JsonNode editor = api.readyLesson(admin, lessonId);
-        JsonNode question = editor.path("quizzes").get(0).path("questions").get(0);
+        JsonNode question = editor.required("quiz").path("questions").get(0);
         long questionId = question.path("id").asLong();
         String lesson = ADMIN + "/lessons/" + lessonId;
         String questionPath = lesson + "/questions/" + questionId;
@@ -606,7 +609,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPut(questionPath, admin, edit)).andExpect(status().isOk());
         mockMvc.perform(api.authPost(lesson + "/publish", admin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].questions[0].options[*].text").value(contains("mā", "mǎ")));
+                .andExpect(jsonPath("$.data.quiz.questions[0].options[*].text").value(contains("mā", "mǎ")));
     }
 
     @Test
@@ -616,7 +619,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         String path = ADMIN + "/lessons/" + course.lessonId();
         JsonNode before = api.data(mockMvc.perform(api.authGet(path, admin)).andReturn());
         JsonNode matching = before.path("activities").get(2);
-        JsonNode originalOptions = before.path("quizzes").get(0).path("questions").get(0).path("options");
+        JsonNode originalOptions = before.required("quiz").path("questions").get(0).path("options");
         var edits = Map.of("type", "MATCHING", "title", matching.get("title").asText(), "pairs", List.of(
                 Map.of("chinese", "晚", "pinyin", "wǎn", "meaning", "late"),
                 Map.of("chinese", "早", "pinyin", "zǎo", "meaning", "early")));
@@ -625,7 +628,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true))
                 .andReturn());
-        JsonNode options = draft.at("/quizzes/0/questions/0/options");
+        JsonNode options = draft.requiredAt("/quiz/questions/0/options");
         assertThat(options).isNotEmpty().hasSize(originalOptions.size());
         for (int i = 0; i < originalOptions.size(); i++) {
             JsonNode copy = options.get(i);
@@ -638,7 +641,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.activities[2].pairs[*].meaning").value(contains("late", "early")))
                 .andReturn());
-        assertThat(published.get("quizzes")).isEqualTo(before.get("quizzes"));
+        assertThat(published.required("quiz")).isEqualTo(before.required("quiz"));
         assertThat(published.get("keyPhrases")).isEqualTo(before.get("keyPhrases"));
         assertThat(published.at("/activities/2/id")).isEqualTo(matching.get("id"));
     }
@@ -652,8 +655,8 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         api.submitQuiz(studentToken, published.quizId(), true, "hǎo");
         String lesson = ADMIN + "/lessons/" + published.lessonId();
         JsonNode questions = api.data(mockMvc.perform(api.authGet(lesson, admin))
-                .andExpect(jsonPath("$.data.quizzes[0].questionsLocked").value(true))
-                .andReturn()).path("quizzes").get(0).path("questions");
+                .andExpect(jsonPath("$.data.quiz.questionsLocked").value(true))
+                .andReturn()).required("quiz").path("questions");
         String locked = "Quiz questions cannot be changed after learners have submitted attempts.";
 
         String firstQuestion = lesson + "/questions/" + questions.get(0).path("id").asLong();
@@ -666,7 +669,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
 
         mockMvc.perform(api.jsonPut(lesson + "/quizzes/" + published.quizId(), admin, Map.of("hintsAllowed", false)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].hintsAllowed").value(false))
+                .andExpect(jsonPath("$.data.quiz.hintsAllowed").value(false))
                 .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true));
         long matchingId = matchingIdOf(studentToken, published.lessonId());
         mockMvc.perform(api.authGet(STUDENT + "/activities/matching/" + matchingId, studentToken))
@@ -687,7 +690,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         String lesson = ADMIN + "/lessons/" + published.lessonId();
         String classPath = ADMIN + "/classes/" + published.classId();
         long questionId = api.data(mockMvc.perform(api.authGet(lesson, admin)).andReturn())
-                .path("quizzes").get(0).path("questions").get(0).path("id").asLong();
+                .required("quiz").path("questions").get(0).path("id").asLong();
         Map<String, Object> edit = new HashMap<>(LearningApiTestClient.quizQuestions().get(0));
         edit.put("questionText", "An edited question " + uniqueSuffix());
         mockMvc.perform(api.jsonPut(lesson + "/questions/" + questionId, admin, edit))
@@ -777,7 +780,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         var quiz = Map.of("title", "Fruit", "hintsAllowed", false);
         var activity = Map.of("type", "FLASHCARDS", "title", "Fruit cards", "cards", List.of());
         var created = api.data(mockMvc.perform(api.jsonPost(quizzes, admin, quiz)).andExpect(status().isOk()).andReturn());
-        long quizId = created.path("quizzes").get(0).path("id").asLong();
+        long quizId = created.required("quiz").path("id").asLong();
         mockMvc.perform(api.jsonPost(activities, admin, activity)).andExpect(status().isOk());
         String questions = path + "/quizzes/" + quizId + "/questions?operationId=" + UUID.randomUUID();
         var question = LearningApiTestClient.quizQuestions().get(0);
@@ -787,12 +790,12 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 api.jsonPost(questions, admin, question))) {
             mockMvc.perform(retry).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.activities.length()").value(1))
-                    .andExpect(jsonPath("$.data.quizzes.length()").value(1))
-                    .andExpect(jsonPath("$.data.quizzes[0].questions.length()").value(1));
+                    .andExpect(jsonPath("$.data.quiz.id").isNumber())
+                    .andExpect(jsonPath("$.data.quiz.questions.length()").value(1));
         }
         mockMvc.perform(api.jsonPost(questions, admin, LearningApiTestClient.quizQuestions().get(1)))
                 .andExpect(status().isConflict());
-        mockMvc.perform(api.authGet(path, admin)).andExpect(jsonPath("$.data.quizzes[0].questions.length()").value(1));
+        mockMvc.perform(api.authGet(path, admin)).andExpect(jsonPath("$.data.quiz.questions.length()").value(1));
     }
 
     /** The details of a published class are saved at once: learners see them straight away. */
@@ -882,16 +885,16 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit"), "Greetings");
         api.draftClass(admin, "Ma_" + suffix);
         api.draftClass(admin, "MāX" + suffix);
-        // A unit belongs to exactly one class: it cannot be linked twice to its class or to another class.
-        String linkUnitAgain = """
-                insert into package_items (course_package_id, item_id, sort_order, created_at, updated_at)
-                select ?, item_id, sort_order + 1, created_at, updated_at
-                from package_items where course_package_id = ?
+        // A unit needs a valid owner and a distinct position within that class.
+        String duplicatePosition = """
+                insert into learning_modules (course_package_id, title, sort_order, created_at, updated_at)
+                select course_package_id, title, sort_order, created_at, updated_at
+                from learning_modules where course_package_id = ?
                 """;
-        assertThatThrownBy(() -> jdbc.update(linkUnitAgain, classId, classId))
+        assertThatThrownBy(() -> jdbc.update(duplicatePosition, classId))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        long otherClassId = api.draftClass(admin, "Other owner " + suffix);
-        assertThatThrownBy(() -> jdbc.update(linkUnitAgain, otherClassId, classId))
+        assertThatThrownBy(() -> jdbc.update(
+                "update learning_modules set course_package_id = -1 where course_package_id = ?", classId))
                 .isInstanceOf(DataIntegrityViolationException.class);
         jdbc.update("update course_packages set updated_at = '2020-01-01' where id = ?", classId);
         jdbc.update("update lessons set updated_at = '2020-01-01' where id = ?", lessonId);

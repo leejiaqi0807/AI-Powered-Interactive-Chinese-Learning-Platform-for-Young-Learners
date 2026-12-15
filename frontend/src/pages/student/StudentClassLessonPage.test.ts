@@ -37,7 +37,7 @@ const quiz = {
   attemptCount: 2,
   bestAttemptId: 3,
   inProgress: false,
-} satisfies StudentLesson['quizzes'][number]
+} satisfies NonNullable<StudentLesson['quiz']>
 
 const externalVideo = {
   id: 3,
@@ -64,7 +64,7 @@ function lesson(overrides: Partial<StudentLesson> = {}): StudentLesson {
     },
     keyPhrases: [{ chinese: '你叫什么名字？', pinyin: 'nǐ jiào shénme míngzi?', meaning: 'What’s your name?' }],
     activities: [flashcards, { type: 'MATCHING', id: 7, title: 'Match the Answers', number: 2, done: false }],
-    quizzes: [quiz],
+    quiz,
     stepsDone: 2,
     stepsTotal: 4,
     status: 'IN_PROGRESS',
@@ -189,7 +189,7 @@ describe('StudentClassLessonPage', () => {
     api.lesson.mockResolvedValue(
       lesson({
         activities: [flashcards],
-        quizzes: [{ ...quiz, attemptCount: 0, bestPercent: null, bestAttemptId: null }],
+        quiz: { ...quiz, attemptCount: 0, bestPercent: null, bestAttemptId: null },
       }),
     )
     const { wrapper } = await mountLesson()

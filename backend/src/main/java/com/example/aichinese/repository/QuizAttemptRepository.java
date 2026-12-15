@@ -33,7 +33,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
             select q.lesson.id, q.id, a.id, a.submitted, a.score, a.maxScore
             from Quiz q left join QuizAttempt a on a.quiz = q and a.student.id = :studentId
             where q.lesson.id in :lessonIds and q.contentStatus = PUBLISHED
-            order by q.createdAt, q.id, a.completedAt desc, a.id desc
+            order by q.lesson.id, a.completedAt desc, a.id desc
             """)
     List<QuizRow> findLessonQuizzes(@Param("studentId") Long studentId, @Param("lessonIds") Collection<Long> lessonIds);
 

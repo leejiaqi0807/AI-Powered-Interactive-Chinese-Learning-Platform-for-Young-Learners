@@ -8,62 +8,76 @@ import java.util.List;
 
 import javax.sql.DataSource;
 
+import org.flywaydb.core.Flyway;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.InitializingBean;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.boot.autoconfigure.AbstractDependsOnBeanFactoryPostProcessor;
+import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
+import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.boot.autoconfigure.orm.jpa.EntityManagerFactoryDependsOnPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 
-/**
- * Drops the demo or test tables before Hibernate creates the schema. This includes tables and foreign keys from
- * earlier versions that the current entities no longer map. The connection must select the database named by
- * {@code app.schema-reset.database} (DEMO_DB_NAME or TEST_DB_NAME).
- */
+/** Only demo and test rebuild their database. Flyway creates the same schema in all profiles. */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnExpression("'${app.schema-reset.database:}' != '' and !${spring.flyway.enabled:true}")
+@Profile({ "demo", "test" })
 public class SchemaResetConfig {
 
-    public static final String DEFAULT_PERSISTENT_DB = "ai_chinese_learning";
-    private static final String BEAN_NAME = "schemaReset";
+    private static final String PERSISTENT_DB = "ai_chinese_learning";
 
-    /** Hibernate's schema is built after the reset. */
+    // Fail before either initializer can modify a database, including when Flyway has been disabled.
     @Bean
-    static EntityManagerFactoryDependsOnPostProcessor schemaResetBeforeHibernate() {
-        return new EntityManagerFactoryDependsOnPostProcessor(BEAN_NAME);
+    static EntityManagerFactoryDependsOnPostProcessor guardHibernate() {
+        return new EntityManagerFactoryDependsOnPostProcessor(SchemaReset.class);
     }
 
-    @Bean(BEAN_NAME)
-    SchemaReset schemaReset(
-            DataSource dataSource,
-            Environment environment,
-            @Value("${app.schema-reset.database}") String database) {
-        return new SchemaReset(dataSource, database, ProductionProfiles.isActive(environment));
+    @Bean
+    static BeanFactoryPostProcessor guardFlyway() {
+        return new AbstractDependsOnBeanFactoryPostProcessor(FlywayMigrationInitializer.class, SchemaReset.class) {};
     }
 
-    /** Drops every table of the named database, foreign keys and all. */
-    public record SchemaReset(DataSource dataSource, String database, boolean productionProfileActive)
-            implements InitializingBean {
+    @Bean
+    SchemaReset schemaReset(DataSource dataSource, Environment environment) {
+        // Demo seeder tests activate both profiles and must only reset the test database.
+        String testDatabase = environment.getProperty("TEST_DB_NAME", "ai_chinese_learning_test");
+        String demoDatabase = environment.getProperty("DEMO_DB_NAME", "ai_chinese_learning_demo");
+        String database = environment.matchesProfiles("test") ? testDatabase : demoDatabase;
+        if (database.isBlank() || !database.equals(database.strip())) {
+            throw new IllegalStateException("The demo/test database name must be nonblank without surrounding spaces.");
+        }
+        if (testDatabase.strip().equalsIgnoreCase(demoDatabase.strip())) {
+            throw new IllegalStateException("TEST_DB_NAME and DEMO_DB_NAME must name separate databases.");
+        }
+        if (PERSISTENT_DB.equalsIgnoreCase(database)
+                || environment.getProperty("DB_NAME", PERSISTENT_DB).strip().equalsIgnoreCase(database)
+                || List.of("mysql", "sys", "information_schema", "performance_schema").stream()
+                        .anyMatch(database::equalsIgnoreCase)) {
+            throw new IllegalStateException("Refusing to empty protected database '" + database + "'.");
+        }
+        return new SchemaReset(dataSource, database);
+    }
+
+    record SchemaReset(DataSource dataSource, String database) implements FlywayMigrationStrategy {
         private static final Logger log = LoggerFactory.getLogger(SchemaReset.class);
 
-        public SchemaReset {
-            database = database == null ? "" : database.strip();
+        @Override
+        public void migrate(Flyway flyway) {
+            var config = flyway.getConfiguration();
+            if (config.getDataSource() != dataSource || config.getDefaultSchema() != null || config.getSchemas().length != 0) {
+                throw new IllegalStateException("Flyway must use the isolated demo/test datasource without schema overrides.");
+            }
+            try {
+                emptyDatabase();
+            } catch (Exception ex) {
+                throw new IllegalStateException("Could not reset the demo/test database.", ex);
+            }
+            flyway.migrate();
         }
 
-        @Override
-        public void afterPropertiesSet() throws Exception {
-            if (productionProfileActive) {
-                throw new IllegalStateException("Refusing to reset schema while the prod profile is active.");
-            }
-            if (database.isEmpty()) {
-                throw new IllegalStateException("app.schema-reset.database must not be blank.");
-            }
-            if (DEFAULT_PERSISTENT_DB.equalsIgnoreCase(database)) {
-                throw new IllegalStateException("Refusing to empty the persistent database '" + database + "'.");
-            }
+        void emptyDatabase() throws Exception {
             // One connection: FOREIGN_KEY_CHECKS is a session setting.
             try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
                 String connected = connection.getCatalog();
@@ -84,7 +98,7 @@ public class SchemaResetConfig {
                         statement.execute("DROP TABLE `" + table.replace("`", "``") + "`");
                     }
                 }
-                log.info("Emptied database {} ({} tables) before Hibernate rebuilds it.", connected, tables.size());
+                log.info("Emptied database {} ({} tables) before Flyway creates the schema.", connected, tables.size());
             }
         }
     }

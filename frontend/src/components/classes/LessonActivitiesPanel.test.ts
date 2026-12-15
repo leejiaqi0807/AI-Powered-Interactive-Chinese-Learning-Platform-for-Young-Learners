@@ -97,7 +97,7 @@ describe('LessonActivitiesPanel', () => {
     await drawer.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.updateActivity).toHaveBeenCalledWith(21, 'TRACING', 42, {
+    expect(api.updateActivity).toHaveBeenCalledWith(21, 42, {
       type: 'TRACING',
       title: 'Trace 学 and 生',
       characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],

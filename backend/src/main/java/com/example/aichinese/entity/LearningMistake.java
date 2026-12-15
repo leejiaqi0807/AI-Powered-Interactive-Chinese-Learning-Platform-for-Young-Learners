@@ -7,12 +7,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -29,12 +27,7 @@ import com.example.aichinese.entity.enums.MistakeSource;
 @Getter
 @Setter
 @Entity
-@Table(name = "learning_mistakes", indexes = {
-        @Index(name = "idx_learning_mistakes_student_review_order", columnList = "student_id,cleared_at,sure_wrong,last_wrong_at,id"),
-        @Index(name = "idx_learning_mistakes_cleared_student", columnList = "cleared_at,student_id")
-}, uniqueConstraints = {
-        @UniqueConstraint(name = "uk_learning_mistakes_student_item", columnNames = { "student_id", "item_ref" })
-})
+@Table(name = "learning_mistakes")
 public class LearningMistake extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

@@ -143,7 +143,7 @@ class LessonEditorServiceTests {
     void addingAQuestionToALockedQuizIsRefusedBeforeAPublishedLessonIsCopied() {
         Lesson lesson = stubPublishedLesson();
         Quiz quiz = quizFor(lesson, 88L);
-        when(content.quizzes(LESSON_ID)).thenReturn(List.of(quiz));
+        when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
         when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
 
         assertHttpErrorContaining(() -> editor.addQuestion(admin, null, LESSON_ID, 88L, validChoiceQuestion()),
@@ -156,7 +156,7 @@ class LessonEditorServiceTests {
     void addingAQuestionToAFullQuizIsRefusedBeforeAPublishedLessonIsCopied() {
         Lesson lesson = stubPublishedLesson();
         Quiz quiz = quizFor(lesson, 88L);
-        when(content.quizzes(LESSON_ID)).thenReturn(List.of(quiz));
+        when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
         when(quizQuestionRepository.countByQuizId(88L)).thenReturn(5L);
 
         assertHttpErrorContaining(() -> editor.addQuestion(admin, null, LESSON_ID, 88L, validChoiceQuestion()),
@@ -170,7 +170,7 @@ class LessonEditorServiceTests {
         Lesson lesson = stubPublishedLesson();
         Quiz quiz = quizFor(lesson, 88L);
         QuizQuestion question = questionFor(quiz, 301L);
-        when(content.quizzes(LESSON_ID)).thenReturn(List.of(quiz));
+        when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
         when(quizQuestionRepository.countByQuizId(88L)).thenReturn(2L);
         when(quizQuestionRepository.findById(301L)).thenReturn(Optional.of(question));
         stubPassThroughSafety();
@@ -353,7 +353,7 @@ class LessonEditorServiceTests {
                 .thenReturn(new ClassAuthoringAccess.LockedLesson(classWith(ContentStatus.PUBLISHED), published));
         when(content.revisionOf(published)).thenReturn(Optional.of(revision));
         when(quizQuestionRepository.findById(301L)).thenReturn(Optional.of(publishedQuestion));
-        when(content.quizzes(50L)).thenReturn(List.of(revisedQuiz));
+        when(content.quiz(50L)).thenReturn(Optional.of(revisedQuiz));
         when(content.questions(88L)).thenReturn(List.of(publishedQuestion));
         when(content.questions(99L)).thenReturn(List.of());
         when(revisionDiff.sameQuestions(List.of(publishedQuestion), List.of())).thenReturn(false);
@@ -445,7 +445,7 @@ class LessonEditorServiceTests {
         matching.setId(3L);
         when(content.activities(LESSON_ID)).thenReturn(List.of(flashcard, tracing, matching));
         Quiz quiz = quizFor(draft, 10L);
-        when(content.quizzes(LESSON_ID)).thenReturn(List.of(quiz));
+        when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
         when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
 
         var validPhrase = new LessonResponses.KeyPhrase("你好", "nǐ hǎo", "hello");

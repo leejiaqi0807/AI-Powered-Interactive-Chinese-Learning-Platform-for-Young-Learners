@@ -8,19 +8,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
 @Entity
-@Table(
-        name = "roles",
-        uniqueConstraints = {
-                @UniqueConstraint(name = "idx_roles_name", columnNames = "name")
-        }
-)
+@Table(name = "roles")
 public class Role extends BaseEntity {
 
     @Enumerated(EnumType.STRING)

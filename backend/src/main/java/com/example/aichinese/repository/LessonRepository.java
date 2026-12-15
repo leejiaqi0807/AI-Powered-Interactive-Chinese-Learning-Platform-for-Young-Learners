@@ -26,7 +26,7 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
     /** Read the lesson, its class and the learner's membership from the same snapshot. */
     @Query("""
             select p, l, exists (select 1 from ClassEnrolment e where e.coursePackage = p and e.student.id = :studentId)
-            from Lesson l join PackageItem item on item.module = l.module join item.coursePackage p
+            from Lesson l join l.module.coursePackage p
             where l.id = :lessonId and l.revisionOf is null and p.contentStatus in (PUBLISHED, ARCHIVED)
             """)
     Optional<StudentLesson> findStudentLesson(@Param("studentId") Long studentId, @Param("lessonId") Long lessonId);
@@ -35,8 +35,8 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
     List<Lesson> findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(Collection<Long> moduleIds);
 
     @Query("""
-            select count(l) from Lesson l join PackageItem item on item.module = l.module
-            where item.coursePackage.id = :classId and l.contentStatus = PUBLISHED and l.revisionOf is null
+            select count(l) from Lesson l
+            where l.module.coursePackage.id = :classId and l.contentStatus = PUBLISHED and l.revisionOf is null
             """)
     long countPublishedInClass(@Param("classId") Long classId);
 
@@ -48,8 +48,7 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
     /** Demo histories refer to the original lesson in a named class. Lesson titles can repeat across classes. */
     @Query("""
             select lesson from Lesson lesson
-            join PackageItem unit on unit.module = lesson.module
-            where unit.coursePackage.title = :classTitle and lesson.title = :lessonTitle and lesson.revisionOf is null
+            where lesson.module.coursePackage.title = :classTitle and lesson.title = :lessonTitle and lesson.revisionOf is null
             order by lesson.id limit 1
             """)
     Optional<Lesson> findByClassAndLessonTitle(@Param("classTitle") String classTitle, @Param("lessonTitle") String lessonTitle);
@@ -59,8 +58,7 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
 
     /** Scalar class id of a non-revision lesson, avoiding loading managed entities before taking the class lock. */
     @Query("""
-            select item.coursePackage.id from Lesson lesson
-            join PackageItem item on item.module = lesson.module
+            select lesson.module.coursePackage.id from Lesson lesson
             where lesson.id = :lessonId and lesson.revisionOf is null
             """)
     Optional<Long> findClassIdOfLesson(@Param("lessonId") Long lessonId);

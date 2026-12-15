@@ -16,13 +16,13 @@ import jakarta.persistence.LockModeType;
 
 public interface RecordedLessonVideoRepository extends JpaRepository<RecordedLessonVideo, Long> {
 
-    Optional<RecordedLessonVideo> findFirstByLessonIdAndActiveTrueOrderBySortOrderAscIdAsc(Long lessonId);
+    Optional<RecordedLessonVideo> findByLessonIdAndActiveTrue(Long lessonId);
 
-    List<RecordedLessonVideo> findByLessonIdInAndActiveTrueOrderBySortOrderAscIdAsc(Collection<Long> lessonIds);
+    List<RecordedLessonVideo> findByLessonIdInAndActiveTrue(Collection<Long> lessonIds);
 
     @Lock(LockModeType.PESSIMISTIC_READ)
-    @Query("select v from RecordedLessonVideo v where v.lesson.id = :lessonId and v.active = true order by v.sortOrder asc, v.id asc")
-    List<RecordedLessonVideo> findActiveForShareByLessonId(@Param("lessonId") Long lessonId);
+    @Query("select v from RecordedLessonVideo v where v.lesson.id = :lessonId and v.active = true")
+    Optional<RecordedLessonVideo> findActiveForShareByLessonId(@Param("lessonId") Long lessonId);
 
     @EntityGraph(attributePaths = "uploadedFile")
     List<RecordedLessonVideo> findByLessonId(Long lessonId);

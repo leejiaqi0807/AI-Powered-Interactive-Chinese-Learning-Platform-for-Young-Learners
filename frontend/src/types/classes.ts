@@ -99,7 +99,7 @@ export interface StudentClass {
   units: UnitProgress[]
 }
 
-// The lesson, its activities and quizzes
+// The lesson, its activities and quiz
 
 export interface KeyPhrase {
   chinese: string
@@ -141,7 +141,7 @@ export interface StudentLesson {
   video: StudentVideo | null
   keyPhrases: KeyPhrase[]
   activities: ActivityStep[]
-  quizzes: QuizCard[]
+  quiz: QuizCard | null
   stepsDone: number
   stepsTotal: number
   status: LessonProgressStatus

@@ -10,11 +10,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -25,13 +23,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "class_activity_completions", indexes = {
-        @Index(name = "idx_class_activity_completions_lesson", columnList = "lesson_id,student_id")
-}, uniqueConstraints = {
-        @UniqueConstraint(
-                name = "uk_class_activity_completions_student_activity",
-                columnNames = { "student_id", "activity_type", "activity_id" })
-})
+@Table(name = "class_activity_completions")
 public class ClassActivityCompletion extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

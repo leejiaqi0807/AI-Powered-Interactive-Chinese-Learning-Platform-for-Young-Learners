@@ -123,6 +123,11 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ['Enter the character to trace.', 'Masukkan aksara untuk disurih.', '请输入要描红的汉字。'],
   ['Pinyin is required for every character.', 'Pinyin diperlukan untuk setiap aksara.', '每个汉字都必须填写拼音。'],
   ['Enter one character per row.', 'Masukkan satu aksara bagi setiap baris.', '每行只能输入一个汉字。'],
+  [
+    'Choose flashcards or the lesson’s key phrases.',
+    'Pilih kad imbas atau frasa utama pelajaran ini.',
+    '请选择闪卡或本课时的重点短语。',
+  ],
   ['Chinese is required for every card.', 'Teks Cina diperlukan untuk setiap kad.', '每张闪卡都必须填写中文。'],
   ['Pinyin is required for every card.', 'Pinyin diperlukan untuk setiap kad.', '每张闪卡都必须填写拼音。'],
   ['Meaning is required for every card.', 'Maksud diperlukan untuk setiap kad.', '每张闪卡都必须填写释义。'],

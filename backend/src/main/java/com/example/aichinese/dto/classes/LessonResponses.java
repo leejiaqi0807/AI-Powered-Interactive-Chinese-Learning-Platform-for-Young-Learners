@@ -7,7 +7,7 @@ import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/** A class lesson as the learner works through it: the lesson page, its activities and its quizzes. */
+/** A class lesson as the learner works through it: the lesson page, its activities and its quiz. */
 public final class LessonResponses {
 
     private LessonResponses() {
@@ -60,7 +60,7 @@ public final class LessonResponses {
             Video video,
             List<KeyPhrase> keyPhrases,
             List<ActivityStep> activities,
-            List<QuizCard> quizzes,
+            QuizCard quiz,
             int stepsDone,
             int stepsTotal,
             String status,

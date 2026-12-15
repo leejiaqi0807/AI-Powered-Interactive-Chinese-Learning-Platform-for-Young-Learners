@@ -22,11 +22,15 @@ public final class MySqlSchema implements AutoCloseable {
         jdbc = new JdbcTemplate(dataSource);
     }
 
-    public static MySqlSchema recreate(String fallback, String suffix) {
+    public static MySqlSchema recreate(String suffix) {
         if (suffix == null || suffix.isBlank()) {
             throw new IllegalArgumentException("Schema suffix must not be blank.");
         }
-        String name = config("TEST_DB_NAME", fallback) + suffix;
+        String name = config("TEST_DB_NAME", "ai_chinese_learning_test") + suffix;
+        if (name.equalsIgnoreCase(config("DB_NAME", "ai_chinese_learning").strip())
+                || name.equalsIgnoreCase(config("DEMO_DB_NAME", "ai_chinese_learning_demo").strip())) {
+            throw new IllegalArgumentException("Scratch schema must be separate from application databases.");
+        }
         if (!SAFE_SCHEMA_NAME.matcher(name).matches()) {
             throw new IllegalArgumentException("Unsafe MySQL schema name: " + name);
         }

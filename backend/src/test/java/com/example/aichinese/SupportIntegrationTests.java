@@ -396,8 +396,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
 
     /**
      * A reply is stored PENDING (support's messages always carry a delivery status) before its e-mail is sent, and
-     * ACCEPTED once the transport takes it. The test schema has V1's CHECK constraints too, so a reply first inserted
-     * without its status fails here as it would in production.
+     * ACCEPTED once the transport takes it. The database rejects replies inserted without a status.
      */
     @Test
     void aReplyIsStoredPendingWhileItsEmailIsSentThenAccepted() throws Exception {

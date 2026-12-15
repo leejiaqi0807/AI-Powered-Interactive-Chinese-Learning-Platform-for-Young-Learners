@@ -5,7 +5,6 @@ import com.example.aichinese.entity.base.PublishableContent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -31,7 +30,7 @@ public class Quiz extends PublishableContent {
 
     /** On a quiz of a lesson revision: the published quiz it was copied from (null for a quiz new in the revision). */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "revision_source_id", foreignKey = @ForeignKey(name = "fk_quizzes_revision_source"))
+    @JoinColumn(name = "revision_source_id")
     private Quiz revisionSource;
 
     /** Identifier of {@link #revisionSource}, readable from an uninitialized lazy proxy without hitting the database. */

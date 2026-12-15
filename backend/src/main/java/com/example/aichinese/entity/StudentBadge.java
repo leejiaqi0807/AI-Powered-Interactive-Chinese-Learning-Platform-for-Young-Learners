@@ -10,16 +10,13 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
 @Entity
-@Table(name = "student_badges", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_student_badges_student_badge", columnNames = { "student_id", "badge_id" })
-})
+@Table(name = "student_badges")
 public class StudentBadge extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

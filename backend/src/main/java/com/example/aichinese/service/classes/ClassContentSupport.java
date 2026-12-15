@@ -5,7 +5,6 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,21 +35,19 @@ import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.FlashcardItemRepository;
 import com.example.aichinese.repository.FlashcardRepository;
 import com.example.aichinese.repository.LessonKeyPhraseRepository;
+import com.example.aichinese.repository.LearningModuleRepository;
 import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.repository.MatchingGameItemRepository;
 import com.example.aichinese.repository.MatchingGameRepository;
-import com.example.aichinese.repository.PackageItemRepository;
-import com.example.aichinese.repository.PackageItemRepository.ClassUnit;
 import com.example.aichinese.repository.QuizQuestionRepository;
 import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.repository.RecordedLessonVideoRepository;
 import com.example.aichinese.repository.TracingExerciseRepository;
-import com.example.aichinese.repository.projection.IdCountProjection;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * Reads the structure of classes: a class's units (its package items, in order), a unit's lessons (in order, never
+ * Reads the structure of classes: a class's units in order, a unit's lessons (in order, never
  * revision copies), and a lesson's parts (key phrases, video, activities of the three tables in lesson order,
  * quizzes). Shared by the learner, admin and public class services.
  */
@@ -67,7 +64,7 @@ public class ClassContentSupport {
             .thenComparing(LessonActivity::getId);
 
     private final CoursePackageRepository coursePackageRepository;
-    private final PackageItemRepository packageItemRepository;
+    private final LearningModuleRepository learningModuleRepository;
     private final LessonRepository lessonRepository;
     private final LessonKeyPhraseRepository keyPhraseRepository;
     private final RecordedLessonVideoRepository videoRepository;
@@ -94,8 +91,8 @@ public class ClassContentSupport {
             return Map.of();
         }
         List<Long> classIds = classes.stream().map(CoursePackage::getId).toList();
-        return packageItemRepository.findUnitsInOrder(classIds).stream()
-                .collect(Collectors.groupingBy(ClassUnit::classId, Collectors.mapping(ClassUnit::unit, Collectors.toList())));
+        return learningModuleRepository.findUnitsInOrder(classIds).stream()
+                .collect(Collectors.groupingBy(unit -> unit.getCoursePackage().getId()));
     }
 
     /** The lessons of the units (never revision copies), grouped by unit and in unit order. */
@@ -126,12 +123,6 @@ public class ClassContentSupport {
         return Math.incrementExact(lessonRepository.lastPositionInUnit(unit.getId()));
     }
 
-    /** The class of the lesson's unit (every unit belongs to exactly one class). */
-    public CoursePackage requireClassOfLesson(Lesson lesson) {
-        return packageItemRepository.findClassOfUnit(lesson.getModule().getId())
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, LESSON_NOT_FOUND));
-    }
-
     /** The working copy of a published lesson, while it has unpublished changes. */
     public Optional<Lesson> revisionOf(Lesson lesson) {
         return lessonRepository.findByRevisionOfId(lesson.getId());
@@ -158,19 +149,17 @@ public class ClassContentSupport {
         return new LessonResponses.KeyPhrase(phrase.getChinese(), phrase.getPinyin(), phrase.getMeaning());
     }
 
-    /** The lesson's one short video (the first active one). */
+    /** The lesson’s current video. */
     public Optional<RecordedLessonVideo> video(Long lessonId) {
-        return videoRepository.findFirstByLessonIdAndActiveTrueOrderBySortOrderAscIdAsc(lessonId);
+        return videoRepository.findByLessonIdAndActiveTrue(lessonId);
     }
 
     public Map<Long, RecordedLessonVideo> videoByLesson(Collection<Long> lessonIds) {
         if (lessonIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, RecordedLessonVideo> result = new HashMap<>();
-        videoRepository.findByLessonIdInAndActiveTrueOrderBySortOrderAscIdAsc(lessonIds)
-                .forEach(video -> result.putIfAbsent(video.getLesson().getId(), video));
-        return result;
+        return videoRepository.findByLessonIdInAndActiveTrue(lessonIds).stream()
+                .collect(Collectors.toMap(video -> video.getLesson().getId(), video -> video));
     }
 
     /** Every activity of the lesson, in lesson order. */
@@ -256,17 +245,16 @@ public class ClassContentSupport {
         return new LessonResponses.KeyPhrase(item.getLeftText(), item.getPinyin(), item.getRightText());
     }
 
-    /** Every quiz of the lesson, oldest first. */
-    public List<Quiz> quizzes(Long lessonId) {
-        return quizRepository.findByLessonIdInOrderByCreatedAtAscIdAsc(List.of(lessonId));
+    Optional<Quiz> quiz(Long lessonId) {
+        return quizRepository.findByLessonId(lessonId);
     }
 
-    public Map<Long, List<Quiz>> quizzesByLesson(Collection<Long> lessonIds) {
+    Map<Long, Quiz> quizByLesson(Collection<Long> lessonIds) {
         if (lessonIds.isEmpty()) {
             return Map.of();
         }
-        return quizRepository.findByLessonIdInOrderByCreatedAtAscIdAsc(lessonIds).stream()
-                .collect(Collectors.groupingBy(quiz -> quiz.getLesson().getId(), LinkedHashMap::new, Collectors.toList()));
+        return quizRepository.findByLessonIdIn(lessonIds).stream()
+                .collect(Collectors.toMap(quiz -> quiz.getLesson().getId(), quiz -> quiz));
     }
 
     public List<QuizQuestion> questions(Long quizId) {
@@ -282,12 +270,8 @@ public class ClassContentSupport {
                 .collect(Collectors.groupingBy(question -> question.getQuiz().getId()));
     }
 
-    Map<Long, Integer> questionCounts(Collection<Long> quizIds) {
-        if (quizIds.isEmpty()) {
-            return Map.of();
-        }
-        return quizQuestionRepository.countByQuiz(quizIds).stream()
-                .collect(Collectors.toMap(IdCountProjection::getId, row -> Math.toIntExact(row.getTotal())));
+    int questionCount(Long quizId) {
+        return Math.toIntExact(quizQuestionRepository.countByQuizId(quizId));
     }
 
     /** Activities in different tables can have the same numeric ID. */

@@ -28,7 +28,6 @@ import com.example.aichinese.entity.LessonKeyPhrase;
 import com.example.aichinese.entity.LessonProgress;
 import com.example.aichinese.entity.MatchingGame;
 import com.example.aichinese.entity.MatchingGameItem;
-import com.example.aichinese.entity.PackageItem;
 import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizAttempt;
 import com.example.aichinese.entity.QuizAttemptAnswer;
@@ -270,12 +269,9 @@ public class DemoClassesSeeder implements CommandLineRunner {
     private LearningModule createUnit(CoursePackage coursePackage, String title, int position) {
         LearningModule unit = new LearningModule();
         unit.setTitle(title);
+        unit.setCoursePackage(coursePackage);
+        unit.setSortOrder(position);
         entityManager.persist(unit);
-        PackageItem item = new PackageItem();
-        item.setCoursePackage(coursePackage);
-        item.setModule(unit);
-        item.setSortOrder(position);
-        entityManager.persist(item);
         return unit;
     }
 
@@ -284,7 +280,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
         Lesson lesson = new Lesson();
         lesson.setModule(unit);
         lesson.setTitle(spec.title());
-        lesson.setSummary(spec.summary());
         lesson.setUnitPosition(position);
         lesson.setContentStatus(status);
         lesson.setCreatedAt(clock.daysAgo(daysAgo, 10, position));

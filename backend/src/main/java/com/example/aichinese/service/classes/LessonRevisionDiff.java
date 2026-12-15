@@ -102,20 +102,11 @@ class LessonRevisionDiff {
         return activities.stream().collect(Collectors.toMap(ActivityKey::of, Function.identity()));
     }
 
-    static Map<Long, Quiz> indexQuizzes(List<Quiz> quizzes) {
-        return quizzes.stream().collect(Collectors.toMap(Quiz::getId, Function.identity()));
-    }
-
     /** The published activity a copy came from; null for an activity new in the working copy. */
     static LessonActivity sourceOf(LessonActivity copy, Map<ActivityKey, LessonActivity> sources) {
         return copy.getRevisionSourceId() == null
                 ? null
                 : sources.get(new ActivityKey(ClassContentSupport.typeOf(copy), copy.getRevisionSourceId()));
-    }
-
-    /** The published quiz a copy came from; null for a quiz new in the working copy. */
-    static Quiz sourceOf(Quiz copy, Map<Long, Quiz> sources) {
-        return copy.getRevisionSourceId() == null ? null : sources.get(copy.getRevisionSourceId());
     }
 
     /** Whether the published order can still identify the corresponding questions in an untouched copy. */
@@ -191,19 +182,17 @@ class LessonRevisionDiff {
 
     /** Only unlocked quizzes can change questions. Batch the lock check, questions and options across lessons. */
     private void compareQuizzes(List<Lesson> remaining, Set<Long> changed) {
-        var quizzes = content.quizzesByLesson(lessonAndRevisionIds(remaining));
+        var quizzes = content.quizByLesson(lessonAndRevisionIds(remaining));
         removeChanged(remaining, changed, (live, copy) -> {
-            var sources = indexQuizzes(quizzes.getOrDefault(live.getId(), List.of()));
-            for (Quiz quiz : quizzes.getOrDefault(copy.getId(), List.of())) {
-                Quiz source = sourceOf(quiz, sources);
-                if (source == null || source.isHintsAllowed() != quiz.isHintsAllowed()) {
-                    return true;
-                }
+            Quiz source = quizzes.get(live.getId());
+            Quiz quiz = quizzes.get(copy.getId());
+            if (source == null || quiz == null) {
+                return source != quiz;
             }
-            return false;
+            return !source.getId().equals(quiz.getRevisionSourceId()) || source.isHintsAllowed() != quiz.isHintsAllowed();
         });
 
-        List<Quiz> copies = remaining.stream().flatMap(copy -> quizzes.getOrDefault(copy.getId(), List.of()).stream()).toList();
+        List<Quiz> copies = remaining.stream().map(copy -> quizzes.get(copy.getId())).filter(Objects::nonNull).toList();
         if (copies.isEmpty()) {
             return;
         }

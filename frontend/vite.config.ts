@@ -19,8 +19,7 @@ export default defineConfig(({ mode }) => {
       unstubEnvs: true,
     },
     build: {
-      // The prebuilt @tavus/embed SDK (~970 kB, one module that cannot be split) is loaded only when a live video
-      // call starts. Every app chunk stays far below Vite's 500 kB default (the largest is under 150 kB).
+      // The prebuilt @tavus/embed SDK ships as one module, loaded only when a live video call starts.
       chunkSizeWarningLimit: 1000,
     },
     resolve: {

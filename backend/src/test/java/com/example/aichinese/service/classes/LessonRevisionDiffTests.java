@@ -31,9 +31,9 @@ class LessonRevisionDiffTests {
         Quiz lockedCopy = quizCopy(locked, 20);
         Quiz editedCopy = quizCopy(edited, 30);
         List<Long> remaining = List.of(2L, 102L, 3L, 103L);
-        when(content.quizzesByLesson(remaining)).thenReturn(Map.of(
-                2L, List.of(lockedCopy.getRevisionSource()), 102L, List.of(lockedCopy),
-                3L, List.of(editedCopy.getRevisionSource()), 103L, List.of(editedCopy)));
+        when(content.quizByLesson(remaining)).thenReturn(Map.of(
+                2L, lockedCopy.getRevisionSource(), 102L, lockedCopy,
+                3L, editedCopy.getRevisionSource(), 103L, editedCopy));
         when(attempts.findSubmittedQuizIds(List.of(20L, 30L))).thenReturn(Set.of(20L));
         QuizQuestion added = new QuizQuestion();
         added.setId(40L);

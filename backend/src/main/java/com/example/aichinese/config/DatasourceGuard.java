@@ -18,18 +18,18 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
 /**
- * Ensures production deployments keep MySQL transport encryption, non-placeholder DB credentials, Flyway migration
- * discipline, and Hibernate schema validation enabled before any {@link DataSource} connects.
+ * Enforces a single Flyway schema and read-only Hibernate validation before any {@link DataSource} connects.
+ * Production also requires encrypted MySQL transport and non-placeholder credentials.
  *
  * <p>{@code application.yml}'s {@code prod | production} document defaults {@code DB_SSL_MODE} to {@code REQUIRED} so
  * operators can tighten to {@code VERIFY_CA} or {@code VERIFY_IDENTITY}; this guard refuses startup if a weaker or
  * blank mode (such as {@code DISABLED}, {@code PREFERRED}, a miscased key, or a trailing empty {@code sslMode=}) is
- * supplied in production, or if local/demo profiles are combined with production.</p>
+ * supplied in production, or if local, demo or test profiles are combined with production.</p>
  */
 @Configuration(proxyBeanMethods = false)
-public class DatasourceProductionGuard {
+public class DatasourceGuard {
 
-    private static final Profiles NON_PRODUCTION_PROFILES = Profiles.of("local", "demo");
+    private static final Profiles NON_PRODUCTION_PROFILES = Profiles.of("local", "demo", "test");
     private static final Set<String> ENCRYPTED_SSL_MODES = Set.of("REQUIRED", "VERIFY_CA", "VERIFY_IDENTITY");
     /** Connection properties HikariCP hands to the driver; Connector/J applies them over the URL's parameters. */
     private static final String DRIVER_PROPERTIES = "spring.datasource.hikari.data-source-properties";
@@ -37,16 +37,17 @@ public class DatasourceProductionGuard {
     private static final String HIKARI_DATA_SOURCE_CLASS = "spring.datasource.hikari.data-source-class-name";
     private static final String FLYWAY_URL = "spring.flyway.url";
 
-    public DatasourceProductionGuard(Environment environment) {
+    public DatasourceGuard(Environment environment) {
+        Binder binder = Binder.get(environment);
+        requireMigrationsAndSchemaValidation(binder);
         if (!ProductionProfiles.isActive(environment)) {
             return;
         }
         if (environment.acceptsProfiles(NON_PRODUCTION_PROFILES)) {
             throw new IllegalStateException(
-                    "The local and demo profiles must not be active when the prod profile is active.");
+                    "Production cannot run with local, demo or test profiles.");
         }
 
-        Binder binder = Binder.get(environment);
         String datasourceUrl = binder.bind("spring.datasource.url", String.class).orElse("");
         validateEncryptedJdbcUrl(datasourceUrl, "DB_SSL_MODE", "allowPublicKeyRetrieval");
 
@@ -56,7 +57,6 @@ public class DatasourceProductionGuard {
                     "DB_PASSWORD must be configured with a non-placeholder password when the prod profile is active.");
         }
 
-        requireMigrationsAndSchemaValidation(binder);
         validateConnectionOverrides(binder);
     }
 
@@ -64,16 +64,16 @@ public class DatasourceProductionGuard {
     private static void requireMigrationsAndSchemaValidation(Binder binder) {
         if (!binder.bind("spring.flyway.enabled", Boolean.class).orElse(true)) {
             throw new IllegalStateException(
-                    "spring.flyway.enabled must be true when the prod profile is active.");
+                    "spring.flyway.enabled must be true.");
         }
         if (binder.bind("spring.flyway.baseline-on-migrate", Boolean.class).orElse(false)) {
             throw new IllegalStateException(
-                    "spring.flyway.baseline-on-migrate must be false when the prod profile is active.");
+                    "spring.flyway.baseline-on-migrate must be false.");
         }
         String ddlAuto = binder.bind("spring.jpa.hibernate.ddl-auto", String.class).orElse("validate").strip();
         if (!"validate".equalsIgnoreCase(ddlAuto)) {
             throw new IllegalStateException(
-                    "spring.jpa.hibernate.ddl-auto must be validate when the prod profile is active.");
+                    "spring.jpa.hibernate.ddl-auto must be validate.");
         }
 
         Map<String, String> jpaProperties = binder
@@ -84,13 +84,13 @@ public class DatasourceProductionGuard {
             String value = stripToEmpty(entry.getValue());
             if ("hibernate.hbm2ddl.auto".equals(normalizedKey) && !"validate".equalsIgnoreCase(value)) {
                 throw new IllegalStateException(
-                        "spring.jpa.properties.hibernate.hbm2ddl.auto must be validate when the prod profile is active.");
+                        "spring.jpa.properties.hibernate.hbm2ddl.auto must be validate.");
             }
             if (("jakarta.persistence.schema-generation.database.action".equals(normalizedKey)
                     || "javax.persistence.schema-generation.database.action".equals(normalizedKey))
                     && !value.isEmpty() && !"none".equalsIgnoreCase(value)) {
                 throw new IllegalStateException(
-                        "spring.jpa.properties." + entry.getKey() + " must be none when the prod profile is active.");
+                        "spring.jpa.properties." + entry.getKey() + " must be none.");
             }
         }
     }
@@ -226,8 +226,8 @@ public class DatasourceProductionGuard {
 
     /** Forces every {@link DataSource} bean to initialize after this guard so unencrypted connections never open. */
     @Bean
-    static BeanFactoryPostProcessor datasourceDependsOnProductionGuard() {
-        return new AbstractDependsOnBeanFactoryPostProcessor(DataSource.class, DatasourceProductionGuard.class) {
+    static BeanFactoryPostProcessor datasourceDependsOnGuard() {
+        return new AbstractDependsOnBeanFactoryPostProcessor(DataSource.class, DatasourceGuard.class) {
         };
     }
 }

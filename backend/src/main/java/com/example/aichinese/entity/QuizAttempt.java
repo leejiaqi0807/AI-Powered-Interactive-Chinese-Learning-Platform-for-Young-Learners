@@ -7,7 +7,6 @@ import com.example.aichinese.entity.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -17,10 +16,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "quiz_attempts", indexes = {
-        @Index(name = "idx_quiz_attempts_student_quiz_submitted", columnList = "student_id,quiz_id,submitted"),
-        @Index(name = "idx_quiz_attempts_completed_at", columnList = "completed_at")
-})
+@Table(name = "quiz_attempts")
 public class QuizAttempt extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

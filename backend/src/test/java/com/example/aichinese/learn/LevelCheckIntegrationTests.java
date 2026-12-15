@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -213,7 +214,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckOption right = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId).stream()
                 .filter(LevelCheckOption::isCorrect).findFirst().orElseThrow();
 
-        long otherId = questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED).stream()
+        long otherId = questionRepository.findPublishedOrAnswered(Set.of()).stream()
                 .map(LevelCheckQuestion::getId).filter(id -> id != questionId).findFirst().orElseThrow();
         LevelCheckOption foreign = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(otherId).getFirst();
         foreign.setOptionText(right.getOptionText());
@@ -233,7 +234,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckQuestion before = questionRepository.findById(questionId).orElseThrow();
 
         Map<String, Object> right = levelCheckAnswer(questionId, rightLevelCheckOption(questionId));
-        LevelCheckQuestion sameSkill = questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED).stream()
+        LevelCheckQuestion sameSkill = questionRepository.findPublishedOrAnswered(Set.of()).stream()
                 .filter(question -> question.getSkill() == before.getSkill() && !question.getId().equals(questionId))
                 .findFirst().orElseThrow();
         mockMvc.perform(api.jsonPost(NEXT, token, Map.of("answers", List.of(right, right), "runToken", runToken)))
@@ -336,7 +337,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         long questionId = first.path("next").path("id").asLong();
         String runToken = first.path("runToken").asText();
         LevelCheckQuestion question = questionRepository.findById(questionId).orElseThrow();
-        List<Long> skillQuestions = questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED).stream()
+        List<Long> skillQuestions = questionRepository.findPublishedOrAnswered(Set.of()).stream()
                 .filter(published -> published.getSkill() == question.getSkill()).map(LevelCheckQuestion::getId).toList();
         String setStatus = "update level_check_questions set publish_status = :status where id in (:ids)";
         namedJdbc.update(setStatus, Map.of("status", PublishStatus.DRAFT.name(), "ids", skillQuestions));

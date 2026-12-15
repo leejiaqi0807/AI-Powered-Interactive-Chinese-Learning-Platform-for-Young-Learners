@@ -8,16 +8,13 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
 @Entity
-@Table(name = "uploaded_files", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_uploaded_files_stored_file_name", columnNames = { "stored_file_name" })
-})
+@Table(name = "uploaded_files")
 public class UploadedFile extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)

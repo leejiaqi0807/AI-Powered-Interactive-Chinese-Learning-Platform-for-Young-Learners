@@ -13,9 +13,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
@@ -33,9 +31,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "ai_feature_configs", indexes = {
-        @Index(name = "idx_ai_feature_configs_updated_by", columnList = "updated_by_user_id")
-})
+@Table(name = "ai_feature_configs")
 public class AiFeatureConfig {
 
     @Id
@@ -89,8 +85,7 @@ public class AiFeatureConfig {
     private LocalDateTime updatedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "updated_by_user_id",
-            foreignKey = @ForeignKey(name = "fk_ai_feature_configs_updated_by"))
+    @JoinColumn(name = "updated_by_user_id")
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private User updatedByUser;
 

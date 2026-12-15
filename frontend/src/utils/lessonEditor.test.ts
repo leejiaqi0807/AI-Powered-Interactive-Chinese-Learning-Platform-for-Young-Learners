@@ -144,19 +144,17 @@ function readyLesson(overrides: Partial<LessonEditor> = {}): LessonEditor {
         ],
       }),
     ],
-    quizzes: [
-      {
-        id: 3,
-        hintsAllowed: true,
-        questionsLocked: false,
-        questions: Array.from({ length: 5 }, (_, index) => editorQuestion({ id: 10 + index, number: index + 1 })),
-      },
-    ],
+    quiz: {
+      id: 3,
+      hintsAllowed: true,
+      questionsLocked: false,
+      questions: Array.from({ length: 5 }, (_, index) => editorQuestion({ id: 10 + index, number: index + 1 })),
+    },
     checklist: {
       videoAdded: true,
       keyPhrasesAdded: true,
       activitiesComplete: true,
-      quizzesReady: true,
+      quizReady: true,
       pinyinComplete: true,
     },
     ...overrides,
@@ -199,7 +197,7 @@ describe('lessonPublishBlocker', () => {
             videoAdded: false,
             keyPhrasesAdded: true,
             activitiesComplete: true,
-            quizzesReady: false,
+            quizReady: false,
             pinyinComplete: true,
           },
         }),
@@ -212,19 +210,17 @@ describe('lessonPublishBlocker', () => {
       lessonPublishBlocker(
         readyLesson({
           status: 'DRAFT',
-          quizzes: [
-            {
-              id: 3,
-              hintsAllowed: true,
-              questionsLocked: false,
-              questions: [editorQuestion(), editorQuestion({ id: 2, number: 2 })],
-            },
-          ],
+          quiz: {
+            id: 3,
+            hintsAllowed: true,
+            questionsLocked: false,
+            questions: [editorQuestion(), editorQuestion({ id: 2, number: 2 })],
+          },
           checklist: {
             videoAdded: true,
             keyPhrasesAdded: true,
             activitiesComplete: true,
-            quizzesReady: false,
+            quizReady: false,
             pinyinComplete: true,
           },
         }),
@@ -237,16 +233,14 @@ describe('lessonPublishBlocker', () => {
       lessonPublishBlocker(
         readyLesson({
           status: 'DRAFT',
-          quizzes: [
-            {
-              id: 3,
-              hintsAllowed: true,
-              questionsLocked: false,
-              questions: Array.from({ length: 5 }, (_, index) =>
-                editorQuestion({ id: 10 + index, number: index + 1, aiDraft: index === 1 || index === 4 }),
-              ),
-            },
-          ],
+          quiz: {
+            id: 3,
+            hintsAllowed: true,
+            questionsLocked: false,
+            questions: Array.from({ length: 5 }, (_, index) =>
+              editorQuestion({ id: 10 + index, number: index + 1, aiDraft: index === 1 || index === 4 }),
+            ),
+          },
         }),
         draft,
         false,
@@ -278,8 +272,8 @@ describe('lessonPublishBlocker', () => {
 
   it('identifies quiz questions whose required recording or picture is missing', () => {
     const editor = readyLesson()
-    editor.checklist.quizzesReady = false
-    const [listening, image] = editor.quizzes[0].questions
+    editor.checklist.quizReady = false
+    const [listening, image] = editor.quiz!.questions
     listening.type = 'LISTEN_CHOOSE'
     image.type = 'MATCH_WORD_IMAGE'
     expect(lessonPublishBlocker(editor, { title: editor.title, keyPhrases: editor.keyPhrases }, false)).toEqual({
