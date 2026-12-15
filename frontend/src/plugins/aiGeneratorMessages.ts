@@ -1,3 +1,7 @@
+import { extendMessages } from '@/composables/useLocalMessages'
+
+import { aiHelperMessages } from './aiHelperMessages'
+
 /** Quick quiz and Story generator (controls, choice questions and SparkBot hints). */
 export const aiGeneratorMessages = {
   en: {
@@ -186,3 +190,5 @@ export const aiGeneratorMessages = {
     reportStoryAttached: '你的话题和 SparkBot 的故事会附在举报中。',
   },
 } as const
+
+export const aiGeneratorBundle = extendMessages(aiHelperMessages, aiGeneratorMessages)

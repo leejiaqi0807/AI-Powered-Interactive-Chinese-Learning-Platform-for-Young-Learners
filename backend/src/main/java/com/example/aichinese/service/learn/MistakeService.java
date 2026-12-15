@@ -4,7 +4,6 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -36,7 +35,6 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.StudentLearningAccessService;
-import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
 
@@ -64,7 +62,6 @@ public class MistakeService {
     private final HintPolicyService hintPolicyService;
     private final StudentLearningAccessService accessService;
     private final OperationReceipts receipts;
-    private final CurrentAccount currentAccount;
 
     /**
      * Keeps a wrong answer for review. The same item answered wrong again updates its waiting row, or reopens it when
@@ -84,7 +81,7 @@ public class MistakeService {
             boolean sure) {
         // A first mistake has no row to lock. Serialize its creation with this learner's other answers and reviews.
         StudentProfile locked = accessService.lockProfile(student);
-        return recordLocked(locked, source, itemRef, sourceTitle, item, yourAnswer, sure, false);
+        return recordLocked(locked, source, itemRef, sourceTitle, item, yourAnswer, sure);
     }
 
     /** Records a mistake when the caller already holds {@code locked}'s profile lock in a READ_COMMITTED transaction. */
@@ -97,24 +94,12 @@ public class MistakeService {
             GradableItem item,
             String yourAnswer,
             boolean sure) {
-        return recordLocked(locked, source, itemRef, sourceTitle, item, yourAnswer, sure, false);
-    }
-
-    private LearningMistake recordLocked(
-            StudentProfile locked,
-            MistakeSource source,
-            String itemRef,
-            String sourceTitle,
-            GradableItem item,
-            String yourAnswer,
-            boolean sure,
-            boolean stillLearning) {
         LocalDateTime now = clock.serverNow();
         LearningMistake mistake = mistakeRepository.findLockedByStudentIdAndItemRef(locked.getId(), itemRef)
                 .orElse(null);
-        boolean isNew = mistake == null;
-        mistake = populateMistake(mistake, locked, source, itemRef, sourceTitle, item, yourAnswer, sure, stillLearning, now);
-        return isNew ? mistakeRepository.save(mistake) : mistake;
+        LearningMistake updated = populateMistake(mistake, locked, source, itemRef, sourceTitle, item,
+                yourAnswer, sure, false, now);
+        return mistake == null ? mistakeRepository.save(updated) : updated;
     }
 
     private static LearningMistake populateMistake(
@@ -156,43 +141,22 @@ public class MistakeService {
         return mistake;
     }
 
-    record StillLearningEntry(String itemRef, GradableItem question) {
-    }
-
-    /**
-     * Keeps a flashcard the learner marked "Still learning" for review, asked as what the word means ({@code question});
-     * nothing was answered. Marking the same card again reopens or refreshes its row.
-     */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LearningMistake recordStillLearning(
-            StudentProfile student, String itemRef, String sourceTitle, GradableItem question) {
-        StudentProfile locked = accessService.lockProfile(student);
-        return recordLocked(locked, MistakeSource.PRACTICE, itemRef, sourceTitle, question, null, false, true);
-    }
-
-    /**
-     * Batch variant when the caller already holds {@code lockedStudent}'s profile lock: fetches all existing mistake
-     * rows in one locked query, updates matched rows in place, and persists new rows with {@code saveAll}.
-     */
+    /** Reopen existing cards under the learner lock and insert only new ones, in set order. */
     @Transactional(propagation = Propagation.MANDATORY)
     void recordStillLearningBatchLocked(
-            StudentProfile lockedStudent, String sourceTitle, List<StillLearningEntry> entries) {
-        if (entries.isEmpty()) {
+            StudentProfile lockedStudent, String sourceTitle, Map<String, GradableItem> cards) {
+        if (cards.isEmpty()) {
             return;
-        }
-        Map<String, StillLearningEntry> byRef = new LinkedHashMap<>();
-        for (StillLearningEntry entry : entries) {
-            byRef.putIfAbsent(entry.itemRef(), entry);
         }
         LocalDateTime now = clock.serverNow();
         Map<String, LearningMistake> existingByRef = mistakeRepository
-                .findLockedByStudentIdAndItemRefIn(lockedStudent.getId(), byRef.keySet()).stream()
+                .findLockedByStudentIdAndItemRefIn(lockedStudent.getId(), cards.keySet()).stream()
                 .collect(Collectors.toMap(LearningMistake::getItemRef, Function.identity()));
         List<LearningMistake> created = new ArrayList<>();
-        for (StillLearningEntry entry : byRef.values()) {
-            LearningMistake existing = existingByRef.get(entry.itemRef());
-            LearningMistake updated = populateMistake(existing, lockedStudent, MistakeSource.PRACTICE, entry.itemRef(),
-                    sourceTitle, entry.question(), null, false, true, now);
+        for (var entry : cards.entrySet()) {
+            LearningMistake existing = existingByRef.get(entry.getKey());
+            LearningMistake updated = populateMistake(existing, lockedStudent, MistakeSource.PRACTICE, entry.getKey(),
+                    sourceTitle, entry.getValue(), null, false, true, now);
             if (existing == null) {
                 created.add(updated);
             }
@@ -268,10 +232,7 @@ public class MistakeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public MistakeReviewCompleteResponse completeReview(
             SecurityUserDetails currentUser, MistakeReviewCompleteRequest request, UUID operationId) {
-        if (operationId != null) {
-            currentAccount.lock(currentUser);
-        }
-        StudentProfile student = accessService.requireStudent(currentUser);
+        StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
         return receipts.run(operationId, currentUser.getUserId(), List.of("mistakes.complete", request),
                 MistakeReviewCompleteResponse.class, () -> completeReview(student, request));
     }
@@ -285,7 +246,7 @@ public class MistakeService {
                 session.student().getId(), answers.keySet());
         int cleared = 0;
         for (LearningMistake mistake : mistakes) {
-            String given = TextUtils.trimToNull(answers.get(mistake.getId()));
+            String given = answers.get(mistake.getId());
             if (given == null) {
                 continue;
             }

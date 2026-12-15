@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { i18n } from '@/plugins/i18n'
-import { planPathMessages } from '@/plugins/planPathMessages'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import { withSetup } from '@/test/helpers'
 import { planOptions } from '@/test/planFixtures'
 import type { PlanPace, PlanPaceBand } from '@/types/plan'
@@ -12,9 +10,7 @@ import type { PlanPace, PlanPaceBand } from '@/types/plan'
 import { levelSpan, paceDaily, studyFormula, unitsWord } from './planFormat'
 
 function planTranslator() {
-  const { result } = withSetup(() =>
-    useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] }),
-  )
+  const { result } = withSetup(() => useLocalMessages({ plan: planPathBundle }))
   return result.t
 }
 

@@ -2,13 +2,8 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import type { LegalSection } from '@/components/public/LegalDocument.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import {
-  aiProviderPolicy,
-  aiProviderTarget,
-  aiProviderTargets,
-  usePublicPlatformSettings,
-} from '@/composables/usePublicPlatformSettings'
-import { aiDisclosureMessages } from '@/plugins/aiDisclosureMessages'
+import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
+import { aiDisclosureMessages, aiDisclosureParagraphs } from '@/plugins/aiDisclosureMessages'
 import { aiSafetyMessages, shownAiNotice } from '@/plugins/aiSafetyMessages'
 import { responsibleAiMessages } from '@/plugins/responsibleAiMessages'
 
@@ -32,35 +27,10 @@ const BUNDLES = {
  */
 export function useResponsibleAiGuidance(hasLiveVideo?: MaybeRefOrGetter<boolean | undefined>) {
   const { t, locale } = useLocalMessages(BUNDLES, 'isolated')
-  const { settings, aiProviders, handwritingProvider, liveVideoDeploymentId, pronunciationMayRun } =
-    usePublicPlatformSettings()
+  const { settings } = usePublicPlatformSettings()
 
   /** The notice learners really see with every AI answer, by the same rule as the AI Helper (see `shownAiNotice`). */
   const shownNotice = computed(() => shownAiNotice(settings.value?.aiDisclaimerText, t))
-
-  /**
-   * How the text/photo providers handle requests: what is sent (photos only while the handwriting check works), where
-   * it goes (several providers: one of them depending on the feature, and where the photos go), then what each provider
-   * does with it. Pronunciation has its own disclosure in the same section.
-   */
-  const dataParagraphs = computed<string[]>(() => {
-    const ai = aiProviders.value
-    if (ai.kind === 'off') return [t('aiDisclosure.off')]
-
-    const minimise = t('responsibleAi.dataMinimise')
-    if (ai.kind === 'unknown') return [t('responsibleAi.dataWhat'), t('responsibleAi.dataUnknown'), minimise]
-
-    const photo = handwritingProvider.value
-    const { target, byFeature } = aiProviderTargets(ai.providers, t, locale.value)
-    const photoElsewhere = photo !== null && (byFeature || photo !== ai.providers[0])
-    return [
-      t(photo ? 'responsibleAi.dataWhat' : 'responsibleAi.dataWhatText'),
-      t(byFeature ? 'responsibleAi.dataTargetByFeature' : 'responsibleAi.dataTarget', { target }),
-      ...(photoElsewhere ? [t('responsibleAi.dataPhotoTarget', { target: aiProviderTarget(photo, t) })] : []),
-      minimise,
-      ...ai.providers.map((provider) => aiProviderPolicy(provider, t)),
-    ]
-  })
 
   const title = computed(() => t('responsibleAi.title'))
 
@@ -77,11 +47,7 @@ export function useResponsibleAiGuidance(hasLiveVideo?: MaybeRefOrGetter<boolean
     {
       id: 'responsible-ai-data',
       title: t('responsibleAi.dataTitle'),
-      paragraphs: [
-        ...dataParagraphs.value,
-        ...(pronunciationMayRun.value ? [t('aiDisclosure.pronunciation')] : []),
-        ...((toValue(hasLiveVideo) ?? Boolean(liveVideoDeploymentId.value)) ? [t('aiDisclosure.liveVideo')] : []),
-      ],
+      paragraphs: aiDisclosureParagraphs('guidance', settings.value, t, locale.value, toValue(hasLiveVideo)),
     },
     { id: 'responsible-ai-safety', title: t('responsibleAi.safetyTitle'), paragraphs: [t('responsibleAi.safetyCopy')] },
     { id: 'responsible-ai-report', title: t('responsibleAi.reportTitle'), paragraphs: [t('responsibleAi.reportCopy')] },

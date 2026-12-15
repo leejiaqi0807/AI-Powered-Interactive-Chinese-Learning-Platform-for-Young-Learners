@@ -2,8 +2,9 @@
   <div class="ai-voice">
     <AiVoiceResult
       v-if="result"
-      ref="resultView"
-      :result="result"
+      :check="result.check"
+      :file-name="result.fileName"
+      :photo="photoUrl"
       :reported="reportedIds.has(result.check.id)"
       :ai-notice="aiNotice"
       @report="(check) => (reportingCheckId = check.id)"
@@ -138,9 +139,9 @@
               </button>
             </div>
           </div>
-          <p v-if="recordingError" class="field-error" role="alert">
+          <p v-if="!chosenFile && fileError" class="field-error" role="alert">
             <IconGlyph name="alert" :size="16" />
-            {{ recordingError }}
+            {{ fileError }}
           </p>
         </div>
 
@@ -236,7 +237,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, useId, watch } from 'vue'
+import { computed, nextTick, onDeactivated, reactive, ref, shallowRef, useId, watch } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -244,16 +245,15 @@ import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/common/SegmentedControl.vue'
 import { useAudioRecorder } from '@/composables/useAudioRecorder'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
+import { useObjectUrl } from '@/composables/useObjectUrl'
 import { useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastMessage } from '@/composables/useToast'
-import { aiHelperMessages } from '@/plugins/aiHelperMessages'
-import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
+import { aiVoiceBundle } from '@/plugins/aiVoiceMessages'
 import { appLocale } from '@/plugins/i18n'
-import type { AiHelperStatus, PracticeCheckLesson, PracticeCheckType } from '@/types/ai'
+import type { AiHelperStatus, PracticeCheck, PracticeCheckLesson, PracticeCheckType } from '@/types/ai'
 import { resolveApiError } from '@/utils/apiError'
 import { formatClock, formatFileSize } from '@/utils/format'
 import { retryableSubmission } from '@/utils/retryableSubmission'
@@ -263,7 +263,7 @@ import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
 import AiNotice from './AiNotice.vue'
 import AiPracticeCheckHistory from './AiPracticeCheckHistory.vue'
 import AiReportDialog from './AiReportDialog.vue'
-import AiVoiceResult, { type PracticeCheckView } from './AiVoiceResult.vue'
+import AiVoiceResult from './AiVoiceResult.vue'
 import '@/styles/ai-voice.css'
 import type { AiBlockedReason } from './aiHelper'
 
@@ -278,31 +278,15 @@ const emit = defineEmits<{
   toast: [message: ToastMessage, action?: { label: string; run: () => void }]
 }>()
 
-const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiVoiceMessages] })
+const { t } = useLocalMessages({ aiHelper: aiVoiceBundle })
 const baseId = useId()
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 const recorder = useAudioRecorder()
 const mic = useMicPermission(startRecording)
 
 const MAX_PRACTICE_TARGET_LENGTH = 100
 
-const CHECK_MODE: Readonly<
-  Record<
-    PracticeCheckType,
-    {
-      placeholder: string
-      hintKey: string
-      chooseLabelKey: string
-      uploadKind: 'audio' | 'image'
-      formatsKey: string
-      fileHintKey: string
-      wrongTypeKey: string
-      unavailableKey: string
-      submitKey: string
-    }
-  >
-> = {
+const CHECK_MODE = {
   RECORDING: {
     placeholder: '谢谢',
     hintKey: 'aiHelper.targetHintRecording',
@@ -325,7 +309,7 @@ const CHECK_MODE: Readonly<
     unavailableKey: 'aiHelper.handwritingUnavailable',
     submitKey: 'aiHelper.checkWithSparkbot',
   },
-}
+} as const
 
 const type = ref<PracticeCheckType>('RECORDING')
 const mode = computed(() => CHECK_MODE[type.value])
@@ -338,16 +322,14 @@ const target = ref('')
 const targetInput = ref<HTMLInputElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
 const chosenFile = shallowRef<File | null>(null)
-const photoUrl = ref<string | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const previewAudio = ref<HTMLAudioElement | null>(null)
 const previewPlaying = ref(false)
 const error = ref<string | null>(null)
 const checking = ref(false)
-const result = shallowRef<PracticeCheckView | null>(null)
+const result = shallowRef<{ check: PracticeCheck; fileName: string | null; photo: File | null } | null>(null)
 const reportingCheckId = ref<number | null>(null)
 const reportedIds = reactive(new Set<number>())
-const resultView = ref<InstanceType<typeof AiVoiceResult> | null>(null)
 const historyRef = ref<InstanceType<typeof AiPracticeCheckHistory> | null>(null)
 
 const lessonsResource = useResource(aiHelperApi.practiceCheckLessons)
@@ -399,13 +381,11 @@ function formatUploadIssue(file: File): string | null {
   return t(mode.value.wrongTypeKey)
 }
 
-const chosenFileError = computed(() => (chosenFile.value ? formatUploadIssue(chosenFile.value) : null))
-const recordingError = computed(() =>
-  !chosenFile.value && type.value === 'RECORDING' && recorder.recording.value
-    ? formatUploadIssue(recorder.recording.value)
-    : null,
+const fileError = computed(() => upload.value && formatUploadIssue(upload.value))
+const chosenFileError = computed(() => chosenFile.value && fileError.value)
+const photoUrl = useObjectUrl(() =>
+  result.value ? result.value.photo : type.value === 'HANDWRITING' && !fileError.value ? chosenFile.value : null,
 )
-const fileError = computed(() => chosenFileError.value ?? recordingError.value)
 const canCheck = computed(
   () =>
     !props.blocked &&
@@ -422,13 +402,6 @@ watch(recorder.previewUrl, () => {
 watch(recorder.recording, (file) => {
   if (file) clearFile()
 })
-watch(
-  () => (type.value === 'HANDWRITING' && !chosenFileError.value ? chosenFile.value : null),
-  (photo) => {
-    revokePhoto()
-    if (photo) photoUrl.value = URL.createObjectURL(photo)
-  },
-)
 
 const recordingLine = computed(() => {
   const say = target.value.trim()
@@ -454,11 +427,6 @@ function setType(next: PracticeCheckType): void {
   type.value = next
   clearFile()
   recorder.reset()
-}
-
-function revokePhoto(): void {
-  if (photoUrl.value) URL.revokeObjectURL(photoUrl.value)
-  photoUrl.value = null
 }
 
 function clearFile(): void {
@@ -540,19 +508,10 @@ async function submit(): Promise<void> {
       error.value = serverMessageOr(outcome.message, t('aiHelper.checkError'))
       return
     }
-    clearResult()
-    result.value = {
-      check: outcome.check,
-      photo: kind === 'HANDWRITING' ? photoUrl.value : null,
-      fileName,
-      audioFile: kind === 'RECORDING' && fileName !== null,
-    }
-    photoUrl.value = null
+    result.value = { check: outcome.check, fileName, photo: kind === 'HANDWRITING' ? chosen : null }
     clearFile()
     recorder.reset()
     historyRef.value?.showNewest()
-    await nextTick()
-    if (!isStale()) resultView.value?.reveal()
   } catch (reason) {
     if (!isStale()) {
       error.value = resolveApiError(reason, t('aiHelper.checkError'))
@@ -564,13 +523,8 @@ async function submit(): Promise<void> {
   }
 }
 
-function clearResult(): void {
-  if (result.value?.photo) URL.revokeObjectURL(result.value.photo)
-  result.value = null
-}
-
 async function tryAgain(): Promise<void> {
-  clearResult()
+  result.value = null
   await nextTick()
   targetInput.value?.focus()
 }
@@ -581,10 +535,6 @@ function onReported(): void {
   emit('reported')
 }
 
-onBeforeUnmount(() => {
-  revokePhoto()
-  clearResult()
-})
 onDeactivated(() => {
   recorder.stop()
   pausePreview()

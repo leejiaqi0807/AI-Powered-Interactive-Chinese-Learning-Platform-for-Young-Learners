@@ -21,8 +21,8 @@ The frontend calls the REST API under `/api/v1`; in development Vite proxies `/a
 
 ## Prerequisites
 
-- JDK 21 (the build enforces `[21, 22)`); Maven comes with the wrapper (`backend/mvnw`, `backend/mvnw.cmd`).
-- Node.js 22 (`frontend/package.json` engines: `>=22 <23`).
+- JDK 21 (the build enforces `[21, 22)`); Maven comes with the wrapper (`backend/mvnw`, `backend/mvnw.cmd`). On Unix, install `unzip` for the first run so the wrapper downloads the ZIP matching its pinned checksum.
+- Node.js 22.18 or newer within 22.x (`frontend/package.json` requires `>=22.18 <23`).
 - MySQL 8 with `utf8mb4`. Every profile connects to `DB_HOST` (default `localhost`) and `DB_PORT` (default **3307**).
 
 ## Backend profiles
@@ -205,7 +205,7 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 | `UPLOAD_DIR`, `RECORDED_VIDEO_UPLOAD_DIR` | `./uploads`, `./uploads/recorded-videos` | file storage |
 | `MAX_SUPPORT_SCREENSHOT_FILE_SIZE`, `MAX_AI_AUDIO_FILE_SIZE`, `MAX_AI_IMAGE_FILE_SIZE`, `MAX_VIDEO_FILE_SIZE`, `MAX_REQUEST_SIZE` | `5MB`, `10MB`, `10MB`, `200MB`, `201MB` | Screenshot, audio, image, video and whole-request limits. Set the whole-request limit above the largest file limit to allow for form fields and multipart headers. |
 | `AI_ENABLE_REAL_PROVIDER` | `true` (`demo` and the tests: `false`) | kill switch of every real AI provider call: `false` makes every AI feature unavailable, whatever Admin › AI › Providers saved |
-| `AI_PROVIDER`, `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL_NAME` | `openai`, the provider's own endpoint, empty, the provider's default model | Server default text and image provider, used by the features Admin › AI › Providers leaves on the server default. `openai` uses Responses for text and handwriting photos. `anthropic` uses Claude through the Anthropic Java SDK for text and handwriting photos (an empty base URL means `https://api.anthropic.com`, given without `/v1`). An empty `AI_MODEL_NAME` means `gpt-5.6-luna` for `openai` and `claude-opus-5-5` for `anthropic`; `deepseek` and `openai-compatible` need one. `deepseek` and `openai-compatible` use text-only Chat Completions. An empty base URL means `https://api.deepseek.com` for `deepseek` and `https://api.openai.com/v1` for `openai`; `openai-compatible` has no endpoint of its own and needs `AI_API_BASE_URL` (without it the server default is unavailable). The base URL must be `https` (plain `http` only to localhost) without credentials, query or fragment. Locally, `app.ai.api-key-file` can also point to a file containing the API key (ignored when `AI_API_KEY` is set) |
+| `AI_PROVIDER`, `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL_NAME` | `openai`, the provider's own endpoint, empty, the provider's default model | Server default text and image provider, used by the features Admin › AI › Providers leaves on the server default. `openai` uses Responses for text and handwriting photos. `anthropic` uses Claude through the Anthropic Messages API for text and handwriting photos (an empty base URL means `https://api.anthropic.com`, given without `/v1`). An empty `AI_MODEL_NAME` means `gpt-5.6-luna` for `openai` and `claude-opus-5-5` for `anthropic`; `deepseek` and `openai-compatible` need one. `deepseek` and `openai-compatible` use text-only Chat Completions. An empty base URL means `https://api.deepseek.com` for `deepseek` and `https://api.openai.com/v1` for `openai`; `openai-compatible` has no endpoint of its own and needs `AI_API_BASE_URL` (without it the server default is unavailable). The base URL must be `https` (plain `http` only to localhost) without credentials, query or fragment. Locally, `app.ai.api-key-file` can also point to a file containing the API key (ignored when `AI_API_KEY` is set) |
 | `AI_EFFORT` | `low` | Claude only: `low`, `medium`, `high`, `xhigh` or `max`, how much Claude thinks before answering; empty sends none (for models without the setting). Claude's thinking gets 4096 tokens on top of `AI_MAX_OUTPUT_TOKENS`. On models that support it, a declined request is retried server-side on Anthropic's recommended fallback model |
 | `TENCENT_SOE_SECRET_ID`, `TENCENT_SOE_SECRET_KEY`, `TENCENT_SOE_APP_ID` | empty | server default of the Tencent Cloud New Age pronunciation assessment. Requires a CAM SecretId, SecretKey and numeric Tencent Cloud account AppID |
 | `TAVUS_DEPLOYMENT_ID` | empty | server default public Tavus Embed deployment of the live video call in Talk with Xiaomei (1 to 100 letters, digits, `-` or `_`); the frontend reads the effective deployment from the public platform settings |
@@ -284,9 +284,8 @@ Frontend:
 cd frontend
 npm run lint
 npm run format:check
-npm run typecheck
 npm run test:unit
-npm run build
+npm run build  # includes vue-tsc type checking
 ```
 
 Playwright builds the executable jar in `backend/target-e2e` so browser tests can run alongside Maven tests.

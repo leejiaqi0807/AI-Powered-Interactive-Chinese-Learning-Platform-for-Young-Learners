@@ -1,4 +1,7 @@
+import { extendMessages } from '@/composables/useLocalMessages'
 import type { PlanGoal, PlanReason, StepStatus } from '@/types/plan'
+
+import { planSetupBundle } from './planSetupMessages'
 
 type PathReasonKey = `${PlanReason}_${'fork' | 'then' | 'after'}`
 type PathStepStatusKey = Exclude<StepStatus, 'IN_MY_CLASSES' | 'OPTIONAL'>
@@ -499,3 +502,5 @@ export const planPathMessages = {
     },
   },
 } as const
+
+export const planPathBundle = extendMessages(planSetupBundle, planPathMessages)

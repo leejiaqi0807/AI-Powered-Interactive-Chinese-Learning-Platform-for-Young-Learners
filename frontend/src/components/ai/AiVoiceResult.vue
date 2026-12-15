@@ -8,18 +8,14 @@
     <header class="section-header">
       <h2 :id="`${baseId}-result`" class="card-title">
         {{ t('aiHelper.yourScore') }} ·
-        {{ result.audioFile ? t('aiHelper.audioFile') : t(practiceCheckKindKey(result.check.type)) }} ·
-        <span lang="zh-CN">{{ result.check.targetText }}</span>
+        {{ check.type === 'RECORDING' && fileName ? t('aiHelper.audioFile') : t(practiceCheckKindKey(check.type)) }} ·
+        <span lang="zh-CN">{{ check.targetText }}</span>
       </h2>
-      <AiResultLabel v-if="!result.check.pronunciation" />
+      <AiResultLabel v-if="!check.pronunciation" />
     </header>
-    <AiCheckScore
-      :check="result.check"
-      :meta="formatPracticeCheckMeta(result.check, t, result.fileName)"
-      :photo="result.photo"
-    />
+    <AiCheckScore :check="check" :meta="formatPracticeCheckMeta(check, t, fileName)" :photo="photo" />
     <div class="form-actions">
-      <button v-if="!reported" class="btn btn-secondary" type="button" @click="emit('report', result.check)">
+      <button v-if="!reported" class="btn btn-secondary" type="button" @click="emit('report', check)">
         <IconGlyph name="flag" :size="16" />
         {{ t('aiHelper.reportScore') }}
       </button>
@@ -31,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { onMounted, ref, useId } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -43,15 +39,10 @@ import AiNotice from './AiNotice.vue'
 import AiResultLabel from './AiResultLabel.vue'
 import { formatPracticeCheckMeta, practiceCheckKindKey, revealResult } from './aiHelper'
 
-export interface PracticeCheckView {
+defineProps<{
   check: PracticeCheck
   photo: string | null
   fileName: string | null
-  audioFile: boolean
-}
-
-defineProps<{
-  result: PracticeCheckView
   reported: boolean
   aiNotice: string
 }>()
@@ -64,9 +55,5 @@ const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })
 const baseId = useId()
 const rootEl = ref<HTMLElement | null>(null)
 
-function reveal(): void {
-  revealResult(rootEl.value)
-}
-
-defineExpose({ reveal })
+onMounted(() => revealResult(rootEl.value))
 </script>

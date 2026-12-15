@@ -2,23 +2,24 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
+import type { ChoiceQuestion } from '@/types/ai'
 import { pickAiQuizOption } from '@/test/helpers'
 import { hintSettings as hintSettingsFixture } from '@/test/learnFixtures'
 import type { HintSettings } from '@/types/learn'
 
 vi.mock('@/composables/useHintSettings', () => ({ useHintSettings: () => ({ settings: hintSettings }) }))
 
-import AiChoiceQuestions, { type ChoiceQuestion } from './AiChoiceQuestions.vue'
+import AiChoiceQuestions from './AiChoiceQuestions.vue'
 
 const hintSettings = ref<HintSettings | null>(null)
 
 const QUESTIONS: ChoiceQuestion[] = [
   {
-    text: 'Which sentence means “I am a university student”?',
+    question: 'Which sentence means “I am a university student”?',
     options: ['我是大学生。', '我是老师。', '我叫大学。'],
     answer: '我是大学生。',
   },
-  { text: 'Which word means “name”?', options: ['朋友', '名字', '学校'], answer: '名字' },
+  { question: 'Which word means “name”?', options: ['朋友', '名字', '学校'], answer: '名字' },
 ]
 
 function settings(overrides: Partial<HintSettings> = {}): HintSettings {
@@ -42,6 +43,16 @@ describe('AiQuizHint (SparkBot hints in the Quick quiz)', () => {
     await vi.advanceTimersByTimeAsync(4000)
 
     expect(wrapper.get('[data-testid="ai-quiz-hint-offer"]').text()).toContain('Stuck? SparkBot can give you a hint.')
+  })
+
+  it('restarts the delay when a replacement quiz has the same first unanswered index', async () => {
+    const wrapper = mountQuiz()
+    await vi.advanceTimersByTimeAsync(3000)
+    await wrapper.setProps({ questions: [...QUESTIONS] })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.find('.ai-hint').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(wrapper.find('[data-testid="ai-quiz-hint-offer"]').exists()).toBe(true)
   })
 
   it('rules out a wrong option of the first unanswered question, which the question greys out', async () => {
@@ -76,7 +87,7 @@ describe('AiQuizHint (SparkBot hints in the Quick quiz)', () => {
   })
 
   it('gives a question one hint: nothing more is offered while it waits for its answer', async () => {
-    const wrapper = mountQuiz([{ text: 'Which is tea?', options: ['水', '茶', '汤', '饭'], answer: '茶' }])
+    const wrapper = mountQuiz([{ question: 'Which is tea?', options: ['水', '茶', '汤', '饭'], answer: '茶' }])
     await vi.advanceTimersByTimeAsync(4000)
     await wrapper.get('[data-testid="ai-quiz-hint-show"]').trigger('click')
     await flushPromises()
@@ -92,7 +103,7 @@ describe('AiQuizHint (SparkBot hints in the Quick quiz)', () => {
   it('uses the graded answer when the punctuation distinguishes a question from a statement', async () => {
     hintSettings.value = settings({ mode: 'ON_REQUEST' })
     const wrapper = mountQuiz([
-      { text: 'Which sentence is a question?', options: ['真的。', '真的？', '谢谢。'], answer: '真的？' },
+      { question: 'Which sentence is a question?', options: ['真的。', '真的？', '谢谢。'], answer: '真的？' },
     ])
 
     await wrapper.get('[data-testid="ai-quiz-hint-show"]').trigger('click')
@@ -112,7 +123,7 @@ describe('AiQuizHint (SparkBot hints in the Quick quiz)', () => {
     { options: ['茶', '水', '饭'], answer: '汤' },
   ])('withholds a hint when too few wrong choices remain (%j)', async ({ options, answer }) => {
     hintSettings.value = settings({ mode: 'ON_REQUEST' })
-    const wrapper = mountQuiz([{ text: 'Which is tea?', options, answer }])
+    const wrapper = mountQuiz([{ question: 'Which is tea?', options, answer }])
     await flushPromises()
 
     expect(wrapper.find('.ai-hint').exists()).toBe(false)

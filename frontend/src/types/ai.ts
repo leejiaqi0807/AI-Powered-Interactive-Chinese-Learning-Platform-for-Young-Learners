@@ -24,10 +24,12 @@ interface AiStoryVocabularyItemResponse {
   bahasaMelayuMeaning?: string | null
 }
 
-interface AiStoryComprehensionQuestionResponse {
-  question: string
-  options: string[]
-  answer: string
+export interface ChoiceQuestion {
+  readonly question: string
+  readonly options: readonly string[]
+  readonly answer: string
+  /** Quick quizzes include an explanation to show after grading. */
+  readonly note?: string | null
 }
 
 /**
@@ -45,7 +47,7 @@ export interface AiStoryGeneratorResponse {
   titleTranslation?: string | null
   lines: AiStoryLine[]
   vocabularyList: AiStoryVocabularyItemResponse[]
-  comprehensionQuestions: AiStoryComprehensionQuestionResponse[]
+  comprehensionQuestions: ChoiceQuestion[]
   status: AiResultStatus
   /** Why there is no story (a fixed server message), when status is not SUCCESS. */
   message?: string | null
@@ -74,7 +76,7 @@ export interface AdminAiResponseReportResponse extends StudentAiResponseReportRe
 }
 
 /** The learner AI features the AI Helper status reports (true = usable now). */
-export type AiHelperFeature =
+type AiHelperFeature =
   | 'CHAT_TUTOR'
   | 'XIAOMEI_CONVERSATION'
   | 'QUIZ_GENERATOR'
@@ -264,6 +266,14 @@ export type AiFeatureKind = 'TEXT' | 'IMAGE' | 'SPEECH' | 'VIDEO'
 /** DEFAULT: the server configuration; CUSTOM: the values saved on the Providers page; OFF: the feature is unavailable. */
 export type AiProviderSource = 'DEFAULT' | 'CUSTOM' | 'OFF'
 
+// Brand spellings shared by provider settings and public disclosures in all three languages.
+export const AI_PROVIDER_BRANDS = new Map([
+  ['openai', 'OpenAI'],
+  ['anthropic', 'Anthropic'],
+  ['deepseek', 'DeepSeek'],
+  ['tavus', 'Tavus'],
+])
+
 export const AI_TEXT_PROVIDERS = ['openai', 'anthropic', 'deepseek', 'openai-compatible'] as const
 
 /** The text providers that can also read a handwriting photo. */
@@ -291,27 +301,30 @@ interface AdminAiFeatureStatus {
   problem: AiProviderProblem | null
 }
 
-/**
- * One feature's saved settings. Secrets are never sent: only whether one is saved and its last 4 characters (`…a1b2`).
- * Fields of another kind are null.
- */
-export interface AdminAiFeatureConfig {
-  feature: AiProviderFeature
-  kind: AiFeatureKind
+interface AiProviderFields {
   source: AiProviderSource
-  /** 0 for a feature that was never saved; sent back as `expectedRevision`. */
-  revision: number
   provider: string | null
   apiBaseUrl: string | null
   modelName: string | null
   effort: string | null
-  apiKeySet: boolean
-  apiKeyHint: string | null
   secretId: string | null
   appId: string | null
+  deploymentId: string | null
+}
+
+/**
+ * One feature's saved settings. Secrets are never sent: only whether one is saved and its last 4 characters (`…a1b2`).
+ * Fields of another kind are null.
+ */
+export interface AdminAiFeatureConfig extends AiProviderFields {
+  feature: AiProviderFeature
+  kind: AiFeatureKind
+  /** 0 for a feature that was never saved; sent back as `expectedRevision`. */
+  revision: number
+  apiKeySet: boolean
+  apiKeyHint: string | null
   secretKeySet: boolean
   secretKeyHint: string | null
-  deploymentId: string | null
   status: AdminAiFeatureStatus
   updatedAt: string | null
   updatedBy: string | null
@@ -333,17 +346,9 @@ export interface AdminAiProviders {
  * `PUT /admin/ai/providers/{feature}`: fields of another kind are null; a null `apiKey` / `secretKey` keeps the saved
  * secret, a new one replaces it.
  */
-export interface AdminAiFeatureUpdate {
-  source: AiProviderSource
-  provider: string | null
-  apiBaseUrl: string | null
-  modelName: string | null
-  effort: string | null
+export interface AdminAiFeatureUpdate extends AiProviderFields {
   apiKey: string | null
-  secretId: string | null
   secretKey: string | null
-  appId: string | null
-  deploymentId: string | null
 }
 
 /**

@@ -496,6 +496,19 @@ describe('AdminSupportPage', () => {
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('#1042')
   })
 
+  it('keeps counts while changing queues and retains the selection if a refresh fails', async () => {
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    const pending = deferred<SupportQueueResponse>()
+    supportApi.queue.mockReturnValueOnce(pending.promise)
+    await wrapper.get('[data-testid="admin-support-tab-answered"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-support-tab-open"]').text()).toContain('· 2')
+    pending.reject(new Error('Offline'))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-support-tab-answered"]').text()).toContain('· 1')
+    expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('#1041')
+  })
+
   it('says when an undo could not reopen the request', async () => {
     supportApi.solve.mockResolvedValue(solved(summary()))
     supportApi.reopen.mockRejectedValue({

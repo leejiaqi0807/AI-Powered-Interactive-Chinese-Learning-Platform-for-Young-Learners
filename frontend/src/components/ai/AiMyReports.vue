@@ -107,7 +107,7 @@ const baseId = useId()
 /** The last line of what was asked (a conversation's newest turn), else of the answer: the quote that names a report. */
 function quotedLine(report: StudentAiResponseReportResponse): string {
   const source = report.promptSnapshot?.trim() || report.aiResponseSnapshot?.trim() || ''
-  const text = source.split('\n').at(-1)?.trim() ?? ''
+  const text = source.slice(source.lastIndexOf('\n') + 1).trim()
   return text.length > QUOTE_MAX_LENGTH ? `${truncateText(text, QUOTE_MAX_LENGTH - 3)}…` : text
 }
 

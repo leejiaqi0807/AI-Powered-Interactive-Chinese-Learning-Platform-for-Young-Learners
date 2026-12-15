@@ -12,6 +12,7 @@ import java.util.List;
 import com.example.aichinese.dto.learn.AnswerCheckResponse;
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.QuestionResponse;
+import com.example.aichinese.entity.enums.AnswerConfidence;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
 
@@ -86,9 +87,13 @@ public record GradableItem(
      * when a question shows Chinese and its answers are Chinese too ("大 (dà)": the answer is 小, xiǎo).
      */
     public AnswerCheckResponse check(String given) {
+        return check(given, null);
+    }
+
+    AnswerCheckResponse check(String given, AnswerConfidence confidence) {
         String answerPinyin = LearnAnswers.pinyinOf(options, answer);
         String shownPinyin = answerPinyin != null ? answerPinyin : pinyin;
-        return new AnswerCheckResponse(isCorrect(given), shown(answer), shownPinyin, meaning, explanation);
+        return new AnswerCheckResponse(isCorrect(given), shown(answer), shownPinyin, meaning, explanation, confidence);
     }
 
     /**

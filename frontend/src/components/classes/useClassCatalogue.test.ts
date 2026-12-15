@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { publicClassesApi } from '@/api/classes'
-import { pageOf, withSetup } from '@/test/helpers'
+import { deferred, pageOf, withSetup } from '@/test/helpers'
 import type { CatalogueQuery, ClassCard } from '@/types/classes'
 
 import { useClassCatalogue } from './useClassCatalogue'
@@ -63,6 +63,29 @@ describe('useClassCatalogue', () => {
     await result.resource.reload()
     expect(loader).toHaveBeenCalledTimes(2)
     expect(result.items.value).toEqual([card(1)])
+  })
+
+  it('keeps filtering available while a shared topic request is pending across a catalogue retry', async () => {
+    const order = deferred<{ id: number; name: string }[]>()
+    vi.mocked(publicClassesApi.topics).mockClear().mockReturnValueOnce(order.promise)
+    const loader = vi
+      .fn()
+      .mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce(pageOf([card(1, 'New'), card(2, 'Travel'), { ...card(3), topicName: null }]))
+    const { result } = withSetup(() => useClassCatalogue(loader))
+    await flushPromises()
+    await result.resource.reload()
+    expect(publicClassesApi.topics).toHaveBeenCalledOnce()
+    expect(result.totalItems.value).toBe(3)
+    result.selectTheme('New')
+    expect(result.items.value).toEqual([card(1, 'New')])
+    order.resolve([
+      { id: 1, name: 'Unused' },
+      { id: 2, name: 'Travel' },
+    ])
+    await flushPromises()
+    expect(result.themes.value.map(({ name }) => name)).toEqual(['Travel', 'New'])
+    expect(result.items.value).toEqual([card(1, 'New')])
   })
 
   it('counts a class once when publication shifts it across a page boundary during loading', async () => {

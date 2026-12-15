@@ -2,8 +2,11 @@ package com.example.aichinese.service;
 
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
+import java.util.UUID;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -11,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.account.CurrentAccount;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -24,10 +28,21 @@ public class StudentLearningAccessService {
 
     private final StudentProfileRepository studentProfileRepository;
     private final EntityManager entityManager;
+    private final CurrentAccount currentAccount;
+
+    /** Lock and revalidate the account before accessing the learner and any operation receipt. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public StudentProfile requireStudentForSubmission(SecurityUserDetails currentUser, UUID operationId) {
+        if (operationId != null) {
+            currentAccount.lock(currentUser);
+        }
+        return requireStudent(currentUser);
+    }
 
     @Transactional(readOnly = true)
     public StudentProfile requireStudent(SecurityUserDetails currentUser) {
-        return findByUser(currentUser);
+        return studentProfileRepository.findByUserId(currentUser.getUserId())
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, PROFILE_NOT_FOUND));
     }
 
     /**
@@ -37,7 +52,7 @@ public class StudentLearningAccessService {
      */
     public StudentProfile requireLockedStudent(SecurityUserDetails currentUser) {
         requireReadWriteTransaction("requireLockedStudent");
-        return refreshWithLock(findByUser(currentUser));
+        return refreshWithLock(requireStudent(currentUser));
     }
 
     /** Reattaches a known profile and reads its latest committed fields before awarding XP or serving hints. */
@@ -45,11 +60,6 @@ public class StudentLearningAccessService {
         requireReadWriteTransaction("lockProfile");
         StudentProfile managed = studentProfileRepository.findById(student.getId()).orElseThrow();
         return refreshWithLock(managed);
-    }
-
-    private StudentProfile findByUser(SecurityUserDetails currentUser) {
-        return studentProfileRepository.findByUserId(currentUser.getUserId())
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, PROFILE_NOT_FOUND));
     }
 
     private static void requireReadWriteTransaction(String caller) {

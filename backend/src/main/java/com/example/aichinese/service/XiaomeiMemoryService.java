@@ -6,7 +6,6 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -60,7 +59,8 @@ public class XiaomeiMemoryService {
     /** An address, a link, a redaction placeholder or a run of five digits or more (a postcode, an account number). */
     private static final Pattern CONTACT_DETAIL =
             Pattern.compile("(?i)@|https?://|www\\.|\\[(EMAIL|PHONE|ID_NUMBER)]|\\p{Nd}{5,}");
-    private static final Pattern HAN_NAME = Pattern.compile("\\p{IsHan}+");
+    /** Match whole non-Han words even next to Chinese text ("我是Amira"). */
+    private static final Pattern NON_HAN_WORD = Pattern.compile("[\\p{L}\\p{N}&&[^\\p{IsHan}]]+");
     /** Splits a learner's display name into contiguous Han and non-Han letter runs, ignoring punctuation. */
     private static final Pattern NAME_TOKENS = Pattern.compile("\\p{IsHan}+|[\\p{L}&&[^\\p{IsHan}]]+");
     /** A final full stop (or exclamation mark), even with preceding whitespace, does not make a note another note. */
@@ -93,18 +93,21 @@ public class XiaomeiMemoryService {
             return remembered(notes);
         }
         Set<String> known = knownKeys(notes);
-        List<XiaomeiMemoryNote> added = new ArrayList<>();
+        int added = 0;
         for (String fact : facts) {
-            if (added.size() == MAX_FACTS_PER_CHAT) {
+            if (added == MAX_FACTS_PER_CHAT) {
                 break;
             }
             String text = usableFact(fact, user.getDisplayName());
             if (text != null && known.add(key(text))) {
-                added.add(noteRepository.save(newNote(user, text, null)));
+                notes.add(noteRepository.save(newNote(user, text, null)));
+                added++;
             }
         }
-        notes.addAll(added);
-        keepWithinLimit(notes, added);
+        // Added notes are last and at most two, so only older notes can be evicted.
+        if (added > 0) {
+            keepWithinLimit(notes, null);
+        }
         return remembered(notes);
     }
 
@@ -132,7 +135,7 @@ public class XiaomeiMemoryService {
         XiaomeiMemoryNote note = find(notes, noteId);
         if (note.getForgottenAt() != null) {
             note.setForgottenAt(null);
-            keepWithinLimit(notes, List.of(note));
+            keepWithinLimit(notes, note);
         }
         return remembered(notes);
     }
@@ -148,7 +151,7 @@ public class XiaomeiMemoryService {
         List<String> parts = new ArrayList<>();
         XiaomeiPlanGoal goal = shareableGoal(user);
         boolean goalRemembered = goal != null && notes.stream()
-                .noneMatch(note -> matchesGoal(goal, note, user.getDisplayName()) && note.getForgottenAt() != null);
+                .noneMatch(note -> note.getForgottenAt() != null && matchesGoal(goal, note, user.getDisplayName()));
         // shareableGoal only returns a goal that goalForPrompt can describe.
         if (goalRemembered) {
             parts.add("the goal of their learning plan is \"" + goalForPrompt(goal) + "\"");
@@ -178,7 +181,7 @@ public class XiaomeiMemoryService {
      */
     String usableFact(String fact, String learnerName) {
         String text = TextUtils.collapseWhitespaceToNull(
-                AiInputSanitizer.sanitize(fact, AiInputSanitizer.DEFAULT_SHORT_INPUT_LIMIT));
+                AiInputSanitizer.sanitizeShort(fact));
         if (text == null) {
             return null;
         }
@@ -186,7 +189,7 @@ public class XiaomeiMemoryService {
         boolean unsafe = text.length() > XiaomeiMemoryNote.MAX_TEXT_LENGTH
                 || !LETTER_OR_DIGIT.matcher(normalizedText).find()
                 || !text.equals(PersonalDataRedactor.redact(text))
-                || !normalizedText.equals(PersonalDataRedactor.redact(normalizedText))
+                || (!normalizedText.equals(text) && !normalizedText.equals(PersonalDataRedactor.redact(normalizedText)))
                 || CONTACT_DETAIL.matcher(normalizedText).find()
                 || contentSafetyService.containsSensitiveContent(text)
                 || namesTheLearner(normalizedText, learnerName);
@@ -203,7 +206,7 @@ public class XiaomeiMemoryService {
         List<XiaomeiMemoryNote> notes =
                 new ArrayList<>(noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(user.getId()));
         syncPlanGoal(user, notes);
-        keepWithinLimit(notes, List.of());
+        keepWithinLimit(notes, null);
         return notes;
     }
 
@@ -243,15 +246,16 @@ public class XiaomeiMemoryService {
 
     private boolean matchesGoal(XiaomeiPlanGoal goal, XiaomeiMemoryNote note, String learnerName) {
         return note.isPlanGoal() && goal.reason() == note.getPlanReason()
-                && Objects.equals(goal.goalTitle(), usableFact(note.getText(), learnerName));
+                && (Objects.equals(goal.goalTitle(), note.getText())
+                        || Objects.equals(goal.goalTitle(), usableFact(note.getText(), learnerName)));
     }
 
-    /** At most {@link #MAX_NOTES} remembered notes: the oldest chat notes not in {@code keep} make way for good. */
-    private void keepWithinLimit(List<XiaomeiMemoryNote> notes, Collection<XiaomeiMemoryNote> keep) {
+    /** At most {@link #MAX_NOTES} remembered notes: the oldest chat notes other than {@code restored} make way for good. */
+    private void keepWithinLimit(List<XiaomeiMemoryNote> notes, XiaomeiMemoryNote restored) {
         long excess = notes.stream().filter(note -> note.getForgottenAt() == null).count() - MAX_NOTES;
         for (var iterator = notes.iterator(); excess > 0 && iterator.hasNext();) {
             XiaomeiMemoryNote note = iterator.next();
-            if (note.getForgottenAt() == null && !note.isPlanGoal() && !keep.contains(note)) {
+            if (note.getForgottenAt() == null && !note.isPlanGoal() && note != restored) {
                 noteRepository.delete(note);
                 iterator.remove();
                 excess--;
@@ -348,21 +352,20 @@ public class XiaomeiMemoryService {
             if (letters < 2) {
                 continue;
             }
-            if (HAN_NAME.matcher(part).matches()) {
+            if (Character.UnicodeScript.of(part.codePointAt(0)) == Character.UnicodeScript.HAN) {
                 String givenName = letters > 2 ? part.substring(part.offsetByCodePoints(0, 1)) : part;
                 if (normalizedText.contains(givenName)) {
                     return true;
                 }
-            } else if (wholeWord(part).matcher(normalizedText).find()) {
-                return true;
+            } else {
+                Matcher words = NON_HAN_WORD.matcher(normalizedText);
+                while (words.find()) {
+                    if (part.equalsIgnoreCase(words.group())) {
+                        return true;
+                    }
+                }
             }
         }
         return false;
-    }
-
-    /** Exclude Han characters from word boundaries so Latin names adjacent to Chinese text (e.g. "我是Amira") still match. */
-    private static Pattern wholeWord(String word) {
-        return Pattern.compile("(?<![\\p{L}\\p{N}&&[^\\p{IsHan}]])" + Pattern.quote(word) + "(?![\\p{L}\\p{N}&&[^\\p{IsHan}]])",
-                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 }

@@ -15,7 +15,7 @@
       :just-submitted="justSubmitted"
       :playable-lesson="playableLesson"
       :lesson-route="lessonRoute"
-      :starting="starting"
+      :starting="opening !== null"
       :action-error="actionError"
       :lesson-error="lessonError"
       @retake="retake"
@@ -39,7 +39,7 @@
     <div v-else class="focus-stage">
       <h1 class="sr-only">{{ t('classes.lessonQuiz') }}</h1>
       <StatePanel
-        v-if="starting || loadingResult || leaving"
+        v-if="opening || leaving"
         heading-tag="h2"
         tone="loading"
         spacious
@@ -65,7 +65,7 @@
         :message="actionError"
         :back-to="{ name: 'student-classes' }"
         :back-label="t('nav.classes')"
-        :on-retry="requestedTarget.kind === 'invalid' ? undefined : openRequestedAttempt"
+        :on-retry="requestedId === null ? undefined : openRequestedAttempt"
       />
     </div>
 
@@ -84,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
@@ -118,22 +118,14 @@ const { toast, showToast } = useToast()
 
 const quizId = computed(() => parseRecordId(route.params.quizId))
 const requestedAttempt = computed(() => parseRecordId(route.query.attempt))
-const requestedTarget = computed<{ kind: 'invalid' } | { kind: 'attempt'; id: number } | { kind: 'quiz'; id: number }>(
-  () => {
-    if (route.query.attempt !== undefined) {
-      return requestedAttempt.value === null ? { kind: 'invalid' } : { kind: 'attempt', id: requestedAttempt.value }
-    }
-    return quizId.value === null ? { kind: 'invalid' } : { kind: 'quiz', id: quizId.value }
-  },
+const requestedKind = computed(() => (route.query.attempt !== undefined ? 'result' : 'quiz'))
+const requestedId = computed(() => (requestedKind.value === 'result' ? requestedAttempt.value : quizId.value))
+const attempt = shallowRef<QuizSession | QuizResult | null>(null)
+const activeSession = computed(() =>
+  attempt.value && 'answers' in attempt.value && attempt.value.questions.length ? attempt.value : null,
 )
-
-const session = ref<QuizSession | null>(null)
-const activeSession = computed(() => (session.value?.questions.length ? session.value : null))
-const result = ref<QuizResult | null>(null)
-const startingQuizId = ref<number | null>(null)
-const starting = computed(() => startingQuizId.value !== null)
-const loadingAttemptId = ref<number | null>(null)
-const loadingResult = computed(() => loadingAttemptId.value !== null)
+const result = computed(() => (attempt.value && 'submittedAt' in attempt.value ? attempt.value : null))
+const opening = shallowRef<{ id: number; result: boolean } | null>(null)
 const justSubmitted = ref(false)
 const submitting = ref(false)
 const attemptProgress = ref(0)
@@ -152,7 +144,7 @@ const account = getAuthSessionVersion()
 const ownsView = (version: number): boolean => version === viewVersion && account === getAuthSessionVersion()
 
 const lessonRoute = computed(() => {
-  const quiz = result.value?.quiz ?? session.value?.quiz
+  const quiz = attempt.value?.quiz
   return quiz ? classLessonRoute(quiz.classId, quiz.lessonId) : (discardedTarget.value ?? { name: 'student-classes' })
 })
 
@@ -162,7 +154,7 @@ const topProgress = computed(() => {
 })
 
 const leaveMessage = computed(() => {
-  const activeQuizId = session.value?.quiz.id ?? quizId.value
+  const activeQuizId = activeSession.value?.quiz.id
   const best = lesson.value?.quizzes.find((quiz) => quiz.id === activeQuizId)?.bestPercent ?? null
   return best === null ? t('classPlayer.quiz.leaveMessageFirst') : t('classPlayer.quiz.leaveMessage', { percent: best })
 })
@@ -181,63 +173,52 @@ async function readLesson(lessonId: number): Promise<void> {
   }
 }
 
-function resetView(keepResult = false): number {
-  viewVersion += 1
-  if (!keepResult) {
-    lessonRequest += 1
-    result.value = null
+// Retaking keeps the previous score usable until the new attempt is ready.
+async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'): Promise<void> {
+  const readResult = kind === 'result'
+  if (account !== getAuthSessionVersion()) return
+  if (id !== null && (readResult ? result.value?.attemptId : activeSession.value?.quiz.id) === id) return
+  if (kind !== 'retake') {
+    lessonRequest++
+    attempt.value = null
     justSubmitted.value = false
     lesson.value = null
     lessonError.value = null
   }
-  session.value = null
-  startingQuizId.value = null
-  loadingAttemptId.value = null
+  if (opening.value?.id === id && opening.value.result === readResult) return
+  const version = ++viewVersion
   submitting.value = false
   attemptProgress.value = 0
   leaveOpen.value = false
   leaving.value = false
   discardedTarget.value = null
   actionError.value = null
-  return viewVersion
-}
-
-async function openQuiz(id: number, keepResult = false): Promise<void> {
-  if (account !== getAuthSessionVersion()) return
-  if (startingQuizId.value === id) {
-    if (!keepResult) {
-      result.value = null
-      justSubmitted.value = false
-    }
+  if (id === null) {
+    opening.value = null
     return
   }
-  const version = resetView(keepResult)
-  startingQuizId.value = id
+  opening.value = { id, result: readResult }
   try {
-    const next = await studentClassesApi.startQuiz(id)
+    const next = readResult ? await studentClassesApi.quizResult(id) : await studentClassesApi.startQuiz(id)
     if (!ownsView(version)) return
-    session.value = next
-    result.value = null
+    attempt.value = next
     justSubmitted.value = false
     void readLesson(next.quiz.lessonId)
   } catch (reason) {
     if (ownsView(version)) actionError.value = resolveApiError(reason, t('classPlayer.quiz.loadErrorTitle'))
   } finally {
-    if (ownsView(version)) startingQuizId.value = null
+    if (ownsView(version)) opening.value = null
   }
 }
 
 function retake(): void {
-  if (!playableLesson.value || starting.value) return
-  const id = result.value?.quiz.id ?? quizId.value
-  if (id !== null) void openQuiz(id, true)
+  if (playableLesson.value && result.value && !opening.value) void openAttempt(result.value.quiz.id, 'retake')
 }
 
 function onSubmitted(next: QuizResult): void {
-  if (session.value?.attemptId !== next.attemptId || account !== getAuthSessionVersion()) return
+  if (activeSession.value?.attemptId !== next.attemptId || account !== getAuthSessionVersion()) return
   viewVersion += 1
-  result.value = next
-  session.value = null
+  attempt.value = next
   submitting.value = false
   actionError.value = null
   justSubmitted.value = true
@@ -250,7 +231,7 @@ function requestLeave(): void {
 }
 
 async function leave(): Promise<void> {
-  const current = session.value
+  const current = activeSession.value
   if (leaving.value || submitting.value || !current || account !== getAuthSessionVersion()) return
   const version = viewVersion
   const target = lessonRoute.value
@@ -268,7 +249,7 @@ async function leave(): Promise<void> {
   }
   if (!ownsView(version)) return
   leaveOpen.value = false
-  session.value = null
+  attempt.value = null
   discardedTarget.value = target
   if (!pageActive.value) {
     leaving.value = false
@@ -283,44 +264,11 @@ async function leave(): Promise<void> {
   }
 }
 
-async function showAttempt(attemptId: number): Promise<void> {
-  if (
-    account !== getAuthSessionVersion() ||
-    result.value?.attemptId === attemptId ||
-    loadingAttemptId.value === attemptId
-  ) {
-    return
-  }
-  const version = resetView()
-  loadingAttemptId.value = attemptId
-  try {
-    const next = await studentClassesApi.quizResult(attemptId)
-    if (!ownsView(version)) return
-    result.value = next
-    void readLesson(next.quiz.lessonId)
-  } catch (reason) {
-    if (ownsView(version)) actionError.value = resolveApiError(reason, t('classPlayer.quiz.loadErrorTitle'))
-  } finally {
-    if (ownsView(version)) loadingAttemptId.value = null
-  }
-}
-
 function openRequestedAttempt(): void {
-  const target = requestedTarget.value
-  if (target.kind === 'invalid') {
-    resetView()
-  } else if (target.kind === 'attempt') {
-    void showAttempt(target.id)
-  } else if (activeSession.value?.quiz.id !== target.id) {
-    void openQuiz(target.id)
-  }
+  if (route.name === 'student-quiz') void openAttempt(requestedId.value, requestedKind.value)
 }
 
-watch(
-  [() => requestedTarget.value.kind, () => ('id' in requestedTarget.value ? requestedTarget.value.id : null)],
-  openRequestedAttempt,
-  { immediate: true },
-)
+watch([requestedId, requestedKind], openRequestedAttempt, { immediate: true })
 
 // A saved score names its quiz and attempt. A retake opens at the quiz address without the old attempt.
 usePageRedirect(() => {

@@ -81,6 +81,7 @@ describe('AdminAiSettingsPage', () => {
       SETTINGS.revision,
     )
     expect(wrapper.text()).toContain('Settings saved.')
+    expect(api.settings).toHaveBeenCalledTimes(1)
     expect(save.element.disabled).toBe(true)
   })
 
@@ -121,6 +122,21 @@ describe('AdminAiSettingsPage', () => {
       expect.objectContaining({ aiNoticeText: 'My draft.' }),
       SETTINGS.revision,
     )
+  })
+
+  it('keeps the latest hint audit entry when the settings reply arrives last', async () => {
+    const save = deferred<AdminAiSettings>()
+    api.updateSettings.mockReturnValue(save.promise)
+    const wrapper = await mountPage()
+    await wrapper.get('textarea').setValue('New notice.')
+    await wrapper.get('form').trigger('submit')
+    api.settings.mockResolvedValue({ ...SETTINGS, lastChangedBy: 'Mira' })
+    wrapper.getComponent({ name: 'AdminHintRules' }).vm.$emit('saved', 'Hint rules saved.')
+    await flushPromises()
+    save.resolve({ ...SETTINGS, aiNoticeText: 'New notice.' })
+    await flushPromises()
+    expect(wrapper.get('.admin-ai-settings-foot').text()).toContain('Mira')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('New notice.')
   })
 
   it('does not save an empty notice', async () => {

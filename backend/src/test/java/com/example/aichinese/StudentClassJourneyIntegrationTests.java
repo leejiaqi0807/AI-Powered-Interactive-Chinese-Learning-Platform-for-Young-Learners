@@ -280,6 +280,15 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         assertThat(result.path("bestPercent").asInt()).isEqualTo(100);
         assertThat(result.path("bestCorrect").asInt()).isEqualTo(5);
         assertThat(result.path("bestTotal").asInt()).isEqualTo(5);
+
+        // A tied high score belongs to the newest attempt. An open retake changes only the in-progress flag.
+        long tiedId = api.submitQuiz(studentToken, quizId, true, "hǎo").path("attemptId").asLong();
+        api.startQuiz(studentToken, quizId);
+        mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.quizzes[0].attemptCount").value(4))
+                .andExpect(jsonPath("$.data.quizzes[0].bestAttemptId").value(tiedId))
+                .andExpect(jsonPath("$.data.quizzes[0].inProgress").value(true));
     }
 
     @Test

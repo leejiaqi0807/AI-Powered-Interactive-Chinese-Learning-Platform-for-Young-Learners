@@ -40,9 +40,8 @@ const PHONE_PATTERN = new RegExp(
 export function redactPersonalData(text: string): string {
   if (!text) return text
   // Match the plain text used by the server, including addresses and numbers pasted from formatted documents.
-  return text
-    .replace(/(?![\t\n\r])[\p{Cc}\p{Cf}]/gu, '')
-    .replace(EMAIL_PATTERN, EMAIL_PLACEHOLDER)
-    .replace(NRIC_PATTERN, ID_NUMBER_PLACEHOLDER)
-    .replace(PHONE_PATTERN, PHONE_PLACEHOLDER)
+  let clean = text.replace(/(?![\t\n\r])[\p{Cc}\p{Cf}]/gu, '')
+  if (clean.includes('@')) clean = clean.replace(EMAIL_PATTERN, EMAIL_PLACEHOLDER)
+  if (!/\p{Nd}/u.test(clean)) return clean
+  return clean.replace(NRIC_PATTERN, ID_NUMBER_PLACEHOLDER).replace(PHONE_PATTERN, PHONE_PLACEHOLDER)
 }

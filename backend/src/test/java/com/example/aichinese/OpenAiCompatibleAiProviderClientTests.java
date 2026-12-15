@@ -28,13 +28,13 @@ import com.example.aichinese.service.ai.AiRoute;
 import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.service.ai.AiProviderPrompt;
 import com.example.aichinese.service.ai.AiProviderResult;
-import com.example.aichinese.service.ai.OpenAiCompatibleAiProviderClient;
+import com.example.aichinese.service.ai.AiProviderClient;
 import com.example.aichinese.support.StubHttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Unit coverage for {@code OpenAiCompatibleAiProviderClient} -
+ * Unit coverage for Chat Completions -
  * proves the never-throw contract (missing key / model / endpoint
  * surface as failure results rather than exceptions) and the
  * HTTPS-only endpoint integrity check (HTTP only allowed for
@@ -217,12 +217,8 @@ class OpenAiCompatibleAiProviderClientTests {
         return properties;
     }
 
-    private OpenAiCompatibleAiProviderClient client(AiProperties properties) {
-        return new OpenAiCompatibleAiProviderClient(properties, restTemplateBuilder);
-    }
-
     private AiProviderResult generate(AiProperties properties, AiProviderPrompt prompt) {
-        return client(properties).generateText(AiTestSupport.target(properties), prompt);
+        return new AiProviderClient(properties, restTemplateBuilder).generateText(AiTestSupport.target(properties), prompt);
     }
 
     private static void assertProviderFailure(AiProviderResult result, String errorSummary) {

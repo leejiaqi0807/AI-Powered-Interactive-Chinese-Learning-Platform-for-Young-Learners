@@ -1,5 +1,5 @@
 <template>
-  <section class="practice-stage" :aria-labelledby="counts.all > 0 ? titleId : undefined">
+  <section class="panel practice-stage" :aria-labelledby="counts.all > 0 ? titleId : undefined">
     <StatePanel
       v-if="mistakes.loading.value && !mistakes.data.value"
       class="practice-stage-state"
@@ -132,11 +132,7 @@ const changingSource = computed(() => mistakes.data.value?.source !== source.val
 const rows = computed(() => mistakes.data.value?.page.items ?? [])
 const moreCount = computed(() => Math.max(0, (mistakes.data.value?.page.totalItems ?? 0) - rows.value.length))
 
-const counts = computed(() => ({
-  all: mistakes.data.value?.all ?? 0,
-  learn: mistakes.data.value?.learn ?? 0,
-  practice: mistakes.data.value?.practice ?? 0,
-}))
+const counts = computed(() => mistakes.data.value ?? { all: 0, learn: 0, practice: 0 })
 
 /** The next review covers the whole waiting list or the first batch. */
 const reviewLine = computed(() => {

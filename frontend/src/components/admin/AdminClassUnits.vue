@@ -164,7 +164,6 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -224,8 +223,7 @@ const textDialog = ref<TextDialog | null>(null)
 const textValue = ref('')
 const textField = ref<HTMLInputElement | null>(null)
 const dialogError = ref<string | null>(null)
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 const dialogKeys = computed(() => DIALOG_KEYS[textDialog.value?.kind ?? 'unit'])
 

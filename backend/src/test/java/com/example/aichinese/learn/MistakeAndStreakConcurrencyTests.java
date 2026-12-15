@@ -74,7 +74,7 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
         Learner first = registerLearner("first-rows");
         Learner second = registerLearner("first-rows");
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
-        String itemKey = practiceCatalog.content(PracticeType.LISTENING, set).items().get(0).key();
+        String itemKey = practiceCatalog.content(set).items().get(0).key();
         PracticeItemAnswerRequest wrong = new PracticeItemAnswerRequest(itemKey, "wrong", null, false);
 
         withPausedOperation(
@@ -140,7 +140,7 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
     private Learner learnerWithTenXpToday() throws Exception {
         Learner learner = registerLearner("first-rows");
         PracticeActivityContent cards = practiceSet(PracticeType.FLASHCARDS, "Campus Words");
-        List<PracticeItemAnswerRequest> ratings = practiceCatalog.content(PracticeType.FLASHCARDS, cards).items().stream()
+        List<PracticeItemAnswerRequest> ratings = practiceCatalog.content(cards).items().stream()
                 .map(card -> new PracticeItemAnswerRequest(card.key(), "GOT_IT", null, false))
                 .toList();
         practiceService.complete(learner.principal(), PracticeType.FLASHCARDS, cards.getId(),

@@ -10,7 +10,7 @@
 
     <div v-if="resource.loading.value && !overview" class="student-classes-list" aria-busy="true">
       <span class="sr-only" role="status">{{ t('classes.loading') }}</span>
-      <div v-for="row in 2" :key="row" class="student-classes-card is-skeleton" aria-hidden="true">
+      <div v-for="row in 2" :key="row" class="panel student-classes-card is-skeleton" aria-hidden="true">
         <span class="skeleton student-classes-skeleton-avatar" />
         <div class="student-classes-copy">
           <span class="skeleton skeleton-line student-classes-skeleton-title" />
@@ -53,7 +53,7 @@
         <li
           v-for="entry in overview.classes"
           :key="entry.summary.id"
-          class="student-classes-card"
+          class="panel student-classes-card"
           :aria-labelledby="`my-class-title-${entry.summary.id}`"
         >
           <ClassAvatar :title="entry.summary.title" :size="72" />
@@ -159,19 +159,18 @@ const undoError = computed(() => {
   return resolveApiError(failure.reason, t('studentClasses.mine.undoError', { title: failure.title }))
 })
 let undoing = false
-const guardRequest = useStaleGuard()
+const { guardRequest } = useStaleGuard()
 
 /**
  * Undo of a join that ended here: the class is left again and the learner is back in Find classes, where it is listed
  * again. If navigation stops after the class was left, refresh this list to show the saved membership.
  */
-async function undoJoin(classId: number, fallbackTitle?: string): Promise<void> {
+async function undoJoin(classId: number): Promise<void> {
   if (undoing) return
   undoing = true
   undoFailure.value = null
   const isStale = guardRequest()
-  const title =
-    overview.value?.classes.find((entry) => entry.summary.id === classId)?.summary.title ?? fallbackTitle ?? ''
+
   try {
     await studentClassesApi.leave(classId)
   } catch (reason) {
@@ -182,23 +181,28 @@ async function undoJoin(classId: number, fallbackTitle?: string): Promise<void> 
       undoFailure.value = 'unconfirmed'
       return
     }
-    if (overview.value.classes.some((entry) => entry.summary.id === classId)) {
-      undoFailure.value = { reason, title }
+    const stillJoined = overview.value.classes.find((entry) => entry.summary.id === classId)
+    if (stillJoined) {
+      undoFailure.value = { reason, title: stillJoined.summary.title }
       return
     }
   } finally {
     undoing = false
   }
-  if (isStale() || !pageActive.value) return
-  await router.push({ name: 'student-classes-find' }).catch(() => undefined)
-  if (!isStale() && router.currentRoute.value.name === 'student-classes') {
+  if (isStale()) return
+  if (pageActive.value) await router.push({ name: 'student-classes-find' }).catch(() => undefined)
+  if (
+    !isStale() &&
+    router.currentRoute.value.name === 'student-classes' &&
+    (!overview.value || overview.value.classes.some((entry) => entry.summary.id === classId))
+  ) {
     await resource.reload()
   }
 }
 
 const { toast, toastAction } = useClassNotice('student-classes', {
   label: t('common.undo'),
-  run: (classId, title) => void undoJoin(classId, title),
+  run: undoJoin,
 })
 
 /** Nothing begun yet in the whole class. */

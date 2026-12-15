@@ -1,3 +1,7 @@
+import { extendMessages } from '@/composables/useLocalMessages'
+
+import { aiHelperMessages } from './aiHelperMessages'
+
 /** Pronunciation & handwriting checks (recorder, photo upload, scores, tone diagram and history). */
 export const aiVoiceMessages = {
   en: {
@@ -326,3 +330,5 @@ export const aiVoiceMessages = {
     phrasesFrom: '来自“{lesson}”：',
   },
 } as const
+
+export const aiVoiceBundle = extendMessages(aiHelperMessages, aiVoiceMessages)

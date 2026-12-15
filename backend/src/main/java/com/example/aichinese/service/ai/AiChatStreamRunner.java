@@ -1,13 +1,13 @@
 package com.example.aichinese.service.ai;
 
 import java.io.IOException;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,15 +48,12 @@ public class AiChatStreamRunner {
     private static final int STREAM_CHUNK_SIZE = 24;
     private static final int MAX_CONCURRENT_STREAMS = 32;
     private static final int MAX_STREAMS_PER_USER = 3;
-    private static final int STATE_PENDING = 0;
-    private static final int STATE_RUNNING = 1;
-    private static final int STATE_CANCELLED = 2;
 
     private final AiService aiService;
     private final ExecutorService streamExecutor =
             Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("ai-chat-stream-", 0).factory());
-    private final Semaphore activeStreams = new Semaphore(MAX_CONCURRENT_STREAMS);
-    private final ConcurrentHashMap<Long, Integer> activeStreamsByUser = new ConcurrentHashMap<>();
+    // At most 32 entries. A stream holds its slot until the worker exits, even after cancellation.
+    private final List<Long> activeUsers = new ArrayList<>(MAX_CONCURRENT_STREAMS);
 
     @PreDestroy
     public void shutdown() {
@@ -64,74 +61,49 @@ public class AiChatStreamRunner {
     }
 
     public SseEmitter stream(SecurityUserDetails currentUser, AiService.PreparedChat prepared) {
-        Long userId = currentUser == null ? null : currentUser.getUserId();
-        if (!tryAcquireStreamSlot(userId)) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, AiUsageLimiter.MINUTE_LIMIT_MESSAGE);
-        }
-        AtomicInteger state = new AtomicInteger(STATE_PENDING);
+        Long userId = prepared.user().getId();
+        acquireSlot(userId);
         try {
             SseEmitter emitter = new SseEmitter(CHAT_STREAM_TIMEOUT_MS);
             String requestId = RequestIdHolder.get();
             FutureTask<Void> task = new FutureTask<>(
-                    () -> sendTurn(emitter, currentUser, userId, prepared, requestId, state), null);
-            Runnable cancelStream = () -> {
-                task.cancel(true);
-                // Only release the slot here if the worker never started; once running, sendTurn's finally releases it
-                // after the virtual thread actually exits so disconnected clients cannot pile up blocked workers.
-                if (state.compareAndSet(STATE_PENDING, STATE_CANCELLED)) {
-                    releaseStreamSlot(userId);
-                }
-            };
-            emitter.onCompletion(cancelStream);
-            emitter.onError(ignored -> cancelStream.run());
+                    () -> sendTurn(emitter, currentUser, prepared, requestId), null);
+            emitter.onCompletion(() -> task.cancel(true));
+            emitter.onError(ignored -> task.cancel(true));
             emitter.onTimeout(() -> {
                 completeQuietly(emitter);
-                cancelStream.run();
+                task.cancel(true);
             });
-            streamExecutor.execute(task);
+            // Always run the outer cleanup, even when the emitter cancelled the inner task before it started.
+            streamExecutor.execute(() -> {
+                try {
+                    task.run();
+                } finally {
+                    releaseSlot(userId);
+                }
+            });
             return emitter;
         } catch (RuntimeException | Error startupFailure) {
-            if (state.compareAndSet(STATE_PENDING, STATE_CANCELLED)) {
-                releaseStreamSlot(userId);
-            }
+            releaseSlot(userId);
             throw startupFailure;
         }
     }
 
-    private boolean tryAcquireStreamSlot(Long userId) {
-        if (!activeStreams.tryAcquire()) {
-            return false;
+    private synchronized void acquireSlot(Long userId) {
+        if (activeUsers.size() >= MAX_CONCURRENT_STREAMS
+                || Collections.frequency(activeUsers, userId) >= MAX_STREAMS_PER_USER) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, AiUsageLimiter.MINUTE_LIMIT_MESSAGE);
         }
-        if (userId == null) {
-            return true;
-        }
-        boolean[] allowed = { false };
-        activeStreamsByUser.compute(userId, (key, current) -> {
-            int count = current == null ? 0 : current;
-            if (count >= MAX_STREAMS_PER_USER) {
-                return current;
-            }
-            allowed[0] = true;
-            return count + 1;
-        });
-        if (!allowed[0]) {
-            activeStreams.release();
-        }
-        return allowed[0];
+        activeUsers.add(userId);
     }
 
-    private void releaseStreamSlot(Long userId) {
-        if (userId != null) {
-            activeStreamsByUser.computeIfPresent(userId, (key, current) -> current <= 1 ? null : current - 1);
-        }
-        activeStreams.release();
+    private synchronized void releaseSlot(Long userId) {
+        activeUsers.remove(userId);
     }
 
-    private void sendTurn(SseEmitter emitter, SecurityUserDetails currentUser, Long userId,
-            AiService.PreparedChat prepared, String requestId, AtomicInteger state) {
-        if (!state.compareAndSet(STATE_PENDING, STATE_RUNNING)) {
-            return;
-        }
+    private void sendTurn(SseEmitter emitter, SecurityUserDetails currentUser, AiService.PreparedChat prepared,
+            String requestId) {
+        Long userId = prepared.user().getId();
         RequestIdHolder.bind(requestId);
         boolean writingToEmitter = false;
         try {
@@ -164,7 +136,6 @@ public class AiChatStreamRunner {
             throw error;
         } finally {
             RequestIdHolder.unbind();
-            releaseStreamSlot(userId);
         }
     }
 

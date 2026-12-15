@@ -184,7 +184,7 @@ describe('TracingPad input lifecycle', () => {
     expect(wrapper.emitted('update:strokes')).toHaveLength(1)
   })
 
-  it('keeps a new stroke started immediately after committing the previous stroke via v-model', async () => {
+  it.each([true, false])('keeps two rapid strokes with a render between them (%s)', async (renderBetween) => {
     const wrapper = mount(BoundTracingHost, {
       props: { characters: '好', showModel: true, label: 'Trace 好' },
     })
@@ -202,7 +202,7 @@ describe('TracingPad input lifecycle', () => {
     pad.element.dispatchEvent(
       new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, clientX: 50, clientY: 50 }),
     )
-    await nextTick()
+    if (renderBetween) await nextTick()
     pad.element.dispatchEvent(
       new PointerEvent('pointermove', { bubbles: true, pointerId: 2, clientX: 70, clientY: 70 }),
     )
@@ -245,6 +245,14 @@ describe('TracingPad input lifecycle', () => {
     pad.element.dispatchEvent(
       new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 120, clientY: 135 }),
     )
+    expect(lineTo).toHaveBeenCalledWith(120, 135)
+    const clears = vi.mocked(fakeContext.clearRect).mock.calls.length
+    pad.element.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 140, clientY: 145 }),
+    )
+    expect(fakeContext.clearRect).toHaveBeenCalledTimes(clears)
+    expect(moveTo).toHaveBeenLastCalledWith(120, 135)
+    expect(lineTo).toHaveBeenLastCalledWith(140, 145)
     moveTo.mockClear()
     lineTo.mockClear()
     pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
@@ -254,6 +262,7 @@ describe('TracingPad input lifecycle', () => {
       [
         { x: 25, y: 35 },
         { x: 120, y: 135 },
+        { x: 140, y: 145 },
       ],
     ])
     // The post-commit redraw after v-model updates must paint the committed stroke onto the canvas.

@@ -1,3 +1,7 @@
+import { extendMessages } from '@/composables/useLocalMessages'
+
+import { adminLearningSharedMessages } from './adminLearningSharedMessages'
+
 /** Admin Practice library route: set list, details drawer, and set authoring editor (namespace `adminLearning`). */
 export const adminPracticeLibraryMessages = {
   en: {
@@ -32,9 +36,7 @@ export const adminPracticeLibraryMessages = {
     history: 'History',
     historyCreated: 'Created as a draft',
     historyUpdated: 'Edited',
-    historyPublished: 'Published',
     historyUnpublished: 'Unpublished',
-    historyArchived: 'Archived',
     historyRestored: 'Restored',
     archive: 'Archive',
     restore: 'Restore',
@@ -132,9 +134,7 @@ export const adminPracticeLibraryMessages = {
     history: 'Sejarah',
     historyCreated: 'Dicipta sebagai draf',
     historyUpdated: 'Disunting',
-    historyPublished: 'Diterbitkan',
     historyUnpublished: 'Dinyahterbit',
-    historyArchived: 'Diarkibkan',
     historyRestored: 'Dipulihkan',
     archive: 'Arkibkan',
     restore: 'Pulihkan',
@@ -232,9 +232,7 @@ export const adminPracticeLibraryMessages = {
     history: '历史记录',
     historyCreated: '创建为草稿',
     historyUpdated: '已编辑',
-    historyPublished: '已发布',
     historyUnpublished: '已取消发布',
-    historyArchived: '已归档',
     historyRestored: '已恢复',
     archive: '归档',
     restore: '恢复',
@@ -301,3 +299,5 @@ export const adminPracticeLibraryMessages = {
     saveDraft: '保存草稿',
   },
 } as const
+
+export const adminPracticeLibraryBundle = extendMessages(adminLearningSharedMessages, adminPracticeLibraryMessages)

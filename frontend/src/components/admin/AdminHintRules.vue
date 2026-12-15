@@ -14,7 +14,7 @@
       @retry="resource.reload"
     />
 
-    <form v-else class="admin-detail" novalidate @submit.prevent="save">
+    <form v-else class="admin-detail" novalidate @submit.prevent="save" @change="!conflict && (saveFailure = null)">
       <div ref="tableRegionRef" class="data-table-wrap" role="region" :aria-labelledby="`${baseId}-title`" tabindex="0">
         <table class="data-table admin-hint-table">
           <thead>
@@ -34,7 +34,6 @@
                   class="select"
                   :aria-label="`${tierLabels[row.tier]} · ${t('adminAi.hintsColAfter')}`"
                   :disabled="saving"
-                  @change="saveFailure = null"
                 >
                   <option v-for="seconds in delayOptions" :key="seconds" :value="seconds">
                     {{ seconds }}
@@ -47,7 +46,6 @@
                   class="select"
                   :aria-label="`${tierLabels[row.tier]} · ${t('adminAi.hintsColPerSet')}`"
                   :disabled="saving"
-                  @change="saveFailure = null"
                 >
                   <option :value="0">{{ t('adminAi.hintsEveryQuestion') }}</option>
                   <option v-for="count in 10" :key="count" :value="count">
@@ -102,20 +100,15 @@ import { computed, ref, useId, watch } from 'vue'
 import { adminAiApi } from '@/api/ai'
 import DataNotice from '@/components/common/DataNotice.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
-import type { HintTier } from '@/types/learn'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import type { HintPolicyLevel, HintTier } from '@/types/learn'
+import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 
-interface EditableHintRule {
-  tier: HintTier
-  delaySeconds: number
-  perSet: number
-}
+type EditableHintRule = { -readonly [K in keyof HintPolicyLevel]: HintPolicyLevel[K] }
 
 /**
  * AI Settings, "Hints for learners" (A5.05): per level, how long a learner is stuck before a hint is offered and how
@@ -144,25 +137,26 @@ const delayOptions = computed(() => {
 })
 const rows = ref<EditableHintRule[]>([])
 const saving = ref(false)
-const { failure: saveFailure, error: saveError } = useRequestFailure((reason) =>
-  resolveApiError(reason, t('adminAi.hintsSaveFailed')),
-)
-const conflict = ref(false)
+const {
+  failure: saveFailure,
+  error: saveError,
+  errorStatus,
+} = useRequestFailure((reason) => resolveApiError(reason, t('adminAi.hintsSaveFailed')))
+const conflict = computed(() => errorStatus.value === 409)
 const tableRegionRef = ref<HTMLElement | null>(null)
 const saveButtonRef = ref<HTMLButtonElement | null>(null)
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 watch(resource.data, (policy) => {
   if (!policy) return
-  conflict.value = false
+  saveFailure.value = null
   rows.value = policy.levels.map((level) => ({ ...level }))
 })
 
 const changed = computed(() => {
-  const savedByTier = new Map((resource.data.value?.levels ?? []).map((level) => [level.tier, level]))
-  return rows.value.some((row) => {
-    const before = savedByTier.get(row.tier)
+  const saved = resource.data.value?.levels
+  return rows.value.some((row, index) => {
+    const before = saved?.[index]
     return !before || row.delaySeconds !== before.delaySeconds || row.perSet !== before.perSet
   })
 })
@@ -179,9 +173,7 @@ async function save(): Promise<void> {
     resource.replace(saved)
     emit('saved', t('adminAi.hintsSaved'))
   } catch (reason) {
-    if (isStale()) return
-    conflict.value = apiErrorStatus(reason) === 409
-    if (!conflict.value) saveFailure.value = { reason }
+    if (!isStale()) saveFailure.value = { reason }
   } finally {
     if (!isUnmounted()) {
       saving.value = false

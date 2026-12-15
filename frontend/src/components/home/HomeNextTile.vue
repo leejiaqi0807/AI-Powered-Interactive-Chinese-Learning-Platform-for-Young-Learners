@@ -1,5 +1,10 @@
 <template>
-  <section class="home-next" :class="{ 'is-done': !tile }" aria-labelledby="home-next-title" data-testid="home-next">
+  <section
+    class="panel home-next"
+    :class="{ 'is-done': !tile }"
+    aria-labelledby="home-next-title"
+    data-testid="home-next"
+  >
     <template v-if="tile">
       <div class="home-next-body">
         <div class="home-next-copy">
@@ -70,7 +75,7 @@ import { RouterLink } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { learnMessages } from '@/plugins/learnMessages'
+import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
 import type { HomeNextLesson } from '@/types/plan'
 
@@ -89,7 +94,7 @@ const props = defineProps<{
   hasPublishedLessons: boolean
 }>()
 
-const { t } = useLocalMessages({ studentHome: studentHomeMessages, learn: learnMessages })
+const { t } = useLocalMessages({ studentHome: studentHomeMessages, learn: learnSharedMessages })
 
 function stopLabel(stop: HomeNextLesson['stops'][number], isCheckpoint: boolean): string {
   if (isCheckpoint) {
@@ -112,6 +117,7 @@ const tile = computed(() => {
     : t('studentHome.unitPathLabel', { number: next.unitNumber })
   const stops = next.stops.map((stop) => ({ ...stop, label: stopLabel(stop, isCheckpoint) }))
 
+  const base = { next, unitIntro, stepsLabel, stops }
   if (unitIntro) {
     const phraseLine = next.phrase
       ? t(next.quickReview ? 'studentHome.youKnowThis' : 'studentHome.firstWord', { meaning: next.phrase.meaning })
@@ -122,14 +128,11 @@ const tile = computed(() => {
       next.stops.length,
     )
     return {
-      next,
-      unitIntro: true,
+      ...base,
       eyebrow: t(inPlan ? 'studentHome.firstInPlan' : 'studentHome.startHere', { number: next.unitNumber }),
-      stepsLabel,
       metaLine,
       phraseLine,
       actionLabel: t('studentHome.startUnit', { number: next.unitNumber }),
-      stops,
     }
   }
 
@@ -141,17 +144,14 @@ const tile = computed(() => {
       })
 
   return {
-    next,
-    unitIntro: false,
+    ...base,
     eyebrow,
-    stepsLabel,
     metaLine: t(isCheckpoint ? 'studentHome.checkpointMeta' : 'studentHome.lessonMeta', {
       minutes: next.minutes,
       xp: next.xpReward,
     }),
     phraseLine: next.phrase ? t('studentHome.youllLearn', { meaning: next.phrase.meaning }) : '',
     actionLabel: t(isCheckpoint ? 'studentHome.takeCheckpoint' : 'studentHome.startLesson'),
-    stops,
   }
 })
 </script>

@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.example.aichinese.dto.learn.StopState;
@@ -13,6 +12,7 @@ import com.example.aichinese.dto.learn.UnitState;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.enums.LearnLessonKind;
+import com.example.aichinese.repository.LearnLessonRepository.PathEntry;
 
 /**
  * One student's view of the published path: which stops are done, open or locked. Stops unlock in order: a lesson,
@@ -32,33 +32,24 @@ final class LearnPathModel {
     private final List<UnitNode> units;
     private final Map<Long, StopNode> stopsById = new LinkedHashMap<>();
 
-    private LearnPathModel(List<UnitNode> units) {
-        this.units = List.copyOf(units);
-        units.forEach(unit -> unit.stops().forEach(stop -> stopsById.put(stop.lesson().getId(), stop)));
-    }
-
-    /**
-     * @param publishedUnits units students can see, in path order
-     * @param lessonsInOrder the stops of the whole path, in path order (those of other units are left out)
-     * @param completedLessonIds stops the student finished
-     */
-    static LearnPathModel build(
-            List<LearnUnit> publishedUnits,
-            List<LearnLesson> lessonsInOrder,
-            Set<Long> completedLessonIds) {
-        Map<Long, List<LearnLesson>> byUnit = lessonsInOrder.stream()
-                .collect(Collectors.groupingBy(lesson -> lesson.getUnit().getId()));
-
-        List<UnitNode> units = new ArrayList<>();
+    /** Use the same ordered snapshot for both sides of a completion, without re-reading the path. */
+    LearnPathModel(List<PathEntry> entries, Long newlyCompleted) {
+        var byUnit = entries.stream().collect(Collectors.groupingBy(
+                entry -> entry.unit().getId(), LinkedHashMap::new, Collectors.toList()));
+        List<UnitNode> nodes = new ArrayList<>();
         StopNode previousRequired = null;
         LearnUnit previousUnit = null;
-        for (LearnUnit unit : publishedUnits) {
+        for (List<PathEntry> rows : byUnit.values()) {
+            LearnUnit unit = rows.getFirst().unit();
             List<StopNode> stops = new ArrayList<>();
-            List<LearnLesson> lessons = byUnit.getOrDefault(unit.getId(), List.of());
             int lessonCount = 0;
             int completedCount = 0;
-            for (LearnLesson lesson : lessons) {
-                boolean done = completedLessonIds.contains(lesson.getId());
+            for (PathEntry entry : rows) {
+                LearnLesson lesson = entry.lesson();
+                if (lesson == null) {
+                    continue;
+                }
+                boolean done = entry.completionId() != null || lesson.getId().equals(newlyCompleted);
                 if (lesson.getLessonKind().countsAsLesson()) {
                     lessonCount++;
                     if (done) {
@@ -70,14 +61,15 @@ final class LearnPathModel {
                 StopNode stop = new StopNode(lesson, lessonCount, state,
                         previousRequired == null ? null : previousRequired.lesson());
                 stops.add(stop);
+                stopsById.put(lesson.getId(), stop);
                 if (stop.required()) {
                     previousRequired = stop;
                 }
             }
-            units.add(new UnitNode(unit, stops, lessonCount, completedCount, previousUnit));
+            nodes.add(new UnitNode(unit, stops, lessonCount, completedCount, previousUnit));
             previousUnit = unit;
         }
-        return new LearnPathModel(units);
+        units = List.copyOf(nodes);
     }
 
     List<UnitNode> units() {

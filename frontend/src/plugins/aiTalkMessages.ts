@@ -1,3 +1,7 @@
+import { extendMessages } from '@/composables/useLocalMessages'
+
+import { aiHelperMessages } from './aiHelperMessages'
+
 /**
  * English glosses for Xiaomei's scripted scenario openers. Shared by `en` and `'zh-CN'` because Xiaomei's opener is
  * already in Chinese and `AiPromptBuilder.translationLanguage("zh-CN")` uses English for the '英文' gloss toggle.
@@ -277,3 +281,5 @@ export const aiTalkMessages = {
     memoryRestoreError: '小美没能重新记住这一条，请再试一次。',
   },
 } as const
+
+export const aiTalkBundle = extendMessages(aiHelperMessages, aiTalkMessages)

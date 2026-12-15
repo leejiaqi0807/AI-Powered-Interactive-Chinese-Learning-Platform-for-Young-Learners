@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.support.StubHttpServer;
@@ -29,7 +30,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 
 /**
- * {@link AnthropicAiProviderClient} against a stub of the Messages API: the request the SDK sends (system, turns,
+ * {@link AnthropicMessages} against a stub of the Messages API: the request (system, turns,
  * image, effort, fallbacks), how the reply is read, and the never-throw failure contract shared with the other
  * provider clients.
  */
@@ -48,11 +49,11 @@ class AnthropicAiProviderClientTests {
              "usage":{"input_tokens":20,"output_tokens":12}}
             """;
 
-    private final List<AnthropicAiProviderClient> clients = new ArrayList<>();
+    private final List<AiProviderClient> clients = new ArrayList<>();
 
     @AfterEach
     void closeClients() {
-        clients.forEach(AnthropicAiProviderClient::close);
+        clients.forEach(AiProviderClient::close);
     }
 
     @Test
@@ -75,12 +76,13 @@ class AnthropicAiProviderClientTests {
             assertThat(result.tokenCount()).isEqualTo(32);
 
             assertThat(request.get().getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer " + API_KEY);
+            assertThat(request.get().getRequestHeaders().getFirst("anthropic-version")).isEqualTo("2026-10-21");
             assertThat(request.get().getRequestHeaders().getFirst("anthropic-beta"))
                     .contains("server-side-fallback-2026-07-01");
             JsonNode body = JSON.readTree(sentBody.get());
             assertThat(body.path("model").textValue()).isEqualTo(MODEL_NAME);
             assertThat(body.path("max_tokens").intValue())
-                    .isEqualTo(64 + AnthropicAiProviderClient.THINKING_HEADROOM_TOKENS);
+                    .isEqualTo(64 + AnthropicMessages.THINKING_HEADROOM_TOKENS);
             assertThat(body.path("system").textValue()).isEqualTo("Bounded beginner tutor instruction");
             assertThat(body.at("/output_config/effort").textValue()).isEqualTo("low");
             assertThat(body.path("fallbacks").textValue()).isEqualTo("default");
@@ -88,7 +90,7 @@ class AnthropicAiProviderClientTests {
             // A remembered conversation that opens with Xiaomei gets a user turn first; the blank turn is left out.
             assertThat(roles(body)).containsExactly("user", "assistant", "user", "assistant", "user");
             assertThat(body.at("/messages/0/content").textValue())
-                    .isEqualTo(AnthropicAiProviderClient.CONVERSATION_START);
+                    .isEqualTo(AnthropicMessages.CONVERSATION_START);
             assertThat(body.at("/messages/1/content").textValue()).isEqualTo("大家好！I am Xiaomei.");
             assertThat(body.at("/messages/4/content").textValue()).isEqualTo("What does ni hao mean?");
         }
@@ -108,7 +110,7 @@ class AnthropicAiProviderClientTests {
             JsonNode body = JSON.readTree(sentBody.get());
             assertThat(body.path("system").textValue())
                     .startsWith("Bounded beginner tutor instruction")
-                    .endsWith(AnthropicAiProviderClient.JSON_INSTRUCTION);
+                    .endsWith(AnthropicMessages.JSON_INSTRUCTION);
             assertThat(roles(body)).containsExactly("user");
         }
     }
@@ -172,6 +174,16 @@ class AnthropicAiProviderClientTests {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "{}", "{\"content\":[{\"type\":\"text\",\"text\":\"partial\"}]}",
+            "{\"usage\":{\"input_tokens\":3,\"output_tokens\":5},\"content\":[{\"type\":\"text\"}]}" })
+    void malformedRepliesDoNotReturnPartialText(String body) throws Exception {
+        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> respondJson(exchange, body))) {
+            assertThat(generate(properties(server), prompt(false, List.of(), null)))
+                    .isEqualTo(AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR));
+        }
+    }
+
     @Test
     void refusalIsReportedAsFiltered() throws Exception {
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH,
@@ -179,7 +191,7 @@ class AnthropicAiProviderClientTests {
             AiProviderResult result = generate(properties(server), prompt(false, List.of(), null));
 
             assertThat(result.success()).isFalse();
-            assertThat(result.errorSummary()).isEqualTo(AiProviderCalls.FILTERED_ERROR);
+            assertThat(result.errorSummary()).isEqualTo(AiProtocol.FILTERED_ERROR);
             assertThat(result.tokenCount()).isEqualTo(15);
         }
     }
@@ -193,7 +205,7 @@ class AnthropicAiProviderClientTests {
 
             if (expectJson) {
                 assertThat(result.success()).isFalse();
-                assertThat(result.errorSummary()).isEqualTo(AiProviderCalls.INCOMPLETE_ERROR);
+                assertThat(result.errorSummary()).isEqualTo(AiProtocol.INCOMPLETE_ERROR);
             } else {
                 assertThat(result.success()).isTrue();
                 assertThat(result.text()).isEqualTo("{\"word\":\"你");
@@ -266,7 +278,7 @@ class AnthropicAiProviderClientTests {
             AiProperties properties = properties(server);
             properties.setApiKey(null);
             properties.setApiKeyFile(keyFile);
-            AnthropicAiProviderClient client = client(properties);
+            AiProviderClient client = client(properties);
 
             Files.writeString(keyFile, "first-key\n");
             assertThat(client.generateText(AiTestSupport.target(properties), prompt(false, List.of(), null)).success()).isTrue();
@@ -276,8 +288,6 @@ class AnthropicAiProviderClientTests {
             assertThat(client.generateText(AiTestSupport.target(properties), prompt(false, List.of(), null)).success()).isTrue();
 
             assertThat(sentKeys).containsExactly("Bearer first-key", "Bearer second-key", "Bearer first-key");
-            // One SDK client per (base URL, key): features with different keys never replace each other's client.
-            assertThat(client.cachedClients()).isEqualTo(2);
         }
     }
 
@@ -309,15 +319,15 @@ class AnthropicAiProviderClientTests {
 
     @Test
     void codeFenceIsRemovedOnlyWhenItWrapsTheWholeReply() {
-        assertThat(AnthropicAiProviderClient.withoutCodeFence("```json\n{\"a\":1}\n```")).isEqualTo("{\"a\":1}");
-        assertThat(AnthropicAiProviderClient.withoutCodeFence("```\n{\"a\":1}\n```  ")).isEqualTo("{\"a\":1}");
-        assertThat(AnthropicAiProviderClient.withoutCodeFence("{\"a\":\"```\"}")).isEqualTo("{\"a\":\"```\"}");
-        assertThat(AnthropicAiProviderClient.withoutCodeFence("``````")).isEqualTo("``````");
-        assertThat(AnthropicAiProviderClient.withoutCodeFence("Here:\n```json\n{}\n```")).isEqualTo("Here:\n```json\n{}\n```");
+        assertThat(AnthropicMessages.withoutCodeFence("```json\n{\"a\":1}\n```")).isEqualTo("{\"a\":1}");
+        assertThat(AnthropicMessages.withoutCodeFence("```\n{\"a\":1}\n```  ")).isEqualTo("{\"a\":1}");
+        assertThat(AnthropicMessages.withoutCodeFence("{\"a\":\"```\"}")).isEqualTo("{\"a\":\"```\"}");
+        assertThat(AnthropicMessages.withoutCodeFence("``````")).isEqualTo("``````");
+        assertThat(AnthropicMessages.withoutCodeFence("Here:\n```json\n{}\n```")).isEqualTo("Here:\n```json\n{}\n```");
     }
 
-    private AnthropicAiProviderClient client(AiProperties properties) {
-        AnthropicAiProviderClient client = new AnthropicAiProviderClient(properties);
+    private AiProviderClient client(AiProperties properties) {
+        AiProviderClient client = new AiProviderClient(properties, new RestTemplateBuilder());
         clients.add(client);
         return client;
     }

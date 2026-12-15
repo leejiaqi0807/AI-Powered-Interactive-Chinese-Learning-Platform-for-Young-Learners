@@ -16,7 +16,7 @@
           </div>
         </div>
       </div>
-      <div class="learn-rail is-loading" aria-hidden="true">
+      <div class="panel learn-rail is-loading" aria-hidden="true">
         <span class="skeleton skeleton-line is-short" />
         <span class="skeleton learn-skeleton-title" />
         <span class="skeleton skeleton-line" />
@@ -168,7 +168,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { learnApi, xpApi } from '@/api/learn'
@@ -184,7 +184,7 @@ import LearnUnitBanner from '@/components/learn/LearnUnitBanner.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
-import { learnMessages } from '@/plugins/learnMessages'
+import { learnBundle } from '@/plugins/learnMessages'
 import type { PathLevel, PathUnit } from '@/types/learn'
 import { hskLevelName } from '@/utils/hsk'
 import '@/styles/learn-shared.css'
@@ -196,17 +196,17 @@ import { takeFinishedLesson } from './finishedLesson'
  * them (with each level's checkpoint and the overview of the locked level after it), and the side column stays beside
  * them. Back from a lesson, a toast says what it earned and unlocked, and the map shows the new level open.
  */
-const { t, locale } = useLocalMessages({ learn: learnMessages })
+const { t, locale } = useLocalMessages({ learn: learnBundle })
 const { toast, showToast } = useToast()
 
 const path = useResource(learnApi.path)
 const today = useResource(xpApi.today)
-const guidebookUnit = ref<PathUnit | null>(null)
+const guidebookUnit = shallowRef<PathUnit | null>(null)
 const scroller = ref<HTMLElement | null>(null)
 
 function reloadAll(): void {
   void path.reload()
-  void today.reload()
+  if (today.error.value) void today.reload()
 }
 
 const finished = takeFinishedLesson()
@@ -246,14 +246,16 @@ const pinned = computed(() => {
 
 // Bring the current level (or the open checkpoint) into view when it is further down the map.
 
-watch(path.data, async (data) => {
-  if (!data) return
-  await nextTick()
-  const target = scroller.value?.querySelector(
-    '.learn-level.is-current .learn-level-button, .learn-checkpoint.is-available',
-  )
-  if (target && target.getBoundingClientRect().bottom > window.innerHeight) {
-    target.scrollIntoView?.({ block: 'center' })
-  }
-})
+watch(
+  path.data,
+  () => {
+    const target = scroller.value?.querySelector(
+      '.learn-level.is-current .learn-level-button, .learn-checkpoint.is-available',
+    )
+    if (target && target.getBoundingClientRect().bottom > window.innerHeight) {
+      target.scrollIntoView?.({ block: 'center' })
+    }
+  },
+  { flush: 'post' },
+)
 </script>

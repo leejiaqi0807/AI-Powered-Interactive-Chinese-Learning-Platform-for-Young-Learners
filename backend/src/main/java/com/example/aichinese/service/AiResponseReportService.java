@@ -7,7 +7,6 @@ import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -18,15 +17,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.ai.AdminAiResponseReportResponse;
+import com.example.aichinese.dto.ai.AiReportSnapshot;
 import com.example.aichinese.dto.ai.CreateAiResponseReportRequest;
 import com.example.aichinese.dto.ai.ReviewAiResponseReportRequest;
 import com.example.aichinese.dto.ai.StudentAiResponseReportResponse;
-import com.example.aichinese.entity.AiChatMessage;
-import com.example.aichinese.entity.AiPracticeCheck;
 import com.example.aichinese.entity.AiResponseReport;
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.User;
-import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiResponseReportReason;
 import com.example.aichinese.entity.enums.AiResponseReportStatus;
@@ -91,13 +88,13 @@ public class AiResponseReportService {
             SecurityUserDetails currentUser,
             CreateAiResponseReportRequest request, UUID operationId) {
         User student = currentAccount.lock(currentUser);
-        Long reportId = receipts.run(operationId, student.getId(), List.of("ai.report", request), Long.class,
-                () -> submitNewReport(student, request));
-        return toStudentResponse(aiResponseReportRepository.findById(reportId)
-                .orElseThrow(AiResponseReportService::missingReport));
+        AiResponseReport report = receipts.runWithReference(operationId, student.getId(), List.of("ai.report", request),
+                Long.class, () -> submitNewReport(student, request), AiResponseReport::getId,
+                id -> aiResponseReportRepository.findById(id).orElseThrow(AiResponseReportService::missingReport));
+        return toStudentResponse(report);
     }
 
-    private Long submitNewReport(User student, CreateAiResponseReportRequest request) {
+    private AiResponseReport submitNewReport(User student, CreateAiResponseReportRequest request) {
         requestLimiter.checkAiReportAllowed(student.getId());
         AiFeatureKey feature = EnumLookups.tryFrom(AiFeatureKey.class, request.featureKey())
                 .filter(REPORTABLE_FEATURES::contains)
@@ -110,33 +107,25 @@ public class AiResponseReportService {
         report.setFeatureKey(feature);
         report.setReasonCategory(reason);
         report.setDescription(sanitizeAndRedact(request.description(), MAX_REPORT_DESCRIPTION_LENGTH));
-        // An Ask SparkBot answer and a practice score are kept on the server, so their report always carries the
-        // server's copy: a page-made snapshot could claim an answer SparkBot never gave.
-        if (feature == AiFeatureKey.CHAT_TUTOR) {
-            if (request.chatMessageId() == null) {
-                throw new ResponseStatusException(NOT_FOUND, CHAT_MESSAGE_NOT_FOUND);
-            }
-            attachChatAnswer(report, student, request.chatMessageId());
-        } else if (feature == AiFeatureKey.PRACTICE_CHECK) {
-            if (request.practiceCheckId() == null) {
-                throw new ResponseStatusException(NOT_FOUND, AiPracticeCheckService.CHECK_NOT_FOUND);
-            }
-            attachPracticeCheck(report, practiceCheckService.requireOwnCheck(student.getId(), request.practiceCheckId()));
-        } else {
-            report.setPromptSnapshot(snapshot(request.promptSnapshot()));
-            String responseSnapshot = snapshot(request.aiResponseSnapshot());
-            if (responseSnapshot == null) {
-                throw new ResponseStatusException(BAD_REQUEST,
-                        "AI response snapshot is required when no server-side AI chat message can be resolved.");
-            }
-            report.setAiResponseSnapshot(responseSnapshot);
+        // For stored answers only the owner's server copy is reportable, even when the page sends snapshots.
+        AiReportSnapshot turn = switch (feature) {
+            case CHAT_TUTOR -> aiChatMessageRepository.findReportTurn(student.getId(), request.chatMessageId())
+                    .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, CHAT_MESSAGE_NOT_FOUND));
+            case PRACTICE_CHECK -> practiceCheckService.reportSnapshot(student.getId(), request.practiceCheckId());
+            default -> new AiReportSnapshot(request.promptSnapshot(), request.aiResponseSnapshot());
+        };
+        report.setPromptSnapshot(snapshot(turn.prompt()));
+        String answer = snapshot(turn.response());
+        if (answer == null && feature != AiFeatureKey.CHAT_TUTOR) {
+            throw new ResponseStatusException(BAD_REQUEST,
+                    "AI response snapshot is required when no server-side AI chat message can be resolved.");
         }
-
+        report.setAiResponseSnapshot(answer == null ? "-" : answer);
         AiResponseReport saved = aiResponseReportRepository.save(report);
         notifyAdmins(saved, student);
         auditLogService.safeRecord(student, "AI_RESPONSE_REPORT_CREATE", TARGET_TYPE, saved.getId(),
                 "Student reported an AI answer for review.");
-        return saved.getId();
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -197,24 +186,6 @@ public class AiResponseReportService {
 
     private static ResponseStatusException missingReport() {
         return new ResponseStatusException(NOT_FOUND, "AI response report was not found.");
-    }
-
-    private void attachChatAnswer(AiResponseReport report, User student, Long chatMessageId) {
-        AiChatMessage answer = aiChatMessageRepository.findById(chatMessageId)
-                .filter(message -> message.getSenderRole() == AiChatSenderRole.ASSISTANT)
-                .filter(message -> Objects.equals(message.getSession().getUser().getId(), student.getId()))
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, CHAT_MESSAGE_NOT_FOUND));
-        String question = aiChatMessageRepository.findQuestionBefore(answer.getSession().getId(), answer.getId());
-        report.setPromptSnapshot(snapshot(question));
-        String responseSnapshot = snapshot(answer.getMessageText());
-        report.setAiResponseSnapshot(responseSnapshot != null ? responseSnapshot : "-");
-    }
-
-    /** What was checked ("Recording · 谢谢 · Lesson title") and the score with its feedback, in plain text. */
-    private void attachPracticeCheck(AiResponseReport report, AiPracticeCheck check) {
-        AiPracticeCheckService.ReportSnapshot formatted = practiceCheckService.formatReportSnapshot(check);
-        report.setPromptSnapshot(snapshot(formatted.prompt()));
-        report.setAiResponseSnapshot(snapshot(formatted.response()));
     }
 
     public static Notification needsReviewDraft(AiResponseReport report, String studentName) {

@@ -3,6 +3,7 @@ package com.example.aichinese;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
+import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.noStore;
@@ -308,7 +309,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         String requestId = "req-forgot-" + UUID.randomUUID();
 
-        mockMvc.perform(forgotPassword(email).with(fromRemoteAddress(nextClientIp())).header("X-Request-Id", requestId))
+        mockMvc.perform(forgotPassword(email).with(fromNewClient()).header("X-Request-Id", requestId))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Request-Id", requestId))
                 .andExpect(jsonPath("$.success").value(true));
@@ -647,12 +648,12 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         String registeredEmail = uniqueEmail("forgot-existing");
         api.registerStudentAccount(registeredEmail);
 
-        MvcResult existingResult = mockMvc.perform(forgotPassword(registeredEmail).with(fromRemoteAddress(nextClientIp())))
+        MvcResult existingResult = mockMvc.perform(forgotPassword(registeredEmail).with(fromNewClient()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andReturn();
         MvcResult missingResult = mockMvc.perform(forgotPassword(uniqueEmail("definitely-not-registered"))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andReturn();
@@ -802,7 +803,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         return api.jsonPost(RESET_PASSWORD_PATH, null, Map.of(
                 "token", token,
                 "password", password,
-                "confirmPassword", password)).with(fromRemoteAddress(nextClientIp()));
+                "confirmPassword", password)).with(fromNewClient());
     }
 
     private List<Long> activeRefreshTokenIds(User user) {

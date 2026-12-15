@@ -1,5 +1,5 @@
 <template>
-  <nav class="practice-set-list" :aria-label="t('practice.setList')">
+  <nav class="panel practice-set-list" :aria-label="t('practice.setList')">
     <div class="input-with-icon">
       <IconGlyph class="input-icon" name="search" :size="16" />
       <input

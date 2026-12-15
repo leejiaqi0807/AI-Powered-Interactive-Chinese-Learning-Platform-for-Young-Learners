@@ -1,6 +1,15 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { expect, expectFocusMode, expectLeaveStep, registerStudent, sidebar, test } from './support'
+import {
+  CONFLICT,
+  CONNECTION_RESET,
+  expect,
+  expectFocusMode,
+  expectLeaveStep,
+  registerStudent,
+  sidebar,
+  test,
+} from './support'
 
 // New learners sign up through the Create account form (a new e-mail on every run) and land in the first-run setup.
 // The AI provider is off, so a plan is built from the learner's own answers.
@@ -76,9 +85,9 @@ async function buildSetupDraft(tab: Page, reason: 'TRAVEL' | 'STUDY'): Promise<v
 test('replacing a setup draft in another tab preserves the new draft until its owner confirms it', async ({
   page,
   context,
-  allowConsoleError,
+  expectedConsoleErrors,
 }) => {
-  allowConsoleError(/^Failed to load resource: the server responded with a status of 409\b/)
+  expectedConsoleErrors.push(CONFLICT)
   await registerStudent(page, 'Plan Revision Learner', 'plan-revision')
   await expect(page).toHaveURL(/\/student\/setup$/)
 
@@ -104,8 +113,8 @@ test('replacing a setup draft in another tab preserves the new draft until its o
 })
 
 for (const action of ['confirm', 'skip'] as const) {
-  test(`a lost ${action} response still opens Home after setup is saved`, async ({ page, allowConsoleError }) => {
-    allowConsoleError(/^Failed to load resource: net::ERR_(CONNECTION_RESET|FAILED)/)
+  test(`a lost ${action} response still opens Home after setup is saved`, async ({ page, expectedConsoleErrors }) => {
+    expectedConsoleErrors.push(CONNECTION_RESET)
     await registerStudent(page, 'Setup Recovery Learner', `setup-recovery-${action}`)
     await buildSetupDraft(page, 'TRAVEL')
     let submissions = 0

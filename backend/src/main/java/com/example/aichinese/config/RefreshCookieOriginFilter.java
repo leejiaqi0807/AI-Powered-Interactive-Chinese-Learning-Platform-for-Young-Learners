@@ -66,7 +66,7 @@ public class RefreshCookieOriginFilter extends OncePerRequestFilter {
                     request.getHeader(HttpHeaders.REFERER) != null,
                     request.getHeader(SEC_FETCH_SITE) != null);
             ApiErrorResponseWriter.write(
-                    objectMapper, response, HttpStatus.FORBIDDEN, FriendlyErrorMessageResolver.permissionDeniedMessage());
+                    objectMapper, response, HttpStatus.FORBIDDEN, FriendlyErrorMessageResolver.PERMISSION_DENIED);
             return;
         }
 

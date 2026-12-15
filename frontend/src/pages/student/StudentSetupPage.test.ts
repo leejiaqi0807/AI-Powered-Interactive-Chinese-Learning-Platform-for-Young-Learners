@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 
+import { setAccessToken } from '@/api/http'
 import { setLocale } from '@/plugins/i18n'
 import { testRouter, mountAtRoute } from '@/test/routes'
 import { buttonNamed, checkChoice, deferred } from '@/test/helpers'
@@ -924,6 +925,27 @@ describe('StudentSetupPage', () => {
     expect(api.build).toHaveBeenCalledTimes(2)
     expect(api.build.mock.calls[1]![0].goal.deadline).toBeNull()
     expect(wrapper.get('[data-testid="plan-result"]').text()).toContain('Fresh rebuilt draft')
+  })
+
+  it('does not start a fallback build for a different session after a late update rejection', async () => {
+    const update = deferred<ReturnType<typeof learningPlan>>()
+    api.updateGoal.mockReturnValueOnce(update.promise)
+    const { wrapper } = await mountPage()
+    await buildTravelPlan(wrapper)
+    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="date-none"]').trigger('click')
+    await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
+    await flushPromises()
+    expect(api.updateGoal).toHaveBeenCalledOnce()
+    setAccessToken('replacement-session')
+    try {
+      update.reject(apiStatusError(409, 'Build your learning plan first.'))
+      await flushPromises()
+      expect(api.build).toHaveBeenCalledOnce()
+    } finally {
+      setAccessToken(null)
+    }
   })
 
   it('rebuilds a >24h draft via updateGoal when the learner completed the level check, avoiding an expired runToken', async () => {

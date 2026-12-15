@@ -53,16 +53,28 @@ describe('probeVideoMetadata', () => {
     },
   )
 
+  it('releases a stalled probe immediately when the lesson closes', async () => {
+    vi.useFakeTimers()
+    const { video, revokeObjectURL } = setupVideoProbe()
+    const controller = new AbortController()
+    const pending = probeVideoMetadata(new File(['mp4'], 'lesson.mp4'), controller.signal)
+    controller.abort()
+    await expect(pending).resolves.toBeNull()
+    expect(video.onloadedmetadata).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:video-probe')
+  })
+
   it('returns null on video error, cancels the timeout, and revokes the Blob URL once', async () => {
     vi.useFakeTimers()
     const { video, revokeObjectURL } = setupVideoProbe()
 
-    const pending = probeVideoMetadata(new File(['mp4'], 'lesson.mp4'), 200)
+    const pending = probeVideoMetadata(new File(['mp4'], 'lesson.mp4'))
     expect(vi.getTimerCount()).toBe(1)
     expect(video.onerror).toBeTypeOf('function')
     video.onerror!(new Event('error'))
     expect(vi.getTimerCount()).toBe(0)
-    vi.advanceTimersByTime(200)
+    vi.runAllTimers()
 
     await expect(pending).resolves.toBeNull()
     expect(revokeObjectURL).toHaveBeenCalledTimes(1)
@@ -72,10 +84,10 @@ describe('probeVideoMetadata', () => {
     vi.useFakeTimers()
     const { video, revokeObjectURL } = setupVideoProbe()
 
-    const pending = probeVideoMetadata(new File(['mp4'], 'lesson.mp4'), 200)
+    const pending = probeVideoMetadata(new File(['mp4'], 'lesson.mp4'))
     const onError = video.onerror
     expect(onError).toBeTypeOf('function')
-    vi.advanceTimersByTime(200)
+    vi.runAllTimers()
     onError!(new Event('error'))
 
     await expect(pending).resolves.toBeNull()

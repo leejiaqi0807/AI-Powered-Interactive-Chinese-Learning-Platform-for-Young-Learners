@@ -60,7 +60,7 @@
                 :disabled="working"
                 :aria-label="t('lessonEditor.quiz.deleteLabel', { number: index + 1 })"
                 :title="t('lessonEditor.quiz.deleteQuestion')"
-                @click="deleteQuestion(question)"
+                @click="changeQuestion(question, 'delete')"
               >
                 <IconGlyph name="trash" :size="16" />
               </button>
@@ -73,7 +73,7 @@
                 :data-question-keep="index + 1"
                 :aria-label="t('lessonEditor.quiz.keepLabel', { number: index + 1 })"
                 data-testid="keep-question"
-                @click="keepQuestion(question)"
+                @click="changeQuestion(question, 'keep')"
               >
                 <IconGlyph name="check" :size="16" />{{ t('lessonEditor.quiz.keep') }}
               </button>
@@ -193,7 +193,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch, type Ref } from 'vue'
 
 import { lessonEditorApi } from '@/api/adminClasses'
 import AdminQuizDraftPanel from '@/components/classes/AdminQuizDraftPanel.vue'
@@ -205,7 +205,7 @@ import { classesMessages } from '@/plugins/classesMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { AiQuizGeneratorResponse } from '@/types/api'
 import type { EditorQuestion, LessonEditor, QuestionPayload } from '@/types/adminClasses'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { questionTypeKey } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { QUIZ_SIZE, lessonQuiz, quizDraftToQuestionPayloads } from '@/utils/lessonEditor'
@@ -285,11 +285,14 @@ function questionActionButton(number: number, kind: 'edit' | 'keep'): HTMLButton
   return questionList.value?.querySelector<HTMLButtonElement>(`[data-question-${kind}="${number}"]`) ?? null
 }
 
-const guard = useLessonPanelGuard({
+onBeforeUnmount(() => {
+  if (pendingDraft.value) emit('draftPending', false)
+})
+
+const panelSignal = useLessonPanelGuard({
   lessonId: () => props.editor.lessonId,
   saving: working,
   onSaving: (saving) => emit('saving', saving),
-  onCleanup: () => emit('draftPending', false),
   onReset: () => {
     resetDraft()
     quizCreation.reset()
@@ -304,35 +307,33 @@ const guard = useLessonPanelGuard({
 async function runBusyAction(
   work: (isCurrent: () => boolean) => Promise<void>,
   options: {
-    errorKey: string
-    onError?: (message: string) => void
-    onFinally?: () => void
+    error?: Ref<string | null>
     afterSuccess?: () => void
-    restoreFocus?: {
-      target: () => HTMLElement | null | undefined
-      options?: FocusOptions
-    }
+    focus?: () => HTMLElement | null | undefined
+    preventScroll?: boolean
   },
 ): Promise<void> {
+  const signal = panelSignal()
+  const isCurrent = () => !signal.aborted
   busy.value = true
-  await guard.run(work, {
-    onError: (reason) => {
-      if (options.onError) options.onError(resolveApiError(reason, t(options.errorKey)))
-      else emit('error', reason, options.errorKey)
-    },
-    onFinally: async (isCurrent, succeeded) => {
-      options.onFinally?.()
+  try {
+    await work(isCurrent)
+  } catch (reason) {
+    if (signal.aborted) return
+    if (options.error) options.error.value = resolveApiError(reason, t('lessonEditor.question.error'))
+    else emit('error', reason, 'lessonEditor.quiz.error')
+    return
+  } finally {
+    if (isCurrent()) {
+      savingHints.value = null
       busy.value = false
-      if (succeeded && options.afterSuccess) {
-        await nextTick()
-        if (isCurrent()) options.afterSuccess()
-        return
-      }
-      if (options.restoreFocus) {
-        await restoreFocusIfDropped(options.restoreFocus.target, isCurrent, options.restoreFocus.options)
-      }
-    },
-  })
+      if (options.focus) void restoreFocusIfDropped(options.focus, isCurrent, { preventScroll: options.preventScroll })
+    }
+  }
+  if (options.afterSuccess) {
+    await nextTick()
+    if (isCurrent()) options.afterSuccess()
+  }
 }
 
 /** "meitian.mp3" for a link to an audio file; the server only stores full web addresses. */
@@ -397,7 +398,7 @@ async function setHints(input: HTMLInputElement): Promise<void> {
           ? await lessonEditorApi.updateQuiz(current.lessonId, existing.id, { hintsAllowed: allowed })
           : await addQuiz(current, allowed, isCurrent)
       } catch (reason) {
-        if (!isCurrent() || apiErrorStatus(reason) === 409) throw reason
+        if (!isCurrent() || !isWriteOutcomeUnknown(reason)) throw reason
         const fresh = await lessonEditorApi.get(current.lessonId).catch(() => null)
         if (!isCurrent()) return
         if (!fresh) throw reason
@@ -409,14 +410,7 @@ async function setHints(input: HTMLInputElement): Promise<void> {
       emit('updated', next)
       emit('notice', t('lessonEditor.quiz.hintsSaved'))
     },
-    {
-      errorKey: 'lessonEditor.quiz.error',
-      // From here the switch shows the quiz's setting: the saved one, or the one it still has when the save failed.
-      onFinally: () => {
-        savingHints.value = null
-      },
-      restoreFocus: hadFocus ? { target: () => hintsSwitch.value } : undefined,
-    },
+    { focus: hadFocus ? () => hintsSwitch.value : undefined },
   )
 }
 
@@ -453,10 +447,7 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
       editingQuestion.value = undefined
     },
     {
-      errorKey: 'lessonEditor.question.error',
-      onError: (message) => {
-        drawerError.value = message
-      },
+      error: drawerError,
       // Re-focuses the saved question's Edit button even if the 1st edit cloned ids or adding the 5th disabled Add.
       afterSuccess: () => {
         const focusNumber = Math.min(targetNumber, questions.value.length)
@@ -466,53 +457,25 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
   )
 }
 
-/** Deleting runs at once; the editor's toast offers Undo, which puts the question back in its place. */
-async function deleteQuestion(question: EditorQuestion): Promise<void> {
+// The first edit of a published quiz can change every id. Restore focus by row number.
+async function changeQuestion(question: EditorQuestion, action: 'delete' | 'keep'): Promise<void> {
   const quizId = quiz.value?.id
   if (working.value || !canEdit.value || quizId === undefined) return
-  const deletedNumber = question.number
   await runBusyAction(
     async (isCurrent) => {
-      const next = await lessonEditorApi.deleteQuestion(props.editor.lessonId, question.id)
+      const next =
+        action === 'delete'
+          ? await lessonEditorApi.deleteQuestion(props.editor.lessonId, question.id)
+          : await lessonEditorApi.keepQuestion(props.editor.lessonId, question.id)
       if (!isCurrent()) return
       emit('updated', next)
-      emit('deleted', question, quizId)
+      if (action === 'delete') emit('deleted', question, quizId)
     },
     {
-      errorKey: 'lessonEditor.quiz.error',
-      // After Delete (success or failure), restore focus to the surviving question's Edit button (or Add question when empty).
-      restoreFocus: {
-        target: () => {
-          const remainingCount = questions.value.length
-          if (remainingCount > 0) {
-            return questionActionButton(Math.min(deletedNumber, remainingCount), 'edit')
-          }
-          return addQuestionButton.value
-        },
-      },
-    },
-  )
-}
-
-/**
- * Keep: the admin checked an AI draft and keeps it as it is, so it is no longer an AI draft and stops holding back
- * publishing. A published lesson's first change gives the quiz new ids, so the row is found again by its number.
- */
-async function keepQuestion(question: EditorQuestion): Promise<void> {
-  if (working.value || !canEdit.value) return
-  const number = question.number
-  await runBusyAction(
-    async (isCurrent) => {
-      const next = await lessonEditorApi.keepQuestion(props.editor.lessonId, question.id)
-      if (!isCurrent()) return
-      emit('updated', next)
-    },
-    {
-      errorKey: 'lessonEditor.quiz.error',
-      // Once the buttons are enabled again (success or failure), restore focus to this row's Edit button.
-      restoreFocus: {
-        target: () => questionActionButton(number, 'edit'),
-      },
+      focus: () =>
+        questions.value.length
+          ? questionActionButton(Math.min(question.number, questions.value.length), 'edit')
+          : addQuestionButton.value,
     },
   )
 }
@@ -553,19 +516,14 @@ async function saveDraftQuestions(): Promise<void> {
       emit('notice', t('lessonEditor.quiz.aiAdded'))
     },
     {
-      errorKey: 'lessonEditor.question.error',
-      onError: (message) => {
-        draftError.value = message
-      },
-      restoreFocus: {
-        target: () =>
-          retryDraftButton.value ??
-          questionActionButton(firstAddedNumber, 'keep') ??
-          questionActionButton(firstAddedNumber, 'edit') ??
-          draftPanel.value?.focusTarget() ??
-          (full.value ? hintsSwitch.value : addQuestionButton.value),
-        options: { preventScroll: true },
-      },
+      error: draftError,
+      preventScroll: true,
+      focus: () =>
+        retryDraftButton.value ??
+        questionActionButton(firstAddedNumber, 'keep') ??
+        questionActionButton(firstAddedNumber, 'edit') ??
+        draftPanel.value?.focusTarget() ??
+        (full.value ? hintsSwitch.value : addQuestionButton.value),
     },
   )
 }

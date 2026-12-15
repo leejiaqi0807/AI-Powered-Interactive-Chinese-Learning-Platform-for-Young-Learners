@@ -135,13 +135,12 @@ const props = defineProps<{ set: PracticeSet }>()
 const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages })
-const run = usePracticeRun(() => props.set, t)
+const run = usePracticeRun(props.set, t)
 
 const index = ref(0)
 const flipped = ref(false)
-const completed = ref(false)
-const locked = computed(() => run.busy.value || completed.value)
-const ratings = new Map<string, FlashcardRating>()
+const { locked } = run
+const ratings: { itemKey: string; answer: FlashcardRating }[] = []
 /** The rating being sent with the finished set (its button shows it is busy). */
 const rated = ref<FlashcardRating | null>(null)
 const flipButton = ref<HTMLButtonElement | null>(null)
@@ -170,10 +169,12 @@ function flipFromCard(event: MouseEvent): void {
 
 async function rate(rating: FlashcardRating): Promise<void> {
   if (!card.value || !flipped.value || locked.value) return
-  ratings.set(card.value.key, rating)
+  ratings[index.value] = { itemKey: card.value.key, answer: rating }
   if (index.value >= props.set.items.length - 1) {
     rated.value = rating
-    await finish()
+    const result = await run.complete([...ratings])
+    rated.value = null
+    if (result) emit('finished', { result })
     return
   }
   index.value += 1
@@ -187,15 +188,5 @@ function back(): void {
   run.clearError()
   index.value -= 1
   flipped.value = false
-}
-
-async function finish(): Promise<void> {
-  const answers = Array.from(ratings, ([itemKey, answer]) => ({ itemKey, answer }))
-  const result = await run.complete(answers)
-  rated.value = null
-  if (result) {
-    completed.value = true
-    emit('finished', { result })
-  }
 }
 </script>

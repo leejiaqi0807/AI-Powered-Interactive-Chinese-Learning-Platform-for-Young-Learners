@@ -1,7 +1,6 @@
 import { ref, toValue } from 'vue'
 
 import type { DownloadResult } from '@/api/request'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
@@ -18,8 +17,7 @@ export function useCsvExport(options: {
   const exporting = ref(false)
   const { failure: exportFailure, error: exportError } = useRequestFailure()
   const { toast, showToast } = useToast()
-  const isUnmounted = useIsUnmounted()
-  const guardRequest = useStaleGuard()
+  const { isUnmounted, guardRequest } = useStaleGuard()
 
   async function exportCsv(): Promise<void> {
     if (exporting.value) return

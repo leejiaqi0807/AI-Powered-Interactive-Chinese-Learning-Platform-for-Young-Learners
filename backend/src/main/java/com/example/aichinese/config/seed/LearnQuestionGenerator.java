@@ -80,25 +80,21 @@ final class LearnQuestionGenerator {
         List<Word> words = lesson.words();
         List<Sentence> sentences = lesson.sentences();
         Generator g = new Generator(unit, earlier, lesson.title().length());
+        List<Word> picks = spread(words, sentences.isEmpty() ? WORD_ONLY_QUESTIONS : 4);
+        List<Question> questions = new ArrayList<>();
+        questions.add(g.meaning(picks.get(0)));
+        questions.add(g.listenChoose(picks.get(1)));
+        questions.add(g.pinyin(picks.get(2)));
+        questions.add(g.hanzi(picks.get(3)));
         if (sentences.isEmpty()) {
-            List<Word> picks = spread(words, WORD_ONLY_QUESTIONS);
-            return List.of(
-                    g.meaning(picks.get(0)),
-                    g.listenChoose(picks.get(1)),
-                    g.pinyin(picks.get(2)),
-                    g.hanzi(picks.get(3)),
-                    g.meaning(picks.get(4)),
-                    g.listenChoose(picks.get(5)));
+            questions.add(g.meaning(picks.get(4)));
+            questions.add(g.listenChoose(picks.get(5)));
+        } else {
+            questions.add(g.sentenceMeaning(sentences.getFirst()));
+            questions.add(g.listenBuild(sentences.get(sentences.size() > 1 ? 1 : 0)));
+            questions.add(g.translateBuild(sentences.get(sentences.size() > 2 ? 2 : 0)));
         }
-        List<Word> picks = spread(words, 4);
-        return List.of(
-                g.meaning(picks.get(0)),
-                g.listenChoose(picks.get(1)),
-                g.pinyin(picks.get(2)),
-                g.hanzi(picks.get(3)),
-                g.sentenceMeaning(sentences.get(0)),
-                g.listenBuild(sentences.get(sentences.size() > 1 ? 1 : 0)),
-                g.translateBuild(sentences.get(sentences.size() > 2 ? 2 : 0)));
+        return questions;
     }
 
     private static List<Question> soundBonus(LessonSpec lesson) {
@@ -140,12 +136,9 @@ final class LearnQuestionGenerator {
      * earlier sounds and sentences it brings back.
      */
     private static List<Question> review(UnitSpec unit, LessonSpec review, List<UnitSpec> path) {
-        List<Word> words = new ArrayList<>();
-        List<Sentence> unitSentences = new ArrayList<>();
-        unit.lessons().stream().filter(lesson -> lesson.kind() == LearnLessonKind.LESSON).forEach(lesson -> {
-            words.addAll(lesson.words());
-            unitSentences.addAll(lesson.sentences());
-        });
+        Pool taught = Pool.from(unit.lessons().stream().filter(lesson -> lesson.kind() == LearnLessonKind.LESSON).toList());
+        List<Word> words = taught.words();
+        List<Sentence> unitSentences = taught.sentences();
         List<Question> questions = new ArrayList<>();
         boolean isSoundReview = !words.isEmpty()
                 && words.stream().allMatch(Word::isSoundDrill)
@@ -247,36 +240,24 @@ final class LearnQuestionGenerator {
 
         static final Pool EMPTY = new Pool(List.of(), List.of());
 
-        static Pool of(List<UnitSpec> units) {
-            List<Word> words = new ArrayList<>();
-            List<Sentence> sentences = new ArrayList<>();
-            for (UnitSpec unit : units) {
-                for (LessonSpec lesson : unit.lessons()) {
-                    if (lesson.kind() == LearnLessonKind.BONUS) {
-                        continue;
-                    }
-                    words.addAll(lesson.words());
-                    sentences.addAll(lesson.sentences());
-                }
-            }
-            return new Pool(List.copyOf(words), List.copyOf(sentences));
+        static Pool from(List<LessonSpec> lessons) {
+            return new Pool(lessons.stream().flatMap(lesson -> lesson.words().stream()).toList(),
+                    lessons.stream().flatMap(lesson -> lesson.sentences().stream()).toList());
         }
 
-        /** The unit's mandatory stops up to and including {@code stop} (plus {@code stop}'s own words if it is a bonus chest). */
+        static Pool of(List<UnitSpec> units) {
+            return from(units.stream().flatMap(unit -> unit.lessons().stream())
+                    .filter(lesson -> lesson.kind() != LearnLessonKind.BONUS).toList());
+        }
+
+        /** Include this stop's own material, but never that of earlier optional bonus chests. */
         static Pool taughtUpTo(UnitSpec unit, LessonSpec stop) {
-            List<Word> words = new ArrayList<>();
-            List<Sentence> sentences = new ArrayList<>();
-            for (LessonSpec lesson : unit.lessons()) {
-                boolean isStop = lesson.equals(stop);
-                if (isStop || lesson.kind() != LearnLessonKind.BONUS) {
-                    words.addAll(lesson.words());
-                    sentences.addAll(lesson.sentences());
-                }
-                if (isStop) {
-                    return new Pool(List.copyOf(words), List.copyOf(sentences));
-                }
+            int index = unit.lessons().indexOf(stop);
+            if (index < 0) {
+                throw new IllegalArgumentException("Stop not found in unit " + unit.number() + ": " + stop.title());
             }
-            throw new IllegalArgumentException("Stop not found in unit " + unit.number() + ": " + stop.title());
+            return from(unit.lessons().subList(0, index + 1).stream()
+                    .filter(lesson -> lesson.kind() != LearnLessonKind.BONUS || lesson.equals(stop)).toList());
         }
 
         static Pool earlierUnits(List<UnitSpec> path, UnitSpec unit) {
@@ -353,8 +334,9 @@ final class LearnQuestionGenerator {
                     .filter(other -> !other.tiles().equals(sentence.tiles()))
                     .map(Sentence::meaning)
                     .toList();
-            return new Question(LearnQuestionType.MEANING, sentence.hanzi(), sentence.pinyin(), sentence.meaning(),
-                    sentence.hanzi(), plainOptions(choices(sentence.meaning(), candidates)), sentence.meaning(), explain(sentence));
+            String hanzi = sentence.hanzi();
+            return new Question(LearnQuestionType.MEANING, hanzi, sentence.pinyin(), sentence.meaning(),
+                    hanzi, plainOptions(choices(sentence.meaning(), candidates)), sentence.meaning(), explain(hanzi, sentence));
         }
 
         Question listenBuild(Sentence sentence) {
@@ -384,9 +366,10 @@ final class LearnQuestionGenerator {
                     tiles.add(word.hanzi());
                 }
             }
-            return new Question(type, sentence.hanzi(), sentence.pinyin(), sentence.meaning(), sentence.hanzi(),
+            String hanzi = sentence.hanzi();
+            return new Question(type, hanzi, sentence.pinyin(), sentence.meaning(), hanzi,
                     LearnAnswers.writeTiles(mixed(tiles, answer, sentence.tiles().length())), String.join(" ", answer),
-                    explain(sentence));
+                    explain(hanzi, sentence));
         }
 
         /** The tiles in a seed-dependent order that is never already the answer. */
@@ -402,8 +385,8 @@ final class LearnQuestionGenerator {
             return LearnAnswers.writeOptions(options.stream().map(text -> new ChoiceOptionDto(text, null)).toList());
         }
 
-        private static String explain(Sentence sentence) {
-            return withNote(sentence.hanzi() + " means “" + sentence.meaning() + "”.", sentence.note());
+        private static String explain(String hanzi, Sentence sentence) {
+            return withNote(hanzi + " means “" + sentence.meaning() + "”.", sentence.note());
         }
 
         private static String withNote(String base, String note) {
@@ -473,17 +456,13 @@ final class LearnQuestionGenerator {
             return earlierItems.stream().filter(item -> !unitKeys.contains(key.apply(item))).toList();
         }
 
-        /** The list starting at a seed-dependent place, so neighbouring questions get different distractors. */
-        private <T> List<T> rotate(List<T> items) {
-            List<T> rotated = new ArrayList<>(items);
-            Collections.rotate(rotated, -3 * seed);
-            return rotated;
-        }
-
-        /** The unit's items first, then the earlier units', each part starting at a seed-dependent place. */
+        /** The unit's items first, with each group starting at a seed-dependent place. */
         private <T> List<T> preferUnit(List<T> unitItems, List<T> earlierItems) {
-            List<T> all = rotate(unitItems);
-            all.addAll(rotate(earlierItems));
+            List<T> all = new ArrayList<>(unitItems.size() + earlierItems.size());
+            all.addAll(unitItems);
+            Collections.rotate(all, -3 * seed);
+            all.addAll(earlierItems);
+            Collections.rotate(all.subList(unitItems.size(), all.size()), -3 * seed);
             return all;
         }
     }

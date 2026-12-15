@@ -4,7 +4,7 @@
     <div class="page-toolbar">
       <SegmentedControl
         :model-value="data?.days ?? requestedDays"
-        :disabled="changingPeriod || analytics.loading.value"
+        :disabled="analytics.pending.value"
         :label="t('adminInsights.periodLabel')"
         :options="periodOptions"
         @update:model-value="selectPeriod"
@@ -25,11 +25,11 @@
     <DataNotice
       :error="data ? analytics.error.value : null"
       :error-title="t('adminInsights.loadError')"
-      @retry="retryPeriod"
+      @retry="selectPeriod(requestedDays)"
     />
 
     <StatePanel
-      v-if="!data && analytics.loading.value"
+      v-if="!data && analytics.pending.value"
       heading-tag="h2"
       tone="loading"
       spacious
@@ -43,7 +43,7 @@
       spacious
       :title="t('adminInsights.loadError')"
       :message="analytics.error.value"
-      @retry="retryPeriod"
+      @retry="selectPeriod(requestedDays)"
     />
     <template v-else>
       <section class="panel admin-detail" aria-labelledby="admin-insights-registrations-title">
@@ -202,7 +202,6 @@ function periodFromQuery(raw: unknown): Period {
 }
 
 const requestedDays = ref<Period>(periodFromQuery(route.query.days))
-const changingPeriod = ref(false)
 const isUnmounted = useIsUnmounted()
 const pageActive = usePageActive()
 let loadSequence = 0
@@ -214,13 +213,12 @@ watch(
   (raw) => {
     if (route.name !== 'admin-analytics') return
     const next = periodFromQuery(raw)
-    if (changingPeriod.value && requestedDays.value === next) return
+    if (analytics.pending.value && requestedDays.value === next) return
     if (next !== data.value?.days || analytics.error.value !== null) {
       void loadPeriod(next, { syncAddress: false })
-    } else if (changingPeriod.value) {
+    } else if (analytics.pending.value) {
       loadSequence += 1
       requestedDays.value = next
-      changingPeriod.value = false
       analytics.replace(data.value)
     }
   },
@@ -238,41 +236,23 @@ async function loadPeriod(period: Period, { syncAddress = true } = {}): Promise<
   const sequence = ++loadSequence
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   requestedDays.value = period
-  changingPeriod.value = true
-  try {
-    await analytics.reload()
-    if (
-      sequence === loadSequence &&
-      !isUnmounted() &&
-      pageActive.value &&
-      syncAddress &&
-      analytics.error.value === null &&
-      data.value?.days === period
-    ) {
-      void router.replace({ query: { ...route.query, days: period === 30 ? '30' : undefined } }).catch(() => undefined)
-    }
-  } finally {
-    if (sequence === loadSequence && !isUnmounted()) {
-      changingPeriod.value = false
-      if (trigger) {
-        void restoreFocusIfDropped(
-          () => (trigger.isConnected && !trigger.hasAttribute('disabled') ? trigger : null),
-          () => !isUnmounted() && sequence === loadSequence,
-        )
-      }
-    }
+  // Keep the previous figures visible, but disable the selector until this request settles.
+  await analytics.reload()
+  if (sequence !== loadSequence || isUnmounted()) return
+  if (syncAddress && pageActive.value && !analytics.error.value && data.value?.days === period) {
+    void router.replace({ query: { ...route.query, days: period === 30 ? '30' : undefined } }).catch(() => undefined)
+  }
+  if (trigger) {
+    void restoreFocusIfDropped(
+      () => trigger,
+      () => !isUnmounted() && sequence === loadSequence && trigger.isConnected && !trigger.hasAttribute('disabled'),
+    )
   }
 }
 
 function selectPeriod(period: Period): void {
-  if (changingPeriod.value || analytics.loading.value) return
-  if (data.value?.days === period && analytics.error.value === null) return
+  if (analytics.pending.value || (data.value?.days === period && !analytics.error.value)) return
   void loadPeriod(period)
-}
-
-function retryPeriod(): void {
-  if (changingPeriod.value || analytics.loading.value) return
-  void loadPeriod(requestedDays.value)
 }
 
 const usersBreakdown = computed(() => {

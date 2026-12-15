@@ -15,7 +15,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -25,7 +24,6 @@ import com.example.aichinese.dto.admin.AdminAnalyticsResponse;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
-import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.support.SupportService;
@@ -54,11 +52,10 @@ class AdminOverviewServiceTests {
                 : clock.startOf(today).plusHours(2);
         assertThat(signedUp.toLocalDate()).isNotEqualTo(today);
         LocalDateTime bucket = signedUp.withMinute((signedUp.getMinute() / 15) * 15).withSecond(0).withNano(0);
-        String bucketText = bucket.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         UserRepository.QuarterHourCount row = new UserRepository.QuarterHourCount() {
             @Override
-            public String getBucket() {
-                return bucketText;
+            public LocalDateTime getBucket() {
+                return bucket;
             }
 
             @Override
@@ -96,7 +93,6 @@ class AdminOverviewServiceTests {
                 mock(AiResponseReportRepository.class),
                 mock(AiUsageLogRepository.class),
                 userRepository,
-                mock(LessonRepository.class),
                 mock(CoursePackageRepository.class),
                 clock,
                 entityManager);

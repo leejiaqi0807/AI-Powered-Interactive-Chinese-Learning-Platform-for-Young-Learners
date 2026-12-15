@@ -1,3 +1,7 @@
+import { extendMessages } from '@/composables/useLocalMessages'
+
+import { adminLearningSharedMessages } from './adminLearningSharedMessages'
+
 /** Admin Learning path route: units, unit detail drawer, and level-check questions (namespace `adminLearning`). */
 export const adminLearningPathMessages = {
   en: {
@@ -237,3 +241,5 @@ export const adminLearningPathMessages = {
     publishQuestionLabel: '发布题目：{question}',
   },
 } as const
+
+export const adminLearningPathBundle = extendMessages(adminLearningSharedMessages, adminLearningPathMessages)

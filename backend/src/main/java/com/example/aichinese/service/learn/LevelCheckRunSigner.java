@@ -7,7 +7,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
@@ -48,10 +47,6 @@ class LevelCheckRunSigner {
             List<Answer> answered,
             Long nextQuestionId,
             boolean done) {
-    }
-
-    String newRunId() {
-        return UUID.randomUUID().toString();
     }
 
     String sign(

@@ -14,17 +14,4 @@ public record AnswerCheckResponse(
         String meaning,
         String explanation,
         AnswerConfidence effectiveConfidence) {
-
-    public AnswerCheckResponse(
-            boolean correct,
-            String correctAnswer,
-            String pinyin,
-            String meaning,
-            String explanation) {
-        this(correct, correctAnswer, pinyin, meaning, explanation, null);
-    }
-
-    public AnswerCheckResponse withEffectiveConfidence(AnswerConfidence confidence) {
-        return new AnswerCheckResponse(correct, correctAnswer, pinyin, meaning, explanation, confidence);
-    }
 }

@@ -2,12 +2,10 @@ package com.example.aichinese.service.admin;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -24,7 +22,6 @@ import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
-import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.support.SupportService;
@@ -45,7 +42,6 @@ public class AdminOverviewService {
     private static final int QUEUE_PREVIEW = 2;
     /** A student whose quiz average in the period is below this needs support. */
     private static final int NEEDS_SUPPORT_BELOW_PERCENT = 60;
-    private static final DateTimeFormatter BUCKET_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String SCORED_ATTEMPTS_IN_PERIOD = """
              from QuizAttempt a
              where a.submitted = true and a.completedAt >= :start and a.completedAt < :end
@@ -56,7 +52,6 @@ public class AdminOverviewService {
     private final AiResponseReportRepository aiResponseReportRepository;
     private final AiUsageLogRepository aiUsageLogRepository;
     private final UserRepository userRepository;
-    private final LessonRepository lessonRepository;
     private final CoursePackageRepository coursePackageRepository;
     private final LearnClock clock;
     private final EntityManager entityManager;
@@ -116,8 +111,7 @@ public class AdminOverviewService {
     private List<DayCount> registrationsPerDay(LocalDate from, LocalDate to, LocalDateTime start, LocalDateTime end) {
         Map<LocalDate, Long> perDay = new HashMap<>();
         for (UserRepository.QuarterHourCount row : userRepository.countCreatedByQuarterHourBetween(start, end)) {
-            LocalDateTime bucket = LocalDateTime.parse(row.getBucket(), BUCKET_FORMAT);
-            perDay.merge(clock.dayOf(bucket), row.getCount(), Long::sum);
+            perDay.merge(clock.dayOf(row.getBucket()), row.getCount(), Long::sum);
         }
         return from.datesUntil(to.plusDays(1)).map(day -> new DayCount(day, perDay.getOrDefault(day, 0L))).toList();
     }
@@ -128,8 +122,7 @@ public class AdminOverviewService {
         for (ContentStatus status : ContentStatus.values()) {
             counts.put(status, 0L);
         }
-        Stream.concat(coursePackageRepository.groupByContentStatus().stream(),
-                        lessonRepository.groupByContentStatus().stream())
+        coursePackageRepository.classAndLessonCounts()
                 .forEach(row -> counts.merge(row.getStatus(), row.getCount(), Long::sum));
         return counts;
     }
@@ -169,19 +162,13 @@ public class AdminOverviewService {
                 .setParameter("start", start)
                 .setParameter("end", end)
                 .getSingleResult();
-        long classLessonsCompleted = entityManager.createQuery("""
-                        select count(p) from LessonProgress p
-                        where p.completed = true and p.completedAt >= :start and p.completedAt < :end
-                          and p.student.user.deletedAt is null
-                        """, Long.class)
-                .setParameter("start", start)
-                .setParameter("end", end)
-                .getSingleResult();
-        long pathLessonsCompleted = entityManager.createQuery("""
-                        select count(c) from LearnLessonCompletion c
-                        where c.firstCompletedAt >= :start and c.firstCompletedAt < :end
-                          and c.lesson.lessonKind in :lessonKinds
-                          and c.student.user.deletedAt is null
+        long completed = entityManager.createQuery("""
+                        select (select count(p) from LessonProgress p
+                                where p.completed = true and p.completedAt >= :start and p.completedAt < :end
+                                  and p.student.user.deletedAt is null)
+                             + (select count(c) from LearnLessonCompletion c
+                                where c.firstCompletedAt >= :start and c.firstCompletedAt < :end
+                                  and c.lesson.lessonKind in :lessonKinds and c.student.user.deletedAt is null)
                         """, Long.class)
                 .setParameter("start", start)
                 .setParameter("end", end)
@@ -189,7 +176,7 @@ public class AdminOverviewService {
                 .getSingleResult();
         QuizStatistics scores = quizStatistics(start, end);
         Integer quizAverage = scores.average() == null ? null : (int) Math.round(scores.average());
-        return new AdminAnalyticsResponse.Learning(active, totalStudents, classLessonsCompleted + pathLessonsCompleted,
+        return new AdminAnalyticsResponse.Learning(active, totalStudents, completed,
                 quizAverage, scores.needsSupport());
     }
 

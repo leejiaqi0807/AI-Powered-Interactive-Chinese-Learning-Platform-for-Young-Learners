@@ -320,14 +320,10 @@ class NotificationServiceTests {
         List<Long> ids = LongStream.rangeClosed(1, BATCH + 3).boxed().toList();
         List<Long> firstBatch = ids.subList(0, BATCH);
         List<Long> secondBatch = ids.subList(BATCH, ids.size());
-        when(notificationRepository.findUnreadIdsAfter(eq(USER_ID), eq(0L), any())).thenReturn(firstBatch);
-        when(notificationRepository.findUnreadIdsAfter(eq(USER_ID), eq((long) BATCH), any())).thenReturn(secondBatch);
-        when(notificationRepository.lockIdsInOrder(firstBatch)).thenReturn(firstBatch);
-        when(notificationRepository.lockIdsInOrder(secondBatch)).thenReturn(secondBatch);
-        when(notificationRepository.findIdsByUserIdAndStatusIn(USER_ID, NotificationStatus.UNREAD, firstBatch))
-                .thenReturn(firstBatch);
-        when(notificationRepository.findIdsByUserIdAndStatusIn(USER_ID, NotificationStatus.UNREAD, secondBatch))
-                .thenReturn(secondBatch);
+        when(notificationRepository.findIdsByUserIdAfter(eq(USER_ID), eq(NotificationStatus.UNREAD), eq(0L), any())).thenReturn(firstBatch);
+        when(notificationRepository.findIdsByUserIdAfter(eq(USER_ID), eq(NotificationStatus.UNREAD), eq((long) BATCH), any())).thenReturn(secondBatch);
+        when(notificationRepository.lockIdsInOrder(firstBatch, NotificationStatus.UNREAD)).thenReturn(firstBatch);
+        when(notificationRepository.lockIdsInOrder(secondBatch, NotificationStatus.UNREAD)).thenReturn(secondBatch);
 
         List<Long> marked = service.markAllAsRead(learner);
 
@@ -339,11 +335,27 @@ class NotificationServiceTests {
     }
 
     @Test
+    void markAllAdvancesPastABatchAlreadyChangedWhileWaitingForLocks() {
+        List<Long> first = LongStream.rangeClosed(1, BATCH).boxed().toList();
+        List<Long> last = List.of(BATCH + 1L);
+        when(notificationRepository.findIdsByUserIdAfter(eq(USER_ID), eq(NotificationStatus.UNREAD), eq(0L), any()))
+                .thenReturn(first);
+        when(notificationRepository.lockIdsInOrder(first, NotificationStatus.UNREAD)).thenReturn(List.of());
+        when(notificationRepository.findIdsByUserIdAfter(eq(USER_ID), eq(NotificationStatus.UNREAD), eq((long) BATCH), any()))
+                .thenReturn(last);
+        when(notificationRepository.lockIdsInOrder(last, NotificationStatus.UNREAD)).thenReturn(last);
+
+        assertThat(service.markAllAsRead(learner)).isEqualTo(last);
+        verify(notificationRepository).markLockedRead(eq(last), any());
+        verify(notificationRepository, never()).markLockedRead(eq(first), any());
+    }
+
+    @Test
     void markAllAsReadWithNothingUnreadReturnsNoIds() {
-        when(notificationRepository.findUnreadIdsAfter(eq(USER_ID), eq(0L), any())).thenReturn(List.of());
+        when(notificationRepository.findIdsByUserIdAfter(eq(USER_ID), eq(NotificationStatus.UNREAD), eq(0L), any())).thenReturn(List.of());
 
         assertThat(service.markAllAsRead(learner)).isEmpty();
-        verify(notificationRepository, never()).lockIdsInOrder(any());
+        verify(notificationRepository, never()).lockIdsInOrder(any(), any());
         verify(notificationRepository, never()).markLockedRead(any(), any());
     }
 
@@ -354,14 +366,12 @@ class NotificationServiceTests {
         List<Long> ownedRead = List.of(5L);
         when(notificationRepository.findIdsByUserIdAndStatusIn(USER_ID, NotificationStatus.READ, requested))
                 .thenReturn(ownedRead);
-        when(notificationRepository.lockIdsInOrder(ownedRead)).thenReturn(ownedRead);
-        when(notificationRepository.findIdsByUserIdAndStatusIn(USER_ID, NotificationStatus.READ, ownedRead))
-                .thenReturn(ownedRead);
+        when(notificationRepository.lockIdsInOrder(ownedRead, NotificationStatus.READ)).thenReturn(ownedRead);
 
         List<Long> restored = service.markUnread(learner, requested);
 
         assertThat(restored).containsExactly(5L);
-        verify(notificationRepository).lockIdsInOrder(ownedRead);
+        verify(notificationRepository).lockIdsInOrder(ownedRead, NotificationStatus.READ);
         verify(notificationRepository).markLockedUnread(eq(ownedRead), any(LocalDateTime.class));
     }
 

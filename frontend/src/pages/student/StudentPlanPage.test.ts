@@ -26,6 +26,16 @@ async function mountPage(path = '/student/progress/plan') {
   return mountAtRoute(StudentPlanPage, path)
 }
 
+async function rebuildWithLongerPace() {
+  const { wrapper } = await mountPage()
+  await wrapper.get('[data-testid="update-goal"]').trigger('click')
+  await flushPromises()
+  await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
+  await wrapper.get('[data-testid="rebuild"]').trigger('click')
+  await flushPromises()
+  return wrapper
+}
+
 describe('StudentPlanPage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
@@ -496,13 +506,7 @@ describe('StudentPlanPage', () => {
 
   it('says at the top of the drawer that a refused rebuild left the plan as it was', async () => {
     api.updateGoal.mockRejectedValueOnce({ response: { status: 422 } })
-    const { wrapper } = await mountPage()
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
-
-    await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
-    await wrapper.get('[data-testid="rebuild"]').trigger('click')
-    await flushPromises()
+    const wrapper = await rebuildWithLongerPace()
 
     // S12.12: the drawer stays open with the learner's changes, and the error leads it.
     const drawer = wrapper.get('[data-testid="update-goal-drawer"]')
@@ -523,12 +527,7 @@ describe('StudentPlanPage', () => {
     })
     api.plan.mockResolvedValueOnce(learningPlan()).mockResolvedValue(updated)
     api.updateGoal.mockRejectedValueOnce(new Error('connection lost'))
-    const { wrapper } = await mountPage()
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
-    await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
-    await wrapper.get('[data-testid="rebuild"]').trigger('click')
-    await flushPromises()
+    const wrapper = await rebuildWithLongerPace()
     expect(api.plan).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('2+ hours')
@@ -540,12 +539,7 @@ describe('StudentPlanPage', () => {
     api.updateGoal
       .mockRejectedValueOnce(new Error('lost response'))
       .mockRejectedValueOnce({ response: { status: 429 } })
-    const { wrapper } = await mountPage()
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
-    await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
-    await wrapper.get('[data-testid="rebuild"]').trigger('click')
-    await flushPromises()
+    const wrapper = await rebuildWithLongerPace()
     expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('couldn’t confirm')
     setLocale('zh-CN')
     await wrapper.get('[data-testid="rebuild"]').trigger('click')
@@ -564,13 +558,7 @@ describe('StudentPlanPage', () => {
   it('shows the rebuild in progress in the drawer footer', async () => {
     const rebuilt = deferred<ReturnType<typeof learningPlan>>()
     api.updateGoal.mockReturnValue(rebuilt.promise)
-    const { wrapper } = await mountPage()
-
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
-    await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
-    await wrapper.get('[data-testid="rebuild"]').trigger('click')
-    await flushPromises()
+    const wrapper = await rebuildWithLongerPace()
 
     const rebuild = wrapper.get('[data-testid="rebuild"]')
     expect(rebuild.text()).toBe('Rebuilding…')
@@ -648,13 +636,7 @@ describe('StudentPlanPage', () => {
     api.updateGoal.mockRejectedValueOnce({
       response: { status: 400, data: { message: 'Pick a date in the future, within 2 years.' } },
     })
-    const { wrapper } = await mountPage()
-
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
-    await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
-    await wrapper.get('[data-testid="rebuild"]').trigger('click')
-    await flushPromises()
+    const wrapper = await rebuildWithLongerPace()
 
     expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeDefined()
     refreshedOptions.resolve({ ...planOptions(), today: '2026-07-19' })

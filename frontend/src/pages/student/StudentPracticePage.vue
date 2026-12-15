@@ -4,13 +4,7 @@
     <RouteTabs :tabs="tabs" :label="t('practice.tabsLabel')" />
     <!-- Holds its line while today's numbers load, so the stage does not jump. -->
     <div class="practice-goal-line">
-      <DailyGoalMeter
-        v-if="today.data.value"
-        strip
-        :today-xp="today.data.value.todayXp"
-        :goal-xp="today.data.value.dailyGoalXp"
-        :reached="today.data.value.goalReached"
-      />
+      <DailyGoalMeter v-if="today.data.value" strip :today="today.data.value" />
     </div>
     <PracticeMistakesPanel v-if="view === 'mistakes'" />
     <PracticeTypeView v-else :key="view" :type="view" />
@@ -46,12 +40,11 @@ const { t } = useLocalMessages({ practice: practiceMessages })
 
 const today = useResource(xpApi.today)
 
-const slug = computed(() => (typeof route.params.type === 'string' ? route.params.type : ''))
-const activity = computed(() => PRACTICE_TYPES.find((type) => PRACTICE_ACTIVITIES[type].slug === slug.value) ?? null)
-
-const view = computed<'mistakes' | PracticeType>(() =>
-  slug.value === 'mistakes' ? 'mistakes' : (activity.value ?? FIRST_TAB),
-)
+const view = computed<'mistakes' | PracticeType>(() => {
+  const slug = route.params.type
+  if (slug === 'mistakes') return slug
+  return PRACTICE_TYPES.find((type) => PRACTICE_ACTIVITIES[type].slug === slug) ?? FIRST_TAB
+})
 
 const tabs = computed<RouteTab[]>(() => [
   ...PRACTICE_TYPES.map((type) => {

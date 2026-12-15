@@ -62,7 +62,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
     void aWrongAnswerGivenAsSureLeadsTheMistakesAndTheWeekCountsHowSureAnswersWere() throws Exception {
         String token = api.registerStudent(uniqueEmail("confidence"));
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
-        List<PracticeCatalog.Item> items = practiceCatalog.content(PracticeType.LISTENING, set).items();
+        List<PracticeCatalog.Item> items = practiceCatalog.content(set).items();
         String path = LISTENING + set.getId() + "/check";
         JsonNode run = api.data(mockMvc.perform(api.authGet(LISTENING + set.getId(), token)).andReturn());
 
@@ -117,7 +117,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         String nudgedEmail = uniqueEmail("nudged-hint-check");
         String nudgedStudent = api.registerStudent(nudgedEmail);
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
-        PracticeCatalog.Item nudgedItem = practiceCatalog.content(PracticeType.LISTENING, set).items().getFirst();
+        PracticeCatalog.Item nudgedItem = practiceCatalog.content(set).items().getFirst();
         String path = LISTENING + set.getId() + "/check";
         JsonNode nudgedRun = api.data(mockMvc.perform(api.authGet(LISTENING + set.getId(), nudgedStudent)).andReturn());
 
@@ -146,7 +146,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
     void tracingHintsCountInWeeklyProgressInsights() throws Exception {
         String tracingToken = api.registerStudent(uniqueEmail("tracing-insights"));
         PracticeActivityContent tracing = practiceSet(PracticeType.TRACING, "Write 中文");
-        PracticeCatalog.Item tracingItem = practiceCatalog.content(PracticeType.TRACING, tracing).items().getFirst();
+        PracticeCatalog.Item tracingItem = practiceCatalog.content(tracing).items().getFirst();
         String tracingPath = "/api/v1/students/practice/tracing/sets/" + tracing.getId();
         JsonNode tracingRun = api.data(mockMvc.perform(api.authGet(tracingPath, tracingToken)).andReturn());
         mockMvc.perform(api.jsonPost(tracingPath + "/hint", tracingToken, hintRequest(tracingItem, tracingRun)))
@@ -203,7 +203,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
     void aHintIsOneStepAsFullAsTheLevelGivesAndStopsWhenTheStudentTurnsHintsOff() throws Exception {
         String token = api.registerStudent(uniqueEmail("hints"));
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
-        PracticeCatalog.Item item = practiceCatalog.content(PracticeType.LISTENING, set).items().get(0);
+        PracticeCatalog.Item item = practiceCatalog.content(set).items().get(0);
         String path = LISTENING + set.getId() + "/hint";
         String answer = item.gradable().answer();
 
@@ -264,7 +264,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.perSet").value(2));
 
             PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
-            PracticeCatalog.Item item = practiceCatalog.content(PracticeType.LISTENING, set).items().get(0);
+            PracticeCatalog.Item item = practiceCatalog.content(set).items().get(0);
             JsonNode run = api.data(mockMvc.perform(api.authGet(LISTENING + set.getId(), student)).andReturn());
             mockMvc.perform(api.jsonPost(LISTENING + set.getId() + "/hint", student, hintRequest(item, run)))
                     .andExpect(status().isOk());
@@ -285,7 +285,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
     void aRunOfASetGetsHintsForAsManyItemsAsItsLevelAllowsAndANewRunStartsAgain() throws Exception {
         String student = api.registerStudent(uniqueEmail("hint-budget"));
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "Asking the Way");
-        List<PracticeCatalog.Item> items = practiceCatalog.content(PracticeType.LISTENING, set).items();
+        List<PracticeCatalog.Item> items = practiceCatalog.content(set).items();
         String path = LISTENING + set.getId();
         try (HintRules rules = HintRules.saved(mockMvc, api)) {
             rules.setHsk1(2);
@@ -356,7 +356,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
     void aMatchingBoardGetsThePairOfOneWordOnly() throws Exception {
         String student = api.registerStudent(uniqueEmail("hint-matching"));
         PracticeActivityContent set = practiceSet(PracticeType.MATCHING, "Numbers Match");
-        List<PracticeCatalog.Item> words = practiceCatalog.content(PracticeType.MATCHING, set).items();
+        List<PracticeCatalog.Item> words = practiceCatalog.content(set).items();
         String path = "/api/v1/students/practice/matching/sets/" + set.getId();
         assertThat(words.size()).isGreaterThan(2);
         try (HintRules rules = HintRules.saved(mockMvc, api)) {

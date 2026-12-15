@@ -56,65 +56,26 @@
     <template v-if="set && !loading && !error" #footer>
       <!-- By the buttons, not on the page under the drawer's scrim, nor below a long history. -->
       <p v-if="actionError" class="field-error" role="alert">{{ actionError }}</p>
-      <!-- A published set: Archive (rare, ghost), Unpublish, then Edit, the main action (A4.10). -->
-      <template v-if="set.status === 'PUBLISHED'">
-        <button
-          class="btn btn-ghost"
-          type="button"
-          :disabled="busy"
-          :aria-busy="busy || undefined"
-          data-testid="set-archive"
-          @click="emit('action', 'archive')"
-        >
-          <IconGlyph name="archive" :size="16" />
-          <span>{{ t('adminLearning.archive') }}</span>
-        </button>
-        <button
-          class="btn btn-secondary"
-          type="button"
-          :disabled="busy"
-          :aria-busy="busy || undefined"
-          data-testid="set-unpublish"
-          @click="emit('action', 'unpublish')"
-        >
-          {{ t('adminLearning.unpublish') }}
-        </button>
-      </template>
       <button
-        v-if="set.status !== 'ARCHIVED'"
+        v-for="(action, index) in ACTIONS[set.status]"
+        :key="action"
         class="btn"
-        :class="set.status === 'PUBLISHED' ? 'btn-primary' : 'btn-secondary'"
+        :class="
+          action === 'archive'
+            ? 'btn-ghost'
+            : index === ACTIONS[set.status].length - 1
+              ? 'btn-primary'
+              : 'btn-secondary'
+        "
         type="button"
         :disabled="busy"
-        data-testid="set-edit"
-        @click="emit('edit')"
+        :aria-busy="(action !== 'edit' && busy) || undefined"
+        :data-testid="`set-${action}`"
+        @click="action === 'edit' ? emit('edit') : emit('action', action)"
       >
-        <IconGlyph name="edit" :size="16" />
-        <span>{{ t('common.edit') }}</span>
-      </button>
-      <!-- A draft (A4.17) offers Edit then Publish; an archived set is read-only until restored. -->
-      <button
-        v-if="set.status === 'ARCHIVED'"
-        class="btn btn-primary"
-        type="button"
-        :disabled="busy"
-        :aria-busy="busy || undefined"
-        data-testid="set-restore"
-        @click="emit('action', 'restore')"
-      >
-        <IconGlyph name="archive" :size="16" />
-        <span>{{ t('adminLearning.restore') }}</span>
-      </button>
-      <button
-        v-else-if="set.status === 'DRAFT'"
-        class="btn btn-primary"
-        type="button"
-        :disabled="busy"
-        :aria-busy="busy || undefined"
-        data-testid="set-publish"
-        @click="emit('action', 'publish')"
-      >
-        {{ t('adminLearning.publish') }}
+        <IconGlyph v-if="action === 'edit'" name="edit" :size="16" />
+        <IconGlyph v-else-if="action === 'archive' || action === 'restore'" name="archive" :size="16" />
+        <span>{{ t(action === 'edit' ? 'common.edit' : `adminLearning.${action}`) }}</span>
       </button>
     </template>
   </AppOverlay>
@@ -129,8 +90,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
-import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMessages'
+import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import type { AdminPracticeSetDetail, PracticeHistoryAction, PracticeSetAction, PracticeType } from '@/types/learn'
 import { formatDateTime, formatNumber } from '@/utils/format'
 import { setStatusKey } from '@/utils/learnLabels'
@@ -155,15 +115,22 @@ const emit = defineEmits<{
   action: [action: PracticeSetAction]
 }>()
 
-const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminPracticeLibraryMessages] })
+const { t } = useLocalMessages({ adminLearning: adminPracticeLibraryBundle })
 const baseId = useId()
+
+// In each status the primary action comes last.
+const ACTIONS = {
+  PUBLISHED: ['archive', 'unpublish', 'edit'],
+  DRAFT: ['edit', 'publish'],
+  ARCHIVED: ['restore'],
+} as const
 
 const HISTORY_KEYS: Readonly<Record<PracticeHistoryAction, string>> = {
   CREATED: 'adminLearning.historyCreated',
   UPDATED: 'adminLearning.historyUpdated',
-  PUBLISHED: 'adminLearning.historyPublished',
+  PUBLISHED: 'adminLearning.published',
   UNPUBLISHED: 'adminLearning.historyUnpublished',
-  ARCHIVED: 'adminLearning.historyArchived',
+  ARCHIVED: 'adminLearning.archived',
   RESTORED: 'adminLearning.historyRestored',
 }
 

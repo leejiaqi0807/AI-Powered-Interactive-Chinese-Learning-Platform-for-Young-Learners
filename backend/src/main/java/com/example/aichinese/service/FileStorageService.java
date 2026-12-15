@@ -3,13 +3,8 @@ package com.example.aichinese.service;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.DigestInputStream;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
@@ -27,6 +22,8 @@ import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.entity.UploadedFile;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.repository.UploadedFileRepository;
+import com.example.aichinese.service.UploadStorageSupport.FileSignature;
+import com.example.aichinese.service.UploadStorageSupport.UploadPolicy;
 import com.example.aichinese.util.AfterCommit;
 
 import jakarta.persistence.EntityManager;
@@ -42,31 +39,31 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class FileStorageService {
 
-    private static final UploadStorageSupport.UploadPolicy RECORDED_VIDEO_POLICY = new UploadStorageSupport.UploadPolicy(
+    private static final UploadPolicy RECORDED_VIDEO_POLICY = new UploadPolicy(
             Set.of(
-                    UploadStorageSupport.FileSignature.MP4,
-                    UploadStorageSupport.FileSignature.WEBM_VIDEO,
-                    UploadStorageSupport.FileSignature.QUICKTIME),
+                    FileSignature.MP4,
+                    FileSignature.WEBM_VIDEO,
+                    FileSignature.QUICKTIME),
             "Recorded video file is required.",
             "Uploaded video must include a valid extension. Allowed types are MP4, WEBM, and MOV.",
             "Unsupported video type. Allowed types are MP4, WEBM, and MOV.",
             "Unsupported video content type. Allowed types are video/mp4, video/webm, and video/quicktime.",
             "Uploaded video content does not match the declared MP4/WEBM/MOV type.");
 
-    private static final UploadStorageSupport.UploadPolicy PRACTICE_AUDIO_POLICY = mediaUploadPolicy(
+    private static final UploadPolicy PRACTICE_AUDIO_POLICY = mediaUploadPolicy(
             Set.of(
-                    UploadStorageSupport.FileSignature.WEBM_AUDIO,
-                    UploadStorageSupport.FileSignature.WEBM_VIDEO,
-                    UploadStorageSupport.FileSignature.WAV,
-                    UploadStorageSupport.FileSignature.MP3),
+                    FileSignature.WEBM_AUDIO,
+                    FileSignature.WEBM_VIDEO,
+                    FileSignature.WAV,
+                    FileSignature.MP3),
             "Unsupported audio file type. Allowed types are WEBM, WAV, MPEG, and MP3.",
             "Uploaded audio content does not match the declared WEBM/WAV/MP3 type.");
 
     /** Handwriting photos of practice checks and support screenshots. */
-    private static final UploadStorageSupport.UploadPolicy IMAGE_POLICY = mediaUploadPolicy(
+    private static final UploadPolicy IMAGE_POLICY = mediaUploadPolicy(
             Set.of(
-                    UploadStorageSupport.FileSignature.PNG,
-                    UploadStorageSupport.FileSignature.JPEG),
+                    FileSignature.PNG,
+                    FileSignature.JPEG),
             "Unsupported image file type. Allowed types are PNG, JPG, and JPEG.",
             "Uploaded image content does not match the declared PNG/JPG/JPEG type.");
 
@@ -81,7 +78,7 @@ public class FileStorageService {
     public StagedUpload stageRecordedVideo(MultipartFile multipartFile) {
         return stage(multipartFile, uploadProperties.getMaxVideoFileSize(), RECORDED_VIDEO_POLICY,
                 uploadProperties.getRecordedVideoDirectory(),
-                "Recorded video could not be stored.");
+                "Recorded video could not be stored.", null);
     }
 
     public StoredFileDownload loadRecordedVideo(UploadedFile uploadedFile) {
@@ -101,19 +98,21 @@ public class FileStorageService {
     }
 
     /** Validates and streams a support screenshot to disk outside any database lock. */
-    public StagedUpload stageSupportScreenshot(MultipartFile multipartFile) {
+    public StagedUpload stageSupportScreenshot(MultipartFile multipartFile, boolean fingerprint) {
         return stage(multipartFile, uploadProperties.getSupportScreenshotMaxFileSize(), IMAGE_POLICY,
-                supportDirectory(), "Uploaded file could not be stored.");
+                supportDirectory(), "Uploaded file could not be stored.", fingerprint ? SecureTokens.sha256() : null);
     }
 
-    private static StagedUpload stage(MultipartFile file, DataSize maxSize, UploadStorageSupport.UploadPolicy policy,
-            String directory, String failureMessage) {
+    private static StagedUpload stage(MultipartFile file, DataSize maxSize, UploadPolicy policy,
+            String directory, String failureMessage, MessageDigest digest) {
         UploadStorageSupport.ValidatedUpload validated = UploadStorageSupport.validateUpload(
                 file, maxSize, policy);
         String storedName = UUID.randomUUID() + validated.extension();
         Path path = UploadStorageSupport.storeMultipartFile(file, UploadStorageSupport.resolveBaseDirectory(directory),
-                storedName, failureMessage);
-        return new StagedUpload(path, validated, file.getSize());
+                storedName, failureMessage, digest);
+        List<String> fingerprint = digest == null ? List.of()
+                : List.of(validated.originalFileName(), HexFormat.of().formatHex(digest.digest()));
+        return new StagedUpload(path, validated, file.getSize(), fingerprint);
     }
 
     /** Once metadata is saved, the database transaction owns the file and removes it on rollback. */
@@ -137,18 +136,12 @@ public class FileStorageService {
         private final Path path;
         private final UploadStorageSupport.ValidatedUpload validated;
         private final long size;
+        private final List<String> fingerprint;
         private boolean saved;
 
         /** Identifies the actual attachment of a retry before the account or ticket row is locked. */
         public List<String> fingerprint() {
-            try (var input = new DigestInputStream(Files.newInputStream(path), MessageDigest.getInstance("SHA-256"))) {
-                input.transferTo(OutputStream.nullOutputStream());
-                return List.of(validated.originalFileName(), HexFormat.of().formatHex(input.getMessageDigest().digest()));
-            } catch (IOException exception) {
-                throw new UncheckedIOException("Unable to read the staged attachment", exception);
-            } catch (NoSuchAlgorithmException exception) {
-                throw new IllegalStateException("SHA-256 is unavailable", exception);
-            }
+            return fingerprint;
         }
 
         @Override
@@ -196,7 +189,7 @@ public class FileStorageService {
     }
 
     private static PracticeUpload readPracticeUpload(
-            MultipartFile multipartFile, DataSize maxFileSize, UploadStorageSupport.UploadPolicy policy) {
+            MultipartFile multipartFile, DataSize maxFileSize, UploadPolicy policy) {
         UploadStorageSupport.ValidatedUpload validated =
                 UploadStorageSupport.validateUpload(multipartFile, maxFileSize, policy);
         try {
@@ -211,11 +204,11 @@ public class FileStorageService {
     }
 
     /** Audio and image uploads share their messages; an unsupported extension or content type reads the same. */
-    private static UploadStorageSupport.UploadPolicy mediaUploadPolicy(
-            Set<UploadStorageSupport.FileSignature> allowedSignatures,
+    private static UploadPolicy mediaUploadPolicy(
+            Set<FileSignature> allowedSignatures,
             String invalidTypeMessage,
             String invalidSignatureMessage) {
-        return new UploadStorageSupport.UploadPolicy(
+        return new UploadPolicy(
                 allowedSignatures,
                 "Uploaded file is required.",
                 "Uploaded file must include a valid extension.",

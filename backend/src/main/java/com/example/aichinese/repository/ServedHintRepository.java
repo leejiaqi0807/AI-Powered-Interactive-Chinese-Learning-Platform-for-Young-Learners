@@ -10,21 +10,18 @@ import com.example.aichinese.entity.ServedHint;
 
 public interface ServedHintRepository extends JpaRepository<ServedHint, Long> {
 
-    /**
-     * Count distinct items in a signed run, keeping the predicate on {@code (student_id, run_id, item_ref)} indexable.
-     */
+    /** Count each item once for the limit, even when a retry needed another hint after an answer. */
+    record RunUsage(long items, LocalDateTime lastHintForItem) {
+    }
+
     @Query("""
-            select count(distinct h.itemRef) >= :limit and count(case when h.itemRef = :itemRef then 1 end) = 0
+            select new com.example.aichinese.repository.ServedHintRepository$RunUsage(
+                count(distinct h.itemRef), max(case when h.itemRef = :itemRef then h.createdAt end))
             from ServedHint h
-            where h.student.id = :studentId and h.itemRef like :setRefPrefix escape '!' and h.runId = :runId
+            where h.student.id = :studentId and h.runId = :runId and h.itemRef like :setRefPrefix escape '!'
             """)
-    boolean allowanceUsedForRun(@Param("studentId") Long studentId, @Param("setRefPrefix") String setRefPrefix,
-            @Param("itemRef") String itemRef, @Param("runId") String runId, @Param("limit") int limit);
-
-    boolean existsByStudentIdAndItemRefAndRunId(Long studentId, String itemRef, String runId);
-
-    boolean existsByStudentIdAndItemRefAndRunIdAndCreatedAtAfter(
-            Long studentId, String itemRef, String runId, LocalDateTime after);
+    RunUsage usageForRun(@Param("studentId") Long studentId, @Param("runId") String runId,
+            @Param("setRefPrefix") String setRefPrefix, @Param("itemRef") String itemRef);
 
     /** Latest timestamp of a hint served for the item after {@code after} (null when none; covered by idx_served_hints_student_item). */
     @Query("""

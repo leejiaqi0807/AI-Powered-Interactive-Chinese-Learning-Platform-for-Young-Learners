@@ -1,10 +1,11 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 
-import { useHintSettings } from '@/composables/useHintSettings'
+import type { HintSettings } from '@/types/learn'
 
 interface HintOfferOptions {
+  readonly settings: Readonly<Ref<HintSettings | null>>
   /** The item on screen (a question, the matching board's next pair): a new item waits again. */
-  readonly itemKey: Readonly<Ref<string | number | null>>
+  readonly itemKey: Readonly<Ref<unknown>>
   /** A hint can be offered now: the item has one to give and is still waiting for an answer. */
   readonly open: Readonly<Ref<boolean>>
 }
@@ -15,7 +16,7 @@ interface HintOfferOptions {
  * never. A failed or pending setting offers nothing.
  */
 export function useHintOffer(options: HintOfferOptions) {
-  const { settings } = useHintSettings()
+  const { settings } = options
   const offered = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
 

@@ -101,7 +101,8 @@ const auth = useAuthStore()
 
 const isUnmounted = useIsUnmounted()
 
-const password = reactive<PasswordChangeForm>({ currentPassword: '', newPassword: '', confirmPassword: '' })
+const emptyPassword: PasswordChangeForm = { currentPassword: '', newPassword: '', confirmPassword: '' }
+const password = reactive({ ...emptyPassword })
 const passwordErrors = ref<PasswordChangeErrors>({})
 const { failure: passwordFailure, error: passwordError } = useRequestFailure((reason) =>
   isWriteOutcomeUnknown(reason)
@@ -124,23 +125,20 @@ const canChangePassword = computed(
     PASSWORD_FIELDS.every((field) => !isBlankPassword(password[field.key])),
 )
 
-watch([() => password.currentPassword, () => password.newPassword, () => password.confirmPassword], (next, prev) => {
-  if (passwordFailure.value === null && !Object.values(passwordErrors.value).some(Boolean)) return
-  passwordFailure.value = null
-  const updated = { ...passwordErrors.value }
-  if (next[0] !== prev[0]) {
-    updated.currentPassword = undefined
-    if (updated.newPassword === 'account.sameAsCurrent' && password.newPassword !== password.currentPassword) {
-      updated.newPassword = undefined
+watch(
+  () => ({ ...password }),
+  (next, previous) => {
+    passwordFailure.value = null
+    const errors = passwordErrors.value
+    for (const { key } of PASSWORD_FIELDS) {
+      if (next[key] !== previous[key]) delete errors[key]
     }
-  }
-  if (next[1] !== prev[1]) {
-    updated.newPassword = undefined
-    if (password.confirmPassword === password.newPassword) updated.confirmPassword = undefined
-  }
-  if (next[2] !== prev[2]) updated.confirmPassword = undefined
-  passwordErrors.value = updated
-})
+    if (errors.newPassword === 'account.sameAsCurrent' && next.newPassword !== next.currentPassword) {
+      delete errors.newPassword
+    }
+    if (next.confirmPassword === next.newPassword) delete errors.confirmPassword
+  },
+)
 
 function describedBy(key: keyof PasswordChangeForm): string | undefined {
   const ids = [
@@ -163,38 +161,36 @@ async function changePassword(): Promise<void> {
 
   changingPassword.value = true
   const version = getAuthSessionVersion()
-  let succeeded = false
-  let wrongCurrent = false
   try {
     const response = await accountOpsApi.changePassword({ ...password })
     // The rotated token is needed by the session even if this page has been left.
     if (version !== getAuthSessionVersion() || !auth.replaceAccessToken(response.token, version) || isUnmounted())
       return
-    Object.assign(password, { currentPassword: '', newPassword: '', confirmPassword: '' })
+    Object.assign(password, emptyPassword)
     showPasswords.value = false
-    succeeded = true
     emit('changed')
   } catch (reason) {
     if (isUnmounted() || version !== getAuthSessionVersion()) return
     if (hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)) {
-      wrongCurrent = true
       passwordErrors.value.currentPassword = 'account.currentPasswordWrong'
-      await nextTick()
-      document.getElementById('account-currentPassword')?.focus()
     } else {
       passwordFailure.value = { reason }
     }
   } finally {
-    if (!isUnmounted()) {
-      changingPassword.value = false
-      if (!wrongCurrent) {
-        void restoreFocusIfDropped(
-          () =>
-            succeeded ? document.getElementById('account-currentPassword') : (signInButton.value ?? submitButton.value),
-          () => !isUnmounted(),
-        )
-      }
-    }
+    if (!isUnmounted()) changingPassword.value = false
+  }
+
+  if (passwordErrors.value.currentPassword) {
+    await nextTick()
+    if (!isUnmounted()) document.getElementById('account-currentPassword')?.focus()
+  } else {
+    await restoreFocusIfDropped(
+      () =>
+        passwordFailure.value
+          ? (signInButton.value ?? submitButton.value)
+          : document.getElementById('account-currentPassword'),
+      () => !isUnmounted(),
+    )
   }
 }
 </script>

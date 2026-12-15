@@ -1,6 +1,5 @@
 package com.example.aichinese.security;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
@@ -12,12 +11,16 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.service.account.AccountGuards;
 
+import lombok.Getter;
+
+@Getter
 public final class SecurityUserDetails implements UserDetails {
 
     private static final long serialVersionUID = 1L;
 
     private final Long userId;
     private final String username;
+    @Getter(lombok.AccessLevel.NONE)
     private final boolean active;
     private final long sessionVersion;
     private final List<GrantedAuthority> authorities;
@@ -59,29 +62,6 @@ public final class SecurityUserDetails implements UserDetails {
         return new SecurityUserDetails(this, persistent, Objects.requireNonNull(sessionId, "sessionId"));
     }
 
-    public Long getUserId() {
-        return userId;
-    }
-
-    public long getSessionVersion() {
-        return sessionVersion;
-    }
-
-    /** Whether the sign-in behind this request chose "Keep me signed in". */
-    public boolean isPersistentSession() {
-        return persistentSession;
-    }
-
-    /** The browser session of the request (Account › This device). */
-    public String getSessionId() {
-        return sessionId;
-    }
-
-    @Override
-    public Collection<? extends GrantedAuthority> getAuthorities() {
-        return authorities;
-    }
-
     public boolean hasRole(RoleName role) {
         String authority = role.authority();
         return authorities.stream().anyMatch(granted -> authority.equals(granted.getAuthority()));
@@ -90,11 +70,6 @@ public final class SecurityUserDetails implements UserDetails {
     @Override
     public String getPassword() {
         return null;
-    }
-
-    @Override
-    public String getUsername() {
-        return username;
     }
 
     @Override

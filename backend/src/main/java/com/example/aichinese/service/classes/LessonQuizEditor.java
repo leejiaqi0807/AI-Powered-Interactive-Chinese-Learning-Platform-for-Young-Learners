@@ -14,7 +14,6 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.QuizOptionRequest;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
 import com.example.aichinese.dto.classes.QuizRequest;
@@ -70,10 +69,6 @@ class LessonQuizEditor {
         quizRepository.save(quiz);
     }
 
-    void updateQuiz(Quiz quiz, ClassRequests.QuizSettings request) {
-        quiz.setHintsAllowed(request.hintsAllowed());
-    }
-
     Quiz requireCanAddQuestion(Lesson lesson, Long quizId) {
         Quiz quiz = requireQuiz(lesson, quizId);
         requireOpenQuestionSlots(quiz);
@@ -93,22 +88,18 @@ class LessonQuizEditor {
             throw new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND);
         }
         requireQuestionsEditable(quiz);
-        Quiz copy = requireQuiz(current, quiz.getId());
-        List<QuizQuestion> publishedQuestions = content.questions(quiz.getId());
-        List<QuizQuestion> revisedQuestions = content.questions(copy.getId());
-        if (!diff.sameQuestions(publishedQuestions, revisedQuestions)) {
-            throw new ResponseStatusException(CONFLICT, "This quiz has changed. Reload the lesson before editing its questions.");
-        }
-        // The same questions in the same order: the copy at the question's position.
-        return revisedQuestions.get(publishedQuestions.indexOf(question));
+        return mapQuestion(current, question, true);
     }
 
-    /** Maps a verified published question onto its matching position in a freshly created working copy. */
-    QuizQuestion resolveQuestionInRevision(Lesson working, QuizQuestion publishedQuestion) {
+    /** Only an existing revision can have diverged since the published question id was read. */
+    QuizQuestion mapQuestion(Lesson working, QuizQuestion publishedQuestion, boolean checkForChanges) {
         Quiz publishedQuiz = publishedQuestion.getQuiz();
         Quiz copy = requireQuiz(working, publishedQuiz.getId());
         List<QuizQuestion> publishedQuestions = content.questions(publishedQuiz.getId());
         List<QuizQuestion> revisedQuestions = content.questions(copy.getId());
+        if (checkForChanges && !diff.sameQuestions(publishedQuestions, revisedQuestions)) {
+            throw new ResponseStatusException(CONFLICT, "This quiz has changed. Reload the lesson before editing its questions.");
+        }
         return revisedQuestions.get(publishedQuestions.indexOf(publishedQuestion));
     }
 
@@ -139,12 +130,8 @@ class LessonQuizEditor {
         applyQuestion(question, validated, false);
     }
 
-    void keepQuestion(QuizQuestion question) {
-        question.setAiDraft(false);
-    }
-
     void deleteQuestion(QuizQuestion question) {
-        deleteOptions(question);
+        quizOptionRepository.deleteByQuestionIdIn(List.of(question.getId()));
         quizQuestionRepository.delete(question);
         quizQuestionRepository.flush();
     }
@@ -223,29 +210,21 @@ class LessonQuizEditor {
         question.setAudioUrl(validated.audioUrl());
         question.setImageUrl(validated.imageUrl());
         question.setCorrectAnswerText(validated.answer());
-        List<QuizOption> options = new ArrayList<>(validated.options().size());
-        for (LessonRevisionDiff.OptionContent validatedOption : validated.options()) {
+        if (isNew) {
+            quizQuestionRepository.save(question);
+        } else {
+            quizOptionRepository.deleteByQuestionIdIn(List.of(question.getId()));
+        }
+        int order = 1;
+        for (var answer : validated.options()) {
             QuizOption option = new QuizOption();
             option.setQuestion(question);
-            option.setOptionText(validatedOption.text());
-            option.setCorrectOption(validatedOption.correct());
-            option.setFeedback(validatedOption.feedback());
-            option.setSortOrder(options.size() + 1);
-            options.add(option);
+            option.setOptionText(answer.text());
+            option.setCorrectOption(answer.correct());
+            option.setFeedback(answer.feedback());
+            option.setSortOrder(order++);
+            quizOptionRepository.save(option);
         }
-        QuizQuestion saved = quizQuestionRepository.save(question);
-        if (!isNew) {
-            deleteOptions(saved);
-        }
-        if (!options.isEmpty()) {
-            quizOptionRepository.saveAll(options);
-        }
-    }
-
-    private void deleteOptions(QuizQuestion question) {
-        quizOptionRepository.deleteAll(quizOptionRepository.findInDisplayOrder(List.of(question.getId())));
-        // Delete the options before the question or before inserting its replacement options.
-        quizOptionRepository.flush();
     }
 
     private static String correctOptionText(QuizQuestionType type, List<LessonRevisionDiff.OptionContent> options) {

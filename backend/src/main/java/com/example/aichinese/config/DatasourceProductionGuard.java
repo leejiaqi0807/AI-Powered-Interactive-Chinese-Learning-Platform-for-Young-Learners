@@ -80,7 +80,7 @@ public class DatasourceProductionGuard {
                 .bind("spring.jpa.properties", Bindable.mapOf(String.class, String.class))
                 .orElse(Map.of());
         for (Map.Entry<String, String> entry : jpaProperties.entrySet()) {
-            String normalizedKey = normalizePropertyKey(entry.getKey());
+            String normalizedKey = entry.getKey().strip().toLowerCase(Locale.ROOT);
             String value = stripToEmpty(entry.getValue());
             if ("hibernate.hbm2ddl.auto".equals(normalizedKey) && !"validate".equalsIgnoreCase(value)) {
                 throw new IllegalStateException(
@@ -116,13 +116,11 @@ public class DatasourceProductionGuard {
                 hasEncryptedDriverSslMode = true;
             } else if ("allowPublicKeyRetrieval".equalsIgnoreCase(entry.getKey())) {
                 if (enablesPublicKeyRetrieval(stripToEmpty(entry.getValue()))) {
-                    throw new IllegalStateException(DRIVER_PROPERTIES
-                            + ".allowPublicKeyRetrieval must be false when the prod profile is active.");
+                    throw invalidPublicKeyRetrieval(DRIVER_PROPERTIES + ".allowPublicKeyRetrieval");
                 }
             } else if ("url".equalsIgnoreCase(entry.getKey())) {
-                if (validateOptionalEncryptedJdbcUrl(entry.getValue(), DRIVER_PROPERTIES + ".url")) {
-                    hasEncryptedDriverSslMode = true;
-                }
+                // Always validate the URL, even if another property already supplied an encrypted mode.
+                hasEncryptedDriverSslMode |= validateOptionalEncryptedJdbcUrl(entry.getValue(), DRIVER_PROPERTIES + ".url");
             }
         }
         String dataSourceClassName = binder.bind(HIKARI_DATA_SOURCE_CLASS, String.class).orElse("");
@@ -131,10 +129,6 @@ public class DatasourceProductionGuard {
                     + ".sslMode must be REQUIRED, VERIFY_CA, or VERIFY_IDENTITY when "
                     + HIKARI_DATA_SOURCE_CLASS + " is configured in prod.");
         }
-    }
-
-    private static String normalizePropertyKey(String key) {
-        return stripToEmpty(key).toLowerCase(Locale.ROOT);
     }
 
     /** A bound property key or value without surrounding whitespace; {@code ""} for null. */
@@ -162,17 +156,10 @@ public class DatasourceProductionGuard {
      * keys without {@code =} as resetting {@code sslMode} to null or enabling {@code allowPublicKeyRetrieval}.
      */
     private static void validateEncryptedJdbcUrl(String jdbcUrl, String sslLabel, String pkrLabel) {
-        if (jdbcUrl == null || jdbcUrl.isBlank()) {
-            throw invalidSslMode(sslLabel);
-        }
         int fragment = jdbcUrl.indexOf('#');
         String withoutFragment = fragment >= 0 ? jdbcUrl.substring(0, fragment) : jdbcUrl;
         int queryIndex = withoutFragment.indexOf('?');
-        String beforeQuery = queryIndex >= 0 ? withoutFragment.substring(0, queryIndex) : withoutFragment;
-        if (hasAuthorityHostProperties(beforeQuery)) {
-            throw invalidSslMode(sslLabel);
-        }
-        if (queryIndex < 0) {
+        if (queryIndex < 0 || hasAuthorityHostProperties(withoutFragment.substring(0, queryIndex))) {
             throw invalidSslMode(sslLabel);
         }
 
@@ -180,21 +167,15 @@ public class DatasourceProductionGuard {
         String allowPublicKeyRetrieval = null;
         String query = withoutFragment.substring(queryIndex + 1);
         for (String param : query.split("&")) {
-            if (param.isEmpty()) {
-                continue;
-            }
-            int eq = param.indexOf('=');
-            if (eq == 0) {
-                continue;
-            }
-            String rawKey = (eq > 0 ? param.substring(0, eq) : param).strip();
-            String key = decodeUrlComponent(rawKey);
+            String[] pair = param.split("=", 2);
+            String key = decodeUrlComponent(pair[0].strip());
             if ("sslMode".equals(key)) {
-                sslMode = eq > 0 ? decodeUrlComponent(param.substring(eq + 1).strip()) : null;
+                sslMode = pair.length == 2 ? decodeUrlComponent(pair[1].strip()) : null;
             } else if ("allowPublicKeyRetrieval".equals(key)) {
-                allowPublicKeyRetrieval = eq > 0 ? decodeUrlComponent(param.substring(eq + 1).strip()) : "";
+                allowPublicKeyRetrieval = pair.length == 2 ? decodeUrlComponent(pair[1].strip()) : "";
             }
         }
+
         if (!isEncryptedSslMode(sslMode)) {
             throw invalidSslMode(sslLabel);
         }

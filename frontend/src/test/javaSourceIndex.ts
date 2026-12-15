@@ -46,24 +46,9 @@ const CLOSERS = new Set([')', ']', '}'])
 const PRIMITIVES = new Set(['boolean', 'byte', 'short', 'int', 'long', 'float', 'double', 'char'])
 
 function unescapeJava(body: string): string {
-  let out = ''
-  for (let i = 0; i < body.length; i++) {
-    if (body[i] !== '\\') {
-      out += body[i]
-      continue
-    }
-    const next = body[i + 1] ?? ''
-    if (next === 'u') {
-      let j = i + 1
-      while (body[j] === 'u') j++
-      out += String.fromCharCode(parseInt(body.slice(j, j + 4), 16))
-      i = j + 3
-    } else {
-      out += JAVA_ESCAPES[next] ?? next
-      i++
-    }
-  }
-  return out
+  return body.replace(/\\(?:u+([0-9a-fA-F]{4})|(.))/gs, (_, hex, escaped) =>
+    hex ? String.fromCharCode(parseInt(hex, 16)) : (JAVA_ESCAPES[escaped] ?? escaped),
+  )
 }
 
 export function tokenize(src: string): JavaToken[] {
@@ -181,9 +166,8 @@ export function lastWord(tokens: JavaToken[], from: number, to: number): string 
 }
 
 function lastWordIndex(tokens: JavaToken[], from: number, to: number): number {
-  let last = -1
-  for (let k = from; k < to; k++) if (tokens[k].kind === 'word') last = k
-  return last
+  for (let k = to - 1; k >= from; k--) if (tokens[k].kind === 'word') return k
+  return -1
 }
 
 /** Simple type name immediately before the variable or parameter at `nameIndex`, or null when none applies. */
@@ -273,37 +257,26 @@ function findMethods(tokens: JavaToken[]): JavaMethod[] {
   return methods
 }
 
-/** `final` String, int and long class/nested-class fields with an initialiser: name -> initialiser index and kind. */
-function findConstants(tokens: JavaToken[], methods: readonly JavaMethod[]): Map<string, JavaConstant> {
+// Index field declarations once, excluding method locals even when they are final.
+function findFields(tokens: JavaToken[], methods: JavaMethod[]) {
+  const fieldTypes = new Map<string, string>()
   const constants = new Map<string, JavaConstant>()
-  for (let k = 1; k < tokens.length - 3; k++) {
-    const typed = tokens[k].kind === 'word' && ['String', 'int', 'long'].includes(tokens[k].value)
-    if (!typed || tokens[k + 1].kind !== 'word' || !isMark(tokens[k + 2], '=')) {
-      continue
-    }
-    if (enclosingMethod(methods, k) !== null) continue
-    let q = k - 1
-    let isFinal = false
-    while (q >= 0 && tokens[q].kind === 'word' && MODIFIERS.has(tokens[q].value)) {
-      if (tokens[q--].value === 'final') isFinal = true
-    }
-    if (isFinal) constants.set(tokens[k + 1].value, { index: k + 3, numeric: tokens[k].value !== 'String' })
-  }
-  return constants
-}
-
-/** Class and nested-class field types (outside method bodies): field name -> simple type name. */
-function findFieldTypes(tokens: JavaToken[], methods: readonly JavaMethod[]): Map<string, string> {
-  const fields = new Map<string, string>()
   for (let k = 1; k < tokens.length - 1; k++) {
-    if (tokens[k].kind !== 'word') continue
-    const nextToken = tokens[k + 1]
-    if (nextToken.kind !== 'mark' || (nextToken.value !== ';' && nextToken.value !== '=')) continue
-    if (enclosingMethod(methods, k) !== null) continue
-    const fieldType = typeBefore(tokens, k)
-    if (fieldType) fields.set(tokens[k].value, fieldType)
+    const { kind, value: name } = tokens[k]
+    const initialized = isMark(tokens[k + 1], '=')
+    if (kind !== 'word' || (!initialized && !isMark(tokens[k + 1], ';')) || enclosingMethod(methods, k)) continue
+    const type = typeBefore(tokens, k)
+    if (!type) continue
+    fieldTypes.set(name, type)
+    if (!initialized || !['String', 'int', 'long'].includes(type) || !isWord(tokens[k - 1], type)) continue
+    for (let q = k - 2; tokens[q]?.kind === 'word' && MODIFIERS.has(tokens[q].value); q--) {
+      if (tokens[q].value === 'final') {
+        constants.set(name, { index: k + 2, numeric: type !== 'String' })
+        break
+      }
+    }
   }
-  return fields
+  return { constants, fieldTypes }
 }
 
 /** Resolves the simple declared type of an identifier visible at `before` inside `file`/`method`. */
@@ -312,21 +285,18 @@ export function declaredType(file: JavaFile, method: JavaMethod | null, name: st
   if (paramType) return paramType
   if (method) {
     const t = file.tokens
-    let resolved: string | null = null
-    for (let k = method.start + 1; k < before && k < method.end - 1; k++) {
+    for (let k = Math.min(before, method.end - 1) - 1; k > method.start; k--) {
       if (!isWord(t[k], name)) continue
       const nextToken = t[k + 1]
       if (nextToken.kind !== 'mark') continue
       const next = nextToken.value
       if (next !== '=' && next !== ';' && next !== ':') continue
       if (isWord(t[k - 1], 'var') && next === '=' && isWord(t[k + 2], 'new') && t[k + 3]?.kind === 'word') {
-        resolved = t[k + 3].value
-        continue
+        return t[k + 3].value
       }
       const localType = typeBefore(t, k)
-      if (localType) resolved = localType
+      if (localType) return localType
     }
-    if (resolved) return resolved
   }
   return file.fieldTypes.get(name) ?? null
 }
@@ -372,7 +342,6 @@ export function indexJavaFile(path: string, source: string): JavaFile {
     cls: path.slice(path.lastIndexOf('/') + 1, -'.java'.length),
     tokens,
     methods,
-    constants: findConstants(tokens, methods),
-    fieldTypes: findFieldTypes(tokens, methods),
+    ...findFields(tokens, methods),
   }
 }

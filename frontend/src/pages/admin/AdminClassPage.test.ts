@@ -347,6 +347,30 @@ describe('AdminClassPage', () => {
     expect(save().element.disabled).toBe(true)
   })
 
+  it('merges a revision conflict field by field and retries against the reviewed revision', async () => {
+    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    await wrapper.get('[data-testid="class-title"]').setValue('Local title')
+    await wrapper.get('form textarea').setValue('Local description')
+    await wrapper.findAll('form select')[1]!.setValue(4)
+    api.saveDetails.mockRejectedValueOnce({ response: { status: 409 } })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const latest = classPage(5, { title: 'Shared title', category: null, detailsRevision: 'latest' })
+    api.classPage.mockResolvedValueOnce(latest)
+    await buttonNamed(wrapper, 'Review saved details').trigger('click')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('[data-testid="class-title"]').element.value).toBe('Shared title')
+    expect(wrapper.get<HTMLTextAreaElement>('form textarea').element.value).toBe('Local description')
+    api.saveDetails.mockResolvedValueOnce({ ...latest, description: 'Local description', bestAfterUnit: 4 })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.saveDetails).toHaveBeenLastCalledWith(
+      5,
+      { title: 'Shared title', description: 'Local description', categoryId: null, bestAfterUnit: 4 },
+      'latest',
+    )
+  })
+
   it('does not overwrite newer edits reverted to the pre-save value while saveDetails is in flight', async () => {
     const save = deferred<ReturnType<typeof classPage>>()
     api.saveDetails.mockReturnValueOnce(save.promise)
@@ -408,6 +432,24 @@ describe('AdminClassPage', () => {
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/admin/content')
     expect(api.saveDetails).not.toHaveBeenCalled()
+  })
+
+  it('limits discard confirmation to the destination the editor agreed to', async () => {
+    const { wrapper, router } = await mountPage('/admin/content/classes/5/details')
+    await wrapper.get('form textarea').setValue('Keep this draft')
+    await router.push('/admin/content')
+    const destination = deferred<boolean>()
+    router.beforeResolve((to) => (to.name === 'admin-classes' ? destination.promise : true))
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    try {
+      await router.push('/admin/content/classes/6')
+      expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/details')
+      expect(confirmDialog(wrapper).text()).toContain('Leave without saving?')
+    } finally {
+      destination.resolve(false)
+      await flushPromises()
+    }
   })
 
   it('keeps the details typed on the Details tab when a unit is added on the Lessons tab', async () => {

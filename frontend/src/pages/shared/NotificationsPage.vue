@@ -59,7 +59,7 @@
         tone="error"
         :title="t('notifications.loadErrorTitle')"
         :message="resource.error.value"
-        @retry="refresh"
+        @retry="resource.reload"
       />
       <!-- By the day they arrived; a coloured mark says what each is about while it is unread. -->
       <template v-else-if="rows.length">
@@ -244,7 +244,7 @@ const resource = useResource(() =>
     size: PAGE_SIZE,
   }),
 )
-const { data: unread, error: unreadError, reload: reloadUnread } = inject(unreadNotificationsKey)!
+const { data: unread, replace: setUnread, reload: reloadUnread } = inject(unreadNotificationsKey)!
 
 // Reading the last item of a later Unread page leaves that page empty: it steps back a page.
 const { items, displayedPage, totalPages, goToPage } = useServerPage(resource, page, { stepBackFromEmpty: true })
@@ -299,8 +299,16 @@ watch(
   (totals) => {
     if (totals) {
       readTotal.value = totals.read
-      unread.value = { unreadCount: totals.unread }
+      setUnread({ unreadCount: totals.unread })
     }
+  },
+)
+
+// If the feed fails, the bell can still recover independently.
+watch(
+  () => Boolean(resource.error.value),
+  (failed) => {
+    if (failed) void reloadUnread()
   },
 )
 
@@ -403,13 +411,8 @@ function showStatus(ids: readonly number[], status: NotificationStatus): void {
     readTotal.value = Math.max(0, readTotal.value + readDelta)
   }
   if (unread.value) {
-    unread.value = { ...unread.value, unreadCount: Math.max(0, unread.value.unreadCount - readDelta) }
+    setUnread({ unreadCount: Math.max(0, unread.value.unreadCount - readDelta) })
   }
-}
-
-/** The list and shared unread count as the server has them now. */
-async function refresh(): Promise<void> {
-  await Promise.all([resource.reload(), reloadUnread()])
 }
 
 /**
@@ -430,10 +433,10 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
       missing ||= (filter.value === 'READ' && restored.length > 0) || restored.some((id) => !shown.has(id))
       if (restored.length) showStatus(restored, 'UNREAD')
     }
-    await (missing ? refresh() : reloadUnread())
+    await (missing ? resource.reload() : reloadUnread())
   } catch (reason) {
     if (version !== getAuthSessionVersion()) return
-    await refresh()
+    await resource.reload()
     if (version !== getAuthSessionVersion()) return
     // Earlier batches were acknowledged. The refreshed page can confirm the remaining rows it actually contains.
     const confirmedUnread = new Set(
@@ -457,7 +460,7 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     if (version !== getAuthSessionVersion()) return false
     if (!changed) {
       // Another tab already read this item. Refresh the counts without offering to undo its change.
-      await refresh()
+      await resource.reload()
       return version === getAuthSessionVersion()
     }
     showStatus([item.id], 'READ')
@@ -471,7 +474,7 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     return true
   } catch (reason) {
     if (version !== getAuthSessionVersion()) return false
-    await refresh()
+    await resource.reload()
     if (version !== getAuthSessionVersion()) return false
     if (
       !resource.error.value &&
@@ -509,7 +512,7 @@ async function markAllRead(): Promise<void> {
     if (version !== getAuthSessionVersion()) return
     showStatus(ids, 'READ')
     if (filter.value === 'UNREAD') page.value = 0
-    await refresh()
+    await resource.reload()
     if (version !== getAuthSessionVersion()) return
     showToast(
       t('notifications.markedAllRead'),
@@ -517,11 +520,8 @@ async function markAllRead(): Promise<void> {
     )
   } catch (reason) {
     if (version !== getAuthSessionVersion()) return
-    await refresh()
-    if (
-      version === getAuthSessionVersion() &&
-      (resource.error.value || unreadError.value || unread.value?.unreadCount !== 0)
-    ) {
+    await resource.reload()
+    if (version === getAuthSessionVersion() && (resource.error.value || unread.value?.unreadCount !== 0)) {
       actionFailure.value = { reason, fallback: () => t('notifications.markAllError') }
     }
   } finally {

@@ -5,10 +5,8 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -44,29 +42,12 @@ public class ClassCatalogueService {
         return categoryRepository.findAllByOrderBySortOrderAscNameAsc();
     }
 
-    /** The public catalogue page for visitors (no joined classes to exclude). */
-    @Transactional(readOnly = true)
-    public PageResponse<ClassResponses.ClassCard> publicClasses(int page, int size) {
-        return search(null, page, size);
-    }
-
+    /** Public catalogue when studentId is null. Signed-in learners see only classes they can join. */
     @Transactional(readOnly = true)
     public PageResponse<ClassResponses.ClassCard> search(Long studentId, int page, int size) {
         Page<ClassResponses.ClassCard> classes = PaginationUtils.readPage(PaginationUtils.pageRequest(page, size),
                 request -> coursePackageRepository.findCatalogue(studentId, request));
         return PageResponse.from(classes);
-    }
-
-    /** Every class in the catalogue, newest first: what a learning plan can choose from. */
-    @Transactional(readOnly = true)
-    public List<ClassResponses.ClassCard> allCards() {
-        return coursePackageRepository.findCatalogue(null, Pageable.unpaged()).getContent();
-    }
-
-    /** Only the classes referenced by a stored plan that are still in the catalogue. */
-    @Transactional(readOnly = true)
-    public List<ClassResponses.ClassCard> cardsFor(Set<Long> classIds) {
-        return classIds.isEmpty() ? List.of() : coursePackageRepository.findCatalogueByIds(classIds);
     }
 
     /** The public class page, of a class in the catalogue. */

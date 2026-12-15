@@ -15,6 +15,12 @@ public record AdminUserListItemResponse(
         boolean active,
         LocalDateTime joinedAt) {
 
+    public AdminUserListItemResponse {
+        if (role == null) {
+            throw new IllegalStateException("Account " + id + " has no role.");
+        }
+    }
+
     @Override
     public String toString() {
         return "AdminUserListItemResponse[id=" + id

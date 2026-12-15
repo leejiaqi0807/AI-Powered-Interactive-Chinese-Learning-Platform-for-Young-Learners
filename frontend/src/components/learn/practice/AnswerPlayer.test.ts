@@ -382,6 +382,12 @@ describe('AnswerPlayer', () => {
           },
           expect.any(String),
         )
+        // A voice returning after submission cannot turn an exempt skip into a mistake.
+        if (speech) {
+          speech.setVoices([{ lang: 'cmn' }])
+          await flushPromises()
+          expect(wrapper.find('[data-testid="audio-failed"]').exists()).toBe(false)
+        }
         const bar = wrapper.get('[data-testid="check-bar"]')
         expect(bar.get('.practice-feedback-title').text()).toBe('Skipped.')
         expect(bar.text()).toContain('It was 一杯茶 · yì bēi chá · a cup of tea')
@@ -542,6 +548,23 @@ describe('AnswerPlayer', () => {
       expect(offered()).toEqual([])
       await input.trigger('keydown', { key: '1' })
       expect(wrapper.get('[data-testid="answer-sure"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('ignores a late lookup during a skip and resumes the spelling if the skip fails', async () => {
+      const words = deferred<string[]>()
+      const skip = deferred<AnswerCheck>()
+      api.candidates.mockReturnValueOnce(words.promise).mockResolvedValueOnce(['谢谢'])
+      api.check.mockReturnValueOnce(skip.promise)
+      const wrapper = await mountPlayer(AnswerPlayer, typingSet)
+      await enterSpelling(wrapper, 'xiexie')
+      await wrapper.get('[data-testid="skip"]').trigger('click')
+      words.resolve(['写写'])
+      await flushPromises()
+      expect(wrapper.find('[data-testid="candidates"]').exists()).toBe(false)
+      skip.reject(new Error('offline'))
+      await flushPromises()
+      expect(wrapper.get('[data-testid="candidate-0"]').text()).toContain('谢谢')
+      expect(api.candidates).toHaveBeenCalledTimes(2)
     })
 
     it('explains when the spelling has no match for the prompt', async () => {
@@ -854,7 +877,7 @@ describe('AnswerPlayer', () => {
       await flushPromises()
       expect(dialog().get('h2').text()).toBe('Report this hint')
 
-      // A failed send leaves the hint reportable (the form's own retry handling is in AiReportForm.test).
+      // A failed send leaves the hint reportable (the form's own retry handling is in AiReportDialog.test).
       await dialog().get('textarea').setValue('Cup is the right answer.')
       await send()
       expect(report().element.disabled).toBe(false)

@@ -3,10 +3,9 @@
     <p class="practice-counter" aria-live="polite" data-testid="practice-counter">{{ counterLabel }}</p>
 
     <div class="practice-match">
-      <ul class="practice-match-column" :aria-label="t('practice.words')">
+      <ul ref="words" class="practice-match-column" :aria-label="t('practice.words')">
         <li v-for="item in set.items" :key="item.key">
           <button
-            :ref="(el) => setWordButton(item.key, el as HTMLButtonElement | null)"
             class="practice-match-tile"
             :class="tileClass(item.key, selected === item.key)"
             type="button"
@@ -100,7 +99,7 @@
           ref="resultButton"
           class="btn btn-primary"
           type="button"
-          :disabled="run.busy.value || completed"
+          :disabled="run.locked.value"
           :aria-busy="run.busy.value"
           :aria-describedby="`${baseId}-verdict`"
           data-testid="continue"
@@ -114,17 +113,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId } from 'vue'
 
 import { focusStayedOrDropped } from '@/utils/focus'
 import { retryableSubmission } from '@/utils/retryableSubmission'
-import { getAuthSessionVersion } from '@/api/http'
 import { practiceApi } from '@/api/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { practiceMessages } from '@/plugins/practiceMessages'
-import type { AnswerCheck, PracticeItem, PracticeSet } from '@/types/learn'
+import type { PracticeItem, PracticeItemAnswer, PracticeSet } from '@/types/learn'
 
 import PracticeFeedback from './PracticeFeedback.vue'
 import PracticeHint from './PracticeHint.vue'
@@ -142,20 +139,16 @@ const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages })
 const baseId = useId()
-const run = usePracticeRun(() => props.set, t)
+const run = usePracticeRun(props.set, t)
 
 const selected = ref<string | null>(null)
-const pairs = ref(new Map<string, string>())
-const results = ref(new Map<string, boolean>())
-const completed = ref(false)
-const wordButtons = new Map<string, HTMLButtonElement>()
+const pairs = shallowRef(new Map<string, string>())
+const results = shallowRef(new Map<string, boolean>())
+const words = ref<HTMLUListElement | null>(null)
 const checkButton = ref<HTMLButtonElement | null>(null)
 const resultButton = ref<HTMLButtonElement | null>(null)
 
-function setWordButton(key: string, el: HTMLButtonElement | null): void {
-  if (el) wordButtons.set(key, el)
-  else wordButtons.delete(key)
-}
+const unpaired = computed(() => props.set.items.findIndex((item) => !pairs.value.has(item.key)))
 
 const checked = computed(() => results.value.size > 0)
 const locked = computed(() => checked.value || run.busy.value)
@@ -180,12 +173,10 @@ const hint = useStuckHint({
   load() {
     // The board is one question with one hint: the pair of the first word not paired yet (whether a pair is wrong is
     // unknown before the board is checked), or of the first word when every word has a pair.
-    const word = props.set.items.find((item) => !pairs.value.has(item.key)) ?? props.set.items[0]!
+    const word = props.set.items[Math.max(0, unpaired.value)]!
     return practiceApi.hint('MATCHING', props.set.id, word.key, props.set)
   },
 })
-
-watch(pairs, () => hint.poke())
 
 const counterLabel = computed(() => {
   const paired = t('practice.pairedOf', { paired: pairs.value.size, total: props.set.items.length })
@@ -206,9 +197,9 @@ function pairWith(meaning: string): void {
   pairs.value = next
   selected.value = null
   // Clearing `selected` disables the focused meaning button; move focus to the next unpaired word or Check answer.
-  const nextWord = props.set.items.find((item) => !next.has(item.key))
+  hint.poke()
   void nextTick(() => {
-    if (nextWord) wordButtons.get(nextWord.key)?.focus()
+    if (unpaired.value >= 0) words.value?.children[unpaired.value]?.querySelector('button')?.focus()
     else checkButton.value?.focus()
   })
 }
@@ -217,6 +208,7 @@ function pairWith(meaning: string): void {
 function reset(): void {
   if (locked.value || !pairs.value.size) return
   pairs.value = new Map()
+  hint.poke()
   selected.value = null
   run.clearError()
 }
@@ -240,54 +232,46 @@ const answers = computed(() =>
 )
 const checkedPairs = new Map<
   string,
-  { answer: string | null; submission: ReturnType<typeof retryableSubmission>; verdict?: AnswerCheck }
+  { answer: string | null; submission: ReturnType<typeof retryableSubmission>; correct?: boolean }
 >()
+
+/** A partial failure keeps confirmed pairs and retries only unconfirmed or changed answers. */
+async function checkPair(answer: PracticeItemAnswer) {
+  const { itemKey } = answer
+  let pair = checkedPairs.get(itemKey)
+  if (!pair || pair.answer !== answer.answer) {
+    pair = { answer: answer.answer, submission: retryableSubmission() }
+    checkedPairs.set(itemKey, pair)
+  }
+  if (pair.correct !== undefined) return { itemKey, correct: pair.correct, recordedMistake: false }
+
+  const { type, id } = props.set
+  const { correct } = await pair.submission.send(answer, (key) => practiceApi.check(type, id, answer, key))
+  pair.correct = correct
+  return { itemKey, correct, recordedMistake: !correct }
+}
 
 async function checkPairs(): Promise<void> {
   if (locked.value || pairs.value.size < props.set.items.length) return
   const focusAtSubmit = document.activeElement
-  const current = props.set
-  const session = getAuthSessionVersion()
-  const runKey = `${session}:${current.type}:${current.id}:${current.runSignature ?? ''}`
-  const verdicts = await run.run(async () => {
-    let recordedMistake = false
-    try {
-      const checks = await Promise.allSettled(
-        answers.value.map(async (answer) => {
-          const cacheKey = `${runKey}:${answer.itemKey}`
-          let pair = checkedPairs.get(cacheKey)
-          if (!pair || pair.answer !== answer.answer) {
-            pair = { answer: answer.answer, submission: retryableSubmission() }
-            checkedPairs.set(cacheKey, pair)
-          }
-          if (pair.verdict) return pair.verdict
-          const verdict = await pair.submission.send(answer, (id) =>
-            practiceApi.check(current.type, current.id, answer, id),
-          )
-          pair.verdict = verdict
-          if (!verdict.correct) recordedMistake = true
-          return verdict
-        }),
-      )
-      return checks.map((check) => {
-        if (check.status === 'rejected') throw check.reason
-        return check.value
-      })
-    } finally {
-      if (recordedMistake && session === getAuthSessionVersion()) notifyProgressChanged()
-    }
+  const verdicts = await run.submit(async () => {
+    const checks = await Promise.allSettled(answers.value.map(checkPair))
+    if (checks.some((check) => check.status === 'fulfilled' && check.value.recordedMistake)) run.progressChanged()
+    return checks.map((check) => {
+      if (check.status === 'rejected') throw check.reason
+      return [check.value.itemKey, check.value.correct] as const
+    })
   })
   if (!verdicts) return
-  results.value = new Map(props.set.items.map((item, index) => [item.key, verdicts[index]?.correct === true]))
+  results.value = new Map(verdicts)
   await nextTick()
   if (focusStayedOrDropped(focusAtSubmit)) resultButton.value?.focus()
 }
 
 async function finish(): Promise<void> {
-  if (!checked.value || completed.value) return
+  if (!checked.value || run.locked.value) return
   const result = await run.complete(answers.value)
   if (!result) return
-  completed.value = true
   const recap = props.set.items.map((item) => `${item.hanzi} ${pairs.value.get(item.key)}`).join(' · ')
   emit('finished', { result, recap })
 }

@@ -93,8 +93,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
-import { adminLearningPathMessages } from '@/plugins/adminLearningPathMessages'
-import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
+import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
 import type { LessonKind } from '@/types/learn'
 import { resolveApiError } from '@/utils/apiError'
 
@@ -111,7 +110,7 @@ const emit = defineEmits<{
   changed: [message: string]
 }>()
 
-const { t } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminLearningPathMessages] })
+const { t } = useLocalMessages({ adminLearning: adminLearningPathBundle })
 const baseId = useId()
 const isUnmounted = useIsUnmounted()
 

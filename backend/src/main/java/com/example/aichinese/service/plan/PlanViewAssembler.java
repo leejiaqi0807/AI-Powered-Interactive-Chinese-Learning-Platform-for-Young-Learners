@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,13 +34,15 @@ import com.example.aichinese.entity.enums.PlanGoal;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.AiUsageLogRepository;
-import com.example.aichinese.service.ai.AiHelperStatusService;
+import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
 import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.service.RewardRules;
+import com.example.aichinese.service.ai.AiHelperStatusService;
 import com.example.aichinese.service.classes.StudentClassService;
 import com.example.aichinese.service.learn.LearnClock;
+import com.example.aichinese.service.learn.LearnPathService;
 import com.example.aichinese.service.learn.PracticeSetDirectory;
 import com.example.aichinese.service.learn.XpService;
 
@@ -60,7 +63,8 @@ class PlanViewAssembler {
     private static final int DONE_TASKS = 2;
 
     private final LearningPlanStepRepository stepRepository;
-    private final PlanCatalogue planCatalogue;
+    private final LearnPathService learnPath;
+    private final CoursePackageRepository classes;
     private final StudentClassService studentClassService;
     private final PracticeSetDirectory practiceSets;
     private final XpService xpService;
@@ -73,21 +77,31 @@ class PlanViewAssembler {
     /** The stored steps, catalogue and progress for the learner's plan, read once per request. */
     record Live(
             List<LearningPlanStep> planSteps,
-            PlanCatalogue.Catalogue catalogue,
+            LearnPathResponse path,
+            Map<Long, LearnPathResponse.Unit> units,
+            Map<Long, CoursePackageRepository.OptionalClass> optionalClasses,
             Map<Long, ClassResponses.MyClassCard> joined,
             LocalDate today) {
     }
 
     Live live(StudentProfile student, LearningPlan plan) {
         List<LearningPlanStep> planSteps = plan == null ? List.of() : stepRepository.findByPlanIdOrderByPositionAsc(plan.getId());
-        Set<Long> classIds = planSteps.stream().filter(step -> step.getStepKind() == PlanStepKind.CLASS)
-                .map(LearningPlanStep::getRefId).collect(Collectors.toSet());
+        Set<Long> classIds = new HashSet<>();
+        for (LearningPlanStep step : planSteps) {
+            if (step.getStepKind() == PlanStepKind.CLASS) {
+                classIds.add(step.getRefId());
+            }
+        }
         Map<Long, ClassResponses.MyClassCard> joined = studentClassService.joinedCards(student, classIds).stream()
                 .collect(Collectors.toMap(card -> card.summary().id(), Function.identity()));
-        Set<Long> optionalClassIds = classIds.stream()
-                .filter(id -> !joined.containsKey(id))
-                .collect(Collectors.toSet());
-        return new Live(planSteps, planCatalogue.forStoredPlan(student, optionalClassIds), joined, clock.today());
+        classIds.removeAll(joined.keySet());
+        var optional = classIds.isEmpty() ? List.<CoursePackageRepository.OptionalClass>of()
+                : classes.findOptionalClasses(classIds);
+        LearnPathResponse path = learnPath.path(student);
+        var units = path.levels().stream().flatMap(level -> level.units().stream())
+                .collect(Collectors.toMap(LearnPathResponse.Unit::id, Function.identity()));
+        return new Live(planSteps, path, units, optional.stream()
+                .collect(Collectors.toMap(CoursePackageRepository.OptionalClass::id, Function.identity())), joined, clock.today());
     }
 
     // Whole plan
@@ -110,7 +124,7 @@ class PlanViewAssembler {
                 steps,
                 PlanCodec.lines(plan.getOutcomes()),
                 milestone(plan, steps),
-                thisWeek(student, plan, live),
+                thisWeek(student, plan, live, goal.focus()),
                 // Lessons as the path counts them: a bonus chest or a passed checkpoint is not a lesson.
                 new PlanResponses.Kept(
                         (int) completionRepository.countByStudentIdAndLessonKinds(
@@ -162,7 +176,7 @@ class PlanViewAssembler {
                 plan.getPlacedLevel(),
                 plan.getTargetLevel(),
                 optionalClass,
-                practice(student, plan),
+                practice(student, PlanCodec.focus(plan)),
                 live.today());
     }
 
@@ -182,7 +196,7 @@ class PlanViewAssembler {
 
         /** The last unit of the level, which the checkpoint follows on the path. */
         LearnPathResponse.Unit lastUnit() {
-            return level.units().get(level.units().size() - 1);
+            return level.units().getLast();
         }
     }
 
@@ -202,16 +216,16 @@ class PlanViewAssembler {
      * Every unit before an open checkpoint is done, so such a unit lies behind it, and the plan's current step offers
      * the checkpoint first ({@link #steps}).
      */
-    static boolean hasUnitNotDone(List<LearningPlanStep> stored, PlanCatalogue.Catalogue catalogue) {
-        return stored.stream()
+    static boolean hasUnitNotDone(Live live) {
+        return live.planSteps().stream()
                 .filter(step -> step.getStepKind() == PlanStepKind.LEARN_UNIT)
-                .map(step -> catalogue.unit(step.getRefId()))
-                .flatMap(Optional::stream)
+                .map(step -> live.units().get(step.getRefId()))
+                .filter(Objects::nonNull)
                 .anyMatch(unit -> unit.state() != UnitState.DONE);
     }
 
     private static List<PlanResponses.Step> steps(Live live) {
-        Optional<OpenCheckpoint> checkpoint = openCheckpoint(live.catalogue().path());
+        Optional<OpenCheckpoint> checkpoint = openCheckpoint(live.path());
         List<PlanResponses.Step> steps = new ArrayList<>();
         // The status of the next unit not done; null until the current unit (the first not done) is found. A started
         // current unit is in progress and the unit after it next; otherwise the current unit is next itself.
@@ -222,12 +236,11 @@ class PlanViewAssembler {
                 steps.add(classStep(step, goals, live));
                 continue;
             }
-            Optional<PlanCatalogue.Unit> found = live.catalogue().unit(step.getRefId());
-            if (found.isEmpty()) {
+            LearnPathResponse.Unit unit = live.units().get(step.getRefId());
+            if (unit == null) {
                 steps.add(unavailable(step, goals));
                 continue;
             }
-            PlanCatalogue.Unit unit = found.get();
             PlanResponses.StepStatus status;
             boolean current = false;
             if (unit.state() == UnitState.DONE) {
@@ -257,12 +270,13 @@ class PlanViewAssembler {
     private static PlanResponses.Step classStep(LearningPlanStep step, List<PlanGoal> goals, Live live) {
         ClassResponses.MyClassCard joined = live.joined().get(step.getRefId());
         if (joined == null) {
-            return live.catalogue().classOption(step.getRefId())
-                    .map(option -> new PlanResponses.Step(step.getPosition(), step.getStepKind(), step.getRefId(),
-                            option.title(), null, null, 0, 0, 0, PlanResponses.StepStatus.OPTIONAL, false,
-                            false, step.getWeekFrom(), step.getWeekTo(), option.bestAfterUnit(), step.getReason(),
-                            goals, null))
-                    .orElseGet(() -> unavailable(step, goals));
+            var option = live.optionalClasses().get(step.getRefId());
+            if (option == null) {
+                return unavailable(step, goals);
+            }
+            return new PlanResponses.Step(step.getPosition(), step.getStepKind(), step.getRefId(), option.title(),
+                    null, null, 0, 0, 0, PlanResponses.StepStatus.OPTIONAL, false, false,
+                    step.getWeekFrom(), step.getWeekTo(), option.bestAfterUnit(), step.getReason(), goals, null);
         }
         int lessons = joined.summary().lessonCount();
         PlanResponses.StepStatus status = lessons > 0 && joined.completedLessons() >= lessons
@@ -288,7 +302,7 @@ class PlanViewAssembler {
      * The first open lesson in road order, or the open level checkpoint for the plan's current unit behind it.
      */
     private static PlanResponses.NextLesson nextLesson(
-            PlanCatalogue.Unit unit, Optional<OpenCheckpoint> checkpoint) {
+            LearnPathResponse.Unit unit, Optional<OpenCheckpoint> checkpoint) {
         return unit.lessons().stream()
                 .filter(stop -> stop.state() == StopState.AVAILABLE && stop.kind() != LearnLessonKind.BONUS)
                 .findFirst()
@@ -379,7 +393,8 @@ class PlanViewAssembler {
 
     // This week
 
-    private List<PlanResponses.WeekTask> thisWeek(StudentProfile student, LearningPlan plan, Live live) {
+    private List<PlanResponses.WeekTask> thisWeek(
+            StudentProfile student, LearningPlan plan, Live live, List<PlanFocus> focus) {
         LocalDateTime since = clock.startOf(weekStart(plan, live.today()));
         List<PlanResponses.WeekTask> tasks = new ArrayList<>();
         // Lessons and reviews, as the plan's progress counts them: an opened bonus chest or a passed checkpoint is
@@ -389,14 +404,14 @@ class PlanViewAssembler {
                 .sorted(Comparator.comparing(LearnLessonCompletion::getFirstCompletedAt))
                 .forEach(completion -> tasks.add(new PlanResponses.WeekTask.LearnDone(
                         completion.getLesson().getTitle(), clock.dayOf(completion.getFirstCompletedAt()))));
-        LearnPathResponse.NextLesson next = live.catalogue().path().nextLesson();
+        LearnPathResponse.NextLesson next = live.path().nextLesson();
         if (next != null) {
             tasks.add(new PlanResponses.WeekTask.LearnNext(next.title(), next.minutes(), next.id(), next.kind()));
         } else {
-            openCheckpoint(live.catalogue().path()).ifPresent(open -> tasks.add(new PlanResponses.WeekTask.LearnNext(
+            openCheckpoint(live.path()).ifPresent(open -> tasks.add(new PlanResponses.WeekTask.LearnNext(
                     open.checkpoint().title(), open.minutes(), open.checkpoint().id(), LearnLessonKind.CHECKPOINT)));
         }
-        PlanResponses.PracticeSuggestion practice = practice(student, plan);
+        PlanResponses.PracticeSuggestion practice = practice(student, focus);
         if (practice != null) {
             tasks.add(new PlanResponses.WeekTask.Practice(practice.title(), practice.type(), practice.setId()));
         }
@@ -407,8 +422,8 @@ class PlanViewAssembler {
     }
 
     /** The first Practice set of the student's focus skills not done yet (none for speaking). */
-    private PlanResponses.PracticeSuggestion practice(StudentProfile student, LearningPlan plan) {
-        for (PlanFocus focus : PlanCodec.focus(plan)) {
+    private PlanResponses.PracticeSuggestion practice(StudentProfile student, List<PlanFocus> skills) {
+        for (PlanFocus focus : skills) {
             PracticeType type = focus.practiceType();
             if (type == null) {
                 continue;

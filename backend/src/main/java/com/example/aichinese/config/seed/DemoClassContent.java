@@ -22,6 +22,9 @@ final class DemoClassContent {
     }
 
     record Word(String chinese, String pinyin, String meaning) {
+        String explanation() {
+            return chinese + " (" + pinyin + ") means “" + meaning + "”.";
+        }
     }
 
     /** The situation question: what the student is in, and which key phrase is the one clearly best reply. */
@@ -593,63 +596,50 @@ final class DemoClassContent {
         List<Word> phrases = spec.phrases();
         Word reply = phrases.get(spec.situation().reply());
         List<Word> sentences = phrases.stream().filter(phrase -> !phrase.equals(reply)).toList();
-        Word sentence = sentences.get(0);
-        Word heard = sentences.get(sentences.size() - 1);
+        Word sentence = sentences.getFirst();
+        Word heard = sentences.getLast();
         List<Word> words = spec.words();
         return List.of(
                 wordMeaning(words, words.get(0), 3, "Say it aloud: " + words.get(0).pinyin() + "."),
                 wordMeaning(words, words.get(1), 2, null),
-                new Question(MULTIPLE_CHOICE, spec.situation().prompt(), phraseOptions(phrases, reply, 1),
-                        reply.chinese() + " (" + reply.pinyin() + ") means “" + reply.meaning() + "”.",
+                new Question(MULTIPLE_CHOICE, spec.situation().prompt(), options(phrases, reply, 1, true),
+                        reply.explanation(),
                         spec.situation().hint(), null),
                 new Question(MULTIPLE_CHOICE, "What does " + sentence.chinese() + " (" + sentence.pinyin() + ") mean?",
-                        rotate(pickUpToFour(phrases, sentence).stream()
-                                .map(phrase -> new Option(phrase.meaning(), phrase.equals(sentence))).toList(), 2),
-                        sentence.chinese() + " (" + sentence.pinyin() + ") means “" + sentence.meaning() + "”.", null, null),
+                        options(phrases, sentence, 2, false),
+                        sentence.explanation(), null, null),
                 new Question(LISTEN_CHOOSE, "Listen and choose: which phrase did you hear?",
-                        phraseOptions(phrases, heard, 2),
+                        options(phrases, heard, 2, true),
                         "You heard " + heard.chinese() + " (" + heard.pinyin() + "): “" + heard.meaning() + "”.",
                         null, heard.chinese()));
     }
 
     private static Question wordMeaning(List<Word> words, Word word, int rotateBy, String hint) {
         return new Question(MULTIPLE_CHOICE, "What does " + word.chinese() + " mean?",
-                rotate(words.stream().map(other -> new Option(other.meaning(), other.equals(word))).toList(), rotateBy),
-                word.chinese() + " (" + word.pinyin() + ") means “" + word.meaning() + "”.", hint, null);
+                options(words, word, rotateBy, false),
+                word.explanation(), hint, null);
     }
 
-    private static List<Option> phraseOptions(List<Word> phrases, Word answer, int rotateBy) {
-        return rotate(pickUpToFour(phrases, answer).stream()
-                .map(phrase -> zh(phrase.chinese(), phrase.pinyin(), phrase.equals(answer))).toList(), rotateBy);
-    }
-
-    /** Keeps {@code answer} and up to 3 distractors in their original order so 5-phrase lessons yield 4 options. */
-    private static List<Word> pickUpToFour(List<Word> phrases, Word answer) {
-        if (phrases.size() <= 4) {
-            return phrases;
-        }
-        List<Word> picked = new ArrayList<>(4);
-        int distractorsNeeded = 3;
-        for (Word phrase : phrases) {
-            if (phrase.equals(answer)) {
-                picked.add(phrase);
-            } else if (distractorsNeeded > 0) {
-                picked.add(phrase);
-                distractorsNeeded--;
+    /** Keep the answer and the first three distractors in source order, then vary the answer position. */
+    private static List<Option> options(List<Word> words, Word answer, int rotateBy, boolean chinese) {
+        List<Option> options = new ArrayList<>(4);
+        int distractors = 0;
+        for (Word word : words) {
+            boolean correct = word.equals(answer);
+            if (!correct && distractors == 3) {
+                continue;
             }
+            if (!correct) {
+                distractors++;
+            }
+            options.add(chinese ? zh(word.chinese(), word.pinyin(), correct) : new Option(word.meaning(), correct));
         }
-        return picked;
+        Collections.rotate(options, -rotateBy);
+        return options;
     }
 
     /** An answer in Chinese with its pinyin on a second line (Level 1 answers show pinyin). */
     private static Option zh(String chinese, String pinyin, boolean correct) {
         return new Option(chinese + "\n" + pinyin, correct);
-    }
-
-    /** The options moved {@code by} places towards the front. */
-    private static List<Option> rotate(List<Option> options, int by) {
-        List<Option> rotated = new ArrayList<>(options);
-        Collections.rotate(rotated, -by);
-        return rotated;
     }
 }

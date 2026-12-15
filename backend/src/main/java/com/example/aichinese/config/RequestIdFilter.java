@@ -34,8 +34,8 @@ public class RequestIdFilter extends OncePerRequestFilter {
         }
 
         RequestIdHolder.bind(requestId);
-        response.setHeader(RequestIdHolder.HEADER_NAME, requestId);
         try {
+            response.setHeader(RequestIdHolder.HEADER_NAME, requestId);
             filterChain.doFilter(request, response);
         } finally {
             RequestIdHolder.unbind();

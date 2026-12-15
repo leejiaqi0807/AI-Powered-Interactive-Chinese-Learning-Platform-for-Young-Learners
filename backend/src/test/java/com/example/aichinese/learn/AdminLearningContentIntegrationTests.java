@@ -46,6 +46,8 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
 
     private static final String PATH = "/api/v1/admin/learning-path";
     private static final String LIBRARY = "/api/v1/admin/practice-sets";
+    private static final String BANK = PATH + "/level-check-questions";
+    private static final String LISTENING = LIBRARY + "/listening";
 
     @Autowired
     private LearnUnitRepository unitRepository;
@@ -165,7 +167,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 "options", List.of(
                         Map.of("text", "Hello", "correct", true, "explanation", "nǐ hǎo = hello"),
                         Map.of("text", "Goodbye", "correct", false, "explanation", "That's 再见")));
-        Long id = api.id(mockMvc.perform(api.jsonPost(PATH + "/level-check-questions", admin, question))
+        Long id = api.id(mockMvc.perform(api.jsonPost(BANK, admin, question))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DRAFT"))
                 .andExpect(jsonPath("$.data.options[0].correct").value(true))
@@ -176,7 +178,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             twoRight.put("options", List.of(
                     Map.of("text", "Hello", "correct", true),
                     Map.of("text", "Hi", "correct", true)));
-            mockMvc.perform(api.jsonPut(PATH + "/level-check-questions/" + id, admin, twoRight))
+            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, twoRight))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Tick exactly one right answer."));
 
@@ -184,24 +186,24 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             duplicates.put("options", List.of(
                     Map.of("text", "Hello", "correct", false),
                     Map.of("text", "\u00a0Hello　", "correct", true)));
-            mockMvc.perform(api.jsonPost(PATH + "/level-check-questions", admin, duplicates))
+            mockMvc.perform(api.jsonPost(BANK, admin, duplicates))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("The answers of a question must all be different."));
             assertThat(questionAudit(id)).isEmpty();
 
             Map<String, Object> published = new HashMap<>(question);
             published.put("status", "PUBLISHED");
-            mockMvc.perform(api.jsonPut(PATH + "/level-check-questions/" + id, admin, published))
+            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, published))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
-            mockMvc.perform(api.authGet(PATH + "/level-check-questions", admin).param("size", "100"))
+            mockMvc.perform(api.authGet(BANK, admin).param("size", "100"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.items[?(@.id==" + id + ")].status").value("PUBLISHED"));
             published.put("prompt", question.get("prompt") + " edited");
-            mockMvc.perform(api.jsonPut(PATH + "/level-check-questions/" + id, admin, published))
+            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, published))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
-            mockMvc.perform(api.jsonPut(PATH + "/level-check-questions/" + id, admin, question))
+            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, question))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"));
             // The draft being written is not audited; going live, an edit of the live question and going back are.
@@ -215,13 +217,12 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     @Test
     void staleQuestionEditorCannotRestoreAnOldAnswerOrAuditAReplayedSave() throws Exception {
         String admin = api.adminToken();
-        String bank = PATH + "/level-check-questions";
         String prompt = "Editorial review " + uniqueSuffix();
         var original = Map.<String, Object>of("prompt", prompt, "skill", "VOCABULARY", "difficulty", "EASY",
                 "level", "BEGINNER_1", "status", "PUBLISHED", "options",
                 List.of(Map.of("text", "Yes", "correct", true), Map.of("text", "No", "correct", false)));
-        long id = api.id(mockMvc.perform(api.jsonPost(bank, admin, original)).andExpect(status().isOk()).andReturn());
-        String path = bank + "/" + id;
+        long id = api.id(mockMvc.perform(api.jsonPost(BANK, admin, original)).andExpect(status().isOk()).andReturn());
+        String path = BANK + "/" + id;
         try {
             JsonNode seen = api.data(mockMvc.perform(api.authGet(path, admin)).andExpect(status().isOk()).andReturn());
             String revision = seen.required("revision").asText();
@@ -251,15 +252,14 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     void questionCreationRetryReturnsTheSameQuestionAndPublishesOnce() throws Exception {
         String admin = api.adminToken();
         String key = UUID.randomUUID().toString();
-        String path = PATH + "/level-check-questions";
         String prompt = "Retry question " + uniqueSuffix();
         var body = Map.of("prompt", prompt, "skill", "VOCABULARY", "difficulty", "EASY", "level", "BEGINNER_1",
                 "status", "PUBLISHED", "options", List.of(Map.of("text", "Yes", "correct", true),
                         Map.of("text", "No", "correct", false)));
         try {
-            long id = api.id(mockMvc.perform(api.jsonPost(path, admin, body).param("operationId", key))
+            long id = api.id(mockMvc.perform(api.jsonPost(BANK, admin, body).param("operationId", key))
                     .andExpect(status().isOk()).andReturn());
-            mockMvc.perform(api.jsonPost(path, admin, body).param("operationId", key)).andExpect(status().isOk())
+            mockMvc.perform(api.jsonPost(BANK, admin, body).param("operationId", key)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.id").value(id)).andExpect(jsonPath("$.data.options", hasSize(2)));
             assertThat(jdbc.queryForObject("select count(*) from level_check_questions where prompt = ?", Long.class, prompt))
                     .isEqualTo(1L);
@@ -277,13 +277,12 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         String key = UUID.randomUUID().toString();
         String title = "Retry activity " + uniqueSuffix();
         var body = listeningSet(title);
-        String path = LIBRARY + "/listening";
         try {
-            long id = api.id(mockMvc.perform(api.jsonPost(path, admin, body).param("operationId", key))
+            long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, admin, body).param("operationId", key))
                     .andExpect(status().isOk()).andReturn());
-            mockMvc.perform(api.jsonPost(path, admin, body).param("operationId", key)).andExpect(status().isOk())
+            mockMvc.perform(api.jsonPost(LISTENING, admin, body).param("operationId", key)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.id").value(id)).andExpect(jsonPath("$.data.history", hasSize(1)));
-            mockMvc.perform(api.jsonPost(path, admin, listeningSet(title + " edited")).param("operationId", key))
+            mockMvc.perform(api.jsonPost(LISTENING, admin, listeningSet(title + " edited")).param("operationId", key))
                     .andExpect(status().isConflict());
             assertThat(jdbc.queryForObject("select count(*) from listening_exercises where title = ?", Long.class, title))
                     .isEqualTo(1L);
@@ -302,9 +301,9 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 "prompt", "What does 谢谢 mean? " + uniqueSuffix(),
                 "skill", "VOCABULARY", "difficulty", "EASY", "level", "BEGINNER_1", "status", "DRAFT",
                 "options", List.of(Map.of("text", "Thank you", "correct", true), Map.of("text", "Sorry", "correct", false)));
-        Long id = api.id(mockMvc.perform(api.jsonPost(PATH + "/level-check-questions", admin, question))
+        Long id = api.id(mockMvc.perform(api.jsonPost(BANK, admin, question))
                 .andExpect(status().isOk()).andReturn());
-        String questionPath = PATH + "/level-check-questions/" + id;
+        String questionPath = BANK + "/" + id;
 
         try {
             mockMvc.perform(api.authPost(questionPath + "/publish", admin))
@@ -321,7 +320,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.status").value("DRAFT"));
             assertThat(questionAudit(id))
                     .containsExactlyInAnyOrder("LEVEL_CHECK_QUESTION_PUBLISH", "LEVEL_CHECK_QUESTION_UNPUBLISH");
-            mockMvc.perform(api.authPost(PATH + "/level-check-questions/999999/unpublish", admin))
+            mockMvc.perform(api.authPost(BANK + "/999999/unpublish", admin))
                     .andExpect(status().isNotFound());
         } finally {
             deleteLevelCheckQuestion(id);
@@ -342,12 +341,11 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 "prompt", "Choose hello " + uniqueSuffix(), "skill", "VOCABULARY", "difficulty", "EASY",
                 "level", "BEGINNER_1", "status", "DRAFT",
                 "options", List.of(Map.of("text", "你好", "correct", true), Map.of("text", "再见", "correct", false)));
-        String bank = PATH + "/level-check-questions";
-        long id = api.id(mockMvc.perform(api.jsonPost(bank, token, question)).andExpect(status().isOk()).andReturn());
+        long id = api.id(mockMvc.perform(api.jsonPost(BANK, token, question)).andExpect(status().isOk()).andReturn());
         try {
             assertSecondPublishRejected("level_check_questions",
                     () -> assertThat(learningPath.publishQuestion(admin, id).status()).isEqualTo(PublishStatus.PUBLISHED),
-                    bank + "/" + id + "/publish", token, "This question is already published.");
+                    BANK + "/" + id + "/publish", token, "This question is already published.");
             assertThat(questionAudit(id)).containsExactly("LEVEL_CHECK_QUESTION_PUBLISH");
         } finally {
             deleteLevelCheckQuestion(id);
@@ -356,7 +354,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void theLevelCheckBankListsEasyThenMediumThenHardWithinEachLevel() throws Exception {
-        JsonNode rows = api.data(mockMvc.perform(api.authGet(PATH + "/level-check-questions", api.adminToken()).param("size", "100"))
+        JsonNode rows = api.data(mockMvc.perform(api.authGet(BANK, api.adminToken()).param("size", "100"))
                 .andExpect(status().isOk())
                 .andReturn()).path("items");
         List<String> shown = rows.valueStream()
@@ -376,22 +374,22 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 "prompt", "Listen and choose " + uniqueSuffix(),
                 "skill", "LISTENING", "difficulty", "EASY", "level", "BEGINNER_1", "status", "DRAFT",
                 "options", List.of(Map.of("text", "Hello", "correct", true), Map.of("text", "Goodbye", "correct", false))));
-        Long id = api.id(mockMvc.perform(api.jsonPost(PATH + "/level-check-questions", admin, question))
+        Long id = api.id(mockMvc.perform(api.jsonPost(BANK, admin, question))
                 .andExpect(status().isOk()).andReturn());
         try {
             question.put("status", "PUBLISHED");
             question.put("audioText", "\u00a0　");
-            mockMvc.perform(api.jsonPost(PATH + "/level-check-questions", admin, question))
+            mockMvc.perform(api.jsonPost(BANK, admin, question))
                     .andExpect(status().isBadRequest());
-            mockMvc.perform(api.jsonPut(PATH + "/level-check-questions/" + id, admin, question))
+            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, question))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Every listening question needs the Chinese that is read aloud."));
-            mockMvc.perform(api.authGet(PATH + "/level-check-questions/" + id, admin))
+            mockMvc.perform(api.authGet(BANK + "/" + id, admin))
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.options[0].text").value("Hello"))
                     .andExpect(jsonPath("$.data.options[0].correct").value(true));
             // Publishing the saved question checks it as it is saved: it has no audio yet.
-            mockMvc.perform(api.authPost(PATH + "/level-check-questions/" + id + "/publish", admin))
+            mockMvc.perform(api.authPost(BANK + "/" + id + "/publish", admin))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Every listening question needs the Chinese that is read aloud."));
             question.put("audioText", "  你好  ");
@@ -400,7 +398,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             List<Long> optionIds = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id).stream()
                     .map(LevelCheckOption::getId)
                     .toList();
-            mockMvc.perform(api.jsonPut(PATH + "/level-check-questions/" + id, admin, question))
+            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, question))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
                     .andExpect(jsonPath("$.data.audioText").value("你好"));
@@ -412,14 +410,14 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     Map.of("text", "Hello!", "correct", true),
                     Map.of("text", "Goodbye", "correct", false),
                     Map.of("text", "Thank you", "correct", false)));
-            mockMvc.perform(api.jsonPut(PATH + "/level-check-questions/" + id, admin, question))
+            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, question))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.options[0].text").value("Hello!"))
                     .andExpect(jsonPath("$.data.options.length()").value(3));
             List<LevelCheckOption> grown = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id);
             assertThat(grown.subList(0, 2)).extracting(LevelCheckOption::getId).containsExactlyElementsOf(optionIds);
             question.put("options", List.of(Map.of("text", "Hello", "correct", true), Map.of("text", "Hi", "correct", false)));
-            mockMvc.perform(api.jsonPut(PATH + "/level-check-questions/" + id, admin, question))
+            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, question))
                     .andExpect(jsonPath("$.data.options.length()").value(2));
             assertThat(levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id))
                     .extracting(LevelCheckOption::getId)
@@ -427,14 +425,14 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
 
             // Back to a draft, then published as saved: only the status changes.
             question.put("status", "DRAFT");
-            mockMvc.perform(api.jsonPut(PATH + "/level-check-questions/" + id, admin, question))
+            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, question))
                     .andExpect(jsonPath("$.data.status").value("DRAFT"));
-            mockMvc.perform(api.authPost(PATH + "/level-check-questions/" + id + "/publish", admin))
+            mockMvc.perform(api.authPost(BANK + "/" + id + "/publish", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
                     .andExpect(jsonPath("$.data.audioText").value("你好"))
                     .andExpect(jsonPath("$.data.options[1].text").value("Hi"));
-            mockMvc.perform(api.authPost(PATH + "/level-check-questions/" + id + "/publish", admin))
+            mockMvc.perform(api.authPost(BANK + "/" + id + "/publish", admin))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("This question is already published."));
         } finally {
@@ -464,7 +462,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         JsonNode seeded = api.data(mockMvc.perform(api.authGet(LIBRARY, admin).param("q", "At the Café")).andReturn())
                 .path("items").get(0);
         long setId = seeded.path("id").asLong();
-        mockMvc.perform(api.authGet(LIBRARY + "/listening/" + setId, admin))
+        mockMvc.perform(api.authGet(LISTENING + "/" + setId, admin))
                 .andExpect(jsonPath("$.data.items.length()").value(5))
                 .andExpect(jsonPath("$.data.items[0].audioText").value("一杯茶"))
                 .andExpect(jsonPath("$.data.items[0].correctIndex").value(0))
@@ -515,11 +513,11 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         String learnerEmail = uniqueEmail("library-active-learner");
         String title = "Colours Heard " + uniqueSuffix();
         Map<String, Object> body = listeningSet(title);
-        mockMvc.perform(api.jsonPost(LIBRARY + "/listening", admin, Map.of("title", title, "items", List.of())))
+        mockMvc.perform(api.jsonPost(LISTENING, admin, Map.of("title", title, "items", List.of())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Add at least one item to this set."));
         // The XP follows the rule (3 an answer), whatever the request says.
-        Long id = api.id(mockMvc.perform(api.jsonPost(LIBRARY + "/listening", admin, body))
+        Long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, admin, body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DRAFT"))
                 .andExpect(jsonPath("$.data.xpReward").value(3))
@@ -536,34 +534,34 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             api.registerStudentAccount(learnerEmail);
             earnXp(learnerEmail, LocalDateTime.now());
 
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/archive", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/archive", admin))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Only a published set can be archived."));
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/publish", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/publish", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isOk());
 
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/unpublish", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/unpublish", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"));
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/archive", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/archive", admin))
                     .andExpect(status().isBadRequest());
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isNotFound());
 
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/publish", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/publish", admin))
                     .andExpect(status().isOk());
             assertThat(notificationsOf(learnerEmail)).singleElement().satisfies(notification -> {
                 assertThat(notification.getTitle()).isEqualTo("New in Practice");
                 assertThat(notification.getMessage()).isEqualTo("A new listening set is ready: “" + title + "”.");
                 assertThat(notification.getTargetPath()).isEqualTo("/student/practice/listening?set=" + id);
             });
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/archive", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/archive", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("ARCHIVED"));
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isNotFound());
             // A restored set is a draft again (A4.19): an admin publishes it once it is checked.
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/restore", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/restore", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.history[0].action").value("RESTORED"))
@@ -573,7 +571,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             // An edit of the draft is not audited: its History stays as it was.
             Map<String, Object> edited = new HashMap<>(body);
             edited.put("title", title + " (edited)");
-            mockMvc.perform(api.jsonPut(LIBRARY + "/listening/" + id, admin, edited))
+            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, edited))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.title").value(title + " (edited)"))
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
@@ -581,17 +579,17 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.history.length()").value(6));
 
             // Undo of Restore returns it to the archive, keeping any edits made after the restore.
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/archive", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/archive", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("ARCHIVED"))
                     .andExpect(jsonPath("$.data.title").value(title + " (edited)"))
                     .andExpect(jsonPath("$.data.history[0].action").value("ARCHIVED"));
             // The Undo of that archiving puts back the restored draft it was, unlike Restore from a published set.
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/unarchive", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/unarchive", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.history[0].action").value("RESTORED"));
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/unarchive", admin))
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/unarchive", admin))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Only an archived set can be restored."));
         } finally {
@@ -604,10 +602,10 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         String firstEditor = api.adminToken();
         String secondEditor = api.adminToken();
         var original = listeningSet("Revision test " + uniqueSuffix());
-        JsonNode created = api.data(mockMvc.perform(api.jsonPost(LIBRARY + "/listening", firstEditor, original))
+        JsonNode created = api.data(mockMvc.perform(api.jsonPost(LISTENING, firstEditor, original))
                 .andExpect(status().isOk()).andReturn());
         long id = created.path("id").asLong();
-        String path = LIBRARY + "/listening/" + id;
+        String path = LISTENING + "/" + id;
         String revision = created.path("revision").asText();
         try {
             mockMvc.perform(api.authGet(path, secondEditor)).andExpect(jsonPath("$.data.revision").value(revision));
@@ -629,14 +627,14 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     @Test
     void overlappingPublishesOfOneDraftAreAuditedOnce() throws Exception {
         String token = api.adminToken();
-        long id = api.id(mockMvc.perform(api.jsonPost(LIBRARY + "/listening", token,
+        long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, token,
                         listeningSet("Publish together " + uniqueSuffix())))
                 .andExpect(status().isOk()).andReturn());
         var admin = principalFor(ADMIN_EMAIL);
         try {
             assertSecondPublishRejected("listening_exercises",
                     () -> assertThat(library.publish(admin, PracticeType.LISTENING, id).status()).isEqualTo(ContentStatus.PUBLISHED),
-                    LIBRARY + "/listening/" + id + "/publish", token, "This set is already published.");
+                    LISTENING + "/" + id + "/publish", token, "This set is already published.");
             assertThat(auditEntriesAbout(PracticeType.LISTENING.referenceType(), id))
                     .extracting(AuditLog::getActionType).containsExactly("PRACTICE_SET_PUBLISH", "PRACTICE_SET_CREATE");
         } finally {
@@ -662,8 +660,8 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         Map<String, Object> body = new HashMap<>(Map.of("title", title, "hskLevel", 1, "items", List.of(
                 Map.of("prompt", "Which number?", "audioText", "三",
                         "options", List.of(Map.of("text", "three"), Map.of("text", "four")), "correctIndex", 0))));
-        Long id = api.id(mockMvc.perform(api.jsonPost(LIBRARY + "/listening", admin, body)).andExpect(status().isOk()).andReturn());
-        String set = LIBRARY + "/listening/" + id;
+        Long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, admin, body)).andExpect(status().isOk()).andReturn());
+        String set = LISTENING + "/" + id;
         String student = api.registerStudent(uniqueEmail("library-unarchive-student"));
         String studentPath = "/api/v1/students/practice/listening/sets/" + id;
         try {
@@ -702,12 +700,12 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         String lapsed = uniqueEmail("library-news-lapsed");
         api.registerStudentAccount(lapsed);
         earnXp(lapsed, firstDay.minusHours(1));
-        Long id = api.id(mockMvc.perform(api.jsonPost(LIBRARY + "/listening", admin,
+        Long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, admin,
                         listeningSet("Colours Again " + uniqueSuffix())))
                 .andExpect(status().isOk())
                 .andReturn());
 
-        String setPath = LIBRARY + "/listening/" + id;
+        String setPath = LISTENING + "/" + id;
         try {
             mockMvc.perform(api.authPost(setPath + "/publish", admin))
                     .andExpect(status().isOk())
@@ -765,10 +763,10 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 Map.of("prompt", "What does 水 mean?", "audioText", "水",
                         "options", List.of(Map.of("text", "water"), Map.of("text", "milk")), "correctIndex", 0)));
         Map<String, Object> body = new HashMap<>(Map.of("title", title, "hskLevel", 1, "items", questions));
-        Long id = api.id(mockMvc.perform(api.jsonPost(LIBRARY + "/listening", admin, body)).andExpect(status().isOk()).andReturn());
+        Long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, admin, body)).andExpect(status().isOk()).andReturn());
         String studentPath = "/api/v1/students/practice/listening/sets/" + id;
         try {
-            mockMvc.perform(api.authPost(LIBRARY + "/listening/" + id + "/publish", admin)).andExpect(status().isOk());
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/publish", admin)).andExpect(status().isOk());
             JsonNode before = api.data(mockMvc.perform(api.authGet(studentPath, student)).andReturn());
             String firstKey = before.path("items").get(0).path("key").asText();
             mockMvc.perform(api.jsonPost(studentPath + "/check", student, Map.of("itemKey", firstKey, "answer", "rice")))
@@ -778,7 +776,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             questions.set(1, Map.of("prompt", "What does 水 (shuǐ) mean?", "audioText", "水",
                     "options", List.of(Map.of("text", "water"), Map.of("text", "milk")), "correctIndex", 0));
             body.put("title", title + " (fixed)");
-            mockMvc.perform(api.jsonPut(LIBRARY + "/listening/" + id, admin, body)).andExpect(status().isOk());
+            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, body)).andExpect(status().isOk());
             JsonNode after = api.data(mockMvc.perform(api.authGet(studentPath, student)).andReturn());
             assertThat(after.path("items").get(0).path("key").asText()).isEqualTo(firstKey);
             assertThat(after.path("items").get(1).path("key").asText())
@@ -792,7 +790,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
 
             // A shorter set drops its last items only.
             body.put("items", questions.subList(0, 1));
-            mockMvc.perform(api.jsonPut(LIBRARY + "/listening/" + id, admin, body))
+            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, body))
                     .andExpect(jsonPath("$.data.items.length()").value(1));
             mockMvc.perform(api.authGet(studentPath, student))
                     .andExpect(jsonPath("$.data.items.length()").value(1))

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
-import { useLocalMessages } from './useLocalMessages'
+import { extendMessages, useLocalMessages } from './useLocalMessages'
 
 function translationProbe(bundles: Parameters<typeof useLocalMessages>[0], keys: string[]) {
   return defineComponent({
@@ -21,10 +21,7 @@ describe('useLocalMessages', () => {
     const i18n = createI18n({ legacy: false, locale: 'en' })
     const probe = translationProbe(
       {
-        page: [
-          { en: first, ms: first, 'zh-CN': first },
-          { en: next, ms: next, 'zh-CN': next },
-        ],
+        page: extendMessages({ en: first, ms: first, 'zh-CN': first }, { en: next, ms: next, 'zh-CN': next }),
       },
       ['page.nested.title', 'page.nested.save', 'page.action.done'],
     )

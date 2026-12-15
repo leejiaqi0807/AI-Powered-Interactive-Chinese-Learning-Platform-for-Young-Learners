@@ -13,10 +13,10 @@
         </div>
         <p class="quiz-review-line">
           {{ t('classPlayer.result.yourAnswer') }}
-          <strong><CjkText :text="oneLine(question.yourAnswer) || t('classPlayer.result.noAnswer')" /></strong>
-          <template v-if="oneLine(question.correctAnswer)">
+          <strong><CjkText :text="question.yourAnswer" /></strong>
+          <template v-if="question.correctAnswer">
             · {{ t('classPlayer.result.correctAnswer') }}
-            <strong><CjkText :text="oneLine(question.correctAnswer)" /></strong>
+            <strong><CjkText :text="question.correctAnswer" /></strong>
           </template>
         </p>
         <!-- Why the pick was wrong (the admin's feedback on that answer), then why the right one is right. -->
@@ -30,7 +30,7 @@
           :to="{
             name: 'student-ai',
             params: { tab: 'ask' },
-            query: { q: askSparkBotPrompt(question) },
+            query: { q: question.prompt },
           }"
         >
           <IconGlyph name="ai" :size="16" />{{ t('classPlayer.result.askSparkBot') }}
@@ -62,7 +62,18 @@ const props = defineProps<{ result: QuizResult; title: string }>()
 const { t, locale } = useLocalMessages({ classPlayer: classPlayerMessages })
 const baseId = useId()
 
-const wrong = computed(() => props.result.questions.filter((question) => !question.correct))
+const wrong = computed(() =>
+  props.result.questions
+    .filter((item) => !item.correct)
+    .map((item) => {
+      const answer = oneLine(item.yourAnswer) || t('classPlayer.result.noAnswer')
+      const correct = oneLine(item.correctAnswer)
+      const prompt = correct
+        ? t('classPlayer.result.askQuestion', { question: item.text, answer, correct })
+        : t('classPlayer.result.askQuestionNoCorrect', { question: item.text, answer })
+      return { ...item, yourAnswer: answer, correctAnswer: correct, prompt }
+    }),
+)
 
 /** "Questions 1–3 and 5 were correct.": runs of numbers in a row read as a range. */
 const correctSummary = computed(() => {
@@ -85,14 +96,5 @@ const correctSummary = computed(() => {
 /** An answer can hold its pinyin on a second line; here it runs on. */
 function oneLine(answer: string | null): string {
   return (answer ?? '').replace(/\s*\n\s*/g, ' ').trim()
-}
-
-function askSparkBotPrompt(question: QuizResult['questions'][number]): string {
-  const answer = oneLine(question.yourAnswer) || t('classPlayer.result.noAnswer')
-  const correct = oneLine(question.correctAnswer)
-  if (!correct) {
-    return t('classPlayer.result.askQuestionNoCorrect', { question: question.text, answer })
-  }
-  return t('classPlayer.result.askQuestion', { question: question.text, answer, correct })
 }
 </script>

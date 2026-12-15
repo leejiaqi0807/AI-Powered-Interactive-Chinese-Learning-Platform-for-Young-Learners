@@ -186,7 +186,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { adminAiApi } from '@/api/ai'
@@ -266,18 +266,17 @@ const {
   stepBackFromEmpty: true,
   onPageChange: writeAddress,
 })
-const followAddress = usePageFilters([featureType, status, userRole], page, logResource, () => {
-  expandedErrorId.value = null
-  writeAddress()
-})
-
-watch([() => route.query.feature, () => route.query.status, () => route.query.role, () => route.query.page], () => {
-  if (route.name !== 'admin-ai-usage') return
-  followAddress(pageFromQuery(route.query.page), () => {
+usePageFilters([featureType, status, userRole], page, logResource, {
+  keys: ['feature', 'status', 'role'],
+  onEdit: () => {
+    expandedErrorId.value = null
+    writeAddress()
+  },
+  restore() {
     featureType.value = queryOption(route.query.feature, AI_USAGE_FEATURES) ?? ''
     status.value = queryOption(route.query.status, AI_RESULT_STATUSES) ?? ''
     userRole.value = queryOption(route.query.role, USER_ROLES) ?? ''
-  })
+  },
 })
 
 function clearFilters(): void {

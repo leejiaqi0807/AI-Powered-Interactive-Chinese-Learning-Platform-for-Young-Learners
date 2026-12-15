@@ -167,13 +167,11 @@ import { useRankUpLater } from '@/components/learn/practice/useRankUpLater'
 import QuestionStage from '@/components/learn/QuestionStage.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import { useQuestionRun } from '@/components/learn/useQuestionRun'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
-import { learnMessages } from '@/plugins/learnMessages'
-import { learnSharedMessages } from '@/plugins/learnSharedMessages'
-import { restoreFocusIfDropped } from '@/utils/focus'
+import { learnBundle } from '@/plugins/learnMessages'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { stepProgress } from '@/utils/format'
 import '@/styles/learn-shared.css'
 
@@ -184,13 +182,12 @@ import '@/styles/learn-shared.css'
  * cleared and those left for later; a review that passes a rank opens the rank-up dialog.
  */
 const router = useRouter()
-const { t } = useLocalMessages({ learn: [learnSharedMessages, learnMessages] })
+const { t } = useLocalMessages({ learn: learnBundle })
 const { toast, showToast } = useToast()
 
 const review = useResource(mistakesApi.review)
 const leaving = ref(false)
 const doneHeading = ref<HTMLElement | null>(null)
-const isUnmounted = useIsUnmounted()
 
 const questions = computed(() => review.data.value?.questions ?? [])
 const {
@@ -203,7 +200,7 @@ const {
   resultUnconfirmed,
   actionError,
   actionErrorStatus,
-  answers,
+  hasProgress,
   question,
   isLast,
   hint,
@@ -267,12 +264,7 @@ const doneAnnouncement = computed(() => {
 watch(
   result,
   (nextResult) => {
-    if (nextResult) {
-      void restoreFocusIfDropped(
-        () => doneHeading.value,
-        () => !isUnmounted(),
-      )
-    }
+    if (nextResult && focusStayedOrDropped(null)) doneHeading.value?.focus()
   },
   { flush: 'post' },
 )
@@ -288,7 +280,7 @@ function reloadBatch(): void {
 
 function requestLeave(): void {
   if (savingResult.value) return
-  if (result.value || (!answers.value.length && answer.value === null)) leave()
+  if (result.value || !hasProgress()) leave()
   else leaving.value = true
 }
 

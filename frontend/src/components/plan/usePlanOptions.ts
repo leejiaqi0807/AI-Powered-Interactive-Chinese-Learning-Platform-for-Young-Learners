@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, shallowRef } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
@@ -14,17 +14,13 @@ import type { PlanOptions } from '@/types/plan'
 export function usePlanOptions(immediate = true) {
   const resource = useResource(planApi.options, immediate)
   const isUnmounted = useIsUnmounted()
-  const refreshing = ref(false)
+  const inFlight = shallowRef<{ session: number; promise: Promise<PlanOptions | null> } | null>(null)
+  const refreshing = computed(() => inFlight.value !== null)
   const busy = computed(() => resource.loading.value || refreshing.value)
-
-  let inFlightRefresh: { session: number; promise: Promise<PlanOptions | null> } | null = null
 
   function refresh(): Promise<PlanOptions | null> {
     const session = getAuthSessionVersion()
-    if (inFlightRefresh && inFlightRefresh.session === session) {
-      return inFlightRefresh.promise
-    }
-    refreshing.value = true
+    if (inFlight.value?.session === session) return inFlight.value.promise
     const promise = planApi
       .options()
       .then((fresh) => {
@@ -34,12 +30,9 @@ export function usePlanOptions(immediate = true) {
       })
       .catch(() => null)
       .finally(() => {
-        if (inFlightRefresh?.promise === promise) {
-          inFlightRefresh = null
-          if (!isUnmounted()) refreshing.value = false
-        }
+        if (inFlight.value?.promise === promise) inFlight.value = null
       })
-    inFlightRefresh = { session, promise }
+    inFlight.value = { session, promise }
     return promise
   }
 

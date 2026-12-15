@@ -11,7 +11,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Component;
 
@@ -39,28 +38,22 @@ class TencentSoeSocket implements AutoCloseable {
     /** The ProtocolFailure reason of a socket the server closed before the final result. */
     private static final String CLOSED_EARLY = "closed_early";
 
-    private volatile HttpClient client;
-    private volatile boolean closed;
+    private HttpClient client;
+    private boolean closed;
     private final ObjectMapper mapper;
 
     TencentSoeSocket(ObjectMapper mapper) {
         this.mapper = mapper;
     }
 
-    private HttpClient httpClient() {
-        HttpClient current = client;
-        if (current != null && !closed) {
-            return current;
+    private synchronized HttpClient httpClient() {
+        if (closed) {
+            throw new IllegalStateException("Tencent SOE socket is closed.");
         }
-        synchronized (this) {
-            if (closed) {
-                throw new IllegalStateException("Tencent SOE socket is closed.");
-            }
-            if (client == null) {
-                client = HttpClient.newHttpClient();
-            }
-            return client;
+        if (client == null) {
+            client = HttpClient.newHttpClient();
         }
+        return client;
     }
 
     JsonNode assess(URI uri, byte[] pcm, boolean recordingMode, int timeoutSeconds)
@@ -105,48 +98,33 @@ class TencentSoeSocket implements AutoCloseable {
     @PreDestroy
     public synchronized void close() {
         closed = true;
-        HttpClient current = client;
-        client = null;
-        if (current != null) {
-            current.shutdownNow();
+        if (client != null) {
+            client.shutdownNow();
+            client = null;
         }
     }
 
     private static void stream(WebSocket socket, byte[] pcm, CompletableFuture<JsonNode> result, long deadline)
             throws InterruptedException, ExecutionException, TimeoutException {
-        long streamStart = System.nanoTime();
-        int frameIndex = 0;
+        long nextFrame = System.nanoTime();
         for (int offset = 0; offset < pcm.length && !result.isDone(); offset += FRAME_BYTES) {
             if (deadline - System.nanoTime() <= 0) {
                 throw new TimeoutException();
             }
             int length = Math.min(FRAME_BYTES, pcm.length - offset);
-            frameIndex++;
-            long nextFrame = streamStart + frameIndex * FRAME_NANOS;
             await(socket.sendBinary(ByteBuffer.wrap(pcm, offset, length), true), deadline);
-            if (offset + length >= pcm.length || result.isDone()) {
+            if (offset + length == pcm.length) {
                 return;
             }
+            // Pace against the original start time. A final frame or error wakes us before the next send.
+            nextFrame += FRAME_NANOS;
             long now = System.nanoTime();
-            long untilDeadline = deadline - now;
-            if (untilDeadline <= 0) {
-                throw new TimeoutException();
-            }
-            long pacingNanos = nextFrame - now;
-            long waitNanos = Math.min(pacingNanos, untilDeadline);
-            if (waitNanos <= 0) {
-                continue;
-            }
-            try {
-                // Wake immediately if the server finishes or sends an error mid-stream.
-                result.get(waitNanos, TimeUnit.NANOSECONDS);
-                return;
-            } catch (ExecutionException serverFailure) {
-                // Stop streaming; assess() skips END_MESSAGE and throws the server failure directly from await(result).
-                return;
-            } catch (TimeoutException pacingDone) {
-                if (untilDeadline <= pacingNanos) {
-                    throw pacingDone;
+            long wait = Math.min(nextFrame - now, deadline - now);
+            if (wait > 0) {
+                try {
+                    result.get(wait, TimeUnit.NANOSECONDS);
+                } catch (TimeoutException | ExecutionException done) {
+                    // The loop checks the deadline and result again. assess() reads any server failure.
                 }
             }
         }
@@ -216,14 +194,14 @@ class TencentSoeSocket implements AutoCloseable {
         private final CompletableFuture<Void> ready = new CompletableFuture<>();
         private final CompletableFuture<JsonNode> result = new CompletableFuture<>();
         private final StringBuilder message = new StringBuilder();
-        private final AtomicBoolean aborted = new AtomicBoolean();
+        private volatile boolean aborted;
         private volatile WebSocket openedSocket;
         private JsonNode aggregate;
 
         @Override
         public void onOpen(WebSocket socket) {
             openedSocket = socket;
-            if (aborted.get()) {
+            if (aborted) {
                 socket.abort();
                 return;
             }
@@ -231,7 +209,7 @@ class TencentSoeSocket implements AutoCloseable {
         }
 
         void abort() {
-            aborted.set(true);
+            aborted = true;
             WebSocket socket = openedSocket;
             if (socket != null) {
                 socket.abort();

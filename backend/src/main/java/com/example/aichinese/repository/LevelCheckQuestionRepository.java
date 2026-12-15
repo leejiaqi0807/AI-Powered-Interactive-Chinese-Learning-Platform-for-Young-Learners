@@ -30,7 +30,6 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
     @Query("""
             select q from LevelCheckQuestion q
             where q.publishStatus = com.example.aichinese.entity.enums.PublishStatus.PUBLISHED or q.id in :answeredIds
-            order by q.id asc
             """)
     List<LevelCheckQuestion> findPublishedOrAnswered(@Param("answeredIds") Set<Long> answeredIds);
 

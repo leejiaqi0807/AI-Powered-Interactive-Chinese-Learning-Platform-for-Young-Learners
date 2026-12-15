@@ -41,16 +41,19 @@ export type ExtractedMessage = {
 }
 
 /** A parameter or record component that ends up in (or as) an exception message. */
-type MessageSink = {
+type Sink = {
   kind: 'call' | 'new'
   cls: string
   name: string
   arity: number
   isPrivate: boolean
+  template: MessageParts
+}
+
+type MessageSink = Sink & {
   /** Record component index when `kind === 'new'`. */
   fieldIndex: number | null
   status: StatusExpression
-  template: MessageParts
   /** The value is part of a longer text (a template), not the whole message. */
   embedded: boolean
   /** True once a template slot has been filled with a fixed literal value from a caller. */
@@ -107,11 +110,6 @@ function combinations<T>(groups: readonly (readonly T[])[]): T[][] {
   )
 }
 
-/** Concatenates each alternative group in order across their cartesian product. */
-function concatAlternatives(groups: readonly MessageParts[][]): MessageParts[] {
-  return combinations(groups).map((combination) => combination.flat())
-}
-
 /** Substitutes every parameter in `slots` across the cartesian product of caller argument alternatives. */
 function substituteSlots(
   template: MessageParts,
@@ -139,20 +137,16 @@ function findTopLevelTernary(
   to: number,
 ): { question: number; colon: number } | null {
   let depth = 0
+  let question = -1
+  let pending = 0
   for (let k = from; k < to; k++) {
     depth += depthStep(tokens[k])
-    if (depth !== 0 || !isMark(tokens[k], '?') || isWildcardQuestion(tokens, k)) continue
-    let inner = 0
-    let ternaryDepth = 0
-    for (let q = k + 1; q < to; q++) {
-      inner += depthStep(tokens[q])
-      if (inner !== 0 || tokens[q].kind !== 'mark') continue
-      if (tokens[q].value === '?' && !isWildcardQuestion(tokens, q)) {
-        ternaryDepth++
-      } else if (tokens[q].value === ':') {
-        if (ternaryDepth === 0) return { question: k, colon: q }
-        ternaryDepth--
-      }
+    if (depth !== 0) continue
+    if (isMark(tokens[k], '?') && !isWildcardQuestion(tokens, k)) {
+      if (pending === 0) question = k
+      pending++
+    } else if (pending && isMark(tokens[k], ':')) {
+      if (--pending === 0) return { question, colon: k }
     }
   }
   return null
@@ -166,6 +160,7 @@ function findTopLevelTernary(
 export class BackendMessageExtractor {
   readonly files: JavaFile[] = []
   private readonly classes = new Map<string, JavaFile>()
+  private readonly calls = new Map<string, Array<{ file: JavaFile; index: number }>>()
   private readonly evaluating = new Set<string>()
   /** Record component name -> the records that declare it, with the component's position. */
   private readonly recordComponents = new Map<string, Array<{ record: string; index: number; arity: number }>>()
@@ -175,7 +170,7 @@ export class BackendMessageExtractor {
       const file = indexJavaFile(path, source)
       this.files.push(file)
       this.classes.set(file.cls, file)
-      this.indexRecords(file)
+      this.indexCallsAndRecords(file)
     }
   }
 
@@ -214,21 +209,32 @@ export class BackendMessageExtractor {
     return singleLiteral(this.evaluate(file, entry.index, end, null))
   }
 
-  private indexRecords(file: JavaFile) {
+  private indexCallsAndRecords(file: JavaFile) {
     const t = file.tokens
-    for (let k = 0; k < t.length - 2; k++) {
-      if (t[k].value !== 'record' || t[k + 1].kind !== 'word' || t[k + 2].value !== '(') continue
-      const components = splitTopLevel(t, k + 3, matchClose(t, k + 2), ',', true)
+    for (let k = 1; k < t.length - 1; k++) {
+      if (t[k].kind !== 'word' || !isMark(t[k + 1], '(')) continue
+      const name = t[k].value
+      const calls = this.calls.get(name) ?? []
+      calls.push({ file, index: k })
+      this.calls.set(name, calls)
+      if (!isWord(t[k - 1], 'record')) continue
+      const components = splitTopLevel(t, k + 2, matchClose(t, k + 1), ',', true)
       components.forEach(([s, e], index) => {
         const name = lastWord(t, s, e)
         const records = this.recordComponents.get(name) ?? []
-        records.push({ record: t[k + 1].value, index, arity: components.length })
+        records.push({ record: t[k].value, index, arity: components.length })
         this.recordComponents.set(name, records)
       })
     }
   }
 
-  private evaluate(file: JavaFile, from: number, to: number, method: JavaMethod | null): MessageParts[] {
+  private evaluate(
+    file: JavaFile,
+    from: number,
+    to: number,
+    method: JavaMethod | null,
+    parenthesised?: string,
+  ): MessageParts[] {
     const key = `${file.path}:${from}:${to}`
     if (this.evaluating.has(key)) throw new Error(`Cyclic message expression in ${file.path}.`)
     this.evaluating.add(key)
@@ -245,7 +251,18 @@ export class BackendMessageExtractor {
       // `a + b + c` concatenates.
       const operands = splitTopLevel(t, from, to, '+')
       if (operands.length < 2) return this.evaluateOperand(file, from, to, method)
-      return concatAlternatives(operands.map(([s, e]) => this.evaluate(file, s, e, method)))
+      const groups = operands.map(([s, e]) => this.evaluate(file, s, e, method))
+      // Parenthesised arithmetic represents a single unknown value.
+      if (
+        parenthesised &&
+        !groups.some(
+          (group, i) =>
+            group.some((alt) => alt.some((part) => 'lit' in part)) &&
+            !this.isNumericOperand(file, ...operands[i], method),
+        )
+      )
+        return [[{ hole: parenthesised }]]
+      return combinations(groups).map((combination) => combination.flat())
     } finally {
       this.evaluating.delete(key)
     }
@@ -298,31 +315,6 @@ export class BackendMessageExtractor {
     return [[{ hole: fallbackText }]]
   }
 
-  /** Unwraps parenthesised ternaries, single operands, and string concatenations; keeps numeric sums opaque. */
-  private evaluateParenthesised(
-    file: JavaFile,
-    innerFrom: number,
-    innerTo: number,
-    method: JavaMethod | null,
-    fallbackText: string,
-  ): MessageParts[] {
-    const t = file.tokens
-    if (findTopLevelTernary(t, innerFrom, innerTo)) {
-      return this.evaluate(file, innerFrom, innerTo, method)
-    }
-    const operands = splitTopLevel(t, innerFrom, innerTo, '+')
-    if (operands.length === 1) return this.evaluate(file, innerFrom, innerTo, method)
-    const evaluated = operands.map(([s, e]) => ({
-      isNumber: this.isNumericOperand(file, s, e, method),
-      alts: this.evaluate(file, s, e, method),
-    }))
-    const producesText = evaluated.some(
-      ({ isNumber, alts }) => !isNumber && alts.some((alt) => alt.some((part) => 'lit' in part)),
-    )
-    if (!producesText) return [[{ hole: fallbackText }]]
-    return concatAlternatives(evaluated.map(({ alts }) => alts))
-  }
-
   private evaluateOperand(file: JavaFile, from: number, to: number, method: JavaMethod | null): MessageParts[] {
     const t = file.tokens
     const size = to - from
@@ -354,7 +346,7 @@ export class BackendMessageExtractor {
       if (constant) return constant
     }
     if (isMark(t[from], '(') && matchClose(t, from) === to - 1) {
-      return this.evaluateParenthesised(file, from + 1, to - 1, method, sourceText())
+      return this.evaluate(file, from + 1, to - 1, method, sourceText())
     }
     // `helper(x)` or `this.helper(x)`: all same-file implementations (including inner-class overrides) of that arity.
     const callStart = isWord(t[from], 'this') && isMark(t[from + 1], '.') ? from + 2 : from
@@ -461,7 +453,7 @@ export class BackendMessageExtractor {
     sink: Pick<MessageSink, 'kind' | 'cls'>,
     file: JavaFile,
     k: number,
-    getMethod: () => JavaMethod | null,
+    method: JavaMethod | null,
   ): boolean {
     const t = file.tokens
     const prev = t[k - 1]
@@ -476,7 +468,7 @@ export class BackendMessageExtractor {
       if (qualifier.kind !== 'word') return true
       if (qualifier.value === 'this') return file.cls === sink.cls
       if (this.classes.has(qualifier.value)) return qualifier.value === sink.cls
-      const receiverType = declaredType(file, getMethod(), qualifier.value, k)
+      const receiverType = declaredType(file, method, qualifier.value, k)
       if (receiverType && (file.cls !== sink.cls || this.classes.has(receiverType))) {
         return receiverType === sink.cls
       }
@@ -486,18 +478,13 @@ export class BackendMessageExtractor {
     return file.cls === sink.cls
   }
 
-  private *callsOf(sink: Pick<MessageSink, 'kind' | 'cls' | 'name' | 'arity' | 'isPrivate'>) {
-    for (const file of this.files) {
+  private *callsOf(sink: Sink) {
+    for (const { file, index } of this.calls.get(sink.name) ?? []) {
       if (sink.kind === 'call' && sink.isPrivate && file.cls !== sink.cls) continue
-      const tokens = file.tokens
-      for (let k = 1; k < tokens.length - 1; k++) {
-        if (!isWord(tokens[k], sink.name) || !isMark(tokens[k + 1], '(')) continue
-        let method: JavaMethod | null | undefined
-        const getMethod = () => (method === undefined ? (method = enclosingMethod(file.methods, k)) : method)
-        if (!this.isCallOf(sink, file, k, getMethod)) continue
-        const args = splitTopLevel(tokens, k + 2, matchClose(tokens, k + 1), ',')
-        if (args.length === sink.arity) yield { file, args, method: getMethod() }
-      }
+      const method = enclosingMethod(file.methods, index)
+      if (!this.isCallOf(sink, file, index, method)) continue
+      const args = splitTopLevel(file.tokens, index + 2, matchClose(file.tokens, index + 1), ',')
+      if (args.length === sink.arity) yield { file, args, method }
     }
   }
 
@@ -677,13 +664,8 @@ export class BackendMessageExtractor {
    * a hole.
    */
   notificationTexts(): NotificationText[] {
-    type TextSink = {
-      cls: string
-      name: string
-      arity: number
-      isPrivate: boolean
+    type TextSink = Sink & {
       field: NotificationField
-      template: MessageParts
       origin?: string
     }
     const found = new Map<string, NotificationText>()
@@ -701,6 +683,7 @@ export class BackendMessageExtractor {
     ) => {
       if (method && parts.some((p) => 'param' in p)) {
         collectDistinct(sinks, {
+          kind: 'call',
           cls: file.cls,
           name: method.name,
           arity: method.params.length,
@@ -732,7 +715,7 @@ export class BackendMessageExtractor {
     for (const sink of sinks.values()) {
       const slots = paramSlots(sink.template)
       let called = false
-      for (const { file, args, method } of this.callsOf({ ...sink, kind: 'call' })) {
+      for (const { file, args, method } of this.callsOf(sink)) {
         called = true
         const choices = slots.map((slot) => this.evaluate(file, ...args[slot], method))
         for (const { parts } of substituteSlots(sink.template, slots, choices)) {

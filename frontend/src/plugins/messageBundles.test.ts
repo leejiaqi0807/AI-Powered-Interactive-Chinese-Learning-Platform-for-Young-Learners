@@ -101,7 +101,7 @@ describe('EN / MS / zh-CN message bundles (FRLANG01, FRLANG02)', () => {
   })
 
   /**
-   * Bundles that components mount together under one namespace (useLocalMessages deep-merges them, and a later bundle
+   * Bundles that components mount together under one namespace (extendMessages deep-merges them, and a later bundle
    * silently wins): a message key, or a key that another bundle uses as a section, must live in only one of them.
    */
   it.each([

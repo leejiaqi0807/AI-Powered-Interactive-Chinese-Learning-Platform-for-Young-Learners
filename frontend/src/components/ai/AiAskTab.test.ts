@@ -211,6 +211,26 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.disabled).toBe(false)
   })
 
+  it('ignores late chunks and completion after a session switch without restoring private input', async () => {
+    const pending = deferred<{ status: string; aiResponse: string }>()
+    let delta!: (text: string) => void
+    api.chatStream.mockImplementationOnce((_payload, handlers) => {
+      delta = handlers.onDelta
+      return pending.promise
+    })
+    const wrapper = mountAsk()
+    await askQuestion(wrapper, 'Private prompt')
+    delta('Partial')
+    setAccessToken('new-account')
+    delta('Late text')
+    pending.resolve({ status: 'SUCCESS', aiResponse: 'Old answer' })
+    await flushPromises()
+
+    expect(wrapper.findAll('.ai-message')).toHaveLength(0)
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('')
+    expect(wrapper.emitted('used')).toBeUndefined()
+  })
+
   it('removes the pending exchange, restores the prompt, and shows an alert when streaming fails', async () => {
     api.chatStream.mockRejectedValueOnce({
       response: { status: 503, data: { message: 'Temporary AI outage.' } },

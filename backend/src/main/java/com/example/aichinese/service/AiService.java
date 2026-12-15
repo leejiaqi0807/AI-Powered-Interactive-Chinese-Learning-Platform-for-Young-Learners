@@ -19,13 +19,13 @@ import com.example.aichinese.dto.ai.AiQuizGeneratorRequest;
 import com.example.aichinese.dto.ai.AiQuizGeneratorResponse;
 import com.example.aichinese.dto.ai.AiStoryGeneratorRequest;
 import com.example.aichinese.dto.ai.AiStoryGeneratorResponse;
-import com.example.aichinese.dto.ai.AiStoryLineResponse;
 import com.example.aichinese.dto.ai.QuizDraftRequest;
 import com.example.aichinese.entity.AiChatMessage;
 import com.example.aichinese.entity.AiChatSession;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.entity.enums.AiFeatureKey;
+import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.repository.AiChatMessageRepository;
@@ -37,7 +37,6 @@ import com.example.aichinese.service.ai.AiGateway;
 import com.example.aichinese.service.ai.AiJson;
 import com.example.aichinese.service.ai.AiPromptBuilder;
 import com.example.aichinese.service.ai.AiProviderPrompt;
-import com.example.aichinese.service.ai.AiSafetyGuard;
 import com.example.aichinese.service.classes.LessonEditorService;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.LanguageCodes;
@@ -95,6 +94,10 @@ public class AiService {
             String message,
             Long sessionId,
             List<AiProviderPrompt.AiMessage> history) {
+        @Override
+        public String toString() {
+            return "PreparedChat[turns=" + history.size() + "]";
+        }
     }
 
     /**
@@ -118,7 +121,7 @@ public class AiService {
      * question is never persisted so it cannot leak back through future conversation history.
      */
     public AiChatResponse completeChat(SecurityUserDetails currentUser, PreparedChat prepared) {
-        AiExecutionResult result = gateway.execute(
+        var result = gateway.execute(
                 AiGateway.AiCall.text(prepared.user(), currentUser.getSessionId(), AiFeatureKey.CHAT_TUTOR,
                                 prepared.language(), chatPrompt(prepared.message()))
                         .withHistory(prepared.history()));
@@ -126,7 +129,7 @@ public class AiService {
             return new AiChatResponse(prepared.sessionId(), null, result.userMessage(), result.status());
         }
 
-        String answerText = AiInputSanitizer.sanitize(result.responseText(), MAX_RETAINED_AI_CHAT_RESPONSE_CHARS);
+        String answerText = AiInputSanitizer.sanitize(result.value(), MAX_RETAINED_AI_CHAT_RESPONSE_CHARS);
         if (Thread.currentThread().isInterrupted()) {
             // The Ask SparkBot stream interrupts its worker when it closes (timed out, or the student left): nobody
             // receives this answer, so the turn is not kept in the history or offered for a report.
@@ -196,21 +199,18 @@ public class AiService {
                 + ". Language preference: " + language
                 + ". Return keys: title, questions. Each question should include questionText, questionType, options,"
                 + " correctAnswer, explanation, pinyin, translation.";
-        AiExecutionResult result = gateway.execute(AiGateway.AiCall.json(
+        var result = gateway.execute(AiGateway.AiCall.json(
                 user, sessionId, draft ? AiFeatureKey.QUIZ_DRAFT : AiFeatureKey.QUIZ_GENERATOR, language, prompt,
                 json -> {
-                    int usable = quizQuestions(json, draft, questionCount).size();
-                    return draft ? usable > 0 : usable == questionCount;
+                    var questions = quizQuestions(json, draft, questionCount);
+                    if (draft ? questions.isEmpty() : questions.size() != questionCount) {
+                        return null;
+                    }
+                    return new AiQuizGeneratorResponse(TextUtils.defaultIfBlank(AiJson.text(json, "title"), topic),
+                            questions, AiRequestStatus.SUCCESS, null);
                 }));
-        if (!result.succeeded()) {
-            return new AiQuizGeneratorResponse(
-                    titleUnlessBlocked(result, topic), List.of(), result.status(), result.userMessage());
-        }
-        return new AiQuizGeneratorResponse(
-                TextUtils.defaultIfBlank(AiJson.text(result.json(), "title"), topic),
-                quizQuestions(result.json(), draft, questionCount),
-                result.status(),
-                null);
+        return result.succeeded() ? result.value() : new AiQuizGeneratorResponse(
+                titleUnlessBlocked(result, topic), List.of(), result.status(), result.userMessage());
     }
 
     /**
@@ -284,36 +284,30 @@ public class AiService {
                 + "exactly " + STUDENT_STORY_QUESTIONS
                 + ", each with keys question, options (3 short options) and answer (exactly one of the options),"
                 + " written in the learner's language).";
-        AiExecutionResult result = gateway.execute(AiGateway.AiCall.json(
-                user, currentUser.getSessionId(), AiFeatureKey.STORY_GENERATOR, language, prompt,
-                AiService::completeStory));
-        if (!result.succeeded()) {
-            return new AiStoryGeneratorResponse(titleUnlessBlocked(result, topic), null, List.of(), List.of(), List.of(),
-                    result.status(), result.userMessage());
+        var result = gateway.execute(AiGateway.AiCall.json(
+                user, currentUser.getSessionId(), AiFeatureKey.STORY_GENERATOR, language, prompt, AiService::readStory));
+        return result.succeeded() ? result.value() : new AiStoryGeneratorResponse(
+                titleUnlessBlocked(result, topic), null, List.of(), List.of(), List.of(), result.status(), result.userMessage());
+    }
+
+    private static AiStoryGeneratorResponse readStory(Map<String, Object> json) {
+        String title = AiJson.text(json, "title");
+        String translation = AiJson.text(json, "titleTranslation");
+        var lines = AiJson.objects(json, "lines", MAX_STORY_ITEMS, AiJson::translatedLine);
+        var words = AiJson.objects(json, "vocabularyList", MAX_STORY_ITEMS, word -> {
+            String chinese = AiJson.text(word, "chineseWord");
+            String pinyin = AiJson.text(word, "pinyin");
+            String english = AiJson.text(word, "englishMeaning");
+            String malay = AiJson.text(word, "bahasaMelayuMeaning");
+            return chinese == null || pinyin == null || english == null || malay == null
+                    ? null : new AiStoryGeneratorResponse.VocabularyItem(chinese, pinyin, english, malay);
+        });
+        var questions = storyQuestions(json);
+        if (title == null || translation == null || lines.size() < MIN_STORY_ITEMS || words.size() < MIN_STORY_ITEMS
+                || questions.size() != STUDENT_STORY_QUESTIONS) {
+            return null;
         }
-
-        Map<String, Object> json = result.json();
-        return new AiStoryGeneratorResponse(AiJson.text(json, "title"), AiJson.text(json, "titleTranslation"),
-                storyLines(json), storyWords(json), storyQuestions(json), result.status(), null);
-    }
-
-    private static boolean completeStory(Map<String, Object> json) {
-        return AiJson.hasText(json, "title") && AiJson.hasText(json, "titleTranslation")
-                && storyLines(json).size() >= MIN_STORY_ITEMS && storyWords(json).size() >= MIN_STORY_ITEMS
-                && storyQuestions(json).size() == STUDENT_STORY_QUESTIONS;
-    }
-
-    private static List<AiStoryLineResponse> storyLines(Map<String, Object> json) {
-        return AiJson.objects(json, "lines", MAX_STORY_ITEMS, AiJson::translatedLine);
-    }
-
-    private static List<AiStoryGeneratorResponse.VocabularyItem> storyWords(Map<String, Object> json) {
-        return AiJson.objects(json, "vocabularyList", MAX_STORY_ITEMS, word ->
-                AiJson.hasText(word, "chineseWord") && AiJson.hasText(word, "pinyin")
-                        && AiJson.hasText(word, "englishMeaning") && AiJson.hasText(word, "bahasaMelayuMeaning")
-                        ? new AiStoryGeneratorResponse.VocabularyItem(AiJson.text(word, "chineseWord"),
-                                AiJson.text(word, "pinyin"), AiJson.text(word, "englishMeaning"),
-                                AiJson.text(word, "bahasaMelayuMeaning")) : null);
+        return new AiStoryGeneratorResponse(title, translation, lines, words, questions, AiRequestStatus.SUCCESS, null);
     }
 
     private static List<AiStoryGeneratorResponse.ComprehensionQuestion> storyQuestions(Map<String, Object> json) {
@@ -345,8 +339,8 @@ public class AiService {
     }
 
     /** The topic as the title of a failed quiz or story; never echoed back when the safety check blocked it. */
-    private static String titleUnlessBlocked(AiExecutionResult result, String topic) {
-        return AiSafetyGuard.BLOCKED_INPUT_MESSAGE.equals(result.userMessage()) ? null : topic;
+    private static String titleUnlessBlocked(AiExecutionResult<?> result, String topic) {
+        return AiGateway.BLOCKED_INPUT_MESSAGE.equals(result.userMessage()) ? null : topic;
     }
 
     private static int clamp(Integer requested, int fallback, int max) {

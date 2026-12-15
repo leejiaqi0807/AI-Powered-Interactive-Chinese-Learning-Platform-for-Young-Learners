@@ -120,7 +120,6 @@ describe('StudentClassPage', () => {
       message: 'Mandarin for Campus Life is in My classes.',
       targetRoute: 'student-classes',
       joinedClassId: 7,
-      joinedClassTitle: 'Mandarin for Campus Life',
     })
     expect(router.currentRoute.value.name).toBe('student-classes')
   })
@@ -155,6 +154,36 @@ describe('StudentClassPage', () => {
     expect(api.classPage).toHaveBeenCalledTimes(3)
     expect(api[action]).toHaveBeenCalledTimes(1)
     expect(wrapper.find(`[data-testid="${joining ? 'leave' : 'join'}-class"]`).exists()).toBe(true)
+    expect(queueClassNotice).not.toHaveBeenCalled()
+  })
+
+  it('reuses the verified membership if the redirect after a lost join response is blocked', async () => {
+    api.classPage.mockResolvedValueOnce(preview()).mockResolvedValueOnce(joined())
+    api.join.mockRejectedValue(new Error('Lost response'))
+    const { wrapper, router } = await mountPage()
+    router.beforeEach(() => false)
+    await wrapper.get('[data-testid="join-class"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(true)
+    expect(api.classPage).toHaveBeenCalledTimes(2)
+    expect(clearClassNotice).toHaveBeenCalledOnce()
+  })
+
+  it('refreshes membership when a different navigation is pending and then cancelled', async () => {
+    const result = deferred<void>()
+    const destination = deferred<boolean>()
+    api.join.mockReturnValue(result.promise)
+    api.classPage.mockResolvedValueOnce(preview()).mockResolvedValueOnce(joined())
+    const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="join-class"]').trigger('click')
+    router.beforeResolve(() => destination.promise)
+    const leaving = router.push('/student/home')
+    await flushPromises()
+    result.resolve()
+    await flushPromises()
+    destination.resolve(false)
+    await leaving
+    expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(true)
     expect(queueClassNotice).not.toHaveBeenCalled()
   })
 

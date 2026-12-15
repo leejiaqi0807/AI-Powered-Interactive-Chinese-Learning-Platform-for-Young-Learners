@@ -34,9 +34,8 @@ import lombok.RequiredArgsConstructor;
  * Platform settings that take effect at runtime, edited on the admin AI Settings page:
  * <ul>
  *   <li>{@code ai_disclaimer_text} &ndash; the AI notice shown with every AI answer;</li>
- *   <li>{@code sensitive_word_filter_enabled} &ndash; enforced by {@link ContentSafetyService} for class content and
- *       by {@code AiSafetyGuard} for AI requests;</li>
- *   <li>{@code ai_safety_check_enabled} &ndash; enforced by {@code AiSafetyGuard} for AI requests and replies.</li>
+ *   <li>{@code sensitive_word_filter_enabled} &ndash; enforced by {@link ContentSafetyService} for class content and AI requests;</li>
+ *   <li>{@code ai_safety_check_enabled} &ndash; enforced by {@link ContentSafetyService} for AI requests and replies.</li>
  * </ul>
  * The AI request limits are shown with them but come from the server configuration.
  */
@@ -139,16 +138,16 @@ public class PlatformSettingsService {
                 routes.get(AiFeature.LIVE_VIDEO).deploymentId());
     }
 
-    /** Admin "Sensitive-word filter" toggle, enforced by {@link ContentSafetyService} for class content and {@code AiSafetyGuard} for AI requests. */
+    /** Applies to class content and AI input. */
     @Transactional(readOnly = true)
     public boolean sensitiveWordFilterEnabled() {
-        return booleanSetting(SENSITIVE_WORD_FILTER);
+        return enabled(stringSetting(SENSITIVE_WORD_FILTER));
     }
 
-    /** Admin "AI safety check" toggle, enforced by {@code AiSafetyGuard}. */
+    /** Admin "AI safety check" toggle, enforced by {@link ContentSafetyService}. */
     @Transactional(readOnly = true)
     public boolean aiSafetyCheckEnabled() {
-        return booleanSetting(AI_SAFETY_CHECK);
+        return enabled(stringSetting(AI_SAFETY_CHECK));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -175,11 +174,11 @@ public class PlatformSettingsService {
         SystemSetting setting = existing.get(definition.key());
         if (setting == null) {
             setting = definition.newSetting();
-        } else if (value.equals(setting.getSettingValue())) {
-            return;
+            setting.setSettingValue(value);
+            systemSettingRepository.save(setting);
+        } else {
+            setting.setSettingValue(value);
         }
-        setting.setSettingValue(value);
-        systemSettingRepository.save(setting);
     }
 
     private String stringSetting(SettingDefinition definition) {
@@ -188,10 +187,6 @@ public class PlatformSettingsService {
     }
 
     /** On unless explicitly "false". */
-    private boolean booleanSetting(SettingDefinition definition) {
-        return enabled(stringSetting(definition));
-    }
-
     private static boolean enabled(String value) {
         return !"false".equalsIgnoreCase(value);
     }

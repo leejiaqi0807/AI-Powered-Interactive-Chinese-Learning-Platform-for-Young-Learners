@@ -650,6 +650,27 @@ describe('AdminUsersPage', () => {
     expect(wrapper.get('[data-testid="admin-users-invites"]').text()).toContain('requested 19 May, 9:00 AM')
   })
 
+  it('checks the link generation after a lost resend and finishes only a confirmed submission', async () => {
+    usersApi.invites.mockResolvedValue([inviteForMei])
+    usersApi.invite.mockRejectedValue({ request: {} })
+    usersApi.inviteStatus
+      .mockResolvedValueOnce({ state: 'PENDING', sentAt: inviteForMei.sentAt })
+      .mockResolvedValueOnce({ state: 'PENDING', sentAt: '2026-05-19T09:00:00' })
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    const resend = wrapper.get('[data-testid="admin-users-resend-invite"]')
+    await resend.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-users-invite-error"]').text()).toContain('could not confirm')
+    await resend.trigger('click')
+    await flushPromises()
+    expect(usersApi.invite.mock.calls[1]).toEqual(usersApi.invite.mock.calls[0])
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('New invitation link requested.')
+    usersApi.invite.mockResolvedValue(inviteForMei)
+    await resend.trigger('click')
+    await flushPromises()
+    expect(usersApi.invite.mock.calls[2][1]).not.toBe(usersApi.invite.mock.calls[0][1])
+  })
+
   it('runs one invite change at a time', async () => {
     const sending = deferred<AdminInvite>()
     usersApi.invites.mockResolvedValue([inviteForMei])
@@ -834,6 +855,9 @@ describe('AdminUsersPage', () => {
     expect(stayedOpen).toBe(true)
     expect(wrapper.get('[data-testid="admin-users-invite-email"]').attributes('aria-invalid')).toBe('false')
     expect(wrapper.get('#admin-users-invite-error').text()).toContain('could not confirm')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('#admin-users-invite-error').text()).toContain('暂时无法确认邀请请求')
     expect(wrapper.get('[data-testid="admin-users-invite-email"]').element).toHaveProperty('value', 'mei@example.com')
     expect(wrapper.get('[data-testid="admin-users-send-invite"]').attributes('disabled')).toBeUndefined()
     usersApi.invite.mockResolvedValue({})

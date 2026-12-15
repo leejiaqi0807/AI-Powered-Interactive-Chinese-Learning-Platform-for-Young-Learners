@@ -7,7 +7,7 @@
       :title="t('plan.check.loadError')"
       :message="error"
       spacious
-      @retry="load"
+      @retry="restart"
     />
     <StatePanel
       v-else-if="!question"
@@ -51,16 +51,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 
 import { levelCheckApi } from '@/api/learn'
-import { getAuthSessionVersion } from '@/api/http'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CheckBar from '@/components/learn/CheckBar.vue'
 import QuestionStage from '@/components/learn/QuestionStage.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
 import type {
   AnswerCheck,
@@ -70,9 +71,8 @@ import type {
   MandarinLevel,
   QuestionView,
 } from '@/types/learn'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { focusStayedOrDropped } from '@/utils/focus'
-import { questionShortcut } from '@/utils/questionShortcut'
+import { useAnswerKeys } from '@/utils/questionShortcut'
 
 /**
  * The level check (setup step 4 and the retake from My learning plan): one question per skill. After an answer, and
@@ -95,33 +95,24 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ plan: planSetupMessages })
 
-const answers = ref<LevelCheckAnswer[]>([])
-const current = ref<LevelCheckStep | null>(null)
-const after = ref<LevelCheckStep | null>(null)
+let answers: LevelCheckAnswer[] = []
+const current = shallowRef<LevelCheckStep | null>(null)
+const after = shallowRef<LevelCheckStep | null>(null)
 const choice = ref<string | null>(null)
 const pending = ref(false)
-const error = ref<string | null>(null)
-const restartable = ref(false)
+const { error, errorStatus, failure } = useRequestFailure()
+const restartable = computed(() => current.value !== null && errorStatus.value === 400)
 const restartButton = ref<HTMLButtonElement | null>(null)
-const sessionVersion = getAuthSessionVersion()
-let requestVersion = 0
-
-function isCurrent(version: number): boolean {
-  return version === requestVersion && sessionVersion === getAuthSessionVersion()
-}
+const isStale = useStaleGuard().guardRequest()
 
 const question = computed<QuestionView | null>(() => {
   const next = current.value?.next
   if (!next) return null
   return {
-    id: next.id,
+    ...next,
     answerKind: 'CHOICE',
     type: null,
-    prompt: next.prompt,
-    hanzi: next.hanzi,
-    pinyin: next.pinyin,
     meaning: null,
-    audioText: next.audioText,
     options: next.options.map((option) => ({ text: option.text, pinyin: null })),
     tiles: [],
   }
@@ -177,69 +168,57 @@ const verdict = computed<AnswerCheck | null>(() => {
  */
 function show(step: LevelCheckStep): void {
   if (step.done && step.result) {
-    emit('finished', answers.value, step.result, step.runToken ?? null)
+    emit('finished', answers, step.result, step.runToken ?? null)
     return
   }
   if (!step.next) {
-    error.value = t('plan.check.loadError')
+    failure.value = { reason: null, fallback: () => t('plan.check.loadError') }
     return
   }
   current.value = step
   after.value = null
   choice.value = null
-  restartable.value = false
   emit('progress', step.answeredCount, step.maxQuestions)
 }
 
-async function load(): Promise<void> {
-  const version = ++requestVersion
-  error.value = null
-  restartable.value = false
-  try {
-    const step = await levelCheckApi.next(props.startLevel, [])
-    if (isCurrent(version)) show(step)
-  } catch (reason) {
-    if (isCurrent(version)) error.value = resolveApiError(reason, t('plan.check.loadError'))
-  }
-}
-
 function restart(): void {
-  answers.value = []
-  current.value = null
-  after.value = null
+  if (pending.value) return
+  current.value = after.value = null
   choice.value = null
-  void load()
+  void request([])
 }
 
-/** Checks the chosen option, or sends "I don't know yet" (`null`): either way the feedback comes back first. */
-async function answer(optionId: number | null): Promise<void> {
+function answer(optionId: number | null): void {
   const next = current.value?.next
-  if (!next || pending.value || after.value) return
+  if (next && !after.value && !restartable.value) void request([...answers, { questionId: next.id, optionId }])
+}
+
+/** Keep the old question visible until Continue, even when this answer completes the run. */
+async function request(sent: LevelCheckAnswer[]): Promise<void> {
+  if (pending.value || isStale()) return
   const focusAtSubmit = document.activeElement
-  const version = ++requestVersion
   pending.value = true
-  error.value = null
-  restartable.value = false
-  const sent = [...answers.value, { questionId: next.id, optionId }]
+  failure.value = null
   try {
-    const step = await levelCheckApi.next(props.startLevel, sent, current.value?.runToken ?? null)
-    if (!isCurrent(version)) return
-    after.value = step
-    if (optionId === null) choice.value = null
-    answers.value = sent
+    const step = current.value
+      ? await levelCheckApi.next(props.startLevel, sent, current.value.runToken ?? null)
+      : await levelCheckApi.next(props.startLevel, sent)
+    if (isStale()) return
+    answers = sent
+    if (!current.value) show(step)
+    else {
+      after.value = step
+      if (sent.at(-1)?.optionId === null) choice.value = null
+    }
   } catch (reason) {
-    if (isCurrent(version)) {
-      restartable.value = apiErrorStatus(reason) === 400
-      error.value = resolveApiError(reason, t('plan.check.loadError'))
-      if (restartable.value) {
-        void nextTick(() => {
-          if (isCurrent(version) && restartable.value && focusStayedOrDropped(focusAtSubmit))
-            restartButton.value?.focus()
-        })
-      }
+    if (isStale()) return
+    failure.value = { reason, fallback: () => t('plan.check.loadError') }
+    if (restartable.value) {
+      await nextTick()
+      if (!isStale() && focusStayedOrDropped(focusAtSubmit)) restartButton.value?.focus()
     }
   } finally {
-    if (isCurrent(version)) pending.value = false
+    pending.value = false
   }
 }
 
@@ -247,32 +226,14 @@ function next(): void {
   if (after.value) show(after.value)
 }
 
-/** Number keys select an option; Enter checks it or continues after feedback. */
-function onKeydown(event: KeyboardEvent): void {
-  if (props.paused || pending.value || restartable.value || !question.value) return
-  const shortcut = questionShortcut(event)
-  if (shortcut === null) return
-  if (shortcut === 'enter') {
-    if (after.value) {
-      event.preventDefault()
-      next()
-    } else if (choice.value !== null) {
-      event.preventDefault()
-      void answer(selectedOptionId.value)
-    }
-    return
-  }
-  if (after.value) return
-  const option = question.value.options[shortcut]
-  if (option) choice.value = option.text
-}
+useAnswerKeys({
+  question,
+  answer: choice,
+  check: verdict,
+  blocked: () => !!props.paused || pending.value || restartable.value || isStale(),
+  submit: () => answer(selectedOptionId.value),
+  next,
+})
 
-onMounted(() => {
-  void load()
-  document.addEventListener('keydown', onKeydown)
-})
-onBeforeUnmount(() => {
-  requestVersion += 1
-  document.removeEventListener('keydown', onKeydown)
-})
+onMounted(restart)
 </script>

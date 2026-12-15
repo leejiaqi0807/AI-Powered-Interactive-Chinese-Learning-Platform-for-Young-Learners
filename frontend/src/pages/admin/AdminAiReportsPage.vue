@@ -402,35 +402,38 @@ async function decide(decision: Decision): Promise<void> {
   deciding.set(report.id, decision)
   try {
     const reviewerNote = note.value.trim()
-    const reviewed = await adminAiApi
-      .reviewReport(report.id, decision, reviewerNote)
-      .catch(async (failure: unknown) => {
-        if (isStale() || !isWriteOutcomeUnknown(failure)) throw failure
-        const saved = await adminAiApi.report(report.id).catch(() => null)
-        if (saved?.id === report.id && saved.status === decision && saved.reviewerNote === reviewerNote) return saved
-        throw failure
-      })
-    // The sidebar badge counts outlive this page: they catch up even when the admin has already moved on.
-    if (authSession === getAuthSessionVersion()) notifyProgressChanged()
-    if (isStale()) return
-    showToast(
-      t(decision === 'RESOLVED' ? 'adminAi.resolvedNotice' : 'adminAi.dismissedNotice', { name: report.studentName }),
-    )
-    if (selectedId.value === report.id) {
-      note.value = ''
-      cachedReviewed.value = reviewed
+    let reviewed: AdminAiResponseReportResponse | null = null
+    let saved: AdminAiResponseReportResponse | null = null
+    try {
+      reviewed = await adminAiApi.reviewReport(report.id, decision, reviewerNote)
+    } catch (reason) {
+      if (!isStale() && isWriteOutcomeUnknown(reason)) {
+        saved = await adminAiApi.report(report.id).catch(() => null)
+        if (saved?.id === report.id && saved.status === decision && saved.reviewerNote === reviewerNote)
+          reviewed = saved
+      }
+      if (!isStale() && !reviewed && selectedId.value === report.id) decisionFailure.value = { reason }
     }
-    await reportsResource.reload()
-  } catch (reason) {
-    // Another admin may have closed the report meanwhile ("already closed"): refresh badges and show current state.
-    if (authSession === getAuthSessionVersion()) notifyProgressChanged()
-    if (isStale()) return
-    if (selectedId.value === report.id) {
-      decisionFailure.value = { reason }
-    }
+
+    // Another admin might have closed the report. Even after navigation, refresh the current session's badges.
+    if (authSession !== getAuthSessionVersion()) return
+    notifyProgressChanged()
+    if (isUnmounted()) return
     const wasOffPage = offPageId.value === report.id
+    if (reviewed) {
+      showToast(
+        t(decision === 'RESOLVED' ? 'adminAi.resolvedNotice' : 'adminAi.dismissedNotice', { name: report.studentName }),
+      )
+      if (selectedId.value === report.id) {
+        note.value = ''
+        cachedReviewed.value = reviewed
+      }
+    } else if (wasOffPage && saved?.id === report.id) {
+      detail.replace(saved)
+    }
+
     await reportsResource.reload()
-    if (!isStale() && wasOffPage && offPageId.value === report.id) {
+    if (!isStale() && wasOffPage && !reviewed && saved?.id !== report.id && offPageId.value === report.id) {
       await detail.reload()
     }
   } finally {

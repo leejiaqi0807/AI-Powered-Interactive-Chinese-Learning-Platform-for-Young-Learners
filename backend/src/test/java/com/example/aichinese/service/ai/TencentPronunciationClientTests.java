@@ -16,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -39,14 +38,6 @@ class TencentPronunciationClientTests {
     private final TencentSoeSocket socket = mock(TencentSoeSocket.class);
     private final ObjectMapper mapper = new ObjectMapper();
     private final TencentPronunciationClient client = new TencentPronunciationClient(properties, decoder, socket, mapper);
-
-    @BeforeEach
-    void configureTestAccount() {
-        properties.setEnableRealProvider(true);
-        properties.getPronunciation().setSoeAppId("1251234567");
-        properties.getPronunciation().setSecretId("test-secret-id");
-        properties.getPronunciation().setSecretKey("test-secret-key");
-    }
 
     @Test
     void signsTheNewAgeWebSocketUrlAndEscapesTheReferenceAndSignature() throws Exception {

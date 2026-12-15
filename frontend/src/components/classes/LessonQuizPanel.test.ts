@@ -304,6 +304,16 @@ describe('LessonQuizPanel', () => {
     expect(wrapper.emitted('error')?.[0]).toEqual([expect.any(Error), 'lessonEditor.quiz.error'])
   })
 
+  it('does not replace the quiz after a denied change to the hint setting', async () => {
+    const denial = { response: { status: 403 } }
+    api.updateQuiz.mockRejectedValueOnce(denial)
+    const wrapper = mountPanel()
+    await wrapper.get('[data-testid="quiz-hints"]').setValue(true)
+    await flushPromises()
+    expect(api.get).not.toHaveBeenCalled()
+    expect(wrapper.emitted('error')?.[0]).toEqual([denial, 'lessonEditor.quiz.error'])
+  })
+
   it('recovers the saved quiz settings if the update response is lost', async () => {
     api.updateQuiz.mockRejectedValueOnce(new Error('offline'))
     api.get.mockResolvedValueOnce(lesson({ hintsAllowed: true }))

@@ -137,7 +137,7 @@ const {
   reset: resetTopicError,
 } = useFieldCheck(topic, (value) => (value.trim() ? null : t('lessonEditor.aiDraft.topicMissing')))
 
-const guard = useLessonPanelGuard({
+const panelSignal = useLessonPanelGuard({
   lessonId: () => props.lessonId,
   saving: generating,
   onSaving: (busy) => emit('generating', busy),
@@ -177,44 +177,36 @@ async function generate(): Promise<void> {
   const requestedCount = Number.isFinite(parsedCount) ? Math.round(parsedCount) : 1
   const clampedCount = Math.min(Math.max(requestedCount, 1), props.remaining)
   const hadFocus = Boolean(formRef.value?.contains(document.activeElement))
-  let emittedDraft = false
+  const signal = panelSignal()
   questionCount.value = clampedCount
   errorMessage.value = null
   generating.value = true
-  await guard.run(
-    async (isCurrent) => {
-      const draft = await adminQuizDraftApi.draft({
-        lessonId: props.lessonId,
-        topic: topic.value.trim(),
-        level: DRAFT_LEVEL,
-        numberOfQuestions: clampedCount,
-        languagePreference: appLocale.value,
-      })
-      if (!isCurrent()) return
-      // A failed or unavailable draft comes back as a normal response with no questions. Unavailable means the AI went
-      // off since the panel checked: it checks again, so the panel says so and stops offering Generate.
-      if (draft.status === 'SUCCESS' && draft.questions.length > 0) {
-        emittedDraft = true
-        emit('quiz-draft', draft)
-      } else if (draft.status === 'UNAVAILABLE') {
-        const unavailableNotice = serverMessageOr(draft.message, t('lessonEditor.aiDraft.unavailable'))
-        availability.data.value = null
-        await availability.reload()
-        if (!isCurrent()) return
-        errorMessage.value = available.value ? unavailableNotice : null
-      } else errorMessage.value = serverMessageOr(draft.message, t('lessonEditor.aiDraft.error'))
-    },
-    {
-      onError: (reason) => {
-        errorMessage.value = resolveApiError(reason, t('lessonEditor.aiDraft.error'))
-      },
-      onFinally: (isCurrent) => {
-        generating.value = false
-        if (hadFocus && !emittedDraft) {
-          void restoreFocusIfDropped(focusTarget, () => isCurrent() && !controlsDisabled.value)
-        }
-      },
-    },
-  )
+  try {
+    const draft = await adminQuizDraftApi.draft({
+      lessonId: props.lessonId,
+      topic: topic.value.trim(),
+      level: DRAFT_LEVEL,
+      numberOfQuestions: clampedCount,
+      languagePreference: appLocale.value,
+    })
+    if (signal.aborted) return
+    if (draft.status === 'SUCCESS' && draft.questions.length) {
+      emit('quiz-draft', draft)
+      return
+    }
+    if (draft.status === 'UNAVAILABLE') {
+      // The provider may have been disabled since this panel opened.
+      availability.data.value = null
+      await availability.reload()
+      if (signal.aborted || !available.value) return
+      errorMessage.value = serverMessageOr(draft.message, t('lessonEditor.aiDraft.unavailable'))
+    } else errorMessage.value = serverMessageOr(draft.message, t('lessonEditor.aiDraft.error'))
+  } catch (reason) {
+    if (signal.aborted) return
+    errorMessage.value = resolveApiError(reason, t('lessonEditor.aiDraft.error'))
+  } finally {
+    if (!signal.aborted) generating.value = false
+  }
+  if (hadFocus) await restoreFocusIfDropped(focusTarget, () => !signal.aborted && !controlsDisabled.value)
 }
 </script>

@@ -92,6 +92,31 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void publishedUnitWithoutLessonsRemainsVisibleAndDoesNotUnlockAnything() throws Exception {
+        String token = api.registerStudent(uniqueEmail("path-empty"));
+        LearnUnit empty = new LearnUnit();
+        empty.setPosition(999);
+        empty.setPathLevel(999);
+        empty.setHskLevel(1);
+        empty.setIconKey("hand");
+        empty.setTitle("Empty");
+        empty.setTitleZh("空");
+        empty.setPublishStatus(PublishStatus.PUBLISHED);
+        unitRepository.save(empty);
+        try {
+            JsonNode levels = api.data(mockMvc.perform(api.authGet(PATH, token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.nextLesson.title").value(FIRST))
+                    .andReturn()).path("levels");
+            JsonNode unit = levels.get(levels.size() - 1).path("units").get(0);
+            assertThat(unit.path("id").asLong()).isEqualTo(empty.getId());
+            assertThat(unit.path("state").asText()).isEqualTo("LOCKED");
+            assertThat(unit.path("lessons").size()).isZero();
+        } finally {
+            unitRepository.delete(empty);
+        }
+    }
+
+    @Test
     void lessonsSendNoAnswersAndLockedLessonsCannotBeOpened() throws Exception {
         String email = uniqueEmail("path-lock");
         String token = api.registerStudent(email);
@@ -400,7 +425,9 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.jsonPost(checkpointPath + "/complete", token, Map.of("answers", List.of())))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.message").value("This lesson has no questions yet."));
-            assertThat(completionRepository.findCompletedLessonIds(student.getId())).doesNotContain(checkpoint.getId());
+            assertThat(namedJdbc.queryForObject("""
+                    select count(*) from learn_lesson_completions where student_id = :student and lesson_id = :lesson
+                    """, Map.of("student", student.getId(), "lesson", checkpoint.getId()), Integer.class)).isZero();
             assertThat(studentProfile(email).getTotalPoints()).isEqualTo(pointsBefore);
         } finally {
             namedJdbc.update(moveQuestions, Map.of("lesson", checkpoint.getId(), "questions", questionIds));

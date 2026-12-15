@@ -133,11 +133,10 @@ public class LessonEditorService {
             String meaning = safety.requireSafeText(phrase.meaning(), 300, "Meaning is required for every key phrase.");
             safePhrases.add(new LessonResponses.KeyPhrase(chinese, pinyin, meaning));
         }
-        if (editable.needsWorkingCopy()
-                && Objects.equals(lesson.getTitle(), safeTitle)
-                && content.keyPhraseViews(lesson.getId()).equals(safePhrases)) {
+        boolean phrasesChanged = !content.keyPhraseViews(editable.version().getId()).equals(safePhrases);
+        if (editable.needsWorkingCopy() && !phrasesChanged && Objects.equals(lesson.getTitle(), safeTitle)) {
             if (targetUnit != null) {
-                moveLesson(currentUser, editable.coursePackage(), lesson, null, targetUnit);
+                moveLesson(currentUser, editable, targetUnit);
             }
             return noOpView(editable);
         }
@@ -145,7 +144,17 @@ public class LessonEditorService {
         EditTarget target = prepareWrite(editable);
         Lesson working = target.version();
         working.setTitle(safeTitle);
-        revisions.deleteKeyPhrases(working.getId());
+        if (phrasesChanged) {
+            replacePhrases(working, safePhrases);
+        }
+        if (targetUnit != null) {
+            moveLesson(currentUser, target, targetUnit);
+        }
+        return saved(target);
+    }
+
+    private void replacePhrases(Lesson working, List<LessonResponses.KeyPhrase> safePhrases) {
+        keyPhraseRepository.deleteByLessonId(working.getId());
         int order = 1;
         for (LessonResponses.KeyPhrase phrase : safePhrases) {
             LessonKeyPhrase saved = new LessonKeyPhrase();
@@ -156,11 +165,6 @@ public class LessonEditorService {
             saved.setSortOrder(order++);
             keyPhraseRepository.save(saved);
         }
-        if (targetUnit != null) {
-            moveLesson(currentUser, target.coursePackage(), target.lesson(),
-                    target.version() == target.lesson() ? null : target.version(), targetUnit);
-        }
-        return saved(target);
     }
 
     /** Validates a unit move before creating a working copy or mutating phrases. */
@@ -175,21 +179,16 @@ public class LessonEditorService {
     }
 
     /** Moving a lesson to another unit of the same class is structure: it applies at once and is audited when live. */
-    private void moveLesson(
-            SecurityUserDetails currentUser,
-            CoursePackage coursePackage,
-            Lesson lesson,
-            Lesson workingCopy,
-            LearningModule unit) {
+    private void moveLesson(SecurityUserDetails currentUser, EditTarget target, LearningModule unit) {
+        Lesson lesson = target.lesson();
         int position = content.nextLessonPosition(unit);
         lesson.setModule(unit);
         lesson.setUnitPosition(position);
-        // The working copy (when there is one) always follows its lesson.
-        if (workingCopy != null) {
-            workingCopy.setModule(unit);
-            workingCopy.setUnitPosition(position);
+        if (target.version() != lesson) {
+            target.version().setModule(unit);
+            target.version().setUnitPosition(position);
         }
-        if (coursePackage.getContentStatus() == ContentStatus.PUBLISHED
+        if (target.coursePackage().getContentStatus() == ContentStatus.PUBLISHED
                 && lesson.getContentStatus() == ContentStatus.PUBLISHED) {
             access.audit(access.requireAdmin(currentUser), "ADMIN_LESSON_EDIT", lesson,
                     "Admin moved a published lesson to \"" + unit.getTitle() + "\".");
@@ -317,8 +316,7 @@ public class LessonEditorService {
             return noOpView(editable);
         }
         EditTarget target = prepareWrite(editable);
-        Quiz toUpdate = editable.needsWorkingCopy() ? quizEditor.requireQuiz(target.version(), quizId) : existing;
-        quizEditor.updateQuiz(toUpdate, request);
+        writableQuiz(target, existing).setHintsAllowed(request.hintsAllowed());
         return saved(target);
     }
 
@@ -335,8 +333,7 @@ public class LessonEditorService {
             Quiz existing = quizEditor.requireCanAddQuestion(editable.version(), quizId);
             LessonRevisionDiff.QuestionContent validated = quizEditor.validateQuestion(request);
             EditTarget target = prepareWrite(editable);
-            Quiz toUpdate = editable.needsWorkingCopy() ? quizEditor.requireQuiz(target.version(), quizId) : existing;
-            quizEditor.addQuestion(toUpdate, request, validated);
+            quizEditor.addQuestion(writableQuiz(target, existing), request, validated);
             return saved(target);
         });
     }
@@ -345,6 +342,15 @@ public class LessonEditorService {
             SecurityUserDetails currentUser, UUID operationId, List<?> intent, Supplier<AdminClassResponses.LessonEditor> write) {
         return receipts.runWithReference(operationId, currentUser.getUserId(), intent, Long.class, write,
                 AdminClassResponses.LessonEditor::lessonId, this::editor);
+    }
+
+    private Quiz writableQuiz(EditTarget target, Quiz quiz) {
+        return target.version().equals(quiz.getLesson()) ? quiz : quizEditor.requireQuiz(target.version(), quiz.getId());
+    }
+
+    private QuizQuestion writableQuestion(EditTarget target, QuizQuestion question) {
+        return target.version().equals(question.getQuiz().getLesson())
+                ? question : quizEditor.mapQuestion(target.version(), question, false);
     }
 
     /** Saves the question; an edit checks an AI draft question too. */
@@ -357,10 +363,7 @@ public class LessonEditorService {
             return noOpView(editable);
         }
         EditTarget target = prepareWrite(editable);
-        QuizQuestion toUpdate = editable.needsWorkingCopy()
-                ? quizEditor.resolveQuestionInRevision(target.version(), existing)
-                : existing;
-        quizEditor.updateQuestion(toUpdate, validated);
+        quizEditor.updateQuestion(writableQuestion(target, existing), validated);
         return saved(target);
     }
 
@@ -373,10 +376,7 @@ public class LessonEditorService {
             return noOpView(editable);
         }
         EditTarget target = prepareWrite(editable);
-        QuizQuestion toUpdate = editable.needsWorkingCopy()
-                ? quizEditor.resolveQuestionInRevision(target.version(), existing)
-                : existing;
-        quizEditor.keepQuestion(toUpdate);
+        writableQuestion(target, existing).setAiDraft(false);
         return saved(target);
     }
 
@@ -385,10 +385,7 @@ public class LessonEditorService {
         EditTarget editable = editTarget(lessonId);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         EditTarget target = prepareWrite(editable);
-        QuizQuestion toDelete = editable.needsWorkingCopy()
-                ? quizEditor.resolveQuestionInRevision(target.version(), existing)
-                : existing;
-        quizEditor.deleteQuestion(toDelete);
+        quizEditor.deleteQuestion(writableQuestion(target, existing));
         return saved(target);
     }
 
@@ -421,10 +418,11 @@ public class LessonEditorService {
         Lesson lesson = locked.lesson();
         switch (lesson.getContentStatus()) {
             case DRAFT -> {
-                assembler.requireComplete(lesson);
+                var parts = assembler.requireComplete(lesson);
                 requirePublishedCapacity(locked.coursePackage());
                 revisions.publishNewLesson(lesson);
                 access.audit(admin, "ADMIN_LESSON_PUBLISH", lesson, "Admin published a lesson.");
+                return assembler.view(locked.coursePackage(), lesson, lesson, false, parts);
             }
             case PUBLISHED -> {
                 Lesson revision = content.revisionOf(lesson)
@@ -471,7 +469,7 @@ public class LessonEditorService {
         }
         if (locked.coursePackage().getContentStatus() == ContentStatus.PUBLISHED
                 && lesson.getContentStatus() == ContentStatus.PUBLISHED
-                && publishedLessonCount(locked.coursePackage()) <= 1) {
+                && content.publishedLessonCount(locked.coursePackage()) <= 1) {
             throw new ResponseStatusException(CONFLICT,
                     "A published class needs at least one published lesson. Archive the class instead.");
         }
@@ -501,15 +499,9 @@ public class LessonEditorService {
 
     private void requirePublishedCapacity(CoursePackage coursePackage) {
         if (coursePackage.getContentStatus() == ContentStatus.PUBLISHED
-                && publishedLessonCount(coursePackage) >= ClassAuthoringService.MAX_LESSONS_TO_PUBLISH) {
+                && content.publishedLessonCount(coursePackage) >= ClassAuthoringService.MAX_LESSONS_TO_PUBLISH) {
             throw new ResponseStatusException(CONFLICT, "A published class can have at most 6 published lessons.");
         }
-    }
-
-    private long publishedLessonCount(CoursePackage coursePackage) {
-        return ClassContentSupport.allLessons(content.lessonsByUnit(content.units(coursePackage))).stream()
-                .filter(candidate -> candidate.getContentStatus() == ContentStatus.PUBLISHED)
-                .count();
     }
 
     /**
@@ -521,7 +513,7 @@ public class LessonEditorService {
         boolean isRevision = working.getRevisionOf() != null;
         if (isRevision && !revisionDiff.hasChanges(working)) {
             revisions.deleteLessonTree(working);
-            return assembler.view(target.coursePackage(), target.lesson(), target.lesson(), false);
+            return noOpView(target);
         }
         working.setUpdatedAt(LocalDateTime.now());
         return assembler.view(target.coursePackage(), target.lesson(), working, isRevision);

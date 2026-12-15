@@ -65,13 +65,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 
 import { accountOpsApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -88,12 +87,12 @@ const emit = defineEmits<{ close: []; requested: [pendingEmail: string] }>()
 
 const { t } = useLocalMessages({ account: accountMessages })
 
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 const sending = ref(false)
-const error = ref<string | null>(null)
-const errorTarget = ref<'email' | 'password' | null>(null)
+const failure = shallowRef<{ message: () => string; target?: 'email' | 'password' } | null>(null)
+const error = computed(() => failure.value?.message())
+const errorTarget = computed(() => failure.value?.target)
 const emailTouched = ref(false)
 const form = reactive({ newEmail: '', password: '' })
 const normalizedEmail = computed(() => form.newEmail.trim().toLowerCase())
@@ -111,22 +110,19 @@ function onEmailBlur(): void {
 }
 
 watch(form, () => {
-  error.value = null
-  errorTarget.value = null
+  failure.value = null
 })
 
 async function submit(): Promise<void> {
   if (sending.value || !canSend.value) return
   if (!isWithinPasswordByteLimit(form.password)) {
-    error.value = t('account.currentPasswordWrong')
-    errorTarget.value = 'password'
+    failure.value = { message: () => t('account.currentPasswordWrong'), target: 'password' }
     return
   }
   const isStale = guardRequest()
   const requestedEmail = normalizedEmail.value
   sending.value = true
-  error.value = null
-  errorTarget.value = null
+  failure.value = null
   try {
     const result = await accountOpsApi.requestEmailChange({
       newEmail: requestedEmail,
@@ -140,11 +136,14 @@ async function submit(): Promise<void> {
       const latest = await accountOpsApi.settings().catch(() => null)
       if (isStale()) return
       if (latest?.pendingEmail === requestedEmail) emit('requested', requestedEmail)
-      else error.value = t('account.emailRequestUnconfirmed', { email: requestedEmail })
+      else failure.value = { message: () => t('account.emailRequestUnconfirmed', { email: requestedEmail }) }
     } else {
-      error.value = resolveApiError(reason, t('account.emailError'))
-      if (hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)) errorTarget.value = 'password'
-      else if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) errorTarget.value = 'email'
+      const target = hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)
+        ? 'password'
+        : hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
+          ? 'email'
+          : undefined
+      failure.value = { message: () => resolveApiError(reason, t('account.emailError')), target }
     }
   } finally {
     if (!isUnmounted()) sending.value = false

@@ -18,7 +18,6 @@ import com.example.aichinese.entity.MatchingGameItem;
 import com.example.aichinese.entity.TracingExercise;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearningStage;
-import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.DragDropItemRepository;
 import com.example.aichinese.repository.FlashcardItemRepository;
 import com.example.aichinese.repository.MatchingGameItemRepository;
@@ -39,13 +38,13 @@ class PracticeCatalogTests {
 
     @Test
     void matchingValidationRequiresAtLeastTwoDistinctPairs() {
-        PracticeItemDto onePair = item("1", "你好", "nǐ hǎo", "hello").data();
-        PracticeItemDto duplicateMeaning = item("3", "您好", "nín hǎo", "Hello!").data();
+        PracticeItemDto onePair = PracticeItemDto.word("你好", "nǐ hǎo", "hello");
+        PracticeItemDto duplicateMeaning = PracticeItemDto.word("您好", "nín hǎo", "Hello!");
 
-        assertHttpError(() -> catalog.update(PracticeType.MATCHING, new MatchingGame(),
+        assertHttpError(() -> catalog.update(new MatchingGame(),
                 new PracticeSetRequest("Pairs", LearningStage.GUIDED, 1, List.of(onePair), null, List.of())),
                 400, "Add at least 2 pairs.");
-        assertHttpError(() -> catalog.update(PracticeType.MATCHING, new MatchingGame(),
+        assertHttpError(() -> catalog.update(new MatchingGame(),
                 new PracticeSetRequest("Pairs", LearningStage.GUIDED, 1, List.of(onePair, duplicateMeaning), null,
                         List.of())),
                 400, "Each pair needs a different meaning.");
@@ -64,8 +63,8 @@ class PracticeCatalogTests {
                 pair(6L, "六", "liù", "six"));
         when(matchingItemRepository.findInDisplayOrder(9L)).thenReturn(pairs);
 
-        List<Item> items = catalog.content(PracticeType.MATCHING, game).items();
-        List<Item> repeated = catalog.content(PracticeType.MATCHING, game).items();
+        List<Item> items = catalog.content(game).items();
+        List<Item> repeated = catalog.content(game).items();
 
         assertThat(items).hasSize(6);
         for (int index = 0; index < items.size(); index++) {
@@ -78,27 +77,27 @@ class PracticeCatalogTests {
 
     @Test
     void flashcardValidationRequiresAtLeastTwoDistinctMeanings() {
-        PracticeItemDto first = item("10", "你好", "nǐ hǎo", "hello").data();
-        PracticeItemDto sameMeaning = item("11", "您好", "nín hǎo", "Hello!").data();
+        PracticeItemDto first = PracticeItemDto.word("你好", "nǐ hǎo", "hello");
+        PracticeItemDto sameMeaning = PracticeItemDto.word("您好", "nín hǎo", "Hello!");
         var oneCard = new PracticeSetRequest("Solo", LearningStage.GUIDED, 1, List.of(first), null, List.of());
         var duplicateMeaning = new PracticeSetRequest(
                 "Dup", LearningStage.GUIDED, 1, List.of(first, sameMeaning), null, List.of());
 
-        assertHttpError(() -> catalog.update(PracticeType.FLASHCARDS, new Flashcard(), oneCard),
+        assertHttpError(() -> catalog.update(new Flashcard(), oneCard),
                 400, "Add at least 2 cards with different meanings.");
-        assertHttpError(() -> catalog.update(PracticeType.FLASHCARDS, new Flashcard(), duplicateMeaning),
+        assertHttpError(() -> catalog.update(new Flashcard(), duplicateMeaning),
                 400, "Add at least 2 cards with different meanings.");
     }
 
     @Test
     void tracingValidationEnforcesPerCharacterStrokeBoundsEvenWithoutPerCharacterList() {
-        PracticeItemDto twoChars = item("0", "你好", "nǐ hǎo", "hello").data();
+        PracticeItemDto twoChars = PracticeItemDto.word("你好", "nǐ hǎo", "hello");
         var tooFew = new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(twoChars), 1, List.of());
         var tooMany = new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(twoChars), 121, List.of());
 
-        assertHttpError(() -> catalog.update(PracticeType.TRACING, new TracingExercise(), tooFew),
+        assertHttpError(() -> catalog.update(new TracingExercise(), tooFew),
                 400, "Each character needs 1 to 60 strokes.");
-        assertHttpError(() -> catalog.update(PracticeType.TRACING, new TracingExercise(), tooMany),
+        assertHttpError(() -> catalog.update(new TracingExercise(), tooMany),
                 400, "Each character needs 1 to 60 strokes.");
     }
 
@@ -107,16 +106,15 @@ class PracticeCatalogTests {
         Item first = item("10", "你好", "nǐ hǎo", "hello");
         Item second = item("11", "谢谢", "xièxie", "thank you");
         GradableItem question = PracticeCatalog.flashcardQuestion(
-                new SetContent(List.of(first, second), null, null), first);
+                new SetContent(List.of(first, item("12", "您好", "nín hǎo", "Hello!"), second), null, null), first);
 
         assertThat(question.answerKind()).isEqualTo(AnswerKind.CHOICE);
-        assertThat(question.options()).hasSize(2);
+        assertThat(question.options()).extracting(ChoiceOptionDto::text).containsExactlyInAnyOrder("hello", "thank you");
         assertThat(question.audioText()).isEqualTo("你好");
     }
 
     private static Item item(String key, String hanzi, String pinyin, String meaning) {
-        return new Item(key, new PracticeItemDto(hanzi, pinyin, meaning, null, null, null, null,
-                List.of(), null, null, null), null);
+        return new Item(key, PracticeItemDto.word(hanzi, pinyin, meaning), null);
     }
 
     private static MatchingGameItem pair(long id, String hanzi, String pinyin, String meaning) {

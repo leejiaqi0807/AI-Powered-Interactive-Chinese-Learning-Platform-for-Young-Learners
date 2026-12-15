@@ -7,8 +7,9 @@ interface VideoMetadata {
 }
 
 /** Reads the picture dimensions and duration exposed by this browser. Unsupported or stalled metadata stays unknown. */
-export function probeVideoMetadata(file: File, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<VideoMetadata | null> {
+export function probeVideoMetadata(file: File, signal?: AbortSignal): Promise<VideoMetadata | null> {
   return new Promise((resolve) => {
+    if (signal?.aborted) return resolve(null)
     let url: string
     try {
       url = URL.createObjectURL(file)
@@ -18,11 +19,14 @@ export function probeVideoMetadata(file: File, timeoutMs = DEFAULT_TIMEOUT_MS): 
     }
     const probe = document.createElement('video')
     let settled = false
-    const timeout = window.setTimeout(() => finish(null), timeoutMs)
+    const cancel = () => finish(null)
+    const timeout = window.setTimeout(cancel, DEFAULT_TIMEOUT_MS)
+    signal?.addEventListener('abort', cancel)
     function finish(metadata: VideoMetadata | null): void {
       if (settled) return
       settled = true
       window.clearTimeout(timeout)
+      signal?.removeEventListener('abort', cancel)
       probe.onloadedmetadata = null
       probe.onerror = null
       probe.removeAttribute('src')
@@ -43,7 +47,7 @@ export function probeVideoMetadata(file: File, timeoutMs = DEFAULT_TIMEOUT_MS): 
         durationSeconds: seconds !== null && seconds >= 0 && seconds <= MAX_DURATION_SECONDS ? seconds : null,
       })
     }
-    probe.onerror = () => finish(null)
+    probe.onerror = cancel
     probe.src = url
   })
 }

@@ -146,6 +146,15 @@ describe('openFileDownload', () => {
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:test-download-url')
   })
 
+  it('respects a closed preview tab without allocating a URL or forcing a save', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    Object.assign(tab, { closed: true })
+    await openFileDownload(async () => ({ blob: new Blob(['photo'], { type: 'image/jpeg' }) }), 'photo')
+    expect(createObjectURL).not.toHaveBeenCalled()
+    expect(click).not.toHaveBeenCalled()
+    expect(tab.close).not.toHaveBeenCalled()
+  })
+
   it('also releases an allocated URL if navigating the preview tab fails', async () => {
     Object.defineProperty(tab.location, 'href', {
       set() {

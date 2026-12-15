@@ -7,12 +7,10 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -44,6 +42,7 @@ import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearnLessonRepository;
+import com.example.aichinese.repository.LearnLessonRepository.PathEntry;
 import com.example.aichinese.repository.LearnQuestionRepository;
 import com.example.aichinese.repository.LearnUnitPhraseRepository;
 import com.example.aichinese.repository.LearnUnitRepository;
@@ -51,7 +50,6 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.StudentLearningAccessService;
-import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.learn.LearnPathModel.StopNode;
 import com.example.aichinese.service.learn.LearnPathModel.UnitNode;
 
@@ -75,7 +73,6 @@ public class LearnPathService {
     private final HintPolicyService hintPolicyService;
     private final StudentLearningAccessService accessService;
     private final OperationReceipts receipts;
-    private final CurrentAccount currentAccount;
 
     // Path
 
@@ -113,9 +110,7 @@ public class LearnPathService {
         LearnUnit unit = unitRepository.findById(unitId)
                 .filter(found -> found.getPublishStatus() == PublishStatus.PUBLISHED)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This unit is not on the learning path."));
-        List<GuidebookResponse.Phrase> phrases = phraseRepository.findByUnitIdOrderByPositionAscIdAsc(unitId).stream()
-                .map(phrase -> new GuidebookResponse.Phrase(phrase.getHanzi(), phrase.getPinyin(), phrase.getMeaning()))
-                .toList();
+        List<GuidebookResponse.Phrase> phrases = phraseRepository.findByUnitIdOrderByPositionAscIdAsc(unitId);
         List<String> tips = unit.getGuidebookTips() == null
                 ? List.of()
                 : Arrays.stream(unit.getGuidebookTips().split("\\R")).map(String::strip).filter(tip -> !tip.isEmpty()).toList();
@@ -143,10 +138,7 @@ public class LearnPathService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AnswerCheckResponse check(
             SecurityUserDetails currentUser, Long lessonId, QuestionAnswerRequest answer, UUID operationId) {
-        if (operationId != null) {
-            currentAccount.lock(currentUser);
-        }
-        StudentProfile student = accessService.requireStudent(currentUser);
+        StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
         StopNode stop = openStop(model(student), lessonId);
         LearnQuestion question = lessonQuestion(lessonId, answer.questionId());
         return receipts.run(operationId, currentUser.getUserId(), List.of("learn.check", lessonId, answer),
@@ -195,21 +187,20 @@ public class LearnPathService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LessonCompleteResponse complete(
             SecurityUserDetails currentUser, Long lessonId, LessonCompleteRequest request, UUID operationId) {
-        if (operationId != null) {
-            currentAccount.lock(currentUser);
-        }
-        StudentProfile student = accessService.requireStudent(currentUser);
+        StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
         // Acquire the student's XP lock before reading the path so concurrent completions serialize cleanly.
         XpService.XpSession session = xpService.begin(student);
-        PathInputs inputs = pathInputs(session.student());
-        LearnPathModel before = inputs.model();
-        LearnLesson lesson = openStop(before, lessonId).lesson();
+        List<PathEntry> entries = lessonRepository.findStudentPath(session.student().getId());
+        LearnPathModel before = new LearnPathModel(entries, null);
+        StopNode stop = openStop(before, lessonId);
         return receipts.run(operationId, currentUser.getUserId(), List.of("learn.complete", lessonId, request),
-                LessonCompleteResponse.class, () -> complete(session, inputs, before, lesson, request));
+                LessonCompleteResponse.class, () -> complete(session, entries, before, stop, request));
     }
 
     private LessonCompleteResponse complete(
-            XpService.XpSession session, PathInputs inputs, LearnPathModel before, LearnLesson lesson, LessonCompleteRequest request) {
+            XpService.XpSession session, List<PathEntry> entries, LearnPathModel before, StopNode stop,
+            LessonCompleteRequest request) {
+        LearnLesson lesson = stop.lesson();
         List<LearnQuestion> questions = playableQuestions(lesson.getId());
         Map<Long, String> answers =
                 LearnAnswers.firstAnswers(request.answers(), QuestionAnswerRequest::questionId, QuestionAnswerRequest::answer);
@@ -232,7 +223,7 @@ public class LearnPathService {
             recordCompletion(session.student(), lesson, accuracy, session.sessionTimestamp());
             session.award(XpService.SOURCE_LEARN_LESSON, lesson.getId(), lesson.getXpReward(), lesson.getTitle());
             session.finishedLessonOrSet();
-            LearnPathModel after = inputs.withCompleted(lesson.getId(), before);
+            LearnPathModel after = stop.state() == StopState.DONE ? before : new LearnPathModel(entries, lesson.getId());
             // The unit's last lesson makes it done; the level checkpoint after it is not part of the unit.
             if (after.unit(lesson.getUnit().getId()).map(unit -> unit.state() == UnitState.DONE).orElse(false)) {
                 session.badge(RewardBadge.UNIT_CHAMPION);
@@ -268,7 +259,7 @@ public class LearnPathService {
                         RewardRules.CHECKPOINT_PASS_PERCENT,
                         stop.state()))
                 .orElse(null);
-        boolean locked = units.stream().allMatch(unit -> unit.state() == UnitState.LOCKED);
+        boolean locked = unitViews.stream().allMatch(unit -> unit.state() == UnitState.LOCKED);
         return new LearnPathResponse.Level(level, units.get(0).unit().getHskLevel(), locked, unitViews, checkpoint);
     }
 
@@ -341,29 +332,7 @@ public class LearnPathService {
 
     /** The path as this student sees it now. */
     private LearnPathModel model(StudentProfile student) {
-        return pathInputs(student).model();
-    }
-
-    private PathInputs pathInputs(StudentProfile student) {
-        return new PathInputs(
-                unitRepository.findByPublishStatusOrderByPositionAsc(PublishStatus.PUBLISHED),
-                lessonRepository.findPathInOrder(),
-                Set.copyOf(completionRepository.findCompletedLessonIds(student.getId())));
-    }
-
-    private record PathInputs(List<LearnUnit> units, List<LearnLesson> lessons, Set<Long> completedIds) {
-        LearnPathModel model() {
-            return LearnPathModel.build(units, lessons, completedIds);
-        }
-
-        LearnPathModel withCompleted(Long lessonId, LearnPathModel before) {
-            if (completedIds.contains(lessonId)) {
-                return before;
-            }
-            Set<Long> nextCompleted = new HashSet<>(completedIds);
-            nextCompleted.add(lessonId);
-            return LearnPathModel.build(units, lessons, nextCompleted);
-        }
+        return new LearnPathModel(lessonRepository.findStudentPath(student.getId()), null);
     }
 
     private static StopNode openStop(LearnPathModel model, Long lessonId) {
@@ -391,7 +360,7 @@ public class LearnPathService {
         completion.setBestAccuracy(Math.max(completion.getBestAccuracy(), accuracy));
         completion.setLastCompletedAt(now);
         completion.setUpdatedAt(now);
-        completionRepository.saveAndFlush(completion);
+        completionRepository.save(completion);
     }
 
     /** The key of a Learn question's waiting mistake (one row per question and student). */

@@ -215,7 +215,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 
 import { adminOverviewApi, adminUsersApi } from '@/api/ops'
@@ -346,41 +346,24 @@ const {
   onPageChange: writeAddress,
 })
 
-function writeAddress(): void {
-  void router.replace({ query: { ...route.query, ...listQuery() } })
+function writeAddress(extra: LocationQueryRaw = {}): void {
+  void router.replace({ query: { ...route.query, ...listQuery(), ...extra } })
 }
 
-const followAddress = usePageFilters(
-  [keyword, actor, validFrom, validTo, action, userId, hasRangeError, matchedActions],
-  page,
-  log,
-  () => {
+usePageFilters([keyword, actor, validFrom, validTo, action, userId, hasRangeError, matchedActions], page, log, {
+  keys: ['q', 'actor', 'from', 'to', 'action', 'user'],
+  onEdit: () => {
     if (!hasRangeError.value) writeAddress()
   },
-)
-
-watch(
-  [
-    () => route.query.q,
-    () => route.query.actor,
-    () => route.query.from,
-    () => route.query.to,
-    () => route.query.action,
-    () => route.query.user,
-    () => route.query.page,
-  ],
-  () => {
-    if (route.name !== 'admin-audit-log') return
-    followAddress(pageFromQuery(route.query.page), () => {
-      restoreSearch(firstQueryText(route.query.q))
-      restoreActor(firstQueryText(route.query.actor))
-      from.value = queryDate('from')
-      to.value = queryDate('to')
-      action.value = queryAction()
-      userId.value = parseRecordId(route.query.user)
-    })
+  restore() {
+    restoreSearch(firstQueryText(route.query.q))
+    restoreActor(firstQueryText(route.query.actor))
+    from.value = queryDate('from')
+    to.value = queryDate('to')
+    action.value = queryAction()
+    userId.value = parseRecordId(route.query.user)
   },
-)
+})
 
 function clearFilters(): void {
   clearSearch()
@@ -411,16 +394,12 @@ const actionOptions = computed(() => {
 
 const selectedEntryId = computed(() => parseRecordId(route.query.entry))
 const listedEntry = computed(() => entries.value.find((entry) => entry.id === selectedEntryId.value))
-const offPageId = ref<number | null>(null)
-watch(
-  [selectedEntryId, listedEntry, log.loading],
-  ([id, listed, listLoading]) => {
-    if (listed || id === null) offPageId.value = null
-    else if (!listLoading) offPageId.value = id
-    else if (offPageId.value !== id) offPageId.value = null
-  },
-  { immediate: true },
-)
+const offPageId = computed<number | null>((previous) => {
+  const id = selectedEntryId.value
+  if (listedEntry.value || id === null) return null
+  // Keep an existing lookup across list reloads, but let a new list answer before starting another.
+  return log.loading.value && previous !== id ? null : id
+})
 const entryDetail = useRecordById(offPageId, adminOverviewApi.auditEntry)
 const selectedEntry = computed(() => listedEntry.value ?? entryDetail.data.value)
 
@@ -430,7 +409,7 @@ function onRowClick(id: number): void {
 }
 
 function selectEntry(id: number | null): void {
-  void router.replace({ query: { ...route.query, ...listQuery(), entry: id === null ? undefined : String(id) } })
+  writeAddress({ entry: id?.toString() })
 }
 
 const { exporting, exportError, toast, exportCsv } = useCsvExport({

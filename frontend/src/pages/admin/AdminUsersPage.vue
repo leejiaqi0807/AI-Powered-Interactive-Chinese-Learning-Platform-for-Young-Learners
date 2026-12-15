@@ -159,10 +159,10 @@
         :loading="detail.loading.value"
         :error="detail.error.value"
         :saving="saving"
-        :access-error="accessError"
+        :access-error="deactivateOpen ? null : accessError"
         @retry="detail.reload"
         @deactivate="openDeactivate"
-        @reactivate="reactivate"
+        @reactivate="changeAccess()"
       />
     </div>
 
@@ -170,10 +170,10 @@
       v-if="deactivateOpen && selectedUser"
       :user="selectedUser"
       :busy="saving"
-      :error="dialogError"
-      @cancel="deactivateOpen = false"
-      @clear-error="dialogFailure = null"
-      @confirm="confirmDeactivate"
+      :error="accessError"
+      @cancel="closeDeactivate"
+      @clear-error="accessFailure = null"
+      @confirm="changeAccess"
     />
 
     <AdminInviteDialog v-if="inviteOpen" @close="inviteOpen = false" @sent="onInviteSent" />
@@ -201,14 +201,12 @@ import RouteTabs, { type RouteTab } from '@/components/common/RouteTabs.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageFilters, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { USER_ROLES, type UserRole } from '@/types/api'
-import type { AdminUserDetail } from '@/types/ops'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
@@ -241,13 +239,13 @@ const page = ref(pageFromQuery(route.query.page))
 const hasFilters = computed(() => Boolean(keyword.value || role.value || account.value))
 
 // When the initial page is unfiltered, the main list response already carries the total account count.
-const accounts = useResource(() => adminUsersApi.list({ page: 0, size: 1 }), hasFilters.value)
+const accounts = useResource(async () => (await adminUsersApi.list({ page: 0, size: 1 })).totalItems, hasFilters.value)
 const tabs = computed<RouteTab[]>(() => [
   {
     label: t('adminUsers.tabAllUsers'),
     to: { name: 'admin-users' },
     icon: 'users',
-    count: accounts.data.value?.totalItems,
+    count: accounts.data.value ?? undefined,
     testId: 'admin-users-tab-all',
   },
 ])
@@ -272,7 +270,7 @@ const users = useResource(() =>
 )
 
 watch(users.data, (loaded) => {
-  if (loaded && !hasFilters.value) accounts.replace(loaded)
+  if (loaded && !hasFilters.value) accounts.replace(loaded.totalItems)
 })
 function loadMissingAccountCount(): void {
   if (hasFilters.value && accounts.data.value === null && !accounts.loading.value) void accounts.reload()
@@ -294,15 +292,14 @@ function writeAddress(): void {
   void router.replace({ query: { ...route.query, ...listQuery() } })
 }
 
-const followAddress = usePageFilters([keyword, role, account], page, users, () => void select(null))
-
-watch([() => route.query.q, () => route.query.role, () => route.query.account, () => route.query.page], () => {
-  if (route.name !== 'admin-users') return
-  followAddress(pageFromQuery(route.query.page), () => {
+usePageFilters([keyword, role, account], page, users, {
+  keys: ['q', 'role', 'account'],
+  onEdit: () => void select(null),
+  restore() {
     restoreSearch(firstQueryText(route.query.q))
     role.value = queryOption(route.query.role, USER_ROLES) ?? ''
     account.value = queryOption(route.query.account, ACCOUNT_OPTIONS) ?? ''
-  })
+  },
 })
 
 function clearFilters(): void {
@@ -336,17 +333,16 @@ async function selectUser(id: number): Promise<void> {
 // Deactivate (asks for a reason, A2.05) and reactivate (runs at once: it is easy to take back, X1.20).
 
 const deactivateOpen = ref(false)
-const { failure: dialogFailure, error: dialogError } = useRequestFailure()
 const { failure: accessFailure, error: accessError } = useRequestFailure()
 const pendingAccess = reactive(new Set<number>())
 const saving = computed(() => selectedId.value !== null && pendingAccess.has(selectedId.value))
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { guardRequest } = useStaleGuard()
 
-watch(selectedId, () => {
+function closeDeactivate(): void {
   deactivateOpen.value = false
   accessFailure.value = null
-})
+}
+watch(selectedId, closeDeactivate)
 
 function openInvite(): void {
   if (toastAction.value) hideToast()
@@ -356,63 +352,45 @@ function openInvite(): void {
 function openDeactivate(): void {
   if (saving.value) return
   if (toastAction.value) hideToast()
-  dialogFailure.value = null
   accessFailure.value = null
   deactivateOpen.value = true
 }
 
-async function changeAccess(
-  user: AdminUserDetail,
-  action: 'deactivate' | 'reactivate',
-  change: () => Promise<AdminUserDetail>,
-): Promise<boolean> {
-  const targetId = user.id
-  pendingAccess.add(targetId)
+// Only deactivation comes from the reason dialog. Each account has its own pending operation.
+async function changeAccess(reason?: string): Promise<void> {
+  const user = selectedUser.value
+  const deactivate = reason !== undefined
+  if (!user || user.active !== deactivate || pendingAccess.has(user.id)) return
+  accessFailure.value = null
+  pendingAccess.add(user.id)
   const isStale = guardRequest()
   try {
-    const updatedUser = await change()
-    if (isStale()) return false
+    const updated = deactivate
+      ? await adminUsersApi.deactivate(user.id, reason)
+      : await adminUsersApi.reactivate(user.id)
+    if (isStale()) return
     void users.reload()
-    const stillSelected = selectedId.value === updatedUser.id
-    if (stillSelected) {
-      detail.replace(updatedUser)
-      showToast(
-        t(action === 'deactivate' ? 'adminUsers.deactivated' : 'adminUsers.reactivated', { name: user.fullName }),
-      )
-    }
-    return stillSelected
+    if (selectedId.value !== user.id) return
+    detail.replace(updated)
+    showToast(t(deactivate ? 'adminUsers.deactivated' : 'adminUsers.reactivated', { name: user.fullName }))
   } catch (failure) {
-    if (!isStale() && selectedId.value === targetId) {
-      const target = action === 'deactivate' && deactivateOpen.value ? dialogFailure : accessFailure
-      target.value = {
+    if (!isStale() && selectedId.value === user.id) {
+      accessFailure.value = {
         reason: failure,
-        fallback: () => t(action === 'deactivate' ? 'adminUsers.deactivateFailed' : 'adminUsers.reactivateFailed'),
+        fallback: () => t(deactivate ? 'adminUsers.deactivateFailed' : 'adminUsers.reactivateFailed'),
       }
     }
-    return false
+    return
   } finally {
-    pendingAccess.delete(targetId)
+    pendingAccess.delete(user.id)
   }
-}
-
-async function confirmDeactivate(reason: string): Promise<void> {
-  const user = selectedUser.value
-  if (!user || pendingAccess.has(user.id)) return
-  dialogFailure.value = null
-  const done = await changeAccess(user, 'deactivate', () => adminUsersApi.deactivate(user.id, reason))
-  if (done && deactivateOpen.value) {
-    deactivateOpen.value = false
+  if (deactivate && deactivateOpen.value) {
+    closeDeactivate()
     await nextTick()
-    if (isUnmounted()) return
-    if (focusStayedOrDropped(document.getElementById('main-content'))) detailPanelRef.value?.focus()
+    if (!isStale() && selectedId.value === user.id && focusStayedOrDropped(document.getElementById('main-content'))) {
+      detailPanelRef.value?.focus()
+    }
   }
-}
-
-async function reactivate(): Promise<void> {
-  const user = selectedUser.value
-  if (!user || pendingAccess.has(user.id)) return
-  accessFailure.value = null
-  await changeAccess(user, 'reactivate', () => adminUsersApi.reactivate(user.id))
 }
 
 // Admin invites

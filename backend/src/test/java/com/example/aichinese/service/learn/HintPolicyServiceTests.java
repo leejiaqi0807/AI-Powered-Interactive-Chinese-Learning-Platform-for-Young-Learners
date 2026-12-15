@@ -2,7 +2,6 @@ package com.example.aichinese.service.learn;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -61,9 +60,9 @@ class HintPolicyServiceTests {
         when(accessService.lockProfile(student)).thenReturn(student);
         when(planRepository.findActivePlacement(student)).thenReturn(Optional.of(MandarinLevel.BEGINNER_1));
         when(settingRepository.findValueByKey(HintPolicyService.POLICY_KEY)).thenReturn(Optional.empty());
-        when(servedHintRepository.existsByStudentIdAndItemRefAndRunIdAndCreatedAtAfter(7L, itemRef, "run-1", lastAnswered))
-                .thenReturn(false)
-                .thenReturn(true);
+        when(servedHintRepository.usageForRun(7L, "run-1", scope + "%", itemRef))
+                .thenReturn(new ServedHintRepository.RunUsage(1, lastAnswered))
+                .thenReturn(new ServedHintRepository.RunUsage(1, lastAnswered.plusNanos(1000)));
 
         HintDto.Step firstRetryHint = service.hintInRun(student, scope, itemRef, run, ladder, studentId -> lastAnswered);
         HintDto.Step repeatedRetryHint = service.hintInRun(student, scope, itemRef, run, ladder, studentId -> lastAnswered);
@@ -74,7 +73,6 @@ class HintPolicyServiceTests {
         ArgumentCaptor<ServedHint> saved = ArgumentCaptor.forClass(ServedHint.class);
         verify(servedHintRepository).save(saved.capture());
         assertThat(saved.getValue().getCreatedAt()).isAfter(lastAnswered);
-        verify(servedHintRepository, never()).existsByStudentIdAndItemRefAndRunId(7L, itemRef, "run-1");
     }
 
     @Test

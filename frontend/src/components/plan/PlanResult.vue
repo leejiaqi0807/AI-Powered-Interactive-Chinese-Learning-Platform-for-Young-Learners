@@ -100,9 +100,7 @@ import { computed } from 'vue'
 
 import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { planPathMessages } from '@/plugins/planPathMessages'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan } from '@/types/plan'
 import { daysBetween, formatList, formatWeekdayDate, formatWeekdayLongDate } from '@/utils/format'
 
@@ -121,7 +119,7 @@ import PlanReportLink from './PlanReportLink.vue'
 const props = defineProps<{ plan: LearningPlan; skippedCheck?: boolean }>()
 const emit = defineEmits<{ reported: []; dailyGoal: [message: string] }>()
 
-const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] })
+const { t, locale } = useLocalMessages({ plan: planPathBundle })
 
 /** The lists stay short: the road and the rail on the next screen carry the rest. */
 const LIST_LENGTH = 3

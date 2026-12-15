@@ -81,9 +81,10 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation, openSessionDestination } from '@/composables/usePageNavigation'
+import { useRequestFailure } from '@/composables/useResource'
 import { accountMessages } from '@/plugins/accountMessages'
 import { useAuthStore } from '@/stores/auth'
-import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 
 const props = defineProps<{
@@ -98,20 +99,20 @@ const isUnmounted = useIsUnmounted()
 const warningId = `${useId()}-warning`
 
 const confirmText = ref('')
-const error = ref<string | null>(null)
+const { failure, error } = useRequestFailure()
 const busy = ref(false)
 const unconfirmedVersion = ref<number | null>(null)
 const signOutButton = ref<HTMLButtonElement | null>(null)
 const confirmed = computed(() => confirmText.value.trim().toLowerCase() === props.currentEmail.toLowerCase())
 
 watch(confirmText, () => {
-  error.value = null
+  failure.value = null
 })
 
 async function deleteAccount(): Promise<void> {
   if (!confirmed.value || busy.value || unconfirmedVersion.value !== null) return
   busy.value = true
-  error.value = null
+  failure.value = null
   const version = getAuthSessionVersion()
   try {
     await accountOpsApi.deleteAccount(confirmText.value.trim())
@@ -122,7 +123,7 @@ async function deleteAccount(): Promise<void> {
   } catch (reason) {
     if (!isUnmounted() && version === getAuthSessionVersion()) {
       if (isWriteOutcomeUnknown(reason)) unconfirmedVersion.value = version
-      else error.value = resolveApiError(reason, t('account.deleteError'))
+      else failure.value = { reason, fallback: () => t('account.deleteError') }
     }
   } finally {
     if (!isUnmounted()) {
@@ -143,11 +144,11 @@ async function goToSignIn(): Promise<void> {
     return
   }
   busy.value = true
-  error.value = null
+  failure.value = null
   try {
     if (await auth.logout()) await finishSessionEndNavigation(router, { name: 'auth' }, !isUnmounted())
   } catch (reason) {
-    if (!isUnmounted()) error.value = resolveApiError(reason)
+    if (!isUnmounted()) failure.value = { reason }
   } finally {
     if (!isUnmounted()) busy.value = false
   }

@@ -77,8 +77,10 @@ describe('useResource', () => {
     expect(resource.data.value).toBe('initial')
 
     const slow = resource.reload()
+    expect(resource.pending.value).toBe(true)
     expect(resource.loading.value).toBe(false)
     await resource.reload()
+    expect(resource.pending.value).toBe(false)
     first.resolve('stale')
     await slow
 
@@ -196,18 +198,37 @@ describe('useRecordById', () => {
 })
 
 describe('usePageFilters', () => {
-  function mountFilters() {
+  async function mountFilters() {
     const filter = ref('ALL')
     const page = ref(3)
     const data = ref<string | null>('loaded')
     const reload = vi.fn(async () => {})
     const onEdit = vi.fn()
-    const followAddress = withSetup(() => usePageFilters([filter], page, { data, reload }, onEdit)).result
+    const router = await testRouter('/admin/content?status=ALL&page=4')
+    withSetup(
+      () =>
+        usePageFilters(
+          [filter],
+          page,
+          { data, reload },
+          {
+            keys: ['status'],
+            onEdit,
+            restore: () => {
+              filter.value = String(router.currentRoute.value.query.status)
+            },
+          },
+        ),
+      [router],
+    )
+    function followAddress(page: number, status: string) {
+      router.currentRoute.value = { ...router.currentRoute.value, query: { page: String(page + 1), status } }
+    }
     return { filter, page, data, reload, onEdit, followAddress }
   }
 
   it('resets page to 0, clears data, notifies onEdit and reloads on filter changes', async () => {
-    const { filter, page, data, reload, onEdit } = mountFilters()
+    const { filter, page, data, reload, onEdit } = await mountFilters()
 
     filter.value = 'OPEN'
     await nextTick()
@@ -219,11 +240,9 @@ describe('usePageFilters', () => {
   })
 
   it('keeps the linked page without calling onEdit when followAddress updates filters, and preserves data for page-only changes', async () => {
-    const { filter, page, data, reload, onEdit, followAddress } = mountFilters()
+    const { page, data, reload, onEdit, followAddress } = await mountFilters()
 
-    followAddress(2, () => {
-      filter.value = 'OPEN'
-    })
+    followAddress(2, 'OPEN')
     await nextTick()
     expect(page.value).toBe(2)
     expect(data.value).toBeNull()
@@ -231,9 +250,7 @@ describe('usePageFilters', () => {
     expect(reload).toHaveBeenCalledTimes(1)
 
     data.value = 'page-2-rows'
-    followAddress(4, () => {
-      filter.value = 'OPEN'
-    })
+    followAddress(4, 'OPEN')
     await nextTick()
     expect(page.value).toBe(4)
     expect(data.value).toBe('page-2-rows')
@@ -242,13 +259,11 @@ describe('usePageFilters', () => {
   })
 
   it('still updates page and reloads when followAddress reverses a same-tick filter edit back to the committed value', async () => {
-    const { filter, page, reload, onEdit, followAddress } = mountFilters()
+    const { filter, page, reload, onEdit, followAddress } = await mountFilters()
 
-    // Edit filter then immediately revert via followAddress before Vue flushes the watcher.
+    // The queued address watcher restores ALL before Vue flushes the filter watcher.
+    followAddress(1, 'ALL')
     filter.value = 'CLOSED'
-    followAddress(1, () => {
-      filter.value = 'ALL'
-    })
     await nextTick()
 
     expect(page.value).toBe(1)

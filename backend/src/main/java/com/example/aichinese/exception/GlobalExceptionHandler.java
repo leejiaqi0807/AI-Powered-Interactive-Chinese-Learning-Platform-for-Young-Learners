@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -61,24 +62,15 @@ public class GlobalExceptionHandler {
     private static final Pattern FIELD_KEY_SEPARATORS = Pattern.compile("[.\\[\\]]+");
     private static final Pattern OUTER_DOTS = Pattern.compile("^\\.|\\.$");
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Void>> handleMethodArgumentNotValidException(
-            MethodArgumentNotValidException exception) {
-        log.warn("Bean validation rejected request body with HTTP 400 [requestId={}]: {} field error(s)",
-                RequestIdHolder.currentOrDash(),
-                exception.getBindingResult().getErrorCount());
-        return validationBadRequest(extractFieldErrors(exception));
-    }
-
-    /** A service's own field validation (rules that depend on saved state). */
-    @ExceptionHandler(FieldValidationException.class)
-    public ResponseEntity<ApiResponse<Void>> handleFieldValidationException(FieldValidationException exception) {
-        log.warn("Service validation rejected request with HTTP 400 [requestId={}]: {}",
-                RequestIdHolder.currentOrDash(), exception.fieldErrors().keySet());
-        Map<String, List<String>> fieldErrors = new LinkedHashMap<>();
-        exception.fieldErrors().forEach((field, messages) ->
-                messages.forEach(message -> addFieldError(fieldErrors, field, message)));
-        return validationBadRequest(fieldErrors);
+    /** Never build or expose per-field details for public authentication requests. */
+    @ExceptionHandler({MethodArgumentNotValidException.class, HandlerMethodValidationException.class,
+            ConstraintViolationException.class, FieldValidationException.class})
+    public ResponseEntity<ApiResponse<Void>> handleValidation(Exception exception) {
+        log.warn("Validation rejected request with HTTP 400 [requestId={}]: {}",
+                RequestIdHolder.currentOrDash(), exception.getClass().getSimpleName());
+        Map<String, List<String>> errors = shouldExposeFieldErrors() ? fieldErrors(exception) : Map.of();
+        return jsonError(HttpStatus.BAD_REQUEST)
+                .body(failure(FriendlyErrorMessageResolver.VALIDATION_FAILED, errors));
     }
 
     /** A body that cannot be read, a path or query value of the wrong type, or a missing parameter, header or cookie. */
@@ -90,7 +82,7 @@ public class GlobalExceptionHandler {
         log.warn("Unreadable request rejected with HTTP 400 [requestId={}]: {}",
                 RequestIdHolder.currentOrDash(), NestedExceptionUtils.getMostSpecificCause(exception).getClass().getSimpleName());
         ExceptionLogUtils.debugOrigin(log, exception);
-        return badRequest(FriendlyErrorMessageResolver.invalidRequestMessage());
+        return badRequest(FriendlyErrorMessageResolver.INVALID_REQUEST);
     }
 
     /**
@@ -109,7 +101,7 @@ public class GlobalExceptionHandler {
                 exception.getStatusCode().value(), RequestIdHolder.currentOrDash(), summary);
         return jsonError(exception.getStatusCode())
                 .headers(exception.getHeaders())
-                .body(failure(FriendlyErrorMessageResolver.invalidRequestMessage()));
+                .body(failure(FriendlyErrorMessageResolver.INVALID_REQUEST));
     }
 
     @ExceptionHandler(ResponseStatusException.class)
@@ -131,31 +123,13 @@ public class GlobalExceptionHandler {
         log.warn("Illegal argument rejected request with HTTP 400 [requestId={}]: {}",
                 RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
         ExceptionLogUtils.debugOrigin(log, exception);
-        return badRequest(FriendlyErrorMessageResolver.invalidRequestMessage());
-    }
-
-    @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ApiResponse<Void>> handleConstraintViolationException(
-            ConstraintViolationException exception) {
-        log.warn("Constraint violation rejected request with HTTP 400 [requestId={}]: {} violation(s)",
-                RequestIdHolder.currentOrDash(),
-                exception.getConstraintViolations().size());
-        return validationBadRequest(extractFieldErrors(exception));
-    }
-
-    @ExceptionHandler(HandlerMethodValidationException.class)
-    public ResponseEntity<ApiResponse<Void>> handleMethodValidationException(
-            HandlerMethodValidationException exception) {
-        log.warn("Handler method validation rejected request with HTTP 400 [requestId={}]: {} error(s)",
-                RequestIdHolder.currentOrDash(),
-                exception.getAllErrors().size());
-        return validationBadRequest(extractFieldErrors(exception));
+        return badRequest(FriendlyErrorMessageResolver.INVALID_REQUEST);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleNoResourceFoundException() {
         return jsonError(HttpStatus.NOT_FOUND)
-                .body(failure(FriendlyErrorMessageResolver.notFoundMessage()));
+                .body(failure(FriendlyErrorMessageResolver.NOT_FOUND));
     }
 
     /** Also handles {@link MaxUploadSizeExceededException}, a MultipartException itself. */
@@ -163,12 +137,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleMultipartException(MultipartException exception) {
         if (exception.contains(MaxUploadSizeExceededException.class)) {
             return jsonError(HttpStatus.PAYLOAD_TOO_LARGE)
-                    .body(failure(FriendlyErrorMessageResolver.uploadTooLargeMessage()));
+                    .body(failure(FriendlyErrorMessageResolver.UPLOAD_TOO_LARGE));
         }
         log.warn("Multipart request rejected with HTTP 400 [requestId={}]: {}",
                 RequestIdHolder.currentOrDash(), NestedExceptionUtils.getMostSpecificCause(exception).getClass().getSimpleName());
         ExceptionLogUtils.debugOrigin(log, exception);
-        return badRequest(FriendlyErrorMessageResolver.uploadFailedMessage());
+        return badRequest(FriendlyErrorMessageResolver.UPLOAD_FAILED);
     }
 
     /** A required multipart part (for example {@code file}) is missing: a client error, not a server fault. */
@@ -177,7 +151,7 @@ public class GlobalExceptionHandler {
             MissingServletRequestPartException exception) {
         log.warn("Missing multipart part rejected with HTTP 400 [requestId={}]: {}",
                 RequestIdHolder.currentOrDash(), exception.getRequestPartName());
-        return badRequest(FriendlyErrorMessageResolver.uploadFailedMessage());
+        return badRequest(FriendlyErrorMessageResolver.UPLOAD_FAILED);
     }
 
     /**
@@ -190,7 +164,7 @@ public class GlobalExceptionHandler {
                 RequestIdHolder.currentOrDash(), exception.getMostSpecificCause().getClass().getSimpleName());
         ExceptionLogUtils.debugOrigin(log, exception);
         return jsonError(HttpStatus.CONFLICT)
-                .body(failure(FriendlyErrorMessageResolver.conflictMessage()));
+                .body(failure(FriendlyErrorMessageResolver.CONFLICT));
     }
 
     /** Client closed the connection mid-stream (video seeking, aborted SSE): nothing can be written back. */
@@ -211,7 +185,7 @@ public class GlobalExceptionHandler {
                 RequestIdHolder.currentOrDash(), summary);
         ExceptionLogUtils.debugOrigin(log, exception);
         return jsonError(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(failure(FriendlyErrorMessageResolver.serverUnavailableMessage()));
+                .body(failure(FriendlyErrorMessageResolver.SERVER_UNAVAILABLE));
     }
 
     /** Successful requests may produce a stream or a file. The API error envelope always uses JSON. */
@@ -223,46 +197,32 @@ public class GlobalExceptionHandler {
         return jsonError(HttpStatus.BAD_REQUEST).body(failure(message));
     }
 
-    private static ResponseEntity<ApiResponse<Void>> validationBadRequest(Map<String, List<String>> fieldErrors) {
-        Map<String, List<String>> safeFieldErrors = shouldExposeFieldErrors() ? fieldErrors : Map.of();
-        return jsonError(HttpStatus.BAD_REQUEST)
-                .body(failure(FriendlyErrorMessageResolver.validationFailedMessage(), safeFieldErrors));
+    /** Conversion failures include internal Java type names. Only expose user-facing constraint messages. */
+    private static Map<String, List<String>> fieldErrors(Exception exception) {
+        Map<String, List<String>> errors = new LinkedHashMap<>();
+        switch (exception) {
+            case FieldValidationException service -> service.fieldErrors().forEach((field, messages) ->
+                    messages.forEach(message -> addFieldError(errors, field, message)));
+            case ConstraintViolationException constraints -> constraints.getConstraintViolations().forEach(violation ->
+                    addFieldError(errors, lastPathSegment(violation.getPropertyPath()), violation.getMessage()));
+            case MethodArgumentNotValidException body -> body.getFieldErrors().forEach(error ->
+                    addConstraint(errors, error, null));
+            case HandlerMethodValidationException method -> method.getParameterValidationResults().forEach(result ->
+                    result.getResolvableErrors().forEach(error ->
+                            addConstraint(errors, error, result.getMethodParameter().getParameterName())));
+            default -> { }
+        }
+        return errors;
     }
 
-    /**
-     * Only the constraint messages, which are written for users. A form field that could not be converted (an unknown
-     * support topic) has a default message full of Java type names; the response then only has the generic message.
-     */
-    private static Map<String, List<String>> extractFieldErrors(MethodArgumentNotValidException exception) {
-        Map<String, List<String>> fieldErrors = new LinkedHashMap<>();
-        exception.getBindingResult().getFieldErrors().stream()
-                .filter(error -> !error.isBindingFailure())
-                .forEach(error -> addFieldError(fieldErrors, error.getField(), error.getDefaultMessage()));
-        return fieldErrors;
-    }
-
-    private static Map<String, List<String>> extractFieldErrors(ConstraintViolationException exception) {
-        Map<String, List<String>> fieldErrors = new LinkedHashMap<>();
-        exception.getConstraintViolations().forEach(violation ->
-                addFieldError(fieldErrors, lastPathSegment(violation.getPropertyPath()), violation.getMessage()));
-        return fieldErrors;
-    }
-
-    private static Map<String, List<String>> extractFieldErrors(HandlerMethodValidationException exception) {
-        Map<String, List<String>> fieldErrors = new LinkedHashMap<>();
-        exception.getParameterValidationResults().forEach(result -> {
-            String paramName = result.getMethodParameter().getParameterName();
-            result.getResolvableErrors().forEach(error -> {
-                if (error instanceof FieldError fieldError && fieldError.isBindingFailure()) {
-                    return;
-                }
-                String field = error instanceof FieldError fieldError
-                        ? fieldError.getField()
-                        : paramName;
-                addFieldError(fieldErrors, field, error.getDefaultMessage());
-            });
-        });
-        return fieldErrors;
+    private static void addConstraint(Map<String, List<String>> errors, MessageSourceResolvable error, String field) {
+        if (error instanceof FieldError binding) {
+            if (binding.isBindingFailure()) {
+                return;
+            }
+            field = binding.getField();
+        }
+        addFieldError(errors, field, error.getDefaultMessage());
     }
 
     private static void addFieldError(Map<String, List<String>> fieldErrors, String field, String message) {

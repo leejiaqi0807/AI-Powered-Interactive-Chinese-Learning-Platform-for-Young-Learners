@@ -1,4 +1,4 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useContentTabCount, type ListedContentKey } from '@/components/admin/adminContentCounts'
@@ -8,14 +8,14 @@ import { CONTENT_STATUSES, type ContentStatus, type PageResponse } from '@/types
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
 
 interface AdminContentListQuery<TType extends string> {
-  keyword: string
-  type: TType | ''
-  status: ContentStatus | ''
+  keyword?: string
+  type?: TType
+  status?: ContentStatus
   page: number
+  size: number
 }
 
 interface AdminContentListOptions<TType extends string, TItem> {
-  routeName: string
   types: readonly TType[]
   tabKey: ListedContentKey
   load: (query: AdminContentListQuery<TType>) => Promise<PageResponse<TItem>>
@@ -35,16 +35,17 @@ export function useAdminContentList<TType extends string, TItem>(options: AdminC
     restore: restoreSearch,
     clear: clearSearch,
   } = useDebouncedSearch(firstQueryText(route.query.q))
-  const type = ref<TType | ''>(queryOption(route.query.type, options.types) ?? '') as Ref<TType | ''>
+  const type = shallowRef<TType | ''>(queryOption(route.query.type, options.types) ?? '')
   const status = ref<ContentStatus | ''>(queryOption(route.query.status, CONTENT_STATUSES) ?? '')
   const page = ref(pageFromQuery(route.query.page))
 
   const resource = useResource(() =>
     options.load({
-      keyword: keyword.value,
-      type: type.value,
-      status: status.value,
+      keyword: keyword.value || undefined,
+      type: type.value || undefined,
+      status: status.value || undefined,
       page: page.value,
+      size: 10,
     }),
   )
 
@@ -65,15 +66,14 @@ export function useAdminContentList<TType extends string, TItem>(options: AdminC
     onPageChange: writeAddress,
   })
 
-  const followAddress = usePageFilters([keyword, type, status], page, resource, writeAddress)
-
-  watch([() => route.query.q, () => route.query.type, () => route.query.status, () => route.query.page], () => {
-    if (route.name !== options.routeName) return
-    followAddress(pageFromQuery(route.query.page), () => {
+  usePageFilters([keyword, type, status], page, resource, {
+    keys: ['q', 'type', 'status'],
+    onEdit: writeAddress,
+    restore() {
       restoreSearch(firstQueryText(route.query.q))
       type.value = queryOption(route.query.type, options.types) ?? ''
       status.value = queryOption(route.query.status, CONTENT_STATUSES) ?? ''
-    })
+    },
   })
 
   const filtered = computed(() => Boolean(keyword.value || type.value || status.value))

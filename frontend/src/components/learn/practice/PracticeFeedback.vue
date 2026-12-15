@@ -23,8 +23,5 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 
 /** Shows the answer check. The completion receipt supplies the reward on the result screen. */
-withDefaults(defineProps<{ id?: string; correct: boolean; title: string; note?: string }>(), {
-  id: undefined,
-  note: '',
-})
+defineProps<{ id?: string; correct: boolean; title: string; note?: string }>()
 </script>

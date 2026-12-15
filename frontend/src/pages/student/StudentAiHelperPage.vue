@@ -97,7 +97,6 @@ import { useToast } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { shownAiNotice } from '@/plugins/aiSafetyMessages'
 import { formatDateTime, parseDate } from '@/utils/format'
-import type { AiHelperFeature } from '@/types/ai'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { firstQueryText } from '@/utils/routeQuery'
 
@@ -114,11 +113,16 @@ const { toast, toastAction, showToast } = useToast()
 
 /** The five modes in tab order. */
 const TABS = {
-  talk: { component: AiTalkTab, label: 'aiHelper.talk', icon: 'mic' },
-  ask: { component: AiAskTab, label: 'aiHelper.tabAsk', icon: 'chat' },
-  quiz: { component: AiGeneratorTab, label: 'aiHelper.quickQuiz', icon: 'checklist' },
-  story: { component: AiGeneratorTab, label: 'aiHelper.story', icon: 'learn' },
-  voice: { component: AiVoiceTab, label: 'aiHelper.tabVoice', icon: 'audio' },
+  talk: { component: AiTalkTab, label: 'aiHelper.talk', icon: 'mic', features: ['XIAOMEI_CONVERSATION'] },
+  ask: { component: AiAskTab, label: 'aiHelper.tabAsk', icon: 'chat', features: ['CHAT_TUTOR'] },
+  quiz: { component: AiGeneratorTab, label: 'aiHelper.quickQuiz', icon: 'checklist', features: ['QUIZ_GENERATOR'] },
+  story: { component: AiGeneratorTab, label: 'aiHelper.story', icon: 'learn', features: ['STORY_GENERATOR'] },
+  voice: {
+    component: AiVoiceTab,
+    label: 'aiHelper.tabVoice',
+    icon: 'audio',
+    features: ['PRONUNCIATION_CHECK', 'HANDWRITING_CHECK'],
+  },
 } as const
 
 const statusResource = useResource(aiHelperApi.status)
@@ -140,28 +144,14 @@ const tab = computed<AiTab>(() => {
 
 const quotaReset = computed(() => parseDate(status.value?.dailyQuotaResetsAt))
 const limitReached = computed(() => Boolean(status.value && status.value.usedToday >= status.value.dailyLimit))
-/** The AI features each mode uses: one of them working is enough for the mode. */
-const TAB_FEATURES: Record<AiTab, readonly AiHelperFeature[]> = {
-  talk: ['XIAOMEI_CONVERSATION'],
-  ask: ['CHAT_TUTOR'],
-  quiz: ['QUIZ_GENERATOR'],
-  story: ['STORY_GENERATOR'],
-  voice: ['PRONUNCIATION_CHECK', 'HANDWRITING_CHECK'],
-}
+/** Either check makes Voice available. Other tabs each use one text feature. */
 const blocked = computed<AiBlockedReason>(() => {
   const current = status.value
   if (!current) return null
-  if (!TAB_FEATURES[tab.value].some((feature) => current.features[feature])) return 'unavailable'
+  if (!TABS[tab.value].features.some((feature) => current.features[feature])) return 'unavailable'
   return limitReached.value ? 'limit' : null
 })
 
-/** SparkBot's and Xiaomei's text features: when none works, the outage line speaks for all of them. */
-const LEARNER_TEXT_FEATURES: readonly AiHelperFeature[] = [
-  'CHAT_TUTOR',
-  'XIAOMEI_CONVERSATION',
-  'QUIZ_GENERATOR',
-  'STORY_GENERATOR',
-]
 /**
  * Why the mode is unavailable: the checks, or every text feature, are out (an outage: try again later); or only this
  * mode's own feature, which an admin may have switched off (a neutral line naming the mode).
@@ -171,7 +161,10 @@ const unavailableCopy = computed(() => {
   if (tab.value === 'voice') {
     return { title: t('aiHelper.checksUnavailableTitle'), message: t('aiHelper.unavailableMessage') }
   }
-  if (!LEARNER_TEXT_FEATURES.some((feature) => features?.[feature] === true)) {
+  const textAvailable = Object.entries(TABS).some(
+    ([key, mode]) => key !== 'voice' && mode.features.some((feature) => features?.[feature]),
+  )
+  if (!textAvailable) {
     return { title: t('aiHelper.unavailableTitle'), message: t('aiHelper.unavailableMessage') }
   }
   return {

@@ -26,14 +26,14 @@ import com.example.aichinese.service.ai.AiRoute;
 import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.service.ai.AiProviderPrompt;
 import com.example.aichinese.service.ai.AiProviderResult;
-import com.example.aichinese.service.ai.OpenAiResponsesAiProviderClient;
+import com.example.aichinese.service.ai.AiProviderClient;
 import com.example.aichinese.support.StubHttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.BooleanNode;
 
 /**
- * Unit coverage for {@code OpenAiResponsesAiProviderClient}, the default provider named in the
+ * Unit coverage for Responses, the default provider named in the
  * proposal (OpenAI Responses API, GPT-5.6 Luna): request shape, response parsing and the
  * never-throw failure contract (Proposal Table 6.2, AI-integration testing).
  */
@@ -312,12 +312,8 @@ class OpenAiResponsesAiProviderClientTests {
         }
     }
 
-    private OpenAiResponsesAiProviderClient client(AiProperties properties) {
-        return new OpenAiResponsesAiProviderClient(properties, restTemplateBuilder);
-    }
-
     private AiProviderResult generate(AiProperties properties, AiProviderPrompt prompt) {
-        return client(properties).generateText(AiTestSupport.target(properties), prompt);
+        return new AiProviderClient(properties, restTemplateBuilder).generateText(AiTestSupport.target(properties), prompt);
     }
 
     private static AiProperties properties(StubHttpServer server) {

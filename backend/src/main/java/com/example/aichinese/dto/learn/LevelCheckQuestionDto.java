@@ -11,6 +11,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import com.example.aichinese.entity.LevelCheckOption;
+import com.example.aichinese.entity.LevelCheckQuestion;
 import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
@@ -68,6 +70,14 @@ public final class LevelCheckQuestionDto {
             text = strip(text);
             explanation = trimToNull(explanation);
         }
+
+        public void applyTo(LevelCheckOption option, LevelCheckQuestion question, int position) {
+            option.setQuestion(question);
+            option.setPosition(position);
+            option.setOptionText(text);
+            option.setCorrect(correct);
+            option.setExplanation(explanation);
+        }
     }
 
     public record Request(
@@ -106,6 +116,18 @@ public final class LevelCheckQuestionDto {
             pinyin = trimToNull(pinyin);
             audioText = trimToNull(audioText);
             options = immutableListOrNull(options);
+        }
+
+        /** Only editable fields. Answer counts belong to the learner's submissions. */
+        public void applyTo(LevelCheckQuestion question) {
+            question.setPrompt(prompt);
+            question.setHanzi(hanzi);
+            question.setPinyin(pinyin);
+            question.setAudioText(audioText);
+            question.setSkill(skill);
+            question.setDifficulty(difficulty);
+            question.setMandarinLevel(level);
+            question.setPublishStatus(status);
         }
     }
 }

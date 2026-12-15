@@ -36,10 +36,10 @@ class QuizScoringTests {
 
     @Test
     void trueFalseAndToneQuestionsAreOptionBased() {
-        assertThat(QuizScoring.isOptionBased(question(QuizQuestionType.TRUE_FALSE, "TRUE"))).isTrue();
-        assertThat(QuizScoring.isOptionBased(question(QuizQuestionType.CHOOSE_TONE, "mā"))).isTrue();
-        assertThat(QuizScoring.isOptionBased(question(QuizQuestionType.FILL_BLANK, "hǎo"))).isFalse();
-        assertThat(QuizScoring.isOptionBased(question(QuizQuestionType.REARRANGE_SENTENCE, "我是学生"))).isFalse();
+        assertThat(QuizQuestionType.TRUE_FALSE.isOptionBased()).isTrue();
+        assertThat(QuizQuestionType.CHOOSE_TONE.isOptionBased()).isTrue();
+        assertThat(QuizQuestionType.FILL_BLANK.isOptionBased()).isFalse();
+        assertThat(QuizQuestionType.REARRANGE_SENTENCE.isOptionBased()).isFalse();
     }
 
     @Test

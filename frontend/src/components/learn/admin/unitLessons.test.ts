@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
 
-import { adminLearningPathMessages } from '@/plugins/adminLearningPathMessages'
-import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
+import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
 import { i18n } from '@/plugins/i18n'
 import type { AdminUnitRow } from '@/types/learn'
 
@@ -14,7 +13,7 @@ function translatorFor(locale: 'en' | 'ms' | 'zh-CN') {
     locale,
     messages: {
       [locale]: {
-        adminLearning: { ...adminLearningSharedMessages[locale], ...adminLearningPathMessages[locale] },
+        adminLearning: adminLearningPathBundle[locale],
         hsk: i18n.global.messages.value[locale].hsk,
       },
     },

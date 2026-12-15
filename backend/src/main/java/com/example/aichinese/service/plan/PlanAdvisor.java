@@ -67,11 +67,9 @@ public class PlanAdvisor {
         try {
             var result = gateway.execute(AiGateway.AiCall.json(
                     user, sessionId, AiFeatureKey.LEARNING_PLAN, language, prompt,
-                    json -> AiJson.hasText(json, "summary") && json.get("steps") instanceof List<?>));
-            if (!result.succeeded()) {
-                return Optional.empty();
-            }
-            return Optional.of(parse(result.json(), candidates));
+                    json -> json.get("steps") instanceof List<?> && AiJson.hasText(json, "summary")
+                            ? parse(json, candidates) : null));
+            return Optional.ofNullable(result.value());
         } catch (ResponseStatusException exception) {
             if (exception.getStatusCode().value() == TOO_MANY_REQUESTS.value()) {
                 // The daily AI limit: the plan is still built, from rules.
@@ -128,10 +126,9 @@ public class PlanAdvisor {
                     .append(unit.lessons().stream().map(stop -> stop.title()).collect(Collectors.joining(", ")))
                     .append(")\n");
         }
-        List<PlanCatalogue.ClassOption> joinedClasses = candidates.classes().stream()
-                .filter(PlanCatalogue.ClassOption::joined).toList();
-        List<PlanCatalogue.ClassOption> optionalClasses = candidates.classes().stream()
-                .filter(option -> !option.joined()).toList();
+        var classes = candidates.classes().stream().collect(Collectors.partitioningBy(PlanCatalogue.ClassOption::joined));
+        var joinedClasses = classes.get(true);
+        var optionalClasses = classes.get(false);
         int maxOptional = Math.max(0, PlanComposer.MAX_PLAN_CLASSES - joinedClasses.size());
         if (!joinedClasses.isEmpty()) {
             prompt.append("Classes the student already joined (include these):\n");
@@ -201,10 +198,9 @@ public class PlanAdvisor {
 
     /** Keeps only what can be trusted: known ids (each once), a known level, and texts within their limits. */
     public static PlanComposer.AiDraft parse(Map<String, Object> json, PlanComposer.Candidates candidates) {
-        Set<Long> unitIds = candidates.units().stream().map(PlanCatalogue.Unit::id).collect(Collectors.toSet());
-        Set<Long> classIds = candidates.classes().stream().map(PlanCatalogue.ClassOption::id).collect(Collectors.toSet());
+        Set<Long> unitIds = candidates.units().stream().map(PlanCatalogue.Unit::id).collect(Collectors.toCollection(HashSet::new));
+        Set<Long> classIds = candidates.classes().stream().map(PlanCatalogue.ClassOption::id).collect(Collectors.toCollection(HashSet::new));
         // By the step an id names, not its spelling: "U12" and "u012" are the same unit.
-        Set<PlanComposer.StepRef> seen = new HashSet<>();
         List<PlanComposer.DraftStep> steps = new ArrayList<>();
         for (Map<?, ?> item : AiJson.objects(json, "steps", MAX_STEPS, item -> item)) {
             String id = TextUtils.trimToNull(AiJson.text(item, "id"));
@@ -214,8 +210,7 @@ public class PlanAdvisor {
                 default -> null;
             };
             Long refId = kind == null ? null : parseId(id.substring(1));
-            boolean known = refId != null && (kind == PlanStepKind.CLASS ? classIds : unitIds).contains(refId);
-            if (known && seen.add(new PlanComposer.StepRef(kind, refId))) {
+            if (refId != null && (kind == PlanStepKind.CLASS ? classIds : unitIds).remove(refId)) {
                 steps.add(new PlanComposer.DraftStep(kind, refId, clip(AiJson.text(item, "reason"), MAX_REASON)));
             }
         }

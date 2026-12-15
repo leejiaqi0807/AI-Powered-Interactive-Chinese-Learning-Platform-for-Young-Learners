@@ -24,6 +24,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, toRaw, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { isImeComposing } from '@/utils/questionShortcut'
 import { tracingGlyphs, moveCursor, toCanvasPoint, type StrokePoint } from '@/utils/tracing'
 
 /**
@@ -59,14 +60,13 @@ const glyphs = computed(() => tracingGlyphs(props.characters))
 const width = computed(() => glyphs.value.length * props.cellSize)
 let current: StrokePoint[] | null = null
 let capturedPointer: number | null = null
-let windowPointerFallback = false
+let fallback: AbortController | null = null
 let lastCommittedStrokes: StrokePoint[][] | null = null
-let disposed = false
 let cursor: StrokePoint = cellCentre(0)
 let showCursor = false
 let context: CanvasRenderingContext2D | null = null
 let palette = { ink: '', guide: '', model: '', font: '', cursor: '', paper: '' }
-const forcedColorsQuery = typeof window !== 'undefined' ? window.matchMedia?.('(forced-colors: active)') : undefined
+const forcedColorsQuery = window.matchMedia?.('(forced-colors: active)')
 let forcedColors = false
 
 /** The middle of a cell: where the keyboard cursor starts, and lands on Page Up / Page Down. */
@@ -90,23 +90,19 @@ function setup(): void {
   const style = window.getComputedStyle(element)
   const token = (name: string) => style.getPropertyValue(name).trim()
   forcedColors = Boolean(forcedColorsQuery?.matches)
-  palette = forcedColors
-    ? {
-        ink: 'CanvasText',
-        guide: 'GrayText',
-        model: 'GrayText',
-        font: token('--font-hanzi'),
-        cursor: 'Highlight',
-        paper: 'Canvas',
-      }
-    : {
-        ink: token('--color-ink-900'),
-        guide: token('--grid-line'),
-        model: token('--color-ink-a12'),
-        font: token('--font-hanzi'),
-        cursor: token('--color-primary-700'),
-        paper: token('--surface-card'),
-      }
+  palette = {
+    ink: forcedColors ? 'CanvasText' : token('--color-ink-900'),
+    guide: forcedColors ? 'GrayText' : token('--grid-line'),
+    model: forcedColors ? 'GrayText' : token('--color-ink-a12'),
+    font: token('--font-hanzi'),
+    cursor: forcedColors ? 'Highlight' : token('--color-primary-700'),
+    paper: forcedColors ? 'Canvas' : token('--surface-card'),
+  }
+  if (context) {
+    context.strokeStyle = palette.ink
+    context.lineWidth = Math.round(props.cellSize * INK)
+    context.lineCap = context.lineJoin = 'round'
+  }
   redraw()
 }
 
@@ -146,14 +142,8 @@ function redraw(): void {
   }
   ctx.restore()
 
-  ctx.save()
-  ctx.strokeStyle = palette.ink
-  ctx.lineWidth = Math.round(size * INK)
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
   for (const stroke of strokes.value) drawStroke(ctx, stroke)
   if (current) drawStroke(ctx, current)
-  ctx.restore()
 
   if (showCursor && !props.disabled) {
     ctx.save()
@@ -173,9 +163,12 @@ function redraw(): void {
   }
 }
 
-function drawStroke(ctx: CanvasRenderingContext2D, stroke: StrokePoint[]): void {
+function drawStroke(ctx: CanvasRenderingContext2D, stroke: StrokePoint[], start = 0): void {
+  const first = stroke[start]
+  if (!first) return
   ctx.beginPath()
-  stroke.forEach((point, index) => (index === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y)))
+  ctx.moveTo(first.x, first.y)
+  for (let i = start + 1; i < stroke.length; i++) ctx.lineTo(stroke[i].x, stroke[i].y)
   ctx.stroke()
 }
 
@@ -184,26 +177,13 @@ function pointOf(event: PointerEvent): StrokePoint {
   return toCanvasPoint(event.clientX, event.clientY, element.getBoundingClientRect(), width.value, props.cellSize)
 }
 
-function onWindowBlur(): void {
-  cancelStroke()
-}
-
 function attachWindowPointerFallback(): void {
-  if (windowPointerFallback) return
-  windowPointerFallback = true
-  window.addEventListener('pointermove', onPointerMove)
-  window.addEventListener('pointerup', endStroke)
-  window.addEventListener('pointercancel', cancelStroke)
-  window.addEventListener('blur', onWindowBlur)
-}
-
-function detachWindowPointerFallback(): void {
-  if (!windowPointerFallback) return
-  windowPointerFallback = false
-  window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerup', endStroke)
-  window.removeEventListener('pointercancel', cancelStroke)
-  window.removeEventListener('blur', onWindowBlur)
+  fallback = new AbortController()
+  const { signal } = fallback
+  window.addEventListener('pointermove', onPointerMove, { signal })
+  window.addEventListener('pointerup', endStroke, { signal })
+  window.addEventListener('pointercancel', cancelStroke, { signal })
+  window.addEventListener('blur', () => cancelStroke(), { signal })
 }
 
 function capturePointer(pointerId: number): boolean {
@@ -226,17 +206,17 @@ function onPointerDown(event: PointerEvent): void {
 
 function onPointerMove(event: PointerEvent): void {
   if (props.disabled || !current || event.pointerId !== capturedPointer) return
-  if (windowPointerFallback && event.currentTarget === canvas.value) return
+  if (fallback && event.currentTarget === canvas.value) return
   current.push(pointOf(event))
-  redraw()
+  // During a drag only the new segment changes. Commit or cancellation repaints the complete pad.
+  if (context) drawStroke(context, current, current.length - 2)
 }
 
 function endStroke(event?: PointerEvent): void {
   if (event && event.pointerId !== capturedPointer) return
   if (!props.disabled && current && current.length >= MIN_POINTS) {
-    const next = [...strokes.value, current]
-    lastCommittedStrokes = next
-    strokes.value = next
+    lastCommittedStrokes = [...(lastCommittedStrokes ?? strokes.value), current]
+    strokes.value = lastCommittedStrokes
   }
   cancelStroke()
 }
@@ -246,7 +226,8 @@ function cancelStroke(event?: PointerEvent): void {
   current = null
   const pointer = capturedPointer
   capturedPointer = null
-  detachWindowPointerFallback()
+  fallback?.abort()
+  fallback = null
   if (pointer !== null && canvas.value?.hasPointerCapture?.(pointer)) {
     try {
       canvas.value.releasePointerCapture(pointer)
@@ -284,7 +265,14 @@ function onBlur(): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (props.disabled || capturedPointer !== null || event.isComposing || event.altKey || event.ctrlKey || event.metaKey)
+  if (
+    props.disabled ||
+    capturedPointer !== null ||
+    isImeComposing(event) ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey
+  )
     return
   if (event.key === 'Escape' && current) {
     event.preventDefault()
@@ -298,7 +286,7 @@ function onKeydown(event: KeyboardEvent): void {
     showCursor = true
     if (current) endStroke()
     else {
-      current = [{ ...cursor }]
+      current = [cursor]
       redraw()
     }
     return
@@ -318,7 +306,7 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault()
   showCursor = true
   cursor = moved
-  if (current) current.push({ ...cursor })
+  current?.push(cursor)
   redraw()
   scrollCursorIntoView()
 }
@@ -327,12 +315,10 @@ onMounted(() => {
   setup()
   forcedColorsQuery?.addEventListener?.('change', setup)
   // Redraw once the Hanzi webfont finishes loading so the model glyph never stays in fallback font.
-  void document.fonts?.ready.then(() => {
-    if (!disposed) redraw()
-  })
+  void document.fonts?.ready.then(redraw)
 })
 onBeforeUnmount(() => {
-  disposed = true
+  context = null
   forcedColorsQuery?.removeEventListener?.('change', setup)
   cancelStroke()
 })

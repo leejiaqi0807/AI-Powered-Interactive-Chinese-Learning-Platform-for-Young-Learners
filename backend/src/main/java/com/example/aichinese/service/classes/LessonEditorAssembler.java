@@ -58,10 +58,14 @@ class LessonEditorAssembler {
     /** Overload used when the caller has already resolved {@code shown} and whether it has unpublished changes. */
     AdminClassResponses.LessonEditor view(
             CoursePackage coursePackage, Lesson lesson, Lesson shown, boolean hasUnpublishedChanges) {
+        return view(coursePackage, lesson, shown, hasUnpublishedChanges, readEditorContent(shown));
+    }
+
+    AdminClassResponses.LessonEditor view(CoursePackage coursePackage, Lesson lesson, Lesson shown,
+            boolean hasUnpublishedChanges, EditorContent parts) {
         boolean editable = coursePackage.getContentStatus() != ContentStatus.ARCHIVED
                 && lesson.getContentStatus() != ContentStatus.ARCHIVED;
         List<LearningModule> units = content.units(coursePackage);
-        EditorContent parts = readEditorContent(shown);
         return new AdminClassResponses.LessonEditor(
                 lesson.getId(),
                 coursePackage.getId(),
@@ -83,8 +87,9 @@ class LessonEditorAssembler {
     }
 
     /** The publish checks, on the version the editor shows (the working copy of a published lesson). */
-    void requireComplete(Lesson shown) {
-        AdminClassResponses.Checklist checklist = readEditorContent(shown).checklist();
+    EditorContent requireComplete(Lesson shown) {
+        EditorContent parts = readEditorContent(shown);
+        AdminClassResponses.Checklist checklist = parts.checklist();
         if (!checklist.videoAdded() || !checklist.keyPhrasesAdded()
                 || !checklist.activitiesComplete() || !checklist.quizzesReady()) {
             throw new ResponseStatusException(BAD_REQUEST,
@@ -97,6 +102,7 @@ class LessonEditorAssembler {
         if (!checklist.pinyinComplete()) {
             throw new ResponseStatusException(BAD_REQUEST, "Add pinyin to every new word before you publish.");
         }
+        return parts;
     }
 
     private EditorContent readEditorContent(Lesson lesson) {
@@ -154,7 +160,7 @@ class LessonEditorAssembler {
         return new AdminClassResponses.Quiz(quiz.getId(), quiz.isHintsAllowed(), locked, questionViews);
     }
 
-    private record EditorContent(
+    record EditorContent(
             AdminClassResponses.Video video,
             List<LessonResponses.KeyPhrase> keyPhrases,
             List<AdminClassResponses.Activity> activities,

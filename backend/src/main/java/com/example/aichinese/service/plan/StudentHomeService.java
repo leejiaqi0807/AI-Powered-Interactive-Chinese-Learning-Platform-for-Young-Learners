@@ -57,9 +57,8 @@ public class StudentHomeService {
         return new HomeResponse(
                 firstName(user.getDisplayName()),
                 xpService.today(student),
-                student.getTotalPoints() == 0 && live.catalogue().path().completedLessons() == 0,
-                live.catalogue().path().levels().stream()
-                        .flatMap(level -> level.units().stream()).anyMatch(unit -> unit.lessonCount() > 0),
+                student.getTotalPoints() == 0 && live.path().completedLessons() == 0,
+                live.units().values().stream().anyMatch(unit -> unit.lessonCount() > 0),
                 aiStatus.canStartConversation(user.getId()),
                 emailConfirmationService.status(user),
                 student.getPlanSetupState(),
@@ -68,16 +67,18 @@ public class StudentHomeService {
     }
 
     private HomeResponse.NextLesson next(PlanViewAssembler.Live live) {
-        LearnPathResponse.NextLesson next = live.catalogue().path().nextLesson();
+        LearnPathResponse.NextLesson next = live.path().nextLesson();
         if (next == null) {
-            return checkpoint(live.catalogue(), live.planSteps());
+            return checkpoint(live);
         }
         // The tile says "in your plan" only for a unit the plan has.
         Optional<LearningPlanStep> planned = live.planSteps().stream()
                 .filter(step -> step.getStepKind() == PlanStepKind.LEARN_UNIT && step.getRefId().equals(next.unitId()))
                 .findFirst();
         // The next lesson comes from the same path as the catalogue, so its unit is always there.
-        PlanCatalogue.Unit unit = live.catalogue().unit(next.unitId()).orElseThrow();
+        LearnPathResponse.Unit unit = live.units().get(next.unitId());
+        int level = live.path().levels().stream().filter(group -> group.units().contains(unit))
+                .findFirst().orElseThrow().level();
         // The unit's lessons, numbered as the path numbers them; an optional bonus chest is not one of them.
         List<HomeResponse.Stop> stops = unit.lessons().stream()
                 .filter(stop -> stop.kind() != LearnLessonKind.BONUS)
@@ -92,7 +93,7 @@ public class StudentHomeService {
                 next.id(),
                 next.title(),
                 next.kind(),
-                unit.level(),
+                level,
                 next.unitNumber(),
                 next.unitTitle(),
                 next.unitTitleZh(),
@@ -102,7 +103,7 @@ public class StudentHomeService {
                 phrase,
                 stops,
                 planned.map(LearningPlanStep::isQuickReview).orElse(false),
-                unit.remainingMinutes(),
+                PlanCatalogue.remainingMinutes(unit),
                 planned.isPresent());
     }
 
@@ -111,8 +112,8 @@ public class StudentHomeService {
      * level (the level's units as the mini path). It is in the plan while the plan has a unit behind it to do. Null
      * when the whole path is finished.
      */
-    private static HomeResponse.NextLesson checkpoint(PlanCatalogue.Catalogue catalogue, List<LearningPlanStep> planSteps) {
-        return PlanViewAssembler.openCheckpoint(catalogue.path()).map(open -> {
+    private static HomeResponse.NextLesson checkpoint(PlanViewAssembler.Live live) {
+        return PlanViewAssembler.openCheckpoint(live.path()).map(open -> {
             LearnPathResponse.Unit unit = open.lastUnit();
             LearnPathResponse.Checkpoint checkpoint = open.checkpoint();
             List<HomeResponse.Stop> stops = open.level().units().stream()
@@ -122,7 +123,7 @@ public class StudentHomeService {
             return new HomeResponse.NextLesson(checkpoint.id(), checkpoint.title(), LearnLessonKind.CHECKPOINT,
                     open.level().level(), unit.number(), unit.title(), unit.titleZh(), open.minutes(),
                     checkpoint.xpReward(), firstHanzi(unit.titleZh()), null, stops, false, open.minutes(),
-                    PlanViewAssembler.hasUnitNotDone(planSteps, catalogue));
+                    PlanViewAssembler.hasUnitNotDone(live));
         }).orElse(null);
     }
 
@@ -137,20 +138,14 @@ public class StudentHomeService {
 
     /** The shortest full sentence the lesson teaches (with its meaning), else its first word with a meaning. */
     private HomeResponse.Phrase keyPhrase(Long lessonId) {
-        List<HomeResponse.Phrase> phrases = questionRepository.findPhrasesByLessonIdOrderByPositionAscIdAsc(lessonId).stream()
-                .filter(phrase -> !TextUtils.isBlankOrSpaces(phrase.hanzi()))
-                .filter(phrase -> !TextUtils.isBlankOrSpaces(phrase.meaning()))
-                .toList();
-        return phrases.stream()
-                .filter(phrase -> isSentence(phrase.hanzi()))
-                .min(Comparator.comparingInt(phrase -> TextUtils.stripFormSpaces(phrase.hanzi()).length()))
-                .or(() -> phrases.stream().findFirst())
+        return questionRepository.findPhrasesByLessonIdOrderByPositionAscIdAsc(lessonId).stream()
+                .filter(phrase -> !TextUtils.isBlankOrSpaces(phrase.hanzi()) && !TextUtils.isBlankOrSpaces(phrase.meaning()))
+                .min(Comparator.comparingInt(phrase -> {
+                    String text = TextUtils.stripFormSpaces(phrase.hanzi());
+                    return text.endsWith("。") || text.endsWith("！") || text.endsWith("？")
+                            ? text.length() : Integer.MAX_VALUE;
+                }))
                 .orElse(null);
-    }
-
-    private static boolean isSentence(String hanzi) {
-        String text = TextUtils.stripFormSpaces(hanzi);
-        return text.endsWith("。") || text.endsWith("！") || text.endsWith("？");
     }
 
     private static String firstHanzi(String text) {

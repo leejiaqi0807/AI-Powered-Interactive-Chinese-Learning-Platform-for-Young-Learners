@@ -11,8 +11,14 @@ import QuestionStage from './QuestionStage.vue'
 const [choice, sentence] = lessonPlay().questions as [QuestionView, QuestionView]
 
 /** The stage bound with v-model, as the players use it; a `check` locks it. */
-function mountStage(question: QuestionView, modelValue: string | null, check: AnswerCheck | null = null) {
+function mountStage(
+  question: QuestionView,
+  modelValue: string | null,
+  check: AnswerCheck | null = null,
+  attachTo?: HTMLElement,
+) {
   const wrapper = mount(QuestionStage, {
+    attachTo,
     props: {
       question,
       modelValue,
@@ -89,6 +95,22 @@ describe('QuestionStage', () => {
     const placed = wrapper.get('[data-testid="build-answer"] .learn-tile')
     expect(placed.text()).toBe('Amira')
     expect(placed.attributes('lang')).toBeUndefined()
+  })
+
+  it('moves keyboard focus between the bank and the answer as tiles run out', async () => {
+    const wrapper = mountStage({ ...sentence, tiles: ['我', '叫'] }, null, null, document.body)
+    const first = wrapper.get<HTMLButtonElement>('[data-testid="tile-0"]')
+    const last = wrapper.get<HTMLButtonElement>('[data-testid="tile-1"]')
+    first.element.focus()
+    await first.trigger('click')
+    expect(document.activeElement).toBe(last.element)
+    await last.trigger('click')
+    const placed = wrapper.findAll('[data-testid="build-answer"] button')
+    expect(document.activeElement).toBe(placed[1]!.element)
+    await placed[1]!.trigger('click')
+    expect(document.activeElement).toBe(placed[0]!.element)
+    await placed[0]!.trigger('click')
+    expect(document.activeElement).toBe(first.element)
   })
 
   it('keeps a tile out when a hint rules it out during a drag', async () => {

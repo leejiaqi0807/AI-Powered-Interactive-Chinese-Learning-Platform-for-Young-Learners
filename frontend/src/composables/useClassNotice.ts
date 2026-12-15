@@ -10,8 +10,6 @@ interface ClassNotice {
   readonly targetRoute: string
   /** The class just joined: the next page offers Undo, which leaves it again. */
   readonly joinedClassId?: number
-  /** Title of the joined class so Undo errors can still name it before the list finishes loading. */
-  readonly joinedClassTitle?: string
 }
 
 let pending: (ClassNotice & { sessionVersion: number }) | null = null
@@ -53,10 +51,7 @@ export function reconcileClassNoticeNavigation(
  * A page's toast that first shows what the previous page left for it, if anything; `showToast` is for its own actions.
  * `routeName` scopes notices to their intended destination; a page that can undo a join also passes `undoJoin`.
  */
-export function useClassNotice(
-  routeName: string,
-  undoJoin?: { label: string; run: (classId: number, title?: string) => void },
-) {
+export function useClassNotice(routeName: string, undoJoin?: { label: string; run: (classId: number) => void }) {
   const { toast, toastAction, showToast } = useToast()
 
   onMounted(() => {
@@ -72,7 +67,7 @@ export function useClassNotice(
     showToast(notice.message, {
       label: undoJoin.label,
       run: () => {
-        if (notice.sessionVersion === getAuthSessionVersion()) undoJoin.run(classId, notice.joinedClassTitle)
+        if (notice.sessionVersion === getAuthSessionVersion()) undoJoin.run(classId)
       },
     })
   })

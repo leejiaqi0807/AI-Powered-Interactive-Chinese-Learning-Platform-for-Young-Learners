@@ -2,8 +2,8 @@ import { computed, onBeforeUnmount, reactive, ref, watch, type Ref } from 'vue'
 
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
+import { useRequestFailure } from '@/composables/useResource'
 import type { HintStep, PracticeType } from '@/types/learn'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 
 interface StuckHintOptions {
   /** The item on screen; a new item starts over. */
@@ -28,19 +28,15 @@ export function useStuckHint(options: StuckHintOptions) {
   const { settings } = useHintSettings()
   const hint = ref<HintStep | null>(null)
   const loading = ref(false)
-  const failed = ref(false)
-  /**
-   * Why the server refused the hint, in the interface language ("There are no hints left in this set." when the rule
-   * changed since it was read here): none is offered again for this item. Null for a hint that could not be loaded.
-   */
-  const refusal = ref<string | null>(null)
+  const { failure, error, errorStatus } = useRequestFailure()
+  // A refusal ends the offer. A transient failure leaves it available for retry.
+  const refused = computed(() => [400, 403, 404].includes(errorStatus.value ?? 0))
   /** Distinct items of this run that opened a hint. */
   const usedItems = reactive(new Set<string>())
   /** Bumped on reset() so a new run restarts offer timers and ignores late responses from the previous run. */
   const runVersion = ref(0)
   /** Counts hint requests within a run: moving to the next item stops the previous item's hint from displaying. */
   let itemRequest = 0
-  let disposed = false
 
   const mode = computed(() => settings.value?.mode ?? 'OFF')
   const budgetId = computed(() => options.budgetKey?.value ?? options.itemKey.value)
@@ -54,7 +50,7 @@ export function useStuckHint(options: StuckHintOptions) {
     () =>
       options.itemKey.value !== null &&
       mode.value !== 'OFF' &&
-      refusal.value === null &&
+      !refused.value &&
       hint.value === null &&
       (budgetLeft.value !== 0 || (budgetId.value !== null && usedItems.has(budgetId.value))),
   )
@@ -63,13 +59,13 @@ export function useStuckHint(options: StuckHintOptions) {
     itemRequest += 1
     loading.value = false
     hint.value = null
-    failed.value = false
-    refusal.value = null
+    failure.value = null
   }
   watch(options.itemKey, clearItem)
   // The offer goes once the item's hint opens or is refused, or once the set has no hints left (a late hint for the item
   // left behind counts too). Prefixing with runVersion ensures reset() clears any stale offer even on the same itemKey.
   const offer = useHintOffer({
+    settings,
     itemKey: computed(() => (options.itemKey.value === null ? null : `${runVersion.value}:${options.itemKey.value}`)),
     open: computed(() => options.open.value && available.value),
   })
@@ -80,10 +76,10 @@ export function useStuckHint(options: StuckHintOptions) {
     const myRun = runVersion.value
     const mine = ++itemRequest
     loading.value = true
-    failed.value = false
+    failure.value = null
     try {
       const loaded = await options.load()
-      if (disposed || myRun !== runVersion.value) return
+      if (myRun !== runVersion.value) return
       // Given by the server, so it counts against the set's hints even when the student has moved on to another item.
       usedItems.add(itemId)
       // The item may have been answered, completed, or left while the hint was on its way.
@@ -91,10 +87,7 @@ export function useStuckHint(options: StuckHintOptions) {
       hint.value = loaded
     } catch (reason) {
       if (mine !== itemRequest || !options.open.value) return
-      failed.value = true
-      // A refusal says why and ends this item's hint; a transient failure can be asked for again.
-      const status = apiErrorStatus(reason)
-      if (status === 400 || status === 403 || status === 404) refusal.value = resolveApiError(reason)
+      failure.value = { reason }
     } finally {
       if (mine === itemRequest) loading.value = false
     }
@@ -107,7 +100,7 @@ export function useStuckHint(options: StuckHintOptions) {
   }
 
   onBeforeUnmount(() => {
-    disposed = true
+    runVersion.value += 1
     itemRequest += 1
   })
 
@@ -117,8 +110,8 @@ export function useStuckHint(options: StuckHintOptions) {
     hint: computed(() => hint.value),
     offered: offer.offered,
     loading,
-    failed,
-    refusal,
+    failed: computed(() => failure.value !== null),
+    refusal: computed(() => (refused.value ? error.value : null)),
     budgetLeft,
     /** The item's hint has opened: the answer then counts as a guess (the server knows the hints it gave). */
     used: computed(() => hint.value !== null),

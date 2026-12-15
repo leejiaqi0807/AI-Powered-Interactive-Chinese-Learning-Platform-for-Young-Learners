@@ -49,8 +49,9 @@ public class LearnerNotifications {
     }
 
     public static Notification newPracticeSetDraft(PracticeType type, Long setId, String setTitle) {
-        String path = "/student/practice/" + type.name().toLowerCase(Locale.ROOT).replace('_', '-') + "?set=" + setId;
-        String message = "A new " + typeName(type) + " set is ready: “" + setTitle + "”.";
+        String activity = type.name().toLowerCase(Locale.ROOT);
+        String path = "/student/practice/" + activity.replace('_', '-') + "?set=" + setId;
+        String message = "A new " + activity.replace("_", " & ") + " set is ready: “" + setTitle + "”.";
         return NotificationService.draft(NotificationType.NEW_PRACTICE_SET, "New in Practice", message,
                 type.referenceType(), setId, path);
     }
@@ -106,30 +107,12 @@ public class LearnerNotifications {
 
     /** The rank titles of Progress and the sidebar ("Rank 3 · Regular"); the champion title starts at Rank 5. */
     private static String rankTitle(int rank) {
-        if (rank <= 1) {
-            return "Starter";
-        }
-        if (rank == 2) {
-            return "Explorer";
-        }
-        if (rank == 3) {
-            return "Regular";
-        }
-        if (rank == 4) {
-            return "Committed";
-        }
-        return "Spark Champion";
-    }
-
-    /** The activity as the notification names it ("A new listening set is ready"). */
-    private static String typeName(PracticeType type) {
-        return switch (type) {
-            case FLASHCARDS -> "flashcards";
-            case LISTENING -> "listening";
-            case TRACING -> "tracing";
-            case DRAG_DROP -> "drag & drop";
-            case MATCHING -> "matching";
-            case TYPING -> "typing";
+        return switch (Math.max(1, rank)) {
+            case 1 -> "Starter";
+            case 2 -> "Explorer";
+            case 3 -> "Regular";
+            case 4 -> "Committed";
+            default -> "Spark Champion";
         };
     }
 }

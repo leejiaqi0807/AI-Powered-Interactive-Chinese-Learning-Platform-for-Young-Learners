@@ -2,7 +2,7 @@
   <div class="ai-ask">
     <section class="panel ai-ask-chat" :aria-labelledby="`${baseId}-title`">
       <header class="section-header">
-        <h2 :id="`${baseId}-title`" class="card-title">{{ t('aiHelper.askTitle') }}</h2>
+        <h2 :id="`${baseId}-title`" class="card-title">{{ t('aiHelper.tabAsk') }}</h2>
         <button
           v-if="exchanges.length"
           class="btn btn-secondary btn-sm"
@@ -43,7 +43,7 @@
             </button>
           </template>
         </StatePanel>
-        <template v-for="exchange in exchanges" :key="exchange.id">
+        <template v-for="(exchange, index) in exchanges" :key="index">
           <div class="ai-message is-you">
             <p class="ai-message-who">{{ t('aiHelper.you') }}</p>
             <p class="ai-bubble">{{ exchange.question }}</p>
@@ -59,7 +59,11 @@
               <span class="ai-dots" aria-hidden="true"><span /><span /><span /></span>
             </p>
             <p v-else class="ai-answer" :class="{ 'is-problem': exchange.status === 'problem' }">
-              {{ exchange.answer }}
+              {{
+                exchange.status === 'problem'
+                  ? serverMessageOr(exchange.answer, t('aiHelper.askError'))
+                  : exchange.answer
+              }}
             </p>
             <div v-if="exchange.status === 'answered' && exchange.messageId" class="ai-message-actions">
               <button
@@ -153,13 +157,12 @@ import {
 } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
-import { getAuthSessionVersion } from '@/api/http'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { aiAskMessages } from '@/plugins/aiAskMessages'
-import { aiHelperMessages } from '@/plugins/aiHelperMessages'
+import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
+import { aiAskBundle } from '@/plugins/aiAskMessages'
 import { appLocale } from '@/plugins/i18n'
 import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
@@ -189,7 +192,6 @@ const emit = defineEmits<{ used: []; reported: [] }>()
 type ExchangeStatus = 'pending' | 'answered' | 'stopped' | 'problem'
 
 interface Exchange {
-  id: number
   question: string
   answer: string
   status: ExchangeStatus
@@ -206,22 +208,22 @@ const STARTERS = [
   { icon: 'layers', labelKey: 'aiHelper.giveExamples', startKey: 'aiHelper.giveExamplesStart' },
   { icon: 'learn', labelKey: 'aiHelper.explainGrammar', startKey: 'aiHelper.explainGrammarStart' },
 ] as const
-const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiAskMessages] })
+const { t } = useLocalMessages({ aiHelper: aiAskBundle })
 const baseId = useId()
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 const question = ref(truncateText(props.initialQuestion ?? '', MAX_QUESTION))
 const input = ref<HTMLTextAreaElement | null>(null)
 const composer = ref<HTMLDivElement | null>(null)
 const thread = ref<HTMLDivElement | null>(null)
 const exchanges = ref<Exchange[]>([])
-const sessionId = ref<number | null>(null)
+let sessionId: number | undefined
 const asking = computed(() => exchanges.value.at(-1)?.status === 'pending')
-const error = ref<string | null>(null)
+const { failure, error } = useRequestFailure((reason) => resolveApiError(reason, t('aiHelper.askError')))
 const reportingExchange = shallowRef<Exchange | null>(null)
 let stream: AbortController | null = null
+const stopAsking = () => stream?.abort()
 let activeOnScreen = true
-let nextId = 1
 
 const placeholder = computed(() => {
   if (props.blocked === 'limit') return t('aiHelper.limitPlaceholder')
@@ -264,26 +266,13 @@ function sendOnEnter(event: KeyboardEvent): void {
   void ask(question.value)
 }
 
-function stopAsking(): void {
-  stream?.abort()
-}
-
-let scrollQueued = false
-
 /** Keeps the newest message in view above the composer while the answer streams in. */
 function scrollToEnd(): void {
   if (thread.value) thread.value.scrollTop = thread.value.scrollHeight
 }
 
-/** Coalesces rapid SSE deltas into at most one DOM scroll measurement per render flush. */
-function scheduleScrollToEnd(): void {
-  if (scrollQueued) return
-  scrollQueued = true
-  void nextTick(() => {
-    scrollQueued = false
-    scrollToEnd()
-  })
-}
+// Vue batches deltas into one scroll after each render.
+watch(() => [exchanges.value.length, exchanges.value.at(-1)?.answer, asking.value], scrollToEnd, { flush: 'post' })
 
 async function ask(text: string): Promise<void> {
   const message = text.trim()
@@ -291,11 +280,10 @@ async function ask(text: string): Promise<void> {
   const hadPromptFocus = Boolean(
     composer.value?.contains(document.activeElement) || thread.value?.contains(document.activeElement),
   )
-  const sessionVersion = getAuthSessionVersion()
-  error.value = null
+  const isStale = guardRequest()
+  failure.value = null
   question.value = ''
   const current = reactive<Exchange>({
-    id: nextId++,
     question: message,
     answer: '',
     status: 'pending',
@@ -305,63 +293,47 @@ async function ask(text: string): Promise<void> {
   exchanges.value.push(current)
   const controller = new AbortController()
   stream = controller
-  const sameSession = () => sessionVersion === getAuthSessionVersion()
-  const isCurrentRequest = () => !controller.signal.aborted && sameSession() && !isUnmounted()
-  function restoreUnansweredQuestion(): void {
-    exchanges.value = exchanges.value.filter((item) => item.id !== current.id)
-    if (!question.value) question.value = message
-  }
-
+  const isCurrentRequest = () => stream === controller && !controller.signal.aborted && !isStale()
   let requestStarted = false
   try {
     await nextTick()
     if (!isCurrentRequest()) return
-    scrollToEnd()
     requestStarted = true
     const reply = await aiHelperApi.chatStream(
-      { message, languagePreference: appLocale.value, sessionId: sessionId.value ?? undefined },
+      { message, languagePreference: appLocale.value, sessionId },
       {
         onDelta: (chunk) => {
           if (!isCurrentRequest()) return
           current.answer += chunk
-          scheduleScrollToEnd()
         },
         signal: controller.signal,
       },
     )
     if (!isCurrentRequest()) return
-    const answered = reply.status === 'SUCCESS'
-    current.status = answered ? 'answered' : 'problem'
-    // Without an answer the reply is a fixed server message (unavailable, blocked): shown in the student's language.
-    current.answer = answered ? reply.aiResponse : serverMessageOr(reply.aiResponse, t('aiHelper.askError'))
+    current.status = reply.status === 'SUCCESS' ? 'answered' : 'problem'
+    current.answer = reply.aiResponse
     current.messageId = reply.chatMessageId ?? null
-    if (reply.sessionId) sessionId.value = reply.sessionId
+    if (reply.sessionId) sessionId = reply.sessionId
   } catch (reason) {
-    if (!isCurrentRequest()) return
-    restoreUnansweredQuestion()
-    error.value = resolveApiError(reason, t('aiHelper.askError'))
+    if (isCurrentRequest()) failure.value = { reason }
   } finally {
-    if (stream === controller) stream = null
-    if (!isUnmounted()) {
-      if (!sameSession()) {
-        exchanges.value = exchanges.value.filter((item) => item.id !== current.id)
-      } else {
-        if (requestStarted) emit('used')
-        if (controller.signal.aborted) {
-          if (current.answer.trim()) {
-            current.status = 'stopped'
-          } else {
-            restoreUnansweredQuestion()
-          }
-        }
-        scheduleScrollToEnd()
-        if (hadPromptFocus) {
-          void restoreFocusIfDropped(
-            () => input.value,
-            () => !isUnmounted() && sameSession() && activeOnScreen && !props.blocked,
-            { preventScroll: true },
-          )
-        }
+    stream = null
+    // Only one request can append at a time. A stopped partial answer remains readable.
+    if (current.status === 'pending') {
+      if (!isStale() && controller.signal.aborted && current.answer.trim()) current.status = 'stopped'
+      else {
+        exchanges.value.pop()
+        if (!isStale() && !question.value) question.value = message
+      }
+    }
+    if (!isStale()) {
+      if (requestStarted) emit('used')
+      if (hadPromptFocus) {
+        void restoreFocusIfDropped(
+          () => input.value,
+          () => !isStale() && activeOnScreen && !props.blocked,
+          { preventScroll: true },
+        )
       }
     }
   }
@@ -369,8 +341,8 @@ async function ask(text: string): Promise<void> {
 
 function newChat(): void {
   exchanges.value = []
-  sessionId.value = null
-  error.value = null
+  sessionId = undefined
+  failure.value = null
   if (!props.blocked) {
     void nextTick(() => {
       if (!isUnmounted() && !props.blocked) input.value?.focus({ preventScroll: true })
@@ -384,5 +356,5 @@ function onReported(): void {
   emit('reported')
 }
 
-onBeforeUnmount(() => stream?.abort())
+onBeforeUnmount(stopAsking)
 </script>

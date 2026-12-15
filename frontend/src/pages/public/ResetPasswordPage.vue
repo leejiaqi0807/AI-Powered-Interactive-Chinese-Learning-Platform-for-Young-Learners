@@ -1,6 +1,6 @@
 <template>
   <AuthShell>
-    <div v-if="state === 'checking'" class="auth-checking" role="status">
+    <div v-if="!state || state === 'checking'" class="auth-checking" role="status">
       <h1 class="sr-only">{{ formTitle }}</h1>
       <span class="spinner" aria-hidden="true" />
       <p>{{ t('recovery.checkingLink') }}</p>
@@ -174,7 +174,7 @@
       </button>
     </form>
 
-    <p v-if="state !== 'checking' && !showUnconfirmed" ref="switchSection" class="auth-switch">
+    <p v-if="state && state !== 'checking' && !showUnconfirmed" ref="switchSection" class="auth-switch">
       <span v-if="!isInvite">{{ t('recovery.rememberPassword') }}</span>
       <RouterLink class="btn btn-link auth-text-link" to="/auth">{{ t('recovery.backToSignIn') }}</RouterLink>
     </p>
@@ -219,7 +219,7 @@ if (route.query.invite || route.query.token) {
 
 /** The heading while the link is checked, on the form and once a write is unconfirmed. */
 const formTitle = computed(() => t(isInvite ? 'recovery.inviteTitle' : 'recovery.resetTitle'))
-const state = ref<'checking' | 'ready' | 'invalid' | 'unchecked' | 'unconfirmed'>('checking')
+const state = ref<'checking' | 'ready' | 'invalid' | 'unchecked' | 'unconfirmed' | 'completed'>()
 const linkEmail = ref('')
 // Once a write is unconfirmed, a failed status check cannot establish whether it was applied.
 const showUnconfirmed = computed(
@@ -238,7 +238,7 @@ const { error: nameError, validate: validateName } = useFieldCheck(fullName, (na
 const password = ref('')
 const confirmPassword = ref('')
 const submitting = ref(false)
-const mutationCompleted = ref(false)
+const mutationCompleted = computed(() => state.value === 'completed')
 const submitFailure = shallowRef<{ reason: unknown } | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
 const submitButton = ref<HTMLButtonElement | null>(null)
@@ -247,7 +247,6 @@ const passwordInput = ref<{ input: HTMLInputElement | null } | null>(null)
 const invalidSection = ref<HTMLElement | null>(null)
 const switchSection = ref<HTMLElement | null>(null)
 const isUnmounted = useIsUnmounted()
-let checking = false
 
 /** Why the link no longer works (state `invalid`). */
 const invalidMessage = computed(() => {
@@ -303,8 +302,7 @@ async function checkLink(): Promise<void> {
     state.value = 'invalid'
     return
   }
-  if (checking) return
-  checking = true
+  if (state.value === 'checking' || submitting.value) return
   const hadRetryFocus = Boolean(retryButton.value && document.activeElement === retryButton.value)
   state.value = 'checking'
   submitFailure.value = null
@@ -321,8 +319,6 @@ async function checkLink(): Promise<void> {
       state.value = 'unchecked'
       checkFailure.value = reason
     }
-  } finally {
-    checking = false
   }
   if (!isUnmounted() && hadRetryFocus) {
     await restoreFocusIfDropped(focusTargetAfterCheck, () => !isUnmounted())
@@ -332,8 +328,9 @@ async function checkLink(): Promise<void> {
 onMounted(checkLink)
 
 async function submit(): Promise<void> {
-  const writePassword = state.value === 'ready' && !mutationCompleted.value
-  if (submitting.value || (writePassword && !passwordReady.value)) return
+  if (submitting.value || state.value === 'checking') return
+  const writePassword = state.value === 'ready'
+  if (writePassword && !passwordReady.value) return
   submitFailure.value = null
   if (writePassword && isInvite && !validateName()) {
     await nextTick()
@@ -342,13 +339,12 @@ async function submit(): Promise<void> {
   }
   submitting.value = true
   const sessionVersion = getAuthSessionVersion()
-  const request = { token, password: password.value, confirmPassword: confirmPassword.value }
   const target = showUnconfirmed.value
     ? { name: 'auth' }
     : { name: 'auth', query: isInvite ? { invite: 'done' } : { reset: 'done' } }
   try {
-    let justReset = false
     if (writePassword) {
+      const request = { token, password: password.value, confirmPassword: confirmPassword.value }
       if (isInvite) {
         // The new admin account takes the language of this page, as a sign-up does: its sign-in and e-mails use it.
         await authApi.acceptAdminInvite({
@@ -358,12 +354,11 @@ async function submit(): Promise<void> {
         })
       } else {
         await authApi.resetPassword(request)
-        justReset = true
       }
-      mutationCompleted.value = true
+      state.value = 'completed'
     }
     if (sessionVersion !== getAuthSessionVersion()) return
-    if (justReset && auth.currentUser?.email.toLowerCase() === linkEmail.value.toLowerCase()) {
+    if (writePassword && !isInvite && auth.currentUser?.email.toLowerCase() === linkEmail.value.toLowerCase()) {
       // The server revoked this account's sessions with the password reset.
       auth.clearSessionInAllTabs()
     } else if (isUnmounted()) {
@@ -375,7 +370,7 @@ async function submit(): Promise<void> {
     await finishSessionEndNavigation(router, target, !isUnmounted())
   } catch (reason) {
     if (isUnmounted()) return
-    const awaitingConfirmation = writePassword && !mutationCompleted.value
+    const awaitingConfirmation = state.value === 'ready'
     if (awaitingConfirmation && sessionVersion !== getAuthSessionVersion()) return
     if (awaitingConfirmation && isWriteOutcomeUnknown(reason)) {
       state.value = 'unconfirmed'

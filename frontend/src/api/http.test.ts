@@ -175,29 +175,21 @@ describe('http auth refresh interceptor', () => {
     await expectExternalRequestWithoutCredentials('/external', { baseURL: EXTERNAL_BASE_URL })
   })
 
-  it('does not refresh or invalidate the app session for an external 401 response', async () => {
+  it.each([
+    { url: EXTERNAL_PROTECTED_URL, token: APP_SESSION_TOKEN, message: 'external unauthorized' },
+    { url: '/auth/login', token: null, message: 'Invalid email or password.' },
+    { url: '/auth/me', token: FRESH_TOKEN, message: 'Please sign in to continue.' },
+  ])('passes a 401 from $url back without refreshing or invalidating the session', async ({ url, token, message }) => {
+    setAccessToken(token)
     const dispatchEvent = vi.spyOn(window, 'dispatchEvent')
-    let refreshCalls = 0
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => authExpired(config, message))
+    http.defaults.adapter = adapter
 
-    http.defaults.adapter = (async (config) => {
-      if (config.url === REFRESH_URL) {
-        refreshCalls += 1
-        return tokenResponse(config, 'unexpected-token')
-      }
+    const response = url === '/auth/login' ? http.post(url, {}) : http.get(url)
+    await expect(response).rejects.toMatchObject({ response: { status: 401 } })
 
-      if (config.url === EXTERNAL_PROTECTED_URL) {
-        return authExpired(config, 'external unauthorized')
-      }
-
-      throw new Error(`Unexpected request ${config.url}`)
-    }) satisfies AxiosAdapter
-
-    setAccessToken(APP_SESSION_TOKEN)
-
-    await expect(http.get(EXTERNAL_PROTECTED_URL)).rejects.toMatchObject({ response: { status: 401 } })
-
-    expect(refreshCalls).toBe(0)
-    expect(getAccessToken()).toBe(APP_SESSION_TOKEN)
+    expect(adapter).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url }))
+    expect(getAccessToken()).toBe(token)
     expect(dispatchEvent).not.toHaveBeenCalled()
   })
 
@@ -248,46 +240,6 @@ describe('http auth refresh interceptor', () => {
     expect(protectedCalls).toBe(2)
     expect(getAccessToken()).toBeNull()
     expect(dispatchEvent).toHaveBeenCalledTimes(1)
-  })
-
-  it('treats a rejected sign-in as a wrong password: no refresh and no auth-invalidated event', async () => {
-    const dispatchEvent = vi.spyOn(window, 'dispatchEvent')
-    let refreshCalls = 0
-
-    http.defaults.adapter = (async (config) => {
-      if (config.url === REFRESH_URL) {
-        refreshCalls += 1
-        return tokenResponse(config, 'unexpected-token')
-      }
-
-      return authExpired(config, 'Invalid email or password.')
-    }) satisfies AxiosAdapter
-
-    await expect(http.post('/auth/login', {})).rejects.toMatchObject({ response: { status: 401 } })
-
-    expect(refreshCalls).toBe(0)
-    expect(dispatchEvent).not.toHaveBeenCalled()
-  })
-
-  it('passes a 401 from /auth/me straight back to the auth store without refreshing or invalidating', async () => {
-    const dispatchEvent = vi.spyOn(window, 'dispatchEvent')
-    let refreshCalls = 0
-
-    http.defaults.adapter = (async (config) => {
-      if (config.url === REFRESH_URL) {
-        refreshCalls += 1
-        return tokenResponse(config, 'unexpected-token')
-      }
-
-      return authExpired(config, 'Please sign in to continue.')
-    }) satisfies AxiosAdapter
-
-    setAccessToken(FRESH_TOKEN)
-    await expect(http.get('/auth/me')).rejects.toMatchObject({ response: { status: 401 } })
-
-    expect(refreshCalls).toBe(0)
-    expect(dispatchEvent).not.toHaveBeenCalled()
-    expect(getAccessToken()).toBe(FRESH_TOKEN)
   })
 })
 

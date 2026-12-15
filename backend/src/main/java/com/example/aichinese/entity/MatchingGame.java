@@ -23,9 +23,4 @@ public class MatchingGame extends LessonActivity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "revision_source_id", foreignKey = @ForeignKey(name = "fk_matching_games_revision_source"))
     private MatchingGame revisionSource;
-
-    @Override
-    public Long getRevisionSourceId() {
-        return revisionSource == null ? null : revisionSource.entityId();
-    }
 }

@@ -1,14 +1,14 @@
 import { getAuthSessionVersion } from '@/api/http'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 
-/**
- * Call during setup; call the returned function when a request starts. Its `isStale()` turns true once the component
- * starts unmounting or the auth session changes (sign-in, sign-out, password-token replacement).
- */
-export function useStaleGuard(): () => () => boolean {
+/** Share one unmount hook across cleanup and request guards. Each request captures its own session. */
+export function useStaleGuard() {
   const isUnmounted = useIsUnmounted()
-  return () => {
+
+  function guardRequest() {
     const session = getAuthSessionVersion()
     return () => isUnmounted() || session !== getAuthSessionVersion()
   }
+
+  return { isUnmounted, guardRequest }
 }

@@ -1,6 +1,13 @@
+import type { Translate } from '@/plugins/i18n'
 import type { XpLevelTitleKey } from '@/plugins/xpLevelMessages'
 
-export const DAILY_GOALS = [10, 20, 30] as const
+export function dailyGoalChoices(t: Translate, prefix = 'daily-goal') {
+  return [10, 20, 30].map((xp) => ({
+    value: xp,
+    label: t('common.dailyGoalOption', { xp }),
+    testId: `${prefix}-${xp}`,
+  }))
+}
 
 /** XP ranks (Progress, sidebar): every 100 XP is one rank; the titles grow with the rank ("Rank 3 · Regular"). */
 const XP_PER_LEVEL = 100

@@ -9,7 +9,7 @@
     </header>
 
     <div class="ai-summary-columns">
-      <div class="ai-summary-main">
+      <div class="panel ai-summary-main">
         <div class="ai-summary-farewell">
           <span class="ai-summary-face"><XiaomeiAvatar state="idle" /></span>
           <div v-if="summary?.goodbye" class="ai-summary-goodbye">
@@ -77,7 +77,7 @@
         </section>
       </div>
 
-      <aside class="ai-summary-rail">
+      <aside class="panel ai-summary-rail">
         <section v-if="summary?.wordsUsed.length" class="ai-summary-section" :aria-labelledby="`${baseId}-words`">
           <h3 :id="`${baseId}-words`" class="card-title">{{ t('aiHelper.wordsYouUsed') }}</h3>
           <ul class="ai-words">
@@ -153,14 +153,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, onMounted, ref, useId } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { goalTitle } from '@/components/plan/planFormat'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
-import { aiHelperMessages } from '@/plugins/aiHelperMessages'
-import { aiTalkMessages } from '@/plugins/aiTalkMessages'
+import { aiTalkBundle } from '@/plugins/aiTalkMessages'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import type { XiaomeiMemoryNote, XiaomeiSummary } from '@/types/ai'
 
@@ -194,7 +193,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ talkAgain: []; retry: []; report: []; forget: [note: XiaomeiMemoryNote] }>()
 
-const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiTalkMessages], plan: planSummaryMessages })
+const { t } = useLocalMessages({ aiHelper: aiTalkBundle, plan: planSummaryMessages })
 const baseId = useId()
 const { canSpeak: canListen, speak } = useMandarinReadAloud()
 const tips = computed(() => summaryNaturalTips(props.entries))
@@ -204,11 +203,7 @@ const forgotOne = ref(false)
 const memorySectionRef = ref<HTMLElement | null>(null)
 const memoryTitleRef = ref<HTMLElement | null>(null)
 
-function reveal(): void {
-  revealResult(rootEl.value)
-}
-
-defineExpose({ reveal })
+onMounted(() => revealResult(rootEl.value))
 
 /** A note as the learner reads it: the plan's goal named as on the plan pages, "(your plan)" after it. */
 function noteText(note: XiaomeiMemoryNote): string {

@@ -241,20 +241,17 @@ import PlanOutcomes from '@/components/plan/PlanOutcomes.vue'
 import PlanPath from '@/components/plan/PlanPath.vue'
 import PlanReportLink from '@/components/plan/PlanReportLink.vue'
 import { usePlanOptions } from '@/components/plan/usePlanOptions'
-import { planGoalSubmission } from '@/components/plan/usePlanBuilder'
+import { planGoalSubmission } from '@/components/plan/planGoalSubmission'
 import { canTalkWithXiaomei, usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { practiceSetRoute } from '@/config/practiceActivities'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
-import { planPathMessages } from '@/plugins/planPathMessages'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { formatDate } from '@/utils/format'
@@ -270,7 +267,7 @@ const DAYS_A_WEEK = 7
 
 const route = useRoute()
 const router = useRouter()
-const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] })
+const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const { toast, showToast } = useToast()
 // Xiaomei is offered when she can reply in text or the server names a live video deployment.
 const { liveVideoDeploymentId } = usePublicPlatformSettings()
@@ -300,8 +297,7 @@ const errorNotice = ref<HTMLElement | null>(null)
 const draft = ref<GoalDraft>(emptyDraft())
 
 const { picked, togglePick, pickError, whenSaved } = usePlanPick(data, () => t('plan.path.pickError'))
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 /** The drawer opens on the plan's own goal: there is nothing to rebuild until the learner changes it (S12.11). */
 const baselineDraft = computed(() =>
@@ -391,10 +387,10 @@ const tasks = computed<{ key: string; done: boolean; title: string; meta: string
 const goalSubmission = planGoalSubmission()
 
 function openUpdate(): void {
-  if (!data.value) return
+  if (!data.value || !baselineDraft.value) return
   goalSubmission.reset()
   unconfirmed.value = false
-  draft.value = draftFromPlan({ ...data.value, today: effectiveToday.value })
+  draft.value = baselineDraft.value
   actionFailure.value = null
   updating.value = true
   if (!options.data.value) {

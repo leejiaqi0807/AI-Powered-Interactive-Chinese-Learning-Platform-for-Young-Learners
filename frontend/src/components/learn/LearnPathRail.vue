@@ -1,5 +1,5 @@
 <template>
-  <aside class="learn-rail" :aria-label="t('learn.railLabel')">
+  <aside class="panel learn-rail" :aria-label="t('learn.railLabel')">
     <section class="learn-rail-section learn-rail-goal" data-testid="next-goal">
       <h2 class="learn-rail-overline">{{ t('learn.nextGoal') }}</h2>
       <template v-if="goal.kind === 'lessons'">
@@ -22,12 +22,7 @@
     </section>
 
     <section v-if="today" class="learn-rail-section">
-      <DailyGoalMeter
-        :today-xp="today.todayXp"
-        :goal-xp="today.dailyGoalXp"
-        :reached="today.goalReached"
-        :pending-hint="goalHint"
-      />
+      <DailyGoalMeter :today="today" :pending-hint="goalHint" />
     </section>
     <section v-else-if="todayError" class="learn-rail-section" data-testid="today-error">
       <DataNotice :error="todayError" :on-retry="onRetryToday" />
@@ -82,29 +77,21 @@ type Goal =
  */
 const goal = computed<Goal>(() => {
   const { nextLesson, levels } = props.path
-  if (nextLesson) {
-    for (const [levelIndex, level] of levels.entries()) {
-      const index = level.units.findIndex((unit) => unit.id === nextLesson.unitId)
-      const current = level.units[index]
-      if (!current) continue
-      const remaining = current.lessonCount - current.completedCount
-      if (!(remaining > 0)) break
-      const nextLockedInLevel = level.units.slice(index + 1).find((unit) => unit.state === 'LOCKED')
-      if (nextLockedInLevel) {
-        return { kind: 'lessons', title: t('learn.unlockUnit', { number: nextLockedInLevel.number }), remaining }
+  let remaining = 0
+  for (const level of levels) {
+    const entering = remaining === 0
+    for (const unit of level.units) {
+      if (remaining > 0 && unit.state === 'LOCKED') {
+        return { kind: 'lessons', title: t('learn.unlockUnit', { number: unit.number }), remaining }
       }
-      if (level.checkpoint && level.checkpoint.state !== 'DONE') {
-        return { kind: 'lessons', title: t('learn.reachCheckpoint'), remaining }
-      }
-      // Fall through to the next locked unit on a later level, or finishing the path when later stops are already open.
-      const nextLockedUnit = levels
-        .slice(levelIndex + 1)
-        .flatMap((later) => later.units)
-        .find((unit) => unit.state === 'LOCKED')
-      const title = nextLockedUnit ? t('learn.unlockUnit', { number: nextLockedUnit.number }) : t('learn.finishPath')
-      return { kind: 'lessons', title, remaining }
+      if (unit.id === nextLesson?.unitId) remaining = Math.max(0, unit.lessonCount - unit.completedCount)
+    }
+    // Only the current level's checkpoint can come before the next locked unit.
+    if (entering && remaining && level.checkpoint && level.checkpoint.state !== 'DONE') {
+      return { kind: 'lessons', title: t('learn.reachCheckpoint'), remaining }
     }
   }
+  if (remaining) return { kind: 'lessons', title: t('learn.finishPath'), remaining }
   for (const level of levels) {
     if (level.checkpoint?.state === 'AVAILABLE') {
       return { kind: 'checkpoint', checkpoint: level.checkpoint, hskLevel: level.hskLevel }

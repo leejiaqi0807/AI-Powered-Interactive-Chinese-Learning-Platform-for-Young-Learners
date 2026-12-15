@@ -36,8 +36,8 @@ describe('Learn labels and badges', () => {
     const badges = Object.keys(BADGES) as BadgeKey[]
     expect(badges).toHaveLength(8)
     for (const badge of badges) {
-      expect(hasKey(learnBadgeMessages, 'learn', BADGES[badge].nameKey), badge).toBe(true)
-      expect(hasKey(learnBadgeMessages, 'learn', BADGES[badge].ruleKey), badge).toBe(true)
+      expect(hasKey(learnBadgeMessages, 'badges', BADGES[badge].nameKey), badge).toBe(true)
+      expect(hasKey(learnBadgeMessages, 'badges', BADGES[badge].ruleKey), badge).toBe(true)
     }
     expect(new Set(badges.map((badge) => BADGES[badge].icon)).size).toBe(badges.length)
   })

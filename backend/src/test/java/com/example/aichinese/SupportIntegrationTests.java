@@ -1,8 +1,7 @@
 package com.example.aichinese;
 
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
-import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
-import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
+import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.MailAssertions.supportReplies;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -262,7 +261,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                         "email", email,
                         "topic", "ACCOUNT",
                         "message", "Can't sign in after resetting my password\nThe new one fails."))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(email))
                 .andReturn()).path("number").asInt();
@@ -287,15 +286,15 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("This request is solved. Reopen it first if you need to reply."));
         mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
                         Map.of("email", "not-an-email", "topic", "OTHER", "message", "Hello"))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
                         Map.of("email", email, "topic", "OTHER", "message", "\u00a0\u2007\ufeff"))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
                         Map.of("email", email, "topic", "OTHER", "message", "\u200B\u202E\u00AD"))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isBadRequest());
     }
 
@@ -330,7 +329,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
 
         mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
                         Map.of("email", uniqueEmail("support-bad-topic"), "topic", "FOO", "message", "Unknown topic."))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isBadRequest());
 
         // A named 0-byte screenshot upload is rejected instead of silently ignored.
@@ -346,12 +345,12 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         UUID key = UUID.randomUUID();
         var visitor = Map.of("email", email, "topic", "OTHER", "message", "Can you help?", "operationId", key);
         int number = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null, visitor)
-                        .with(fromRemoteAddress(nextClientIp()))).andExpect(status().isOk()).andReturn()).path("number").asInt();
-        mockMvc.perform(api.jsonPost("/api/v1/public/support", null, visitor).with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient())).andExpect(status().isOk()).andReturn()).path("number").asInt();
+        mockMvc.perform(api.jsonPost("/api/v1/public/support", null, visitor).with(fromNewClient()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.number").value(number));
         mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
                         Map.of("email", email, "topic", "OTHER", "message", "Another subject", "operationId", key))
-                        .with(fromRemoteAddress(nextClientIp()))).andExpect(status().isConflict());
+                        .with(fromNewClient())).andExpect(status().isConflict());
 
         String token = api.registerStudent(uniqueEmail("screenshot-retry"));
         String uploadKey = UUID.randomUUID().toString();
@@ -360,6 +359,10 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         int uploadNumber = api.data(mockMvc.perform(upload).andExpect(status().isOk()).andReturn()).path("number").asInt();
         mockMvc.perform(newRequest(token, "Test upload").file(screenshot).param("operationId", uploadKey))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.number").value(uploadNumber));
+        byte[] different = Arrays.copyOf(TestUploadFixtures.minimalPng(), 32);
+        var replaced = new MockMultipartFile("screenshot", "example.png", "image/png", different);
+        mockMvc.perform(newRequest(token, "Test upload").file(replaced).param("operationId", uploadKey))
+                .andExpect(status().isConflict());
         var renamed = new MockMultipartFile("screenshot", "different.png", "image/png", TestUploadFixtures.minimalPng());
         mockMvc.perform(newRequest(token, "Test upload").file(renamed).param("operationId", uploadKey))
                 .andExpect(status().isConflict());

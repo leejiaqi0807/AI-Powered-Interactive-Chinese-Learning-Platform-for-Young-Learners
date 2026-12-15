@@ -1,0 +1,105 @@
+package com.example.aichinese.service.ai;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.HttpHeaders;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+/**
+ * Default AI provider client for the prototype. It calls the OpenAI Responses API
+ * ({@code POST /v1/responses}) with the configured model (GPT-5.6 Luna by default),
+ * as specified in the project proposal. Bounded-AI instructions are sent through the
+ * {@code instructions} field, response storage for later retrieval is disabled ({@code store=false}),
+ * and any provider error is converted into a controlled failure result.
+ */
+final class OpenAiResponses extends AiProtocol {
+
+    private static final String ROLE_USER = "user";
+    /** Low detail keeps image token usage bounded; a single handwritten character does not need more. */
+    private static final String IMAGE_DETAIL = "low";
+
+    OpenAiResponses() {
+        super("/responses");
+    }
+
+    @Override
+    Map<String, Object> request(AiTextTarget target, int maxTokens, AiProviderPrompt prompt, HttpHeaders headers) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", target.model());
+        body.put("instructions", prompt.systemInstruction());
+        body.put("input", buildInput(prompt));
+        body.put("max_output_tokens", maxTokens);
+        // Disable response retrieval storage; provider safety retention is governed separately.
+        body.put("store", false);
+        if (prompt.expectJson()) {
+            body.put("text", Map.of("format", Map.of("type", "json_object")));
+        }
+        return body;
+    }
+
+    private static List<Map<String, Object>> buildInput(AiProviderPrompt prompt) {
+        List<Map<String, Object>> input = new ArrayList<>(prompt.messageHistory().size() + 2);
+        if (prompt.expectJson()) {
+            // Responses JSON mode requires an explicit JSON instruction inside the input messages.
+            input.add(Map.of("role", "developer", "content", "Return a JSON object."));
+        }
+        for (AiProviderPrompt.AiMessage message : prompt.messageHistory()) {
+            input.add(Map.of("role", message.role(), "content", message.content()));
+        }
+        if (prompt.image() != null) {
+            // Multimodal turn: bounded text instruction plus the learner image as a data URL.
+            List<Map<String, Object>> content = List.of(
+                    Map.of("type", "input_text", "text", prompt.userPrompt()),
+                    Map.of("type", "input_image", "image_url", prompt.image().toDataUrl(), "detail", IMAGE_DETAIL));
+            input.add(Map.of("role", ROLE_USER, "content", content));
+        } else {
+            input.add(Map.of("role", ROLE_USER, "content", prompt.userPrompt()));
+        }
+        return input;
+    }
+
+    @Override
+    AiProviderResult parse(JsonNode response, boolean expectJson) {
+        if (!response.isObject()) {
+            return AiProviderResult.failure(response.isNull() ? "Provider returned an empty response body."
+                    : AiGateway.PROVIDER_FAILED_ERROR);
+        }
+        Integer tokens = tokenCount(response.path("usage").path("total_tokens"));
+        if (response.hasNonNull("status")) {
+            String status = response.path("status").textValue();
+            if ("incomplete".equals(status)) {
+                if ("content_filter".equals(response.path("incomplete_details").path("reason").textValue())) {
+                    return AiProviderResult.failure(FILTERED_ERROR, tokens);
+                }
+                if (expectJson) {
+                    return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
+                }
+            } else if (!"completed".equals(status)) {
+                return AiProviderResult.failure("Provider response status was not completed.", tokens);
+            }
+        }
+        StringBuilder text = new StringBuilder();
+        JsonNode output = response.path("output");
+        if (output.isArray()) {
+            for (JsonNode item : output) {
+                if (!"message".equals(item.path("type").textValue()) || !item.path("content").isArray()) {
+                    continue;
+                }
+                for (JsonNode part : item.path("content")) {
+                    String type = part.path("type").textValue();
+                    if ("refusal".equals(type)) {
+                        return AiProviderResult.failure(FILTERED_ERROR, tokens);
+                    }
+                    if ("output_text".equals(type) && part.path("text").isTextual()) {
+                        text.append(part.path("text").textValue());
+                    }
+                }
+            }
+        }
+        return textResult(text.toString(), tokens);
+    }
+}

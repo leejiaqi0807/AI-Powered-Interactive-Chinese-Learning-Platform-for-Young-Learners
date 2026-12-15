@@ -62,6 +62,18 @@ describe('LevelCheckRunner', () => {
     api.next.mockReset()
   })
 
+  it('retries an initial refusal without sending an answer', async () => {
+    api.next.mockRejectedValueOnce({ response: { status: 400 } }).mockResolvedValueOnce(question(1, 0))
+    const wrapper = await mountRunner()
+    await wrapper.get('.state-panel button').trigger('click')
+    await flushPromises()
+    expect(api.next.mock.calls).toEqual([
+      ['BEGINNER_1', []],
+      ['BEGINNER_1', []],
+    ])
+    expect(wrapper.get('.page-eyebrow').text()).toContain('Question 1 of 8')
+  })
+
   it.each([2, 3, 8])(
     'shows the answer with “No problem!” after “I don’t know yet” on question %i, then goes on',
     async (number) => {

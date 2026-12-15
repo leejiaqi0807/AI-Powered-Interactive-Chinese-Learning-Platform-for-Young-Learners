@@ -1,32 +1,31 @@
 package com.example.aichinese.service.classes;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.aichinese.dto.classes.LessonResponses.ActivityStep;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.LessonProgress;
-import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizAttempt;
 import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.StudentProfile;
-import com.example.aichinese.entity.VideoProgress;
-import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.repository.ClassActivityCompletionRepository;
 import com.example.aichinese.repository.LessonProgressRepository;
 import com.example.aichinese.repository.QuizAttemptRepository;
+import com.example.aichinese.repository.QuizAttemptRepository.QuizRow;
 import com.example.aichinese.repository.VideoProgressRepository;
+import com.example.aichinese.repository.VideoProgressRepository.LessonVideo;
 import com.example.aichinese.service.QuizScoring;
-import com.example.aichinese.service.classes.ClassContentSupport.ActivityKey;
 
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -38,41 +37,44 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ClassProgressService {
 
-    private final ClassContentSupport content;
     private final ClassActivityCompletionRepository completionRepository;
     private final QuizAttemptRepository quizAttemptRepository;
     private final VideoProgressRepository videoProgressRepository;
     private final LessonProgressRepository lessonProgressRepository;
 
-    /**
-     * One lesson's progress for one student: its steps are its live {@code activities} and {@code quizzes}.
-     *
-     * @param completedActivityKeys activities of this lesson that the student finished
-     * @param submittedByQuiz the student's submitted attempts grouped by quiz, newest first in each group
-     * @param videoProgress the student's progress on {@code video}; null until they start it
-     */
-    public record LessonState(
-            List<LessonActivity> activities,
-            List<Quiz> quizzes,
-            Set<ActivityKey> completedActivityKeys,
-            Map<Long, List<QuizAttempt>> submittedByQuiz,
-            Set<Long> openQuizIds,
-            RecordedLessonVideo video,
-            VideoProgress videoProgress) {
+    /** Only the counts and best attempt need to survive the ordered result set. */
+    @Getter
+    static class QuizProgress {
+        private int submitted;
+        private boolean open;
+        private Long bestAttemptId;
+        private Integer bestPercent;
+
+        private void include(QuizRow row) {
+            if (row.attemptId() == null) {
+                return;
+            }
+            if (!row.submitted()) {
+                open = true;
+                return;
+            }
+            submitted++;
+            int percent = QuizScoring.percentage(row.score(), row.maxScore());
+            if (bestPercent == null || percent > bestPercent) {
+                bestPercent = percent;
+                bestAttemptId = row.attemptId();
+            }
+        }
+    }
+
+    /** Live activities and quizzes in display order. A video can start a lesson but never counts as a step. */
+    record LessonState(
+            List<ActivityStep> activities,
+            Map<Long, QuizProgress> quizzes,
+            LessonVideo lessonVideo) {
 
         public int activitiesDone() {
-            return (int) activities.stream().filter(this::finished).count();
-        }
-
-        public List<QuizAttempt> attemptsFor(Quiz quiz) {
-            return submittedByQuiz.getOrDefault(quiz.getId(), List.of());
-        }
-
-        /** The quiz's submitted attempt with the best score, the newest of equal ones; empty before the first. */
-        public Optional<QuizAttempt> bestAttempt(Quiz quiz) {
-            // Newest first: an older attempt replaces the best only with a higher score.
-            return attemptsFor(quiz).stream()
-                    .reduce((best, older) -> attemptPercent(older) > attemptPercent(best) ? older : best);
+            return (int) activities.stream().filter(ActivityStep::done).count();
         }
 
         public int stepsTotal() {
@@ -80,7 +82,7 @@ public class ClassProgressService {
         }
 
         public int stepsDone() {
-            return activitiesDone() + (int) quizzes.stream().filter(quiz -> !attemptsFor(quiz).isEmpty()).count();
+            return activitiesDone() + (int) quizzes.values().stream().filter(quiz -> quiz.submitted > 0).count();
         }
 
         public boolean completed() {
@@ -89,11 +91,16 @@ public class ClassProgressService {
 
         /** An activity finished, a live quiz started, or the video begun (which is not a step). */
         public boolean started() {
-            return videoProgress != null || !openQuizIds.isEmpty() || stepsDone() > 0;
+            return (lessonVideo != null && lessonVideo.completed() != null)
+                    || quizzes.values().stream().anyMatch(QuizProgress::isOpen) || stepsDone() > 0;
+        }
+
+        public RecordedLessonVideo video() {
+            return lessonVideo == null ? null : lessonVideo.video();
         }
 
         public boolean videoWatched() {
-            return videoProgress != null && videoProgress.isCompleted();
+            return lessonVideo != null && Boolean.TRUE.equals(lessonVideo.completed());
         }
 
         /** NOT_STARTED, IN_PROGRESS or COMPLETED. */
@@ -102,11 +109,6 @@ public class ClassProgressService {
                 return "COMPLETED";
             }
             return started() ? "IN_PROGRESS" : "NOT_STARTED";
-        }
-
-        /** Whether the student finished the activity (one of the lesson's). */
-        public boolean finished(LessonActivity activity) {
-            return completedActivityKeys.contains(ActivityKey.of(activity));
         }
     }
 
@@ -123,62 +125,28 @@ public class ClassProgressService {
         }
         Long studentId = student.getId();
         List<Long> lessonIds = lessons.stream().map(Lesson::getId).toList();
-        Map<Long, List<LessonActivity>> activities = content.activitiesByLesson(lessonIds);
-        Map<Long, List<Quiz>> quizzes = content.quizzesByLesson(lessonIds);
-        Map<Long, RecordedLessonVideo> videos = content.videoByLesson(lessonIds);
-        Map<Long, Set<ActivityKey>> completions = completedActivityKeys(studentId, lessonIds);
-        Map<Long, List<Quiz>> liveQuizzesByLesson = new HashMap<>();
-        Map<Long, Long> lessonIdByQuizId = new HashMap<>();
-        quizzes.forEach((lessonId, lessonQuizzes) -> {
-            List<Quiz> live = lessonQuizzes.stream().filter(ClassContentSupport::isLive).toList();
-            liveQuizzesByLesson.put(lessonId, live);
-            for (Quiz quiz : live) {
-                lessonIdByQuizId.put(quiz.getId(), lessonId);
-            }
-        });
-        Map<Long, Map<Long, List<QuizAttempt>>> attempts = lessonIdByQuizId.isEmpty() ? Map.of()
-                : quizAttemptRepository
-                        .findByStudentIdAndQuizIdInAndSubmittedTrueOrderByCompletedAtDescIdDesc(
-                                studentId, lessonIdByQuizId.keySet())
-                        .stream()
-                        .collect(Collectors.groupingBy(
-                                attempt -> lessonIdByQuizId.get(attempt.getQuiz().getId()),
-                                Collectors.groupingBy(attempt -> attempt.getQuiz().getId())));
-        Map<Long, Set<Long>> openByLesson = lessonIdByQuizId.isEmpty() ? Map.of()
-                : quizAttemptRepository.findOpenQuizIds(studentId, lessonIdByQuizId.keySet()).stream()
-                        .collect(Collectors.groupingBy(lessonIdByQuizId::get, Collectors.toSet()));
-        Map<Long, VideoProgress> videoProgress = videoProgressByVideo(studentId, videos.values());
+        Map<Long, List<ActivityStep>> activities = new HashMap<>();
+        for (var row : completionRepository.findLiveActivities(studentId, lessonIds)) {
+            List<ActivityStep> steps = activities.computeIfAbsent(row.lessonId(), ignored -> new ArrayList<>());
+            steps.add(new ActivityStep(row.type(), row.id(), row.title(), steps.size() + 1, row.completionId() != null));
+        }
+        Map<Long, Map<Long, QuizProgress>> quizzes = new HashMap<>();
+        for (QuizRow row : quizAttemptRepository.findLessonQuizzes(studentId, lessonIds)) {
+            quizzes.computeIfAbsent(row.lessonId(), ignored -> new LinkedHashMap<>())
+                    .computeIfAbsent(row.quizId(), ignored -> new QuizProgress()).include(row);
+        }
+        Map<Long, LessonVideo> videos = new HashMap<>();
+        for (LessonVideo row : videoProgressRepository.findLessonVideos(studentId, lessonIds)) {
+            videos.putIfAbsent(row.video().getLesson().getId(), row);
+        }
         Map<Long, LessonState> states = new HashMap<>();
         for (Long lessonId : lessonIds) {
-            RecordedLessonVideo video = videos.get(lessonId);
             states.put(lessonId, new LessonState(
-                    activities.getOrDefault(lessonId, List.of()).stream().filter(ClassContentSupport::isLive).toList(),
-                    liveQuizzesByLesson.getOrDefault(lessonId, List.of()),
-                    completions.getOrDefault(lessonId, Set.of()),
-                    attempts.getOrDefault(lessonId, Map.of()),
-                    openByLesson.getOrDefault(lessonId, Set.of()),
-                    video,
-                    video == null ? null : videoProgress.get(video.getId())));
+                    activities.getOrDefault(lessonId, List.of()),
+                    quizzes.getOrDefault(lessonId, Map.of()),
+                    videos.get(lessonId)));
         }
         return states;
-    }
-
-    /** The activities the student finished, grouped by lesson. */
-    private Map<Long, Set<ActivityKey>> completedActivityKeys(Long studentId, List<Long> lessonIds) {
-        return completionRepository.findByStudentIdAndLessonIdIn(studentId, lessonIds).stream()
-                .collect(Collectors.groupingBy(completion -> completion.getLesson().getId(),
-                        Collectors.mapping(completion -> new ActivityKey(completion.getActivityType(), completion.getActivityId()),
-                                Collectors.toSet())));
-    }
-
-    /** The student's progress on each of the videos they started, by video id. */
-    private Map<Long, VideoProgress> videoProgressByVideo(Long studentId, Collection<RecordedLessonVideo> videos) {
-        List<Long> videoIds = videos.stream().map(RecordedLessonVideo::getId).toList();
-        if (videoIds.isEmpty()) {
-            return Map.of();
-        }
-        return videoProgressRepository.findByStudentIdAndRecordedVideoIdIn(studentId, videoIds).stream()
-                .collect(Collectors.toMap(watched -> watched.getRecordedVideo().getId(), watched -> watched));
     }
 
     /**

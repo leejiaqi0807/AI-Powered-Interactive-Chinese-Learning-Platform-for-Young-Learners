@@ -158,7 +158,7 @@ public class LearningPathAdminService {
         LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
         validateRequest(request);
         var options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id);
-        var current = editableFields(question, optionData(options));
+        var current = editableFields(question, options);
         if (current.equals(request)) {
             return toQuestionDetail(question, current);
         }
@@ -190,10 +190,9 @@ public class LearningPathAdminService {
             throw new ResponseStatusException(BAD_REQUEST, "This question is already published.");
         }
         validateAudioForPublication(PublishStatus.PUBLISHED, question.getSkill(), question.getAudioText());
-        List<LevelCheckQuestionDto.Option> options = questionOptions(question);
         question.setPublishStatus(PublishStatus.PUBLISHED);
         auditQuestion(admin, QUESTION_PUBLISH, question, "Admin published a level check question.");
-        return toQuestionDetail(question, editableFields(question, options));
+        return toQuestionDetail(question);
     }
 
     /**
@@ -221,24 +220,11 @@ public class LearningPathAdminService {
 
     private LevelCheckQuestion write(LevelCheckQuestion question, LevelCheckQuestionDto.Request request,
             List<LevelCheckOption> existing) {
-        question.setPrompt(request.prompt());
-        question.setHanzi(request.hanzi());
-        question.setPinyin(request.pinyin());
-        question.setAudioText(request.audioText());
-        question.setSkill(request.skill());
-        question.setDifficulty(request.difficulty());
-        question.setMandarinLevel(request.level());
-        question.setPublishStatus(request.status());
+        request.applyTo(question);
         LevelCheckQuestion saved = levelCheckQuestionRepository.save(question);
         // A student part-way through the level check keeps the answers already given when a question is corrected.
-        ChildRows.writeByPosition(existing,
-                request.options(), LevelCheckOption::new, levelCheckOptionRepository, (option, position, data) -> {
-                    option.setQuestion(saved);
-                    option.setPosition(position);
-                    option.setOptionText(data.text());
-                    option.setCorrect(data.correct());
-                    option.setExplanation(data.explanation());
-                });
+        ChildRows.writeByPosition(existing, request.options(), LevelCheckOption::new, levelCheckOptionRepository,
+                (option, position, data) -> data.applyTo(option, saved, position));
         return saved;
     }
 
@@ -251,8 +237,8 @@ public class LearningPathAdminService {
         }
         Set<String> labels = new HashSet<>();
         for (LevelCheckQuestionDto.Option option : options) {
-            String label = TextUtils.stripFormSpaces(option.text());
-            if (label.isEmpty()) {
+            String label = option.text();
+            if (label == null || label.isEmpty()) {
                 throw new ResponseStatusException(BAD_REQUEST, "Every answer needs text.");
             }
             if (!labels.add(label)) {
@@ -316,22 +302,15 @@ public class LearningPathAdminService {
     }
 
     private LevelCheckQuestionDto.Detail toQuestionDetail(LevelCheckQuestion question) {
-        return toQuestionDetail(question, editableFields(question, questionOptions(question)));
+        var options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(question.getId());
+        return toQuestionDetail(question, editableFields(question, options));
     }
 
-    private List<LevelCheckQuestionDto.Option> questionOptions(LevelCheckQuestion question) {
-        return optionData(levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(question.getId()));
-    }
-
-    private static List<LevelCheckQuestionDto.Option> optionData(List<LevelCheckOption> options) {
-        return options.stream()
+    private static LevelCheckQuestionDto.Request editableFields(LevelCheckQuestion question, List<LevelCheckOption> rows) {
+        var options = rows.stream()
                 .map(option -> new LevelCheckQuestionDto.Option(
                         option.getOptionText(), option.isCorrect(), option.getExplanation()))
                 .toList();
-    }
-
-    private static LevelCheckQuestionDto.Request editableFields(
-            LevelCheckQuestion question, List<LevelCheckQuestionDto.Option> options) {
         return new LevelCheckQuestionDto.Request(question.getPrompt(), question.getHanzi(), question.getPinyin(),
                 question.getAudioText(), question.getSkill(), question.getDifficulty(), question.getMandarinLevel(),
                 question.getPublishStatus(), options);

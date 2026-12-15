@@ -37,10 +37,6 @@ public record EmailProperties(
         return DEFAULT_FROM;
     }
 
-    public String resolvePasswordResetBaseUrl() {
-        return resolvePasswordResetBaseUri().toString();
-    }
-
     /** Both reset tokens and admin invitations open the configured password page. Only one can be active in a link. */
     public String passwordPageLink(String parameter, String hexToken) {
         return UriComponentsBuilder.fromUri(resolvePasswordResetBaseUri())
@@ -57,24 +53,14 @@ public record EmailProperties(
      */
     public String resolveFrontendUrl(String page) {
         URI base = resolvePasswordResetBaseUri();
-        String rawPath = base.getRawPath();
-        String normalizedPath = null;
-        if (rawPath == null || rawPath.isEmpty()) {
-            normalizedPath = "/";
-        } else if (rawPath.length() > 1 && rawPath.endsWith("/")) {
-            // resolvePasswordResetBaseUri() already collapsed consecutive slashes, so at most one trailing '/' remains.
-            normalizedPath = rawPath.substring(0, rawPath.length() - 1);
-        }
-        if (normalizedPath != null) {
-            base = UriComponentsBuilder.fromUri(base)
-                    .replacePath(normalizedPath)
-                    .build(true)
-                    .toUri();
+        String path = base.getRawPath();
+        if (path.length() > 1 && path.endsWith("/")) {
+            base = base.resolve("../");
         }
         return base.resolve(page).toString();
     }
 
-    private URI resolvePasswordResetBaseUri() {
+    public URI resolvePasswordResetBaseUri() {
         if (!StringUtils.hasText(passwordResetBaseUrl)) {
             return URI.create(DEFAULT_RESET_URL);
         }

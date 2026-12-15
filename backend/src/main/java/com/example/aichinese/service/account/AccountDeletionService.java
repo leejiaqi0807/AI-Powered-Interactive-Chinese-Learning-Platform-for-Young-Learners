@@ -3,13 +3,9 @@ package com.example.aichinese.service.account;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.TreeSet;
 import java.util.regex.Pattern;
 
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -30,7 +26,6 @@ import com.example.aichinese.repository.EmailChangeTokenRepository;
 import com.example.aichinese.repository.EmailConfirmationTokenRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
-import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.OperationReceiptRepository;
 import com.example.aichinese.repository.PasswordResetTokenRepository;
 import com.example.aichinese.repository.SupportMessageRepository;
@@ -38,16 +33,18 @@ import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.repository.XiaomeiMemoryNoteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.FileStorageService;
+import com.example.aichinese.service.NotificationService;
 import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.util.TextUtils;
 
+import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -68,12 +65,11 @@ import lombok.RequiredArgsConstructor;
 public class AccountDeletionService {
 
     private static final String DELETED_NAME = "Deleted account";
-    private static final int NOTIFICATION_DELETE_BATCH_SIZE = 1000;
 
     private final UserRepository userRepository;
     private final SupportRequestRepository supportRequestRepository;
     private final SupportMessageRepository supportMessageRepository;
-    private final NotificationRepository notificationRepository;
+    private final NotificationService notificationService;
     private final EmailChangeTokenRepository emailChangeTokenRepository;
     private final EmailConfirmationTokenRepository emailConfirmationTokenRepository;
     private final LearningPlanRepository learningPlanRepository;
@@ -93,7 +89,8 @@ public class AccountDeletionService {
     private final CurrentAccount currentAccount;
     private final OperationReceiptRepository operationReceiptRepository;
     /** Lazily initialized per-process random unrecoverable hash so deletion never burns BCrypt CPU under row locks. */
-    private volatile String deletedAccountPasswordHash;
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final String deletedAccountPasswordHash = passwordEncoder.encode(SecureTokens.newRawToken());
 
     /**
      * Read committed: once the account's lock is held, the deletion reads what committed while it was awaited. An
@@ -101,7 +98,7 @@ public class AccountDeletionService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(SecurityUserDetails currentUser, String confirmEmail) {
-        String replacementPasswordHash = deletedAccountPasswordHash();
+        String replacementPasswordHash = getDeletedAccountPasswordHash();
         User user = currentAccount.lock(currentUser);
         if (!user.getEmail().equals(TextUtils.normalizeEmail(confirmEmail))) {
             throw new ResponseStatusException(BAD_REQUEST, "The email address you typed doesn't match your account.");
@@ -119,7 +116,7 @@ public class AccountDeletionService {
             adminInviteRepository.deleteUnacceptedByEmail(email);
         }
         List<Long> reportIds = aiResponseReportRepository.findIdsByStudentUserId(userId);
-        deleteNotificationsInOrder(userId, requestIds, reportIds);
+        notificationService.deleteForAccount(userId, requestIds, reportIds);
         if (!reportIds.isEmpty()) {
             aiResponseReportRepository.deleteByStudentUserIdAndFeatureKey(userId, AiFeatureKey.LEARNING_PLAN);
             aiResponseReportRepository.clearPersonalTextByStudentUserId(userId, reportIdentifierPattern(user));
@@ -197,78 +194,6 @@ public class AccountDeletionService {
         supportRequestRepository.deleteAllByIdInBatch(requestIds);
         fileStorageService.deleteSupportScreenshots(screenshots);
         return requestIds;
-    }
-
-    /**
-     * Deletes the account's own notifications in bounded ascending primary-key slices, then deletes any remaining
-     * admin notifications pointing to the account's support requests or AI reports in ascending primary-key order.
-     * Deleting the account's own rows first guarantees strictly ascending per-user lock order without overlapping
-     * with other users' notifications, avoiding AB-BA deadlocks with concurrent bulk read/unread marks.
-     */
-    private void deleteNotificationsInOrder(Long userId, List<Long> requestIds, List<Long> reportIds) {
-        deleteOwnNotifications(userId);
-        deleteNotificationsAbout(requestIds, reportIds);
-    }
-
-    /** The account's own notifications, in ascending primary-key slices. */
-    private void deleteOwnNotifications(Long userId) {
-        long afterId = 0L;
-        Pageable slice = PageRequest.of(0, NOTIFICATION_DELETE_BATCH_SIZE);
-        while (true) {
-            List<Long> ownBatch = notificationRepository.findIdsByUserIdAfter(userId, afterId, slice);
-            if (ownBatch.isEmpty()) {
-                return;
-            }
-            deleteLocked(ownBatch);
-            if (ownBatch.size() < NOTIFICATION_DELETE_BATCH_SIZE) {
-                return;
-            }
-            long nextAfterId = ownBatch.getLast();
-            if (nextAfterId <= afterId) {
-                return;
-            }
-            afterId = nextAfterId;
-        }
-    }
-
-    /** Admin notifications about the account's support requests or AI reports, in ascending primary-key order. */
-    private void deleteNotificationsAbout(List<Long> requestIds, List<Long> reportIds) {
-        TreeSet<Long> targetNotificationIds = new TreeSet<>();
-        if (!requestIds.isEmpty()) {
-            targetNotificationIds.addAll(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, requestIds));
-        }
-        if (!reportIds.isEmpty()) {
-            targetNotificationIds.addAll(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, reportIds));
-        }
-        if (targetNotificationIds.isEmpty()) {
-            return;
-        }
-        List<Long> ordered = new ArrayList<>(targetNotificationIds);
-        for (int start = 0; start < ordered.size(); start += NOTIFICATION_DELETE_BATCH_SIZE) {
-            deleteLocked(ordered.subList(start, Math.min(start + NOTIFICATION_DELETE_BATCH_SIZE, ordered.size())));
-        }
-    }
-
-    /** Locks the notifications that still exist of {@code ids} in ascending order, then deletes them. */
-    private void deleteLocked(List<Long> ids) {
-        List<Long> locked = notificationRepository.lockIdsInOrder(ids);
-        if (!locked.isEmpty()) {
-            notificationRepository.deleteByIdIn(locked);
-        }
-    }
-
-    private String deletedAccountPasswordHash() {
-        String hash = deletedAccountPasswordHash;
-        if (hash == null) {
-            synchronized (this) {
-                hash = deletedAccountPasswordHash;
-                if (hash == null) {
-                    hash = passwordEncoder.encode(SecureTokens.newRawToken());
-                    deletedAccountPasswordHash = hash;
-                }
-            }
-        }
-        return hash;
     }
 
     /**

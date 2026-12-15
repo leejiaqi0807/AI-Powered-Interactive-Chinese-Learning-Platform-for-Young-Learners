@@ -6,7 +6,7 @@
         {{ result.passed ? t('learn.bangCaption') : t('learn.jiayouCaption') }}
       </figcaption>
     </figure>
-    <h2 class="focus-headline" tabindex="-1">{{ title }}</h2>
+    <h2 ref="heading" class="focus-headline" tabindex="-1">{{ title }}</h2>
     <dl class="learn-done-stats">
       <div class="is-xp">
         <dt>{{ t('learn.xpEarned') }}</dt>
@@ -43,7 +43,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { xpApi } from '@/api/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -52,6 +52,7 @@ import { useResource } from '@/composables/useResource'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { learnMessages } from '@/plugins/learnMessages'
 import type { LessonResult } from '@/types/learn'
+import { focusStayedOrDropped } from '@/utils/focus'
 import { BADGES } from '@/utils/learnBadges'
 
 /**
@@ -61,8 +62,12 @@ import { BADGES } from '@/utils/learnBadges'
  */
 const props = defineProps<{ result: LessonResult }>()
 
-const { t } = useLocalMessages({ learn: [learnMessages, learnBadgeMessages] })
+const { t } = useLocalMessages({ learn: learnMessages, badges: learnBadgeMessages })
 
+const heading = ref<HTMLHeadingElement | null>(null)
+onMounted(() => {
+  if (focusStayedOrDropped(null)) heading.value?.focus({ preventScroll: true })
+})
 const today = useResource(xpApi.today)
 const week = computed(() => today.data.value?.week ?? [])
 

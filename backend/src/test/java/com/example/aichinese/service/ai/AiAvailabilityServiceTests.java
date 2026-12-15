@@ -2,6 +2,10 @@ package com.example.aichinese.service.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.List;
@@ -11,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.config.AiProperties;
+import com.example.aichinese.dto.ai.AdminAiProvidersDto;
 import com.example.aichinese.entity.AiFeatureConfig;
 import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureSource;
@@ -33,13 +38,28 @@ class AiAvailabilityServiceTests {
                 "gpt-5.6-luna", "low"));
         assertThat(service.resolve(AiFeature.PRONUNCIATION_CHECK).problem()).isEqualTo(AiFeatureProblem.NOT_CONFIGURED);
         assertThat(service.resolve(AiFeature.LIVE_VIDEO).problem()).isEqualTo(AiFeatureProblem.NOT_CONFIGURED);
-        assertThat(service.serverDefaults()).isEqualTo(new AiAvailabilityService.ServerDefaults(
-                true, "openai", "gpt-5.6-luna", true, false, false));
+        assertThat(service.serverDefaults(service.serverText())).isEqualTo(new AdminAiProvidersDto.ServerDefaults(
+                new AdminAiProvidersDto.TextDefaults(true, "openai", "gpt-5.6-luna", true),
+                new AdminAiProvidersDto.Configured(false), new AdminAiProvidersDto.Configured(false)));
 
         AiProperties noKey = serverDefaults();
         noKey.setApiKey(null);
         assertThat(AiTestSupport.availability(noKey).resolve(AiFeature.QUIZ_DRAFT).problem())
                 .isEqualTo(AiFeatureProblem.NOT_CONFIGURED);
+    }
+
+    @Test
+    void aLookupReadsTheServerKeyOnceAndTheNextLookupSeesChanges() {
+        AiProperties properties = spy(serverDefaults());
+        properties.setApiKey(null);
+        var service = AiTestSupport.availability(properties);
+        assertThat(service.resolveAll().values()).noneMatch(AiRoute::available);
+        verify(properties).getApiKey();
+
+        properties.setApiKey("replacement");
+        assertThat(service.resolveAll().values()).filteredOn(route -> route.feature().kind().textProvider())
+                .allSatisfy(route -> assertThat(route.text().apiKey()).isEqualTo("replacement"));
+        verify(properties, times(2)).getApiKey();
     }
 
     @Test
@@ -118,10 +138,11 @@ class AiAvailabilityServiceTests {
         compatible.setModelName("llama3");
         assertThat(compatible.getApiBaseUrl()).isNull();
 
-        AiRoute route = AiTestSupport.availability(compatible).resolve(AiFeature.CHAT_TUTOR);
+        var service = AiTestSupport.availability(compatible);
+        AiRoute route = service.resolve(AiFeature.CHAT_TUTOR);
         assertThat(route.problem()).isEqualTo(AiFeatureProblem.INVALID_URL);
         assertThat(route.text()).isNull();
-        assertThat(AiTestSupport.availability(compatible).serverDefaults().textConfigured()).isFalse();
+        assertThat(service.serverDefaults(service.serverText()).text().configured()).isFalse();
     }
 
     /**
@@ -167,6 +188,11 @@ class AiAvailabilityServiceTests {
         lookups.clear();
         assertThat(production.resolve(AiFeature.LEARNING_PLAN).available()).isTrue();
         assertThat(lookups).isEmpty();
+
+        // Health stops at the first available text feature, here the server default for Xiaomei.
+        assertThat(production.anyTextFeatureAvailable()).isTrue();
+        assertThat(lookups).containsExactly("loopback.example.test");
+        lookups.clear();
 
         // Outside the prod profile nothing is looked up.
         AiAvailabilityService development = AiTestSupport.availability(serverDefaults(), List.of(loopback), false,

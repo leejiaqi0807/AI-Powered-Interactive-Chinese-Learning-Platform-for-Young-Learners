@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,8 +42,8 @@ class HttpAiProviderClientTests {
         CountDownLatch releaseServer = new CountDownLatch(1);
         try (StubHttpServer server = blockedResponses(null, releaseServer);
                 AutoCloseable release = releaseServer::countDown) {
-            assertThatThrownBy(() -> HttpAiProviderClient.post(calls, unboundedClient, Duration.ofMillis(250),
-                    server.baseUrl() + "/responses", "key", Map.of("model", "m")))
+            assertThatThrownBy(() -> AiProviderClient.within(calls, Duration.ofMillis(250),
+                    () -> unboundedClient.postForObject(server.baseUrl() + "/responses", "{}", String.class)))
                     .isInstanceOf(ResourceAccessException.class)
                     .hasMessageContaining("deadline");
         }
@@ -67,8 +66,8 @@ class HttpAiProviderClientTests {
                 }
             });
             try {
-                assertThatThrownBy(() -> HttpAiProviderClient.post(calls, unboundedClient, Duration.ofSeconds(10),
-                        server.baseUrl() + "/responses", "key", Map.of("model", "m")))
+                assertThatThrownBy(() -> AiProviderClient.within(calls, Duration.ofSeconds(10),
+                    () -> unboundedClient.postForObject(server.baseUrl() + "/responses", "{}", String.class)))
                         .isInstanceOf(ResourceAccessException.class)
                         .hasMessageContaining("interrupted");
                 assertThat(Thread.currentThread().isInterrupted()).as("the interrupt is kept for the caller").isTrue();
@@ -88,9 +87,9 @@ class HttpAiProviderClientTests {
     @Test
     void anAnswerWithinTheDeadlineIsReturned() throws Exception {
         try (StubHttpServer server = StubHttpServer.start("/responses", exchange -> respondJson(exchange, "{\"ok\":1}"))) {
-            assertThat(HttpAiProviderClient.post(calls, unboundedClient, Duration.ofSeconds(5),
-                    server.baseUrl() + "/responses", "key", Map.of("model", "m")))
-                    .containsEntry("ok", 1);
+            assertThat(AiProviderClient.within(calls, Duration.ofSeconds(5),
+                    () -> unboundedClient.postForObject(server.baseUrl() + "/responses", "{}", String.class)))
+                    .isEqualTo("{\"ok\":1}");
         }
     }
 
@@ -113,7 +112,7 @@ class HttpAiProviderClientTests {
             props.setModelName("gpt-test");
             props.setTimeoutSeconds(5);
 
-            var client = new OpenAiResponsesAiProviderClient(props, new RestTemplateBuilder());
+            var client = new AiProviderClient(props, new RestTemplateBuilder());
             try {
                 AiProviderResult result = client.generateText(AiTestSupport.target(props),
                         new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null));

@@ -201,6 +201,31 @@ describe('PracticeSetEditor', () => {
     expect(wrapper.text()).toContain('+10 XP when a learner first finishes reviewing the cards.')
   })
 
+  it('drops validation and stroke counts when leaving and reopening tracing', async () => {
+    const wrapper = await newTracingSet('好', '61')
+    await wrapper.get('input[id$="-strokes"]').trigger('blur')
+    const type = wrapper.get('[data-testid="editor-type"]')
+    await type.setValue('LISTENING')
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeUndefined()
+    await type.setValue('TRACING')
+    expect(wrapper.get<HTMLInputElement>('input[id$="-strokes"]').element.value).toBe('')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('edits a private copy of listening choices and shifts the right answer after deletion', async () => {
+    const item = adminPracticeItem({
+      correctIndex: 2,
+      options: ['一', '二', '三'].map((text) => ({ text, pinyin: null })),
+    })
+    const wrapper = mountEditor({ ...tracingSet(), type: 'LISTENING', items: [item] })
+    await wrapper.get('[aria-label="Remove answer 1"]').trigger('click')
+    await wrapper.get('[aria-label="Answer 2"]').setValue('四')
+    await wrapper.get('form').trigger('submit')
+    expect(payload().items[0]).toMatchObject({ correctIndex: 1, options: [{ text: '二' }, { text: '四' }] })
+    expect(item.options.map((option) => option.text)).toEqual(['一', '二', '三'])
+    expect(item.correctIndex).toBe(2)
+  })
+
   it('requires an explicit replacement for a deleted correct answer and prevents duplicate saves', async () => {
     const pending = deferred<AdminPracticeSetDetail>()
     saveSet.mockReturnValueOnce(pending.promise)

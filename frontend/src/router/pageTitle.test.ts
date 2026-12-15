@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { i18n } from '@/plugins/i18n'
 import { pageTitleMessages } from '@/plugins/pageTitleMessages'
 
 import { applyDocumentTitle } from './pageTitle'
-import { routes } from './routes'
+import { router } from './index'
 
 describe('localised browser tab titles (FRLANG02)', () => {
   it('has a title for every named route in every language', () => {
-    const memoryRouter = createRouter({ history: createMemoryHistory(), routes })
-    const routeNames = memoryRouter
+    const routeNames = router
       .getRoutes()
       .map((record) => record.name)
       .filter((name): name is string => typeof name === 'string')

@@ -31,8 +31,6 @@ import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.entity.enums.PlanSetupState;
 import com.example.aichinese.entity.enums.PlanStepKind;
-import com.example.aichinese.repository.ClassEnrolmentRepository;
-import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -77,8 +75,6 @@ public class LearningPlanService {
     private final StudentLearningAccessService accessService;
     private final LearningPlanRepository planRepository;
     private final LearningPlanStepRepository stepRepository;
-    private final CoursePackageRepository coursePackageRepository;
-    private final ClassEnrolmentRepository enrolmentRepository;
     private final PlanCatalogue planCatalogue;
     private final PlanAdvisor planAdvisor;
     private final OperationReceipts receipts;
@@ -155,7 +151,7 @@ public class LearningPlanService {
             return new ComposeInputs(user, null, setup, requestedGoal, placement,
                     placement.checked() ? checkedAt : null, candidates, today);
         });
-        return planView(currentUser, compose(currentUser, inputs, request.language(), false, false, null));
+        return planView(currentUser, compose(currentUser, inputs, request.language(), Change.BUILD, null));
     }
 
     /**
@@ -178,13 +174,13 @@ public class LearningPlanService {
             requireSamePlan(plan, request.basePlanId());
             PlanSnapshot expected = current.map(PlanSnapshot::of).orElse(null);
             SetupSnapshot setup = current.isEmpty() ? setupSnapshotOf(student, plan) : null;
-            PlanComposer.Placement placement = placementOf(plan);
+            PlanComposer.Placement placement = expected == null ? placementOf(plan) : expected.placement();
             PlanComposer.Candidates candidates = PlanComposer.candidates(
                     requestedGoal, placement, planCatalogue.forNewPlan(student));
             return new ComposeInputs(user, expected, setup, requestedGoal, placement,
                     plan.getLevelCheckedAt(), candidates, today);
         });
-        return planView(currentUser, compose(currentUser, inputs, request.language(), true, false, request));
+        return planView(currentUser, compose(currentUser, inputs, request.language(), Change.EDIT_GOAL, request));
     }
 
     /**
@@ -248,10 +244,7 @@ public class LearningPlanService {
                     .or(() -> lockedDraft(studentId))
                     .orElseThrow(LearningPlanService::noPlan);
             requireSamePlan(plan, basePlanId);
-            if (classId != null && (!stepRepository.existsByPlanIdAndStepKindAndRefId(
-                    plan.getId(), PlanStepKind.CLASS, classId)
-                    || enrolmentRepository.existsByStudentIdAndCoursePackageId(studentId, classId)
-                    || !coursePackageRepository.existsInCatalogue(classId))) {
+            if (classId != null && !stepRepository.canPickClass(plan.getId(), studentId, classId)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Pick a class from your plan.");
             }
             plan.setPickedClassId(classId);
@@ -285,7 +278,7 @@ public class LearningPlanService {
             boolean samePlacement = result.level() == current.getPlacedLevel()
                     && PlanComposer.hasBeginnerOneQuickReview(result.level(), result.knownSkills())
                             == PlanComposer.hasBeginnerOneQuickReview(
-                                    current.getPlacedLevel(), PlanCodec.skills(current.getKnownSkills()));
+                                    current.getPlacedLevel(), expected.placement().knownSkills());
             if (result.answeredCount() == 0 || samePlacement) {
                 return new RetakeSnapshot(expected, result, null);
             }
@@ -303,7 +296,7 @@ public class LearningPlanService {
         }
         boolean rebuild = snapshot.rebuildInputs() != null;
         if (rebuild) {
-            compose(currentUser, snapshot.rebuildInputs(), request.language(), true, true, null);
+            compose(currentUser, snapshot.rebuildInputs(), request.language(), Change.RETAKE, null);
         } else {
             transactions.writeReadCommitted(() -> {
                 StudentProfile locked = lockStudent(currentUser);
@@ -342,6 +335,8 @@ public class LearningPlanService {
         return transactions.readOnly(() -> assembler.plan(accessService.requireStudent(currentUser), plan));
     }
 
+    private enum Change { BUILD, EDIT_GOAL, RETAKE }
+
     /** Inputs read before calling SparkBot. Only a setup draft carries the setup state to verify before saving. */
     private record ComposeInputs(
             User user,
@@ -357,15 +352,14 @@ public class LearningPlanService {
     /**
      * Composes and saves a new version: a draft for the setup, else the learner's plan at once. The catalogue
      * and plan state were read before calling SparkBot outside a transaction. The save checks that the plan and any
-     * setup being edited still match what was read before the call. A rebuild ({@code keepPick}) keeps the class the
+     * setup being edited still match what was read before the call. A goal edit or retake keeps the class the
      * learner picked first, as the plan has it when the new version is saved.
      */
     private LearningPlan compose(
             SecurityUserDetails currentUser,
             ComposeInputs inputs,
             String requestedLanguage,
-            boolean keepPick,
-            boolean stripExpiredDeadline,
+            Change change,
             PlanRequests.UpdateGoalRequest edit) {
         var operationId = edit == null ? null : edit.operationId();
         List<Object> input = edit == null ? List.of() : goalEditReceipt(edit);
@@ -388,10 +382,10 @@ public class LearningPlanService {
         return transactions.writeReadCommitted(() -> {
             StudentProfile locked = lockStudent(currentUser);
             if (operationId == null) {
-                return saveComposition(locked, inputs, keepPick, stripExpiredDeadline, aiDraft);
+                return saveComposition(locked, inputs, change, aiDraft);
             }
             Long id = receipts.run(operationId, currentUser.getUserId(), input, Long.class,
-                    () -> saveComposition(locked, inputs, keepPick, stripExpiredDeadline, aiDraft).getId());
+                    () -> saveComposition(locked, inputs, change, aiDraft).getId());
             return requireCurrentVersion(locked, id);
         });
     }
@@ -413,8 +407,8 @@ public class LearningPlanService {
                 .orElseThrow(LearningPlanService::planChanged);
     }
 
-    private LearningPlan saveComposition(StudentProfile locked, ComposeInputs inputs, boolean keepPick,
-            boolean stripExpiredDeadline, Optional<PlanComposer.AiDraft> aiDraft) {
+    private LearningPlan saveComposition(StudentProfile locked, ComposeInputs inputs, Change change,
+            Optional<PlanComposer.AiDraft> aiDraft) {
         LearningPlan current = lockUnchangedPlan(locked, inputs.expected());
         LearningPlan edited = inputs.expectedSetup() == null
                 ? null : requireUnchangedSetup(locked, inputs.expectedSetup());
@@ -422,7 +416,7 @@ public class LearningPlanService {
         LocalDate saveToday = clock.dayAt(saveInstant);
         PlanComposer.Goal effectiveGoal = inputs.goal();
         if (!saveToday.equals(inputs.today())) {
-            if (stripExpiredDeadline) {
+            if (change == Change.RETAKE) {
                 effectiveGoal = effectiveGoal.startingOn(saveToday);
             } else {
                 validateDeadline(effectiveGoal.deadline(), saveToday);
@@ -431,7 +425,7 @@ public class LearningPlanService {
         PlanComposer.Composed saveComposed = PlanComposer.compose(
                 effectiveGoal, inputs.placement(), inputs.candidates(), aiDraft, saveToday);
         LearningPlan rebuilt = current != null ? current : edited;
-        Long pick = keepPick && rebuilt != null ? rebuilt.getPickedClassId() : null;
+        Long pick = change != Change.BUILD && rebuilt != null ? rebuilt.getPickedClassId() : null;
         return save(locked, effectiveGoal, inputs.placement(), saveComposed, aiDraft, saveToday,
                 inputs.checkedAt(), clock.serverTimeAt(saveInstant), inputs.expectedSetup() != null, pick);
     }

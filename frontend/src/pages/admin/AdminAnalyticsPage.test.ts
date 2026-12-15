@@ -171,6 +171,18 @@ describe('AdminAnalyticsPage', () => {
     expect(wrapper.findAll('.admin-insights-axis li')).toHaveLength(7)
   })
 
+  it('keeps one initial request when the address explicitly names the same week', async () => {
+    const week = deferred<AdminAnalyticsResponse>()
+    overview.analytics.mockReturnValueOnce(week.promise)
+    const { wrapper, router } = await mountAtRoute(AdminAnalyticsPage, '/admin/analytics')
+    await router.push('/admin/analytics?days=7')
+    await flushPromises()
+    expect(overview.analytics).toHaveBeenCalledTimes(1)
+    week.resolve(analytics(7))
+    await flushPromises()
+    expect(wrapper.findAll('.admin-insights-axis li')).toHaveLength(7)
+  })
+
   it('cannot export before the numbers are loaded and offers a retry', async () => {
     overview.analytics.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Server error' } } })
     const { wrapper } = await mountAtRoute(AdminAnalyticsPage, '/admin/analytics')

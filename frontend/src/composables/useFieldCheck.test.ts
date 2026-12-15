@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 
 import { useFieldCheck } from './useFieldCheck'
@@ -11,10 +11,12 @@ function required(value: string): string | null {
 describe('useFieldCheck', () => {
   it('shows no error until the field is left or the form is sent', async () => {
     const value = ref('')
-    const field = useFieldCheck(value, required)
+    const check = vi.fn(required)
+    const field = useFieldCheck(value, check)
 
     value.value = ' '
     await nextTick()
+    expect(check).not.toHaveBeenCalled()
     expect(field.error.value).toBeNull()
 
     field.validate()

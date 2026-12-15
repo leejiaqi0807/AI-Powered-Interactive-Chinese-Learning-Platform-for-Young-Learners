@@ -96,7 +96,7 @@
           :first-time="home.firstTime"
         />
 
-        <div class="home-rail">
+        <div class="panel home-rail">
           <!-- No plan yet, on any day: the offer to build one. -->
           <section v-if="!plan" class="home-build" aria-labelledby="home-build-title" data-testid="home-build">
             <h2 id="home-build-title" class="home-build-title">
@@ -163,13 +163,11 @@ import '@/styles/home.css'
 import { computed, ref } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
-import { xpApi } from '@/api/learn'
 import { accountOpsApi } from '@/api/ops'
 import { planApi } from '@/api/plan'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
-import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterChips.vue'
+import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -177,10 +175,9 @@ import HomeNextTile from '@/components/home/HomeNextTile.vue'
 import HomeTimeline, { type TimelineItem } from '@/components/home/HomeTimeline.vue'
 import { goalTitle, planExpired, practiceSetTitle } from '@/components/plan/planFormat'
 import { REASON_ICONS } from '@/components/plan/planLabels'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { canTalkWithXiaomei, usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { useDailyGoalPicker } from '@/composables/useDailyGoalPicker'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { useRequestFailure, useResource } from '@/composables/useResource'
@@ -193,7 +190,6 @@ import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/util
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatWeekdayDate, ratioPercent, shiftDay } from '@/utils/format'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
-import { DAILY_GOALS } from '@/utils/xpLevel'
 
 /**
  * The learner Home: the goal of the learning plan as a strip across the top (its week and whether it is on track), the
@@ -207,8 +203,7 @@ const MOVE_DATE_DAYS = 7
 
 const { t, locale } = useLocalMessages({ studentHome: studentHomeMessages, plan: planSummaryMessages })
 const resource = useResource(planApi.home)
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 const { toast, showToast } = useToast()
 // Xiaomei is offered when she can reply in text or the server names a live video deployment.
 const { liveVideoDeploymentId } = usePublicPlatformSettings()
@@ -224,27 +219,19 @@ const xiaomeiAvailable = computed(() =>
   Boolean(home.value && canTalkWithXiaomei(home.value.textConversationAvailable, liveVideoDeploymentId.value)),
 )
 const redirectingToSetup = computed(() => home.value?.setupState === 'NOT_STARTED')
-const retrying = ref(false)
+const retrying = resource.pending
 const sending = ref(false)
 const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
   isWriteOutcomeUnknown(reason)
     ? t('common.emailLinkUnconfirmed')
     : resolveApiError(reason, t('studentHome.sendError')),
 )
-const savingGoal = ref(false)
-const { failure: goalFailure, error: goalError } = useRequestFailure()
 const retryButton = ref<HTMLButtonElement | null>(null)
 const sendAgainButton = ref<HTMLButtonElement | null>(null)
-const dailyGoalChips = ref<FilterChipsHandle | null>(null)
 
 async function retryLoad(): Promise<void> {
   if (retrying.value) return
-  retrying.value = true
-  try {
-    await resource.reload()
-  } finally {
-    if (!isUnmounted()) retrying.value = false
-  }
+  await resource.reload()
   await restoreFocusIfDropped(
     () => retryButton.value,
     () => !isUnmounted(),
@@ -298,10 +285,6 @@ const goalAction = computed<{ label: string; to: RouteLocationRaw }>(() => {
   if (plan.value?.status === 'BEHIND') return { label: t('studentHome.adjustPlan'), to: editGoal }
   return { label: t('plan.cards.viewPlan'), to: { name: 'student-plan' } }
 })
-
-const dailyGoalOptions = computed(() =>
-  DAILY_GOALS.map((xp) => ({ value: xp, label: t('common.dailyGoalOption', { xp }) })),
-)
 
 /** Behind, or past the goal date: what happened and what to do, once (the strip keeps the week). */
 const planNotice = computed(() => {
@@ -439,27 +422,17 @@ async function sendAgain(): Promise<void> {
   )
 }
 
-async function setDailyGoal(xp: number): Promise<void> {
-  if (savingGoal.value || !home.value) return
-  const session = getAuthSessionVersion()
-  const stillActive = () => !isUnmounted() && session === getAuthSessionVersion()
-  savingGoal.value = true
-  goalFailure.value = null
-  try {
-    const { dailyGoalXp } = await xpApi.setDailyGoal(xp)
-    if (session === getAuthSessionVersion()) notifyProgressChanged()
-    if (!stillActive()) return
-    if (home.value) {
-      const today = home.value.today
-      resource.replace({ ...home.value, today: { ...today, dailyGoalXp, goalReached: today.todayXp >= dailyGoalXp } })
-    }
-    await resource.reload()
-    if (stillActive()) showToast(t('plan.result.dailyGoalSaved', { xp: dailyGoalXp }))
-  } catch (reason) {
-    if (stillActive()) goalFailure.value = { reason, fallback: () => t('plan.result.dailyGoalError') }
-  } finally {
-    if (!isUnmounted()) savingGoal.value = false
-  }
-  await restoreFocusIfDropped(() => () => dailyGoalChips.value?.focusSelected(), stillActive)
-}
+const {
+  options: dailyGoalOptions,
+  saving: savingGoal,
+  error: goalError,
+  choose: setDailyGoal,
+} = useDailyGoalPicker(t, async ({ dailyGoalXp }) => {
+  if (!home.value) return
+  const isStale = guardRequest()
+  const { today } = home.value
+  resource.replace({ ...home.value, today: { ...today, dailyGoalXp, goalReached: today.todayXp >= dailyGoalXp } })
+  await resource.reload()
+  if (!isStale()) showToast(t('plan.result.dailyGoalSaved', { xp: dailyGoalXp }))
+})
 </script>

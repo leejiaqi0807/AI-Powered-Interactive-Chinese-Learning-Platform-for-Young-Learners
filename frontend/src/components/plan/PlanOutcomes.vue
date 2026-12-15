@@ -12,8 +12,7 @@ import { computed, useId } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { planPathMessages } from '@/plugins/planPathMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan } from '@/types/plan'
 import { formatWeekdayDate } from '@/utils/format'
 
@@ -25,7 +24,7 @@ import { LEVEL_CODE_KEYS } from './planLabels'
  */
 const props = withDefaults(defineProps<{ plan: LearningPlan; headingTag?: 'h2' | 'h3' }>(), { headingTag: 'h3' })
 
-const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planPathMessages] })
+const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const headingId = `${useId()}-title`
 
 const heading = computed(() => {

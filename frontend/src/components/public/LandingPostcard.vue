@@ -106,11 +106,12 @@ watch([index, paused, visible, speaking], ([, isPaused, isVisible, isSpeaking], 
   onCleanup(() => window.clearTimeout(timer))
 })
 
-function preloadNext(): void {
+// Fetch a second scene only when the carousel can actually advance.
+watch([index, paused, visible], () => {
+  if (paused.value || !visible.value) return
   const image = new Image()
   image.src = cities[(index.value + 1) % cities.length]!.image
-}
-watch(index, preloadNext)
+})
 
 function updateVisibility(): void {
   visible.value = !document.hidden
@@ -125,7 +126,6 @@ onMounted(() => {
   motion?.addEventListener('change', updateMotion)
   document.addEventListener('visibilitychange', updateVisibility)
   updateVisibility()
-  preloadNext()
 })
 onUnmounted(() => {
   motion?.removeEventListener('change', updateMotion)

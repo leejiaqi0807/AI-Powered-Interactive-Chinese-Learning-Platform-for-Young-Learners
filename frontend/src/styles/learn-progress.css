@@ -27,12 +27,16 @@
   margin: 0;
 }
 
-/* Skills */
-.progress-skills {
-  container-type: inline-size;
+.progress-skills,
+.progress-streak {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+/* Skills */
+.progress-skills {
+  container-type: inline-size;
 }
 
 .progress-skill-grid {
@@ -165,12 +169,6 @@
 }
 
 /* The streak */
-.progress-streak {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
 /* The month fills the card, however many rows it has. */
 .progress-calendar {
   display: grid;

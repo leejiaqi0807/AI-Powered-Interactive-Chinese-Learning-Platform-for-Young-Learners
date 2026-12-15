@@ -1,5 +1,6 @@
 package com.example.aichinese.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -34,4 +36,14 @@ public interface QuizOptionRepository extends JpaRepository<QuizOption, Long> {
                         LinkedHashMap::new,
                         Collectors.toList()));
     }
+
+    @Modifying
+    @Query(value = """
+            insert into quiz_options (question_id, option_text, correct_option, feedback, sort_order, created_at, updated_at)
+            select :target, option_text, correct_option, feedback, sort_order, :now, :now
+            from quiz_options where question_id = :source order by sort_order, id
+            """, nativeQuery = true)
+    void copyTo(@Param("source") Long source, @Param("target") Long target, @Param("now") LocalDateTime now);
+
+    void deleteByQuestionIdIn(Collection<Long> questionIds);
 }

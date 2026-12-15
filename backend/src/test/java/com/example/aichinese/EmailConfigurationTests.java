@@ -32,12 +32,11 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 import com.example.aichinese.config.EmailConfiguration;
 import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.service.EmailService;
-import com.example.aichinese.service.NoOpEmailService;
 import com.example.aichinese.service.SmtpEmailService;
 
 /**
  * Unit coverage for {@code EmailConfiguration}: {@code app.email.enabled=false} (the default) wires the
- * {@link NoOpEmailService} and {@code true} the {@link SmtpEmailService}, which requires TLS; start-up fails if
+ * disabled transport and {@code true} the {@link SmtpEmailService}, which requires TLS; start-up fails if
  * production disables SMTP, the SMTP host or credentials are missing, or the link base URL is not an absolute HTTP(S)
  * URL (e-mail on or off).
  */
@@ -84,7 +83,7 @@ class EmailConfigurationTests {
     void defaultsToNoOpEmailServiceWhenEmailIsDisabled() {
         contextRunner.run(context -> {
             assertThat(context).hasSingleBean(EmailService.class);
-            assertThat(context).hasSingleBean(NoOpEmailService.class);
+            assertThat(context.getBean(EmailService.class).sendEmail("reader@example.com", "Subject", "Body")).isFalse();
             assertThat(context).doesNotHaveBean(SmtpEmailService.class);
         });
     }
@@ -313,8 +312,7 @@ class EmailConfigurationTests {
 
     private static void assertSmtpEmailService(AssertableApplicationContext context) {
         assertThat(context).hasSingleBean(EmailService.class);
-        assertThat(context).hasSingleBean(SmtpEmailService.class);
-        assertThat(context).doesNotHaveBean(NoOpEmailService.class);
+        assertThat(context.getBean(EmailService.class)).isInstanceOf(SmtpEmailService.class);
     }
 
     private static void assertStartupFailure(AssertableApplicationContext context, String rootCauseMessage) {
@@ -324,7 +322,7 @@ class EmailConfigurationTests {
 
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties(EmailProperties.class)
-    @Import({EmailConfiguration.class, NoOpEmailService.class, SmtpEmailService.class})
+    @Import(EmailConfiguration.class)
     static class TestConfiguration {
     }
 }

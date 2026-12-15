@@ -22,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
+import com.example.aichinese.dto.ai.AiReportSnapshot;
 import com.example.aichinese.dto.ai.CreatePracticeCheckRequest;
 import com.example.aichinese.dto.ai.PracticeCheckResponses;
 import com.example.aichinese.entity.AiPracticeCheck;
@@ -37,7 +38,6 @@ import com.example.aichinese.repository.LessonKeyPhraseRepository;
 import com.example.aichinese.repository.LessonProgressRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.CurrentAccount;
-import com.example.aichinese.service.ai.AiExecutionResult;
 import com.example.aichinese.service.ai.AiGateway;
 import com.example.aichinese.service.ai.AiJson;
 import com.example.aichinese.service.ai.AiProviderPrompt;
@@ -58,7 +58,7 @@ public class AiPracticeCheckService {
 
     /** How long a deleted check can be brought back (the Undo of Delete in Recent checks). */
     static final Duration UNDO_WINDOW = Duration.ofMinutes(10);
-    static final String CHECK_NOT_FOUND = "Practice check was not found.";
+    private static final String CHECK_NOT_FOUND = "Practice check was not found.";
     /** A recording's headline: its score and measurements say the rest; it has no written feedback or tips. */
     public static final String PRONUNCIATION_HEADLINE = "Pronunciation check complete.";
     private static final String RETAKE_PHOTO =
@@ -155,21 +155,28 @@ public class AiPracticeCheckService {
         }
 
         String safeTarget = PersonalDataRedactor.redact(target);
-        AiGateway.AiCall call = AiGateway.AiCall.json(
-                        user, currentUser.getSessionId(), AiFeatureKey.PRACTICE_CHECK, language,
-                        handwritingPrompt(safeTarget), AiPracticeCheckService::validHandwritingReply)
+        var call = AiGateway.AiCall.json(user, currentUser.getSessionId(), AiFeatureKey.PRACTICE_CHECK, language,
+                handwritingPrompt(safeTarget), json -> handwritingAssessment(safeTarget, json))
                 .withImage(new AiProviderPrompt.AiImageInput(upload.data(), upload.contentType()));
-        AiExecutionResult result = gateway.execute(call);
-        if (!result.succeeded()) {
-            return new Assessment(result.status(), result.userMessage(), null);
-        }
-        Map<String, Object> json = result.json();
-        if ("UNREADABLE".equals(AiJson.text(json, "status"))) {
+        var result = gateway.execute(call);
+        return result.succeeded() ? result.value() : new Assessment(result.status(), result.userMessage(), null);
+    }
+
+    private static Assessment handwritingAssessment(String target, Map<String, Object> json) {
+        String status = AiJson.text(json, "status");
+        if ("UNREADABLE".equals(status)) {
             return new Assessment(AiRequestStatus.FAILED, RETAKE_PHOTO, null);
         }
-        AiPracticeCheck check = newCheck(type, safeTarget, AiJson.percent(json, "score"), AiJson.text(json, "headline"));
-        check.setFeedback(TextUtils.safeTruncate(AiJson.text(json, "feedback"), MAX_FEEDBACK_LENGTH));
-        check.setTips(TextUtils.safeTruncate(AiJson.text(json, "tip").replaceAll("\\R+", " "), MAX_TIP_LENGTH));
+        Integer score = AiJson.percent(json, "score");
+        String headline = AiJson.text(json, "headline");
+        String feedback = AiJson.text(json, "feedback");
+        String tip = AiJson.text(json, "tip");
+        if (!"READABLE".equals(status) || score == null || headline == null || feedback == null || tip == null) {
+            return null;
+        }
+        AiPracticeCheck check = newCheck(PracticeCheckType.HANDWRITING, target, score, headline);
+        check.setFeedback(TextUtils.safeTruncate(feedback, MAX_FEEDBACK_LENGTH));
+        check.setTips(TextUtils.safeTruncate(tip.replaceAll("\\R+", " "), MAX_TIP_LENGTH));
         return Assessment.scored(check);
     }
 
@@ -269,19 +276,16 @@ public class AiPracticeCheckService {
     }
 
     /** The student's own check that is not deleted (404 for anyone else's), inside a caller's transaction. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AiPracticeCheck requireOwnCheck(Long studentUserId, Long id) {
+    private AiPracticeCheck requireOwnCheck(Long studentUserId, Long id) {
         return checkRepository.findByIdAndStudentUserId(id, studentUserId)
                 .filter(check -> check.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, CHECK_NOT_FOUND));
     }
 
-    /** Plain-text prompt and answer snapshots for an AI response report attached to a practice check. */
-    public record ReportSnapshot(String prompt, String response) {
-    }
-
-    /** Formats what was checked ("Recording · 谢谢 · Lesson title") and the score/feedback for an AI report. */
-    public ReportSnapshot formatReportSnapshot(AiPracticeCheck check) {
+    /** Only the owner may attach this score and feedback to a report. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AiReportSnapshot reportSnapshot(Long studentId, Long id) {
+        AiPracticeCheck check = requireOwnCheck(studentId, id);
         String kind = check.getCheckType() == PracticeCheckType.RECORDING ? "Recording" : "Handwriting";
         String prompt = kind + " · " + check.getTargetText()
                 + (check.getLesson() == null ? "" : " · " + check.getLesson().getTitle());
@@ -306,7 +310,7 @@ public class AiPracticeCheckService {
         for (String tip : tips(check)) {
             lines.add("- " + tip);
         }
-        return new ReportSnapshot(prompt, String.join("\n", lines));
+        return new AiReportSnapshot(prompt, String.join("\n", lines));
     }
 
     private static String scoreText(Integer score) {
@@ -331,16 +335,6 @@ public class AiPracticeCheckService {
                 + " If the learner wrote a different legible character, name what is visible and compare it with the reference."
                 + " Give exactly one actionable change to try in tip. If the writing is sound, suggest one way to practise it."
                 + " Never infer the actual stroke order, direction, or pressure from a still image.";
-    }
-
-    private static boolean validHandwritingReply(Map<String, Object> json) {
-        String status = AiJson.text(json, "status");
-        if ("UNREADABLE".equals(status)) {
-            return true;
-        }
-        return "READABLE".equals(status) && AiJson.percent(json, "score") != null
-                && AiJson.hasText(json, "headline") && AiJson.hasText(json, "feedback")
-                && AiJson.hasText(json, "tip");
     }
 
     private static AiPracticeCheck newCheck(PracticeCheckType type, String target, int score, String headline) {

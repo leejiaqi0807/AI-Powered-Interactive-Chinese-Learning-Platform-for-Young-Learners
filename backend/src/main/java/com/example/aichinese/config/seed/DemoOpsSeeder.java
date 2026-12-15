@@ -6,7 +6,6 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
-import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -134,34 +133,34 @@ public class DemoOpsSeeder implements CommandLineRunner {
     // Support
 
     private void seedSupport(User admin, User student) {
-        SupportRequest nameRequest = request(1021, student, SupportRequesterRole.STUDENT, SupportTopic.ACCOUNT,
+        SupportRequest nameRequest = request(1021, student, SupportTopic.ACCOUNT,
                 "Change my display name", null, clock.daysAgo(16, 10, 20));
         nameRequest.recordSupportReply(clock.daysAgo(15, 9, 0));
         nameRequest.markSolved(SupportClosedBy.SUPPORT, clock.daysAgo(15, 18, 0));
         save(nameRequest, "Can I show my name as Amira H. instead of my full name?",
                 admin, "Yes: open Account, change Name and press Save. It shows everywhere at once.");
 
-        SupportRequest goalRequest = request(1038, student, SupportRequesterRole.STUDENT, SupportTopic.LEARNING,
+        SupportRequest goalRequest = request(1038, student, SupportTopic.LEARNING,
                 "Daily goal didn't update", null, clock.daysAgo(2, 22, 40));
         goalRequest.recordSupportReply(clock.daysAgo(1, 10, 5));
         save(goalRequest, "I finished a lesson last night, but my daily goal still showed 10 of 20 XP this morning.",
                 admin, "Thanks for telling us. You finished the lesson after midnight, so its XP counts for the next day. "
                         + "If it happens again, use the Help form and include your request number.");
 
-        SupportRequest emailRequest = request(1039, null, SupportRequesterRole.VISITOR, SupportTopic.ACCOUNT,
+        SupportRequest emailRequest = request(1039, null, SupportTopic.ACCOUNT,
                 "How do I change my email address?", OTHER_VISITOR_EMAIL, clock.daysAgo(1, 13, 20));
         emailRequest.recordSupportReply(clock.daysAgo(1, 15, 0));
         save(emailRequest, "How do I change my email address? I can't find the setting.",
                 admin, "Sign in, open Account and choose Change email. We send a link to the new address to confirm it.");
 
-        SupportRequest visitorRequest = request(1041, null, SupportRequesterRole.VISITOR, SupportTopic.ACCOUNT,
+        SupportRequest visitorRequest = request(1041, null, SupportTopic.ACCOUNT,
                 "Can't sign in after resetting my password", VISITOR_EMAIL, clock.now().minusHours(2));
         save(visitorRequest, "I reset my password, but the new one still doesn't work on the sign-in page.");
         notify(admin, SupportService.newRequestDraft(visitorRequest, "A visitor (" + VISITOR_EMAIL + ")"),
                 visitorRequest.getCreatedAt(), false);
 
         // Sent from "Still not loading? Report a problem" under the lesson video (Topic Classes, the message prefilled).
-        SupportRequest videoRequest = request(1042, student, SupportRequesterRole.STUDENT, SupportTopic.CLASSES,
+        SupportRequest videoRequest = request(1042, student, SupportTopic.CLASSES,
                 "Lesson video won’t play", null, clock.now().minusMinutes(10));
         save(videoRequest,
                 "The video “Meeting a classmate” in the Meeting Classmates lesson doesn’t load. It stays at 0:00. "
@@ -171,13 +170,13 @@ public class DemoOpsSeeder implements CommandLineRunner {
     }
 
     /** A request as its requester sent it, not saved yet: see {@link #save(SupportRequest, String)}. */
-    private static SupportRequest request(int number, User requester, SupportRequesterRole role, SupportTopic topic,
+    private static SupportRequest request(int number, User requester, SupportTopic topic,
             String subject, String visitorEmail, LocalDateTime sentAt) {
         SupportRequest request = new SupportRequest();
         request.setNumber(number);
         request.setRequester(requester);
         request.setRequesterEmail(requester == null ? visitorEmail : requester.getEmail());
-        request.setRequesterRole(role);
+        request.setRequesterRole(requester == null ? SupportRequesterRole.VISITOR : SupportRequesterRole.STUDENT);
         request.setTopic(topic);
         request.setSubject(subject);
         request.setStatus(SupportRequestStatus.OPEN);
@@ -278,16 +277,15 @@ public class DemoOpsSeeder implements CommandLineRunner {
 
     /** Entries as the real actions write them, about the seeded records and at the times of their events. */
     private void seedAuditLog(User admin, User student, User deactivated, List<AiResponseReport> reports) {
-        Stream<User> others = DemoPersonas.OTHER_STUDENTS.stream()
-                .map(persona -> userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
-        Stream.concat(Stream.of(student), Stream.concat(others, Stream.of(deactivated)))
-                .forEach(learner -> audit(learner, AuthService.ACTION_ACCOUNT_CREATED, AuditLogService.TARGET_USER,
-                        learner.getId(), null, null, "User created a learner account.", learner.getCreatedAt()));
+        accountCreated(student);
+        for (var persona : DemoPersonas.OTHER_STUDENTS) {
+            accountCreated(userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
+        }
+        accountCreated(deactivated);
         audit(admin, AdminUserService.ACTION_DEACTIVATE, AuditLogService.TARGET_USER, deactivated.getId(),
                 deactivated.getDisplayName(), "Shared the account with another person, against the Terms of Service.",
                 "Admin deactivated the account: signed out, sign-in blocked.", clock.daysAgo(6, 9, 15));
-        List<CoursePackage> classes = coursePackageRepository.findAll();
-        for (CoursePackage coursePackage : classes) {
+        for (CoursePackage coursePackage : coursePackageRepository.findAll()) {
             audit(admin, ClassAuthoringService.ACTION_CLASS_CREATE, ClassAuthoringAccess.TARGET_CLASS,
                     coursePackage.getId(), coursePackage.getTitle(), null,
                     "Admin created a class as a draft.", coursePackage.getCreatedAt());
@@ -311,6 +309,11 @@ public class DemoOpsSeeder implements CommandLineRunner {
                 null, null, null,
                 "Admin updated the AI notice, sensitive-word filter and AI safety check settings.",
                 clock.now().minusHours(4));
+    }
+
+    private void accountCreated(User learner) {
+        audit(learner, AuthService.ACTION_ACCOUNT_CREATED, AuditLogService.TARGET_USER,
+                learner.getId(), null, null, "User created a learner account.", learner.getCreatedAt());
     }
 
     private void audit(User actor, String action, String targetType, Long targetId, String targetLabel, String reason,

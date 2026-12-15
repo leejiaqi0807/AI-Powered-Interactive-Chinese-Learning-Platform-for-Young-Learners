@@ -6,7 +6,7 @@ import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
-import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
+import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
@@ -115,6 +115,25 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authGet(USERS + "?role=" + role, adminToken))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Invalid user role filter."));
+        }
+    }
+
+    @Test
+    void filteringByEitherRoleStillShowsThePrimaryRoleOnce() throws Exception {
+        String email = uniqueEmail("both-roles");
+        api.registerStudentAccount(email);
+        Long id = user(email).getId();
+        String token = api.adminToken();
+        jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = 'ADMIN'", id);
+        try {
+            for (String role : List.of("", "ADMIN", "STUDENT")) {
+                mockMvc.perform(api.authGet(USERS, token).param("keyword", email).param("role", role))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.totalItems").value(1))
+                        .andExpect(jsonPath("$.data.items[0].role").value("ADMIN"));
+            }
+        } finally {
+            jdbc.update("delete from user_roles where user_id = ? and role_id = (select id from roles where name = 'ADMIN')", id);
         }
     }
 
@@ -587,6 +606,6 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
      */
     private MockHttpServletRequestBuilder inviteLink(String action, Object body) throws Exception {
         return api.jsonPost("/api/v1/auth/admin-invite/" + action, null, body)
-                .with(fromRemoteAddress(nextClientIp()));
+                .with(fromNewClient());
     }
 }

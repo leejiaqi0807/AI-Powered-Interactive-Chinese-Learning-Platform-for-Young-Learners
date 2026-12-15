@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
-import { API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, sidebar, signIn, test, toast } from './support'
+import { CONFLICT, API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, sidebar, signIn, test, toast } from './support'
 
 // Admins are the MandarinSpark team: they answer support, review AI reports and make the classes learners join.
 // The demo profile seeds two class drafts and the eight published catalogue classes.
@@ -15,9 +15,9 @@ async function signInAdmin(page: Page, redirect?: string): Promise<void> {
 test('a stale question editor keeps its draft and preserves the answer saved in another tab', async ({
   page,
   context,
-  allowConsoleError,
+  expectedConsoleErrors,
 }) => {
-  allowConsoleError(/^Failed to load resource: the server responded with a status of 409\b/)
+  expectedConsoleErrors.push(CONFLICT)
   const path = '/admin/content/learning-path'
   await signInAdmin(page, path)
   const firstRow = page.getByTestId('question-row').first()

@@ -50,7 +50,7 @@ class PlanComposerTests {
     private static final PlanCatalogue.ClassOption UNRELATED = option(23L, "Chinese Characters 101",
             "Strokes and radicals", "Characters", false);
     private static final PlanCatalogue.Catalogue CATALOGUE = new PlanCatalogue.Catalogue(UNITS,
-            List.of(JOINED, CHATS, UNRELATED), null);
+            List.of(JOINED, CHATS, UNRELATED));
 
     private static final PlanComposer.Placement BRAND_NEW = new PlanComposer.Placement(PlanSelfLevel.NEW_TO_MANDARIN,
             MandarinLevel.NEW_TO_MANDARIN, List.of(), List.of(), 0, false);
@@ -248,7 +248,7 @@ class PlanComposerTests {
                 option(101L, "Joined One", "Order food and travel", "Travel", null, true),
                 option(102L, "Joined Two", "Short chats and greetings", "Daily life", null, true),
                 option(103L, "Optional A", "Short chats with classmates and office colleagues", "Daily life", null, false),
-                option(104L, "Optional B", "Short chats and media listening conversations", "Daily life", null, false)), null);
+                option(104L, "Optional B", "Short chats and media listening conversations", "Daily life", null, false)));
         PlanComposer.Goal goal = goal(List.of(PlanGoal.ORDER_FOOD, PlanGoal.SHORT_CHATS), null, PlanPace.HOURS_1_TO_2, List.of());
         PlanComposer.Candidates candidates = PlanComposer.candidates(goal, BRAND_NEW, richCatalogue);
         assertThat(candidates.classes()).extracting(PlanCatalogue.ClassOption::id)
@@ -308,7 +308,7 @@ class PlanComposerTests {
         // 202L (bestAfterUnit=99, absent from the plan) falls back after Unit 1 (11L).
         PlanCatalogue.Catalogue authored = new PlanCatalogue.Catalogue(CATALOGUE.units(), List.of(
                 option(201L, "Chat & Work Class", "Short chats and work office conversation", "Work", 2, false),
-                option(202L, "Missing Anchor Class", "Short chats and watch movies media", "Daily life", 99, false)), null);
+                option(202L, "Missing Anchor Class", "Short chats and watch movies media", "Daily life", 99, false)));
         PlanComposer.Goal goal = goal(
                 List.of(PlanGoal.ORDER_FOOD, PlanGoal.SHORT_CHATS, PlanGoal.TALK_ABOUT_WORK),
                 null, PlanPace.HOURS_1_TO_2, List.of());
@@ -324,7 +324,7 @@ class PlanComposerTests {
         PlanCatalogue.Catalogue allDone = new PlanCatalogue.Catalogue(List.of(
                 unit(11L, 1, 1, "Pinyin", "拼音", UnitState.DONE, List.of("Tones"), 1),
                 unit(12L, 2, 1, "Food", "点菜", UnitState.DONE, List.of("Order"), 1)),
-                CATALOGUE.classes(), null);
+                CATALOGUE.classes());
         PlanComposer.Goal goal = goal(List.of(PlanGoal.ORDER_FOOD), null, PlanPace.UNDER_30_MIN, List.of());
         PlanComposer.Candidates candidates = PlanComposer.candidates(goal, BRAND_NEW, allDone);
 
@@ -383,7 +383,7 @@ class PlanComposerTests {
                     LESSON_MINUTES, 10, index < done ? StopState.DONE : StopState.LOCKED, false, null));
         }
         String text = (title + " " + titleZh + " " + String.join(" ", lessons)).toLowerCase(java.util.Locale.ROOT);
-        return new PlanCatalogue.Unit(id, number, level, title, titleZh, state, lessons.size(), done,
+        return new PlanCatalogue.Unit(id, number, level, title, titleZh, state,
                 (lessons.size() - done) * LESSON_MINUTES, stops, text);
     }
 

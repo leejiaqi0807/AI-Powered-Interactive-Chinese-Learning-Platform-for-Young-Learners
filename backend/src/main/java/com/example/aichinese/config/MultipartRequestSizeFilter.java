@@ -69,7 +69,7 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
                     objectMapper,
                     response,
                     HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                    FriendlyErrorMessageResolver.invalidRequestMessage());
+                    FriendlyErrorMessageResolver.INVALID_REQUEST);
             return;
         }
         long contentLength = requestBodyBytes(request);
@@ -78,7 +78,7 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
                     objectMapper,
                     response,
                     HttpStatus.LENGTH_REQUIRED,
-                    FriendlyErrorMessageResolver.uploadFailedMessage());
+                    FriendlyErrorMessageResolver.UPLOAD_FAILED);
             return;
         }
         long maxRequestBytes = routeMaxFileBytes + MULTIPART_OVERHEAD_BYTES;
@@ -87,7 +87,7 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
                     objectMapper,
                     response,
                     HttpStatus.PAYLOAD_TOO_LARGE,
-                    FriendlyErrorMessageResolver.uploadTooLargeMessage());
+                    FriendlyErrorMessageResolver.UPLOAD_TOO_LARGE);
             return;
         }
         filterChain.doFilter(request, response);

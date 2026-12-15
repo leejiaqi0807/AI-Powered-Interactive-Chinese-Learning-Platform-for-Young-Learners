@@ -107,7 +107,7 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
         String fewEmail = uniqueEmail("reminder-few-mistakes");
         String fewToken = api.registerStudent(fewEmail);
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
-        List<PracticeCatalog.Item> items = practiceCatalog.content(PracticeType.LISTENING, set).items();
+        List<PracticeCatalog.Item> items = practiceCatalog.content(set).items();
         for (PracticeCatalog.Item item : items) {
             answerWrong(token, set, item);
         }

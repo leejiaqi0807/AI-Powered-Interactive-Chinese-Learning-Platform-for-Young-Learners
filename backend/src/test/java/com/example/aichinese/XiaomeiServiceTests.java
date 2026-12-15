@@ -121,7 +121,7 @@ class XiaomeiServiceTests {
 
         XiaomeiResponses.Summary summary = service.summary(principal, conversation());
 
-        AiGateway.AiCall call = sentCall();
+        var call = sentCall();
         assertThat(call.sessionId()).isEqualTo("session-1");
         assertThat(call.userPrompt())
                 .contains(CONTEXT)
@@ -160,11 +160,14 @@ class XiaomeiServiceTests {
     }
 
     private void answer(Map<String, Object> json) {
-        when(gateway.execute(any())).thenReturn(AiExecutionResult.success("{}", json));
+        when(gateway.execute(any())).thenAnswer(invocation -> {
+            AiGateway.AiCall<?> call = invocation.getArgument(0);
+            return AiExecutionResult.success(call.decode().apply("{}", json));
+        });
     }
 
-    private AiGateway.AiCall sentCall() {
-        ArgumentCaptor<AiGateway.AiCall> call = ArgumentCaptor.forClass(AiGateway.AiCall.class);
+    private AiGateway.AiCall<?> sentCall() {
+        ArgumentCaptor<AiGateway.AiCall<Object>> call = ArgumentCaptor.captor();
         verify(gateway).execute(call.capture());
         return call.getValue();
     }

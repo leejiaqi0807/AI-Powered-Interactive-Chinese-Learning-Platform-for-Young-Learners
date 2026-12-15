@@ -1,6 +1,7 @@
 package com.example.aichinese;
 
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
+import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
@@ -198,7 +199,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         int number = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null, Map.of(
                                 "email", email, "topic", "ACCOUNT", "message", "我无法登录\nThe new password fails.",
                                 "language", language))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk())
                 .andReturn()).path("number").asInt();
         return supportRequestRepository.findById(supportRequestId(number)).orElseThrow();
@@ -220,7 +221,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
             body.put("preferredLanguage", language);
         }
         mockMvc.perform(api.jsonPost("/api/v1/auth/admin-invite/accept", null, body)
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk());
     }
 

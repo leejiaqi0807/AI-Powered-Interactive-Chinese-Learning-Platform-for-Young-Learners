@@ -152,6 +152,19 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     expect(auth.logout).not.toHaveBeenCalled()
   })
 
+  it('retries only navigation once the server accepted the password', async () => {
+    validResetLink()
+    router.push.mockRejectedValueOnce(new Error('page unavailable'))
+    const wrapper = await mountPage()
+    await choosePassword(wrapper)
+    await submitForm(wrapper)
+    expect(wrapper.get('#reset-password').attributes('readonly')).toBeDefined()
+    await submitForm(wrapper)
+    expect(authApi.resetPassword).toHaveBeenCalledOnce()
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenLastCalledWith({ name: 'auth', query: { reset: 'done' } })
+  })
+
   it('ends this browser session when the reset account is the one signed in here', async () => {
     // The server already signed the reset account out everywhere: only the session in this browser is left.
     auth.currentUser = { email: 'Mei@Example.com' }

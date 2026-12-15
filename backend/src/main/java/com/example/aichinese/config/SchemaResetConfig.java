@@ -2,7 +2,6 @@ package com.example.aichinese.config;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,22 +45,16 @@ public class SchemaResetConfig {
     }
 
     /** Drops every table of the named database, foreign keys and all. */
-    public static final class SchemaReset implements InitializingBean {
-
+    public record SchemaReset(DataSource dataSource, String database, boolean productionProfileActive)
+            implements InitializingBean {
         private static final Logger log = LoggerFactory.getLogger(SchemaReset.class);
 
-        private final DataSource dataSource;
-        private final String database;
-        private final boolean productionProfileActive;
-
-        SchemaReset(DataSource dataSource, String database, boolean productionProfileActive) {
-            this.dataSource = dataSource;
-            this.database = database == null ? "" : database.strip();
-            this.productionProfileActive = productionProfileActive;
+        public SchemaReset {
+            database = database == null ? "" : database.strip();
         }
 
         @Override
-        public void afterPropertiesSet() throws SQLException {
+        public void afterPropertiesSet() throws Exception {
             if (productionProfileActive) {
                 throw new IllegalStateException("Refusing to reset schema while the prod profile is active.");
             }
@@ -85,23 +78,10 @@ public class SchemaResetConfig {
                     }
                 }
                 statement.execute("SET FOREIGN_KEY_CHECKS = 0");
-                Throwable primaryFailure = null;
-                try {
+                // try-with-resources keeps a failed DROP as the primary exception if restoration also fails.
+                try (AutoCloseable restoreChecks = () -> statement.execute("SET FOREIGN_KEY_CHECKS = 1")) {
                     for (String table : tables) {
                         statement.execute("DROP TABLE `" + table.replace("`", "``") + "`");
-                    }
-                } catch (Throwable failure) {
-                    primaryFailure = failure;
-                    throw failure;
-                } finally {
-                    try {
-                        statement.execute("SET FOREIGN_KEY_CHECKS = 1");
-                    } catch (SQLException restoreFailure) {
-                        if (primaryFailure != null) {
-                            primaryFailure.addSuppressed(restoreFailure);
-                        } else {
-                            throw restoreFailure;
-                        }
                     }
                 }
                 log.info("Emptied database {} ({} tables) before Hibernate rebuilds it.", connected, tables.size());

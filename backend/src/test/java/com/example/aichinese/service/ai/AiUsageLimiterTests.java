@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
@@ -35,7 +36,7 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
 
     private static final String PLATFORM_ZONE = "Asia/Singapore";
     private static final Instant FIXED_INSTANT = Instant.parse("2026-05-25T01:00:00Z");
-    private static final LocalDateTime FIXED_LOCAL_DATE_TIME = LocalDateTime.of(2026, 5, 25, 1, 0);
+    private static final LocalDateTime FIXED_LOCAL_DATE_TIME = LocalDateTime.ofInstant(FIXED_INSTANT, ZoneId.systemDefault());
     private static final LocalDate FIXED_USAGE_DAY = LocalDate.of(2026, 5, 25);
     private static final long MOCK_USER_ID = 99L;
     private static final int MINUTE_QUOTA = 2;
@@ -119,7 +120,7 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
         AiUsageQuotaCounter counter = staleCounter(user);
         when(mockAccount.lock(MOCK_USER_ID, user.getSessionVersion(), "session-1")).thenReturn(user);
         when(mockQuotaRepository.findLockedByUserId(MOCK_USER_ID)).thenReturn(Optional.of(counter));
-        AiUsageLimiter limiter = new AiUsageLimiter(fixedClock(), platformClock(), GENEROUS_QUOTA, GENEROUS_QUOTA,
+        AiUsageLimiter limiter = new AiUsageLimiter(platformClock(FIXED_INSTANT), GENEROUS_QUOTA, GENEROUS_QUOTA,
                 mockAccount, mockQuotaRepository);
 
         limiter.checkProviderCallAllowed(user, "session-1");
@@ -135,12 +136,12 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     /** The daily quota counts platform days, as streaks and daily goals do, not the days of the server's zone. */
     @Test
     void theDailyQuotaFollowsThePlatformDayNotTheServerZone() {
-        // 20:00 in UTC (the server's zone here) is already 04:00 on the 26th in Singapore (the platform's zone).
-        Clock lateEveningInUtc = Clock.fixed(Instant.parse("2026-05-25T20:00:00Z"), ZoneOffset.UTC);
+        // 20:00 UTC is already 04:00 on the 26th in Singapore.
+        var lateEveningInUtc = platformClock(Instant.parse("2026-05-25T20:00:00Z"));
         User user = createUser("platform-day");
         // Use the 25th's quota before Singapore reaches midnight.
         allow(limiterAtFixedInstant(GENEROUS_QUOTA, DAILY_QUOTA), user);
-        AiUsageLimiter limiter = new AiUsageLimiter(lateEveningInUtc, platformClock(), GENEROUS_QUOTA, DAILY_QUOTA,
+        AiUsageLimiter limiter = new AiUsageLimiter(lateEveningInUtc, GENEROUS_QUOTA, DAILY_QUOTA,
                 currentAccount, quotaCounterRepository);
 
         var usage = limiter.dailyUsage(user.getId());
@@ -157,7 +158,7 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     void dailyResetUsesTheNextLocalDayAfterTheClockChanges() {
         Clock beforeChange = Clock.fixed(Instant.parse("2026-03-08T08:00:00Z"), ZoneOffset.UTC);
         var localDay = new LearnClock(new PlatformProperties("America/Los_Angeles"), beforeChange);
-        var limiter = new AiUsageLimiter(beforeChange, localDay, GENEROUS_QUOTA, DAILY_QUOTA,
+        var limiter = new AiUsageLimiter(localDay, GENEROUS_QUOTA, DAILY_QUOTA,
                 mock(CurrentAccount.class), mock(AiUsageQuotaCounterRepository.class));
         assertThat(limiter.dailyUsage(MOCK_USER_ID).resetsAt()).isEqualTo(Instant.parse("2026-03-09T07:00:00Z"));
     }
@@ -184,21 +185,15 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
 
     private AiUsageLimiter limiterAtFixedInstant(int requestsPerMinute, int requestsPerDay) {
         return new AiUsageLimiter(
-                fixedClock(),
-                platformClock(),
+                platformClock(FIXED_INSTANT),
                 requestsPerMinute,
                 requestsPerDay,
                 currentAccount,
                 quotaCounterRepository);
     }
 
-    private static Clock fixedClock() {
-        return Clock.fixed(FIXED_INSTANT, ZoneOffset.UTC);
-    }
-
-    /** The platform zone of the test profile (FIXED_INSTANT is 09:00 there, on the same date). */
-    private static LearnClock platformClock() {
-        return new LearnClock(new PlatformProperties(PLATFORM_ZONE));
+    private static LearnClock platformClock(Instant instant) {
+        return new LearnClock(new PlatformProperties(PLATFORM_ZONE), Clock.fixed(instant, ZoneOffset.UTC));
     }
 
     private AiUsageQuotaCounter persistedCounter(Long userId) {
@@ -232,6 +227,7 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     /** A counter far over both quotas whose minute ended exactly now and whose day was yesterday. */
     private static AiUsageQuotaCounter staleCounter(User user) {
         AiUsageQuotaCounter counter = new AiUsageQuotaCounter();
+        counter.setId(1L);
         counter.setUser(user);
         counter.setMinuteStartedAt(FIXED_LOCAL_DATE_TIME.minusMinutes(1));
         counter.setMinuteCount(STALE_COUNTER_VALUE);

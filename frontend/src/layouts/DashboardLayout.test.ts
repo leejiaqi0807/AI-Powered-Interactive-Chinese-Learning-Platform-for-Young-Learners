@@ -55,7 +55,11 @@ async function mountSignedIn(role: UserRole = 'STUDENT', page = 'home', roles: U
         meta: { roles: [role] },
         children: [
           { path: 'home', component: { template: '<div />' } },
-          { path: 'notifications', component: NotificationsPage },
+          {
+            path: 'notifications',
+            name: role === 'STUDENT' ? 'student-notifications' : 'admin-notifications',
+            component: NotificationsPage,
+          },
           { path: 'ai', name: 'admin-ai-reports', component: AdminAiTabs },
           { path: 'ai/usage', name: 'admin-ai-usage', component: AdminAiTabs },
           { path: 'ai/settings', name: 'admin-ai-settings', component: AdminAiTabs },
@@ -167,8 +171,22 @@ describe('DashboardLayout', () => {
     expect(statusText(wrapper)).toContain('65 XP · 1-day streak')
   })
 
+  it('keeps a late count from the previous page from overwriting the feed', async () => {
+    const previous = deferred<{ unreadCount: number }>()
+    mocks.unreadCount.mockReturnValueOnce(previous.promise)
+    mocks.notificationPage.mockResolvedValue({ ...pageOf([]), counts: { read: 0, unread: 0 } })
+    const { router, wrapper } = await mountSignedIn('ADMIN')
+    await router.push('/admin/notifications')
+    await flushPromises()
+    previous.resolve({ unreadCount: 9 })
+    await flushPromises()
+    expect(mocks.unreadCount).toHaveBeenCalledOnce()
+    expect(wrapper.find('.topbar-notification-badge').exists()).toBe(false)
+    expect(wrapper.text()).toContain('No notifications yet')
+  })
+
   it('shares one unread count between the bell and the feed, including after marking a row read', async () => {
-    mocks.unreadCount.mockResolvedValueOnce({ unreadCount: 2 }).mockResolvedValue({ unreadCount: 1 })
+    mocks.unreadCount.mockResolvedValue({ unreadCount: 1 })
     mocks.notificationPage.mockResolvedValue({
       ...pageOf<NotificationResponse>(
         [1, 2].map((id) => ({
@@ -187,7 +205,7 @@ describe('DashboardLayout', () => {
     const { wrapper } = await mountSignedIn('STUDENT', 'notifications')
     const bell = () => wrapper.get('.topbar-notification-badge').text()
     const unread = () => wrapper.get('[data-testid="notifications-filter-unread"]').text().replace(/\s+/g, ' ')
-    expect(mocks.unreadCount).toHaveBeenCalledTimes(1)
+    expect(mocks.unreadCount).not.toHaveBeenCalled()
     expect(bell()).toBe('2')
     expect(unread()).toBe('Unread · 2')
 
@@ -195,7 +213,7 @@ describe('DashboardLayout', () => {
     await flushPromises()
 
     expect(mocks.markAsRead).toHaveBeenCalledWith(1)
-    expect(mocks.unreadCount).toHaveBeenCalledTimes(2)
+    expect(mocks.unreadCount).toHaveBeenCalledOnce()
     expect(bell()).toBe('1')
     expect(unread()).toBe('Unread · 1')
   })

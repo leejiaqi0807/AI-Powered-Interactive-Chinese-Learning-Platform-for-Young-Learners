@@ -69,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
@@ -92,7 +92,7 @@ const { t } = useLocalMessages({ classPlayer: classPlayerMessages })
 
 const PAD_SIZE = 280
 const index = ref(0)
-const strokes = ref<StrokePoint[][]>([])
+const strokes = shallowRef<StrokePoint[][]>([])
 const traced = computed(() => props.characters.slice(0, index.value).map((item) => item.character))
 const current = computed(() => props.characters[index.value] ?? null)
 

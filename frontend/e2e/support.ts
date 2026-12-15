@@ -3,7 +3,6 @@ import {
   expect,
   type APIRequestContext,
   type APIResponse,
-  type BrowserContext,
   type Locator,
   type Page,
 } from '@playwright/test'
@@ -12,38 +11,29 @@ import { E2E_BACKEND_PORT, NEW_STUDENT_PASSWORD, type E2eAccount } from './accou
 
 export { expect }
 
-/**
- * Expected Chromium console network noise for suite-wide intentional 401 checks (e.g. unauthenticated refresh check,
- * wrong-password sign-in). Test-specific expected errors (such as locked-lesson 409) opt in via `allowConsoleError`.
- */
-const EXPECTED_CONSOLE_ERROR = /^Failed to load resource: the server responded with a status of 401\b/
-const allowedConsoleErrors = new WeakMap<BrowserContext, RegExp[]>()
+export const CONNECTION_RESET = /^Failed to load resource: net::ERR_(CONNECTION_RESET|FAILED)/
+export const CONFLICT = /^Failed to load resource: the server responded with a status of 409\b/
 
-/** Extended Playwright test fixture that guards every page in the context against uncaught pageerrors and console errors. */
-export const test = base.extend<{ allowConsoleError: (pattern: RegExp) => void }>({
-  context: async ({ context }, use) => {
-    const allowed: RegExp[] = []
-    allowedConsoleErrors.set(context, allowed)
+// Each test can allow its own network errors. Only unauthenticated 401 checks are expected suite-wide.
+export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
+  expectedConsoleErrors: async ({ browserName }, use) => {
+    await use(
+      browserName === 'chromium' ? [/^Failed to load resource: the server responded with a status of 401\b/] : [],
+    )
+  },
+  context: async ({ context, expectedConsoleErrors }, use) => {
     const failures: string[] = []
-    const attach = (page: Page): void => {
-      page.on('pageerror', (error) => {
-        failures.push(`pageerror: ${error.stack ?? error.message}`)
-      })
-      page.on('console', (message) => {
-        if (message.type() !== 'error') return
-        const text = message.text()
-        if (EXPECTED_CONSOLE_ERROR.test(text) || allowed.some((pattern) => pattern.test(text))) return
-        failures.push(`console.error: ${text}`)
-      })
-    }
-    context.on('page', attach)
+    context.on('weberror', (event) => {
+      const error = event.error()
+      failures.push('pageerror: ' + (error.stack ?? error.message))
+    })
+    context.on('console', (message) => {
+      if (message.type() !== 'error') return
+      const text = message.text()
+      if (!expectedConsoleErrors.some((pattern) => pattern.test(text))) failures.push('console.error: ' + text)
+    })
     await use(context)
     expect(failures, 'Unexpected browser runtime or console errors').toEqual([])
-  },
-  allowConsoleError: async ({ context }, use) => {
-    await use((pattern: RegExp) => {
-      allowedConsoleErrors.get(context)?.push(pattern)
-    })
   },
 })
 

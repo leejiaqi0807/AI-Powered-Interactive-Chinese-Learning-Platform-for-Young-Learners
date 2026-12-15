@@ -6,18 +6,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.entity.enums.LevelCheckDifficulty;
@@ -83,52 +79,6 @@ class SchemaEnumContractTests {
             "CONSTRAINT\\s+`?(\\w+)`?\\s+CHECK\\s*\\(",
             Pattern.CASE_INSENSITIVE);
 
-    /** Table -> enum column -> its values, as the schema creates them. */
-    private static final Map<String, Map<String, Set<String>>> ENUM_COLUMNS = new LinkedHashMap<>();
-    /** Table -> check constraint name -> its balanced CHECK(...) body, as the schema creates them. */
-    private static final Map<String, Map<String, String>> CHECK_CONSTRAINTS = new LinkedHashMap<>();
-
-    @BeforeAll
-    static void readSchema() throws IOException {
-        ENUM_COLUMNS.clear();
-        CHECK_CONSTRAINTS.clear();
-        for (Path migration : FlywayMigrationFiles.inVersionOrder()) {
-            String text = Files.readString(migration);
-            // Strip whole-line SQL "--" comments before splitting semicolon-delimited statements.
-            String code = text.lines()
-                    .filter(line -> !line.strip().startsWith("--"))
-                    .collect(Collectors.joining("\n"));
-            for (String statement : code.split(";")) {
-                apply(statement.strip());
-            }
-        }
-    }
-
-    private static void apply(String statement) {
-        if (statement.isEmpty() || INDEX_ONLY_ALTER.matcher(statement).matches()) {
-            return;
-        }
-        assertThat(UNSUPPORTED_DDL.matcher(statement).find())
-                .as("A migration after the baseline changes the schema; extend this test to track it: %s", statement)
-                .isFalse();
-        Matcher table = CREATE_TABLE.matcher(statement);
-        if (!table.find()) {
-            return;
-        }
-        String name = table.group(1).toLowerCase(Locale.ROOT);
-        ENUM_COLUMNS.put(name, enumColumns(statement));
-        CHECK_CONSTRAINTS.put(name, checkConstraints(statement));
-    }
-
-    private static Map<String, Set<String>> enumColumns(String statement) {
-        Map<String, Set<String>> columns = new LinkedHashMap<>();
-        Matcher column = ENUM_COLUMN.matcher(statement);
-        while (column.find()) {
-            columns.put(column.group(1).toLowerCase(Locale.ROOT), extractEnumValues(column.group(2)));
-        }
-        return columns;
-    }
-
     private static final Map<String, Enum<?>[]> EXPECTED_ENUM_COLUMNS = Map.ofEntries(
             Map.entry("content_status", ContentStatus.values()),
             Map.entry("status_before_archive", ContentStatus.values()),
@@ -182,19 +132,82 @@ class SchemaEnumContractTests {
             "chk_course_packages_archived_at", ContentStatus.values(),
             "chk_lessons_status_before_archive", ContentStatus.values());
 
-    private static Map<String, String> checkConstraints(String statement) {
-        Map<String, String> checks = new LinkedHashMap<>();
-        Matcher matcher = CHECK_CONSTRAINT.matcher(statement);
-        while (matcher.find()) {
-            String constraintName = matcher.group(1).toLowerCase(Locale.ROOT);
-            int openParen = matcher.end() - 1;
-            int end = findClosingParenEnd(statement, openParen);
-            assertThat(end > openParen)
-                    .as("CHECK constraint %s must have balanced parentheses", constraintName)
-                    .isTrue();
-            checks.put(constraintName, statement.substring(openParen, end));
+    private final Set<String> columns = new LinkedHashSet<>();
+    private final Set<String> checks = new LinkedHashSet<>();
+    private final Set<String> literalChecks = new LinkedHashSet<>();
+    private final Set<String> practiceChecks = new LinkedHashSet<>();
+
+    @Test
+    void migrationsMatchApplicationEnumsAndIntegrityChecks() throws IOException {
+        for (Path migration : FlywayMigrationFiles.inVersionOrder()) {
+            String code = Files.readString(migration).lines()
+                    .filter(line -> !line.strip().startsWith("--"))
+                    .collect(Collectors.joining("\n"));
+            for (String statement : code.split(";")) {
+                verifyTable(statement.strip());
+            }
         }
-        return checks;
+        assertThat(columns).containsExactlyInAnyOrderElementsOf(EXPECTED_ENUM_COLUMNS.keySet());
+        Set<String> expected = new LinkedHashSet<>(EXPECTED_ENUM_CHECKS.keySet());
+        expected.addAll(EXPECTED_STATE_CHECKS.keySet());
+        assertThat(literalChecks).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(checks).contains("chk_admin_invites_not_accepted_and_cancelled", "chk_ai_response_reports_snapshot_source");
+        assertThat(practiceChecks).containsExactlyInAnyOrder(
+                "chk_ai_practice_checks_scores", "chk_ai_practice_checks_pronunciation");
+    }
+
+    private void verifyTable(String statement) {
+        if (INDEX_ONLY_ALTER.matcher(statement).matches()) return;
+        assertThat(UNSUPPORTED_DDL.matcher(statement).find())
+                .as("A migration changes the schema; extend this test to track it: %s", statement)
+                .isFalse();
+        Matcher create = CREATE_TABLE.matcher(statement);
+        if (!create.find()) return;
+        String table = create.group(1).toLowerCase(Locale.ROOT);
+
+        Matcher column = ENUM_COLUMN.matcher(statement);
+        while (column.find()) {
+            String name = column.group(1).toLowerCase(Locale.ROOT);
+            columns.add(name);
+            assertValues(table + "." + name, extractEnumValues(column.group(2)), EXPECTED_ENUM_COLUMNS.get(name));
+        }
+        Matcher check = CHECK_CONSTRAINT.matcher(statement);
+        while (check.find()) {
+            int start = check.end() - 1;
+            int end = findClosingParenEnd(statement, start);
+            assertThat(end).as("Balanced CHECK parentheses for %s", check.group(1)).isGreaterThan(start);
+            verifyCheck(table, check.group(1).toLowerCase(Locale.ROOT), statement.substring(start, end));
+        }
+    }
+
+    private void verifyCheck(String table, String name, String body) {
+        assertThat(checks.add(name)).as("Unique constraint name %s", name).isTrue();
+        if (table.equals("ai_practice_checks")) practiceChecks.add(name);
+        switch (name) {
+            case "chk_admin_invites_not_accepted_and_cancelled" -> {
+                assertThat(table).isEqualTo("admin_invites");
+                assertThat(body).containsIgnoringCase("accepted_at").containsIgnoringCase("cancelled_at");
+            }
+            case "chk_ai_response_reports_snapshot_source" -> {
+                assertThat(table).isEqualTo("ai_response_reports");
+                assertThat(body).containsIgnoringCase("ai_response_snapshot");
+            }
+            case "chk_ai_practice_checks_scores" ->
+                    assertThat(body).isEqualToIgnoringCase("((`score` between 0 and 100))");
+        }
+        Set<String> values = extractEnumValues(body);
+        if (values.isEmpty()) return;
+        literalChecks.add(name);
+        if (EXPECTED_STATE_CHECKS.containsKey(name)) {
+            assertThat(values).as(name).isSubsetOf(Arrays.stream(EXPECTED_STATE_CHECKS.get(name)).map(Enum::name).toList());
+        } else {
+            assertValues(name, values, EXPECTED_ENUM_CHECKS.get(name));
+        }
+    }
+
+    private static void assertValues(String label, Set<String> actual, Enum<?>[] expected) {
+        assertThat(expected).as("Missing enum mapping for %s", label).isNotNull();
+        assertThat(actual).as(label).containsExactlyInAnyOrderElementsOf(Arrays.stream(expected).map(Enum::name).toList());
     }
 
     private static int findClosingParenEnd(String sql, int openParen) {
@@ -221,94 +234,9 @@ class SchemaEnumContractTests {
         return openParen;
     }
 
-    @Test
-    void databaseEnumColumnsContainEveryApplicationEnumValue() {
-        EXPECTED_ENUM_COLUMNS.forEach(SchemaEnumContractTests::assertColumnEnumDefinitions);
-
-        Set<String> allSchemaEnumColumns = ENUM_COLUMNS.values().stream()
-                .flatMap(columns -> columns.keySet().stream())
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        assertThat(EXPECTED_ENUM_COLUMNS.keySet())
-                .as("Every database ENUM column in the schema must be covered by this contract test")
-                .containsExactlyInAnyOrderElementsOf(allSchemaEnumColumns);
-    }
-
-    @Test
-    void domainCheckConstraintsContainEveryApplicationEnumValue() {
-        EXPECTED_ENUM_CHECKS.forEach(SchemaEnumContractTests::assertCheckValues);
-        EXPECTED_STATE_CHECKS.forEach((name, values) -> assertThat(extractEnumValues(checkDefinition(name)))
-                .as("Values named by " + name)
-                .isNotEmpty()
-                .isSubsetOf(enumNames(values)));
-
-        Set<String> allStringLiteralChecks = CHECK_CONSTRAINTS.values().stream()
-                .flatMap(checks -> checks.entrySet().stream())
-                .filter(entry -> !extractEnumValues(entry.getValue()).isEmpty())
-                .map(Map.Entry::getKey)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        Set<String> covered = new LinkedHashSet<>(EXPECTED_ENUM_CHECKS.keySet());
-        covered.addAll(EXPECTED_STATE_CHECKS.keySet());
-        assertThat(covered)
-                .as("Every CHECK constraint referencing string literals in the schema must be covered by this contract test")
-                .containsExactlyInAnyOrderElementsOf(allStringLiteralChecks);
-    }
-
-    @Test
-    void crossColumnIntegrityCheckConstraintsStayPresent() {
-        assertThat(CHECK_CONSTRAINTS.get("admin_invites"))
-                .containsKey("chk_admin_invites_not_accepted_and_cancelled");
-        assertThat(CHECK_CONSTRAINTS.get("admin_invites").get("chk_admin_invites_not_accepted_and_cancelled"))
-                .containsIgnoringCase("accepted_at")
-                .containsIgnoringCase("cancelled_at");
-
-        assertThat(CHECK_CONSTRAINTS.get("ai_response_reports"))
-                .containsKey("chk_ai_response_reports_snapshot_source");
-        assertThat(CHECK_CONSTRAINTS.get("ai_response_reports").get("chk_ai_response_reports_snapshot_source"))
-                .containsIgnoringCase("ai_response_snapshot");
-
-        assertThat(CHECK_CONSTRAINTS.get("ai_practice_checks"))
-                .containsOnlyKeys("chk_ai_practice_checks_scores", "chk_ai_practice_checks_pronunciation");
-        assertThat(CHECK_CONSTRAINTS.get("ai_practice_checks").get("chk_ai_practice_checks_scores"))
-                .isEqualToIgnoringCase("((`score` between 0 and 100))");
-    }
-
     private static Set<String> extractEnumValues(String rawEnumBody) {
         return ENUM_VALUE.matcher(rawEnumBody).results()
                 .map(match -> match.group(1))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-    }
-
-    /** Every enum column with this name, in whichever tables have one, must list exactly the application values. */
-    private static void assertColumnEnumDefinitions(String columnName, Enum<?>[] applicationEnumValues) {
-        List<String> expected = enumNames(applicationEnumValues);
-        assertThat(ENUM_COLUMNS.entrySet())
-                .filteredOn(table -> table.getValue().containsKey(columnName))
-                .as("Tables with an enum column named %s", columnName)
-                .isNotEmpty()
-                .allSatisfy(table -> assertThat(table.getValue().get(columnName))
-                        .as("Database enum values for %s.%s", table.getKey(), columnName)
-                        .containsExactlyInAnyOrderElementsOf(expected));
-    }
-
-    /** Asserts that the CHECK constraint defined in the schema lists exactly the expected enum values. */
-    private static void assertCheckValues(String constraintName, Enum<?>[] expectedValues) {
-        assertThat(extractEnumValues(checkDefinition(constraintName)))
-                .as("Database check values for " + constraintName)
-                .containsExactlyInAnyOrderElementsOf(enumNames(expectedValues));
-    }
-
-    /** The body of the one CHECK constraint with this name. */
-    private static String checkDefinition(String constraintName) {
-        String key = constraintName.toLowerCase(Locale.ROOT);
-        List<String> definitions = CHECK_CONSTRAINTS.values().stream()
-                .map(tableChecks -> tableChecks.get(key))
-                .filter(Objects::nonNull)
-                .toList();
-        assertThat(definitions).as("The schema must have the check constraint " + constraintName).hasSize(1);
-        return definitions.getFirst();
-    }
-
-    private static List<String> enumNames(Enum<?>[] values) {
-        return Arrays.stream(values).map(Enum::name).toList();
     }
 }

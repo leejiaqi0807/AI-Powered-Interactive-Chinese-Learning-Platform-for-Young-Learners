@@ -1,5 +1,7 @@
 import { computed, onScopeDispose, readonly, ref, shallowRef } from 'vue'
 
+import { useObjectUrl } from './useObjectUrl'
+
 /** Upper bound of a single browser recording. */
 export const MAX_RECORDING_SECONDS = 60
 /**
@@ -37,15 +39,18 @@ export function useAudioRecorder() {
   const supported = Boolean(mediaDevices?.getUserMedia && Recorder?.isTypeSupported?.(RECORDER_MIME_TYPE))
 
   const status = ref<AudioRecorderStatus>('idle')
-  const elapsedSeconds = ref(0)
-  const recording = shallowRef<File | null>(null)
-  const previewUrl = ref<string | null>(null)
+  const saved = shallowRef<{ file: File; seconds: number } | null>(null)
+  const recording = computed(() => saved.value?.file ?? null)
+  const previewUrl = useObjectUrl(() => recording.value)
+  const isRecording = computed(() => status.value === 'recording')
+  const isBusy = computed(() => isRecording.value || status.value === 'requesting')
+  const elapsed = ref(0)
+  const elapsedSeconds = computed(() => (isRecording.value ? elapsed.value : (saved.value?.seconds ?? 0)))
 
   let stream: MediaStream | null = null
   let recorder: MediaRecorder | null = null
   let timer: ReturnType<typeof setInterval> | undefined
   let startedAt = 0
-  let recordedSeconds = 0
   /** Incremented by every start() and reset(), so a getUserMedia result that arrives late can be discarded. */
   let startAttempt = 0
 
@@ -55,34 +60,16 @@ export function useAudioRecorder() {
   }
 
   function updateElapsed(): void {
-    elapsedSeconds.value = Math.max(0, Math.floor((Date.now() - startedAt) / 1000))
+    elapsed.value = Math.max(0, Math.floor((Date.now() - startedAt) / 1000))
   }
 
   function tick(): void {
     updateElapsed()
-    if (elapsedSeconds.value >= MAX_RECORDING_SECONDS) stop()
-  }
-
-  function finish(chunks: Blob[]): void {
-    clearInterval(timer)
-    stopTracks()
-    recorder = null
-    if (!chunks.length) {
-      elapsedSeconds.value = recordedSeconds
-      status.value = 'error'
-      return
-    }
-    const file = new File(chunks, recordingFileName(), { type: RECORDING_FILE_TYPE })
-    const url = URL.createObjectURL(file)
-    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-    recordedSeconds = elapsedSeconds.value
-    recording.value = file
-    previewUrl.value = url
-    status.value = 'recorded'
+    if (elapsed.value >= MAX_RECORDING_SECONDS) stop()
   }
 
   async function start(): Promise<void> {
-    if (status.value === 'recording' || status.value === 'requesting') return
+    if (isBusy.value) return
 
     if (!supported || !mediaDevices || !Recorder) {
       status.value = 'error'
@@ -111,7 +98,14 @@ export function useAudioRecorder() {
       created.ondataavailable = (event) => {
         if (event.data.size > 0) chunks.push(event.data)
       }
-      created.onstop = () => finish(chunks)
+      created.onstop = () => {
+        if (recorder !== created) return
+        if (chunks.length) {
+          const file = new File(chunks, recordingFileName(), { type: RECORDING_FILE_TYPE })
+          saved.value = { file, seconds: elapsed.value }
+        }
+        teardown(chunks.length ? 'recorded' : 'error')
+      }
       created.onerror = () => {
         if (recorder !== created) return
         // A failed recorder can still deliver a final chunk and a stop event.
@@ -126,7 +120,7 @@ export function useAudioRecorder() {
     }
 
     startedAt = Date.now()
-    elapsedSeconds.value = 0
+    elapsed.value = 0
     status.value = 'recording'
     timer = setInterval(tick, 250)
   }
@@ -169,19 +163,14 @@ export function useAudioRecorder() {
       // The underlying media track or device may already have ended.
     } finally {
       stopTracks()
-      elapsedSeconds.value = recordedSeconds
       status.value = nextStatus
     }
   }
 
   /** Discards the saved recording and releases the microphone. */
   function reset(): void {
+    saved.value = null
     teardown('idle')
-    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-    previewUrl.value = null
-    recording.value = null
-    recordedSeconds = 0
-    elapsedSeconds.value = 0
   }
 
   onScopeDispose(reset)
@@ -189,11 +178,11 @@ export function useAudioRecorder() {
   return {
     supported,
     status: readonly(status),
-    elapsedSeconds: readonly(elapsedSeconds),
-    recording: readonly(recording),
-    previewUrl: readonly(previewUrl),
-    isRecording: computed(() => status.value === 'recording'),
-    isBusy: computed(() => status.value === 'recording' || status.value === 'requesting'),
+    elapsedSeconds,
+    recording,
+    previewUrl,
+    isRecording,
+    isBusy,
     start,
     stop,
     reset,

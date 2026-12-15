@@ -1,16 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-import { clearClassNotice, reconcileClassNoticeNavigation } from '@/composables/useClassNotice'
-import { useAuthStore } from '@/stores/auth'
-
-import { resolveNavigation } from './guard'
-import { applyDocumentTitle } from './pageTitle'
-import { sessionExpiredRedirect } from './redirects'
 import { routes } from './routes'
 
 const SAFE_HASH_SELECTOR_PATTERN = /^#[A-Za-z][A-Za-z0-9_-]*$/
 
-const router = createRouter({
+export const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
@@ -27,20 +21,3 @@ const router = createRouter({
     return { top: 0 }
   },
 })
-
-router.beforeEach((to) => resolveNavigation(to, useAuthStore()))
-
-// Defense in depth: if another tab signs out or a background 401 invalidates the session while a protected
-// route's lazy chunk is still downloading, catch it right before commit instead of mounting DashboardLayout unauthenticated.
-router.beforeResolve((to) => (useAuthStore().isAuthenticated ? true : (sessionExpiredRedirect(to) ?? true)))
-
-// FRLANG02: the tab title follows the committed route and the interface language (App.vue re-applies it on change).
-router.afterEach((to, _from, failure) => {
-  reconcileClassNoticeNavigation(to.name, Boolean(failure))
-  if (!failure) applyDocumentTitle(to)
-})
-router.onError(() => {
-  clearClassNotice()
-})
-
-export { router }

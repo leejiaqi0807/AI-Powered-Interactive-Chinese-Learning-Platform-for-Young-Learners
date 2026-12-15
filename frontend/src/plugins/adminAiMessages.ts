@@ -1,3 +1,5 @@
+import { AI_PROVIDER_BRANDS } from '@/types/ai'
+
 /** The admin AI area: Reports, Usage, Settings and Providers. */
 export const adminAiMessages = {
   en: {
@@ -178,12 +180,8 @@ export const adminAiMessages = {
       provider: 'Provider',
       chooseProvider: 'Choose a provider',
       providerRequired: 'Choose a provider.',
-      providerOpenai: 'OpenAI',
-      providerAnthropic: 'Anthropic',
-      providerDeepseek: 'DeepSeek',
       providerCompatible: 'OpenAI-compatible',
       providerTencent: 'Tencent Cloud',
-      providerTavus: 'Tavus',
       photoProviderHint: 'Reading photos needs OpenAI or Anthropic.',
       baseUrl: 'API base URL',
       baseUrlHint: 'Optional. Leave empty for the provider’s own endpoint.',
@@ -438,12 +436,8 @@ export const adminAiMessages = {
       provider: 'Penyedia',
       chooseProvider: 'Pilih penyedia',
       providerRequired: 'Pilih penyedia.',
-      providerOpenai: 'OpenAI',
-      providerAnthropic: 'Anthropic',
-      providerDeepseek: 'DeepSeek',
       providerCompatible: 'Serasi OpenAI',
       providerTencent: 'Tencent Cloud',
-      providerTavus: 'Tavus',
       photoProviderHint: 'Membaca foto memerlukan OpenAI atau Anthropic.',
       baseUrl: 'URL asas API',
       baseUrlHint: 'Pilihan. Biarkan kosong untuk titik akhir penyedia sendiri.',
@@ -692,12 +686,8 @@ export const adminAiMessages = {
       provider: '服务提供方',
       chooseProvider: '选择服务提供方',
       providerRequired: '请选择服务提供方。',
-      providerOpenai: 'OpenAI',
-      providerAnthropic: 'Anthropic',
-      providerDeepseek: 'DeepSeek',
       providerCompatible: '兼容 OpenAI',
       providerTencent: '腾讯云',
-      providerTavus: 'Tavus',
       photoProviderHint: '读取照片需要 OpenAI 或 Anthropic。',
       baseUrl: 'API 基础地址',
       baseUrlHint: '可选。留空则使用服务提供方自己的地址。',
@@ -774,17 +764,8 @@ export const adminAiMessages = {
   },
 } as const
 
-const PROVIDER_LABELS: Readonly<Record<string, string>> = {
-  openai: 'adminAi.providers.providerOpenai',
-  anthropic: 'adminAi.providers.providerAnthropic',
-  deepseek: 'adminAi.providers.providerDeepseek',
-  'openai-compatible': 'adminAi.providers.providerCompatible',
-  'tencent-soe': 'adminAi.providers.providerTencent',
-  tavus: 'adminAi.providers.providerTavus',
-}
-
-/** The name of a provider id on Admin › AI › Providers ("OpenAI-compatible", "Tencent Cloud"), or the id itself. */
 export function adminAiProviderLabel(provider: string, t: (key: string) => string): string {
-  const key = PROVIDER_LABELS[provider]
-  return key ? t(key) : provider
+  if (provider === 'openai-compatible') return t('adminAi.providers.providerCompatible')
+  if (provider === 'tencent-soe') return t('adminAi.providers.providerTencent')
+  return AI_PROVIDER_BRANDS.get(provider) ?? provider
 }

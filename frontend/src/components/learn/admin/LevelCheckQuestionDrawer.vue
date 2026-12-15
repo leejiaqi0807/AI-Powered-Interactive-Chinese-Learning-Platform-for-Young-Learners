@@ -218,8 +218,7 @@ import { retryableSubmission } from '@/utils/retryableSubmission'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
-import { adminLearningPathMessages } from '@/plugins/adminLearningPathMessages'
-import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
+import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
 import type {
   Difficulty,
   LevelCheckLevel,
@@ -228,7 +227,7 @@ import type {
   PublishStatus,
 } from '@/types/learn'
 import { resolveApiError } from '@/utils/apiError'
-import { focusAfterRowAdd, focusAfterRowRemove } from '@/utils/focusRowList'
+import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DIFFICULTY_KEYS, LEVEL_HSK, SKILL_KEYS } from '@/utils/learnLabels'
 import { localizeServerMessage } from '@/utils/serverMessages'
 
@@ -243,7 +242,7 @@ const emit = defineEmits<{ close: []; saved: [question: LevelCheckQuestionDetail
 const MIN_ANSWERS = 2
 const MAX_ANSWERS = 6
 
-const { t, locale } = useLocalMessages({ adminLearning: [adminLearningSharedMessages, adminLearningPathMessages] })
+const { t, locale } = useLocalMessages({ adminLearning: adminLearningPathBundle })
 const serverRule = (message: string) => localizeServerMessage(message, locale.value)
 const formId = `question-${useId()}`
 const isUnmounted = useIsUnmounted()
@@ -324,27 +323,16 @@ const statsLine = computed(() => {
 })
 
 function addOption(): void {
-  const wasFocused = document.activeElement === addOptionButton.value
   formError.value = null
   form.options.push({ text: '', explanation: '' })
-  focusAfterRowAdd(
-    () => optionsFieldset.value,
-    () => addOptionButton.value,
-    wasFocused,
-  )
+  focusAfterRowEdit(optionsFieldset, addOptionButton)
 }
 
 function removeOption(index: number): void {
-  const wasFocused = Boolean(optionsFieldset.value?.contains(document.activeElement))
   formError.value = null
   if (form.options[index] === rightOption.value) rightOption.value = null
   form.options.splice(index, 1)
-  focusAfterRowRemove(
-    () => optionsFieldset.value,
-    () => addOptionButton.value,
-    index,
-    wasFocused,
-  )
+  focusAfterRowEdit(optionsFieldset, addOptionButton, index)
 }
 
 /** The first thing to fix before the question can be sent, or null. */

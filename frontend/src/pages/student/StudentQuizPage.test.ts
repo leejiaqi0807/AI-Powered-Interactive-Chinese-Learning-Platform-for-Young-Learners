@@ -565,6 +565,32 @@ describe('StudentQuizPage', () => {
     expect(wrapper.get('[data-testid="quiz-submit"]').attributes('disabled')).toBeDefined()
   })
 
+  it('saves an edit back to the original text after a pending save succeeds but discard fails', async () => {
+    api.startQuiz.mockResolvedValue({
+      ...typedSession(),
+      answers: [{ questionId: 1, optionId: null, answerText: 'original' }],
+    })
+    const save = deferred<SavedAnswer>()
+    const discard = deferred<void>()
+    api.saveAnswer.mockReturnValueOnce(save.promise)
+    api.discardAttempt.mockReturnValueOnce(discard.promise)
+    const { wrapper } = await mountQuiz()
+    const box = wrapper.get('#answer-1')
+    await box.setValue('changed')
+    await box.trigger('blur')
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    save.resolve({ questionId: 1, optionId: null, answerText: 'changed' })
+    await flushPromises()
+    discard.reject(new Error('offline'))
+    await flushPromises()
+    await box.setValue('original')
+    await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+    await flushPromises()
+    expect(api.saveAnswer).toHaveBeenLastCalledWith(40, { questionId: 1, answerText: 'original' })
+    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40)
+  })
+
   it('locks the typed answer while flushing its last edit and submitting', async () => {
     api.startQuiz.mockResolvedValue({
       ...typedSession(),

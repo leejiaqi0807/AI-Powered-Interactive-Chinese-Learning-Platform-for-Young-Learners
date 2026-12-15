@@ -2,6 +2,7 @@ package com.example.aichinese;
 
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
+import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
@@ -114,15 +115,15 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         String newEmail = uniqueEmail("account-email-new");
 
         mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, Map.of("newEmail", newEmail, "currentPassword", "Wrong123!"))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Current password is incorrect."));
         mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, Map.of("newEmail", ADMIN_EMAIL, "currentPassword", USER_PASSWORD))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Email is already registered."));
         mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, Map.of("newEmail", newEmail, "currentPassword", USER_PASSWORD))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pendingEmail").value(newEmail));
         mockMvc.perform(api.authGet(ACCOUNT, token))
@@ -131,13 +132,13 @@ class AccountIntegrationTests extends ApiIntegrationTest {
 
         String rawToken = knownEmailChangeToken(user(email).getId());
         mockMvc.perform(api.jsonPost("/api/v1/auth/confirm-email", null, Map.of("token", rawToken))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(newEmail));
         assertThat(api.login(newEmail, USER_PASSWORD)).isNotBlank();
         mockMvc.perform(api.authGet("/api/v1/auth/me", token)).andExpect(status().isUnauthorized());
         mockMvc.perform(api.jsonPost("/api/v1/auth/confirm-email", null, Map.of("token", rawToken))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("This confirmation link is invalid or has already been used."));
     }
@@ -188,7 +189,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token,
                         Map.of("newEmail", uniqueEmail("account-email-password-new"), "currentPassword", USER_PASSWORD))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk());
         String rawToken = knownEmailChangeToken(user(email).getId());
 
@@ -197,7 +198,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
 
         assertThat(api.login(email, NEW_PASSWORD)).isNotBlank();
         mockMvc.perform(api.jsonPost("/api/v1/auth/confirm-email", null, Map.of("token", rawToken))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("This confirmation link is invalid or has already been used."));
     }
@@ -306,6 +307,8 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("A deleted account can't be deactivated."));
         mockMvc.perform(api.authGet("/api/v1/admin/users/" + userId, adminToken))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.recentAudit").isNotEmpty())
+                .andExpect(jsonPath("$.data.recentAudit[0].targetUserId").doesNotExist())
                 .andExpect(jsonPath("$.data.deleted").value(true))
                 .andExpect(jsonPath("$.data.active").value(false));
     }
@@ -351,7 +354,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(ADMIN_SUPPORT + requestId + "/solve", adminToken)).andExpect(status().isOk());
         mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token,
                         Map.of("newEmail", uniqueEmail("account-privacy-new"), "currentPassword", USER_PASSWORD))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk());
         assertThat(notificationsOf(ADMIN_EMAIL))
                 .as("admins were told about the learner by name")
@@ -479,7 +482,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
     private Long visitorRequest(String email, String message) throws Exception {
         int number = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null,
                                 Map.of("email", email, "topic", "ACCOUNT", "message", message))
-                                .with(fromRemoteAddress(nextClientIp())))
+                                .with(fromNewClient()))
                         .andExpect(status().isOk())
                         .andReturn())
                 .path("number").asInt();
@@ -630,7 +633,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Email is already registered."));
         String otherToken = api.registerStudent(uniqueEmail("account-reserved-other"));
         mockMvc.perform(api.jsonPost(EMAIL_CHANGE, otherToken, Map.of("newEmail", reserved, "currentPassword", USER_PASSWORD))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Email is already registered."));
         mockMvc.perform(api.jsonPost("/api/v1/admin/admin-invites", api.adminToken(), Map.of("email", reserved)))
@@ -649,10 +652,10 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         Map<String, String> request = Map.of("newEmail", recipient, "currentPassword", USER_PASSWORD);
 
         for (int sent = 0; sent < 10; sent++) {
-            mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, request).with(fromRemoteAddress(nextClientIp())))
+            mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, request).with(fromNewClient()))
                     .andExpect(status().isOk());
         }
-        mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, request).with(fromRemoteAddress(nextClientIp())))
+        mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, request).with(fromNewClient()))
                 .andExpect(status().isTooManyRequests());
     }
 
@@ -666,11 +669,11 @@ class AccountIntegrationTests extends ApiIntegrationTest {
 
         // Distinct client IPs ensure the per-email bucket specifically counts already-registered probes.
         for (int asked = 0; asked < 10; asked++) {
-            mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, request).with(fromRemoteAddress(nextClientIp())))
+            mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, request).with(fromNewClient()))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Email is already registered."));
         }
-        mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, request).with(fromRemoteAddress(nextClientIp())))
+        mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, request).with(fromNewClient()))
                 .andExpect(status().isTooManyRequests());
     }
 
@@ -708,7 +711,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
 
         mockMvc.perform(api.jsonPost("/api/v1/auth/forgot-password", null,
                         Map.of("email", AccountGuards.deletedAccountEmail(userId)))
-                        .with(fromRemoteAddress(nextClientIp())))
+                        .with(fromNewClient()))
                 .andExpect(status().isOk());
 
         assertThat(jdbc.queryForObject("select count(*) from password_reset_tokens where user_id = ?", Long.class, userId))

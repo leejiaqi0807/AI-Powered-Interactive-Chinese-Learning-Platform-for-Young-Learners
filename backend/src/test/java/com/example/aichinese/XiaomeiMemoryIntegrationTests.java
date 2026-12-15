@@ -66,6 +66,26 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void theOldestNoteMakesRoomExceptWhenItIsBeingRestored() throws Exception {
+        String email = uniqueEmail("xiaomei-capacity");
+        api.registerStudentAccount(email);
+        var learner = principalFor(email);
+        var first = memory.remember(learner, List.of("Likes tea", "Likes noodles")).getFirst();
+        memory.remember(learner, List.of("Studies Mandarin", "Goes hiking"));
+        memory.forget(learner, first.id());
+
+        // A forgotten note still counts as known, and only two new facts can be added per chat.
+        assertThat(memory.remember(learner, List.of("LIKES TEA!", "Plays chess", "Enjoys music", "Likes coffee")))
+                .extracting(XiaomeiResponses.MemoryNote::text)
+                .containsExactly("Likes noodles", "Studies Mandarin", "Goes hiking", "Plays chess", "Enjoys music");
+        assertThat(memory.restore(learner, first.id())).extracting(XiaomeiResponses.MemoryNote::text)
+                .containsExactly("Likes tea", "Studies Mandarin", "Goes hiking", "Plays chess", "Enjoys music");
+        assertThat(memory.remember(learner, List.of("Visits museums", "Likes coffee")))
+                .extracting(XiaomeiResponses.MemoryNote::text)
+                .containsExactly("Goes hiking", "Plays chess", "Enjoys music", "Visits museums", "Likes coffee");
+    }
+
+    @Test
     void theSummaryListsThePlanGoalWithoutTheAiAndForgetAndItsUndoWork() throws Exception {
         String token = api.registerStudent(uniqueEmail("xiaomei-memory-plan"));
         mockMvc.perform(api.authGet(MEMORY, token))

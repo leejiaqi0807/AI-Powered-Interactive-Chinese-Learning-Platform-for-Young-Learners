@@ -1,5 +1,5 @@
 <template>
-  <article class="class-catalogue-card">
+  <article class="panel class-catalogue-card">
     <!-- The class's cover: its tint on squared paper, with its initials. Decoration only; the title names the class. -->
     <div class="class-catalogue-heading" :class="`tint-${nameTint(card.title)}`">
       <ClassAvatar :title="card.title" :size="40" />

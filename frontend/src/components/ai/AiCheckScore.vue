@@ -54,8 +54,7 @@ import { computed } from 'vue'
 
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
-import { aiHelperMessages } from '@/plugins/aiHelperMessages'
-import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
+import { aiVoiceBundle } from '@/plugins/aiVoiceMessages'
 import { isMandarinTone, type PracticeCheck, type PronunciationIssue, type ToneComparison } from '@/types/ai'
 
 import AiToneDiagram from './AiToneDiagram.vue'
@@ -69,7 +68,7 @@ const props = withDefaults(
   { meta: '', photo: null, headingTag: 'h3' },
 )
 
-const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiVoiceMessages] })
+const { t } = useLocalMessages({ aiHelper: aiVoiceBundle })
 const speech = useMandarinReadAloud()
 const toneComparisons = computed<ToneComparison[]>(() => {
   const raw = props.check.pronunciation?.toneComparisons ?? []

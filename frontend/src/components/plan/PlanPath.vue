@@ -166,9 +166,7 @@ import { RouterLink } from 'vue-router'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { planPathMessages } from '@/plugins/planPathMessages'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan, PlanStep } from '@/types/plan'
 import { formatList, formatWeekdayDate } from '@/utils/format'
 
@@ -185,7 +183,7 @@ import { bestAfterUnit, optionalClassesInOrder, optionalClassSteps } from './use
 const props = defineProps<{ plan: LearningPlan; live?: boolean; picked: number | null }>()
 const emit = defineEmits<{ pick: [classId: number] }>()
 
-const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planSetupMessages, planPathMessages] })
+const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const baseId = useId()
 
 const title = computed(() => goalTitle(t, props.plan.goal.title, props.plan.goal.reason))

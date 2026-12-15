@@ -3,7 +3,7 @@
   <ul v-if="resource.loading.value" class="class-catalogue-grid" aria-busy="true">
     <li class="sr-only" role="status">{{ t('classes.loading') }}</li>
     <li v-for="tile in 4" :key="tile" aria-hidden="true">
-      <div class="class-catalogue-card is-skeleton">
+      <div class="panel class-catalogue-card is-skeleton">
         <span class="skeleton class-catalogue-skeleton-cover" />
         <span class="skeleton skeleton-line is-short" />
         <span class="skeleton skeleton-line" />

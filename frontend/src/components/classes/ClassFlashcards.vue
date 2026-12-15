@@ -89,7 +89,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
-import type { PhraseCard } from '@/types/classes'
+import type { KeyPhrase } from '@/types/classes'
 
 /**
  * The activity's flashcards (an older activity without cards of its own gets the lesson's key phrases from the
@@ -97,7 +97,7 @@ import type { PhraseCard } from '@/types/classes'
  * through the set. Next on the last card finishes it (`finish`); after that (`done`) the page's result band replaces
  * the footer and the last card stays on show.
  */
-const props = defineProps<{ title: string; cards: readonly PhraseCard[]; busy: boolean; done: boolean }>()
+const props = defineProps<{ title: string; cards: readonly KeyPhrase[]; busy: boolean; done: boolean }>()
 const emit = defineEmits<{ finish: [] }>()
 
 /** Longer phrases than this use the smaller size, so they stay on one line of the column. */

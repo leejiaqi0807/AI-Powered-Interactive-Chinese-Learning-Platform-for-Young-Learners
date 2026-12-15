@@ -333,36 +333,39 @@ const SAMPLE_VALUE = 'Mei Ling 美玲 (Year 1)'
 /** The reason in the admins' "AI report needs review" message: the report's category, words in lower case. */
 const REASON_HOLE = /\.getReasonCategory\(\)\.name\(\)\.replace\(_, \)\.toLowerCase\(Locale\.ROOT\)$/
 
-let notificationScan: { texts: NotificationText[]; reasons: string[] } | null = null
+let notificationScan: { texts: NotificationText[]; reasons: string[]; activities: string[] } | null = null
 
-/** The notification texts of the backend and the reasons of an AI report as such a text spells them, read once. */
-function scanNotifications() {
-  if (notificationScan) return notificationScan
-  const { extractor } = scanBackend()
-  const texts = extractor.notificationTexts()
-  const { tokens } = extractor.files.find(({ path }) => path.endsWith('entity/enums/AiResponseReportReason.java'))!
+function enumLabels(name: string, separator: string) {
+  const { tokens } = scanBackend().extractor.files.find(({ path }) => path.endsWith(`entity/enums/${name}.java`))!
   const body = tokens.findIndex((token) => token.value === '{')
   const end = tokens.findIndex((token, index) => index > body && (token.value === ';' || token.value === '}'))
-  const reasons = tokens
+  return tokens
     .slice(body + 1, end)
     .flatMap((token) =>
-      token.kind === 'word' && /^[A-Z0-9_]+$/.test(token.value) ? [token.value.replace(/_/g, ' ').toLowerCase()] : [],
+      token.kind === 'word' && /^[A-Z0-9_]+$/.test(token.value)
+        ? [token.value.replaceAll('_', separator).toLowerCase()]
+        : [],
     )
-  notificationScan = { texts, reasons }
-  return notificationScan
 }
 
-function holeValues(hole: string, reasons: string[]): string[] {
-  if (hole.includes('getReasonCategory()')) {
-    return reasons
-  }
+function scanNotifications() {
+  return (notificationScan ??= {
+    texts: scanBackend().extractor.notificationTexts(),
+    reasons: enumLabels('AiResponseReportReason', ' '),
+    activities: enumLabels('PracticeType', ' & '),
+  })
+}
+
+function holeValues(hole: string): string[] {
+  if (hole.includes('getReasonCategory()')) return scanNotifications().reasons
+  if (hole === 'activity.replace("_"," & ")') return scanNotifications().activities
   return [SAMPLE_VALUE]
 }
 
-function textSamples(parts: MessageParts, reasons: string[]): string[] {
+function textSamples(parts: MessageParts): string[] {
   return parts.reduce<string[]>(
     (partial, part) => {
-      const options = 'lit' in part ? [part.lit] : holeValues('hole' in part ? part.hole : '', reasons)
+      const options = 'lit' in part ? [part.lit] : holeValues('hole' in part ? part.hole : '')
       return partial.flatMap((prefix) => options.map((option) => prefix + option))
     },
     [''],
@@ -370,8 +373,8 @@ function textSamples(parts: MessageParts, reasons: string[]): string[] {
 }
 
 function notificationSamples(): Set<string> {
-  const { texts, reasons } = scanNotifications()
-  return new Set(texts.flatMap(({ parts }) => textSamples(parts, reasons)).map(messageKey))
+  const { texts } = scanNotifications()
+  return new Set(texts.flatMap(({ parts }) => textSamples(parts)).map(messageKey))
 }
 
 function rowSample(en: string): string {
@@ -396,11 +399,11 @@ describe.runIf(hasBackendSources)('every notification title and message is trans
   })
 
   it('translates every title and message, keeping the values as the backend wrote them', () => {
-    const { texts, reasons } = scanNotifications()
+    const { texts } = scanNotifications()
     const untranslated: string[] = []
     const values = (text: string) => text.split(SAMPLE_VALUE).length - 1
     for (const { parts } of texts.filter((text) => hasWords(text.parts))) {
-      for (const message of textSamples(parts, reasons)) {
+      for (const message of textSamples(parts)) {
         for (const [locale, shown] of Object.entries(notificationTranslations(message))) {
           if (shown === message || values(shown) !== values(message)) untranslated.push(`${locale}: ${message}`)
         }
@@ -413,6 +416,21 @@ describe.runIf(hasBackendSources)('every notification title and message is trans
     const { texts } = scanNotifications()
     const wordless = texts.filter((text) => !hasWords(text.parts)).map((text) => messageText(text.parts))
     expect(wordless).toEqual([])
+  })
+
+  it('uses the enum names the backend lowercases for practice notifications', () => {
+    const { tokens } = scanBackend().extractor.files.find(({ path }) => path.endsWith('/LearnerNotifications.java'))!
+    expect(tokens.map((token) => token.value).join('')).toContain(
+      'Stringactivity=type.name().toLowerCase(Locale.ROOT);',
+    )
+    expect(scanNotifications().activities).toEqual([
+      'flashcards',
+      'listening',
+      'tracing',
+      'drag & drop',
+      'matching',
+      'typing',
+    ])
   })
 
   it('reads the reasons of an AI report the way the backend writes them', () => {

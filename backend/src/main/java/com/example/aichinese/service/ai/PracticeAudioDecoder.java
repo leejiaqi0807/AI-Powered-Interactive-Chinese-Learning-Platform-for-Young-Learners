@@ -80,7 +80,7 @@ class PracticeAudioDecoder {
 
         try (var io = Executors.newVirtualThreadPerTaskExecutor()) {
             // Drain output while writing input: either stream can fill before the other one closes.
-            var writer = io.submit(() -> {
+            io.execute(() -> {
                 try (var input = decoder.getOutputStream()) {
                     input.write(audio.data());
                 } catch (IOException ignored) {
@@ -124,8 +124,6 @@ class PracticeAudioDecoder {
                 if (decoder.isAlive()) {
                     decoder.destroyForcibly();
                 }
-                writer.cancel(true);
-                output.cancel(true);
                 io.shutdownNow();
             }
         }

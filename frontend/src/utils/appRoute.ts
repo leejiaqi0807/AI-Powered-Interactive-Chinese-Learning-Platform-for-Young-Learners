@@ -1,12 +1,7 @@
-import { createMemoryHistory, createRouter } from 'vue-router'
-
-import { routes } from '@/router/routes'
+import { router } from '@/router'
 import type { UserRole } from '@/types/api'
 import { hasInvalidRecordId } from '@/utils/recordId'
 import { defaultRouteForRole } from '@/utils/role'
-
-/** Side-effect-free matcher so route checks never trigger browser-history setup or a router import cycle. */
-const routeMatcher = createRouter({ history: createMemoryHistory(), routes })
 
 const UNSAFE_PATH_SEGMENTS = new Set(['.', '..'])
 /** No place to land after signing in: the sign-in pages themselves and the system pages. */
@@ -39,7 +34,7 @@ function resolveAppRoute(path: string | null) {
   const basePath = trimmed.split(/[?#]/, 1)[0]
   if (containsUnsafePathSegment(basePath)) return null
   // A path that is none of the router's pages lands on its catch-all.
-  const resolved = routeMatcher.resolve(trimmed)
+  const resolved = router.resolve(trimmed)
   return resolved.name === 'not-found' || hasInvalidRecordId(resolved.params) ? null : { path: trimmed, resolved }
 }
 

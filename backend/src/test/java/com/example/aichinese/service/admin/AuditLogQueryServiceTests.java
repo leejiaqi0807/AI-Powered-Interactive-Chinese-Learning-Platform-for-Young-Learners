@@ -9,11 +9,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.config.PlatformProperties;
+import com.example.aichinese.dto.audit.AuditEntryResponse;
 import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.learn.LearnClock;
@@ -44,11 +44,9 @@ class AuditLogQueryServiceTests {
 
         AuditLogQueryService service = new AuditLogQueryService(
                 mock(AuditLogRepository.class), mock(AuditLogService.class), clock, mock(EntityManager.class));
-        var row = new AuditLogQueryService.ExportRow(
-                serverLocal, "LOGIN", "Admin", "admin@example.com", "User", 1L, "Admin", null, "Signed in.");
-
-        String csv = service.renderCsv(List.of(row), Map.of());
-
+        var row = new AuditEntryResponse(
+                1L, "LOGIN", "Admin", "admin@example.com", "Admin", 1L, null, "Signed in.", serverLocal);
+        String csv = service.renderCsv(List.of(row));
         assertThat(csv).startsWith("Time,Action,Category,Actor,Actor email,Target,Reason,Description\r\n");
         assertThat(csv).contains(expectedDate + " ");
         assertThat(csv).contains(expectedOffset + ",LOGIN,");

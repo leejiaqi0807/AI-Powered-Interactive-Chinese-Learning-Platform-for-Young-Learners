@@ -189,6 +189,23 @@ describe('AdminAiReportsPage', () => {
     expect(api.reviewReport).toHaveBeenCalledTimes(1)
   })
 
+  it('uses a confirmed off-page result once when another reviewer saved a different decision', async () => {
+    api.reports.mockResolvedValue(pageOf([RESOLVED_REPORT]))
+    api.report.mockResolvedValueOnce(OPEN_REPORT).mockResolvedValueOnce({
+      ...OPEN_REPORT,
+      status: 'DISMISSED',
+      reviewerNote: 'Closed by another reviewer.',
+    })
+    api.reviewReport.mockRejectedValue({ request: {} })
+    const wrapper = await mountPage('/admin/ai?report=7')
+    await wrapper.get('textarea').setValue('My decision')
+    await decisionButtons(wrapper)[1]!.trigger('click')
+    await flushPromises()
+    expect(api.report.mock.calls).toEqual([[7], [7]])
+    expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('We couldn’t confirm your decision.')
+    expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain('Closed by another reviewer.')
+  })
+
   it('still refreshes the badges when the admin leaves before the decision is saved', async () => {
     const review = deferred<AdminAiResponseReportResponse>()
     api.reviewReport.mockReturnValue(review.promise)

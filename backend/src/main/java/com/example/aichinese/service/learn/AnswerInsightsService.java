@@ -36,9 +36,10 @@ public class AnswerInsightsService {
         long luckyGuesses = 0;
         long sureButWrong = 0;
         long wrongGuesses = 0;
-        long hintsUsed = 0;
-        PracticeType mostHintsIn = null;
-        long topHintCount = 0;
+        // Tracing has hints but no checked answers.
+        long hintsUsed = servedHintRepository.countTracingHintsSince(student.getId(), weekStart);
+        long topHintCount = hintsUsed;
+        PracticeType mostHintsIn = hintsUsed > 0 ? PracticeType.TRACING : null;
         for (InsightCounts row : counts) {
             sureAndRight += row.getSureAndRight();
             luckyGuesses += row.getLuckyGuesses();
@@ -46,27 +47,12 @@ public class AnswerInsightsService {
             wrongGuesses += row.getWrongGuesses();
             long typeHints = row.getHintsUsed();
             hintsUsed += typeHints;
-            if (isHigherHintLeader(row.getPracticeType(), typeHints, mostHintsIn, topHintCount)) {
+            if (typeHints > topHintCount || (typeHints == topHintCount && mostHintsIn != null
+                    && row.getPracticeType().name().compareTo(mostHintsIn.name()) < 0)) {
                 mostHintsIn = row.getPracticeType();
                 topHintCount = typeHints;
             }
         }
-        long tracingHints = servedHintRepository.countTracingHintsSince(student.getId(), weekStart);
-        hintsUsed += tracingHints;
-        if (isHigherHintLeader(PracticeType.TRACING, tracingHints, mostHintsIn, topHintCount)) {
-            mostHintsIn = PracticeType.TRACING;
-        }
         return new AnswerInsightsResponse(sureAndRight, luckyGuesses, sureButWrong, wrongGuesses, hintsUsed, mostHintsIn);
-    }
-
-    private static boolean isHigherHintLeader(
-            PracticeType candidate, long candidateHints, PracticeType currentLeader, long leaderHints) {
-        if (candidateHints <= 0) {
-            return false;
-        }
-        if (currentLeader == null || candidateHints > leaderHints) {
-            return true;
-        }
-        return candidateHints == leaderHints && candidate.name().compareTo(currentLeader.name()) < 0;
     }
 }

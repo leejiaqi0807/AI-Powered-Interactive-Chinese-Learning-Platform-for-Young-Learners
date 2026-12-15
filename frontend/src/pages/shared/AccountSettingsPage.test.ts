@@ -5,6 +5,7 @@ import { nextTick, reactive } from 'vue'
 import type { AccountSettingsResponse } from '@/types/ops'
 import type { UserRole } from '@/types/api'
 import { getAuthSessionVersion, setAccessToken } from '@/api/http'
+import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 
@@ -331,6 +332,23 @@ describe('AccountSettingsPage', () => {
     expect(accountOpsApi.requestEmailChange).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the refused password associated with its translated email change error', async () => {
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="account-change-email"]').trigger('click')
+    await wrapper.get('#account-new-email').setValue('new@example.com')
+    const password = () => wrapper.get('#account-email-password')
+    await password().setValue('密'.repeat(25))
+    await wrapper.get('#account-email-form').trigger('submit')
+    expect(password().attributes('aria-describedby')).toBe('account-email-error')
+    i18n.global.locale.value = 'zh-CN'
+    await nextTick()
+    expect(wrapper.get('#account-email-error').text()).toBe('这不是你的当前密码，请检查后再试。')
+    await password().setValue('password')
+    expect(password().attributes('aria-describedby')).toBeUndefined()
+    expect(wrapper.find('#account-email-error').exists()).toBe(false)
+    expect(accountOpsApi.requestEmailChange).not.toHaveBeenCalled()
+  })
+
   it('reconciles a cancellation from settings without overwriting an edited profile', async () => {
     accountOpsApi.settings.mockResolvedValueOnce(settings({ pendingEmail: 'new@example.com' }))
     const wrapper = await mountPage()
@@ -502,6 +520,19 @@ describe('AccountSettingsPage', () => {
     await flushPromises()
     expect(summary.element.checked).toBe(false)
     expect(wrapper.get('[role="alert"]').text()).toBe('Could not confirm your notification setting. Please try again.')
+  })
+
+  it('rolls back a refused summary change without reloading unrelated settings', async () => {
+    auth.roles = ['ADMIN']
+    accountOpsApi.settings.mockResolvedValue(settings({ notifications: { reviewQueues: true } }))
+    accountOpsApi.updatePreferences.mockRejectedValueOnce({ response: { status: 403 } })
+    const wrapper = await mountPage()
+    const summary = wrapper.get<HTMLInputElement>('[data-testid="account-pref-daily-summary"]')
+    await summary.setValue(false)
+    await flushPromises()
+    expect(summary.element.checked).toBe(true)
+    expect(accountOpsApi.settings).toHaveBeenCalledOnce()
+    expect(wrapper.get('[role="alert"]').text()).toContain('permission')
   })
 
   it('reflects the committed daily summary after a lost response without resetting a name draft', async () => {

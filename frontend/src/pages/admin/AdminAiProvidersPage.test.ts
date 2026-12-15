@@ -332,6 +332,7 @@ describe('AdminAiProvidersPage', () => {
           fieldErrors: {
             apiBaseUrl: ['Enter an HTTPS address of a public host.'],
             source: ["Choose where this feature's settings come from."],
+            effort: ['Check the effort.'],
           },
         },
       },
@@ -350,7 +351,9 @@ describe('AdminAiProvidersPage', () => {
     // Once the fields are enabled again, the first one the server rejected has the focus (not Save).
     expect(document.activeElement).toBe(baseUrl.element)
     expect(form.text()).toContain('Enter an HTTPS address of a public host.')
-    expect(form.get('[data-testid="ai-provider-error"]').text()).toBe("Choose where this feature's settings come from.")
+    expect(form.get('[data-testid="ai-provider-error"]').text()).toBe(
+      "Choose where this feature's settings come from. Check the effort.",
+    )
     i18n.global.locale.value = 'ms'
     await flushPromises()
     expect(form.text()).toContain('Masukkan alamat HTTPS bagi hos awam.')
@@ -666,6 +669,37 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     await saveChatAsOff(wrapper)
     expect(inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').element.value).toBe('my-deployment')
     expect(card(wrapper, 'LIVE_VIDEO').get('.data-notice').text()).toContain('Your draft is still here.')
+  })
+
+  it('never completes a failed reload with an unrelated save response', async () => {
+    api.saveProvider
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockResolvedValueOnce(providers({ CHAT_TUTOR: savedOff(1), STORY_GENERATOR: savedOff(4) }))
+    const { wrapper } = await mountPage()
+    await editStory(wrapper)
+    await inputLabelled(wrapper, 'STORY_GENERATOR', 'API key').setValue('test-key')
+    const story = card(wrapper, 'STORY_GENERATOR')
+    await story.trigger('submit')
+    await flushPromises()
+    api.providers.mockRejectedValueOnce(new Error('offline'))
+    await story.get('[data-testid="ai-provider-load-saved"]').trigger('click')
+    await flushPromises()
+    await saveChatAsOff(wrapper)
+    expect(inputLabelled(wrapper, 'STORY_GENERATOR', 'Model').element.value).toBe('my-model')
+    expect(story.get('.data-notice').text()).toContain('Your draft is still here.')
+  })
+
+  it('discards a connection test that finishes after the feature changed', async () => {
+    const result = deferred<{ ok: boolean; message: string; detail: null }>()
+    api.testProvider.mockReturnValue(result.promise)
+    api.saveProvider.mockResolvedValue(providers({ CHAT_TUTOR: savedOff(1) }))
+    const { wrapper } = await mountPage()
+    const chat = card(wrapper, 'CHAT_TUTOR')
+    await chat.get('[data-testid="ai-provider-test"]').trigger('click')
+    await saveChatAsOff(wrapper)
+    result.resolve({ ok: true, message: 'The provider answered. The connection works.', detail: null })
+    await flushPromises()
+    expect(chat.get('[data-testid="ai-provider-test-result"]').text()).toBe('')
   })
 
   it('keeps the newer version of each feature when save answers arrive out of order', async () => {

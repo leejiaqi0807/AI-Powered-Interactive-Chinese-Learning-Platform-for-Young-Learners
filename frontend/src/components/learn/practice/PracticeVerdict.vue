@@ -11,7 +11,7 @@ import { computed } from 'vue'
 
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
-import type { AnswerCheck, PracticeItemAnswer } from '@/types/learn'
+import type { AnswerCheck } from '@/types/learn'
 import { hasHan } from '@/utils/cjkText'
 
 import PracticeFeedback from './PracticeFeedback.vue'
@@ -25,8 +25,8 @@ import PracticeFeedback from './PracticeFeedback.vue'
 const props = defineProps<{
   id?: string
   check: AnswerCheck
-  /** The answer as checked: its text and how sure the student was, both null for a skip. */
-  sent: PracticeItemAnswer
+  skipped: boolean
+  audioFailed: boolean
   /** The item is queued once more (a right guess asked for the first time). */
   comesBack?: boolean
 }>()
@@ -34,8 +34,8 @@ const props = defineProps<{
 const { t } = useLocalMessages({ answer: practiceAnswerMessages })
 
 const title = computed(() => {
-  const { answer, confidence } = props.sent
-  if (answer === null) return t('answer.skipped')
+  const confidence = props.check.effectiveConfidence
+  if (props.skipped) return t('answer.skipped')
   if (props.check.correct) return confidence === 'GUESS' ? t('answer.correctGuessed') : t('answer.correctSure')
   return confidence === 'SURE' ? t('answer.wrongSure') : t('answer.wrongGuess')
 })
@@ -47,10 +47,10 @@ const note = computed(() => {
   const parts: string[] = []
   if (props.check.correct) {
     if (props.comesBack) parts.push(t('answer.comesBack'))
-  } else if (props.sent.audioFailed) {
+  } else if (props.audioFailed) {
     parts.push(t('answer.audioNotCounted'))
   } else {
-    parts.push(props.sent.confidence === 'SURE' ? t('answer.topOfMistakes') : t('answer.onMistakes'))
+    parts.push(props.check.effectiveConfidence === 'SURE' ? t('answer.topOfMistakes') : t('answer.onMistakes'))
   }
   if (props.check.explanation) parts.push(props.check.explanation)
   return parts.join(' ')

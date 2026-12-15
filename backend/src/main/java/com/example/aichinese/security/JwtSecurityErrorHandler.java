@@ -46,8 +46,8 @@ public class JwtSecurityErrorHandler implements AuthenticationEntryPoint, Access
         // A request that sent a Bearer token had a session that ended; one without a token never signed in.
         boolean hasBearerToken = JwtAuthenticationFilter.extractBearerToken(request) != null;
         String message = hasBearerToken
-                ? FriendlyErrorMessageResolver.sessionExpiredMessage()
-                : FriendlyErrorMessageResolver.signInRequiredMessage();
+                ? FriendlyErrorMessageResolver.SESSION_EXPIRED
+                : FriendlyErrorMessageResolver.SIGN_IN_REQUIRED;
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         ApiErrorResponseWriter.write(objectMapper, response, HttpStatus.UNAUTHORIZED, message);
     }
@@ -61,7 +61,7 @@ public class JwtSecurityErrorHandler implements AuthenticationEntryPoint, Access
                 safePath(request),
                 accessDeniedException.getClass().getSimpleName());
 
-        ApiErrorResponseWriter.write(objectMapper, response, HttpStatus.FORBIDDEN, FriendlyErrorMessageResolver.permissionDeniedMessage());
+        ApiErrorResponseWriter.write(objectMapper, response, HttpStatus.FORBIDDEN, FriendlyErrorMessageResolver.PERMISSION_DENIED);
     }
 
     private static String safePath(HttpServletRequest request) {

@@ -1,73 +1,70 @@
-import { onScopeDispose, ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { practiceApi } from '@/api/learn'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import type { AnswerCheck, PracticeItemAnswer, PracticeResult, PracticeSet } from '@/types/learn'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
-/**
- * The server calls of one run of a Practice set: instant checks (a wrong answer becomes a mistake) and the finished
- * run. `busy` covers both; `error` holds the last failure in the interface language (`t` is the player's, with the
- * `practice` bundle).
- */
-export function usePracticeRun(set: () => PracticeSet, t: (key: string) => string) {
+/** PracticeTypeView mounts a fresh player for each signed run. Only its original session may submit answers. */
+export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
+  const session = getAuthSessionVersion()
+  const isUnmounted = useIsUnmounted()
+  const isStale = () => isUnmounted() || session !== getAuthSessionVersion()
   const checking = retryableSubmission()
   const finishing = retryableSubmission()
-  const busy = ref(false)
+  const state = ref<'ready' | 'busy' | 'finished'>('ready')
+  const busy = computed(() => state.value === 'busy')
+  const locked = computed(() => state.value !== 'ready')
   const { failure, error } = useRequestFailure((reason) =>
     isWriteOutcomeUnknown(reason) ? t('practice.saveUnconfirmed') : resolveApiError(reason, t('practice.saveFailed')),
   )
-  let active = true
-  onScopeDispose(() => {
-    active = false
-  })
 
   function clearError(): void {
     failure.value = null
   }
 
-  async function run<T>(call: () => Promise<T>): Promise<T | null> {
-    if (busy.value || !active) return null
-    busy.value = true
+  // Badge counts outlive the player, but belong to the account that made the submission.
+  function progressChanged(): void {
+    if (session === getAuthSessionVersion()) notifyProgressChanged()
+  }
+
+  async function submit<T>(call: () => Promise<T>): Promise<T | null> {
+    if (locked.value || isStale()) return null
+    state.value = 'busy'
     clearError()
     try {
       const value = await call()
-      return active ? value : null
+      return isStale() ? null : value
     } catch (reason) {
-      if (active) failure.value = { reason }
+      if (!isStale()) failure.value = { reason }
       return null
     } finally {
-      if (active) busy.value = false
+      if (busy.value) state.value = 'ready'
     }
   }
 
-  /** One answer, with how sure the student was (the server counts it as a guess after a hint it gave). */
   function check(answer: PracticeItemAnswer): Promise<AnswerCheck | null> {
-    const current = set()
-    const session = getAuthSessionVersion()
-    return run(async () => {
-      const verdict = await checking.send([current.type, current.id, answer], (id) =>
-        practiceApi.check(current.type, current.id, answer, id),
-      )
-      if (!verdict.correct && !answer.audioFailed && session === getAuthSessionVersion()) notifyProgressChanged()
+    return submit(async () => {
+      const verdict = await checking.send(answer, (id) => practiceApi.check(set.type, set.id, answer, id))
+      if (!verdict.correct && !answer.audioFailed) progressChanged()
       return verdict
     })
   }
 
   function complete(answers: readonly PracticeItemAnswer[], strokeCount?: number): Promise<PracticeResult | null> {
-    const current = set()
-    const session = getAuthSessionVersion()
-    return run(async () => {
-      const result = await finishing.send([current.type, current.id, answers, strokeCount], (id) =>
-        practiceApi.complete(current.type, current.id, answers, strokeCount, id),
+    return submit(async () => {
+      const result = await finishing.send([answers, strokeCount], (id) =>
+        practiceApi.complete(set.type, set.id, answers, strokeCount, id),
       )
-      if (session === getAuthSessionVersion()) notifyProgressChanged()
+      state.value = 'finished'
+      progressChanged()
       return result
     })
   }
 
-  return { busy, error, clearError, run, check, complete }
+  return { busy, locked, error, clearError, submit, progressChanged, check, complete }
 }

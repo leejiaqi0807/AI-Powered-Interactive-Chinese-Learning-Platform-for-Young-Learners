@@ -27,20 +27,19 @@
       >
         <span v-if="stop.current" class="learn-level-halo" aria-hidden="true" />
         <LearnPanda v-if="stop.current" class="learn-level-panda" :class="{ 'is-right': point.x < 0 }" />
-        <span v-if="stop.current && openId !== stop.id" class="learn-level-start" aria-hidden="true">
+        <span v-if="stop.current && open?.id !== stop.id" class="learn-level-start" aria-hidden="true">
           {{ t('learn.startBubble') }}
         </span>
 
         <button
-          :ref="(element) => setButton(stop.id, element)"
           class="learn-level-button"
           type="button"
           :aria-label="levelLabel(stop)"
           aria-haspopup="dialog"
-          :aria-expanded="openId === stop.id"
-          :aria-controls="openId === stop.id ? `${baseId}-card-${stop.id}` : undefined"
+          :aria-expanded="open?.id === stop.id"
+          :aria-controls="open?.id === stop.id ? `${baseId}-card-${stop.id}` : undefined"
           :data-testid="`level-${stop.id}`"
-          @click="toggle(stop.id)"
+          @click="toggle(stop.id, $event)"
         >
           <svg v-if="stop.state === 'DONE'" class="learn-level-stars" viewBox="0 0 66 26" aria-hidden="true">
             <path d="M10 9.5L12.1 14.1L17.1 14.7L13.4 18.1L14.4 23.1L10 20.6L5.6 23.1L6.6 18.1L2.9 14.7L7.9 14.1Z" />
@@ -58,7 +57,7 @@
         </button>
 
         <div
-          v-if="openId === stop.id"
+          v-if="open?.id === stop.id"
           :id="`${baseId}-card-${stop.id}`"
           class="learn-level-card"
           role="dialog"
@@ -94,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch, type ComponentPublicInstance } from 'vue'
+import { computed, shallowRef, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -138,9 +137,11 @@ const walked = computed(() => {
   if (locked.value) return null
   const lessons = props.unit.lessons
   if (props.unit.state === 'DONE') return road.value
-  const current = lessons.findIndex((stop) => stop.current)
-  if (current >= 0) return roadPath(current)
-  const lastDone = lessons.reduce((last, stop, index) => (stop.state === 'DONE' ? index : last), -1)
+  let lastDone = -1
+  for (const [index, stop] of lessons.entries()) {
+    if (stop.current) return roadPath(index)
+    if (stop.state === 'DONE') lastDone = index
+  }
   return lastDone >= 0 ? roadPath(lastDone) : null
 })
 
@@ -174,55 +175,42 @@ function lockedMessage(stop: PathStop): string {
     : t('learn.stateLocked')
 }
 
-// A level's card, one open at a time.
+// Only the open card needs a focus target.
+const open = shallowRef<{ id: number; button: HTMLElement } | null>(null)
 
-const openId = ref<number | null>(null)
-const buttons = new Map<number, HTMLElement>()
-
-function setButton(id: number, element: Element | ComponentPublicInstance | null): void {
-  if (element instanceof HTMLElement) buttons.set(id, element)
-  else buttons.delete(id)
-}
-
-async function toggle(id: number): Promise<void> {
-  openId.value = openId.value === id ? null : id
-  if (openId.value === null) return
-  await nextTick()
-  const card = buttons.get(id)?.parentElement?.querySelector<HTMLElement>('.learn-level-card')
-  card?.focus({ preventScroll: true })
-  card?.scrollIntoView?.({ block: 'nearest' })
+function toggle(id: number, event: MouseEvent): void {
+  open.value = open.value?.id === id ? null : { id, button: event.currentTarget as HTMLElement }
 }
 
 function onFocusOut(id: number, event: FocusEvent): void {
   const next = event.relatedTarget
-  if (openId.value === id && next instanceof Node && !(event.currentTarget as HTMLElement).contains(next)) {
-    openId.value = null
+  if (open.value?.id === id && next instanceof Node && !(event.currentTarget as HTMLElement).contains(next)) {
+    open.value = null
   }
 }
 
 function onEscape(id: number, event: KeyboardEvent): void {
-  if (openId.value !== id) return
+  if (open.value?.id !== id) return
   event.stopPropagation()
-  openId.value = null
-  buttons.get(id)?.focus()
-}
-
-/**
- * A click anywhere outside the open level closes its card. The click's path, not `contains`: opening a card has
- * already re-rendered by the time the click reaches the document, and that removes the START tag that was clicked.
- */
-function onDocumentClick(event: MouseEvent): void {
-  if (openId.value === null) return
-  const open = buttons.get(openId.value)?.parentElement
-  if (!open || !event.composedPath().includes(open)) openId.value = null
+  open.value.button.focus()
+  open.value = null
 }
 
 watch(
-  () => openId.value !== null,
-  (open, _previous, onCleanup) => {
-    if (!open) return
-    document.addEventListener('click', onDocumentClick)
-    onCleanup(() => document.removeEventListener('click', onDocumentClick))
+  open,
+  (active, _, cleanup) => {
+    const level = active?.button.parentElement
+    if (!level) return
+    const card = level.querySelector<HTMLElement>('.learn-level-card')
+    card?.focus({ preventScroll: true })
+    card?.scrollIntoView?.({ block: 'nearest' })
+    // The click may have removed part of its original target during rendering.
+    const closeOutside = (event: MouseEvent) => {
+      if (!event.composedPath().includes(level)) open.value = null
+    }
+    document.addEventListener('click', closeOutside)
+    cleanup(() => document.removeEventListener('click', closeOutside))
   },
+  { flush: 'post' },
 )
 </script>

@@ -57,9 +57,9 @@
     </section>
   </div>
 
-  <section v-if="questions.length" class="ai-story-check" :aria-labelledby="`${baseId}-check`">
+  <section v-if="story.comprehensionQuestions.length" class="ai-story-check" :aria-labelledby="`${baseId}-check`">
     <h4 :id="`${baseId}-check`" class="page-eyebrow">{{ t('aiHelper.checkUnderstanding') }}</h4>
-    <AiChoiceQuestions :questions="questions" :columns="2" />
+    <AiChoiceQuestions :questions="story.comprehensionQuestions" :columns="2" />
   </section>
 </template>
 
@@ -69,21 +69,19 @@ import { computed, onDeactivated, ref, useId, watch } from 'vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
-import { aiGeneratorMessages } from '@/plugins/aiGeneratorMessages'
-import { aiHelperMessages } from '@/plugins/aiHelperMessages'
+import { aiGeneratorBundle } from '@/plugins/aiGeneratorMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiStoryGeneratorResponse } from '@/types/ai'
 import { storyVocabularyRows } from '@/utils/aiPracticeQuiz'
 
-import AiChoiceQuestions, { type ChoiceQuestion } from './AiChoiceQuestions.vue'
+import AiChoiceQuestions from './AiChoiceQuestions.vue'
 
 const props = defineProps<{
   story: AiStoryGeneratorResponse
   topic: string
-  questions: readonly ChoiceQuestion[]
 }>()
 
-const { t } = useLocalMessages({ aiHelper: [aiHelperMessages, aiGeneratorMessages] })
+const { t } = useLocalMessages({ aiHelper: aiGeneratorBundle })
 const baseId = useId()
 const speech = useMandarinReadAloud()
 

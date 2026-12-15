@@ -74,7 +74,7 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
         AtomicReference<XpResultResponse> delayedResult = new AtomicReference<>();
         AtomicReference<XpResultResponse> firstResult = new AtomicReference<>();
         withPausedOperation(
-                pause -> withAfterMethod(accessService, "requireStudent", pause, () -> delayedResult.set(
+                pause -> withAfterMethod(accessService, "requireStudentForSubmission", pause, () -> delayedResult.set(
                         practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null).xp())),
                 () -> firstResult.set(
                         practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null).xp()));
@@ -83,7 +83,7 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
     }
 
     private PracticeCompleteRequest listeningCompleteRequest(PracticeActivityContent set) {
-        List<PracticeItemAnswerRequest> answers = practiceCatalog.content(PracticeType.LISTENING, set).items().stream()
+        List<PracticeItemAnswerRequest> answers = practiceCatalog.content(set).items().stream()
                 .map(item -> new PracticeItemAnswerRequest(item.key(), item.gradable().answer(), null, false))
                 .toList();
         return new PracticeCompleteRequest(answers, null);

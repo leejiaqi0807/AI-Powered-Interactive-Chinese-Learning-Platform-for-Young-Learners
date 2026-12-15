@@ -28,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.example.aichinese.config.PlatformProperties;
+import com.example.aichinese.dto.audit.AuditQueryParams;
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.PracticeType;
@@ -148,13 +149,13 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
             LocalDate crossDay = LocalDate.of(2000, 3, 15);
             seedDayBoundaryEntries(crossAction, crossZoneClock, crossDay, "Cross-zone platform day boundary.", savedIds);
             assertThat(crossZoneQuery.search(
-                    new AuditLogQueryService.AuditFilter(null, crossAction, null, crossDay, crossDay, null, List.of()), 0, 10)
+                    new AuditQueryParams(null, List.of(), crossAction, null, crossDay, crossDay, null), 0, 10)
                     .totalItems()).isEqualTo(2L);
             assertThat(crossZoneQuery.search(
-                    new AuditLogQueryService.AuditFilter(null, crossAction, null, null, crossDay.minusDays(1), null, List.of()), 0, 10)
+                    new AuditQueryParams(null, List.of(), crossAction, null, null, crossDay.minusDays(1), null), 0, 10)
                     .totalItems()).isZero();
             assertThat(crossZoneQuery.search(
-                    new AuditLogQueryService.AuditFilter(null, crossAction, null, crossDay.plusDays(1), null, null, List.of()), 0, 10)
+                    new AuditQueryParams(null, List.of(), crossAction, null, crossDay.plusDays(1), null, null), 0, 10)
                     .totalItems()).isZero();
         } finally {
             auditLogRepository.deleteAllById(savedIds);
@@ -272,6 +273,10 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         JsonNode items = api.data(mockMvc.perform(api.authGet(AUDIT + "?userId=" + userId + "&size=50", adminToken))
                 .andExpect(status().isOk())
                 .andReturn()).path("items");
+        mockMvc.perform(api.authGet(AUDIT + "?userId=" + userId + "&size=1&page=1", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalItems").value(expected.size()))
+                .andExpect(jsonPath("$.data.items[0].id").value(items.get(1).path("id").asLong()));
         List<String> listed = items.findValuesAsText("id");
         assertThat(listed).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(items.findValuesAsText("actionType")).contains(

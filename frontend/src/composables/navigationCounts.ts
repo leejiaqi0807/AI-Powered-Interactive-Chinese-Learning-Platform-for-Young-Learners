@@ -9,7 +9,7 @@ export const navigationCountsKey: InjectionKey<{
 
 /** The bell and the notifications page use the same account-wide unread count. */
 export const unreadNotificationsKey: InjectionKey<{
-  readonly data: Ref<NotificationUnreadCountResponse | null>
-  readonly error: Readonly<Ref<string | null>>
+  readonly data: Readonly<Ref<NotificationUnreadCountResponse | null>>
+  readonly replace: (count: NotificationUnreadCountResponse) => void
   readonly reload: () => Promise<void>
 }> = Symbol('unreadNotifications')

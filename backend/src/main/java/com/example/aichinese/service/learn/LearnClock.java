@@ -39,7 +39,7 @@ public class LearnClock {
     }
 
     public LocalDate today() {
-        return LocalDate.ofInstant(clock.instant(), platformZone);
+        return dayAt(now());
     }
 
     /** The server-local date and time at {@code instant} (for database timestamp columns matching {@link #startOf}). */
@@ -82,7 +82,7 @@ public class LearnClock {
 
     /** The platform day of a server-local timestamp. */
     public LocalDate dayOf(LocalDateTime serverTime) {
-        return serverTime.atZone(ZoneId.systemDefault()).withZoneSameInstant(platformZone).toLocalDate();
+        return dayAt(serverTime.atZone(ZoneId.systemDefault()).toInstant());
     }
 
     /** The platform-zone offset timestamp of a server-local timestamp (e.g. for CSV exports matching platform-day filters). */

@@ -76,7 +76,7 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
     @Test
     void twoPracticeHintsAtOnceStayWithinTheHintsPerSet() throws Exception {
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "Asking the Way");
-        List<PracticeCatalog.Item> items = practiceCatalog.content(PracticeType.LISTENING, set).items();
+        List<PracticeCatalog.Item> items = practiceCatalog.content(set).items();
         PracticeSetResponse run = practiceService.set(principal, PracticeType.LISTENING, set.getId());
         Function<PracticeCatalog.Item, HintDto.Request> request = item ->
                 new HintDto.Request(item.key(), run.runStartedAt(), run.runSignature());

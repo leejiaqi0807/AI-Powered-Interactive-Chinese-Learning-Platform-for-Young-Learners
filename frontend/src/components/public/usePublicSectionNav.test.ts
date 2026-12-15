@@ -146,8 +146,14 @@ describe('usePublicSectionNav', () => {
     flushRaf()
     expect(api.activeId.value).toBe('a')
 
-    // Pin again; after the 150ms settle timer elapses without scrollend, the next scroll unpins.
+    // Pin again; after the 150ms settling interval elapses without scrollend, the next scroll unpins.
     api.pinSection('c')
+    vi.advanceTimersByTime(100)
+    window.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersByTime(100)
+    window.dispatchEvent(new Event('scroll'))
+    flushRaf()
+    expect(api.activeId.value).toBe('c')
     vi.advanceTimersByTime(150)
     window.dispatchEvent(new Event('scroll'))
     flushRaf()

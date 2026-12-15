@@ -6,11 +6,11 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -21,7 +21,6 @@ import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.dto.learn.LevelCheckNextResponse;
 import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.LevelCheckQuestion;
-import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
@@ -49,8 +48,6 @@ import lombok.RequiredArgsConstructor;
 public class LevelCheckService {
 
     private static final int EARLY_STOP_AFTER = 3;
-    private static final List<LevelCheckDifficulty> DIFFICULTY_ORDER =
-            List.of(LevelCheckDifficulty.EASY, LevelCheckDifficulty.MEDIUM, LevelCheckDifficulty.HARD);
     private static final int TOP_TIER = 5;
     /** A run's step count is kept a little longer than its tokens stay valid ({@link LevelCheckRunSigner#RUN_TTL}). */
     private static final Duration RUN_COUNT_RETENTION = LevelCheckRunSigner.RUN_TTL.plusMinutes(2);
@@ -81,65 +78,37 @@ public class LevelCheckService {
         Long studentId = accessService.requireStudent(currentUser).getId();
         MandarinLevel startLevel = normalizedStartLevel(request.startLevel());
         List<LevelCheckNextRequest.Answer> answers = request.answers();
-        if (answers.isEmpty()) {
-            return firstStep(studentId, startLevel);
+        String runId = startOrVerify(studentId, startLevel, request);
+        Set<Long> ids = answeredIds(answers);
+        // A withdrawn question still contributes its skill if this run already answered it.
+        List<LevelCheckQuestion> bank = questionRepository.findPublishedOrAnswered(ids);
+        int maxQuestions = (int) bank.stream().map(LevelCheckQuestion::getSkill).distinct().count();
+        List<Graded> graded = answers.isEmpty() ? List.of() : loadAndGrade(answers, ids, bank);
+        LevelCheckNextResponse.Feedback feedback = null;
+        if (!graded.isEmpty()) {
+            Graded last = graded.getLast();
+            countAnswerOnce(runId, graded.size(), last.question().getId(), last.correct());
+            feedback = feedback(last);
         }
 
+        boolean done = graded.size() >= maxQuestions || (graded.size() >= EARLY_STOP_AFTER && levelIsClear(graded));
+        Optional<LevelCheckQuestion> next = done ? Optional.empty() : pick(bank, graded, startLevel);
+        String token = runSigner.sign(studentId, startLevel, runId, answers, next.map(LevelCheckQuestion::getId).orElse(null), done);
+        return new LevelCheckNextResponse(feedback, next.map(this::toQuestion).orElse(null), done,
+                done ? placement(graded, startLevel).toResult() : null, graded.size(), maxQuestions, token);
+    }
+
+    private String startOrVerify(Long studentId, MandarinLevel startLevel, LevelCheckNextRequest request) {
+        if (request.answers().isEmpty()) {
+            runCounts.deleteExpiredRunCounts(RUN_COUNT_RETENTION.toSeconds());
+            return UUID.randomUUID().toString();
+        }
         LevelCheckRunSigner.RunState state = runSigner.verify(studentId, startLevel, request.runToken());
         if (state.done()) {
             throw new ResponseStatusException(BAD_REQUEST, "The level check is already complete.");
         }
-        validateNextStepAnswers(answers, state);
-
-        Replay replay = replay(startLevel, answers);
-        List<Graded> graded = replay.graded();
-        Graded last = graded.getLast();
-        countAnswerOnce(state.runId(), answers.size(), last.question().getId(), last.correct());
-        LevelCheckNextResponse.Feedback feedback = feedback(last);
-        boolean done = replay.done();
-        Optional<LevelCheckQuestion> nextQuestion = replay.next();
-        String nextToken = runSigner.sign(
-                studentId,
-                startLevel,
-                state.runId(),
-                answers,
-                nextQuestion.map(LevelCheckQuestion::getId).orElse(null),
-                done);
-        return new LevelCheckNextResponse(
-                feedback,
-                nextQuestion.map(this::toQuestion).orElse(null),
-                done,
-                done ? placement(graded, startLevel).toResult() : null,
-                graded.size(),
-                replay.maxQuestions(),
-                nextToken);
-    }
-
-    /** A new run: its first question (none when nothing is published, and the check is then done at once). */
-    private LevelCheckNextResponse firstStep(Long studentId, MandarinLevel startLevel) {
-        runCounts.deleteExpiredRunCounts(RUN_COUNT_RETENTION.toSeconds());
-        List<LevelCheckQuestion> published =
-                questionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED);
-        int maxQuestions = countDistinctSkills(published);
-        boolean done = maxQuestions == 0;
-        // With nothing published there is nothing to pick.
-        Optional<LevelCheckQuestion> first =
-                pick(published, EnumSet.noneOf(LevelCheckSkill.class), startTier(startLevel));
-        String runToken = runSigner.sign(
-                studentId,
-                startLevel,
-                runSigner.newRunId(),
-                List.of(),
-                first.map(LevelCheckQuestion::getId).orElse(null),
-                done);
-        return new LevelCheckNextResponse(
-                null,
-                first.map(this::toQuestion).orElse(null),
-                done,
-                done ? placement(List.of(), startLevel).toResult() : null,
-                0,
-                maxQuestions,
-                runToken);
+        validateNextStepAnswers(request.answers(), state);
+        return state.runId();
     }
 
     /**
@@ -189,11 +158,8 @@ public class LevelCheckService {
                 && expectedNext.equals(answers.getLast().questionId())) {
             return;
         }
-        Set<Long> seenIds = new HashSet<>();
-        for (LevelCheckNextRequest.Answer answer : answers) {
-            if (!seenIds.add(answer.questionId())) {
-                throw new ResponseStatusException(BAD_REQUEST, "Answer each level-check skill only once.");
-            }
+        if (answeredIds(answers).size() != answers.size()) {
+            throw new ResponseStatusException(BAD_REQUEST, "Answer each level-check skill only once.");
         }
         throw new ResponseStatusException(BAD_REQUEST, "This question is not part of the level check.");
     }
@@ -204,34 +170,6 @@ public class LevelCheckService {
         if (runCounts.advanceRunCount(runId, stepNumber) == 1) {
             questionRepository.countAnswer(questionId, correct ? 1 : 0);
         }
-    }
-
-    /**
-     * Grades the answers in order against only the server-issued questions of this run, moving up or down a tier after
-     * each, and finds the next published question. Where the check started ({@code startLevel}) only chooses the
-     * questions; it has no part in grading them.
-     */
-    private Replay replay(MandarinLevel startLevel, List<LevelCheckNextRequest.Answer> answers) {
-        Set<Long> answeredIds = answeredIds(answers);
-        List<LevelCheckQuestion> bank = questionRepository.findPublishedOrAnswered(answeredIds);
-        List<Graded> graded = loadAndGrade(answers, answeredIds, bank);
-        int tier = startTier(startLevel);
-        Set<LevelCheckSkill> askedSkills = EnumSet.noneOf(LevelCheckSkill.class);
-        for (Graded grade : graded) {
-            askedSkills.add(grade.question().getSkill());
-            tier = grade.correct() ? Math.min(TOP_TIER, tier + 1) : Math.max(0, tier - 1);
-        }
-
-        List<LevelCheckQuestion> published = bank.stream()
-                .filter(question -> question.getPublishStatus() == PublishStatus.PUBLISHED).toList();
-        // Keep a skill already answered even if its last published question was withdrawn during this check.
-        Set<LevelCheckSkill> availableSkills = EnumSet.noneOf(LevelCheckSkill.class);
-        availableSkills.addAll(askedSkills);
-        published.forEach(question -> availableSkills.add(question.getSkill()));
-        int maxQuestions = availableSkills.size();
-        boolean done = graded.size() >= maxQuestions || (graded.size() >= EARLY_STOP_AFTER && levelIsClear(graded));
-        Optional<LevelCheckQuestion> next = done ? Optional.empty() : pick(published, askedSkills, tier);
-        return new Replay(graded, next, done, maxQuestions);
     }
 
     private static Set<Long> answeredIds(List<LevelCheckNextRequest.Answer> answers) {
@@ -249,45 +187,27 @@ public class LevelCheckService {
         }
         Map<Long, List<LevelCheckOption>> options = optionRepository.findByQuestionIds(answeredIds).stream()
                 .collect(Collectors.groupingBy(option -> option.getQuestion().getId()));
-        return gradeAnswers(answers, questions, options);
-    }
-
-    private static List<Graded> gradeAnswers(
-            List<LevelCheckNextRequest.Answer> answers,
-            Map<Long, LevelCheckQuestion> questions,
-            Map<Long, List<LevelCheckOption>> options) {
         List<Graded> graded = new ArrayList<>(answers.size());
         for (LevelCheckNextRequest.Answer answer : answers) {
             LevelCheckQuestion question = questions.get(answer.questionId());
             List<LevelCheckOption> choices = options.getOrDefault(question.getId(), List.of());
-            LevelCheckOption right = choices.stream()
-                    .filter(LevelCheckOption::isCorrect)
-                    .findFirst()
-                    .orElse(null);
-            LevelCheckOption chosen = choices.stream()
-                    .filter(option -> option.getId().equals(answer.optionId()))
-                    .findFirst()
-                    .orElse(null);
+            LevelCheckOption right = null;
+            LevelCheckOption chosen = null;
+            for (LevelCheckOption option : choices) {
+                if (right == null && option.isCorrect()) {
+                    right = option;
+                }
+                if (option.getId().equals(answer.optionId())) {
+                    chosen = option;
+                }
+            }
             graded.add(new Graded(question, answer.optionId() == null, chosen, right));
         }
         return graded;
     }
 
-    private static int countDistinctSkills(List<LevelCheckQuestion> published) {
-        Set<LevelCheckSkill> skills = EnumSet.noneOf(LevelCheckSkill.class);
-        published.forEach(question -> skills.add(question.getSkill()));
-        return skills.size();
-    }
-
     private static MandarinLevel normalizedStartLevel(MandarinLevel picked) {
         return picked == null ? MandarinLevel.BEGINNER_1 : picked;
-    }
-
-    private record Replay(
-            List<Graded> graded,
-            Optional<LevelCheckQuestion> next,
-            boolean done,
-            int maxQuestions) {
     }
 
     // Rules
@@ -301,7 +221,7 @@ public class LevelCheckService {
 
     private static int tierOf(LevelCheckQuestion question) {
         int base = question.getMandarinLevel() == LevelCheckLevel.BEGINNER_2 ? 3 : 0;
-        return base + DIFFICULTY_ORDER.indexOf(question.getDifficulty());
+        return base + question.getDifficulty().ordinal();
     }
 
     /**
@@ -357,11 +277,19 @@ public class LevelCheckService {
      * A question of the next skill not asked yet: the one nearest to the target tier (the lower one on a tie, then the
      * oldest). Skills without a published question are passed over.
      */
-    private static Optional<LevelCheckQuestion> pick(List<LevelCheckQuestion> published, Set<LevelCheckSkill> askedSkills, int tier) {
-        return published.stream()
-                .filter(question -> !askedSkills.contains(question.getSkill()))
+    private static Optional<LevelCheckQuestion> pick(
+            List<LevelCheckQuestion> bank, List<Graded> graded, MandarinLevel startLevel) {
+        int tier = startTier(startLevel);
+        Set<LevelCheckSkill> asked = EnumSet.noneOf(LevelCheckSkill.class);
+        for (Graded grade : graded) {
+            asked.add(grade.question().getSkill());
+            tier = grade.correct() ? Math.min(TOP_TIER, tier + 1) : Math.max(0, tier - 1);
+        }
+        int target = tier;
+        return bank.stream()
+                .filter(question -> question.getPublishStatus() == PublishStatus.PUBLISHED && !asked.contains(question.getSkill()))
                 .min(Comparator.comparing(LevelCheckQuestion::getSkill)
-                        .thenComparingInt((LevelCheckQuestion question) -> Math.abs(tierOf(question) - tier))
+                        .thenComparingInt((LevelCheckQuestion question) -> Math.abs(tierOf(question) - target))
                         .thenComparingInt(LevelCheckService::tierOf)
                         .thenComparing(LevelCheckQuestion::getId));
     }

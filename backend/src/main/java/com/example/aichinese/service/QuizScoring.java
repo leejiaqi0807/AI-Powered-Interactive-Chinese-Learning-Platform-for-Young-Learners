@@ -26,10 +26,6 @@ public final class QuizScoring {
     private QuizScoring() {
     }
 
-    public static boolean isOptionBased(QuizQuestion question) {
-        return question.getQuestionType().isOptionBased();
-    }
-
     public static QuizOption correctOption(List<QuizOption> options) {
         return options.stream().filter(QuizOption::isCorrectOption).findFirst().orElse(null);
     }
@@ -41,7 +37,7 @@ public final class QuizScoring {
      *         short-answer question has no text
      */
     public static QuizOption validate(QuizQuestion question, List<QuizOption> options, QuizSubmissionAnswerRequest answer) {
-        if (isOptionBased(question)) {
+        if (question.getQuestionType().isOptionBased()) {
             return options.stream().filter(option -> option.getId().equals(answer.optionId())).findFirst()
                     .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, OPTION_REQUIRED_MESSAGE));
         }
@@ -53,7 +49,7 @@ public final class QuizScoring {
 
     /** Grades a selected ID using only this question's stored options, or checks the learner's typed answer. */
     public static boolean isCorrect(QuizQuestion question, List<QuizOption> options, Long selectedOptionId, String answerText) {
-        if (isOptionBased(question)) {
+        if (question.getQuestionType().isOptionBased()) {
             QuizOption correct = correctOption(options);
             return correct != null && correct.getId().equals(selectedOptionId);
         }

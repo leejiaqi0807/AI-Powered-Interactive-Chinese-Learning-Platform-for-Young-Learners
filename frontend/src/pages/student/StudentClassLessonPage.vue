@@ -36,7 +36,7 @@
           <div v-if="lesson.video" class="student-lesson-block">
             <h3 class="page-eyebrow">{{ t('studentClasses.lesson.video') }}</h3>
             <LessonVideo
-              :key="lesson.video.id"
+              :key="`${lesson.video.id}:${lesson.video.streamPath}`"
               :video="lesson.video"
               @watched="markWatched"
               @report="reporting = true"
@@ -187,7 +187,6 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
-import { getAuthSessionVersion } from '@/api/http'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import ClassPageHeader from '@/components/classes/ClassPageHeader.vue'
 import KeyPhraseCards from '@/components/classes/KeyPhraseCards.vue'
@@ -202,6 +201,7 @@ import { usePageRedirect } from '@/composables/usePageNavigation'
 import { useClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { StudentLesson } from '@/types/classes'
@@ -232,9 +232,11 @@ const loadError = computed(() => (needsEnrollment.value ? null : resource.error.
 const loading = computed(() => resource.loading.value || needsEnrollment.value)
 const reporting = ref(false)
 const { failure: videoProgressFailure, error: videoProgressError } = useRequestFailure()
-let markingVideo: StudentLesson['video'] = null
+const { guardRequest } = useStaleGuard()
+let markingVideo: (() => boolean) | null = null
 
 watch(lessonId, () => {
+  markingVideo = null
   reporting.value = false
   videoProgressFailure.value = null
 })
@@ -318,21 +320,21 @@ async function markWatched(): Promise<void> {
   const id = lessonId.value
   const current = lesson.value
   const video = current?.video
-  if (id === null || !current?.available || current.archived || !video || video.watched || markingVideo === video)
-    return
-  const session = getAuthSessionVersion()
-  markingVideo = video
+  if (id === null || !current?.available || current.archived || !video || video.watched || markingVideo) return
+  const stale = guardRequest()
+  const stillMarking = () => markingVideo === stale && !stale()
+  markingVideo = stale
   videoProgressFailure.value = null
   try {
     await studentClassesApi.markVideoWatched(id, video.id)
-    if (lesson.value !== current || session !== getAuthSessionVersion()) return
+    if (lesson.value !== current || !stillMarking()) return
     resource.replace({
       ...current,
       status: current.status === 'NOT_STARTED' ? 'IN_PROGRESS' : current.status,
       video: { ...video, watched: true },
     })
   } catch (reason) {
-    if (lesson.value !== current || session !== getAuthSessionVersion()) return
+    if (lesson.value !== current || !stillMarking()) return
     const status = apiErrorStatus(reason)
     if (status === 404 || status === 409) {
       showToast({ text: t('studentClasses.lesson.videoChanged'), tone: 'info' })
@@ -343,7 +345,7 @@ async function markWatched(): Promise<void> {
     if (isWriteOutcomeUnknown(reason)) {
       await resource.reload()
       const refreshed = lesson.value
-      if (!refreshed || id !== lessonId.value || session !== getAuthSessionVersion()) return
+      if (!refreshed || !stillMarking()) return
       if (refreshed.video?.id !== video.id || !refreshed.available || refreshed.archived) {
         showToast({ text: t('studentClasses.lesson.videoChanged'), tone: 'info' })
         return
@@ -352,7 +354,7 @@ async function markWatched(): Promise<void> {
     }
     videoProgressFailure.value = { reason, fallback: () => t('studentClasses.lesson.videoProgressError') }
   } finally {
-    if (markingVideo === video) markingVideo = null
+    if (markingVideo === stale) markingVideo = null
   }
 }
 

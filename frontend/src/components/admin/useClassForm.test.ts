@@ -8,9 +8,9 @@ const api = vi.hoisted(() => ({ topics: vi.fn(), path: vi.fn() }))
 vi.mock('@/api/classes', () => ({ publicClassesApi: { topics: api.topics } }))
 vi.mock('@/api/learn', () => ({ adminLearningApi: { path: api.path } }))
 
-import { useClassFormOptions } from './useClassFormOptions'
+import { useClassForm } from './useClassForm'
 
-describe('useClassFormOptions', () => {
+describe('useClassForm', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
     api.topics.mockResolvedValue([{ id: 1, name: 'Daily life' }])
@@ -24,7 +24,7 @@ describe('useClassFormOptions', () => {
   })
 
   it('loads the themes and the Learn path once, when a form first needs them', async () => {
-    const { result } = withSetup(useClassFormOptions)
+    const { result } = withSetup(() => useClassForm(() => 'Title required'))
     expect(api.topics).not.toHaveBeenCalled()
 
     result.load()
@@ -37,7 +37,7 @@ describe('useClassFormOptions', () => {
   })
 
   it('offers the units 1 to 8, named after the Learn path where it knows them', async () => {
-    const { result } = withSetup(useClassFormOptions)
+    const { result } = withSetup(() => useClassForm(() => 'Title required'))
     expect(result.learnUnits.value.map((unit) => unit.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     expect(result.learnUnits.value.every((unit) => unit.title === null)).toBe(true)
 
@@ -54,7 +54,7 @@ describe('useClassFormOptions', () => {
 
   it('still offers the unit numbers when the Learn path cannot be loaded', async () => {
     api.path.mockRejectedValue(new Error('offline'))
-    const { result } = withSetup(useClassFormOptions)
+    const { result } = withSetup(() => useClassForm(() => 'Title required'))
 
     result.load()
     await flushPromises()

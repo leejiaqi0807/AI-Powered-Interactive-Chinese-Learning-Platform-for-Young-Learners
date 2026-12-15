@@ -124,6 +124,8 @@ import {
   shiftDay,
 } from '@/utils/format'
 
+import { isPlainKey } from '@/utils/questionShortcut'
+
 import { earliestDeadline, latestDeadline } from './goalDraft'
 
 /**
@@ -168,7 +170,7 @@ const pending = ref(props.value !== null && isPickable(props.value) ? props.valu
 const focusDay = ref(pending.value ?? earliest.value)
 /** The first month shown, as a count of months (year × 12 + month). */
 const firstMonth = ref(windowFor(focusDay.value))
-const announcedRange = ref('')
+const announcedRange = computed(() => `${months.value[0]!.title} – ${months.value.at(-1)!.title}`)
 
 function clampFocusToWindow(): void {
   if (!inWindow(focusDay.value)) {
@@ -186,9 +188,7 @@ watch(
     const previousFirstMonth = firstMonth.value
     if (pending.value !== null && !isPickable(pending.value)) pending.value = null
     focusDay.value = clampToPickable(focusDay.value)
-    const maxStart = Math.max(todayMonth.value, lastMonth.value - (MONTHS_SHOWN - 1))
-    if (firstMonth.value < todayMonth.value) firstMonth.value = todayMonth.value
-    else if (firstMonth.value > maxStart) firstMonth.value = maxStart
+    firstMonth.value = Math.max(todayMonth.value, Math.min(firstMonth.value, windowFor(latest.value)))
     clampFocusToWindow()
     if (
       activeDay &&
@@ -198,11 +198,6 @@ watch(
     }
   },
 )
-
-watch(firstMonth, () => {
-  const shown = months.value
-  if (shown.length) announcedRange.value = `${shown[0]!.title} – ${shown[shown.length - 1]!.title}`
-})
 
 const canGoBack = computed(() => firstMonth.value > todayMonth.value)
 const canGoForward = computed(() => firstMonth.value + MONTHS_SHOWN - 1 < lastMonth.value)
@@ -289,7 +284,7 @@ async function focusDate(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (!isPlainKey(event)) return
   const step = KEY_STEPS[event.key]
   const from = (event.target as HTMLElement | null)?.dataset.day
   if (!step || !from) return

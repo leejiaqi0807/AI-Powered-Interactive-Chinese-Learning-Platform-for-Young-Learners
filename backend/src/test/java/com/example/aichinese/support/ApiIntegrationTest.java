@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -138,12 +139,17 @@ public abstract class ApiIntegrationTest {
     }
 
     protected List<AuditLog> auditEntriesAbout(String targetType, long targetId) {
-        return auditLogRepository.findByTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(targetType, targetId, Pageable.unpaged());
+        AuditLog probe = new AuditLog();
+        probe.setTargetType(targetType);
+        probe.setTargetId(targetId);
+        return auditLogRepository.findAll(Example.of(probe), PaginationUtils.NEWEST_FIRST);
     }
 
     protected Optional<AuditLog> auditForRequest(String requestId, String action) {
-        return auditLogRepository.findOne((root, query, builder) -> builder.and(
-                builder.equal(root.get("requestId"), requestId), builder.equal(root.get("actionType"), action)));
+        AuditLog probe = new AuditLog();
+        probe.setRequestId(requestId);
+        probe.setActionType(action);
+        return auditLogRepository.findOne(Example.of(probe));
     }
 
     /** The internal id of the support request with this public reference number. */
@@ -178,15 +184,16 @@ public abstract class ApiIntegrationTest {
     }
 
     protected List<Map<String, String>> gotItRatings(PracticeActivityContent set) {
-        return practiceCatalog.content(PracticeType.FLASHCARDS, set).items().stream()
+        return practiceCatalog.content(set).items().stream()
                 .map(card -> Map.of("itemKey", card.key(), "answer", "GOT_IT"))
                 .toList();
     }
 
     protected static String wrongOption(PracticeCatalog.Item item) {
-        return item.gradable().options().stream()
+        var question = item.gradable();
+        return question.options().stream()
                 .map(ChoiceOptionDto::text)
-                .filter(text -> !item.gradable().isCorrect(text))
+                .filter(text -> !question.isCorrect(text))
                 .findFirst()
                 .orElseThrow();
     }

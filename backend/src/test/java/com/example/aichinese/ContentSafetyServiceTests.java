@@ -16,7 +16,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.PlatformSettingsService;
-import com.example.aichinese.service.ai.AiSafetyGuard;
 
 /**
  * Unit coverage for {@code ContentSafetyService} - pins the strict default
@@ -171,13 +170,12 @@ class ContentSafetyServiceTests {
 
     @Test
     void aiSafetyGuardBlocksUnsafeLearnerTextAndRepliesWhenEnabledByDefault() {
-        PlatformSettingsService settings = settings(mock(SystemSettingRepository.class));
-        AiSafetyGuard guard = new AiSafetyGuard(settings, new ContentSafetyService(settings));
+        ContentSafetyService guard = defaultService();
 
-        assertThat(guard.blocksRequest("How do I say 自杀 in English?")).isTrue();
-        assertThat(guard.blocksReply("This reply mentions porn.")).isTrue();
-        assertThat(guard.blocksRequest("How do I order 米饭 at a hawker stall?")).isFalse();
-        assertThat(guard.blocksReply("What is the method for tones?")).isFalse();
+        assertThat(guard.blocksAiRequest("How do I say 自杀 in English?")).isTrue();
+        assertThat(guard.blocksAiReply("This reply mentions porn.")).isTrue();
+        assertThat(guard.blocksAiRequest("How do I order 米饭 at a hawker stall?")).isFalse();
+        assertThat(guard.blocksAiReply("What is the method for tones?")).isFalse();
     }
 
     /** An absent setting row uses the default (enabled). */
@@ -189,11 +187,10 @@ class ContentSafetyServiceTests {
                 .thenReturn(Optional.ofNullable(wordFilter));
         when(repository.findValueByKey(PlatformSettingsService.AI_SAFETY_CHECK_KEY))
                 .thenReturn(Optional.ofNullable(safetyCheck));
-        PlatformSettingsService settings = settings(repository);
-        AiSafetyGuard guard = new AiSafetyGuard(settings, new ContentSafetyService(settings));
+        ContentSafetyService guard = new ContentSafetyService(settings(repository));
 
-        assertThat(guard.blocksRequest("This mentions porn.")).as("screens the request").isEqualTo(requestBlocked);
-        assertThat(guard.blocksReply("This mentions porn.")).as("screens the reply").isEqualTo(replyBlocked);
+        assertThat(guard.blocksAiRequest("This mentions porn.")).as("screens the request").isEqualTo(requestBlocked);
+        assertThat(guard.blocksAiReply("This mentions porn.")).as("screens the reply").isEqualTo(replyBlocked);
     }
 
     private static ContentSafetyService defaultService() {

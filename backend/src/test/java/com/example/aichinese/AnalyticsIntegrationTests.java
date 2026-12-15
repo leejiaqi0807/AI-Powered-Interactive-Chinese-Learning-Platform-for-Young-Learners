@@ -28,7 +28,6 @@ import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LessonProgressRepository;
-import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.service.admin.AdminOverviewService;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.support.SupportService;
@@ -60,9 +59,6 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private AiUsageLogRepository aiUsageLogRepository;
-
-    @Autowired
-    private LessonRepository lessonRepository;
 
     @Autowired
     private CoursePackageRepository coursePackageRepository;
@@ -229,7 +225,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
                 Clock.fixed(day.atTime(12, 0).atZone(ZoneId.of("Asia/Singapore")).toInstant(), ZoneOffset.UTC));
         AdminOverviewService isolatedOverview = new AdminOverviewService(
                 supportService, aiResponseReportRepository, aiUsageLogRepository, userRepository,
-                lessonRepository, coursePackageRepository, weekClock, entityManager);
+                coursePackageRepository, weekClock, entityManager);
         LocalDateTime completed = weekClock.startOf(day).plusHours(12);
         try {
             AdminAnalyticsResponse.Learning emptyWeek =

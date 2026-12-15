@@ -20,7 +20,7 @@ public final class AiProductionGuard {
         if (!ProductionProfiles.isActive(environment)) {
             return;
         }
-        String provider = aiProperties.normalizedProvider();
+        String provider = aiProperties.getProvider();
         if (!AiProperties.SUPPORTED_PROVIDERS.contains(provider)) {
             throw new IllegalStateException(requiredMessage("AI_PROVIDER", "is not supported"));
         }

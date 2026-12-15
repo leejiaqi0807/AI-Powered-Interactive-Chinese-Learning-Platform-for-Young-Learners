@@ -22,7 +22,7 @@ function storyWithLines(lines: string[]): AiStoryGeneratorResponse {
 
 function mountStoryResult(lines: string[]) {
   return mount(AiStoryResult, {
-    props: { story: storyWithLines(lines), topic: 'A rainy day', questions: [] },
+    props: { story: storyWithLines(lines), topic: 'A rainy day' },
     global: { stubs: { IconGlyph: true } },
   })
 }

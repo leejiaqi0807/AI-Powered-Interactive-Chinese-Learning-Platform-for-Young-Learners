@@ -130,9 +130,8 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource, useServerPage } from '@/composables/useResource'
+import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastMessage } from '@/composables/useToast'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
@@ -157,13 +156,12 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })
 const baseId = useId()
-const isUnmounted = useIsUnmounted()
-const guardRequest = useStaleGuard()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 const checksPage = ref(0)
 const openCheck = ref<PracticeCheck | null>(null)
 const deleting = ref(false)
-const detailError = ref<string | null>(null)
+const { failure, error: detailError } = useRequestFailure()
 
 const checksResource = useResource(() => aiHelperApi.practiceChecks(checksPage.value, PAGE_SIZE))
 const listLoading = computed(
@@ -193,7 +191,7 @@ async function deleteCheck(check: PracticeCheck): Promise<void> {
   const isStale = guardRequest()
   const undo = { label: t('common.undo'), run: () => void restoreCheck(check, isStale) }
   deleting.value = true
-  detailError.value = null
+  failure.value = null
   try {
     await aiHelperApi.deletePracticeCheck(check.id)
     if (isStale()) return
@@ -201,7 +199,7 @@ async function deleteCheck(check: PracticeCheck): Promise<void> {
     const remaining = loaded ? loaded.items.filter((item) => item.id !== check.id) : []
     const steppingBack = remaining.length === 0 && checksPage.value > 0
     const nextPage = steppingBack ? checksPage.value - 1 : checksPage.value
-    if (loaded && !steppingBack) {
+    if (loaded && !steppingBack && remaining.length < loaded.items.length) {
       const totalItems = Math.max(0, loaded.totalItems - 1)
       checksResource.replace({
         ...loaded,
@@ -220,7 +218,7 @@ async function deleteCheck(check: PracticeCheck): Promise<void> {
       void checksResource.reload()
       emit('toast', { text: t('aiHelper.checkDeleteUnconfirmed'), tone: 'info' }, undo)
     } else {
-      detailError.value = resolveApiError(reason, t('aiHelper.deleteError'))
+      failure.value = { reason, fallback: () => t('aiHelper.deleteError') }
     }
   } finally {
     if (!isUnmounted()) deleting.value = false
@@ -254,6 +252,6 @@ async function restoreCheck(check: PracticeCheck, isStale: () => boolean): Promi
 }
 
 watch(openCheck, () => {
-  detailError.value = null
+  failure.value = null
 })
 </script>

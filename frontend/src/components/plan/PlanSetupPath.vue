@@ -46,8 +46,7 @@ import { computed } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { planPathMessages } from '@/plugins/planPathMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan } from '@/types/plan'
 import { formatShortDate } from '@/utils/format'
 
@@ -68,7 +67,7 @@ const emit = defineEmits<{
   reported: []
 }>()
 
-const { t, locale } = useLocalMessages({ plan: [planSummaryMessages, planPathMessages] })
+const { t, locale } = useLocalMessages({ plan: planPathBundle })
 
 /** When to retake the level check: at the first milestone, else in the plan's last week. */
 const retakeWhen = computed(() =>

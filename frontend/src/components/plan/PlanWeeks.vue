@@ -14,8 +14,7 @@
 import { computed } from 'vue'
 
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { planPathMessages } from '@/plugins/planPathMessages'
-import { planSetupMessages } from '@/plugins/planSetupMessages'
+import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan, PlanStep } from '@/types/plan'
 
 import { paceInSentence, unitsWord } from './planFormat'
@@ -31,7 +30,7 @@ import { bestAfterUnit, optionalClassesInOrder } from './usePlanPick'
  */
 const props = defineProps<{ plan: LearningPlan; picked: number | null }>()
 
-const { t, locale } = useLocalMessages({ plan: [planSetupMessages, planPathMessages] })
+const { t, locale } = useLocalMessages({ plan: planPathBundle })
 
 const heading = computed(() => {
   const { content, total } = props.plan.weeks

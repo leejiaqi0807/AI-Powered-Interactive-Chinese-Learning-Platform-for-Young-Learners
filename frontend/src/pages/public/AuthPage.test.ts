@@ -507,6 +507,21 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     expect(wrapper.find('[data-testid="auth-notice"]').exists()).toBe(false)
   })
 
+  it('restores dropped focus to Sign in when navigation fails after login', async () => {
+    signsInAs('STUDENT')
+    const navigation = deferred<void>()
+    router.push.mockReturnValueOnce(navigation.promise)
+    const wrapper = mountPage(document.body)
+    const password = wrapper.get<HTMLInputElement>('#login-password').element
+    password.focus()
+    await signIn(wrapper)
+    password.blur()
+    navigation.reject(new Error('Chunk load failed'))
+    await flushPromises()
+
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="login-submit"]').element)
+  })
+
   it('snapshots keepSignedIn before awaiting login so an in-flight toggle triggers a fresh login on retry', async () => {
     const firstAttempt = deferred<void>()
     auth.login.mockImplementationOnce(async () => {

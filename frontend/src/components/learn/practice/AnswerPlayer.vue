@@ -41,10 +41,11 @@
     />
 
     <PracticeVerdict
-      v-if="check && given"
+      v-if="check"
       :id="`${baseId}-verdict`"
       :check="check"
-      :sent="given"
+      :skipped="answer === null"
+      :audio-failed="check.audioFailed"
       :comes-back="comesBack"
     />
     <p v-if="run.error.value" class="field-error" role="alert">{{ run.error.value }}</p>
@@ -78,7 +79,7 @@
           ref="nextButton"
           class="btn btn-primary"
           type="button"
-          :disabled="run.busy.value || completed"
+          :disabled="run.locked.value"
           :aria-busy="run.busy.value"
           :aria-describedby="`${baseId}-verdict`"
           data-testid="continue"
@@ -119,7 +120,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowReactive, shallowRef, useId, useTemplateRef, watch } from 'vue'
 
 import { practiceApi } from '@/api/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -129,7 +130,7 @@ import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { AnswerCheck, AnswerConfidence, PracticeItemAnswer, PracticeSet, QuestionView } from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
-import { questionShortcut } from '@/utils/questionShortcut'
+import { useAnswerKeys } from '@/utils/questionShortcut'
 
 import PracticeHint from './PracticeHint.vue'
 import PracticeVerdict from './PracticeVerdict.vue'
@@ -148,30 +149,31 @@ const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages, answer: practiceAnswerMessages })
 const baseId = useId()
-const isListening = computed(() => props.set.type === 'LISTENING')
-const isSentence = computed(() => props.set.type === 'DRAG_DROP')
-const isTyping = computed(() => props.set.type === 'TYPING')
-
-const run = usePracticeRun(() => props.set, t)
-const queue = ref([...props.set.items])
-const firstRetry = queue.value.length
+// Each signed run mounts a fresh player.
+const isListening = props.set.type === 'LISTENING'
+const isSentence = props.set.type === 'DRAG_DROP'
+const isTyping = props.set.type === 'TYPING'
+const run = usePracticeRun(props.set, t)
+const queue = shallowReactive([...props.set.items])
+const firstRetry = queue.length
 const position = ref(0)
-const item = computed(() => queue.value[position.value] ?? null)
-const isLast = computed(() => position.value >= queue.value.length - 1)
+const item = computed(() => queue[position.value] ?? null)
+const isLast = computed(() => position.value >= queue.length - 1)
 const isAgain = computed(() => item.value !== null && position.value >= firstRetry)
 
 const answers: PracticeItemAnswer[] = []
 const tally = { answered: 0, mistakes: 0 }
 const answer = ref<string | null>(null)
 const typed = ref('')
-const check = ref<AnswerCheck | null>(null)
-const given = ref<PracticeItemAnswer | null>(null)
+const check = shallowRef<(AnswerCheck & { audioFailed: boolean }) | null>(null)
 const submittingConfidence = ref<AnswerConfidence | null>(null)
 const audioFailed = ref(false)
 const nextButton = useTemplateRef<HTMLButtonElement>('nextButton')
 const typingStage = useTemplateRef<InstanceType<typeof TypingStage>>('typingStage')
 const locked = computed(() => check.value !== null || run.busy.value)
-const comesBack = computed(() => check.value?.correct === true && given.value?.confidence === 'GUESS' && !isAgain.value)
+const comesBack = computed(
+  () => check.value?.correct === true && check.value.effectiveConfidence === 'GUESS' && !isAgain.value,
+)
 const hint = useStuckHint({
   itemKey: computed(() => (item.value ? position.value + ':' + item.value.key : null)),
   budgetKey: computed(() => item.value?.key ?? null),
@@ -183,67 +185,29 @@ const answerDisabled = computed(() => answer.value === null || run.busy.value ||
 watch(answer, hint.poke)
 
 const counterLabel = computed(() => {
-  const values = { current: position.value + 1, total: queue.value.length }
-  if (isTyping.value) return t('answer.wordOf', values)
-  return t(isSentence.value ? 'practice.sentenceOf' : 'practice.questionOf', values)
+  const values = { current: position.value + 1, total: queue.length }
+  if (isTyping) return t('answer.wordOf', values)
+  return t(isSentence ? 'practice.sentenceOf' : 'practice.questionOf', values)
 })
 
 const question = computed<QuestionView | null>(() => {
   const current = item.value
-  if (!current || isTyping.value) return null
-  if (isSentence.value) {
-    return {
-      id: position.value,
-      answerKind: 'BUILD',
-      type: 'TRANSLATE_BUILD',
-      prompt: null,
-      hanzi: null,
-      pinyin: null,
-      meaning: current.meaning,
-      audioText: null,
-      options: [],
-      tiles: current.tiles,
-    }
-  }
+  if (!current || isTyping) return null
   return {
+    ...current,
     id: position.value,
-    answerKind: 'CHOICE',
-    type: null,
-    prompt: current.prompt,
-    hanzi: current.hanzi,
-    pinyin: current.pinyin,
-    meaning: null,
-    audioText: current.audioText,
-    options: current.options,
-    tiles: [],
+    answerKind: isSentence ? 'BUILD' : 'CHOICE',
+    type: isSentence ? 'TRANSLATE_BUILD' : null,
   }
 })
 
-function onKeydown(event: KeyboardEvent): void {
-  if (run.busy.value || completed.value) return
-  const shortcut = questionShortcut(event)
-  if (shortcut === null) return
-  if (shortcut === 'enter') {
-    if (check.value) {
-      event.preventDefault()
-      void next()
-    }
-    return
-  }
-  const current = question.value
-  if (!current || locked.value || current.answerKind !== 'CHOICE') return
-  const option = current.options[shortcut]
-  if (option && !hint.ruledOut.value.includes(option.text)) answer.value = option.text
-}
+useAnswerKeys({ question, answer, check, ruledOut: hint.ruledOut, blocked: () => run.locked.value, next })
 
-onMounted(() => document.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
-
-const hasAnswer = computed(() => answer.value !== null || (isTyping.value && typed.value !== ''))
+const hasAnswer = computed(() => answer.value !== null || (isTyping && typed.value !== ''))
 
 function clearAnswer(): void {
   answer.value = null
-  if (isTyping.value) {
+  if (isTyping) {
     typed.value = ''
     typingStage.value?.focusInput()
   }
@@ -258,46 +222,37 @@ function resetAnswer(): void {
 async function submit(value: string | null, confidence: AnswerConfidence | null): Promise<void> {
   const current = item.value
   if (!current || locked.value) return
-  const sent: PracticeItemAnswer =
-    value === null && isListening.value && audioFailed.value
-      ? { itemKey: current.key, answer: null, confidence, audioFailed: true }
-      : { itemKey: current.key, answer: value, confidence }
+  const skipAudio = value === null && isListening && audioFailed.value
+  const sent = { itemKey: current.key, answer: value, confidence, ...(skipAudio && { audioFailed: true }) }
   const focusAtSubmit = document.activeElement
   submittingConfidence.value = confidence
   // run.check never rejects: a failure resolves to null and shows in run.error.
   const verdict = await run.check(sent)
   submittingConfidence.value = null
   if (!verdict) return
-  const effectiveConfidence = verdict.effectiveConfidence
   answer.value = value
-  check.value = verdict
-  given.value = { ...sent, confidence: effectiveConfidence }
-  if (!verdict.correct && !sent.audioFailed) tally.mistakes += 1
+  // Retrying playback after a skip cannot change the verdict.
+  check.value = { ...verdict, audioFailed: skipAudio }
+  if (!verdict.correct && !skipAudio) tally.mistakes += 1
   if (!isAgain.value) {
     answers.push({ itemKey: current.key, answer: value })
     if (value !== null) tally.answered += 1
-    if (verdict.correct && effectiveConfidence === 'GUESS') queue.value.push(current)
+    if (comesBack.value) queue.push(current)
   }
   await nextTick()
   if (focusStayedOrDropped(focusAtSubmit)) nextButton.value?.focus()
 }
 
-const completed = ref(false)
-
 async function next(): Promise<void> {
-  if (!check.value || run.busy.value || completed.value) return
+  if (!check.value || run.locked.value) return
   if (!isLast.value) {
     position.value += 1
     check.value = null
-    given.value = null
     audioFailed.value = false
     clearAnswer()
     return
   }
   const result = await run.complete(answers)
-  if (result) {
-    completed.value = true
-    emit('finished', { result, tally: { ...tally } })
-  }
+  if (result) emit('finished', { result, tally })
 }
 </script>
