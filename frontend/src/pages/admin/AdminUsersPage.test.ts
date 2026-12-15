@@ -667,7 +667,7 @@ describe('AdminUsersPage', () => {
     await cancel.trigger('click')
     await flushPromises()
 
-    expect(usersApi.cancelInvite).toHaveBeenCalledExactlyOnceWith(4)
+    expect(usersApi.cancelInvite).toHaveBeenCalledExactlyOnceWith(4, farid.sentAt)
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     const toast = wrapper.get('[data-testid="toast"]')
     expect(toast.text()).toContain('Invite cancelled. The link no longer works.')
@@ -680,7 +680,7 @@ describe('AdminUsersPage', () => {
     expect(toast.get('.toast-action').text()).toBe('Undo')
     await toast.get('.toast-action').trigger('click')
     await flushPromises()
-    expect(usersApi.restoreInvite).toHaveBeenCalledExactlyOnceWith(4)
+    expect(usersApi.restoreInvite).toHaveBeenCalledExactlyOnceWith(4, farid.sentAt)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Invite restored. The link works again.')
     expect(wrapper.get('[data-testid="admin-users-invites"]').text()).toContain('farid.admin@example.com')
   })
@@ -698,7 +698,7 @@ describe('AdminUsersPage', () => {
     await resend.trigger('click')
     await flushPromises()
 
-    expect(usersApi.invite).toHaveBeenCalledExactlyOnceWith('mei@example.com', expect.any(String))
+    expect(usersApi.invite).toHaveBeenCalledExactlyOnceWith(inviteForMei.email, expect.any(String), inviteForMei.sentAt)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('New invitation link requested.')
     expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
     expect(wrapper.get('[data-testid="admin-users-invites"]').text()).toContain('requested 19 May, 9:00 AM')
@@ -723,6 +723,21 @@ describe('AdminUsersPage', () => {
     await resend.trigger('click')
     await flushPromises()
     expect(itemAt(usersApi.invite.mock.calls, 2)[1]).not.toBe(itemAt(usersApi.invite.mock.calls, 0)[1])
+  })
+
+  it('keeps an unconfirmed resend retryable after sending a different invitation', async () => {
+    const other = { ...inviteForMei, id: 4, email: 'other@example.com' }
+    usersApi.invites.mockResolvedValue([inviteForMei, other])
+    usersApi.invite.mockRejectedValueOnce({ request: {} }).mockResolvedValue({})
+    usersApi.inviteStatus.mockResolvedValue({ state: 'PENDING', sentAt: inviteForMei.sentAt })
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    for (const index of [0, 1, 0]) {
+      await itemAt(wrapper.findAll('[data-testid="admin-users-resend-invite"]'), index).trigger('click')
+      await flushPromises()
+    }
+    const [first, second, retry] = usersApi.invite.mock.calls
+    expect(second![1]).not.toBe(first![1])
+    expect(retry).toEqual(first)
   })
 
   it('starts a new resend for a new link even if the previous receipt and status were lost', async () => {
@@ -846,7 +861,7 @@ describe('AdminUsersPage', () => {
 
     await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
     await flushPromises()
-    expect(usersApi.restoreInvite).toHaveBeenCalledExactlyOnceWith(inviteForMei.id)
+    expect(usersApi.restoreInvite).toHaveBeenCalledExactlyOnceWith(inviteForMei.id, inviteForMei.sentAt)
     expect(wrapper.get('[data-testid="admin-users-invite-error"]').text()).toBe('This invite was already accepted.')
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })

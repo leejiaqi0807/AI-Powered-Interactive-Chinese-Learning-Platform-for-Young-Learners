@@ -123,6 +123,25 @@ class RequestDtoValidationTests {
     }
 
     @Test
+    void displayNamesAreWellFormedSingleLines() {
+        for (String name : List.of("A\u2028B", "A\u2029B", "A\uDC00B")) {
+            assertViolationPathsContain(new RegisterStudentRequest(name, "a@example.com", "Strong1!", "Strong1!", "en"),
+                    "fullName");
+        }
+        assertThat(VALIDATOR.validate(new RegisterStudentRequest("乐😀", "a@example.com", "Strong1!", "Strong1!", "en")))
+                .isEmpty();
+    }
+
+    @Test
+    void passwordEncodingMustPreserveEveryCharacter() {
+        String email = "amira@example.com";
+        assertViolationPathsContain(new LoginRequest(email, "Password1\uD800", true), "password");
+        assertViolationPathsContain(new LoginRequest(email, "\uDC00Password1", true), "password");
+        assertThat(VALIDATOR.validate(new LoginRequest(email, "😀".repeat(18), true))).isEmpty();
+        assertViolationPathsContain(new LoginRequest(email, "😀".repeat(18) + "x", true), "password");
+    }
+
+    @Test
     void bestAfterUnitIsOptionalAndOneToEight() {
         assertThat(VALIDATOR.validate(new ClassRequests.ClassDetails("Class", null, null, null))).isEmpty();
         assertThat(VALIDATOR.validate(new ClassRequests.ClassDetails("Class", null, null, 8))).isEmpty();
@@ -350,6 +369,7 @@ class RequestDtoValidationTests {
     @Test
     void emailDtosRejectControlFormatEmbeddedSpacesAndLowercaseBeforeLengthChecks() {
         List<String> unsafeEmails = List.of(
+                "alice\uD800@example.com",
                 "alice\u200B@example.com",
                 "alice\u202E@example.com",
                 "alice\u0085@example.com",

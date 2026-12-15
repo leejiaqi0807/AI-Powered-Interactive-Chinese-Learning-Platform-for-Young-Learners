@@ -263,6 +263,17 @@ public final class ClassRequests {
             Long wordId) {
     }
 
+    /** Answers shown to the learner at submission, checked against the saved attempt before scoring. */
+    public record QuizSubmission(
+            @NotNull(message = "Answers are required.")
+            @Size(max = 40, message = "Too many answers.")
+            List<@NotNull(message = "Question is required.") @Valid QuizSubmissionAnswerRequest> expectedAnswers) {
+
+        public QuizSubmission {
+            expectedAnswers = immutableListOrNull(expectedAnswers);
+        }
+    }
+
     public record HintRequest(
             @NotNull(message = "Question id is required.")
             @Positive(message = "Question id is required.")

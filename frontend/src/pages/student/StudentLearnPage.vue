@@ -131,8 +131,8 @@
                     }}
                   </p>
                 </div>
-                <p v-if="level.checkpoint.state === 'LOCKED' && level.units.length" class="learn-banner-note">
-                  {{ t('learn.finishUnitToUnlock', { number: level.units.at(-1)!.number }) }}
+                <p v-if="level.checkpoint.state === 'LOCKED'" class="learn-banner-note">
+                  {{ checkpointRequirement(level) }}
                 </p>
                 <StatusPill
                   v-else-if="level.checkpoint.state === 'DONE'"
@@ -243,6 +243,11 @@ const pinned = computed(() => {
   }
   return fallback
 })
+
+function checkpointRequirement(level: PathLevel): string {
+  const last = level.units.filter((unit) => unit.state !== 'DONE' && unit.lessonCount > 0).at(-1)
+  return last ? t('learn.finishUnitToUnlock', { number: last.number }) : t('learn.stateLocked')
+}
 
 // Bring the current level (or the open checkpoint) into view when it is further down the map.
 

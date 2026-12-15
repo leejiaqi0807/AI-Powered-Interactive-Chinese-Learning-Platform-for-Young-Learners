@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -72,6 +73,31 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
     }
 
     @Test
+    void submittingGradesOnlyAnswersTheLearnerReviewed() throws Exception {
+        PublishedClass published = api.publishedClass(api.adminToken(), "Review before grading " + uniqueSuffix());
+        String token = api.registerStudent(uniqueEmail("review-answers"));
+        long attemptId = api.answerQuiz(token, published.quizId(), true, "hǎo");
+        String submit = "/api/v1/students/classes/quiz-attempts/" + attemptId + "/submit";
+        var first = api.startQuiz(token, published.quizId()).required("answers");
+
+        api.answerQuiz(token, published.quizId(), false, "hǎo");
+        mockMvc.perform(api.jsonPost(submit, token, Map.of("expectedAnswers", first)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Your answers changed. Reload the quiz before submitting."));
+        var second = api.startQuiz(token, published.quizId()).required("answers");
+        api.answerQuiz(token, published.quizId(), false, "other");
+        mockMvc.perform(api.jsonPost(submit, token, Map.of("expectedAnswers", second)))
+                .andExpect(status().isConflict());
+        var latest = api.startQuiz(token, published.quizId()).required("answers");
+        mockMvc.perform(api.jsonPost(submit, token, Map.of("expectedAnswers", Collections.nCopies(5, latest.get(0)))))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost(submit, token, Map.of("expectedAnswers", latest)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.attemptId").value(attemptId))
+                .andExpect(jsonPath("$.data.correctCount").value(3));
+    }
+
+    @Test
     void concurrentStartsResumeOneAttempt() throws Exception {
         PublishedClass published = api.publishedClass(api.adminToken(), "Two tabs " + uniqueSuffix());
         String email = uniqueEmail("two-starts");
@@ -96,7 +122,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         long questionId = quizzes.start(learner, published.quizId()).questions().stream()
                 .filter(question -> "FILL_BLANK".equals(question.type())).findFirst().orElseThrow().id();
 
-        assertHttpError(() -> whileFirstWriteCommits("student_profiles", () -> quizzes.submit(learner, attemptId), () -> {
+        assertHttpError(() -> whileFirstWriteCommits("student_profiles", () -> quizzes.submit(learner, attemptId, null), () -> {
             if (discard) {
                 quizzes.discard(learner, attemptId);
             } else {
@@ -110,8 +136,8 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
     }
 
     /**
-     * Submitting takes a share lock on the quiz row while publishing takes a write lock before replacing questions.
-     * When a learner's submit holds the quiz lock first, publishing waits for the commit, then re-checks that the quiz
+     * Submission and publishing take shared and exclusive locks on the same class.
+     * When a learner submits first, publishing waits for the commit, then checks that the quiz
      * is now locked and preserves the answered questions cleanly.
      */
     @Test
@@ -125,8 +151,8 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         SecurityUserDetails learner = principalFor(email);
 
-        whileFirstWriteCommits("quizzes", () -> quizzes.submit(learner, attemptId), () -> {
-            lessonEditor.publish(admin, published.lessonId());
+        whileFirstWriteCommits("course_packages", () -> quizzes.submit(learner, attemptId, null), () -> {
+            lessonEditor.publish(admin, published.lessonId(), null);
             return null;
         });
 
@@ -139,8 +165,8 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
     }
 
     /**
-     * When publishing acquires the quiz write lock first and replaces questions (clearing open answers), a concurrent
-     * submit waits on the quiz lock and sees the new unanswered questions instead of recording a 0-score submission.
+     * Publishing replaces questions and clears open answers. A concurrent submission waits for the class lock
+     * and sees the new unanswered questions.
      */
     @Test
     void aSubmitWaitingBehindPublishedQuestionReplacementIsRejectedInsteadOfScoringZero() throws Exception {
@@ -153,9 +179,9 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         SecurityUserDetails learner = principalFor(email);
 
-        assertHttpError(() -> whileFirstWriteCommits("quizzes",
-                () -> lessonEditor.publish(admin, published.lessonId()),
-                () -> quizzes.submit(learner, attemptId)), 400, "Answer every question before you submit.");
+        assertHttpError(() -> whileFirstWriteCommits("course_packages",
+                () -> lessonEditor.publish(admin, published.lessonId(), null),
+                () -> quizzes.submit(learner, attemptId, null)), 400, "Answer every question before you submit.");
 
         assertThat(jdbc.queryForObject(
                 "select count(*) from quiz_attempts where id = ? and submitted = true", Integer.class, attemptId))
@@ -164,8 +190,8 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
     }
 
     /**
-     * Saving an answer takes a share lock on the quiz row too: when publishing acquires the write lock first and
-     * replaces questions, a concurrent saveAnswer referencing the replaced question waits on the quiz lock and is
+     * Saving an answer takes a shared class lock too. When publishing acquires the write lock first and
+     * replaces questions, a concurrent saveAnswer referencing the replaced question waits on the class lock and is
      * cleanly rejected with 400 instead of inserting an orphaned answer against a deleted question.
      */
     @Test
@@ -183,8 +209,8 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         SecurityUserDetails learner = principalFor(email);
 
-        assertHttpError(() -> whileFirstWriteCommits("quizzes",
-                () -> lessonEditor.publish(admin, published.lessonId()),
+        assertHttpError(() -> whileFirstWriteCommits("course_packages",
+                () -> lessonEditor.publish(admin, published.lessonId(), null),
                 () -> quizzes.saveAnswer(learner, attemptId,
                         new QuizSubmissionAnswerRequest(oldQuestionId, oldOptionId, null))),
                 400, "Question does not belong to this quiz.");

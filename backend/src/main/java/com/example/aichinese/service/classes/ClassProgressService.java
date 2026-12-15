@@ -19,12 +19,11 @@ import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.repository.ClassActivityCompletionRepository;
 import com.example.aichinese.repository.LessonProgressRepository;
 import com.example.aichinese.repository.QuizAttemptRepository;
-import com.example.aichinese.repository.QuizAttemptRepository.QuizRow;
+import com.example.aichinese.repository.QuizAttemptRepository.QuizState;
 import com.example.aichinese.repository.VideoProgressRepository;
 import com.example.aichinese.repository.VideoProgressRepository.LessonVideo;
 import com.example.aichinese.service.QuizScoring;
 
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -41,40 +40,30 @@ public class ClassProgressService {
     private final VideoProgressRepository videoProgressRepository;
     private final LessonProgressRepository lessonProgressRepository;
 
-    /** Only the counts and best attempt need to survive the ordered result set. */
-    @Getter
-    static class QuizProgress {
-        private final Long quizId;
-        private int submitted;
-        private boolean open;
-        private Long bestAttemptId;
-        private Integer bestPercent;
+    record QuizHistory(int submitted, Long bestAttemptId, Integer bestPercent) {
+    }
 
-        private QuizProgress(Long quizId) {
-            this.quizId = quizId;
+    QuizHistory quizHistory(StudentProfile student, QuizState quiz) {
+        if (quiz == null || !quiz.submitted()) {
+            return new QuizHistory(0, null, null);
         }
-
-        private void include(QuizRow row) {
-            if (row.attemptId() == null) {
-                return;
-            }
-            if (!row.submitted()) {
-                open = true;
-                return;
-            }
-            submitted++;
+        var scores = quizAttemptRepository.findSubmittedScores(student.getId(), quiz.quizId());
+        Long bestAttemptId = null;
+        Integer bestPercent = null;
+        for (var row : scores) {
             int percent = QuizScoring.percentage(row.score(), row.maxScore());
             if (bestPercent == null || percent > bestPercent) {
                 bestPercent = percent;
                 bestAttemptId = row.attemptId();
             }
         }
+        return new QuizHistory(scores.size(), bestAttemptId, bestPercent);
     }
 
     /** Live activities and the lesson quiz. A video can start a lesson but never counts as a step. */
     record LessonState(
             List<ActivityStep> activities,
-            QuizProgress quiz,
+            QuizState quiz,
             LessonVideo lessonVideo) {
 
         public int activitiesDone() {
@@ -86,7 +75,7 @@ public class ClassProgressService {
         }
 
         public int stepsDone() {
-            return activitiesDone() + (quiz != null && quiz.submitted > 0 ? 1 : 0);
+            return activitiesDone() + (quiz != null && quiz.submitted() ? 1 : 0);
         }
 
         public boolean completed() {
@@ -96,7 +85,7 @@ public class ClassProgressService {
         /** An activity finished, a live quiz started, or the video begun (which is not a step). */
         public boolean started() {
             return (lessonVideo != null && lessonVideo.completed() != null)
-                    || (quiz != null && quiz.isOpen()) || stepsDone() > 0;
+                    || (quiz != null && quiz.open()) || stepsDone() > 0;
         }
 
         public RecordedLessonVideo video() {
@@ -134,9 +123,9 @@ public class ClassProgressService {
             List<ActivityStep> steps = activities.computeIfAbsent(row.lessonId(), ignored -> new ArrayList<>());
             steps.add(new ActivityStep(row.type(), row.id(), row.title(), steps.size() + 1, row.completionId() != null));
         }
-        Map<Long, QuizProgress> quizzes = new HashMap<>();
-        for (QuizRow row : quizAttemptRepository.findLessonQuizzes(studentId, lessonIds)) {
-            quizzes.computeIfAbsent(row.lessonId(), ignored -> new QuizProgress(row.quizId())).include(row);
+        Map<Long, QuizState> quizzes = new HashMap<>();
+        for (QuizState quiz : quizAttemptRepository.findLessonQuizzes(studentId, lessonIds)) {
+            quizzes.put(quiz.lessonId(), quiz);
         }
         Map<Long, LessonVideo> videos = new HashMap<>();
         for (LessonVideo row : videoProgressRepository.findLessonVideos(studentId, lessonIds)) {

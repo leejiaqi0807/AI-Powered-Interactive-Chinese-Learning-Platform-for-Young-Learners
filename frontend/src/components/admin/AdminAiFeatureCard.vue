@@ -359,13 +359,21 @@ function effectiveBaseUrl(provider: string, url: string): string {
 /** The server can no longer decrypt the saved secret (JWT_SECRET changed): it must be entered again. */
 const keyUnreadable = computed(() => props.config.status.problem === 'KEY_UNREADABLE')
 
-/** The saved key is only ever sent where it was entered for: a new provider or address needs the key again. */
+// Bind a newly typed key to its destination just as the server does for saved keys.
+const draftBaseUrl = computed(() => effectiveBaseUrl(draft.provider, draft.apiBaseUrl))
+watch(
+  [() => draft.provider, draftBaseUrl],
+  () => {
+    draft.apiKey = ''
+  },
+  { flush: 'sync' },
+)
+
 const keyMustChange = computed(
   () =>
     props.config.apiKeySet &&
     (draft.provider !== (props.config.provider ?? '') ||
-      effectiveBaseUrl(draft.provider, draft.apiBaseUrl) !==
-        effectiveBaseUrl(props.config.provider ?? '', props.config.apiBaseUrl ?? '')),
+      draftBaseUrl.value !== effectiveBaseUrl(props.config.provider ?? '', props.config.apiBaseUrl ?? '')),
 )
 const keyField = computed(() => (textLike.value ? 'apiKey' : 'secretKey'))
 const keySaved = computed(() => (textLike.value ? props.config.apiKeySet : props.config.secretKeySet))

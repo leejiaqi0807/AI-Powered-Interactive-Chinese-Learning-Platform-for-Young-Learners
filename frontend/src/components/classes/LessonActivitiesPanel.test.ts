@@ -61,7 +61,7 @@ describe('LessonActivitiesPanel', () => {
     await flushPromises()
 
     expect(api.addActivity).toHaveBeenCalledWith(
-      21,
+      expect.objectContaining({ lessonId: 21, updatedAt: 'lesson-version' }),
       {
         type: 'FLASHCARDS',
         title: 'Hawker Food Words',
@@ -99,11 +99,15 @@ describe('LessonActivitiesPanel', () => {
     await drawer.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.updateActivity).toHaveBeenCalledWith(21, 42, {
-      type: 'TRACING',
-      title: 'Trace 学 and 生',
-      characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],
-    })
+    expect(api.updateActivity).toHaveBeenCalledWith(
+      expect.objectContaining({ lessonId: 21, updatedAt: 'lesson-version' }),
+      42,
+      {
+        type: 'TRACING',
+        title: 'Trace 学 and 生',
+        characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],
+      },
+    )
   })
 
   it('keeps the drawer open with the reason when the save is refused', async () => {

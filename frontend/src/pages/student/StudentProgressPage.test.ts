@@ -63,6 +63,22 @@ describe('StudentProgressPage', () => {
     expect(practise.attributes('href')).toBe('/student/practice/listening')
   })
 
+  it('offers general practice when even the lowest skill is complete', async () => {
+    api.skills.mockResolvedValue({
+      skills: ['VOCABULARY', 'LISTENING', 'CHARACTERS', 'SENTENCES'].map((skill) => ({
+        skill,
+        percent: 100,
+        weeklyChange: 2,
+      })),
+      weakest: 'VOCABULARY',
+    })
+    const wrapper = await mountPage()
+    const skills = wrapper.get('[data-testid="skills"]')
+    expect(skills.text()).toContain('You’ve completed all available skill activities.')
+    expect(skills.text()).not.toContain('Weakest right now')
+    expect(skills.get('.progress-skills-foot a').attributes('href')).toBe('/student/practice')
+  })
+
   it('offers the first lesson when skills are empty without implying that practice does not count', async () => {
     api.skills.mockResolvedValue({
       skills: [

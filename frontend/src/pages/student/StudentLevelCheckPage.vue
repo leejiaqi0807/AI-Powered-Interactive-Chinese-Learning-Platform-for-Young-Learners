@@ -60,7 +60,7 @@
     >
       <template #actions>
         <button
-          v-if="mustRestartCheck"
+          v-if="phase.restart"
           class="btn btn-primary"
           type="button"
           data-testid="retake-restart"
@@ -126,6 +126,7 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
+import { planSubmission } from '@/components/plan/planGoalSubmission'
 import { ladderRung, LEVEL_KEYS } from '@/components/plan/planLabels'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
@@ -133,9 +134,11 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
 import { planSetupBundle } from '@/plugins/planSetupMessages'
+import type { AppLanguage } from '@/types/api'
 import type { LevelCheckAnswer } from '@/types/learn'
 import type { RetakeResult } from '@/types/plan'
-import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
 
@@ -152,7 +155,14 @@ const overview = useResource(planApi.overview)
 type RetakePhase =
   | { kind: 'checking' }
   | { kind: 'saving' }
-  | { kind: 'error'; answers: LevelCheckAnswer[]; runToken: string | null; reason: unknown; unconfirmed: boolean }
+  | {
+      kind: 'error'
+      answers: LevelCheckAnswer[]
+      runToken: string | null
+      reason: unknown
+      restart: 'check' | 'plan' | null
+      unconfirmed: boolean
+    }
   | { kind: 'done'; result: RetakeResult }
 
 const planSummary = computed(() => overview.data.value?.plan ?? null)
@@ -160,9 +170,7 @@ const checkQuestion = ref<{ answered: number; max: number } | null>(null)
 const phase = shallowRef<RetakePhase>({ kind: 'checking' })
 const stageRef = ref<HTMLElement | null>(null)
 const doneHeading = ref<HTMLElement | null>(null)
-/** Expired runToken (400) or concurrent plan change (409) cannot succeed by resending the same answers. */
-const saveStatus = computed(() => (phase.value.kind === 'error' ? apiErrorStatus(phase.value.reason) : null))
-const mustRestartCheck = computed(() => saveStatus.value === 400 || saveStatus.value === 409)
+const retake = planSubmission<AppLanguage>()
 const saveError = computed(() => (phase.value.kind === 'error' ? resolveApiError(phase.value.reason) : ''))
 const leaving = ref(false)
 const isUnmounted = useIsUnmounted()
@@ -234,7 +242,8 @@ function onProgress(count: number, total: number): void {
 }
 
 function restartCheck(): void {
-  const shouldReloadPlan = saveStatus.value === 409
+  retake.reset()
+  const shouldReloadPlan = phase.value.kind === 'error' && phase.value.restart === 'plan'
   phase.value = { kind: 'checking' }
   checkQuestion.value = null
   if (shouldReloadPlan) {
@@ -251,18 +260,25 @@ async function save(sent: LevelCheckAnswer[], token: string | null): Promise<voi
   const previouslyUnconfirmed = phase.value.kind === 'error' && phase.value.unconfirmed
   phase.value = { kind: 'saving' }
   try {
-    const saved = await planApi.retake(sent, locale.value, token)
+    const base = planSummary.value?.id
+    const saved = await retake.send([base, sent, token], locale.value, (language, id) =>
+      planApi.retake(sent, language, token, base, id),
+    )
     if (saved.changed && version === getAuthSessionVersion()) invalidateHintSettings()
     if (!stillCurrent()) return
     phase.value = { kind: 'done', result: saved }
   } catch (reason) {
     if (stillCurrent()) {
+      const status = apiErrorStatus(reason)
+      // A pending write can still finish. Only a conflicting plan or an expired check needs a restart.
+      const pending = status === 409 && hasServerMessage(reason, SERVER_MESSAGE.PLAN_IN_PROGRESS)
       phase.value = {
         kind: 'error',
         answers: sent,
         runToken: token,
         reason,
-        unconfirmed: previouslyUnconfirmed || isWriteOutcomeUnknown(reason),
+        restart: status === 400 ? 'check' : status === 409 && !pending ? 'plan' : null,
+        unconfirmed: previouslyUnconfirmed || isWriteOutcomeUnknown(reason) || pending,
       }
     }
   }
@@ -275,8 +291,7 @@ function close(): void {
   // Nothing of this try is left to lose: it is saved (or may be), must start over anyway, or there is no plan.
   const nothingToLose =
     current.kind === 'done' ||
-    (current.kind === 'error' && current.unconfirmed) ||
-    mustRestartCheck.value ||
+    (current.kind === 'error' && (current.unconfirmed || current.restart !== null)) ||
     !planSummary.value
   if (nothingToLose) openPage(planRoute.value)
   else leaving.value = true

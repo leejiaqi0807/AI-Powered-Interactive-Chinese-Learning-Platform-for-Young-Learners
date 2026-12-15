@@ -268,7 +268,7 @@ async function confirmText(): Promise<void> {
     }
     const page =
       dialog.kind === 'rename'
-        ? await adminClassesApi.renameUnit(dialog.unit.id, title)
+        ? await adminClassesApi.renameUnit(dialog.unit.id, title, dialog.unit.updatedAt)
         : await creation.send(['unit', props.classId, title], (id) => adminClassesApi.addUnit(props.classId, title, id))
     if (isStale()) return
     emit('updated', page)

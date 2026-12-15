@@ -189,6 +189,7 @@ describe('StudentPracticePage', () => {
       ],
       undefined,
       expect.any(String),
+      'set-v1',
     )
     expect(router.currentRoute.value.query.set).toBe('5')
     const done = wrapper.get('[data-testid="set-done"]')
@@ -246,6 +247,7 @@ describe('StudentPracticePage', () => {
       8,
       { itemKey: '1', answer: '米饭', confidence: 'SURE' },
       expect.any(String),
+      'set-v1',
     )
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Correct!')
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('mǐfàn')
@@ -289,6 +291,7 @@ describe('StudentPracticePage', () => {
       ],
       undefined,
       expect.any(String),
+      'set-v1',
     )
   })
 
@@ -379,7 +382,7 @@ describe('StudentPracticePage', () => {
     const { wrapper } = await mountAt('/student/practice/mistakes')
 
     expect(api.sets).not.toHaveBeenCalled()
-    expect(api.mistakes).toHaveBeenCalledWith(null, 6)
+    expect(api.mistakes).toHaveBeenCalledWith(null, 6, 0)
     // The chips carry the counts; the stage's heading is for assistive technology.
     expect(wrapper.get('.practice-stage h2').text()).toBe('8 mistakes to fix')
     expect(wrapper.get('.route-tab.is-active .route-tab-count').text()).toBe('8')
@@ -391,7 +394,7 @@ describe('StudentPracticePage', () => {
     expect(rows[1]!.text()).toContain('What does 你好 mean?')
     expect(rows[1]!.text()).toContain('Flashcards · marked “Still learning” · 你好 = Hello')
     expect(rows[1]!.get('.tag').text()).toBe('Practice')
-    expect(wrapper.get('.practice-mistakes-more').text()).toBe('+6 more')
+    expect(wrapper.get('.pagination-info').text()).toBe('Page 1 of 2')
     // The footer says what the review takes: all 8, about half a minute each.
     expect(wrapper.get('.practice-mistakes-call').text()).toBe(
       'Review all 8 · about 4 min · First mistake cleared each day: +10 XP',
@@ -403,16 +406,35 @@ describe('StudentPracticePage', () => {
     const filtered = deferred<MistakeList>()
     api.mistakes.mockReturnValueOnce(filtered.promise)
     await wrapper.get('[data-testid="filter-practice"]').trigger('click')
-    expect(api.mistakes).toHaveBeenLastCalledWith('PRACTICE', 6)
+    expect(api.mistakes).toHaveBeenLastCalledWith('PRACTICE', 6, 0)
     expect(wrapper.get('[data-testid="filter-practice"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('.practice-stage [role="status"]').text()).toContain('Loading your mistakes')
     expect(wrapper.find('[data-testid="mistake-row"]').exists()).toBe(false)
-    expect(wrapper.find('.practice-mistakes-more').exists()).toBe(false)
+    expect(wrapper.find('.pagination').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="start-review"]').exists()).toBe(false)
 
     filtered.resolve({ page: pageOf([card], 0, 4, 6), all: 8, learn: 4, practice: 4 })
     await flushPromises()
     expect(wrapper.findAll('[data-testid="mistake-row"]').map((row) => row.get('.tag').text())).toEqual(['Practice'])
-    expect(wrapper.get('.practice-mistakes-more').text()).toBe('+3 more')
+    expect(wrapper.find('.pagination').exists()).toBe(false)
+    expect(wrapper.get('.practice-mistakes-call').text()).toContain('Review all 4')
+    expect(wrapper.get('[data-testid="start-review"]').attributes('href')).toBe(
+      '/student/practice/review?source=PRACTICE',
+    )
+  })
+
+  it('steps back from a stale page and never offers a review of an empty source', async () => {
+    api.mistakes
+      .mockResolvedValueOnce({ page: pageOf([], 999, 0, 6), all: 1, learn: 0, practice: 1 })
+      .mockResolvedValueOnce({ page: pageOf([], 0, 0, 6), all: 1, learn: 0, practice: 1 })
+    const { wrapper, router } = await mountAt('/student/practice/mistakes?source=LEARN&page=1000')
+    expect(api.mistakes.mock.calls).toEqual([
+      ['LEARN', 6, 999],
+      ['LEARN', 6, 0],
+    ])
+    expect(router.currentRoute.value.query).toEqual({ source: 'LEARN' })
+    expect(wrapper.text()).toContain('None from here')
+    expect(wrapper.find('[data-testid="start-review"]').exists()).toBe(false)
   })
 
   it('does not promise the whole list when it is longer than one review', async () => {
@@ -424,7 +446,7 @@ describe('StudentPracticePage', () => {
     })
     const { wrapper } = await mountAt('/student/practice/mistakes')
 
-    expect(wrapper.get('.practice-mistakes-more').text()).toBe('+25 more')
+    expect(wrapper.get('.pagination-info').text()).toBe('Page 1 of 5')
     // One review takes 20 of them.
     expect(wrapper.get('.practice-mistakes-call').text()).toBe(
       'Review 20 of 25 · about 10 min · First mistake cleared each day: +10 XP',
@@ -538,6 +560,55 @@ describe('StudentPracticePage', () => {
     // The set's XP was paid the first time every item was right; a later run cannot earn it.
     expect(done.text()).toContain('You earned this set’s XP before.')
     expect(done.text()).not.toContain('Get every item right')
+  })
+
+  it('reopens a changed practice set on the new revision without resending old answers', async () => {
+    api.sets.mockResolvedValue([summary(5, 'Greetings cards')])
+    api.set.mockResolvedValueOnce(oneCardSet()).mockResolvedValueOnce(oneCardSet({ revision: 'set-v2' }))
+    api.complete
+      .mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { message: 'This practice set changed. Open the latest version to try again.' },
+        },
+      })
+      .mockResolvedValueOnce(practiceResult())
+    const { wrapper } = await mountAt('/student/practice/flashcards?set=5')
+    await rateFlashcard(wrapper, 'known')
+    expect(wrapper.text()).toContain('Open the latest version')
+    expect(wrapper.find('[data-testid="flashcards-player"]').exists()).toBe(false)
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(api.complete).toHaveBeenCalledOnce()
+    await rateFlashcard(wrapper, 'known')
+    expect(api.complete.mock.calls.map((args) => args[5])).toEqual(['set-v1', 'set-v2'])
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
+  })
+
+  it('keeps a committed result when the set leaves the library and offers only available actions', async () => {
+    api.sets.mockResolvedValueOnce([summary(5, 'Greetings cards')]).mockResolvedValue([])
+    api.set.mockResolvedValue(oneCardSet())
+    api.complete.mockResolvedValue(practiceResult())
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    await rateFlashcard(wrapper, 'known')
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
+    expect(wrapper.find('[data-testid="practise-again"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('This practice set is unavailable')
+  })
+
+  it('keeps the receipt if the set is withdrawn just before Practise again', async () => {
+    const catalogue = [summary(5, 'Greetings cards')]
+    api.sets.mockResolvedValueOnce(catalogue).mockResolvedValueOnce(catalogue).mockResolvedValue([])
+    api.set.mockResolvedValueOnce(oneCardSet()).mockRejectedValueOnce({ response: { status: 404 } })
+    api.complete.mockResolvedValue(practiceResult())
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    await rateFlashcard(wrapper, 'known')
+    await wrapper.get('[data-testid="practise-again"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
+    expect(wrapper.find('[data-testid="practise-again"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('This practice set is unavailable')
+    expect(api.complete).toHaveBeenCalledOnce()
   })
 
   it('keeps the result on screen when the list cannot be read again after the set', async () => {

@@ -134,7 +134,8 @@
         </button>
       </footer>
     </form>
-    <AdminHintRules @saved="hintsSaved" />
+    <AdminHintRules @dirty="hintsDirty = $event" @saving="trackSave" @saved="hintsSaved" />
+    <ConfirmDialog v-bind="leaveDialog" :message="t('adminAi.leaveMessage')" />
     <AppToast :message="toast" />
   </div>
 </template>
@@ -147,9 +148,11 @@ import { adminAiApi } from '@/api/ai'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
 import AdminHintRules from '@/components/admin/AdminHintRules.vue'
 import AppToast from '@/components/common/AppToast.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
@@ -223,34 +226,43 @@ const changed = computed(() => {
   )
 })
 
+const hintsDirty = ref(false)
+const { leaveDialog, trackSave } = useEditorLeaveGuard(
+  (route) => route.name === 'admin-ai-settings',
+  computed(() => changed.value || hintsDirty.value),
+)
+
 function hintsSaved(message: string): void {
   hintsChanged = true
   showToast(message)
   void history.reload()
 }
 
-async function save(): Promise<void> {
+function save(): void {
   const original = settings.value
   if (!original || saving.value || conflict.value || !changed.value) return
   if (!validateNotice()) {
     noticeField.value?.focus()
     return
   }
+  void trackSave(saveSettings(original.revision))
+}
+
+async function saveSettings(revision: string): Promise<boolean> {
   const isStale = guardRequest()
   const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
   hintsChanged = false
   saving.value = true
   actionFailure.value = null
   try {
-    const updated = await adminAiApi.updateSettings(
-      { ...form, aiNoticeText: form.aiNoticeText.trim() },
-      original.revision,
-    )
-    if (isStale()) return
+    const updated = await adminAiApi.updateSettings({ ...form, aiNoticeText: form.aiNoticeText.trim() }, revision)
+    if (isStale()) return false
     settingsResource.replace(updated)
     showToast(t('adminAi.saved'))
+    return true
   } catch (reason) {
     if (!isStale()) actionFailure.value = { reason }
+    return false
   } finally {
     if (!isStale()) {
       saving.value = false

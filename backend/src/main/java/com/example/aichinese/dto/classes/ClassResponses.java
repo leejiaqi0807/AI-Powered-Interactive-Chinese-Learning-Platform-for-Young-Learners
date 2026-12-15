@@ -2,6 +2,9 @@ package com.example.aichinese.dto.classes;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Class cards, previews and the learner's class pages (public catalogue, Find classes, My classes, class page). Classes
@@ -68,13 +71,17 @@ public final class ClassResponses {
     public record CatalogueMembership(long joinedCount, List<Long> plannedClassIds) {
     }
 
+    /** The membership and, when supplied, the request that created it. Only that request can offer Undo. */
+    public record Enrolment(Long id, UUID requestId) {
+    }
+
     /**
      * The learner's class page. Before joining only {@code summary} and {@code preview} are filled; after joining
      * {@code preview} is empty and {@code summary}, progress and {@code units} are filled. An {@code archived} class
      * (since {@code archivedAt}, else null) is read-only: its lessons and results stay open.
      */
     public record StudentClass(
-            boolean joined,
+            Enrolment enrolment,
             boolean archived,
             LocalDateTime archivedAt,
             ClassCard summary,
@@ -82,5 +89,10 @@ public final class ClassResponses {
             int completedLessons,
             NextStep nextStep,
             List<UnitProgress> units) {
+
+        @JsonProperty("joined")
+        public boolean joined() {
+            return enrolment != null;
+        }
     }
 }

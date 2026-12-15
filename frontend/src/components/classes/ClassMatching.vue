@@ -14,7 +14,7 @@
       </div>
     </header>
 
-    <div ref="board" class="class-matching">
+    <div ref="board" class="class-matching" :style="{ '--pair-count': words.length }">
       <div class="class-matching-column">
         <h2 class="page-eyebrow">
           {{ answersInChinese ? t('classPlayer.matching.question') : t('classPlayer.matching.chinese') }}
@@ -197,8 +197,9 @@ const { failure: checkFailed, error: checkError } = useRequestFailure((reason) =
 watch(checkError, (message) => {
   if (message) emit('error', message)
 })
+const hintWordId = computed(() => selectedWord.value ?? props.words.find((word) => !pairs.value[word.id])?.id)
 const hintRequest = useResource(async () => {
-  const wordId = selectedWord.value ?? props.words.find((word) => !pairs.value[word.id])?.id
+  const wordId = hintWordId.value
   return wordId === undefined ? null : studentClassesApi.matchingHint(props.activityId, wordId)
 }, false)
 const { data: hint, loading: hintLoading } = hintRequest
@@ -228,6 +229,8 @@ const hintText = computed(() => {
   })
 })
 const pairedCount = computed(() => Object.keys(pairs.value).length)
+// Selecting a different word can invalidate an in-flight hint without changing the pair count.
+watch([hintWordId, pairedCount], () => hintRequest.replace(null))
 const wrongCount = computed(() => Object.values(results.value).filter((correct) => !correct).length)
 
 const wordsByMeaning = computed(() => {
@@ -247,8 +250,6 @@ watch(pairedCount, (count) => {
     checkFailed.value = null
     emit('error', null)
   }
-  // The hint offer waits again for the new board, so an earlier hint request or error no longer applies.
-  hintRequest.replace(hint.value)
   if (count === props.words.length && count > 0 && wrongCount.value === 0 && !props.done) void check()
 })
 
@@ -306,8 +307,6 @@ function pickMeaning(meaning: string): void {
   if (wordId === null) return
   pairs.value[wordId] = meaning
   selectedWord.value = null
-  // The next offer waits again when the pair count changes.
-  if (hint.value?.wordId === wordId) hint.value = null
 }
 
 /** With no pair made, Reset stays focusable (aria-disabled) and does nothing. */
@@ -341,7 +340,6 @@ async function check(): Promise<void> {
     )
     if (isStale()) return
     results.value = Object.fromEntries(outcome.pairs.map((pair) => [pair.wordId, pair.correct]))
-    hint.value = null
     if (outcome.done) emit('outcome', outcome)
   } catch (reason) {
     if (isStale()) return

@@ -50,6 +50,13 @@ describe('StudentHomePage', () => {
     expect(tile.get('a').attributes('href')).toBe('/student/practice')
   })
 
+  it('does not tell learners to catch up when the plan has no available lessons', async () => {
+    api.home.mockResolvedValue(homeView({ plan: planSummary({ status: 'NO_LESSONS' }) }))
+    const { wrapper } = await mountPage()
+    expect(wrapper.text()).toContain('No lessons currently in this plan')
+    expect(wrapper.find('[data-testid="home-plan-notice"]').exists()).toBe(false)
+  })
+
   it('keeps an actionable review on Home after the last lesson', async () => {
     api.home.mockResolvedValue(
       homeView({
@@ -124,6 +131,24 @@ describe('StudentHomePage', () => {
     expect(todayPlan.findAll('.home-timeline-when').map((when) => when.text())).toEqual(['Then', 'Anytime'])
     expect(wrapper.find('[data-testid="home-email"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="home-build"]').exists()).toBe(false)
+  })
+
+  it('offers the next joined class lesson alongside the Learn path without promising XP', async () => {
+    api.home.mockResolvedValue(
+      homeView({
+        firstTime: false,
+        plan: null,
+        setupState: 'SKIPPED',
+        today: FIRST_DAY,
+        nextClass: { classId: 7, classTitle: 'At school', lessonId: 38, lessonTitle: 'Meeting a classmate' },
+      }),
+    )
+    const { wrapper } = await mountPage()
+    const rail = wrapper.get('[data-testid="home-today"]')
+    expect(rail.text()).toContain('Meeting a classmate')
+    expect(rail.text()).toContain('Class · At school · no XP')
+    expect(rail.get('a[href="/student/classes/7/lessons/38"]').text()).toBe('Open lesson')
+    expect(wrapper.find('[data-testid="home-week"]').exists()).toBe(false)
   })
 
   it('names only the mistakes included in the review opened from Home', async () => {
@@ -413,6 +438,27 @@ describe('StudentHomePage', () => {
 
     expect(wrapper.find('[data-testid="home-email"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it('retains a confirmed address and the rest of a concurrent home refresh', async () => {
+    const email = { email: 'learner@example.com', confirmed: false, deliveryAvailable: true }
+    const refresh = deferred<HomeView>()
+    api.home.mockResolvedValueOnce(homeView({ email })).mockReturnValueOnce(refresh.promise)
+    api.resend.mockRejectedValueOnce({
+      response: { status: 400, data: { message: 'Your email address is already confirmed.' } },
+    })
+    const { wrapper } = await mountPage()
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+    await wrapper.get('[data-testid="send-again"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="home-email"]').exists()).toBe(false)
+
+    refresh.resolve(homeView({ firstName: 'Sue', email, today: today({ todayXp: 36 }) }))
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toContain('Sue')
+    expect(wrapper.get('[data-testid="home-today"]').text()).toContain('36 / 30 XP')
+    expect(wrapper.find('[data-testid="home-email"]').exists()).toBe(false)
   })
 
   it('keeps a refreshed confirmation when the older resend reply arrives late', async () => {

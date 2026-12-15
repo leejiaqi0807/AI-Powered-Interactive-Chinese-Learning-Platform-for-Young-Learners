@@ -120,6 +120,8 @@ class TransactionalEmailDispatcherTests {
         }
         var unspecifiedLanguage = dispatcher.supportReply(EMAIL, null, 1042, "Can't\u000Bsign\tin", reply, helpLink, false);
         assertThat(unspecifiedLanguage.subject()).isEqualTo(subject);
+        var unicode = dispatcher.supportReply(EMAIL, "en", 1042, "Can't\u0085sign\u2028\u2029in", reply, helpLink, true);
+        assertThat(unicode.subject()).isEqualTo(subject);
         assertThat(unspecifiedLanguage.body()).endsWith("For more help with request #1042, use the MandarinSpark contact form." + LINE + helpLink);
     }
 

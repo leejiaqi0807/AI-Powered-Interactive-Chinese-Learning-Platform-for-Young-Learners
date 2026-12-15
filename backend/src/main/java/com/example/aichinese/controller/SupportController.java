@@ -54,10 +54,11 @@ public class SupportController {
     @PostMapping("/{number}/replies")
     public ApiResponse<LearnerSupport.Conversation> followUp(
             @AuthenticationPrincipal SecurityUserDetails currentUser, @PathVariable int number,
-            @RequestParam UUID operationId, @Valid @RequestBody SupportReplyRequest reply) {
+            @RequestParam UUID operationId, @RequestParam(required = false) Long lastMessageId,
+            @Valid @RequestBody SupportReplyRequest reply) {
         rateLimiter.checkLearnerSupportAllowed(currentUser.getUserId());
         return ApiResponse.success("Support request sent.",
-                supportService.followUp(currentUser, number, reply.body(), operationId));
+                supportService.followUp(currentUser, number, reply.body(), operationId, lastMessageId));
     }
 
     @PostMapping("/{number}/solve")

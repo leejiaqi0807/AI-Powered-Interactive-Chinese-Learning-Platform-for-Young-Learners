@@ -15,6 +15,12 @@ describe('CSV text', () => {
     )
   })
 
+  it('checks control characters after spaces and keeps plain indentation', () => {
+    expect(toCsv([[' \tvalue', '\u3000\rvalue', '\uFEFF\nvalue', '  text', '  ', '']])).toBe(
+      '\' \tvalue,"\'\u3000\rvalue","\'\uFEFF\nvalue",  text,  ,\r\n',
+    )
+  })
+
   it('joins rows with CRLF and returns empty string for an empty dataset', () => {
     expect(toCsv([])).toBe('')
     expect(toCsv([['Metric', 'Value'], ['Users', 15], []])).toBe('Metric,Value\r\nUsers,15\r\n\r\n')

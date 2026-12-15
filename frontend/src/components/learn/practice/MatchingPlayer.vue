@@ -2,7 +2,7 @@
   <div class="practice-player">
     <p class="practice-counter" aria-live="polite" data-testid="practice-counter">{{ counterLabel }}</p>
 
-    <div class="practice-match">
+    <div class="practice-match" :style="{ '--pair-count': set.items.length }">
       <ul ref="words" class="practice-match-column" :aria-label="t('practice.words')">
         <li v-for="item in set.items" :key="item.key">
           <button
@@ -116,12 +116,11 @@
 import { computed, nextTick, ref, shallowRef, useId } from 'vue'
 
 import { focusStayedOrDropped } from '@/utils/focus'
-import { retryableSubmission } from '@/utils/retryableSubmission'
 import { practiceApi } from '@/api/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
-import type { PracticeItem, PracticeItemAnswer, PracticeSet } from '@/types/learn'
+import type { PracticeItem, PracticeSet } from '@/types/learn'
 
 import PracticeFeedback from './PracticeFeedback.vue'
 import PracticeHint from './PracticeHint.vue'
@@ -230,40 +229,12 @@ function meaningLabel(meaning: string, word: PracticeItem | undefined): string {
 const answers = computed(() =>
   props.set.items.map((item) => ({ itemKey: item.key, answer: pairs.value.get(item.key) ?? null })),
 )
-const checkedPairs = new Map<
-  string,
-  { answer: string | null; submission: ReturnType<typeof retryableSubmission>; correct?: boolean }
->()
-
-/** A partial failure keeps confirmed pairs and retries only unconfirmed or changed answers. */
-async function checkPair(answer: PracticeItemAnswer) {
-  const { itemKey } = answer
-  let pair = checkedPairs.get(itemKey)
-  if (!pair || pair.answer !== answer.answer) {
-    pair = { answer: answer.answer, submission: retryableSubmission() }
-    checkedPairs.set(itemKey, pair)
-  }
-  if (pair.correct !== undefined) return { itemKey, correct: pair.correct, recordedMistake: false }
-
-  const { type, id } = props.set
-  const { correct } = await pair.submission.send(answer, (key) => practiceApi.check(type, id, answer, key))
-  pair.correct = correct
-  return { itemKey, correct, recordedMistake: !correct }
-}
-
 async function checkPairs(): Promise<void> {
   if (locked.value || pairs.value.size < props.set.items.length) return
   const focusAtSubmit = document.activeElement
-  const verdicts = await run.submit(async () => {
-    const checks = await Promise.allSettled(answers.value.map(checkPair))
-    if (checks.some((check) => check.status === 'fulfilled' && check.value.recordedMistake)) run.progressChanged()
-    return checks.map((check) => {
-      if (check.status === 'rejected') throw check.reason
-      return [check.value.itemKey, check.value.correct] as const
-    })
-  })
+  const verdicts = await run.checkPairs(answers.value)
   if (!verdicts) return
-  results.value = new Map(verdicts)
+  results.value = verdicts
   await nextTick()
   if (focusStayedOrDropped(focusAtSubmit)) resultButton.value?.focus()
 }

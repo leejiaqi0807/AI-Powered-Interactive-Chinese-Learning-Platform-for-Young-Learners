@@ -26,6 +26,7 @@
 import type { TavusElement, TavusEventMap } from '@tavus/embed'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { XiaomeiTurn } from '@/types/ai'
 
 import XiaomeiAvatar from './XiaomeiAvatar.vue'
@@ -42,41 +43,46 @@ const EMBED_OPTIONS = JSON.stringify({ customization: { conversation: { unique_m
 const embed = ref<TavusElement | null>(null)
 const loaded = ref(false)
 const ready = ref(false)
-let active = true
+const { guardRequest } = useStaleGuard()
+const isStale = guardRequest()
+// Bound initial loading only. The learner may take as long as needed to answer the browser prompt.
+const READY_TIMEOUT_MS = 30_000
+let readyTimer: ReturnType<typeof setTimeout> | undefined
 
 async function startConversation(): Promise<void> {
-  if (!active || ready.value) return
+  if (isStale() || ready.value) return
+  clearTimeout(readyTimer)
   if (!embed.value?.startConversation) return emit('failed')
   ready.value = true
   try {
     await embed.value.startConversation()
   } catch {
-    if (active) emit('failed')
+    if (!isStale()) emit('failed')
   }
 }
 
 function onConnected(): void {
-  if (active) emit('connected')
+  if (!isStale()) emit('connected')
 }
 
 function onEnded(): void {
-  if (active) emit('ended')
+  if (!isStale()) emit('ended')
 }
 
 function onModeChange(event: Event): void {
-  if (!active) return
+  if (isStale()) return
   if ((event as CustomEvent<TavusEventMap['tavus:mode-change']>).detail?.mode === 'unavailable') {
     emit('failed')
   }
 }
 
 function onTavusError(event: Event): void {
-  if (!active) return
+  if (isStale()) return
   emit('failed', (event as CustomEvent<TavusEventMap['tavus:error']>).detail?.code)
 }
 
 function onProtocolMessage(event: Event): void {
-  if (!active) return
+  if (isStale()) return
   const speechEvent = (
     event as CustomEvent<{
       event_type?: string
@@ -96,16 +102,19 @@ function onProtocolMessage(event: Event): void {
 }
 
 onMounted(async () => {
+  readyTimer = setTimeout(() => {
+    if (!isStale() && !ready.value) emit('failed')
+  }, READY_TIMEOUT_MS)
   try {
     await import('@tavus/embed')
-    if (active) loaded.value = true
+    if (!isStale()) loaded.value = true
   } catch {
-    if (active) emit('failed')
+    if (!isStale()) emit('failed')
   }
 })
 
 onBeforeUnmount(async () => {
-  active = false
+  clearTimeout(readyTimer)
   try {
     await embed.value?.endConversation?.()
   } catch {

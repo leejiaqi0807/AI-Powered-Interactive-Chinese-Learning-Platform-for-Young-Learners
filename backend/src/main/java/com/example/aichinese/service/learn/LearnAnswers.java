@@ -53,8 +53,12 @@ public final class LearnAnswers {
     public static boolean isCorrect(LearnQuestionType type, String expected, String given) {
         String key = normalize(expected);
         String response = normalize(given);
-        return !response.isEmpty() && (response.equals(key)
-                || (type == LearnQuestionType.TRANSLATE_BUILD && response.equals(TRANSLATION_ALTERNATIVES.get(key))));
+        if (response.isEmpty()) {
+            return false;
+        }
+        return response.equals(key) || (type == LearnQuestionType.TRANSLATE_BUILD
+                && (response.equals(TRANSLATION_ALTERNATIVES.get(key))
+                        || key.equals(TRANSLATION_ALTERNATIVES.get(response))));
     }
 
     public static String normalize(String value) {
@@ -65,8 +69,8 @@ public final class LearnAnswers {
      * The first answer to each question of a finished run, in answer order. A null first answer is a recorded skip, not
      * an absent question, so a later answer does not replace it.
      */
-    static <T, K> Map<K, String> firstAnswers(List<T> answers, Function<T, K> question, Function<T, String> answer) {
-        Map<K, String> first = new LinkedHashMap<>();
+    static <T, K, V> Map<K, V> firstAnswers(List<T> answers, Function<T, K> question, Function<T, V> answer) {
+        Map<K, V> first = new LinkedHashMap<>();
         for (T given : answers) {
             K key = question.apply(given);
             if (!first.containsKey(key)) {
@@ -98,7 +102,12 @@ public final class LearnAnswers {
         tiles.addAll(extras);
         Collections.shuffle(tiles, new Random(seed));
         if (tiles.subList(0, answer.size()).equals(answer)) {
-            Collections.rotate(tiles, 1);
+            for (int i = 1; i < tiles.size(); i++) {
+                if (!tiles.getFirst().equals(tiles.get(i))) {
+                    Collections.swap(tiles, 0, i);
+                    break;
+                }
+            }
         }
         return List.copyOf(tiles);
     }

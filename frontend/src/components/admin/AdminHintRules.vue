@@ -115,7 +115,11 @@ type EditableHintRule = { -readonly [K in keyof HintPolicyLevel]: HintPolicyLeve
  * never have hints, and a class lesson quiz has none until an admin allows SparkBot hints for that lesson (the lesson
  * editor's Quiz tab). Saved on its own.
  */
-const emit = defineEmits<{ saved: [message: string] }>()
+const emit = defineEmits<{
+  dirty: [value: boolean]
+  saving: [result: Promise<boolean>]
+  saved: [message: string]
+}>()
 
 const SUGGESTED_DELAYS = [10, 15, 20, 30, 45, 60, 90, 120]
 
@@ -159,19 +163,27 @@ const changed = computed(() => {
   })
 })
 
-async function save(): Promise<void> {
+watch(changed, (dirty) => emit('dirty', dirty))
+
+function save(): void {
   const original = resource.data.value
   if (!original || saving.value || conflict.value || !changed.value) return
+  emit('saving', saveRules(original.revision))
+}
+
+async function saveRules(revision: string): Promise<boolean> {
   const isStale = guardRequest()
   saving.value = true
   saveFailure.value = null
   try {
-    const saved = await adminAiApi.saveHintPolicy(rows.value, original.revision)
-    if (isStale()) return
+    const saved = await adminAiApi.saveHintPolicy(rows.value, revision)
+    if (isStale()) return false
     resource.replace(saved)
     emit('saved', t('adminAi.hintsSaved'))
+    return true
   } catch (reason) {
     if (!isStale()) saveFailure.value = { reason }
+    return false
   } finally {
     if (!isUnmounted()) {
       saving.value = false

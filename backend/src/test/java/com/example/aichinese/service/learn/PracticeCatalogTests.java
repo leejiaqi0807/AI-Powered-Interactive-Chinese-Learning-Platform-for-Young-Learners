@@ -94,6 +94,19 @@ class PracticeCatalogTests {
     }
 
     @Test
+    void tracingCountsOnlyBaseCharactersAndKeepsTheAuthoredForms() {
+        var invisible = PracticeItemDto.word("\u200B\u202E\uFE0F", null, null);
+        var empty = new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(invisible), 1, List.of());
+        assertHttpError(() -> catalog.update(new TracingExercise(), empty), 400, "Add the characters to write.");
+
+        var item = PracticeItemDto.word("中\uFE0F\u200B𠀀\uDB40\uDD00 文", null, null);
+        var set = new TracingExercise();
+        catalog.update(set, new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(item), 10, List.of(4, 2, 4)));
+        assertThat(set.getTargetCharacter()).isEqualTo(item.hanzi());
+        assertThat(catalog.content(set).characterStrokes()).containsExactly(4, 2, 4);
+    }
+
+    @Test
     void tracingValidationEnforcesPerCharacterStrokeBoundsEvenWithoutPerCharacterList() {
         PracticeItemDto twoChars = PracticeItemDto.word("你好", "nǐ hǎo", "hello");
         var tooFew = new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(twoChars), 1, List.of());

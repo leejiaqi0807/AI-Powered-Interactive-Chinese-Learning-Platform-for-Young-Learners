@@ -194,16 +194,17 @@ export interface PracticeCheckLesson {
 /** UTF-16 length limit for each prompt and response snapshot submitted with an AI report. */
 export const AI_REPORT_SNAPSHOT_LIMIT = 4000
 
-/** The answer or practice check attached to a report. */
-export interface AiReportAttachment {
-  featureKey: Exclude<AiFeatureKey, 'QUIZ_DRAFT'>
-  chatMessageId?: number
-  practiceCheckId?: number
-  promptSnapshot?: string
-  aiResponseSnapshot?: string
-}
+/** Stored answers are resolved from their owner’s record. All other reports need the displayed answer. */
+export type AiReportAttachment =
+  | { featureKey: 'CHAT_TUTOR'; chatMessageId: number }
+  | { featureKey: 'PRACTICE_CHECK'; practiceCheckId: number }
+  | {
+      featureKey: Exclude<AiFeatureKey, 'QUIZ_DRAFT' | 'CHAT_TUTOR' | 'PRACTICE_CHECK'>
+      promptSnapshot?: string
+      aiResponseSnapshot: string
+    }
 
-export interface AiReportPayload extends AiReportAttachment {
+export type AiReportPayload = AiReportAttachment & {
   reasonCategory: AiResponseReportReason
   description?: string | null
 }

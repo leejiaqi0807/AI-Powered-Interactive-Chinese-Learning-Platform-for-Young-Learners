@@ -126,16 +126,16 @@ export const aiHelperApi = {
     return apiGet<StudentAiResponseReportResponse>('/ai/reports/' + id)
   },
   report(payload: AiReportPayload, operationId: string) {
-    const { promptSnapshot, aiResponseSnapshot } = payload
-    return apiPost<StudentAiResponseReportResponse>(
-      '/ai/reports',
-      {
-        ...payload,
-        promptSnapshot: promptSnapshot && redactAndTruncate(promptSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
-        aiResponseSnapshot: aiResponseSnapshot && redactAndTruncate(aiResponseSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
-      },
-      withOperationId(operationId),
-    )
+    const data =
+      'aiResponseSnapshot' in payload
+        ? {
+            ...payload,
+            promptSnapshot:
+              payload.promptSnapshot && redactAndTruncate(payload.promptSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
+            aiResponseSnapshot: redactAndTruncate(payload.aiResponseSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
+          }
+        : payload
+    return apiPost<StudentAiResponseReportResponse>('/ai/reports', data, withOperationId(operationId))
   },
 }
 
@@ -191,10 +191,14 @@ export const adminAiApi = {
   },
   /**
    * Copies a saved custom text or photo feature to every text feature that is not Off (and to handwriting when the
-   * provider reads photos). `expectedRevision` is the source feature's `revision` as shown (409 when it changed).
+   * provider reads photos). Check the source and all affected targets against the versions shown at confirmation.
    */
-  applyProviderToAll(from: AiProviderFeature, expectedRevision: number) {
-    return apiPost<AdminAiProviders>('/admin/ai/providers/apply-to-all', undefined, {
+  applyProviderToAll(
+    from: AiProviderFeature,
+    expectedRevision: number,
+    targetRevisions: Partial<Record<AiProviderFeature, number>>,
+  ) {
+    return apiPost<AdminAiProviders>('/admin/ai/providers/apply-to-all', targetRevisions, {
       params: { from, expectedRevision },
     })
   },

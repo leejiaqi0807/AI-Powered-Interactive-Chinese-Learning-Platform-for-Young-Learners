@@ -105,6 +105,36 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void documentsTheFieldsClientsUseToRetryAndDetectStaleChanges() throws Exception {
+        JsonNode document = apiDocument();
+        JsonNode paths = document.required("paths");
+        JsonNode account = responseData(document, paths.required("/api/v1/users/me/account").required("get"));
+        assertTrue(account.required("properties").has("pendingChangeId"));
+        assertFalse(account.required("properties").has("pendingChange"));
+        assertTrue(hasQueryParam(paths.required("/api/v1/users/me/email-change").requiredAt("/delete/parameters"),
+                "expectedChangeId"));
+
+        String classes = "/api/v1/students/classes";
+        JsonNode join = paths.required(classes + "/{classId}/join").required("post");
+        assertTrue(hasQueryParam(join.required("parameters"), "requestId"));
+        JsonNode enrolment = responseData(document, join);
+        assertTrue(enrolment.required("properties").has("id"));
+        assertTrue(enrolment.required("properties").has("requestId"));
+        assertTrue(hasQueryParam(paths.required(classes + "/{classId}/leave").requiredAt("/post/parameters"),
+                "expectedEnrolmentId"));
+        JsonNode submit = paths.required(classes + "/quiz-attempts/{attemptId}/submit").required("post");
+        assertFalse(submit.required("requestBody").path("required").asBoolean());
+        JsonNode answers = jsonRequest(document, submit).requiredAt("/properties/expectedAnswers/items");
+        assertTrue(component(document, answers).required("properties").has("questionId"));
+
+        JsonNode check = paths.required("/api/v1/students/practice/{type}/sets/{setId}/check-pairs").required("post");
+        assertTrue(hasQueryParam(check.required("parameters"), "operationId"));
+        assertTrue(hasQueryParam(check.required("parameters"), "expectedRevision"));
+        assertTrue(jsonRequest(document, check).required("properties").has("answers"));
+        assertTrue(responseData(document, check).required("properties").has("correctByItem"));
+    }
+
+    @Test
     void distinguishesNestedAdminRecordsWithTheSameJavaName() throws Exception {
         JsonNode document = apiDocument();
         JsonNode paths = document.required("paths");

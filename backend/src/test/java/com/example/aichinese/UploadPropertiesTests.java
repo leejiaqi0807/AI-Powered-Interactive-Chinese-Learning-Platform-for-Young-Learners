@@ -46,6 +46,16 @@ class UploadPropertiesTests {
     }
 
     @Test
+    void inMemoryPracticeUploadsMustFitByteArraysAndEncodedImageUrls() {
+        UploadProperties properties = new UploadProperties();
+        properties.setAiAudioMaxFileSize(DataSize.ofMegabytes(2047));
+        properties.setAiImageMaxFileSize(DataSize.ofMegabytes(1535));
+        assertRejects(() -> properties.setAiAudioMaxFileSize(DataSize.ofGigabytes(2)), FILE_SIZE_MESSAGE);
+        assertRejects(() -> properties.setAiImageMaxFileSize(DataSize.ofMegabytes(1536)), FILE_SIZE_MESSAGE);
+        properties.setSupportScreenshotMaxFileSize(DataSize.ofGigabytes(10));
+    }
+
+    @Test
     void rejectsBlankDirectories() {
         UploadProperties properties = new UploadProperties();
 

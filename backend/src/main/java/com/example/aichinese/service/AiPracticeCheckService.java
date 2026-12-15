@@ -222,9 +222,8 @@ public class AiPracticeCheckService {
     }
 
     /**
-     * Deletes one of the student's checks at once: it leaves Recent checks and can no longer be reported, and its Undo
-     * ({@link #restore}) brings it back while {@link #UNDO_WINDOW} lasts; then it is deleted for good. A report about it
-     * keeps its own copy of the score.
+     * Hides the check immediately and prevents new reports. After the {@link #UNDO_WINDOW}, the next save,
+     * delete or restore for this learner removes the row. Existing reports keep their own copy of the score.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(SecurityUserDetails currentUser, Long id) {

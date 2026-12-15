@@ -30,6 +30,7 @@
             class="btn btn-secondary"
             type="button"
             :disabled="exporting"
+            :aria-describedby="totalItems > EXPORT_LIMIT ? `${baseId}-export-limit` : undefined"
             :aria-busy="exporting"
             @click="exportCsv"
           >
@@ -38,6 +39,9 @@
           </button>
         </div>
 
+        <p v-if="totalItems > EXPORT_LIMIT" :id="`${baseId}-export-limit`" class="admin-meta">
+          {{ t('common.csvLimit', { limit: formatNumber(EXPORT_LIMIT) }) }}
+        </p>
         <div class="admin-filters">
           <div class="field">
             <label class="field-label" :for="`${baseId}-feature`">{{ t('adminAi.feature') }}</label>
@@ -209,6 +213,7 @@ const RESULT_META: Readonly<Record<AiResultStatus, { labelKey: string; tone: Pil
   FAILED: { labelKey: 'adminAi.failed', tone: 'danger' },
 }
 const PAGE_SIZE = 10
+const EXPORT_LIMIT = 10_000 // AiLogService.MAX_EXPORT_ROWS
 
 const { t } = useLocalMessages({ adminAi: adminAiMessages, opsLabels: opsLabelMessages })
 const route = useRoute()
@@ -249,6 +254,7 @@ function writeAddress(): void {
 const {
   items: rows,
   displayedPage,
+  totalItems,
   totalPages,
   goToPage,
 } = useServerPage(logResource, page, {

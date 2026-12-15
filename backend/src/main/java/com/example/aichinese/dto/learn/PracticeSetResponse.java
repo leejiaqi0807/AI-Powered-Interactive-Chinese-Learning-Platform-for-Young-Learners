@@ -31,7 +31,8 @@ public record PracticeSetResponse(
         Integer strokeCount,
         List<Integer> characterStrokes,
         LocalDateTime runStartedAt,
-        String runSignature) {
+        String runSignature,
+        String revision) {
 
     @Override
     public String toString() {

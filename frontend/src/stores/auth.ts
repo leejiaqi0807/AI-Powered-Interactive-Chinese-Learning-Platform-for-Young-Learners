@@ -64,10 +64,16 @@ export const useAuthStore = defineStore('auth', () => {
    * this announcement the other tabs would go on showing the account until their next refresh fails.
    */
   function clearSessionInAllTabs(): void {
+    const userId = currentUser.value?.id ?? null
     clearSession()
-    // The account changed or was removed: the next sign-in starts empty, as on a shared computer.
+    forgetSignedOutAccount(userId)
+  }
+
+  /** A delayed response can arrive after a different account claimed the shared browser session. */
+  function forgetSignedOutAccount(userId: number | null): void {
     endedSessionEmail.value = null
-    announceSessionOwner(null)
+    const owner = sessionOwner()
+    if (owner === undefined || owner === userId) announceSessionOwner(null)
   }
 
   async function runRestore(): Promise<void> {
@@ -250,9 +256,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
     // Whether the session ended here or expired concurrently (without a new sign-in starting), honour the explicit
     // sign-out by clearing the remembered email and notifying other tabs unless another tab claimed another account.
-    endedSessionEmail.value = null
-    const owner = sessionOwner()
-    if (owner === undefined || owner === signingOutUserId) announceSessionOwner(null)
+    forgetSignedOutAccount(signingOutUserId)
     return true
   }
 
@@ -267,6 +271,9 @@ export const useAuthStore = defineStore('auth', () => {
   function followOtherTabSession(announcement: string | null): void {
     const userId = sessionOwner(announcement)
     if (userId === undefined) return
+    // Storage events are queued. Another sign-in may already have replaced this announcement.
+    const latest = safeGetItem(storageKeys.sessionOwner)
+    if (latest !== null && latest !== announcement) return
     if (currentUser.value && userId !== currentUser.value.id) {
       // The invalidation event ends the session synchronously (main.ts), which keeps the address of the account.
       invalidateAuthSession(getAuthSessionVersion())

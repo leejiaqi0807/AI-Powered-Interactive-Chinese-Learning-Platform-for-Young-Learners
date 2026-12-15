@@ -22,6 +22,7 @@ function translatorFor(locale: 'en' | 'ms' | 'zh-CN') {
 }
 
 const greetings: AdminUnitRow = {
+  updatedAt: '2026-05-10T08:00:00Z',
   id: 1,
   number: 1,
   title: 'Greetings',

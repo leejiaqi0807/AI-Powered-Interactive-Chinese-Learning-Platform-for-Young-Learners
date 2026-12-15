@@ -25,9 +25,10 @@ public final class SensitiveDataRedactor {
             "(?:\\\\\\\\\\\\\\\\|\\\\\\\\\\\\\"|\\\\(?!\")|[^\\\\])*+(?:\\\\\"|\\\\?\\z)";
     private static final String ESCAPED_QUOTED_VALUE = "\\\\\"" + ESCAPED_QUOTED_BODY;
     private static final String SENSITIVE_KEYS =
-            "(?:(?:access|refresh|id|reset|csrf|session|invite|confirm(?:ation)?)[-_ ]?)?(?:token|jwt)"
+            "(?:raw[-_ ]?)?(?:(?:access|refresh|id|reset|csrf|session|invite|run|confirm(?:ation)?)[-_ ]?)?"
+                    + "(?:token|jwt)(?:[-_ ]?hash)?"
                     + "|(?:session[-_ ]?id|jsessionid|sid)"
-                    + "|(?:password|token)[-_ ]?hash"
+                    + "|password[-_ ]?hash"
                     + "|(?:invite|confirm(?:ation)?)[-_ ]?code|invite"
                     + "|(?:(?:current|new|confirm|old)[-_ ]?)?password|passcode|credential"
                     + "|(?:(?:client|app|jwt|signing)[-_ ]?)?secret(?:[-_ ]?(?:key|id))?"

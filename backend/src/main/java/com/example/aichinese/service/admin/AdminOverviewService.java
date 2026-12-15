@@ -1,5 +1,7 @@
 package com.example.aichinese.service.admin;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -24,6 +26,7 @@ import com.example.aichinese.repository.AiUsageLogRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.learn.LearnClock;
+import com.example.aichinese.service.learn.XpService;
 import com.example.aichinese.service.support.SupportService;
 
 import jakarta.persistence.EntityManager;
@@ -136,7 +139,8 @@ public class AdminOverviewService {
     /**
      * Students of existing (not deleted) accounts only, like {@code totalStudents}, so "active of total" cannot exceed
      * the total. A student is active after any learning in the period: a class lesson or quiz, a Learn path lesson or a
-     * practice set. Lessons completed are class lessons and Learn path lessons (a bonus chest or checkpoint is not a
+     * practice answer, finished set, credited mistake review or successful AI tutoring or assessment.
+     * Lessons completed are class lessons and Learn path lessons (a bonus chest or checkpoint is not a
      * lesson), each counted in the period it was first completed: revisiting a completed lesson later does not count.
      */
     private AdminAnalyticsResponse.Learning learning(LocalDateTime start, LocalDateTime end, long totalStudents) {
@@ -151,8 +155,20 @@ public class AdminOverviewService {
                             select c.student.id as id from PracticeCompletion c
                             where c.createdAt >= :start and c.createdAt < :end and c.student.user.deletedAt is null
                             union
+                            select p.student.id as id from PracticeAnswer p
+                            where p.createdAt >= :start and p.createdAt < :end and p.student.user.deletedAt is null
+                            union
+                            select t.student.id as id from PointsTransaction t
+                            where t.createdAt >= :start and t.createdAt < :end and t.student.user.deletedAt is null
+                              and t.sourceType = :review
+                            union
+                            select s.id as id from StudentProfile s join AiUsageLog l on l.user = s.user
+                            where l.createdAt >= :start and l.createdAt < :end and s.user.deletedAt is null
+                              and l.status = SUCCESS and l.featureKey in (CHAT_TUTOR, XIAOMEI_CONVERSATION, PRACTICE_CHECK)
+                            union
                             select a.student.id as id
                         """ + SCORED_ATTEMPTS_IN_PERIOD + ") activeStudents", Long.class)
+                .setParameter("review", XpService.SOURCE_MISTAKES_REVIEW)
                 .setParameter("start", start)
                 .setParameter("end", end)
                 .getSingleResult();
@@ -169,18 +185,22 @@ public class AdminOverviewService {
                 .setParameter("lessonKinds", LearnLessonKind.COUNTED_AS_LESSONS)
                 .getSingleResult();
         QuizStatistics scores = quizStatistics(start, end);
-        Integer quizAverage = scores.average() == null ? null : (int) Math.round(scores.average());
+        Integer quizAverage = scores.average() == null ? null : scores.average().setScale(0, RoundingMode.HALF_UP).intValueExact();
         return new AdminAnalyticsResponse.Learning(active, totalStudents, completed,
                 quizAverage, scores.needsSupport());
     }
 
-    /** The average weights each attempt equally. Each learner below the threshold counts once. */
+    /**
+     * Each attempt has equal weight. Keep guard digits for repeating fractions until aggregation.
+     * Compare the mean at ten decimal places so an exact 60% cannot fall just below the support threshold.
+     */
     private QuizStatistics quizStatistics(LocalDateTime start, LocalDateTime end) {
         return entityManager.createQuery("""
-                        select sum(s.totalPercent) / sum(s.attempts),
-                               count(s.attempts) filter (where s.totalPercent < :threshold * s.attempts)
+                        select round(sum(s.totalPercent) / sum(s.attempts), 10),
+                               count(s.attempts) filter (where round(s.totalPercent / s.attempts, 10) < :threshold)
                         from (
-                            select sum(100.0D * a.score / a.maxScore) as totalPercent, count(a) as attempts
+                            select sum(100 * cast(a.score as BigDecimal(30, 16)) / a.maxScore) as totalPercent,
+                                   count(a) as attempts
                         """ + SCORED_ATTEMPTS_IN_PERIOD + " group by a.student.id) s", QuizStatistics.class)
                 .setParameter("start", start)
                 .setParameter("end", end)
@@ -188,6 +208,6 @@ public class AdminOverviewService {
                 .getSingleResult();
     }
 
-    record QuizStatistics(Double average, Long needsSupport) {
+    record QuizStatistics(BigDecimal average, Long needsSupport) {
     }
 }

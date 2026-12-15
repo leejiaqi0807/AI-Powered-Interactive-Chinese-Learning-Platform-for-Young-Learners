@@ -99,6 +99,7 @@ class PlanViewAssembler {
                 : classes.findOptionalClasses(classIds);
         LearnPathResponse path = learnPath.path(student);
         var units = path.levels().stream().flatMap(level -> level.units().stream())
+                .filter(unit -> unit.lessonCount() > 0)
                 .collect(Collectors.toMap(LearnPathResponse.Unit::id, Function.identity()));
         return new Live(planSteps, path, units, optional.stream()
                 .collect(Collectors.toMap(CoursePackageRepository.OptionalClass::id, Function.identity())), joined, clock.today());
@@ -164,6 +165,7 @@ class PlanViewAssembler {
                 .orElse(null);
         PlanResponses.Milestone milestone = milestone(plan, steps);
         return new PlanResponses.Summary(
+                plan.getId(),
                 plan.getGoalTitle(),
                 plan.getReason(),
                 plan.getDeadline(),
@@ -256,7 +258,7 @@ class PlanViewAssembler {
             }
             steps.add(new PlanResponses.Step(step.getPosition(), step.getStepKind(), unit.id(), unit.title(),
                     unit.titleZh(), unit.number(), unit.lessonCount(), unit.completedCount(),
-                    percent(unit.completedCount(), unit.lessonCount()), status, false, step.isQuickReview(),
+                    RewardRules.progressPercent(unit.completedCount(), unit.lessonCount()), status, false, step.isQuickReview(),
                     step.getWeekFrom(), step.getWeekTo(), null, step.getReason(), goals,
                     current ? nextLesson(live.path(), checkpoint) : null));
         }
@@ -344,10 +346,14 @@ class PlanViewAssembler {
                 total += archivedJoined ? stepDone : step.lessonCount();
             }
         }
-        int percent = percent(done, total);
+        int percent = RewardRules.progressPercent(done, total);
         LocalDate weekStart = weekStart(plan, today);
         Set<LocalDate> goalDays = xpService.goalDays(student, weekStart, today);
         int daysThisWeek = goalDays.size();
+        // A plan may lose every required lesson to unpublishing or have only optional classes left.
+        if (total == 0) {
+            return new PlanResponses.Progress(0, PlanResponses.PlanStatus.NO_LESSONS, daysThisWeek, 0);
+        }
         // The learner gives the plan time each day: a day of this plan week before today without the daily goal is a
         // study day behind (today can still be made up).
         int daysBehind = weekStart.isBefore(today)
@@ -356,14 +362,14 @@ class PlanViewAssembler {
         long elapsed = Math.max(0, ChronoUnit.DAYS.between(plan.getStartsOn(), today));
         int expected = (int) Math.min(100, elapsed * 100 / (plan.getTotalWeeks() * 7L));
         PlanResponses.PlanStatus status;
-        if (total > 0 && done >= total) {
+        if (done >= total) {
             status = PlanResponses.PlanStatus.COMPLETE;
         } else if (daysBehind > 0) {
             status = PlanResponses.PlanStatus.BEHIND;
         } else if (elapsed == 0 && daysThisWeek == 0) {
             status = PlanResponses.PlanStatus.STARTS_TODAY;
         } else {
-            status = total == 0 || percent + ON_TRACK_TOLERANCE >= expected
+            status = percent + ON_TRACK_TOLERANCE >= expected
                     ? PlanResponses.PlanStatus.ON_TRACK
                     : PlanResponses.PlanStatus.BEHIND;
         }
@@ -435,9 +441,5 @@ class PlanViewAssembler {
             }
         }
         return null;
-    }
-
-    private static int percent(int done, int total) {
-        return Math.min(100, RewardRules.accuracyPercent(done, total));
     }
 }

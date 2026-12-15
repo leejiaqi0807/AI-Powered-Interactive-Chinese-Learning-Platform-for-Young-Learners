@@ -59,7 +59,7 @@
                     type="email"
                     :value="settings.email"
                     readonly
-                    :aria-describedby="pendingEmail ? 'account-email-pending' : undefined"
+                    :aria-describedby="settings.pendingEmail ? 'account-email-pending' : undefined"
                   />
                   <button
                     ref="changeEmailButton"
@@ -73,14 +73,16 @@
                   </button>
                 </div>
                 <!-- A change waits for its link: send it again, or cancel the change (its link stops working). -->
-                <p v-if="pendingEmail" class="field-hint" data-testid="account-email-pending">
-                  <span id="account-email-pending">{{ t('account.emailPending', { email: pendingEmail }) }}</span>
+                <p v-if="settings.pendingEmail" class="field-hint" data-testid="account-email-pending">
+                  <span id="account-email-pending">{{
+                    t('account.emailPending', { email: settings.pendingEmail })
+                  }}</span>
                   <span aria-hidden="true"> · </span>
                   <button
                     ref="resendEmailButton"
                     class="btn btn-link"
                     type="button"
-                    :disabled="pendingBusy"
+                    :disabled="pendingBusy || !settings.pendingChangeId"
                     data-testid="account-email-resend"
                     @click="changePendingEmail('resend')"
                   >
@@ -91,7 +93,7 @@
                     ref="cancelEmailButton"
                     class="btn btn-link"
                     type="button"
-                    :disabled="pendingBusy"
+                    :disabled="pendingBusy || !settings.pendingChangeId"
                     data-testid="account-email-cancel"
                     @click="changePendingEmail('cancel')"
                   >
@@ -248,6 +250,7 @@
     <AccountEmailChangeDialog
       v-if="emailDialogOpen && settings"
       :current-email="settings.email"
+      :pending-change-id="settings.pendingChangeId"
       @close="emailDialogOpen = false"
       @requested="onEmailChangeRequested"
     />
@@ -286,7 +289,8 @@ import { accountMessages } from '@/plugins/accountMessages'
 import { appLocale } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
 import type { UserRole } from '@/types/api'
-import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import type { AccountSettingsResponse, EmailChangeResponse } from '@/types/ops'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -349,7 +353,6 @@ async function retryDailyGoal(): Promise<void> {
   )
 }
 
-const pendingEmail = ref<string | null>(null)
 const profile = reactive<{ name: string; dailyGoal: number | null }>({ name: '', dailyGoal: null })
 const dailySummary = ref(false)
 
@@ -360,7 +363,6 @@ watch(
   (value) => {
     if (!value) return
     profile.name = value.fullName
-    pendingEmail.value = value.pendingEmail
     dailySummary.value = Boolean(value.notifications.reviewQueues)
   },
   { once: true },
@@ -531,6 +533,7 @@ const cancelEmailButton = ref<HTMLButtonElement | null>(null)
 const pendingBusy = ref(false)
 const pendingFailure = shallowRef<{ reason: unknown; action: 'resend' | 'cancel' } | null>(null)
 const pendingError = computed(() => {
+  if (settings.value?.pendingEmail && !settings.value.pendingChangeId) return t('account.emailChangeUnavailable')
   const failure = pendingFailure.value
   if (!failure) return null
   if (isWriteOutcomeUnknown(failure.reason)) {
@@ -542,47 +545,59 @@ const pendingError = computed(() => {
   )
 })
 
-function onEmailChangeRequested(nextPendingEmail: string): void {
-  pendingEmail.value = nextPendingEmail
+function setPendingChange(change: Pick<AccountSettingsResponse, 'pendingEmail' | 'pendingChangeId'> | null): void {
+  if (!settings.value) return
+  settings.value = {
+    ...settings.value,
+    pendingEmail: change?.pendingEmail ?? null,
+    pendingChangeId: change?.pendingChangeId ?? null,
+  }
+}
+
+function onEmailChangeRequested(change: EmailChangeResponse): void {
+  setPendingChange(change)
   pendingFailure.value = null
   emailDialogOpen.value = false
-  showToast(t('account.emailLinkSent', { email: nextPendingEmail }))
+  showToast(t('account.emailLinkSent', { email: change.pendingEmail }))
 }
 
 function onPasswordChanged(): void {
   // Changing the password retires any open email-change confirmation on the server (AuthService.changePassword).
-  pendingEmail.value = null
+  setPendingChange(null)
   pendingFailure.value = null
   showToast(t('account.passwordChanged'))
 }
 
 /** A pending change can get a new link or be cancelled; restoring focus when the pending row unmounts or re-enables. */
 async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
-  if (pendingBusy.value) return
+  const changeId = settings.value?.pendingChangeId
+  if (pendingBusy.value || !changeId) return
   const version = getAuthSessionVersion()
   pendingBusy.value = true
   if (!toastAction.value) hideToast()
   pendingFailure.value = null
   try {
     if (action === 'resend') {
-      const result = await accountOpsApi.resendEmailChange()
+      const result = await accountOpsApi.resendEmailChange(changeId)
       if (!canUpdatePage(version)) return
-      pendingEmail.value = result.pendingEmail
+      setPendingChange(result)
       showToast(t('account.emailLinkSentAgain'))
     } else {
-      await accountOpsApi.cancelEmailChange()
+      await accountOpsApi.cancelEmailChange(changeId)
       if (!canUpdatePage(version)) return
-      pendingEmail.value = null
+      setPendingChange(null)
       showToast(t('account.emailChangeCancelled'))
     }
   } catch (reason) {
     if (!canUpdatePage(version)) return
     const latest =
-      action === 'cancel' && isWriteOutcomeUnknown(reason) ? await accountOpsApi.settings().catch(() => null) : null
+      apiErrorStatus(reason) === 409 || isWriteOutcomeUnknown(reason)
+        ? await accountOpsApi.settings().catch(() => null)
+        : null
     if (!canUpdatePage(version)) return
-    if (latest) pendingEmail.value = latest.pendingEmail
+    if (latest) setPendingChange(latest)
     else if (action === 'resend' && hasServerMessage(reason, SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE))
-      pendingEmail.value = null
+      setPendingChange(null)
 
     if (latest && !latest.pendingEmail) showToast({ text: t('account.noPendingEmailChange'), tone: 'info' })
     else pendingFailure.value = { reason, action }

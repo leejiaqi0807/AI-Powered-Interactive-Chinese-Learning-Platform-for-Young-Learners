@@ -76,6 +76,14 @@ public class SupportRequest extends BaseEntity {
     @Column(name = "closed_by", length = 20)
     private SupportClosedBy closedBy;
 
+    /** A learner follow-up or an unconfirmed delivery leaves the request in the staff queue. */
+    public void markWaiting() {
+        status = SupportRequestStatus.OPEN;
+        lastSupportReplyAt = null;
+        closesAt = null;
+        setUpdatedAt(LocalDateTime.now());
+    }
+
     /** A delivered reply can finish after the request was solved. Keep its time without reopening the request. */
     public void recordSupportReply(LocalDateTime at) {
         lastSupportReplyAt = at;

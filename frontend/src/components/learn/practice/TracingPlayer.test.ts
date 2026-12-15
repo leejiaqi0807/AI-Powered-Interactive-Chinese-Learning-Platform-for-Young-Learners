@@ -75,7 +75,7 @@ describe('TracingPlayer', () => {
     saved.resolve(practiceResult({ type: 'TRACING' }))
     await flushPromises()
 
-    expect(api.complete).toHaveBeenCalledWith('TRACING', 13, [], 2, expect.any(String))
+    expect(api.complete).toHaveBeenCalledWith('TRACING', 13, [], 2, expect.any(String), 'set-v1')
     expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ recap: 'xué · to learn' })
   })
 

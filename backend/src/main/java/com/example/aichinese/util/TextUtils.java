@@ -24,6 +24,7 @@ public final class TextUtils {
 
     /** ISO control characters and Unicode format/BiDi controls that must not survive answer normalization. */
     private static final Pattern CONTROL_AND_FORMAT_CHARS = Pattern.compile("[\\p{Cc}\\p{Cf}]+");
+    private static final Pattern TRACING_BASE = Pattern.compile("[^\\p{Z}\\p{Cc}\\p{Cf}\\p{Cs}\\p{M}]");
 
     /** U+FEFF, the byte-order mark: not a space for Java, but the browser's {@code trim()} removes it. */
     private static final int ZERO_WIDTH_NO_BREAK_SPACE = 0xFEFF;
@@ -38,6 +39,19 @@ public final class TextUtils {
     /** Removes ISO control ({@code \p{Cc}}) and invisible Unicode format/BiDi ({@code \p{Cf}}) characters. */
     public static String stripControlAndFormat(String value) {
         return value == null ? null : CONTROL_AND_FORMAT_CHARS.matcher(value).replaceAll("");
+    }
+
+    /** One tracing cell per base character. Separators, controls and combining marks have no cell of their own. */
+    public static int tracingCharacterCount(String text) {
+        if (text == null) {
+            return 0;
+        }
+        var matcher = TRACING_BASE.matcher(text);
+        int cells = 0;
+        while (matcher.find()) {
+            cells++;
+        }
+        return cells;
     }
 
     /** Choice labels are selected by id. Preserve case, width, word boundaries and tones when comparing them. */

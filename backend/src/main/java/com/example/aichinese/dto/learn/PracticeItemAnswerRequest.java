@@ -21,7 +21,7 @@ public record PracticeItemAnswerRequest(
         @Size(max = 40, message = "Item is required.")
         String itemKey,
 
-        @Size(max = 300, message = "Answer must not exceed 300 characters.")
+        @Size(max = PracticeItemDto.MAX_ATTEMPT_LENGTH, message = "Answer must not exceed {max} characters.")
         String answer,
 
         AnswerConfidence confidence,

@@ -2,6 +2,7 @@ package com.example.aichinese.learn;
 
 import static com.example.aichinese.learn.HintRules.practiceHint;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -399,6 +400,101 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(pairsPath + "/complete", token, Map.of("answers", matches)))
                 .andExpect(jsonPath("$.data.allCorrect").value(true))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(15));
+    }
+
+    @Test
+    void matchingChecksAWholeBoardAtomicallyAndRetriesWithoutRecordingMoreAnswers() throws Exception {
+        String email = uniqueEmail("matching-board");
+        String student = api.registerStudent(email);
+        var set = practiceSet(PracticeType.MATCHING, "Numbers Match");
+        var items = practiceCatalog.content(set).items();
+        String path = "/api/v1/students/practice/matching/sets/" + set.getId();
+        JsonNode board = api.data(mockMvc.perform(api.authGet(path, student)).andExpect(status().isOk()).andReturn());
+        String revision = board.required("revision").asText();
+        mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(items.getFirst(), board)))
+                .andExpect(status().isOk());
+
+        List<Map<String, String>> pairs = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            // Swap two meanings. The rest match.
+            int match = i < 2 ? 1 - i : i;
+            pairs.add(Map.of("itemKey", items.get(i).key(), "answer", items.get(match).data().meaning()));
+        }
+        String check = path + "/check-pairs";
+        var boardRequest = Map.of("answers", pairs);
+        mockMvc.perform(api.jsonPost(check, student, boardRequest).param("expectedRevision", "old"))
+                .andExpect(status().isConflict());
+        var invalid = new ArrayList<>(pairs);
+        invalid.set(0, pairs.getLast());
+        mockMvc.perform(api.jsonPost(check, student, Map.of("answers", invalid))).andExpect(status().isBadRequest());
+        invalid.set(0, Map.of("itemKey", items.getFirst().key(), "answer", items.getLast().data().meaning()));
+        mockMvc.perform(api.jsonPost(check, student, Map.of("answers", invalid))).andExpect(status().isBadRequest());
+        Long studentId = studentProfile(email).getId();
+        String count = "select count(*) from practice_answers where student_id = ?";
+        assertThat(jdbc.queryForObject(count, Integer.class, studentId)).isZero();
+        String operation = UUID.randomUUID().toString();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            JsonNode result = api.data(mockMvc.perform(api.jsonPost(check, student, boardRequest)
+                    .param("expectedRevision", revision).param("operationId", operation))
+                    .andExpect(status().isOk()).andReturn()).required("correctByItem");
+            assertThat(result.size()).isEqualTo(items.size());
+            for (int i = 0; i < items.size(); i++) {
+                assertThat(result.required(items.get(i).key()).booleanValue()).isEqualTo(i >= 2);
+            }
+        }
+        assertThat(jdbc.queryForObject(count, Integer.class, studentId)).isEqualTo(items.size());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", student))
+                .andExpect(jsonPath("$.data.hintsUsed").value(1));
+        mockMvc.perform(api.authGet("/api/v1/students/mistakes", student)).andExpect(jsonPath("$.data.all").value(2));
+        mockMvc.perform(api.authGet("/api/v1/students/today", student)).andExpect(jsonPath("$.data.todayXp").value(0));
+
+        var correct = items.stream().map(item -> Map.of("itemKey", item.key(), "answer", item.data().meaning())).toList();
+        mockMvc.perform(api.jsonPost(check, student, Map.of("answers", correct)).param("operationId", operation))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost(check, student, Map.of("answers", correct))).andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", student))
+                .andExpect(jsonPath("$.data.hintsUsed").value(1));
+        mockMvc.perform(api.jsonPost(path + "/complete", student, Map.of("answers", correct)))
+                .andExpect(jsonPath("$.data.xp.xpEarned").value(15));
+    }
+
+    @Test
+    void everyTileFitsInAnAttemptAndItsMistakeReview() throws Exception {
+        String student = api.registerStudent(uniqueEmail("long-attempt"));
+        String admin = api.adminToken();
+        String library = "/api/v1/admin/practice-sets/drag-drop";
+        String sentence = "我 " + "来".repeat(98);
+        String extra = "你".repeat(255);
+        var item = Map.of("hanzi", sentence, "meaning", "Long sentence", "distractors", extra);
+        var exercise = Map.of("title", "Long sentence " + uniqueSuffix(), "hskLevel", 1, "items", List.of(item));
+        long id = api.id(mockMvc.perform(api.jsonPost(library, admin, exercise)).andExpect(status().isOk()).andReturn());
+        try {
+            mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
+            String path = "/api/v1/students/practice/drag-drop/sets/" + id;
+            JsonNode question = api.data(mockMvc.perform(api.authGet(path, student)).andExpect(status().isOk())
+                    .andReturn()).required("items").get(0);
+            String key = question.required("key").asText();
+            String attempt = sentence + " " + extra;
+            var answer = Map.of("itemKey", key, "answer", attempt);
+            mockMvc.perform(api.jsonPost(path + "/check", student, answer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(false));
+            mockMvc.perform(api.jsonPost(path + "/complete", student, Map.of("answers", List.of(answer))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.allCorrect").value(false));
+            String review = "/api/v1/students/mistakes/review";
+            JsonNode run = api.data(mockMvc.perform(api.authGet(review, student)).andExpect(status().isOk()).andReturn());
+            long mistake = run.required("questions").get(0).required("id").asLong();
+            var retry = Map.of("questionId", mistake, "answer", extra + " " + sentence);
+            mockMvc.perform(api.jsonPost(review + "/check", student, retry))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(false));
+            mockMvc.perform(api.jsonPost(review + "/complete", student, Map.of("answers", List.of(retry))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.left").value(1));
+            assertThat(jdbc.queryForObject("select your_answer from learning_mistakes where id = ?", String.class, mistake))
+                    .isEqualTo(retry.get("answer"));
+            mockMvc.perform(api.jsonPost(path + "/check", student, Map.of("itemKey", key, "answer", attempt + "啊")))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            deletePracticeSet(PracticeType.DRAG_DROP, id);
+        }
     }
 
     @Test

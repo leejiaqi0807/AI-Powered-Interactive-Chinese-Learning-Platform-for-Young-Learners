@@ -1,6 +1,7 @@
 package com.example.aichinese.service.account;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.CONFLICT;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -79,10 +80,10 @@ public class AccountEmailService {
      * and an address another account took meanwhile is refused.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public EmailChangeResponse resendLink(SecurityUserDetails currentUser, String clientIp) {
+    public EmailChangeResponse resendLink(SecurityUserDetails currentUser, String clientIp, Long expectedChangeId) {
         emailProperties.requireLinkDelivery();
         User user = currentAccount.lock(currentUser);
-        String newEmail = tokenRepository.findLockedPendingToken(user.getId(), LocalDateTime.now())
+        String newEmail = lockPendingChange(user, LocalDateTime.now(), expectedChangeId)
                 .map(EmailChangeToken::getNewEmail)
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, NO_PENDING_CHANGE));
         requestLimiter.checkEmailChangeAllowed(newEmail, clientIp);
@@ -94,11 +95,11 @@ public class AccountEmailService {
      * (the link was opened, or it ran out meanwhile) is no error: the change is over either way.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void cancel(SecurityUserDetails currentUser) {
+    public void cancel(SecurityUserDetails currentUser, Long expectedChangeId) {
         User user = currentAccount.lock(currentUser);
         LocalDateTime now = LocalDateTime.now();
         // Only retire and audit when an unexpired confirmation link is actually waiting.
-        if (tokenRepository.findLockedPendingToken(user.getId(), now).isEmpty()) {
+        if (lockPendingChange(user, now, expectedChangeId).isEmpty()) {
             return;
         }
         tokenRepository.retireOpenTokensForUser(user.getId(), now);
@@ -106,9 +107,17 @@ public class AccountEmailService {
                 "User cancelled their email change; its confirmation link no longer works.");
     }
 
-    /** The address a change waits to confirm: that of the newest link that can still be opened. */
-    public Optional<String> pendingEmail(Long userId) {
-        return tokenRepository.findPendingEmail(userId, LocalDateTime.now());
+    /** Under the account lock, a stale tab cannot replace or cancel another tab's newer link. */
+    private Optional<EmailChangeToken> lockPendingChange(User user, LocalDateTime now, Long expectedChangeId) {
+        var pending = tokenRepository.findLockedPendingToken(user.getId(), now);
+        if (expectedChangeId != null && pending.isPresent() && !expectedChangeId.equals(pending.get().getId())) {
+            throw new ResponseStatusException(CONFLICT, "The pending email change was replaced. Check the latest request.");
+        }
+        return pending;
+    }
+
+    EmailChangeResponse pendingChange(Long userId) {
+        return tokenRepository.findPendingChange(userId, LocalDateTime.now()).orElse(new EmailChangeResponse(null, null));
     }
 
     /**
@@ -126,7 +135,7 @@ public class AccountEmailService {
         emailDispatcher.enqueueEmailChangeConfirmation(user, newEmail, emailProperties.resolveFrontendUrl("confirm-email")
                 + "?token=" + rawToken);
         audit(user, "EMAIL_CHANGE_REQUESTED", auditDescription);
-        return new EmailChangeResponse(newEmail);
+        return new EmailChangeResponse(newEmail, token.getId());
     }
 
     private void audit(User user, String action, String description) {

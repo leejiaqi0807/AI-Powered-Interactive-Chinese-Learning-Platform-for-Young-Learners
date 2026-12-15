@@ -118,9 +118,7 @@
 
     <div class="lesson-rail">
       <section v-if="pendingDraft && draftError" class="panel authoring-card">
-        <p role="alert">
-          {{ draftError }} {{ t('lessonEditor.quiz.pendingDraft', { count: pendingDraft.questions.length }) }}
-        </p>
+        <p role="alert">{{ draftError }} {{ t('lessonEditor.quiz.pendingDraft', { count: pendingDraft.length }) }}</p>
         <div class="row-list-actions">
           <button
             ref="retryDraftButton"
@@ -248,7 +246,7 @@ const hintsChecked = computed(() => savingHints.value ?? quiz.value?.hintsAllowe
 const quizCreation = retryableSubmission()
 const manualQuestion = retryableSubmission()
 const draftQuestion = retryableSubmission()
-const pendingDraft = ref<{ questions: QuestionPayload[]; quizId: number | null } | null>(null)
+const pendingDraft = ref<QuestionPayload[] | null>(null)
 const questionError = (reason: unknown) => resolveApiError(reason, t('lessonEditor.question.error'))
 const { failure: draftFailure, error: draftError } = useRequestFailure(questionError)
 const retryDraftButton = ref<HTMLButtonElement | null>(null)
@@ -355,9 +353,7 @@ function fileName(url: string): string {
 async function addQuiz(current: LessonEditor, hints: boolean, isCurrent: () => boolean): Promise<LessonEditor> {
   try {
     const payload = { title: current.title, hintsAllowed: hints }
-    return await quizCreation.send([current.lessonId, payload], (key) =>
-      lessonEditorApi.addQuiz(current.lessonId, payload, key),
-    )
+    return await quizCreation.send([current.lessonId, payload], (key) => lessonEditorApi.addQuiz(current, payload, key))
   } catch (reason) {
     if (apiErrorStatus(reason) === 409 && isCurrent()) {
       const fresh = await lessonEditorApi.get(current.lessonId).catch(() => null)
@@ -367,15 +363,14 @@ async function addQuiz(current: LessonEditor, hints: boolean, isCurrent: () => b
   }
 }
 
-/** The id of the lesson's quiz; a new lesson gets it, hints off, with its first question. */
-async function ensureQuiz(current: LessonEditor, isCurrent: () => boolean): Promise<number | null> {
-  const existing = current.quiz
-  if (existing) return existing.id
+/** Return the saved version so the first question uses the timestamp from creating its quiz. */
+async function ensureQuiz(current: LessonEditor, isCurrent: () => boolean): Promise<LessonEditor | null> {
+  if (current.quiz) return current
   const next = await addQuiz(current, false, isCurrent)
   if (!isCurrent()) return null
   if (!next.quiz) throw new Error('Missing quiz in lesson creation response')
   emit('updated', next)
-  return next.quiz.id
+  return next
 }
 
 /**
@@ -398,7 +393,7 @@ async function setHints(input: HTMLInputElement): Promise<void> {
       let next: LessonEditor
       try {
         next = existing
-          ? await lessonEditorApi.updateQuiz(current.lessonId, existing.id, { hintsAllowed: allowed })
+          ? await lessonEditorApi.updateQuiz(current, existing.id, { hintsAllowed: allowed })
           : await addQuiz(current, allowed, isCurrent)
       } catch (reason) {
         if (!isCurrent() || !isWriteOutcomeUnknown(reason)) throw reason
@@ -435,12 +430,13 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
       let next: LessonEditor
       if (question) {
         // Saved by the admin: the server checks an AI draft too.
-        next = await lessonEditorApi.updateQuestion(current.lessonId, question.id, payload)
+        next = await lessonEditorApi.updateQuestion(current, question.id, payload)
       } else {
-        const quizId = await ensureQuiz(current, isCurrent)
-        if (quizId === null || !isCurrent()) return
+        const target = await ensureQuiz(current, isCurrent)
+        if (!target?.quiz || !isCurrent()) return
+        const quizId = target.quiz.id
         next = await manualQuestion.send([current.lessonId, quizId, payload], (key) =>
-          lessonEditorApi.addQuestion(current.lessonId, quizId, payload, key),
+          lessonEditorApi.addQuestion(target, quizId, payload, key),
         )
       }
       if (!isCurrent()) return
@@ -468,8 +464,8 @@ async function changeQuestion(question: EditorQuestion, action: 'delete' | 'keep
     async (isCurrent) => {
       const next =
         action === 'delete'
-          ? await lessonEditorApi.deleteQuestion(props.editor.lessonId, question.id)
-          : await lessonEditorApi.keepQuestion(props.editor.lessonId, question.id)
+          ? await lessonEditorApi.deleteQuestion(props.editor, question.id)
+          : await lessonEditorApi.keepQuestion(props.editor, question.id)
       if (!isCurrent()) return
       emit('updated', next)
       if (action === 'delete') emit('deleted', question, quizId)
@@ -492,7 +488,7 @@ async function addDraftQuestions(draft: AiQuizGeneratorResponse): Promise<void> 
   if (busy.value || !canEdit.value || pendingDraft.value) return
   const payloads = quizDraftToQuestionPayloads(draft).slice(0, remaining.value)
   if (!payloads.length) return
-  pendingDraft.value = { questions: payloads, quizId: null }
+  pendingDraft.value = payloads
   await saveDraftQuestions()
 }
 
@@ -503,17 +499,18 @@ async function saveDraftQuestions(): Promise<void> {
   const firstAddedNumber = questions.value.length + 1
   await runBusyAction(
     async (isCurrent) => {
-      const quizId = batch.quizId ?? (await ensureQuiz(current, isCurrent))
-      if (quizId === null || !isCurrent()) return
-      batch.quizId = quizId
-      while (batch.questions.length) {
-        const payload = batch.questions[0]!
-        const next = await draftQuestion.send([current.lessonId, quizId, payload], (key) =>
-          lessonEditorApi.addQuestion(current.lessonId, quizId, payload, key),
+      const initial = await ensureQuiz(current, isCurrent)
+      if (!initial?.quiz || !isCurrent()) return
+      const quizId = initial.quiz.id
+      let target = initial
+      while (batch.length) {
+        const payload = batch[0]!
+        target = await draftQuestion.send([current.lessonId, quizId, payload], (key) =>
+          lessonEditorApi.addQuestion(target, quizId, payload, key),
         )
         if (!isCurrent()) return
-        batch.questions.shift()
-        emit('updated', next)
+        batch.shift()
+        emit('updated', target)
       }
       resetDraft()
       emit('notice', t('lessonEditor.quiz.aiAdded'))

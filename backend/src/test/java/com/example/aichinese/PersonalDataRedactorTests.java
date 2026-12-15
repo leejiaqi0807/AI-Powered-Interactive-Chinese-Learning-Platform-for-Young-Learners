@@ -90,6 +90,13 @@ class PersonalDataRedactorTests {
     }
 
     @Test
+    void redactsPastedNumberGroupsWithoutJoiningLines() {
+        assertThat(PersonalDataRedactor.redact("012  - 345\t6789, 990101 — 14  5678"))
+                .isEqualTo("[PHONE], [ID_NUMBER]");
+        assertThat(PersonalDataRedactor.redact("012\n345 6789")).isEqualTo("012\n345 6789");
+    }
+
+    @Test
     void keepsOrdinaryLearningNumbersAndText() {
         String learningText = "我有3个苹果, it costs RM12.50, the class is at 10:30 on 2026-10-18, room 1203, "
                 + "count 1 2 3 4 5 6 7 8 9 10. 你好 (nǐ hǎo)! ２０２６年";

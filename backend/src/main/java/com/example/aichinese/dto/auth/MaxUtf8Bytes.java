@@ -5,6 +5,8 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 
 import jakarta.validation.Constraint;
@@ -26,7 +28,7 @@ public @interface MaxUtf8Bytes {
 
     int value() default BCRYPT_MAX_PASSWORD_BYTES;
 
-    String message() default "Password must be at most {value} bytes when encoded as UTF-8";
+    String message() default "Password must be valid UTF-8 and at most {value} bytes";
 
     Class<?>[] groups() default {};
 
@@ -50,7 +52,12 @@ public @interface MaxUtf8Bytes {
             if (value.length() > maxBytes) {
                 return false;
             }
-            return value.getBytes(StandardCharsets.UTF_8).length <= maxBytes;
+            // String.getBytes silently replaces malformed input with '?', changing the password before hashing.
+            try {
+                return StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(value)).remaining() <= maxBytes;
+            } catch (CharacterCodingException malformed) {
+                return false;
+            }
         }
     }
 }

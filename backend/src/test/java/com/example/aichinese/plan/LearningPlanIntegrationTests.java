@@ -492,6 +492,55 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void retryingABuildReturnsTheSameDraftAndCannotReviveItAfterDiscard() throws Exception {
+        String token = api.registerStudent(uniqueEmail("retry-build"));
+        var request = Map.of("goal", goal("TRAVEL", List.of(), "HOURS_1_TO_2", List.of()),
+                "levelCheck", SKIPPED_CHECK, "operationId", UUID.randomUUID());
+        JsonNode draft = api.data(mockMvc.perform(api.jsonPost(PLAN, token, request))
+                .andExpect(status().isOk()).andReturn());
+        long id = draft.required("id").asLong();
+        mockMvc.perform(api.jsonPost(PLAN, token, request))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(id));
+        mockMvc.perform(api.authPost(PLAN + "/skip", token).param("basePlanId", Long.toString(id)))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(PLAN, token, request)).andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(PLAN + "?includeDraft=true", token)).andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
+    void retakeRetriesKeepTheSavedResultAndCheckTimeAfterALostResponse() throws Exception {
+        String email = uniqueEmail("retry-retake");
+        String token = api.registerStudent(email);
+        api.startTravelPlan(token);
+        for (boolean changesLevel : List.of(true, false)) {
+            LearningPlan before = activePlan(email);
+            FinishedCheck check = finishCheck(token, before.getPlacedLevel().name());
+            Map<String, Object> request = Map.of("answers", check.answers(), "runToken", check.runToken(),
+                    "basePlanId", before.getId(), "operationId", UUID.randomUUID());
+            JsonNode result = retake(token, request);
+            assertThat(result.required("changed").asBoolean()).isEqualTo(changesLevel);
+            LearningPlan saved = activePlan(email);
+            assertThat(retake(token, request)).isEqualTo(result);
+            assertThat(activePlan(email).getLevelCheckedAt()).isEqualTo(saved.getLevelCheckedAt());
+            assertThat(overview(token).path("plan").required("id").asLong()).isEqualTo(saved.getId());
+        }
+    }
+
+    @Test
+    void aRetakeStartedOnAnOlderPlanCannotRebuildANewerGoalAtTheSameLevel() throws Exception {
+        String token = api.registerStudent(uniqueEmail("stale-retake"));
+        long id = api.startTravelPlan(token).required("id").asLong();
+        FinishedCheck check = finishCheck(token, "NEW_TO_MANDARIN");
+        mockMvc.perform(api.jsonPut(PLAN + "/goal", token,
+                        Map.of("goal", goal("WORK", List.of(), "UNDER_30_MIN", List.of()))))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(PLAN + "/level-check", token, Map.of(
+                        "answers", check.answers(), "runToken", check.runToken(), "basePlanId", id)))
+                .andExpect(status().isConflict());
+        assertThat(plan(token).path("level").path("placed").asText()).isEqualTo("NEW_TO_MANDARIN");
+    }
+
+    @Test
     void aNewGoalOrAChangedLevelMakesANewVersionAndKeepsTheOldOne() throws Exception {
         String email = uniqueEmail("plan-versions");
         String token = api.registerStudent(email);
@@ -767,6 +816,32 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 .filter(task -> task.path("kind").asText().equals("LEARN_DONE"))
                 .map(task -> task.path("title").asText()))
                 .containsExactly(lesson.getTitle());
+    }
+
+    @Test
+    void noAvailableLessonsIsNotBehindAndRestoringAStepResumesTracking() throws Exception {
+        String email = uniqueEmail("plan-no-lessons");
+        String token = api.registerStudent(email);
+        api.startTravelPlan(token);
+        LearningPlan saved = activePlan(email);
+        saved.setStartsOn(clock.today().minusDays(3));
+        planRepository.save(saved);
+        // Model references missing from the live catalogue without changing shared published units.
+        List<LearningPlanStep> units = stepRepository.findByPlanIdOrderByPositionAsc(saved.getId()).stream()
+                .filter(step -> step.getStepKind() == PlanStepKind.LEARN_UNIT).toList();
+        Long first = units.getFirst().getRefId();
+        units.forEach(step -> step.setRefId(900000L + step.getPosition()));
+        stepRepository.saveAll(units);
+
+        JsonNode unavailable = plan(token);
+        assertThat(learnSteps(unavailable).map(step -> step.path("status").asText())).containsOnly("UNAVAILABLE");
+        assertThat(unavailable.path("progress").path("status").asText()).isEqualTo("NO_LESSONS");
+        assertThat(unavailable.path("progress").path("daysBehind").asInt()).isZero();
+        assertThat(home(token).path("plan").path("status").asText()).isEqualTo("NO_LESSONS");
+
+        units.getFirst().setRefId(first);
+        stepRepository.save(units.getFirst());
+        assertThat(plan(token).path("progress").path("status").asText()).isEqualTo("BEHIND");
     }
 
     @Test

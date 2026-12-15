@@ -3,13 +3,10 @@ package com.example.aichinese.entity.enums;
 /** Where a Help & support request stands. */
 public enum SupportRequestStatus {
 
-    /** Waiting for support: a new request, or a solved one reopened before support replied. */
+    /** Awaiting a staff answer, including follow-ups and unconfirmed deliveries. */
     OPEN,
 
-    /**
-     * Support replied by e-mail; open until support replies again (resetting the 7-day window), marks it solved, or
-     * it auto-closes after 7 days.
-     */
+    /** Support answered in the inbox or by email. A learner follow-up returns the request to OPEN. */
     ANSWERED,
 
     /** Marked solved, or closed by itself. It takes no reply; support can reopen it (the Undo of "Mark as solved"). */

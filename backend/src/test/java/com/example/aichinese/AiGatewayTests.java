@@ -190,6 +190,16 @@ class AiGatewayTests {
     }
 
     @Test
+    void ambiguousOrExcessivelyNestedAiJsonIsRejectedAndLogged() {
+        when(client.generateText(any(), any()))
+                .thenReturn(AiProviderResult.success("{\"reply\":\"first\",\"reply\":\"last\"}", 4))
+                .thenReturn(AiProviderResult.success("{\"reply\":" + "[".repeat(100) + "]".repeat(100) + "}", 7));
+        assertThat(gateway.execute(xiaomeiJsonCall()).status()).isEqualTo(AiRequestStatus.FAILED);
+        assertThat(gateway.execute(xiaomeiJsonCall()).status()).isEqualTo(AiRequestStatus.FAILED);
+        assertThat(loggedEntries(2)).extracting(AiLogService.UsageEntry::tokenCount).containsExactly(4, 7);
+    }
+
+    @Test
     void providerFailuresAndUnsafeRepliesBecomeFailedRequests() {
         when(safetyGuard.blocksAiReply("unsafe reply")).thenReturn(true);
         when(client.generateText(any(), any()))
@@ -268,6 +278,12 @@ class AiGatewayTests {
         var result = gateway.execute(xiaomeiJsonCall());
 
         assertThat(result.succeeded()).isTrue();
+    }
+
+    @Test
+    void chatLineBreaksAreNormalizedBeforePersistenceAndStreaming() {
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success("你\r\n好\r再见", 4));
+        assertThat(gateway.execute(tutorCall("Hi")).value()).isEqualTo("你\n好\n再见");
     }
 
     @Test

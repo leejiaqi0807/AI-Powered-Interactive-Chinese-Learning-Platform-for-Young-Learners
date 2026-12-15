@@ -144,7 +144,8 @@ public class SupportService {
     // A follow-up returns an answered ticket to the queue. An old tab cannot revive a closed conversation,
     // or overwrite a later staff decision. Replaying a lost acknowledgement just reads the current thread.
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LearnerSupport.Conversation followUp(SecurityUserDetails currentUser, int number, String body, UUID operationId) {
+    public LearnerSupport.Conversation followUp(
+            SecurityUserDetails currentUser, int number, String body, UUID operationId, Long lastMessageId) {
         User owner = requireLearner(currentAccount.lock(currentUser));
         SupportRequest request = requireOwned(owner, number);
         refreshWithWriteLock(request);
@@ -152,9 +153,11 @@ public class SupportService {
             if (request.getStatus() != SupportRequestStatus.ANSWERED || isAutoCloseDue(request, LocalDateTime.now())) {
                 throw new ResponseStatusException(CONFLICT, "This request has changed. Refresh it before replying.");
             }
+            // An additional staff answer can leave the status ANSWERED. Check it only for a new operation.
+            checkLastMessage(request.getId(), lastMessageId);
             SupportMessage message = addMessage(request, owner, false, body, null);
             receipts.attachToSupportRequest(operationId, request);
-            markWaiting(request);
+            request.markWaiting();
             notifyAdminsOfNewRequest(request, owner.getDisplayName());
             return message.getId();
         });
@@ -169,10 +172,10 @@ public class SupportService {
         SupportRequest request = requireOwned(owner, number);
         refreshWithWriteLock(request);
         expireIfDue(request);
+        // Closing changes only the ticket. Check and return the same visible history under its lock.
+        var messages = messageRepository.findLearnerMessages(request.getId());
         receipts.run(operationId, owner.getId(), List.of("support.solve", number, lastMessageId), Long.class, () -> {
             if (request.getStatus() != SupportRequestStatus.SOLVED) {
-                // A hidden SMTP attempt must neither disclose a staff message nor prevent withdrawal.
-                List<LearnerSupport.Message> messages = conversation(request).messages();
                 if (messages.isEmpty() || messages.getLast().id() != lastMessageId) {
                     throw new ResponseStatusException(CONFLICT, "There are new messages. Read them before continuing.");
                 }
@@ -183,7 +186,7 @@ public class SupportService {
             receipts.attachToSupportRequest(operationId, request);
             return request.getId();
         });
-        return conversation(request);
+        return new LearnerSupport.Conversation(ticket(request, LocalDateTime.now()), messages);
     }
 
     private SupportRequest requireOwned(User owner, int number) {
@@ -200,12 +203,7 @@ public class SupportService {
     }
 
     private LearnerSupport.Conversation conversation(SupportRequest request) {
-        var messages = messageRepository.findByRequestIdOrderByCreatedAtAscIdAsc(request.getId()).stream()
-                .filter(message -> !message.isFromSupport() || message.getDeliveryStatus() == SupportDeliveryStatus.ACCEPTED
-                        || message.getDeliveryStatus() == SupportDeliveryStatus.IN_APP)
-                .map(message -> new LearnerSupport.Message(message.getId(), message.isFromSupport(),
-                        message.getBody(), message.getCreatedAt()))
-                .toList();
+        var messages = messageRepository.findLearnerMessages(request.getId());
         return new LearnerSupport.Conversation(ticket(request, LocalDateTime.now()), messages);
     }
 
@@ -317,7 +315,7 @@ public class SupportService {
             publishAnswer(request);
             return new Delivery(message.getId(), null);
         }
-        markWaiting(request);
+        request.markWaiting();
         String language = requester == null ? request.getRequesterLanguage() : requester.getPreferredLanguage();
         String helpLink = emailProperties.resolveFrontendUrl(requester == null ? "help#contact" : learnerPath(request));
         return new Delivery(message.getId(), emailDispatcher.supportReply(
@@ -326,13 +324,6 @@ public class SupportService {
 
     private static String learnerPath(SupportRequest request) {
         return "/student/support?request=" + request.getNumber();
-    }
-
-    private static void markWaiting(SupportRequest request) {
-        request.setStatus(SupportRequestStatus.OPEN);
-        request.setLastSupportReplyAt(null);
-        request.setClosesAt(null);
-        request.setUpdatedAt(LocalDateTime.now());
     }
 
     private void publishAnswer(SupportRequest request) {
@@ -530,7 +521,7 @@ public class SupportService {
 
     private SupportRequestDetailResponse toDetail(SupportRequest request) {
         List<SupportRequestDetailResponse.Message> messages = messageRepository
-                .findByRequestIdOrderByCreatedAtAscIdAsc(request.getId()).stream()
+                .findByRequestIdOrderByIdAsc(request.getId()).stream()
                 .map(message -> new SupportRequestDetailResponse.Message(
                         message.getId(),
                         message.isFromSupport(),

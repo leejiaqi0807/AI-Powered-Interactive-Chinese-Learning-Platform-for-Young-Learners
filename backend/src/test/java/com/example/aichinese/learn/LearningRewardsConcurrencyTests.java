@@ -71,7 +71,7 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
         PracticeCompleteRequest request = listeningCompleteRequest(set);
 
         assertSerializedOnProfileLock(student.profile(),
-                () -> practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null).xp());
+                () -> practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null, null).xp());
     }
 
     /** Practice reads its set before locking the profile; READ_COMMITTED must still see the first completion. */
@@ -85,9 +85,9 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
         AtomicReference<XpResultResponse> firstResult = new AtomicReference<>();
         withPausedOperation(
                 pause -> withAfterMethod(accessService, "requireStudentForSubmission", pause, () -> delayedResult.set(
-                        practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null).xp())),
+                        practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null, null).xp())),
                 () -> firstResult.set(
-                        practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null).xp()));
+                        practiceService.complete(student.principal(), PracticeType.LISTENING, set.getId(), request, null, null).xp()));
 
         assertSingleAward(student.profile(), firstResult.get(), delayedResult.get());
     }

@@ -634,7 +634,10 @@ describe('StudentSetupPage', () => {
     await flushPromises()
 
     expect(api.build).toHaveBeenCalledTimes(2)
-    expect(itemAt(api.build.mock.calls, 1)[0]).toEqual(itemAt(api.build.mock.calls, 0)[0])
+    const { operationId: first, ...original } = itemAt(api.build.mock.calls, 0)[0]
+    const { operationId: second, ...rebuilt } = itemAt(api.build.mock.calls, 1)[0]
+    expect(rebuilt).toEqual(original)
+    expect(second).not.toBe(first)
     expect(wrapper.find('[data-testid="plan-start-error"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
     await primary(wrapper)
@@ -782,6 +785,8 @@ describe('StudentSetupPage', () => {
     await buttonNamed(wrapper, 'Try again').trigger('click')
     await flushPromises()
     expect(api.build).toHaveBeenCalledTimes(2)
+    expect(itemAt(api.build.mock.calls, 0)[0].operationId).toEqual(expect.any(String))
+    expect(itemAt(api.build.mock.calls, 1)[0]).toEqual(itemAt(api.build.mock.calls, 0)[0])
     expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
   })
 

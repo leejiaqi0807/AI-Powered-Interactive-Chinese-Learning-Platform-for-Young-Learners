@@ -108,7 +108,7 @@ class DemoLearnSeederTests {
         assertThat(today.goalReached()).isFalse();
         assertThat(xpService.streak(amira).current()).isEqualTo(7);
         assertThat(today.week()).filteredOn(TodayResponse.Day::goalReached).hasSize(6);
-        MistakeListResponse mistakes = mistakeService.list(amiraPrincipal, null, 20);
+        MistakeListResponse mistakes = mistakeService.list(amiraPrincipal, null, 0, 20);
         assertThat(mistakes.all()).isEqualTo(6);
         assertThat(mistakes.learn()).isEqualTo(2);
         assertThat(mistakes.practice()).isEqualTo(4);

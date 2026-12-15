@@ -75,8 +75,9 @@ public class SkillProgressService {
                 rows.add(new SkillRow(skill, 0, 0));
                 continue;
             }
-            int percent = RewardRules.accuracyPercent(counts.done(), counts.total());
-            SkillRow row = new SkillRow(skill, percent, percent - RewardRules.accuracyPercent(counts.doneBefore(), counts.total()));
+            int percent = RewardRules.progressPercent(counts.done(), counts.total());
+            int before = RewardRules.progressPercent(counts.doneBefore(), counts.total());
+            SkillRow row = new SkillRow(skill, percent, percent - before);
             rows.add(row);
             anyCompleted |= counts.done() > 0;
             if (weakest == null || percent < weakest.percent()) {

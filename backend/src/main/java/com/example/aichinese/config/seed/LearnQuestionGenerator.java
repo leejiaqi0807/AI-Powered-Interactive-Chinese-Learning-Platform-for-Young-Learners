@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -265,8 +266,7 @@ final class LearnQuestionGenerator {
     }
 
     /**
-     * Builds the questions of one stop, one question type per method, with distractors from the unit's pool first. Its
-     * seed moves on with every question, so the answer's place and the distractors differ from question to question.
+     * Each stop draws distractors from its own unit first, then from earlier units.
      */
     private static final class Generator {
 
@@ -383,7 +383,7 @@ final class LearnQuestionGenerator {
             return note == null ? base : base + " " + note;
         }
 
-        /** The answer with two distractors, the answer moving through the three places. */
+        /** Insert the answer among two distinct distractors. */
         private List<String> choices(String answer, List<String> candidates) {
             String answerKey = LearnAnswers.normalize(answer);
             Map<String, String> unique = new LinkedHashMap<>();
@@ -404,7 +404,9 @@ final class LearnQuestionGenerator {
 
         private <T> List<T> placed(T answer, List<T> distractors) {
             List<T> options = new ArrayList<>(distractors);
-            options.add(Math.floorMod(seed++, options.size() + 1), answer);
+            // Vary the position without changing the vocabulary or tiles selected by this lesson's seed.
+            Random position = new Random(31L * answer.hashCode() + seed++);
+            options.add(position.nextInt(options.size() + 1), answer);
             return options;
         }
 

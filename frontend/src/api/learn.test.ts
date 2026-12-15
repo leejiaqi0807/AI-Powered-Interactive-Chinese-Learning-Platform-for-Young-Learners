@@ -15,6 +15,7 @@ import { adminLearningApi, hintApi, learnApi, levelCheckApi, mistakesApi, practi
 restoreAxiosAdapterAfterEach()
 
 const RUN = { runStartedAt: '2026-11-15T09:00:00', runSignature: 'signed-run' }
+const UPDATED_AT = '2026-11-15T09:00:00.123456+08:00'
 
 const QUESTION: LevelCheckQuestionPayload = {
   prompt: 'What does 你好 mean?',
@@ -110,12 +111,45 @@ describe('Learn API', () => {
 
     await learnApi.hint(5, 11, RUN)
     await mistakesApi.hint(4, null)
+    await mistakesApi.hint(5, RUN, 3)
     await practiceApi.hint('TYPING', 3, 'w1', RUN)
 
     expect(calls.map((call) => call.data)).toEqual([
       { questionId: 11, ...RUN },
       { questionId: 4, runStartedAt: null, runSignature: null },
+      { questionId: 5, expectedWrongCount: 3, ...RUN },
       { itemKey: 'w1', ...RUN },
+    ])
+  })
+
+  it('pins every interaction to the practice revision that the learner saw', async () => {
+    const calls = installAxiosCapture()
+    await practiceApi.check('LISTENING', 3, { itemKey: '0', answer: 'red' }, 'answer', 'set-v1')
+    await practiceApi.checkPairs(
+      2,
+      [
+        { itemKey: '3', answer: 'red' },
+        { itemKey: '4', answer: 'blue' },
+      ],
+      'board',
+      'set-v2',
+    )
+    await practiceApi.complete('TRACING', 3, [], 12, 'finish', 'set-v1')
+    await practiceApi.hint('TYPING', 3, '0', { ...RUN, revision: 'set-v1' })
+    await practiceApi.candidates(3, '0', 'nihao', 'set-v1')
+    expect(calls[1]?.url).toBe('/students/practice/matching/sets/2/check-pairs')
+    expect(calls[1]?.data).toEqual({
+      answers: [
+        { itemKey: '3', answer: 'red' },
+        { itemKey: '4', answer: 'blue' },
+      ],
+    })
+    expect(calls.map((call) => call.params)).toEqual([
+      { operationId: 'answer', expectedRevision: 'set-v1' },
+      { operationId: 'board', expectedRevision: 'set-v2' },
+      { operationId: 'finish', expectedRevision: 'set-v1' },
+      { expectedRevision: 'set-v1' },
+      { expectedRevision: 'set-v1' },
     ])
   })
 
@@ -123,13 +157,15 @@ describe('Learn API', () => {
     const calls = installAxiosCapture()
 
     await mistakesApi.list(null, 20)
-    await mistakesApi.list('PRACTICE', 5)
+    await mistakesApi.list('PRACTICE', 5, 2)
+    await mistakesApi.review('LEARN')
     await xpApi.progress()
     await xpApi.progress('2026-10')
 
     expect(calls.map((call) => call.params)).toEqual([
-      { source: 'all', size: 20 },
-      { source: 'PRACTICE', size: 5 },
+      { source: 'all', size: 20, page: 0 },
+      { source: 'PRACTICE', size: 5, page: 2 },
+      { source: 'LEARN' },
       {},
       { month: '2026-10' },
     ])
@@ -149,25 +185,28 @@ describe('Learn API', () => {
     await expectRequests([
       [() => adminLearningApi.path(), 'GET /admin/learning-path'],
       [() => adminLearningApi.unit(3), 'GET /admin/learning-path/units/3'],
-      [() => adminLearningApi.setUnitPublished(3, true), 'POST /admin/learning-path/units/3/publish'],
-      [() => adminLearningApi.setUnitPublished(3, false), 'POST /admin/learning-path/units/3/unpublish'],
+      [() => adminLearningApi.setUnitPublished(3, true, UPDATED_AT), 'POST /admin/learning-path/units/3/publish'],
+      [() => adminLearningApi.setUnitPublished(3, false, UPDATED_AT), 'POST /admin/learning-path/units/3/unpublish'],
       [() => adminLearningApi.questions(0, 20), 'GET /admin/learning-path/level-check-questions'],
       [() => adminLearningApi.question(7), 'GET /admin/learning-path/level-check-questions/7'],
       [() => adminLearningApi.saveQuestion(null, QUESTION), 'POST /admin/learning-path/level-check-questions'],
       [() => adminLearningApi.saveQuestion(7, QUESTION), 'PUT /admin/learning-path/level-check-questions/7'],
       [
-        () => adminLearningApi.setQuestionPublished(7, true),
+        () => adminLearningApi.setQuestionPublished(7, true, UPDATED_AT),
         'POST /admin/learning-path/level-check-questions/7/publish',
       ],
       [
-        () => adminLearningApi.setQuestionPublished(7, false),
+        () => adminLearningApi.setQuestionPublished(7, false, UPDATED_AT),
         'POST /admin/learning-path/level-check-questions/7/unpublish',
       ],
       [() => adminLearningApi.practiceSets({ page: 0, size: 10 }), 'GET /admin/practice-sets'],
       [() => adminLearningApi.practiceSet('DRAG_DROP', 4), 'GET /admin/practice-sets/drag-drop/4'],
       [() => adminLearningApi.savePracticeSet('DRAG_DROP', null, SET), 'POST /admin/practice-sets/drag-drop'],
       [() => adminLearningApi.savePracticeSet('DRAG_DROP', 4, SET), 'PUT /admin/practice-sets/drag-drop/4'],
-      [() => adminLearningApi.changePracticeSet('TYPING', 4, 'archive'), 'POST /admin/practice-sets/typing/4/archive'],
+      [
+        () => adminLearningApi.changePracticeSet('TYPING', 4, 'archive', UPDATED_AT),
+        'POST /admin/practice-sets/typing/4/archive',
+      ],
     ])
   })
 
@@ -187,9 +226,10 @@ describe('Learn API', () => {
       if (config.method === 'post') throw axiosHttpError(config, 504, { message: 'Response timed out.' })
       return axiosResponse(config, 200, { success: true, data: stored })
     })
-    const changing = adminLearningApi.changePracticeSet('TYPING', 4, action)
-    if (applied) await expect(changing).resolves.toEqual(stored)
+    const changing = adminLearningApi.changePracticeSet('TYPING', 4, action, UPDATED_AT)
+    if (applied) await expect(changing).resolves.toEqual({ ...stored, fromReadback: true })
     else await expect(changing).rejects.toMatchObject({ response: { status: 504 } })
+    expect(calls[0]?.params).toEqual({ expectedUpdatedAt: UPDATED_AT })
     expect(calls.map((call) => [call.method, call.url])).toEqual([
       ['POST', '/admin/practice-sets/typing/4/' + action],
       ['GET', '/admin/practice-sets/typing/4'],
@@ -200,7 +240,7 @@ describe('Learn API', () => {
     const calls = installAxiosCapture((config) => {
       throw axiosHttpError(config, 403, { message: 'Forbidden.' })
     })
-    await expect(adminLearningApi.changePracticeSet('TYPING', 4, 'publish')).rejects.toMatchObject({
+    await expect(adminLearningApi.changePracticeSet('TYPING', 4, 'publish', UPDATED_AT)).rejects.toMatchObject({
       response: { status: 403 },
     })
     expect(calls.map((call) => call.method)).toEqual(['POST'])
@@ -223,10 +263,12 @@ describe('Learn API', () => {
       })
       const changing =
         kind === 'unit'
-          ? adminLearningApi.setUnitPublished(7, publish)
-          : adminLearningApi.setQuestionPublished(7, publish)
-      if (applied) await expect(changing).resolves.toEqual(stored)
+          ? adminLearningApi.setUnitPublished(7, publish, UPDATED_AT)
+          : adminLearningApi.setQuestionPublished(7, publish, UPDATED_AT)
+      const expected = kind === 'unit' ? stored : { ...stored, fromReadback: true }
+      if (applied) await expect(changing).resolves.toEqual(expected)
       else await expect(changing).rejects.toMatchObject({ response: { status: 504 } })
+      expect(calls[0]?.params).toEqual({ expectedUpdatedAt: UPDATED_AT })
       const url = '/admin/learning-path/' + (kind === 'unit' ? 'units' : 'level-check-questions') + '/7'
       expect(calls.map((call) => [call.method, call.url])).toEqual([
         ['POST', url + (publish ? '/publish' : '/unpublish')],

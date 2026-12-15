@@ -121,7 +121,7 @@ import { apiErrorStatus, hasServerMessage, resolveApiError } from '@/utils/apiEr
 import { signedInDestination } from '@/utils/appRoute'
 import { isPlausibleAccountEmail } from '@/utils/email'
 import { focusStayedOrDropped } from '@/utils/focus'
-import { isBlankPassword, isWithinPasswordByteLimit } from '@/utils/password'
+import { isBlankPassword, passwordEncodingIssue } from '@/utils/password'
 import { getSessionStorage, safeSetItem, storageKeys } from '@/utils/storage'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
@@ -271,7 +271,7 @@ async function submit(): Promise<void> {
     focusField(addressValid.value ? 'login-password' : 'login-email')
     return
   }
-  if (!isWithinPasswordByteLimit(password)) {
+  if (passwordEncodingIssue(password)) {
     form.password = ''
     loginFailure.value = 'credentials'
     focusField('login-password')

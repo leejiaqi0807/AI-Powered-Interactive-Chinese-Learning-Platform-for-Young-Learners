@@ -71,10 +71,29 @@ class DemoClassContentTests {
     }
 
     @Test
+    void generatedQuizzesVaryTheAnswerPositionsAcrossLessonsAndStayReproducible() {
+        var generated = lessons().filter(lesson -> lesson.quiz().isEmpty()).toList();
+        for (var lesson : generated) {
+            assertThat(DemoClassContent.quiz(lesson)).isEqualTo(DemoClassContent.quiz(lesson));
+        }
+        for (int index = 0; index < 5; index++) {
+            int question = index;
+            var positions = generated.stream()
+                    .map(lesson -> DemoClassContent.quiz(lesson).get(question))
+                    .map(DemoClassContentTests::answerPosition)
+                    .distinct().toList();
+            assertThat(positions).as("question %d across generated lessons", index + 1).hasSizeGreaterThanOrEqualTo(3);
+        }
+    }
+
+    private static int answerPosition(Question question) {
+        return question.options().indexOf(question.options().stream().filter(Option::correct).findFirst().orElseThrow());
+    }
+
+    @Test
     void theRightAnswerIsNotAlwaysInTheSamePlace() {
         lessons().forEach(lesson -> assertThat(DemoClassContent.quiz(lesson).stream()
-                        .map(question -> question.options().indexOf(
-                                question.options().stream().filter(Option::correct).findFirst().orElseThrow()))
+                .map(DemoClassContentTests::answerPosition)
                         .distinct()
                         .count())
                 .as(lesson.title())

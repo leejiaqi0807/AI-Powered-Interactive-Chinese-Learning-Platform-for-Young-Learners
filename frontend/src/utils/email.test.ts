@@ -37,11 +37,14 @@ describe('email constraints shared by contact and account forms', () => {
     expect(isPlausibleAccountEmail(address)).toBe(true)
   })
 
-  it.each(['me\u200Bi@example.com', 'mei@exam\u0000ple.com', 'mei@exam\u00adple.com', 'a@' + 'b.'.repeat(74) + 'c'])(
-    'rejects hidden characters and addresses over 150 characters (%j)',
-    (email) => {
-      expect(isValidEmail(email)).toBe(false)
-      expect(isPlausibleAccountEmail(email)).toBe(false)
-    },
-  )
+  it.each([
+    'me\u200Bi@example.com',
+    'mei@exam\u0000ple.com',
+    'mei@exam\u00adple.com',
+    'mei\ud800@example.com',
+    'a@' + 'b.'.repeat(74) + 'c',
+  ])('rejects hidden characters and addresses over 150 characters (%j)', (email) => {
+    expect(isValidEmail(email)).toBe(false)
+    expect(isPlausibleAccountEmail(email)).toBe(false)
+  })
 })

@@ -12,6 +12,7 @@
     "format:check": "prettier . --check",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
+    "preview:e2e": "vite build --outDir test-results/site && vite preview --outDir test-results/site",
     "typecheck": "vue-tsc -b",
     "build": "vue-tsc -b && vite build"
   },

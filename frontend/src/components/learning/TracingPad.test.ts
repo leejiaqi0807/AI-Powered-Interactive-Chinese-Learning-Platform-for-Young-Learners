@@ -272,6 +272,7 @@ describe('TracingPad input lifecycle', () => {
     const pad = wrapper.get('canvas')
     // Force the window pointer fallback path to verify pointermove is not processed twice.
     stubPointerCapture(pad.element, false)
+    vi.mocked(fakeContext.clearRect).mockClear()
 
     pad.element.dispatchEvent(
       new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 25, clientY: 35 }),
@@ -302,12 +303,13 @@ describe('TracingPad input lifecycle', () => {
       ],
     ])
     // The post-commit redraw after v-model updates must paint the committed stroke onto the canvas.
+    expect(fakeContext.clearRect).toHaveBeenCalledTimes(1)
     expect(moveTo).toHaveBeenCalledWith(25, 35)
     expect(lineTo).toHaveBeenCalledWith(120, 135)
   })
 
-  it('cancels an active fallback pointer stroke on window blur so subsequent strokes still draw', async () => {
-    const { wrapper, pad } = mountPad({ attachTo: document.body, captured: false })
+  it.each([true, false])('discards the active stroke on window blur (capture %s)', async (captured) => {
+    const { wrapper, pad } = mountPad({ attachTo: document.body, captured })
 
     await pointer(pad.element, 'pointerdown', { pointerId: 1, clientX: 10, clientY: 20 })
     await pointer(pad.element, 'pointermove', { pointerId: 1, clientX: 30, clientY: 40 })

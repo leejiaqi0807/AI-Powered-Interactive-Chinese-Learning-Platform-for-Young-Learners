@@ -65,6 +65,33 @@ describe('useClassCatalogue', () => {
     expect(result.items.value).toEqual([card(1)])
   })
 
+  it('limits requests and stops fetching pages once the catalogue closes', async () => {
+    const nextPage = deferred<ReturnType<typeof pageOf<ClassCard>>>()
+    const loader = vi.fn(async ({ page }: CatalogueQuery) =>
+      page ? nextPage.promise : pageOf([card(1)], 0, 1200, 100),
+    )
+    const { wrapper } = withSetup(() => useClassCatalogue(loader))
+    await flushPromises()
+    expect(loader).toHaveBeenCalledTimes(5)
+    wrapper.unmount()
+    nextPage.resolve(pageOf([card(2)], 1, 1200, 100))
+    await flushPromises()
+    expect(loader).toHaveBeenCalledTimes(5)
+  })
+
+  it('keeps server order across batches even when later requests finish first', async () => {
+    const delayed = deferred<ReturnType<typeof pageOf<ClassCard>>>()
+    const loader = vi.fn(async ({ page }: CatalogueQuery) =>
+      page === 1 ? delayed.promise : pageOf([card(page + 1)], page, 600, 100),
+    )
+    const { result } = withSetup(() => useClassCatalogue(loader))
+    await flushPromises()
+    expect(result.allCards.value).toEqual([])
+    delayed.resolve(pageOf([card(2)], 1, 600, 100))
+    await flushPromises()
+    expect(result.allCards.value.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5, 6])
+  })
+
   it('keeps filtering available while a shared topic request is pending across a catalogue retry', async () => {
     const order = deferred<{ id: number; name: string }[]>()
     vi.mocked(publicClassesApi.topics).mockClear().mockReturnValueOnce(order.promise)

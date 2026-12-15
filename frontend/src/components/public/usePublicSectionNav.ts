@@ -67,7 +67,10 @@ export function usePublicSectionNav(
       }
       unpin()
     }
+    scheduleSectionCheck()
+  }
 
+  function scheduleSectionCheck(): void {
     if (scrollFrame !== null) return
     scrollFrame = window.requestAnimationFrame(() => {
       scrollFrame = null
@@ -127,6 +130,7 @@ export function usePublicSectionNav(
     window.addEventListener('hashchange', onBrowserHashChange, { signal })
     window.addEventListener('popstate', onBrowserHashChange, { signal })
     window.addEventListener('scroll', onScroll, { signal })
+    window.addEventListener('resize', scheduleSectionCheck, { signal })
     window.addEventListener('scrollend', unpin, { signal })
     window.addEventListener('wheel', unpin, { signal, passive: true })
     window.addEventListener('keydown', unpinOnKeydown, { signal })

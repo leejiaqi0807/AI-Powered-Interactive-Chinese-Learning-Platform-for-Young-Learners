@@ -1,6 +1,7 @@
 package com.example.aichinese.service.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -93,6 +94,18 @@ class AiAvailabilityServiceTests {
             assertThat(route.text()).isNull();
         });
         assertThat(service.masterSwitchOn()).isFalse();
+    }
+
+    @Test
+    void publicAndLearnerStatusSkipKeyFilesAndLookupsWhileTheMasterSwitchIsOff() {
+        AiProperties properties = spy(new AiProperties());
+        var row = text(AiFeature.CHAT_TUTOR, "openai", "https://api.example.test/v1", null, null, "test-key");
+        var service = AiTestSupport.availability(properties, List.of(row), true, host -> {
+            throw new AssertionError("Unexpected DNS lookup");
+        });
+        assertThat(service.resolveAll().values()).hasSize(AiFeature.values().length)
+                .allMatch(route -> route.problem() == AiFeatureProblem.MASTER_SWITCH_OFF);
+        verify(properties, never()).getApiKey();
     }
 
     @Test

@@ -105,6 +105,11 @@ test.describe('Home and Learn', () => {
     const items = today.getByRole('list', { name: 'Today’s plan' }).getByRole('listitem')
     await expect(items.filter({ hasText: 'Fix 6 mistakes' }).getByRole('link', { name: 'Start review' })).toBeVisible()
     await expect(today.getByRole('link', { name: 'Start talking' })).toHaveCount(0)
+    const nextClass = today.getByRole('link', { name: 'Open lesson' })
+    await expect(nextClass).toHaveAttribute('href', /^\/student\/classes\/\d+\/lessons\/\d+$/)
+    await nextClass.click()
+    await expect(page).toHaveURL(/\/student\/classes\/\d+\/lessons\/\d+$/)
+    await expect(page.getByRole('heading', { level: 1 })).toBeAttached()
   })
 
   test('Start lesson opens the lesson in focus mode, and closing it asks before leaving', async ({ page }) => {
@@ -122,7 +127,9 @@ test.describe('Home and Learn', () => {
 
     await page.getByRole('button', { name: 'Leave the lesson' }).click()
     let dialog = await expectLeaveStep(page, 'Leave this lesson?', 'Leave')
-    await expect(dialog).toContainText('If you leave now, your answers in this lesson won’t be saved.')
+    await expect(dialog).toContainText(
+      'You’ll start this lesson from the beginning next time. Saved mistakes stay on your list.',
+    )
     await dialog.getByRole('button', { name: 'Keep going' }).click()
     await expect(dialog).toBeHidden()
     await expect(page).toHaveURL(lessonUrl)

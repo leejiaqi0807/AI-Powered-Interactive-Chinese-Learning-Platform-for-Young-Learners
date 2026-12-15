@@ -37,14 +37,17 @@ public class StudentMistakesController {
     public ApiResponse<MistakeListResponse> list(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @RequestParam(value = "source", required = false) String source,
+            @RequestParam(defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ApiResponse.success("Mistakes retrieved successfully.",
-                mistakeService.list(currentUser, LearnParams.optionalMistakeSource(source), size));
+                mistakeService.list(currentUser, LearnParams.optionalMistakeSource(source), page, size));
     }
 
     @GetMapping("/review")
-    public ApiResponse<MistakeReviewResponse> review(@AuthenticationPrincipal SecurityUserDetails currentUser) {
-        return ApiResponse.success("Review retrieved successfully.", mistakeService.review(currentUser));
+    public ApiResponse<MistakeReviewResponse> review(@AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(required = false) String source) {
+        return ApiResponse.success("Review retrieved successfully.",
+                mistakeService.review(currentUser, LearnParams.optionalMistakeSource(source)));
     }
 
     @PostMapping("/review/check")

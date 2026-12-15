@@ -147,6 +147,45 @@ class HealthControllerTests {
     }
 
     @Test
+    void stalledAiSettingsNeverTurnAHealthyDatabaseIntoAnOutage() throws Exception {
+        DataSource dataSource = mock(DataSource.class);
+        Connection valid = mock(Connection.class);
+        when(valid.isValid(2)).thenReturn(true);
+        when(dataSource.getConnection()).thenReturn(valid);
+        AtomicLong now = new AtomicLong();
+        AtomicInteger reads = new AtomicInteger();
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        BooleanSupplier settings = () -> {
+            reads.incrementAndGet();
+            while (release.getCount() > 0) {
+                try {
+                    release.await();
+                } catch (InterruptedException ignored) {
+                    interrupted.countDown();
+                }
+            }
+            return true;
+        };
+        try (var probe = new DatabaseHealthProbe(dataSource, settings, now::get, 500L)) {
+            var health = new HealthController(probe);
+            var response = health.getHealth();
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().data()).isEqualTo(new HealthController.HealthResponse("UP", "UNAVAILABLE"));
+            assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
+            now.addAndGet(Duration.ofSeconds(4).toNanos());
+            assertThat(probe.check()).isEqualTo(new DatabaseHealthProbe.Snapshot(true, false));
+            verify(dataSource, times(2)).getConnection();
+            assertThat(reads).hasValue(1);
+
+            release.countDown();
+            assertThat(awaitRecovery(() -> probe.check().aiAvailable(), now)).isTrue();
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     void shortCircuitsSubsequentProbesWhilePreviousWorkerIsStalledIgnoringInterrupts() throws Exception {
         CountDownLatch interrupted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -189,7 +228,7 @@ class HealthControllerTests {
             // Once the stalled worker finishes, subsequent probes recover cleanly.
             stall.set(false);
             release.countDown();
-            assertThat(awaitDatabaseUp(probe, now)).isTrue();
+            assertThat(awaitRecovery(() -> probe.check().databaseUp(), now)).isTrue();
         } finally {
             release.countDown();
         }
@@ -217,18 +256,18 @@ class HealthControllerTests {
 
             release.countDown();
             // Cancellation before the worker starts must also allow recovery.
-            assertThat(awaitDatabaseUp(probe, now)).isTrue();
+            assertThat(awaitRecovery(() -> probe.check().databaseUp(), now)).isTrue();
         } finally {
             release.countDown();
             Thread.interrupted();
         }
     }
 
-    private static boolean awaitDatabaseUp(DatabaseHealthProbe probe, AtomicLong now) throws InterruptedException {
+    private static boolean awaitRecovery(BooleanSupplier available, AtomicLong now) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
         while (System.nanoTime() < deadline) {
             now.addAndGet(Duration.ofSeconds(4).toNanos());
-            if (probe.check().databaseUp()) {
+            if (available.getAsBoolean()) {
                 return true;
             }
             Thread.sleep(10);

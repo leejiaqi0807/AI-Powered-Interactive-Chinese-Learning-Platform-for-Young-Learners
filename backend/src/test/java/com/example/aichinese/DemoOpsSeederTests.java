@@ -122,8 +122,7 @@ class DemoOpsSeederTests {
 
     /**
      * The seeded notifications read like the ones the real flows send: the same wording and link, a target that exists,
-     * and the time of what they report. Only the kinds the product sends: support replies reach learners by e-mail,
-     * not as notifications.
+     * and the time of what they report. This fixture includes staff queue notices for the two open requests.
      */
     @Test
     void seededNotificationsMatchTheEventsTheyReport() {

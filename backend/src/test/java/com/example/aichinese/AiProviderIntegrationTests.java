@@ -473,7 +473,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     }
 
     private List<AiChatMessage> sessionMessages(long sessionId) {
-        return chatMessageRepository.findBySessionIdOrderByCreatedAtDescIdDesc(sessionId, Pageable.unpaged());
+        return chatMessageRepository.findBySessionIdOrderByIdDesc(sessionId, Pageable.unpaged());
     }
 
     private static List<Path> uploadedFiles() throws IOException {

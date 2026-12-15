@@ -57,7 +57,7 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.get('.focus-topbar-label').text()).toBe('Level check')
     await answerOnce(wrapper)
 
-    expect(api.retake).toHaveBeenCalledWith([{ questionId: 1, optionId: null }], 'en', null)
+    expect(api.retake).toHaveBeenCalledWith([{ questionId: 1, optionId: null }], 'en', null, 1, expect.any(String))
     const done = wrapper.get('[data-testid="level-check-done"]')
     expect(done.get('h2').text()).toBe('You’re still at HSK 1 (Basic)')
     expect(done.get('[data-testid="level-check-lead"]').text()).toBe('Your plan stays the same.')
@@ -114,7 +114,7 @@ describe('StudentLevelCheckPage', () => {
 
     const { wrapper } = await mountPage()
 
-    expect(api.retake).toHaveBeenCalledWith([], 'en', null)
+    expect(api.retake).toHaveBeenCalledWith([], 'en', null, 1, expect.any(String))
     expect(wrapper.find('[data-testid="level-check-done"]').exists()).toBe(true)
   })
 
@@ -211,15 +211,39 @@ describe('StudentLevelCheckPage', () => {
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
 
-    expect(api.retake).toHaveBeenNthCalledWith(1, [{ questionId: 1, optionId: null }], 'en', 'signed-token')
+    expect(api.retake).toHaveBeenNthCalledWith(
+      1,
+      [{ questionId: 1, optionId: null }],
+      'en',
+      'signed-token',
+      1,
+      expect.any(String),
+    )
     expect(wrapper.text()).toContain('We couldn’t confirm whether your result was saved')
     await wrapper.get('.state-panel button').trigger('click')
     await flushPromises()
 
     expect(api.retake).toHaveBeenCalledTimes(2)
-    expect(api.retake).toHaveBeenNthCalledWith(2, [{ questionId: 1, optionId: null }], 'en', 'signed-token')
+    expect(api.retake.mock.calls[1]).toEqual(api.retake.mock.calls[0])
     expect(invalidateHintSettings).toHaveBeenCalledOnce()
     expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 2 (Survival)')
+  })
+
+  it('retries the same submission while the server is still building the updated plan', async () => {
+    api.retake
+      .mockRejectedValueOnce({
+        response: { status: 409, data: { message: 'This plan update is in progress. Please try again shortly.' } },
+      })
+      .mockResolvedValueOnce({ level: 'BEGINNER_2', changed: true })
+    const { wrapper } = await mountPage()
+    await answerOnce(wrapper)
+    expect(wrapper.find('[data-testid="retake-restart"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="retake-check-plan"]').attributes('href')).toBe('/student/progress/plan')
+    await wrapper.get('.state-panel button').trigger('click')
+    await flushPromises()
+    expect(api.retake).toHaveBeenCalledTimes(2)
+    expect(api.retake.mock.calls[1]).toEqual(api.retake.mock.calls[0])
+    expect(api.next).toHaveBeenCalledTimes(2)
   })
 
   it('allows the learner to check the plan after a lost response and a later refused retry', async () => {

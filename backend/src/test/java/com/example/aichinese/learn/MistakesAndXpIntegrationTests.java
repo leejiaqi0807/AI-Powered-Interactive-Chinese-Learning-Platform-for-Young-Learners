@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -52,6 +53,63 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
     private LearnClock clock;
 
     @Test
+    void everyWaitingMistakeIsReachableAndReviewRespectsTheSelectedSource() throws Exception {
+        String token = api.registerStudent(uniqueEmail("mistake-pages"));
+        for (LearnQuestion question : firstLessonQuestions().subList(0, 3)) {
+            mockMvc.perform(api.jsonPost(firstLessonCheck(), token, Map.of("questionId", question.getId(), "answer", "wrong")))
+                    .andExpect(status().isOk());
+        }
+        String path = "/api/v1/students/mistakes";
+        JsonNode oldest = api.data(mockMvc.perform(api.authGet(path + "?source=learn&page=1&size=2", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page.page").value(1))
+                .andExpect(jsonPath("$.data.page.items.length()").value(1))
+                .andExpect(jsonPath("$.data.page.totalItems").value(3)).andReturn()).path("page").path("items").get(0);
+        mockMvc.perform(api.authGet(path + "?page=2147483647", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page.items").isEmpty()).andExpect(jsonPath("$.data.all").value(3));
+        mockMvc.perform(api.authGet(path + "/review?source=LEARN", token))
+                .andExpect(jsonPath("$.data.questions[0].id").value(oldest.required("id").asLong()));
+        mockMvc.perform(api.authGet(path + "/review?source=PRACTICE", token))
+                .andExpect(jsonPath("$.data.questions").isEmpty());
+        mockMvc.perform(api.authGet(path + "/review?source=other", token)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aStaleReviewCannotOverwriteOrClearANewerMistakeOnTheSameQuestion() throws Exception {
+        String token = api.registerStudent(uniqueEmail("mistake-tabs"));
+        List<LearnQuestion> questions = firstLessonQuestions().subList(0, 2);
+        for (LearnQuestion question : questions) {
+            mockMvc.perform(api.jsonPost(firstLessonCheck(), token, Map.of("questionId", question.getId(), "answer", "old")))
+                    .andExpect(status().isOk());
+        }
+        String path = "/api/v1/students/mistakes/review";
+        JsonNode run = api.data(mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk()).andReturn());
+        long first = run.required("questions").get(0).required("id").asLong();
+        long second = run.required("questions").get(1).required("id").asLong();
+        var oldAnswer = Map.of("questionId", first, "answer", questions.getFirst().getAnswer(), "expectedWrongCount", 1);
+        var otherAnswer = Map.of("questionId", second, "answer", questions.getLast().getAnswer(), "expectedWrongCount", 1);
+        mockMvc.perform(api.jsonPost(path + "/check", token, oldAnswer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(true));
+
+        mockMvc.perform(api.jsonPost(firstLessonCheck(), token,
+                Map.of("questionId", questions.getFirst().getId(), "answer", "more recent")))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of(oldAnswer, otherAnswer))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(1))
+                .andExpect(jsonPath("$.data.left").value(1));
+        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of(
+                Map.of("questionId", first, "answer", "outdated", "expectedWrongCount", 1)))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0));
+        mockMvc.perform(api.jsonPost(path + "/check", token, oldAnswer)).andExpect(status().isConflict());
+        var hint = new HashMap<>(questionHint(first, run));
+        hint.put("expectedWrongCount", 1);
+        mockMvc.perform(api.jsonPost(path + "/hint", token, hint)).andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(path, token))
+                .andExpect(jsonPath("$.data.context[0].wrongCount").value(2))
+                .andExpect(jsonPath("$.data.context[0].yourAnswer").value("more recent"));
+    }
+
+    @Test
     void aReviewClearsTheMistakesAnsweredRightAndPaysOnceADay() throws Exception {
         String token = api.registerStudent(uniqueEmail("mistakes-review"));
         List<LearnQuestion> questions = firstLessonQuestions();
@@ -62,6 +120,9 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         }
         mockMvc.perform(api.authGet("/api/v1/users/me/nav-counts", token))
                 .andExpect(jsonPath("$.data.mistakes").value(3));
+        mockMvc.perform(api.authGet("/api/v1/students/home", token))
+                .andExpect(jsonPath("$.data.firstTime").value(false))
+                .andExpect(jsonPath("$.data.today.mistakesWaiting").value(3));
 
         JsonNode review = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token))
                 .andExpect(status().isOk())

@@ -18,6 +18,8 @@ public interface AiUsageQuotaCounterRepository extends JpaRepository<AiUsageQuot
     @Query("select counter from AiUsageQuotaCounter counter where counter.user.id = :userId")
     Optional<AiUsageQuotaCounter> findLockedByUserId(@Param("userId") Long userId);
 
-    @Query("select c.dayCount from AiUsageQuotaCounter c where c.user.id = :userId and c.usageDay = :day")
-    Optional<Integer> findDayCount(@Param("userId") Long userId, @Param("day") LocalDate day);
+    record DayCount(LocalDate usageDay, int dayCount) {
+    }
+
+    Optional<DayCount> findByUserIdAndUsageDayGreaterThanEqual(Long userId, LocalDate day);
 }

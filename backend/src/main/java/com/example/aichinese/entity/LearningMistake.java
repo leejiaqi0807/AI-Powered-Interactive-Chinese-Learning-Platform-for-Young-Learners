@@ -82,7 +82,7 @@ public class LearningMistake extends BaseEntity {
     private String explanation;
 
     /** The last wrong answer; null when the question was skipped. */
-    @Column(name = "your_answer", length = 300)
+    @Column(name = "your_answer", length = 356)
     private String yourAnswer;
 
     @Column(name = "wrong_count", nullable = false)

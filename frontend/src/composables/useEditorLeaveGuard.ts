@@ -14,18 +14,18 @@ export function useEditorLeaveGuard(
   const router = useRouter()
   const prompt = ref<{ path: string; status: 'ready' | 'pending' | 'failed' } | null>(null)
   let confirmedPath: string | null = null
-  let pendingSave: { result: Promise<boolean>; matchesDraft: () => boolean } | null = null
+  const pendingSaves = new Map<Promise<boolean>, () => boolean>()
 
   watch(dirty, (isDirty) => {
     if (!isDirty) prompt.value = null
   })
 
-  async function trackSave(result: Promise<boolean>, matchesDraft: () => boolean): Promise<void> {
-    pendingSave = { result, matchesDraft }
+  async function trackSave(result: Promise<boolean>, matchesDraft: () => boolean = () => true): Promise<void> {
+    pendingSaves.set(result, matchesDraft)
     try {
       await result
     } finally {
-      if (pendingSave?.result === result) pendingSave = null
+      pendingSaves.delete(result)
     }
   }
 
@@ -33,19 +33,18 @@ export function useEditorLeaveGuard(
     if (to.fullPath === confirmedPath || !isEditorRoute(from) || isEditorRoute(to)) return
     // Access revocation must take effect immediately. A service outage still allows the editor to keep a draft.
     if (to.name === 'auth' || to.name === 'unauthorized') return
-    const save = pendingSave
-    if (save?.matchesDraft()) {
-      if (!(await save.result)) return false
-      if (!dirty.value) return
-    } else if (!save && !dirty.value) {
-      return
+    // Independent forms can save concurrently or start another save while the first one is pending.
+    while (pendingSaves.size && [...pendingSaves.values()].every((matches) => matches())) {
+      const saved = await Promise.all(pendingSaves.keys())
+      if (saved.includes(false)) return false
     }
+    if (!pendingSaves.size && !dirty.value) return
     prompt.value = { path: to.fullPath, status: 'ready' }
     return false
   })
 
   function warnOnUnload(event: BeforeUnloadEvent): void {
-    if (dirty.value || pendingSave) event.preventDefault()
+    if (dirty.value || pendingSaves.size) event.preventDefault()
   }
 
   onMounted(() => window.addEventListener('beforeunload', warnOnUnload))

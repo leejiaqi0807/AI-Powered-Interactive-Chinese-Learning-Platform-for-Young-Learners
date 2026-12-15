@@ -24,9 +24,10 @@ const EMAIL_PATTERN = new RegExp(
 )
 // Match Unicode decimal digits (\p{Nd}) to mirror Java's Pattern.UNICODE_CHARACTER_CLASS \d (including full-width IME digits).
 const DIGIT = '\\p{Nd}'
-const SEP = '[ \\u00A0\\u202F\\u3000\\u2011\\u2013－-]'
+// Keep number groups on the same line, including spaces around a pasted dash.
+const SEP = /(?:[\p{Zs}\t]*\p{Pd}[\p{Zs}\t]*|[\p{Zs}\t]+)/u.source
 const NRIC_PATTERN = new RegExp(
-  `(?<![${DIGIT}+＋\\u2011\\u2013－-])(?:${DIGIT}{6}${SEP}${DIGIT}{2}${SEP}${DIGIT}{4}|${DIGIT}{12})(?![${DIGIT}\\u2011\\u2013－-])`,
+  `(?<![${DIGIT}+＋\\p{Pd}])(?:${DIGIT}{6}${SEP}${DIGIT}{2}${SEP}${DIGIT}{4}|${DIGIT}{12})(?![${DIGIT}\\p{Pd}])`,
   'gu',
 )
 const PHONE_PATTERN = new RegExp(

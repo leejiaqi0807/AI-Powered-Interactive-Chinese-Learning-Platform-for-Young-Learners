@@ -12,7 +12,7 @@ import { useStuckHint } from './practice/useStuckHint'
 
 interface QuestionRunOptions<TResult> {
   questions: Readonly<Ref<readonly QuestionView[]>>
-  grade: (answer: QuestionAnswer) => Promise<AnswerCheck>
+  grade: (answer: QuestionAnswer, index: number) => Promise<AnswerCheck>
   /** Sends every answer once the run is over; null skips committing a result (e.g. missing lesson id). */
   saveResult: (answers: readonly QuestionAnswer[], operationId: string) => Promise<TResult | null>
   /** The page's, with the `learn` bundle (for the failure messages). */
@@ -23,7 +23,7 @@ interface QuestionRunOptions<TResult> {
   keysBlocked: () => boolean
   /** Whether the run has hints (it has by default); a question offers none once it is checked or being checked. */
   hintsAllowed?: () => boolean
-  loadHint: (questionId: number) => Promise<HintStep>
+  loadHint: (questionId: number, index: number) => Promise<HintStep>
 }
 
 /**
@@ -49,7 +49,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   const hint = useStuckHint({
     itemKey: computed(() => (question.value ? `${index.value}:${question.value.id}` : null)),
     open: computed(() => question.value !== null && !check.value && !busy.value && (options.hintsAllowed?.() ?? true)),
-    load: () => options.loadHint(question.value?.id ?? 0),
+    load: () => options.loadHint(question.value?.id ?? 0, index.value),
   })
   watch(answer, hint.poke)
 
@@ -72,7 +72,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
           result.value = saved
         }
       } else {
-        const verdict = await options.grade(action)
+        const verdict = await options.grade(action, index.value)
         if (!isCurrent()) return
         check.value = verdict
         answer.value = action.answer

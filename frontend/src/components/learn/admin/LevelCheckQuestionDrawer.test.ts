@@ -12,6 +12,7 @@ vi.mock('@/api/learn', () => ({ adminLearningApi: api }))
 import LevelCheckQuestionDrawer from './LevelCheckQuestionDrawer.vue'
 
 const question: LevelCheckQuestionDetail = {
+  updatedAt: '2026-05-10T08:00:00Z',
   revision: 'first-read',
   id: 1,
   prompt: 'Which means hello?',

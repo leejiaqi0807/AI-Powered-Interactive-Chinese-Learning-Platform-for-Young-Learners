@@ -2,6 +2,7 @@ package com.example.aichinese.service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Async;
@@ -79,7 +80,7 @@ public class TransactionalEmailDispatcher {
     public EmailDeliveryRequested supportReply(String email, String language, int requestNumber, String subject,
             String reply, String helpLink, boolean learner) {
         var values = Map.of("number", Integer.toString(requestNumber), "subject", subject, "reply", reply, "helpLink", helpLink);
-        return new EmailDeliveryRequested(email, singleLine(texts.text(language, "supportReply.subject", values)),
+        return new EmailDeliveryRequested(email, texts.text(language, "supportReply.subject", values),
                 texts.text(language, learner ? "supportReply.learnerBody" : "supportReply.body", values));
     }
 
@@ -97,7 +98,7 @@ public class TransactionalEmailDispatcher {
         }
         body.append(BLANK_LINE).append(texts.text(language, "reviewQueueDigest.switchOffNote"));
         eventPublisher.publishEvent(new EmailDeliveryRequested(
-                recipient.getEmail(), singleLine(texts.text(language, "reviewQueueDigest.subject")), body.toString()));
+                recipient.getEmail(), texts.text(language, "reviewQueueDigest.subject"), body.toString()));
     }
 
     /** The queues of the daily summary, as the admin sidebar counts them. */
@@ -129,22 +130,10 @@ public class TransactionalEmailDispatcher {
 
     /** An e-mail whose subject and body are the texts {@code name}.subject and {@code name}.body of {@link EmailTexts}. */
     private void publish(String email, String language, String name, Map<String, String> values) {
-        eventPublisher.publishEvent(compose(email, language, name, values));
-    }
-
-    private EmailDeliveryRequested compose(String email, String language, String name, Map<String, String> values) {
-        return new EmailDeliveryRequested(
+        eventPublisher.publishEvent(new EmailDeliveryRequested(
                 email,
-                singleLine(texts.text(language, name + ".subject", values)),
-                texts.text(language, name + ".body", values));
-    }
-
-    /**
-     * A subject is one header line: line breaks and other control characters become spaces. Subjects carry typed text
-     * (a requester's support subject).
-     */
-    private static String singleLine(String text) {
-        return text.replaceAll("\\p{Cntrl}+", " ").strip();
+                texts.text(language, name + ".subject", values),
+                texts.text(language, name + ".body", values)));
     }
 
     /**
@@ -152,10 +141,17 @@ public class TransactionalEmailDispatcher {
      */
     public record EmailDeliveryRequested(String email, String subject, String body) {
 
+        private static final Pattern HEADER_BREAKS = Pattern.compile("[\\p{Cc}\\p{Zl}\\p{Zp}]+");
+
+        /** Every subject must fit a single header line, including text supplied by a support requester. */
+        public EmailDeliveryRequested {
+            subject = HEADER_BREAKS.matcher(subject).replaceAll(" ").strip();
+        }
+
         @Override
         public String toString() {
             return "EmailDeliveryRequested[email=[REDACTED], subjectLen="
-                    + (subject == null ? 0 : subject.length())
+                    + subject.length()
                     + ", bodyLen=" + (body == null ? 0 : body.length()) + "]";
         }
     }

@@ -315,6 +315,27 @@ describe('AdminAiProvidersPage', () => {
     wrapper.unmount()
   })
 
+  it('keeps a typed key only while the provider and effective destination stay the same', async () => {
+    const { wrapper } = await mountPage()
+    await chooseCustom(wrapper, 'CHAT_TUTOR')
+    const provider = inputLabelled(wrapper, 'CHAT_TUTOR', 'Provider')
+    const url = inputLabelled(wrapper, 'CHAT_TUTOR', 'API base URL')
+    const key = inputLabelled(wrapper, 'CHAT_TUTOR', 'API key')
+    await provider.setValue('openai')
+    await key.setValue('sk-test')
+    await url.setValue('https://api.openai.com/v1/')
+    expect(key.element.value).toBe('sk-test')
+
+    await url.setValue('https://proxy.example.com/v1')
+    expect(key.element.value).toBe('')
+    await card(wrapper, 'CHAT_TUTOR').trigger('submit')
+    expect(api.saveProvider).not.toHaveBeenCalled()
+
+    await key.setValue('sk-proxy')
+    await provider.setValue('deepseek')
+    expect(key.element.value).toBe('')
+  })
+
   it('asks for the saved key again once the provider changes', async () => {
     api.providers.mockResolvedValue(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
     const { wrapper } = await mountPage()
@@ -536,7 +557,14 @@ describe('AdminAiProvidersPage', () => {
     await flushPromises()
 
     // With the revision the admin saw, so settings changed meanwhile are never copied unseen.
-    expect(api.applyProviderToAll).toHaveBeenCalledExactlyOnceWith('CHAT_TUTOR', 2)
+    expect(api.applyProviderToAll).toHaveBeenCalledExactlyOnceWith('CHAT_TUTOR', 2, {
+      XIAOMEI_CONVERSATION: 0,
+      QUIZ_GENERATOR: 0,
+      STORY_GENERATOR: 0,
+      LEARNING_PLAN: 0,
+      QUIZ_DRAFT: 0,
+      HANDWRITING_CHECK: 0,
+    })
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Settings copied to the text features.')
     expect(card(wrapper, 'QUIZ_GENERATOR').get('[data-testid="ai-provider-status"]').text()).toBe('Configured · custom')
@@ -563,10 +591,37 @@ describe('AdminAiProvidersPage', () => {
 
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe(
-      'The Ask SparkBot settings changed in the meantime, so nothing was copied. Check the saved values, then try again.',
+      'Provider settings changed, so nothing was copied. Check the saved values, then try again.',
     )
     expect(api.providers).toHaveBeenCalledTimes(2)
     expect(inputLabelled(wrapper, 'CHAT_TUTOR', 'Model').element.value).toBe('gpt-test')
+  })
+
+  it('keeps target revisions from when the copy dialog opened even if a pending save completes', async () => {
+    const original = providers({ CHAT_TUTOR: CUSTOM_CHAT, STORY_GENERATOR: savedOff(4) })
+    const edited = providers({ CHAT_TUTOR: CUSTOM_CHAT, STORY_GENERATOR: { revision: 5 } })
+    const pending = deferred<AdminAiProviders>()
+    api.providers.mockResolvedValueOnce(original).mockResolvedValueOnce(edited)
+    api.saveProvider.mockReturnValueOnce(pending.promise)
+    api.applyProviderToAll.mockRejectedValueOnce({ response: { status: 409 } })
+    const { wrapper } = await mountPage()
+    const story = card(wrapper, 'STORY_GENERATOR')
+    await story.get('[data-testid="ai-provider-source-DEFAULT"]').setValue(true)
+    await story.trigger('submit')
+    await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-apply-all"]').trigger('click')
+    pending.resolve(edited)
+    await flushPromises()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+
+    expect(api.applyProviderToAll).toHaveBeenCalledWith(
+      'CHAT_TUTOR',
+      2,
+      expect.objectContaining({ STORY_GENERATOR: 4 }),
+    )
+    expect(api.providers).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('nothing was copied')
+    expect(story.get<HTMLInputElement>('[data-testid="ai-provider-source-DEFAULT"]').element.checked).toBe(true)
   })
 
   it('offers “use for all” only while the custom feature has no unsaved change', async () => {
@@ -639,6 +694,28 @@ describe('AdminAiProvidersPage', () => {
     expect(dialog.text()).toContain('Leave without saving?')
     await dialog.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
+    expect(router.currentRoute.value.name).toBe('admin-ai-settings')
+  })
+
+  it('waits for every submitted card before leaving when the last save finishes first', async () => {
+    const first = deferred<AdminAiProviders>()
+    const last = deferred<AdminAiProviders>()
+    api.saveProvider.mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise)
+    const { wrapper, router } = await mountPage()
+    for (const name of ['CHAT_TUTOR', 'STORY_GENERATOR'] as const) {
+      const form = card(wrapper, name)
+      await form.get('[data-testid="ai-provider-source-OFF"]').setValue(true)
+      await form.trigger('submit')
+    }
+    last.resolve(providers({ STORY_GENERATOR: savedOff(1) }))
+    await flushPromises()
+    const leave = router.push('/admin/ai/settings')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('admin-ai-providers')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+
+    first.resolve(providers({ CHAT_TUTOR: savedOff(1), STORY_GENERATOR: savedOff(1) }))
+    await leave
     expect(router.currentRoute.value.name).toBe('admin-ai-settings')
   })
 

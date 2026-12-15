@@ -24,10 +24,13 @@ import com.example.aichinese.config.PlatformProperties;
 import com.example.aichinese.dto.admin.AdminAnalyticsResponse;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LessonProgress;
+import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
+import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LessonProgressRepository;
+import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.service.admin.AdminOverviewService;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.support.SupportService;
@@ -128,6 +131,11 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         String flashcards = completeLesson(studentToken, published);
         assertThat(analyticsData(adminToken).path("learning").path("lessonsCompleted").asLong()).isEqualTo(before + 1);
 
+        long nextLesson = api.data(mockMvc.perform(api.authGet("/api/v1/students/classes/" + published.classId(), studentToken))
+                .andReturn()).required("nextStep").required("lessonId").asLong();
+        assertThat(nextLesson).isNotEqualTo(published.lessonId());
+        mockMvc.perform(api.authGet("/api/v1/students/home", studentToken))
+                .andExpect(jsonPath("$.data.nextClass.lessonId").value(nextLesson));
         // It was completed three weeks ago; today the student goes through its flashcards again.
         Long studentId = studentProfile(studentEmail).getId();
         LocalDateTime threeWeeksAgo = LocalDateTime.now().minusWeeks(3).withNano(0);
@@ -184,6 +192,67 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
 
     /** Learning activity counts the students that still exist, like the total it is shown against. */
     @Test
+    void mistakeReviewsAndSuccessfulAiPracticeCountOncePerLearnerWithoutInflatingLessons() throws Exception {
+        String admin = api.adminToken();
+        String email = uniqueEmail("analytics-review");
+        String learner = api.registerStudent(email);
+        LearnLesson first = learnLesson("The four tones · 声调");
+        var question = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(first.getId()).getFirst();
+        mockMvc.perform(api.jsonPost("/api/v1/students/learn/lessons/" + first.getId() + "/check", learner,
+                Map.of("questionId", question.getId(), "answer", "wrong"))).andExpect(status().isOk());
+        long mistakeId = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", learner)).andReturn())
+                .required("questions").get(0).required("id").asLong();
+        JsonNode before = analyticsData(admin).path("learning");
+        mockMvc.perform(api.jsonPost("/api/v1/students/mistakes/review/complete", learner,
+                Map.of("answers", List.of(Map.of("questionId", mistakeId, "answer", question.getAnswer())))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(1));
+        long active = before.required("activeStudents").asLong() + 1;
+        assertThat(analyticsData(admin).path("learning").required("activeStudents").asLong()).isEqualTo(active);
+
+        String other = uniqueEmail("analytics-conversation");
+        api.registerStudentAccount(other);
+        long otherUser = studentProfile(other).getUser().getId();
+        String log = """
+                insert into ai_usage_logs(user_id, user_role, feature_key, status, created_at, updated_at)
+                values (?, 'STUDENT', ?, ?, now(), now())
+                """;
+        jdbc.update(log, otherUser, "CHAT_TUTOR", "FAILED");
+        jdbc.update(log, otherUser, "LEARNING_PLAN", "SUCCESS");
+        assertThat(analyticsData(admin).path("learning").required("activeStudents").asLong()).isEqualTo(active);
+        jdbc.update(log, otherUser, "XIAOMEI_CONVERSATION", "SUCCESS");
+        jdbc.update(log, otherUser, "PRACTICE_CHECK", "SUCCESS");
+        JsonNode after = analyticsData(admin).path("learning");
+        assertThat(after.required("activeStudents").asLong()).isEqualTo(active + 1);
+        assertThat(after.required("lessonsCompleted")).isEqualTo(before.required("lessonsCompleted"));
+    }
+
+    @Test
+    void deletingALearnerRemovesTheirParticipationFromBothEditors(
+            @Autowired LearnLessonCompletionRepository units,
+            @Autowired PracticeCompletionRepository practice) throws Exception {
+        String email = uniqueEmail("editor-counts");
+        String student = api.registerStudent(email);
+        LearnLesson first = learnLesson("The four tones · 声调");
+        Long unitId = first.getUnit().getId();
+        var cards = practiceSet(PracticeType.FLASHCARDS, "Campus Words");
+        long beforeUnit = units.countStudentsInUnit(unitId);
+        long beforeSet = practice.countStudentsWhoPlayed(PracticeType.FLASHCARDS, cards.getId());
+        mockMvc.perform(api.jsonPost("/api/v1/students/learn/lessons/" + first.getId() + "/complete", student,
+                Map.of("answers", rightAnswers(first)))).andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost("/api/v1/students/practice/flashcards/sets/" + cards.getId() + "/complete",
+                student, Map.of("answers", gotItRatings(cards)))).andExpect(status().isOk());
+        assertThat(units.countStudentsInUnit(unitId)).isEqualTo(beforeUnit + 1);
+        assertThat(practice.countStudentsWhoPlayed(PracticeType.FLASHCARDS, cards.getId())).isEqualTo(beforeSet + 1);
+
+        mockMvc.perform(api.jsonPost("/api/v1/users/me/delete", student, Map.of("confirmEmail", email)))
+                .andExpect(status().isOk());
+        assertThat(units.countStudentsInUnit(unitId)).isEqualTo(beforeUnit);
+        assertThat(units.countStudentsPerUnit().stream().filter(row -> unitId.equals(row.getId()))
+                .mapToLong(row -> row.getTotal()).sum()).isEqualTo(beforeUnit);
+        assertThat(practice.countStudentsWhoPlayed(PracticeType.FLASHCARDS, cards.getId())).isEqualTo(beforeSet);
+    }
+
+    @Test
     void aDeletedStudentIsNoLongerAnActiveStudent() throws Exception {
         String adminToken = api.adminToken();
         PublishedClass published = api.publishedClass(adminToken, "Analytics deleted " + uniqueSuffix());
@@ -211,10 +280,13 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk()).andReturn()).required("quiz").path("id").asLong();
         String first = uniqueEmail("analytics-first");
         String second = uniqueEmail("analytics-second");
+        String boundary = uniqueEmail("analytics-boundary");
         api.registerStudentAccount(first);
         api.registerStudentAccount(second);
+        api.registerStudentAccount(boundary);
         long firstId = studentProfile(first).getId();
         long secondId = studentProfile(second).getId();
+        long boundaryId = studentProfile(boundary).getId();
 
         // Use an isolated reporting week so other tests' attempts cannot change the rounded average.
         LocalDate day = LocalDate.of(2001, 6, 7);
@@ -237,12 +309,16 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
                     """, List.of(
                     new Object[]{quizId, firstId, 0, 5, completedAt, completedAt, completedAt},
                     new Object[]{quizId, firstId, 1, 5, completedAt, completedAt, completedAt},
-                    new Object[]{quizId, secondId, 3, 3, completedAt, completedAt, completedAt}));
+                    new Object[]{quizId, secondId, 3, 3, completedAt, completedAt, completedAt},
+                    // Exactly 60% on average. A sum of rounded terms can fall just below the boundary.
+                    new Object[]{quizId, boundaryId, 1, 3, completedAt, completedAt, completedAt},
+                    new Object[]{quizId, boundaryId, 11, 15, completedAt, completedAt, completedAt},
+                    new Object[]{quizId, boundaryId, 11, 15, completedAt, completedAt, completedAt}));
 
             AdminAnalyticsResponse.Learning weekLearning =
                     transactionTemplate.execute(status -> isolatedOverview.analytics(7).learning());
-            assertThat(weekLearning.activeStudents()).isEqualTo(2);
-            assertThat(weekLearning.quizAverage()).isEqualTo(40);
+            assertThat(weekLearning.activeStudents()).isEqualTo(3);
+            assertThat(weekLearning.quizAverage()).isEqualTo(50);
             assertThat(weekLearning.needsSupport()).isEqualTo(1);
         } finally {
             jdbc.update("delete from quiz_attempts where quiz_id = ?", quizId);

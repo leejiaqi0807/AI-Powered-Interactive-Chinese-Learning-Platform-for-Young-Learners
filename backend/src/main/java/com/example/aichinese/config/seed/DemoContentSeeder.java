@@ -18,6 +18,8 @@ import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.util.LanguageCodes;
 
+import jakarta.validation.Validator;
+
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -39,6 +41,7 @@ public class DemoContentSeeder implements CommandLineRunner {
     private final StudentProfileRepository studentProfileRepository;
     private final PasswordEncoder passwordEncoder;
     private final DemoClock demoClock;
+    private final Validator validator;
 
     @Value("${app.demo.student-password:${DEMO_STUDENT_PASSWORD:DemoStudent123!}}")
     private String studentPassword;
@@ -46,6 +49,7 @@ public class DemoContentSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
+        DataSeeder.requireLoginPassword(validator, "DEMO_STUDENT_PASSWORD", studentPassword);
         Role studentRole = roleRepository.findByName(RoleName.STUDENT).orElseThrow();
         LocalDateTime studentsJoinedAt = demoClock.daysAgo(STUDENTS_JOINED_DAYS_AGO, 19, 0);
         createStudentIfAbsent(DemoPersonas.STUDENT, studentsJoinedAt, studentRole, true);

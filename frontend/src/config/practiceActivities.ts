@@ -1,6 +1,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 
 import type { IconName } from '@/components/common/IconGlyph.vue'
+import { queryOption } from '@/utils/routeQuery'
 
 interface PracticeActivityMeta {
   readonly slug: string
@@ -30,6 +31,10 @@ export function practiceSetRoute(type: PracticeType, setId: number): RouteLocati
 export function nextPracticeType(type: PracticeType): PracticeType {
   const index = PRACTICE_TYPES.indexOf(type)
   return PRACTICE_TYPES[(index + 1) % PRACTICE_TYPES.length]!
+}
+
+export function mistakeSource(value: unknown) {
+  return queryOption(value, ['LEARN', 'PRACTICE'] as const) ?? null
 }
 
 /** The server's limit of one Mistakes review (MistakeService): a longer list reaches the review over several rounds. */

@@ -68,6 +68,11 @@ describe('redactPersonalData', () => {
     expect(redactPersonalData('请拨＋６０　（０３）８９４６－６０００转接')).toBe('请拨[PHONE]转接')
   })
 
+  it('redacts pasted number groups without joining lines', () => {
+    expect(redactPersonalData('012  - 345\t6789, 990101 — 14  5678')).toBe('[PHONE], [ID_NUMBER]')
+    expect(redactPersonalData('012\n345 6789')).toBe('012\n345 6789')
+  })
+
   it('preserves ordinary learning numbers, dates, prices, and Chinese text', () => {
     const learningText =
       '我有3个苹果, it costs RM12.50, the class is at 10:30 on 2026-10-18, room 1203, count 1 2 3 4 5 6 7 8 9 10. 你好 (nǐ hǎo)! ２０２６年'

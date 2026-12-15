@@ -26,12 +26,14 @@ export interface AccountSettingsResponse {
   fullName: string
   email: string
   pendingEmail: string | null
+  pendingChangeId: number | null
   notifications: NotificationPreferences
   emailDeliveryAvailable: boolean
 }
 
 export interface EmailChangeResponse {
   pendingEmail: string
+  pendingChangeId: number
 }
 
 // Support requests
@@ -61,7 +63,7 @@ export interface SupportRequestSummary {
 export interface SupportMessage {
   id: number
   fromSupport: boolean
-  /** The email delivery of a reply from support; null for a requester's message. */
+  /** Staff reply delivery, including inbox-only replies. Null for a requester's message. */
   deliveryStatus: 'PENDING' | 'ACCEPTED' | 'UNCONFIRMED' | 'IN_APP' | null
   authorName: string | null
   body: string

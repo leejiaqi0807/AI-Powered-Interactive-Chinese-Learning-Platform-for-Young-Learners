@@ -33,7 +33,7 @@ class MySqlMigrationSmokeTests {
     @Test
     void buildsTheSchemaWithItsReferenceData() {
         assertThat(Arrays.stream(flyway.info().applied()).map(migration -> migration.getVersion().getVersion()))
-                .containsExactly("1", "2");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7");
         assertThat(count("select next_number from support_request_numbers where id = 1"))
                 .isGreaterThanOrEqualTo(1000L);
         // Learners and admins.
@@ -120,7 +120,6 @@ class MySqlMigrationSmokeTests {
                 String.class))
                 .contains(
                         "idx_audit_logs_target_created",
-                        "idx_ai_chat_messages_session_role_id",
                         "idx_ai_response_reports_student_created",
                         "idx_notifications_user_created_id",
                         "idx_notifications_user_status_created_id",
@@ -162,7 +161,9 @@ class MySqlMigrationSmokeTests {
                         "idx_matching_game_items_game_order",
                         "idx_quiz_questions_quiz_order",
                         "idx_quiz_options_question_order",
-                        "idx_email_change_tokens_user_open");
+                        "idx_email_change_tokens_user_open")
+                .doesNotContain("idx_ai_chat_messages_session_role_id", "idx_ai_chat_messages_session_created",
+                        "idx_support_messages_request_created");
         // A practice check keeps its overall score; a recording's measurements are in its pronunciation JSON.
         assertThat(jdbcTemplate.queryForList("""
                 select column_name from information_schema.columns
@@ -182,6 +183,12 @@ class MySqlMigrationSmokeTests {
                 """)).isZero();
 
         // Composite covering index column orders.
+        assertThat(indexColumns("level_check_questions", "idx_level_check_questions_pick"))
+                .containsExactly("publish_status", "mandarin_level", "difficulty", "skill", "id");
+        assertThat(indexColumns("ai_chat_messages", "idx_ai_chat_messages_session_id"))
+                .containsExactly("session_id", "id");
+        assertThat(indexColumns("support_messages", "idx_support_messages_request_id"))
+                .containsExactly("request_id", "id");
         assertThat(indexColumns("admin_invites", "idx_admin_invites_pending"))
                 .containsExactly("accepted_at", "cancelled_at", "expires_at");
         assertThat(indexColumns("served_hints", "idx_served_hints_student_run"))
@@ -208,11 +215,21 @@ class MySqlMigrationSmokeTests {
         LocalDateTime expires = at.plusDays(7);
         // "_schema_check" matches the database name provisioned for the least-privilege MySQL test user.
         try (MySqlSchema schema = MySqlSchema.recreate("_schema_check")) {
-            Flyway freshFlyway = Flyway.configure().dataSource(schema.dataSource()).load();
-            freshFlyway.migrate();
             JdbcTemplate jdbc = schema.jdbc();
+            Flyway.configure().dataSource(schema.dataSource()).target("2").load().migrate();
+            seedLearner(jdbc, at);
+            jdbc.update("""
+                    insert into xiaomei_memory_notes (student_user_id, plan_reason, forgotten_at, created_at, updated_at)
+                    values (1, 'TRAVEL', ?, ?, ?)
+                    """, at, at, at);
 
-            assertColumnWidthsAndLearnerSeed(jdbc, at);
+            Flyway.configure().dataSource(schema.dataSource()).load().migrate();
+            assertThat(jdbc.queryForObject("""
+                    select count(*) from xiaomei_memory_notes
+                    where student_user_id = 1 and plan_reason = 'TRAVEL' and forgotten_at = ?
+                      and note_text is null and goal_fingerprint is null
+                    """, Long.class, at)).isOne();
+            assertColumnWidths(jdbc);
             assertAdminInviteConstraints(jdbc, at, expires);
             assertCourseAndQuizConstraints(jdbc, at);
             assertAiTableConstraints(jdbc, at);
@@ -220,7 +237,7 @@ class MySqlMigrationSmokeTests {
         }
     }
 
-    private static void assertColumnWidthsAndLearnerSeed(JdbcTemplate jdbc, LocalDateTime at) {
+    private static void assertColumnWidths(JdbcTemplate jdbc) {
         assertThat(jdbc.queryForObject("""
                 select character_maximum_length from information_schema.columns
                 where table_schema = database() and table_name = 'password_reset_tokens' and column_name = 'token_hash'
@@ -233,7 +250,9 @@ class MySqlMigrationSmokeTests {
                 select character_maximum_length from information_schema.columns
                 where table_schema = database() and table_name = 'tracing_exercises' and column_name = 'meaning'
                 """, Integer.class)).isEqualTo(700);
+    }
 
+    private static void seedLearner(JdbcTemplate jdbc, LocalDateTime at) {
         jdbc.update("""
                 insert into users (id, active, created_at, updated_at, display_name, email, password_hash, session_version,
                     notify_review_queues)

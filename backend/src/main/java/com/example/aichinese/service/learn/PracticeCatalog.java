@@ -3,11 +3,10 @@ package com.example.aichinese.service.learn;
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_STROKES_PER_CHARACTER;
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TOTAL_STROKES;
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TRACING_CHARACTERS;
-import static com.example.aichinese.util.TextUtils.isSpace;
+import static com.example.aichinese.util.TextUtils.tracingCharacterCount;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -169,7 +168,7 @@ public class PracticeCatalog {
         if (set.getId() == null) {
             entityManager.persist(set);
         } else {
-            set.setUpdatedAt(LocalDateTime.now());
+            set.touch();
         }
     }
 
@@ -302,13 +301,13 @@ public class PracticeCatalog {
     }
 
     private static void validateTracing(PracticeSetRequest request) {
-        if (request.items().isEmpty() || request.items().getFirst().hanzi() == null) {
+        int characters = request.items().isEmpty() ? 0 : tracingCharacterCount(request.items().getFirst().hanzi());
+        if (characters == 0) {
             throw new ResponseStatusException(BAD_REQUEST, "Add the characters to write.");
         }
         if (request.items().size() != 1) {
             throw new ResponseStatusException(BAD_REQUEST, "Put the characters of a tracing set in one row.");
         }
-        int characters = characterCount(request.items().getFirst().hanzi());
         if (characters > MAX_TRACING_CHARACTERS) {
             throw new ResponseStatusException(BAD_REQUEST, "A tracing set has at most 10 characters.");
         }
@@ -347,7 +346,7 @@ public class PracticeCatalog {
         if (entity.getCharacterStrokes() != null) {
             return Stream.of(entity.getCharacterStrokes().split(",")).map(Integer::valueOf).toList();
         }
-        return characterCount(entity.getTargetCharacter()) == 1 ? List.of(entity.getStrokeCount()) : null;
+        return tracingCharacterCount(entity.getTargetCharacter()) == 1 ? List.of(entity.getStrokeCount()) : null;
     }
 
     private void writeTracing(TracingExercise entity, PracticeSetRequest request) {
@@ -361,11 +360,6 @@ public class PracticeCatalog {
                 ? null
                 : String.join(",", request.characterStrokes().stream().map(String::valueOf).toList()));
         save(PracticeType.TRACING, entity, request);
-    }
-
-    /** The characters to write (spaces between them are not ones). */
-    private static int characterCount(String text) {
-        return (int) text.codePoints().filter(codePoint -> !isSpace(codePoint)).count();
     }
 
     private static void validateDragDrop(PracticeSetRequest request) {

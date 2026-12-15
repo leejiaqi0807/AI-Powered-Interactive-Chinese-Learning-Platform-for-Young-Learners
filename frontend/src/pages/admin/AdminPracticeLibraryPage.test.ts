@@ -34,6 +34,7 @@ const otherRow: AdminPracticeSetRow = { ...row, id: 5, title: 'Numbers 1 to 10',
 function detail(overrides: Partial<AdminPracticeSetDetail> = {}): AdminPracticeSetDetail {
   return {
     revision: 'listening-revision',
+    updatedAt: row.updatedAt,
     ...publishedSet,
     createdBy: null,
     stage: 'SCAFFOLDED',
@@ -244,7 +245,7 @@ describe('AdminPracticeLibraryPage', () => {
     await wrapper.get('[data-testid="library-restore"]').trigger('click')
     await flushPromises()
 
-    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'restore')
+    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'restore', row.updatedAt)
     expect(api.practiceSets).toHaveBeenLastCalledWith(expect.objectContaining({ page: 0, status: 'ARCHIVED' }))
     expect(wrapper.find('[data-testid="library-row"]').exists()).toBe(true)
   })
@@ -275,9 +276,24 @@ describe('AdminPracticeLibraryPage', () => {
     expect(wrapper.get('[data-testid="set-archive"]').classes()).toContain('btn-ghost')
   })
 
+  it('reloads stale details and the library when a different draft was saved before publishing', async () => {
+    api.practiceSet.mockResolvedValueOnce(draft()).mockResolvedValue(draft({ title: 'Revised questions' }))
+    api.changePracticeSet.mockRejectedValue({ response: { status: 409 } })
+    const wrapper = await openFirstSet()
+    const loads = listLoads()
+    await wrapper.get('[data-testid="set-publish"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe('Revised questions')
+    expect(wrapper.find('[data-testid="set-details"] .overlay-footer [role="alert"]').exists()).toBe(true)
+    expect(listLoads()).toBe(loads + 1)
+    expect(api.changePracticeSet).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
   it('shows a draft with its history only, and publishes it at once; Undo unpublishes it (A4.17, A4.18)', async () => {
     api.practiceSet.mockResolvedValue(draft())
-    api.changePracticeSet.mockResolvedValue(detail())
+    const publishedAt = '2026-05-10T12:00:02.123456+08:00'
+    api.changePracticeSet.mockResolvedValue(detail({ updatedAt: publishedAt }))
     const wrapper = await openFirstSet()
 
     const drawer = wrapper.get('[data-testid="set-details"]')
@@ -291,7 +307,7 @@ describe('AdminPracticeLibraryPage', () => {
     const loads = listLoads()
     await wrapper.get('[data-testid="set-publish"]').trigger('click')
     await flushPromises()
-    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'publish')
+    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'publish', row.updatedAt)
     // Back on the list, which shows the set's new status.
     expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(false)
     expect(listLoads()).toBe(loads + 1)
@@ -300,10 +316,19 @@ describe('AdminPracticeLibraryPage', () => {
     api.changePracticeSet.mockResolvedValue(draft())
     await toast(wrapper).get('button').trigger('click')
     await flushPromises()
-    expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'unpublish')
+    expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'unpublish', publishedAt)
     expect(listLoads()).toBe(loads + 2)
     // The Undo's own toast offers no Undo.
     expect(toast(wrapper).text()).toBe('Unpublished: “Ordering food”.')
+  })
+
+  it('reflects an archive confirmed by a later read without offering an unverified Undo', async () => {
+    api.changePracticeSet.mockResolvedValueOnce({ ...detail({ status: 'ARCHIVED' }), fromReadback: true })
+    const wrapper = await openFirstSet()
+    await wrapper.get('[data-testid="set-archive"]').trigger('click')
+    await flushPromises()
+    expect(toast(wrapper).text()).toBe('Archived: “Ordering food”.')
+    expect(toast(wrapper).find('button').exists()).toBe(false)
   })
 
   it('archives a published set at once, without a question; Undo puts it back published (A4.14)', async () => {
@@ -312,7 +337,7 @@ describe('AdminPracticeLibraryPage', () => {
 
     await wrapper.get('[data-testid="set-archive"]').trigger('click')
     await flushPromises()
-    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'archive')
+    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'archive', row.updatedAt)
     expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(false)
     expect(toast(wrapper).text()).toContain('Archived: “Ordering food”.')
     expect(toast(wrapper).get('button').text()).toBe('Undo')
@@ -321,7 +346,7 @@ describe('AdminPracticeLibraryPage', () => {
     api.changePracticeSet.mockResolvedValue(detail())
     await toast(wrapper).get('button').trigger('click')
     await flushPromises()
-    expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'unarchive')
+    expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'unarchive', row.updatedAt)
     expect(toast(wrapper).text()).toBe('Restored: “Ordering food”.')
   })
 
@@ -332,7 +357,7 @@ describe('AdminPracticeLibraryPage', () => {
     const loads = listLoads()
     await wrapper.get('[data-testid="set-unpublish"]').trigger('click')
     await flushPromises()
-    expect(api.changePracticeSet).toHaveBeenCalledExactlyOnceWith('LISTENING', 4, 'unpublish')
+    expect(api.changePracticeSet).toHaveBeenCalledExactlyOnceWith('LISTENING', 4, 'unpublish', row.updatedAt)
     expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(false)
     expect(listLoads()).toBe(loads + 1)
     expect(toast(wrapper).text()).toContain('Unpublished: “Ordering food”.')
@@ -341,7 +366,7 @@ describe('AdminPracticeLibraryPage', () => {
     api.changePracticeSet.mockResolvedValue(detail())
     await toast(wrapper).get('button').trigger('click')
     await flushPromises()
-    expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'publish')
+    expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'publish', row.updatedAt)
     // The Undo's own toast offers none.
     expect(toast(wrapper).text()).toBe('Ordering food is published. Learners can find it in Practice.')
   })
@@ -363,7 +388,7 @@ describe('AdminPracticeLibraryPage', () => {
       const loads = listLoads()
       await restore.trigger('click')
       await flushPromises()
-      expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'restore')
+      expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'restore', row.updatedAt)
       expect(api.practiceSet).not.toHaveBeenCalled()
       expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(false)
       expect(listLoads()).toBe(loads + 1)
@@ -372,7 +397,7 @@ describe('AdminPracticeLibraryPage', () => {
       api.changePracticeSet.mockResolvedValue(detail({ status: 'ARCHIVED' }))
       await toast(wrapper).get('button').trigger('click')
       await flushPromises()
-      expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'archive')
+      expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'archive', row.updatedAt)
       expect(toast(wrapper).text()).toBe('Archived: “Ordering food”.')
     },
   )
@@ -422,7 +447,7 @@ describe('AdminPracticeLibraryPage', () => {
 
     await wrapper.get(`[data-testid="set-${action}"]`).trigger('click')
     await flushPromises()
-    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, action)
+    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, action, row.updatedAt)
     expect(wrapper.get('[data-testid="set-details"] .overlay-footer [role="alert"]').text()).toBe(
       'Your changes could not be saved. Please try again.',
     )
@@ -436,7 +461,7 @@ describe('AdminPracticeLibraryPage', () => {
 
     await wrapper.get('[data-testid="library-restore"]').trigger('click')
     await flushPromises()
-    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'restore')
+    expect(api.changePracticeSet).toHaveBeenCalledWith('LISTENING', 4, 'restore', row.updatedAt)
     expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(false)
     expect(wrapper.get('.data-notice').text()).toContain('Your changes could not be saved. Please try again.')
     i18n.global.locale.value = 'ms'
@@ -457,7 +482,7 @@ describe('AdminPracticeLibraryPage', () => {
     api.changePracticeSet.mockRejectedValue(new Error('offline'))
     await toast(wrapper).get('button').trigger('click')
     await flushPromises()
-    expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'unarchive')
+    expect(api.changePracticeSet).toHaveBeenLastCalledWith('LISTENING', 4, 'unarchive', row.updatedAt)
     expect(wrapper.get('.data-notice').text()).toContain('Your changes could not be saved. Please try again.')
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })

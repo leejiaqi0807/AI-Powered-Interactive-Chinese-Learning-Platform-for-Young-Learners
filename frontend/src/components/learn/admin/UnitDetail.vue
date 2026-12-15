@@ -89,6 +89,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
 import type { LessonKind } from '@/types/learn'
+import { apiErrorStatus } from '@/utils/apiError'
 
 import { unitDrawerMeta } from './unitLessons'
 
@@ -101,6 +102,7 @@ const props = defineProps<{ unitId: number }>()
 const emit = defineEmits<{
   close: []
   changed: [message: string]
+  stale: []
 }>()
 
 const { t } = useLocalMessages({ adminLearning: adminLearningPathBundle })
@@ -154,18 +156,23 @@ const stops = computed(() => {
 })
 
 async function changeStatus(publish: boolean): Promise<void> {
-  if (busy.value) return
+  if (busy.value || !unit.value) return
   busy.value = true
   const isStale = guardRequest()
   actionFailure.value = null
   try {
-    const updated = await adminLearningApi.setUnitPublished(props.unitId, publish)
+    const updated = await adminLearningApi.setUnitPublished(props.unitId, publish, unit.value.updatedAt)
     if (isStale()) return
     detail.replace(updated)
     const title = unitTitle.value
     emit('changed', t(publish ? 'adminLearning.unitPublished' : 'adminLearning.unitUnpublished', { title }))
   } catch (reason) {
-    if (!isStale()) actionFailure.value = { reason, fallback: () => t('adminLearning.saveFailed') }
+    if (isStale()) return
+    actionFailure.value = { reason, fallback: () => t('adminLearning.saveFailed') }
+    if (apiErrorStatus(reason) === 409) {
+      emit('stale')
+      void detail.reload()
+    }
   } finally {
     if (!isUnmounted()) {
       busy.value = false

@@ -3,9 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
+import { mountAtRoute, testRouter } from '@/test/routes'
 import type { AdminAiSettings } from '@/types/ai'
 
-const api = vi.hoisted(() => ({ settings: vi.fn(), updateSettings: vi.fn() }))
+const api = vi.hoisted(() => ({
+  settings: vi.fn(),
+  updateSettings: vi.fn(),
+  hintPolicy: vi.fn(),
+  saveHintPolicy: vi.fn(),
+}))
 
 vi.mock('@/api/ai', () => ({ adminAiApi: api }))
 
@@ -24,7 +30,10 @@ const SETTINGS: AdminAiSettings = {
 
 async function mountPage() {
   const wrapper = mount(AdminAiSettingsPage, {
-    global: { stubs: { AdminAiTabs: true, AdminHintRules: true, IconGlyph: true, RouterLink: true, teleport: true } },
+    global: {
+      plugins: [await testRouter('/admin/ai/settings')],
+      stubs: { AdminAiTabs: true, AdminHintRules: true, IconGlyph: true, RouterLink: true, teleport: true },
+    },
   })
   await flushPromises()
   return wrapper
@@ -34,6 +43,32 @@ describe('AdminAiSettingsPage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
     api.settings.mockResolvedValue(SETTINGS)
+  })
+
+  it('protects unsaved settings and hint rules independently when leaving', async () => {
+    const level = { tier: 'HSK1', delaySeconds: 15, perSet: 0 }
+    api.hintPolicy.mockResolvedValue({ levels: [level], revision: 'old' })
+    const { wrapper, router } = await mountAtRoute(AdminAiSettingsPage, '/admin/ai/settings')
+    await wrapper.get('textarea').setValue('My draft.')
+    await router.push('/admin/ai/providers')
+    expect(router.currentRoute.value.name).toBe('admin-ai-settings')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    await wrapper.get('textarea').setValue(SETTINGS.aiNoticeText)
+    await wrapper.get('[data-testid="hint-rule-HSK1"] select').setValue(20)
+    await router.push('/admin/ai/providers')
+    expect(router.currentRoute.value.name).toBe('admin-ai-settings')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+
+    const save = deferred<unknown>()
+    api.saveHintPolicy.mockReturnValueOnce(save.promise)
+    await wrapper.getComponent({ name: 'AdminHintRules' }).get('form').trigger('submit')
+    const leave = router.push('/admin/ai/providers')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('admin-ai-settings')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    save.resolve({ levels: [{ ...level, delaySeconds: 20 }], revision: 'new' })
+    await leave
+    expect(router.currentRoute.value.name).toBe('admin-ai-providers')
   })
 
   it('shows the request limits from the server and who changed the settings last', async () => {

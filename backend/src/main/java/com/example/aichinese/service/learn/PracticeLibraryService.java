@@ -3,6 +3,7 @@ package com.example.aichinese.service.learn;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -97,7 +98,7 @@ public class PracticeLibraryService {
     /** Edits go live at once, also on a published set, whose edit is audited; an archived set is read-only. */
     public AdminPracticeSetDetailResponse update(SecurityUserDetails admin, PracticeType type, Long id, PracticeSetRequest request,
             String expectedRevision) {
-        PracticeActivityContent set = lockSet(type, id);
+        PracticeActivityContent set = lockSet(type, id, null);
         if (set.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(CONFLICT, "Restore this set before you edit it.");
         }
@@ -112,6 +113,7 @@ public class PracticeLibraryService {
             }
         }
         catalog.update(set, request);
+        entityManager.flush();
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
             audit(admin, UPDATE_ACTION, type, set,
                     "Admin edited the published practice set \"" + set.getTitle() + "\".");
@@ -119,8 +121,9 @@ public class PracticeLibraryService {
         return toDetail(type, set);
     }
 
-    public AdminPracticeSetDetailResponse publish(SecurityUserDetails admin, PracticeType type, Long id) {
-        PracticeActivityContent set = lockSet(type, id);
+    public AdminPracticeSetDetailResponse publish(SecurityUserDetails admin, PracticeType type, Long id,
+            Instant expectedUpdatedAt) {
+        PracticeActivityContent set = lockSet(type, id, expectedUpdatedAt);
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
             throw new ResponseStatusException(BAD_REQUEST, "This set is already published.");
         }
@@ -138,8 +141,9 @@ public class PracticeLibraryService {
     }
 
     /** Back to draft: hidden from students until it is published again. */
-    public AdminPracticeSetDetailResponse unpublish(SecurityUserDetails admin, PracticeType type, Long id) {
-        PracticeActivityContent set = lockSet(type, id);
+    public AdminPracticeSetDetailResponse unpublish(SecurityUserDetails admin, PracticeType type, Long id,
+            Instant expectedUpdatedAt) {
+        PracticeActivityContent set = lockSet(type, id, expectedUpdatedAt);
         if (set.getContentStatus() != ContentStatus.PUBLISHED) {
             throw new ResponseStatusException(BAD_REQUEST, "Only a published set can be unpublished.");
         }
@@ -147,8 +151,9 @@ public class PracticeLibraryService {
     }
 
     /** Archives a published set or returns a restored draft to the archive when the admin selects Undo. */
-    public AdminPracticeSetDetailResponse archive(SecurityUserDetails admin, PracticeType type, Long id) {
-        PracticeActivityContent set = lockSet(type, id);
+    public AdminPracticeSetDetailResponse archive(SecurityUserDetails admin, PracticeType type, Long id,
+            Instant expectedUpdatedAt) {
+        PracticeActivityContent set = lockSet(type, id, expectedUpdatedAt);
         boolean restoredDraft = set.getContentStatus() == ContentStatus.DRAFT
                 && recentStatusChanges(type, id, 1).equals(List.of(RESTORE_ACTION));
         if (set.getContentStatus() != ContentStatus.PUBLISHED && !restoredDraft) {
@@ -162,8 +167,9 @@ public class PracticeLibraryService {
     }
 
     /** A restored set comes back as a draft (A4.19): an admin checks it and publishes it again. */
-    public AdminPracticeSetDetailResponse restore(SecurityUserDetails admin, PracticeType type, Long id) {
-        PracticeActivityContent set = requireArchived(type, id);
+    public AdminPracticeSetDetailResponse restore(SecurityUserDetails admin, PracticeType type, Long id,
+            Instant expectedUpdatedAt) {
+        PracticeActivityContent set = requireArchived(type, id, expectedUpdatedAt);
         return changeStatus(admin, type, set, ContentStatus.DRAFT, RESTORE_ACTION, "restored");
     }
 
@@ -172,8 +178,9 @@ public class PracticeLibraryService {
      * the Undo of Restore), unlike Restore, which always makes a draft. Published again, it is audited as published;
      * learners are not told of it again.
      */
-    public AdminPracticeSetDetailResponse unarchive(SecurityUserDetails admin, PracticeType type, Long id) {
-        PracticeActivityContent set = requireArchived(type, id);
+    public AdminPracticeSetDetailResponse unarchive(SecurityUserDetails admin, PracticeType type, Long id,
+            Instant expectedUpdatedAt) {
+        PracticeActivityContent set = requireArchived(type, id, expectedUpdatedAt);
         // An archived set's latest status change is always its archiving; the one before says what it was.
         List<String> recent = recentStatusChanges(type, id, 2);
         return recent.equals(List.of(ARCHIVE_ACTION, RESTORE_ACTION))
@@ -181,8 +188,8 @@ public class PracticeLibraryService {
                 : changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, "undid the archiving of");
     }
 
-    private PracticeActivityContent requireArchived(PracticeType type, Long id) {
-        PracticeActivityContent set = lockSet(type, id);
+    private PracticeActivityContent requireArchived(PracticeType type, Long id, Instant expectedUpdatedAt) {
+        PracticeActivityContent set = lockSet(type, id, expectedUpdatedAt);
         if (set.getContentStatus() != ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "Only an archived set can be restored.");
         }
@@ -190,9 +197,12 @@ public class PracticeLibraryService {
     }
 
     /** Check platform ownership first, then reload the latest committed state under the set's write lock. */
-    private PracticeActivityContent lockSet(PracticeType type, Long id) {
+    private PracticeActivityContent lockSet(PracticeType type, Long id, Instant expectedUpdatedAt) {
         PracticeActivityContent set = directory.require(type, id);
         entityManager.refresh(set, LockModeType.PESSIMISTIC_WRITE);
+        if (expectedUpdatedAt != null && !set.matchesUpdateTime(expectedUpdatedAt)) {
+            throw new ResponseStatusException(CONFLICT, "This activity has changed. Review it before trying again.");
+        }
         return set;
     }
 
@@ -204,6 +214,7 @@ public class PracticeLibraryService {
             String action,
             String verb) {
         set.setContentStatus(target);
+        entityManager.flush();
         audit(admin, action, type, set, "Admin " + verb + " the practice set \"" + set.getTitle() + "\".");
         return toDetail(type, set);
     }
@@ -221,7 +232,7 @@ public class PracticeLibraryService {
     private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set,
             SetContent content, PracticeSetRequest editable) {
         List<AdminPracticeSetDetailResponse.HistoryEntry> history = auditLogRepository
-                .findByTargetTypeAndTargetIdAndActionTypeInOrderByCreatedAtDescIdDesc(
+                .findByTargetTypeAndTargetIdAndActionTypeInOrderByIdDesc(
                         type.referenceType(), set.getId(), HISTORY_ACTIONS.keySet(), Pageable.ofSize(10)).stream()
                 .map(entry -> new AdminPracticeSetDetailResponse.HistoryEntry(
                         HISTORY_ACTIONS.get(entry.getActionType()), AuditLogService.actorName(entry), entry.getCreatedAt()))
@@ -237,6 +248,7 @@ public class PracticeLibraryService {
                 set.getHskLevel(),
                 set.getXpReward(),
                 set.getContentStatus(),
+                set.getUpdatedAt(),
                 authorName(set),
                 completionRepository.countStudentsWhoPlayed(type, set.getId()),
                 editable.items(),

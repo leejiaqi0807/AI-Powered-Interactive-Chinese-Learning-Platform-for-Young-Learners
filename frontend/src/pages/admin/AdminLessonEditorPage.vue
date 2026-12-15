@@ -451,12 +451,25 @@ function fillContent(lesson: LessonEditor): void {
   resetTitleError()
 }
 
-function applyEditor(next: LessonEditor, keepEdits = dirty.value): void {
+function applyEditor(next: LessonEditor, keepEdits?: boolean): void {
   if (next.lessonId !== lessonId.value) return
+  // A panel can read back the latest editor after a lost response or a replay.
+  // Keep the original write precondition if the saved content under a local draft changed.
+  if (
+    keepEdits === undefined &&
+    dirty.value &&
+    (!next.editable ||
+      next.unitId !== editor.value?.unitId ||
+      JSON.stringify(lessonDraftFields(next)) !== savedDraft.value)
+  ) {
+    failure.value = { message: () => t('lessonEditor.concurrentEdit') }
+    return
+  }
+  const preserve = keepEdits ?? dirty.value
   resource.replace(next)
   failure.value = null
   if (next.hasUnpublishedChanges || next.status !== 'PUBLISHED') justPublished.value = false
-  if (!keepEdits) fillContent(next)
+  if (!preserve) fillContent(next)
 }
 
 watch(editor, (current, previous) => {
@@ -538,12 +551,15 @@ async function persistContent(
   id: number,
   isCurrent: () => boolean,
   submittedSnapshot = formSnapshot.value,
-): Promise<boolean> {
+): Promise<'saved' | 'readBack' | false> {
+  const current = editor.value
+  if (!current || current.lessonId !== id) return false
   const submittedDraft = draftJson.value
   const payload = { ...draft.value, unitId: content.value.unitId }
   let next: LessonEditor
+  let readBack = false
   try {
-    next = await lessonEditorApi.saveContent(id, payload)
+    next = await lessonEditorApi.saveContent(current, payload)
   } catch (reason) {
     if (!isCurrent()) return false
     if (!isWriteOutcomeUnknown(reason)) throw reason
@@ -552,10 +568,11 @@ async function persistContent(
     if (!saved || !saved.editable || saved.lessonId !== id || saved.unitId !== payload.unitId) throw reason
     if (JSON.stringify(lessonDraftFields(saved)) !== submittedDraft) throw reason
     next = saved
+    readBack = true
   }
   if (!isCurrent()) return false
   applyEditor(next, formSnapshot.value !== submittedSnapshot)
-  return true
+  return readBack ? 'readBack' : 'saved'
 }
 
 function saveFailureMessage(reason: unknown): string {
@@ -690,25 +707,37 @@ watch(dialog, () => {
 async function confirmAction(): Promise<void> {
   const id = lessonId.value
   const action = dialog.value
-  if (!action || id === null || writePending.value || !editor.value?.editable) return
+  const current = editor.value
+  if (!action || id === null || writePending.value || !current?.editable) return
   const stillOpen = guardLesson()
   dialogFailure.value = null
   const done = await runPageAction(
     action,
     async (isCurrent) => {
       if (action === 'publish') {
-        if (dirty.value && (!(await persistContent(id, isCurrent)) || !isCurrent())) return
-        if (editor.value?.status === 'PUBLISHED' && !editor.value.hasUnpublishedChanges) {
+        if (dirty.value) {
+          const result = await persistContent(id, isCurrent)
+          if (!result || !isCurrent()) return
+          // A readback only confirms this form. The quiz, activities or video may have changed since confirmation.
+          if (result === 'readBack' || dirty.value) {
+            dialog.value = null
+            showToast(t('lessonEditor.reviewBeforePublishing'))
+            return
+          }
+        }
+        if (!editor.value) return
+        if (editor.value.status === 'PUBLISHED' && !editor.value.hasUnpublishedChanges) {
           dialog.value = null
           showToast(t('lessonEditor.saved'))
           return
         }
-        const next = await lessonEditorApi.publish(id)
+        const next = await lessonEditorApi.publish(editor.value)
         if (!isCurrent()) return
         applyEditor(next)
         justPublished.value = true
       } else {
-        const next = action === 'archive' ? await lessonEditorApi.archive(id) : await lessonEditorApi.discardChanges(id)
+        const next =
+          action === 'archive' ? await lessonEditorApi.archive(current) : await lessonEditorApi.discardChanges(current)
         if (!isCurrent()) return
         applyEditor(next, false)
         showToast(t(`lessonEditor.${action}.done`))
@@ -727,20 +756,14 @@ async function confirmAction(): Promise<void> {
 }
 
 async function restoreLesson(): Promise<void> {
-  const id = lessonId.value
-  if (
-    id === null ||
-    writePending.value ||
-    editor.value?.status !== 'ARCHIVED' ||
-    editor.value.classStatus === 'ARCHIVED'
-  )
-    return
+  const current = editor.value
+  if (writePending.value || current?.status !== 'ARCHIVED' || current.classStatus === 'ARCHIVED') return
   const stillOpen = guardLesson()
   const hadFocus = document.activeElement === restoreLessonButton.value
   const restored = await runPageAction(
     'restoreLesson',
     async (isCurrent) => {
-      const next = await lessonEditorApi.restore(id)
+      const next = await lessonEditorApi.restore(current)
       if (!isCurrent()) return
       applyEditor(next, false)
       const asDraft = next.status === 'DRAFT'
@@ -767,10 +790,10 @@ async function restoreLesson(): Promise<void> {
 // Undo of a deleted question (A3.36)
 
 function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
-  const id = lessonId.value
-  if (id === null) return
+  const current = editor.value
+  if (!current) return
   const stillOpen = guardLesson()
-  const targetQuiz = quiz.value?.id ?? quizId
+  const targetQuiz = current.quiz?.id ?? quizId
   const payload = { ...questionPayload(question), position: question.number }
   const submission = retryableSubmission()
   const restore = () => {
@@ -778,8 +801,8 @@ function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
     void runPageAction(
       'restoreQuestion',
       async (isCurrent) => {
-        const next = await submission.send([id, targetQuiz, payload], (key) =>
-          lessonEditorApi.addQuestion(id, targetQuiz, payload, key),
+        const next = await submission.send([current.lessonId, targetQuiz, payload], (key) =>
+          lessonEditorApi.addQuestion(current, targetQuiz, payload, key),
         )
         if (isCurrent()) applyEditor(next)
       },

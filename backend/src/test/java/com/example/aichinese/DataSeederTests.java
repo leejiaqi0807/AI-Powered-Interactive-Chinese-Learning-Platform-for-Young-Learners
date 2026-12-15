@@ -15,10 +15,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.example.aichinese.config.seed.DataSeeder;
+import com.example.aichinese.config.seed.DemoClock;
+import com.example.aichinese.config.seed.DemoContentSeeder;
 import com.example.aichinese.dto.content.LearningCategoryResponse;
 import com.example.aichinese.entity.Badge;
 import com.example.aichinese.entity.LearningCategory;
@@ -28,6 +31,7 @@ import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.BadgeRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.RoleRepository;
+import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.AuthService;
@@ -88,9 +92,28 @@ class DataSeederTests {
         assertSeederFailure("admin@deleted.invalid", "StrongBootstrap123!", false, "DEFAULT_ADMIN_EMAIL");
         assertSeederFailure("a".repeat(140) + "@example.com", "StrongBootstrap123!", false, "DEFAULT_ADMIN_EMAIL");
         assertSeederFailure("admin@example.com", "汉".repeat(25), false, "72 bytes");
+        assertSeederFailure("admin@example.com", "Password1\uD800", false, "UTF-8");
+        assertSeederFailure("admin@example.com", "\u00a0Admin123!\ufeff", true, "prod profile");
         assertSeederFailure("admin@example.com", "Admin123!", true, "prod profile");
         assertSeederFailure("admin@example.com", "Short1!", true, "prod profile");
         assertSeederFailure("admin@example.com", "replace-with-strong-password", true, "prod profile");
+    }
+
+    @Test
+    void rejectsUnusableDemoCredentialsBeforeLookingUpAnyLearner() {
+        UserRepository users = mock(UserRepository.class);
+        RoleRepository roles = mock(RoleRepository.class);
+        PasswordEncoder encoder = mock(PasswordEncoder.class);
+        var demo = new DemoContentSeeder(users, roles, mock(StudentProfileRepository.class), encoder,
+                mock(DemoClock.class), validator);
+        for (String password : new String[]{"  ", "汉".repeat(25), "Password1\uD800"}) {
+            ReflectionTestUtils.setField(demo, "studentPassword", password);
+            assertThatThrownBy(demo::run)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("DEMO_STUDENT_PASSWORD")
+                    .hasMessageContaining("72 bytes");
+        }
+        verifyNoInteractions(users, roles, encoder);
     }
 
     private void assertSeederFailure(String email, String password, boolean prod, String expectedMessage) {

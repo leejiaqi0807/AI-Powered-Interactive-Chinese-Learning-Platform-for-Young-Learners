@@ -126,6 +126,17 @@ class HintBuilderTests {
     }
 
     @Test
+    void aClueMasksWidthVariantsAndDoesNotRevealASingleLetterWithPunctuation() {
+        assertThat(HintBuilder.maskedExplanation(
+                "Menu or Ｍｅｎｕ lists what you can order.", new ChoiceOptionDto("Menu", null), null, null, null, null))
+                .isEqualTo("___ or ___ lists what you can order.");
+        GradableItem single = new GradableItem(AnswerKind.CHOICE, null, "Choose a word", null, null,
+                null, null, List.of(new ChoiceOptionDto("I.", null), new ChoiceOptionDto("Other", null)),
+                List.of(), "I.", null);
+        assertThat(HintBuilder.ladder(single)).isEmpty();
+    }
+
+    @Test
     void listeningStartsWithTheSoundToListenFor() {
         List<ChoiceOptionDto> options = List.of(
                 new ChoiceOptionDto("一杯茶", "yì bēi chá"), new ChoiceOptionDto("一碗米饭", "yì wǎn mǐfàn"),

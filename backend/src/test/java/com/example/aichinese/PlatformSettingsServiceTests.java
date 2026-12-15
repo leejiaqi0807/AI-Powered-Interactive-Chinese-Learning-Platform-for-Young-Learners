@@ -162,6 +162,7 @@ class PlatformSettingsServiceTests {
         deepseek.getLiveVideo().setDeploymentId(" tavus-demo-1 ");
         var shown = service(deepseek).getPublicPlatformSettings();
         assertThat(shown.aiProviders()).containsExactly("deepseek");
+        assertThat(shown.textConversationAvailable()).isTrue();
         // DeepSeek cannot read images: photos go nowhere.
         assertThat(shown.handwritingProvider()).isNull();
         assertThat(shown.pronunciationAvailable()).isFalse();
@@ -176,9 +177,11 @@ class PlatformSettingsServiceTests {
         AiProperties switchedOff = new AiProperties();
         switchedOff.setApiKey("test-key");
         switchedOff.getLiveVideo().setDeploymentId("tavus-demo-1");
-        assertThat(service(switchedOff).getPublicPlatformSettings().aiProviders()).isEmpty();
-        assertThat(service(switchedOff).getPublicPlatformSettings().handwritingProvider()).isNull();
-        assertThat(service(switchedOff).getPublicPlatformSettings().liveVideoDeploymentId()).isNull();
+        var disabled = service(switchedOff).getPublicPlatformSettings();
+        assertThat(disabled.aiProviders()).isEmpty();
+        assertThat(disabled.textConversationAvailable()).isFalse();
+        assertThat(disabled.handwritingProvider()).isNull();
+        assertThat(disabled.liveVideoDeploymentId()).isNull();
 
         AiProperties withoutKey = new AiProperties();
         withoutKey.setEnableRealProvider(true);

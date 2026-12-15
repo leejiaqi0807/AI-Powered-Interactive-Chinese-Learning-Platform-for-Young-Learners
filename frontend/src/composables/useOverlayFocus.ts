@@ -8,7 +8,7 @@ const FOCUSABLE_SELECTOR =
 const SCROLL_LOCK_CLASS = 'has-overlay-open'
 
 /** Open overlays, innermost last: only the innermost one answers Escape and Tab. */
-const openOverlays: OverlayFocusOptions[] = []
+const openOverlays: OverlayEntry[] = []
 const overlayOpenState = ref(false)
 /** True whenever at least one modal overlay is open, so teleported siblings (e.g. toasts) become inert. */
 export const hasOpenOverlay = readonly(overlayOpenState)
@@ -19,6 +19,10 @@ interface OverlayFocusOptions {
   readonly active: Ref<boolean>
   readonly container: Ref<HTMLElement | null>
   readonly onClose: () => void
+}
+
+interface OverlayEntry extends OverlayFocusOptions {
+  returnTarget: HTMLElement | null
 }
 
 /** The app and any underlying teleported dialog leave the tab order and accessibility tree together. */
@@ -116,14 +120,14 @@ function handleKeydown(event: KeyboardEvent): void {
  * behind does not scroll, and focus returns to the element that opened it on close. Overlays opened on top of each
  * other close one at a time.
  */
-export function useOverlayFocus(options: OverlayFocusOptions): void {
-  let returnTarget: HTMLElement | null = null
+export function useOverlayFocus(config: OverlayFocusOptions): void {
+  const options: OverlayEntry = { ...config, returnTarget: null }
   let openVersion = 0
 
   async function open(): Promise<void> {
     if (openOverlays.includes(options)) return
     const version = ++openVersion
-    returnTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    options.returnTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null
     openOverlays.push(options)
     if (openOverlays.length === 1) document.addEventListener('keydown', handleKeydown)
     await nextTick()
@@ -139,10 +143,15 @@ export function useOverlayFocus(options: OverlayFocusOptions): void {
     options.container.value?.removeAttribute('inert')
     const index = openOverlays.indexOf(options)
     if (index === -1) return
-    const wasTop = index === openOverlays.length - 1
+    const { returnTarget } = options
+    options.returnTarget = null
     openOverlays.splice(index, 1)
     updateModalLayers()
-    if (wasTop) {
+    const above = openOverlays[index]
+    if (above) {
+      // When a drawer closes first, its confirmation still needs a way back to the opener.
+      above.returnTarget = returnTarget
+    } else {
       const parent = openOverlays.at(-1)?.container.value
       const canReturn =
         returnTarget !== null &&
@@ -156,7 +165,6 @@ export function useOverlayFocus(options: OverlayFocusOptions): void {
           : (parent ?? document.getElementById('main-content'))
       target?.focus({ preventScroll: true })
     }
-    returnTarget = null
   }
 
   watch(options.active, (isActive) => (isActive ? void open() : release()))

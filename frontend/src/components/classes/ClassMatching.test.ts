@@ -197,6 +197,24 @@ describe('ClassMatching', () => {
     expect(mountMatching(true).find('[data-testid="class-hint-offer"]').exists()).toBe(false)
   })
 
+  it('keeps the hint tied to the selected word when requests finish out of order', async () => {
+    useMode('ON_REQUEST')
+    const first = deferred<{ wordId: number; meaning: string }>()
+    api.matchingHint.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ wordId: 2, meaning: 'dad' })
+    const wrapper = mountMatching()
+    await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
+    await wrapper.get('[data-testid="match-word-2"]').trigger('click')
+    await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
+    await flushPromises()
+    expect(api.matchingHint).toHaveBeenLastCalledWith(5, 2)
+    first.resolve({ wordId: 1, meaning: 'mum' })
+    await flushPromises()
+    expect(wrapper.get('.hint-panel-text').text()).toBe('爸爸 means “dad”.')
+    await wrapper.get('[data-testid="match-word-1"]').trigger('click')
+    expect(wrapper.find('[data-testid="class-hint"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="class-hint-show"]').exists()).toBe(true)
+  })
+
   it('keeps the hint offer available when the requested word was paired before its hint arrived', async () => {
     useMode('ON_REQUEST')
     const pending = deferred<{ wordId: number; meaning: string }>()

@@ -130,7 +130,7 @@
               type="submit"
               class="btn btn-primary"
               data-testid="ticket-send"
-              :disabled="sending || !body.trim() || (!selected && !subject.trim())"
+              :disabled="sending || !body.trim() || (selected ? !canReply : !subject.trim())"
             >
               {{ t(sending ? 'common.sending' : selected ? 'inbox.followUp' : 'inbox.send') }}
             </button>
@@ -213,8 +213,10 @@ const creation = retryableSubmission()
 const closure = retryableSubmission()
 const confirming = ref(false)
 const lastMessageId = computed(() => conversation.value?.messages.at(-1)?.id)
-const canClose = computed(() => lastMessageId.value && conversation.value?.request.status !== 'SOLVED')
-const followUps = new Map<number, ReturnType<typeof retryableSubmission>>()
+const readable = computed(() => !thread.pending.value && !thread.error.value && !!lastMessageId.value)
+const canReply = computed(() => readable.value && conversation.value?.request.status === 'ANSWERED')
+const canClose = computed(() => readable.value && conversation.value?.request.status !== 'SOLVED')
+const followUps = retryableSubmission()
 const sending = ref(false)
 const busy = computed(() => sending.value || list.pending.value || thread.pending.value)
 const { failure, error } = useRequestFailure((reason, fallback) =>
@@ -223,6 +225,10 @@ const { failure, error } = useRequestFailure((reason, fallback) =>
 watch(selected, () => {
   confirming.value = false
   failure.value = null
+})
+// A read can confirm a lost close response. Closing again after a staff reopen is a new operation.
+watch(conversation, (current) => {
+  if (current?.request.status === 'SOLVED') closure.reset(current.request.number)
 })
 
 function tone(status: SupportStatus) {
@@ -245,7 +251,7 @@ async function closeRequest() {
   sending.value = true
   failure.value = null
   try {
-    const updated = await closure.send([target, messageId], (id) => supportApi.solve(target, messageId, id))
+    const updated = await closure.send(messageId, (id) => supportApi.solve(target, messageId, id), target)
     if (stale()) return
     if (selected.value === target) thread.replace(updated)
     void list.reload()
@@ -268,19 +274,17 @@ async function closeRequest() {
 async function submit() {
   const target = selected.value
   const message = body.value.trim()
-  if (sending.value || !message || (target ? conversation.value?.request.status !== 'ANSWERED' : !subject.value.trim()))
-    return
+  if (sending.value || !message || (target ? !canReply.value : !subject.value.trim())) return
   const stale = guardRequest()
   sending.value = true
   failure.value = null
   try {
     if (target) {
-      const submission = followUps.get(target) ?? retryableSubmission()
-      followUps.set(target, submission)
-      const updated = await submission.send(message, (id) => supportApi.followUp(target, message, id))
+      const messageId = lastMessageId.value
+      if (!messageId) return
+      const updated = await followUps.send(message, (id) => supportApi.followUp(target, message, messageId, id), target)
       if (stale()) return
       drafts.delete(target)
-      followUps.delete(target)
       if (selected.value === target) thread.replace(updated)
       showToast(t('inbox.sent'))
     } else {
@@ -356,7 +360,6 @@ fieldset {
   justify-items: start;
 }
 .support-link:hover,
-.support-link[aria-current],
 .support-messages .from-support {
   background: var(--surface-sunken);
 }

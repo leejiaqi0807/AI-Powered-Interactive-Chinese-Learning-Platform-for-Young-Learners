@@ -71,6 +71,8 @@ import { resolveApiError } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
 import { isPlainKey } from '@/utils/questionShortcut'
 
+import { watchPracticeError } from './usePracticeRun'
+
 const CANDIDATE_DELAY_MS = 250
 
 const model = defineModel<string | null>({ required: true })
@@ -78,6 +80,7 @@ const typed = defineModel<string>('typed', { required: true })
 
 const props = defineProps<{
   setId: number
+  revision: string
   itemKey: string
   meaning: string | null
   locked: boolean
@@ -94,13 +97,14 @@ const isStale = useStaleGuard().guardRequest()
 const lookup = useResource(async () => {
   if (isStale()) return null
   try {
-    const words = await practiceApi.candidates(props.setId, props.itemKey, pinyin.value)
+    const words = await practiceApi.candidates(props.setId, props.itemKey, pinyin.value, props.revision)
     return isStale() ? null : words
   } catch (reason) {
     if (isStale()) return null
     throw reason
   }
 }, false)
+watchPracticeError(lookup.errorReason)
 const candidates = computed(() => lookup.data.value ?? [])
 const candidateError = computed(
   () => lookup.error.value && resolveApiError(lookup.errorReason.value, t('answer.candidatesFailed')),

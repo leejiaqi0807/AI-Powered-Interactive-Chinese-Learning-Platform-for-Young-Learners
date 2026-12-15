@@ -13,6 +13,19 @@ import com.example.aichinese.entity.TracingExercise;
 class TracingCharactersTests {
 
     @Test
+    void invisibleRowsCannotCreateBlankCellsOrShiftALaterCharactersPinyin() {
+        assertThat(TracingCharacters.isSingleCharacter("\uFE0F")).isFalse();
+        assertThat(TracingCharacters.isSingleCharacter("\u200B")).isFalse();
+        assertThat(TracingCharacters.isSingleCharacter("𠀀")).isTrue();
+        TracingExercise exercise = new TracingExercise();
+        exercise.setTargetCharacter("你\uFE0F好");
+        exercise.setPinyin("nǐ|ignored|hǎo");
+        assertThat(TracingCharacters.read(exercise)).containsExactly(
+                new LessonResponses.TraceCharacter("你", "nǐ", null),
+                new LessonResponses.TraceCharacter("好", "hǎo", null));
+    }
+
+    @Test
     void aSeparatorTypedInAValueDoesNotShiftTheRowsAfterIt() {
         TracingExercise exercise = new TracingExercise();
 

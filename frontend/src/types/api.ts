@@ -150,6 +150,8 @@ export interface PublicPlatformSettingsResponse {
    * send requests to, sorted; empty while none can reach one.
    */
   aiProviders: string[]
+  /** Xiaomei's text replies and summaries, independent of other AI features and live calls. */
+  textConversationAvailable?: boolean
   /** The provider handwriting photos go to while the handwriting check works now; null while it does not. */
   handwritingProvider: string | null
   /** Whether pronunciation checks (the speech service) work now. */

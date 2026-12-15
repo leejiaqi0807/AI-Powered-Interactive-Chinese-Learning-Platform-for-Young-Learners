@@ -33,7 +33,6 @@ import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.classes.ClassContentSupport.ActivityKey;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -42,7 +41,7 @@ import lombok.RequiredArgsConstructor;
  * Each copied part remembers the published part it came from ({@code revision_source_id}). Publishing applies the copy
  * to the published lesson part by part, so learners keep their completions, video progress and quiz attempts, then
  * deletes the copy. The questions of a quiz with a submitted attempt are never replaced (the editor locks them, and
- * publishing takes a write lock on the quiz row to serialize with in-flight learner submits); changed questions of any
+ * publishing takes the class write lock to serialize with in-flight learner submits); changed questions of any
  * other quiz replace the published ones, and answers saved in attempts still open go with them. A working copy only
  * adds or edits activities and the quiz.
  */
@@ -177,9 +176,6 @@ public class LessonRevisionService {
         changed |= applyActivities(revision, lesson);
         changed |= applyQuiz(revision, lesson);
         entityManager.flush();
-        if (changed) {
-            lesson.setUpdatedAt(LocalDateTime.now());
-        }
 
         deleteLessonTree(revision);
         return changed;
@@ -194,8 +190,6 @@ public class LessonRevisionService {
             return false;
         }
         if (live != null) {
-            // Serialize retirement with a learner marking the video watched.
-            entityManager.lock(live, LockModeType.PESSIMISTIC_WRITE);
             if (videoProgressRepository.existsByRecordedVideoId(live.getId())) {
                 live.setActive(false);
                 videoRepository.flush();
@@ -277,12 +271,8 @@ public class LessonRevisionService {
             List<QuizQuestion> sourceQuestions = content.questions(source.getId());
             List<QuizQuestion> copyQuestions = content.questions(copy.getId());
             if (!diff.sameQuestions(sourceQuestions, copyQuestions)) {
-                // Serialize question replacement with in-flight learner submits (which take PESSIMISTIC_READ on the quiz).
-                entityManager.lock(source, LockModeType.PESSIMISTIC_WRITE);
-                if (!diff.questionsLocked(source)) {
-                    replaceQuestions(source, sourceQuestions, copyQuestions);
-                    changed = true;
-                }
+                replaceQuestions(source, sourceQuestions, copyQuestions);
+                changed = true;
             }
         }
         // The hint setting is not a question: it is applied to a quiz learners have taken too.
@@ -294,8 +284,7 @@ public class LessonRevisionService {
     }
 
     /**
-     * Replaces the questions of a quiz without a submitted attempt while holding {@link LockModeType#PESSIMISTIC_WRITE}
-     * on {@code source}; any answers saved in attempts still open go with the old questions.
+     * The class write lock prevents new submissions during replacement. Open answers go with their old questions.
      */
     private void replaceQuestions(Quiz source, List<QuizQuestion> sourceQuestions, List<QuizQuestion> copyQuestions) {
         quizAttemptAnswerRepository.deleteUnsubmittedByQuizId(source.getId());

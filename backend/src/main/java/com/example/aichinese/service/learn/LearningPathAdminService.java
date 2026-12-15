@@ -4,6 +4,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -27,6 +28,7 @@ import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.LevelCheckQuestion;
+import com.example.aichinese.entity.base.BaseEntity;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
@@ -100,14 +102,17 @@ public class LearningPathAdminService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminLearningPathResponse.UnitDetail setUnitStatus(SecurityUserDetails admin, Long unitId, PublishStatus target) {
+    public AdminLearningPathResponse.UnitDetail setUnitStatus(SecurityUserDetails admin, Long unitId, PublishStatus target,
+            Instant expectedUpdatedAt) {
         LearnUnit unit = requireUnit(unitRepository.findLockedById(unitId));
+        requireUnchanged(unit, expectedUpdatedAt);
         boolean publish = target == PublishStatus.PUBLISHED;
         if (unit.getPublishStatus() == target) {
             throw new ResponseStatusException(BAD_REQUEST,
                     publish ? "This unit is already published." : "This unit is already a draft.");
         }
         unit.setPublishStatus(target);
+        unitRepository.flush();
         auditLogService.record(admin, publish ? "LEARN_UNIT_PUBLISH" : "LEARN_UNIT_UNPUBLISH", "LEARN_UNIT",
                 unit.getId(), "Admin " + (publish ? "published" : "unpublished") + " Learn unit " + unit.getPosition()
                         + " \"" + unit.getTitle() + "\".");
@@ -180,13 +185,15 @@ public class LearningPathAdminService {
      * draft without the Chinese read aloud, so that is checked now.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LevelCheckQuestionDto.Detail publishQuestion(SecurityUserDetails admin, Long id) {
+    public LevelCheckQuestionDto.Detail publishQuestion(SecurityUserDetails admin, Long id, Instant expectedUpdatedAt) {
         LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
+        requireUnchanged(question, expectedUpdatedAt);
         if (question.getPublishStatus() == PublishStatus.PUBLISHED) {
             throw new ResponseStatusException(BAD_REQUEST, "This question is already published.");
         }
         validateAudioForPublication(PublishStatus.PUBLISHED, question.getSkill(), question.getAudioText());
         question.setPublishStatus(PublishStatus.PUBLISHED);
+        levelCheckQuestionRepository.flush();
         auditQuestion(admin, QUESTION_PUBLISH, question, "Admin published a level check question.");
         return toQuestionDetail(question);
     }
@@ -196,13 +203,21 @@ public class LearningPathAdminService {
      * stays as it is.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LevelCheckQuestionDto.Detail unpublishQuestion(SecurityUserDetails admin, Long id) {
+    public LevelCheckQuestionDto.Detail unpublishQuestion(SecurityUserDetails admin, Long id, Instant expectedUpdatedAt) {
         LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
+        requireUnchanged(question, expectedUpdatedAt);
         if (question.getPublishStatus() == PublishStatus.PUBLISHED) {
             question.setPublishStatus(PublishStatus.DRAFT);
+            levelCheckQuestionRepository.flush();
             auditQuestion(admin, QUESTION_UNPUBLISH, question, "Admin unpublished a level check question.");
         }
         return toQuestionDetail(question);
+    }
+
+    private static void requireUnchanged(BaseEntity content, Instant expectedUpdatedAt) {
+        if (expectedUpdatedAt != null && !content.matchesUpdateTime(expectedUpdatedAt)) {
+            throw new ResponseStatusException(CONFLICT, "This content has changed. Review it before trying again.");
+        }
     }
 
     private void auditQuestion(SecurityUserDetails admin, String action, LevelCheckQuestion question, String description) {
@@ -217,7 +232,11 @@ public class LearningPathAdminService {
     private LevelCheckQuestion write(LevelCheckQuestion question, LevelCheckQuestionDto.Request request,
             List<LevelCheckOption> existing) {
         request.applyTo(question);
-        LevelCheckQuestion saved = levelCheckQuestionRepository.save(question);
+        // A change confined to the answer rows also invalidates a pending Publish. Answer counts use bulk SQL.
+        if (question.getId() != null) {
+            question.touch();
+        }
+        LevelCheckQuestion saved = levelCheckQuestionRepository.saveAndFlush(question);
         // A student part-way through the level check keeps the answers already given when a question is corrected.
         ChildRows.writeByPosition(existing, request.options(), LevelCheckOption::new, levelCheckOptionRepository,
                 (option, position, data) -> data.applyTo(option, saved, position));
@@ -284,7 +303,7 @@ public class LearningPathAdminService {
                 lessonCount,
                 bonusCount,
                 studentsStarted,
-                unit.getPublishStatus());
+                unit.getPublishStatus(), unit.getUpdatedAt());
     }
 
     private static LevelCheckQuestionDto.Row toQuestionRow(LevelCheckQuestion question) {
@@ -294,7 +313,7 @@ public class LearningPathAdminService {
                 question.getSkill(),
                 question.getDifficulty(),
                 question.getMandarinLevel(),
-                question.getPublishStatus());
+                question.getPublishStatus(), question.getUpdatedAt());
     }
 
     private LevelCheckQuestionDto.Detail toQuestionDetail(LevelCheckQuestion question) {
@@ -315,7 +334,8 @@ public class LearningPathAdminService {
     private LevelCheckQuestionDto.Detail toQuestionDetail(LevelCheckQuestion question, LevelCheckQuestionDto.Request fields) {
         int answered = question.getAnsweredCount();
         return new LevelCheckQuestionDto.Detail(question.getId(), fields.prompt(), fields.hanzi(), fields.pinyin(),
-                fields.audioText(), fields.skill(), fields.difficulty(), fields.level(), fields.status(), answered,
+                fields.audioText(), fields.skill(), fields.difficulty(), fields.level(), fields.status(),
+                question.getUpdatedAt(), answered,
                 answered == 0 ? null : RewardRules.accuracyPercent(question.getCorrectCount(), answered),
                 fields.options(), receipts.fingerprint(fields));
     }

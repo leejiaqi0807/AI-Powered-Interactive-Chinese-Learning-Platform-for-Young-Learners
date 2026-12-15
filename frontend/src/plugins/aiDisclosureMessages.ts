@@ -12,7 +12,7 @@ export const aiDisclosureMessages = {
     other: 'How long {provider} keeps requests, and whether it uses them for training, is set by its own terms.',
     off: 'The AI text and photo service is currently unavailable.',
     textConversation:
-      'For Xiaomei’s text replies, our server also sends your plan goal and any notes she remembers from earlier chats. You can ask her to forget these in any chat summary.',
+      'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can ask her to forget them in any chat summary.',
     pronunciation:
       'When you submit a pronunciation check, our server sends the recording and the target text to Tencent Cloud for assessment. MandarinSpark saves the result.',
     liveVideo:
@@ -34,7 +34,7 @@ export const aiDisclosureMessages = {
       'Tempoh {provider} menyimpan permintaan, dan sama ada ia menggunakannya untuk latihan, ditentukan oleh termanya sendiri.',
     off: 'Perkhidmatan AI untuk teks dan foto tidak tersedia buat masa ini.',
     textConversation:
-      'Untuk balasan teks Xiaomei, pelayan kami turut menghantar matlamat pelan anda dan nota yang diingatinya daripada perbualan terdahulu. Anda boleh meminta Xiaomei melupakannya dalam mana-mana ringkasan perbualan.',
+      'Untuk balasan teks dan ringkasan perbualan, pelayan kami turut menghantar matlamat pelan dan nota yang masih diingati oleh Xiaomei. Anda boleh meminta Xiaomei melupakannya dalam mana-mana ringkasan perbualan.',
     pronunciation:
       'Apabila anda menghantar semakan sebutan, pelayan kami menghantar rakaman dan teks sasaran kepada Tencent Cloud untuk dinilai. MandarinSpark menyimpan hasil penilaian.',
     liveVideo:
@@ -54,7 +54,7 @@ export const aiDisclosureMessages = {
     other: '{provider} 保存请求的时长以及是否将其用于训练，由其自身条款决定。',
     off: 'AI 文字和照片服务暂不可用。',
     textConversation:
-      '生成小美的文字回复时，服务器还会发送你的计划目标和她从之前聊天中记住的笔记。你可以在任意一次聊天总结中让她忘记这些内容。',
+      '生成文字回复和聊天总结时，服务器还会发送小美仍记得的计划目标和聊天笔记。你可以在任意一次聊天总结中让她忘记这些内容。',
     pronunciation: '提交发音评测时，我们的服务器会将录音和目标文字发送给腾讯云进行评测。MandarinSpark 会保存评测结果。',
     liveVideo:
       '开始和小美实时通话时，你的浏览器会直接连接 Tavus，Tavus 会收到通话语音和当前聊天的近期消息。通话开始时，你的摄像头默认关闭。',
@@ -128,8 +128,19 @@ export function aiDisclosureParagraphs(
     }
     for (const provider of providers) lines.push(aiProviderPolicy(provider, t))
   }
-  if (providers?.length !== 0) lines.push(t('aiDisclosure.textConversation'))
-  // Pronunciation and live calls operate independently of text and photo features.
+  return lines.concat(aiFeatureDisclosures(settings, t, liveVideo))
+}
+
+/** Also used by Help. Older servers report only the combined list of text and photo providers. */
+export function aiFeatureDisclosures(
+  settings: DeepReadonly<PublicPlatformSettingsResponse> | null,
+  t: Translate,
+  liveVideo: boolean,
+): string[] {
+  const lines: string[] = []
+  if (settings?.textConversationAvailable ?? settings?.aiProviders?.length !== 0) {
+    lines.push(t('aiDisclosure.textConversation'))
+  }
   if (settings?.pronunciationAvailable !== false) lines.push(t('aiDisclosure.pronunciation'))
   if (liveVideo) lines.push(t('aiDisclosure.liveVideo'))
   return lines

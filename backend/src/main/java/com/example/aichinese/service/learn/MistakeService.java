@@ -1,16 +1,18 @@
 package com.example.aichinese.service.learn;
 
+import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -50,6 +52,7 @@ public class MistakeService {
 
     /** Questions in one review. */
     private static final int REVIEW_SIZE = 20;
+    private static final Sort OLDEST_FIRST = Sort.by("lastWrongAt", "id");
     /**
      * What a review's run is signed for, and its served hints are recorded under with the mistake id
      * ({@code MISTAKES#78}).
@@ -141,22 +144,27 @@ public class MistakeService {
         return mistake;
     }
 
-    /** Reopen existing cards under the learner lock and insert only new ones, in set order. */
+    /** A wrong pair or a card still being learned (no answer). */
+    record PracticeMistake(GradableItem question, String answer) {
+    }
+
+    /** Reopen existing items under the learner lock and insert only new ones, in set order. */
     @Transactional(propagation = Propagation.MANDATORY)
-    void recordStillLearningBatchLocked(
-            StudentProfile lockedStudent, String sourceTitle, Map<String, GradableItem> cards) {
-        if (cards.isEmpty()) {
+    void recordPracticeBatchLocked(
+            StudentProfile lockedStudent, String sourceTitle, Map<String, PracticeMistake> mistakes) {
+        if (mistakes.isEmpty()) {
             return;
         }
         LocalDateTime now = clock.serverNow();
         Map<String, LearningMistake> existingByRef = mistakeRepository
-                .findLockedByStudentIdAndItemRefIn(lockedStudent.getId(), cards.keySet()).stream()
+                .findLockedByStudentIdAndItemRefIn(lockedStudent.getId(), mistakes.keySet()).stream()
                 .collect(Collectors.toMap(LearningMistake::getItemRef, Function.identity()));
         List<LearningMistake> created = new ArrayList<>();
-        for (var entry : cards.entrySet()) {
+        for (var entry : mistakes.entrySet()) {
             LearningMistake existing = existingByRef.get(entry.getKey());
+            PracticeMistake item = entry.getValue();
             LearningMistake updated = populateMistake(existing, lockedStudent, MistakeSource.PRACTICE, entry.getKey(),
-                    sourceTitle, entry.getValue(), null, false, true, now);
+                    sourceTitle, item.question(), item.answer(), false, item.answer() == null, now);
             if (existing == null) {
                 created.add(updated);
             }
@@ -166,18 +174,19 @@ public class MistakeService {
         }
     }
 
-    /** The newest {@code size} waiting mistakes; the counts cover all of them. */
+    /** A page of waiting mistakes. The counts cover all pages, including the other source. */
     @Transactional(readOnly = true)
-    public MistakeListResponse list(SecurityUserDetails currentUser, MistakeSource source, int size) {
+    public MistakeListResponse list(SecurityUserDetails currentUser, MistakeSource source, int page, int size) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        PageRequest pageable = PaginationUtils.pageRequest(0, size);
-        List<LearningMistake> rows = mistakeRepository.findWaiting(student.getId(), source, pageable);
+        PageRequest pageable = PaginationUtils.pageRequest(page, size).withSort(OLDEST_FIRST.descending());
         Map<MistakeSource, Long> counts = mistakeRepository.countWaitingBySource(student.getId()).stream()
                 .collect(Collectors.toMap(SourceCount::getSource, SourceCount::getTotal));
         long learn = counts.getOrDefault(MistakeSource.LEARN, 0L);
         long practice = counts.getOrDefault(MistakeSource.PRACTICE, 0L);
         long all = learn + practice;
         long total = source == null ? all : counts.getOrDefault(source, 0L);
+        List<LearningMistake> rows = pageable.getOffset() >= total || pageable.getOffset() > Integer.MAX_VALUE
+                ? List.of() : mistakeRepository.findWaiting(student.getId(), source, pageable);
         return new MistakeListResponse(
                 new PageResponse<>(rows.stream().map(MistakeService::toRow).toList(), pageable.getPageNumber(),
                         pageable.getPageSize(), total),
@@ -185,10 +194,10 @@ public class MistakeService {
     }
 
     @Transactional(readOnly = true)
-    public MistakeReviewResponse review(SecurityUserDetails currentUser) {
+    public MistakeReviewResponse review(SecurityUserDetails currentUser, MistakeSource source) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        List<LearningMistake> mistakes = mistakeRepository.findByStudentIdAndClearedAtIsNullOrderBySureWrongDescLastWrongAtAscIdAsc(
-                student.getId(), PageRequest.of(0, REVIEW_SIZE));
+        List<LearningMistake> mistakes = mistakeRepository.findWaiting(
+                student.getId(), source, PageRequest.of(0, REVIEW_SIZE, OLDEST_FIRST));
         HintPolicyService.Run run = hintPolicyService.startRun(student, REVIEW_HINT_REF);
         List<QuestionResponse> questions = new ArrayList<>(mistakes.size());
         List<MistakeReviewResponse.ReviewContext> context = new ArrayList<>(mistakes.size());
@@ -197,7 +206,7 @@ public class MistakeService {
             questions.add(item.view(mistake.getId()));
             context.add(new MistakeReviewResponse.ReviewContext(
                     mistake.getSourceTitle(), mistake.getMistakeSource() == MistakeSource.LEARN,
-                    item.shown(mistake.getYourAnswer()), mistake.isStillLearning()));
+                    item.shown(mistake.getYourAnswer()), mistake.isStillLearning(), mistake.getWrongCount()));
         }
         return new MistakeReviewResponse(questions, context, run.startedAt(), run.signature());
     }
@@ -206,7 +215,7 @@ public class MistakeService {
     @Transactional(readOnly = true)
     public AnswerCheckResponse check(SecurityUserDetails currentUser, QuestionAnswerRequest answer) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        return gradable(waitingMistake(student, answer.questionId())).check(answer.answer());
+        return gradable(waitingMistake(student, answer.questionId(), answer.expectedWrongCount())).check(answer.answer());
     }
 
     /**
@@ -218,7 +227,7 @@ public class MistakeService {
     public HintDto.Step hint(SecurityUserDetails currentUser, HintDto.QuestionRequest request) {
         StudentProfile student = accessService.requireStudent(currentUser);
         hintPolicyService.requireHintsOn(student);
-        LearningMistake mistake = waitingMistake(student, request.questionId());
+        LearningMistake mistake = waitingMistake(student, request.questionId(), request.expectedWrongCount());
         return hintPolicyService.hintInRun(student, REVIEW_HINT_REF, REVIEW_HINT_REF + mistake.getId(),
                 new HintPolicyService.Run(request.runStartedAt(), request.runSignature()),
                 HintBuilder.ladder(gradable(mistake)));
@@ -238,16 +247,18 @@ public class MistakeService {
     }
 
     private MistakeReviewCompleteResponse completeReview(StudentProfile student, MistakeReviewCompleteRequest request) {
-        Map<Long, String> answers =
-                LearnAnswers.firstAnswers(request.answers(), QuestionAnswerRequest::questionId, QuestionAnswerRequest::answer);
+        Map<Long, QuestionAnswerRequest> answers =
+                LearnAnswers.firstAnswers(request.answers(), QuestionAnswerRequest::questionId, Function.identity());
         XpService.XpSession session = xpService.begin(student);
         LocalDateTime now = session.sessionTimestamp();
         List<LearningMistake> mistakes = mistakeRepository.findLockedWaitingByStudentIdAndIdIn(
                 session.student().getId(), answers.keySet());
         int cleared = 0;
         for (LearningMistake mistake : mistakes) {
-            String given = answers.get(mistake.getId());
-            if (given == null) {
+            // Leave a newer attempt for its own review, without losing progress on the rest of this batch.
+            QuestionAnswerRequest answer = answers.get(mistake.getId());
+            String given = answer.answer();
+            if (given == null || changed(mistake, answer.expectedWrongCount())) {
                 continue;
             }
             if (LearnAnswers.isCorrect(mistake.getQuestionKind(), mistake.getAnswer(), given)) {
@@ -268,9 +279,17 @@ public class MistakeService {
         return new MistakeReviewCompleteResponse(cleared, left, session.finish());
     }
 
-    private LearningMistake waitingMistake(StudentProfile student, Long mistakeId) {
-        return mistakeRepository.findByIdAndStudentIdAndClearedAtIsNull(mistakeId, student.getId())
+    private LearningMistake waitingMistake(StudentProfile student, Long mistakeId, Integer expectedWrongCount) {
+        LearningMistake mistake = mistakeRepository.findByIdAndStudentIdAndClearedAtIsNull(mistakeId, student.getId())
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This mistake is not on your list any more."));
+        if (changed(mistake, expectedWrongCount)) {
+            throw new ResponseStatusException(CONFLICT, "This mistake changed. Reload your mistakes to continue.");
+        }
+        return mistake;
+    }
+
+    private static boolean changed(LearningMistake mistake, Integer expectedWrongCount) {
+        return expectedWrongCount != null && !expectedWrongCount.equals(mistake.getWrongCount());
     }
 
     static GradableItem gradable(LearningMistake mistake) {

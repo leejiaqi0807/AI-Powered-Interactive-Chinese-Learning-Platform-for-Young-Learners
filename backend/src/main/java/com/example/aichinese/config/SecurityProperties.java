@@ -21,12 +21,8 @@ public record SecurityProperties(
 
     public SecurityProperties {
         secret = normalizeSecret(secret);
-        if (expiration <= 0 || expiration > MAX_TTL_MILLIS) {
-            throw new IllegalArgumentException("JWT expiration must be between 1 ms and 10 years.");
-        }
-        if (refreshTokenExpiration <= 0 || refreshTokenExpiration > MAX_TTL_MILLIS) {
-            throw new IllegalArgumentException("Refresh token expiration must be between 1 ms and 10 years.");
-        }
+        validateLifetime("JWT", expiration);
+        validateLifetime("Refresh token", refreshTokenExpiration);
         refreshTokenCookieName = requireCookieName(refreshTokenCookieName);
         refreshTokenSameSite = normalizeSameSite(refreshTokenSameSite);
         if ("None".equals(refreshTokenSameSite) && !refreshTokenCookieSecure) {
@@ -42,6 +38,13 @@ public record SecurityProperties(
                 + ", refreshTokenCookieName=" + refreshTokenCookieName
                 + ", refreshTokenCookieSecure=" + refreshTokenCookieSecure
                 + ", refreshTokenSameSite=" + refreshTokenSameSite + "]";
+    }
+
+    // JWT exp and cookie Max-Age are expressed in whole seconds.
+    private static void validateLifetime(String token, long millis) {
+        if (millis < 1000 || millis > MAX_TTL_MILLIS) {
+            throw new IllegalArgumentException(token + " expiration must be between 1 second and 10 years.");
+        }
     }
 
     private static String normalizeSecret(String value) {

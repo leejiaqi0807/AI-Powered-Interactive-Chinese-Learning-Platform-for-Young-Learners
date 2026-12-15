@@ -31,14 +31,19 @@
         </ul>
         <ProgressAnswers />
         <div v-if="skills.data.value && !skills.error.value" class="progress-skills-foot">
-          <p v-if="weakest">{{ t('progress.weakest', { skill: t(SKILLS[weakest].label) }) }}</p>
-          <RouterLink
-            v-if="weakest"
-            class="btn btn-secondary btn-sm"
-            :to="{ name: 'student-practice', params: { type: PRACTICE_ACTIVITIES[SKILLS[weakest].practice].slug } }"
-          >
-            {{ t(SKILLS[weakest].action) }}
-          </RouterLink>
+          <template v-if="skillsComplete">
+            <p>{{ t('progress.skillsComplete') }}</p>
+            <RouterLink class="btn btn-secondary btn-sm" to="/student/practice">{{ t('nav.practice') }}</RouterLink>
+          </template>
+          <template v-else-if="weakest">
+            <p>{{ t('progress.weakest', { skill: t(SKILLS[weakest].label) }) }}</p>
+            <RouterLink
+              class="btn btn-secondary btn-sm"
+              :to="{ name: 'student-practice', params: { type: PRACTICE_ACTIVITIES[SKILLS[weakest].practice].slug } }"
+            >
+              {{ t(SKILLS[weakest].action) }}
+            </RouterLink>
+          </template>
           <RouterLink v-else class="btn btn-secondary btn-sm" :to="{ name: 'student-learn' }">
             {{ t('progress.startUnit') }}
           </RouterLink>
@@ -201,6 +206,8 @@ const skills = useResource(xpApi.progressSkills)
 const data = overview.data
 
 const weakest = computed(() => skills.data.value?.weakest ?? null)
+// The API chooses the minimum only among skills with published activities.
+const skillsComplete = computed(() => skillRows.value.some((row) => row.skill === weakest.value && row.percent === 100))
 
 const skillRows = computed(() =>
   (skills.data.value?.skills ?? []).map(({ skill, percent, weeklyChange }) => ({

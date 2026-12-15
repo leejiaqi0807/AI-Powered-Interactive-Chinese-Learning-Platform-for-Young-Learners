@@ -313,6 +313,25 @@ describe('StudentLearnPage (Learn level map)', () => {
     })
     const checkpointWrapper = await mountPage()
     expect(checkpointWrapper.get('[data-testid="next-goal"]').text()).toContain('Reach the level checkpoint')
+    expect(checkpointWrapper.get('[data-testid="checkpoint"]').text()).toContain('Finish Unit 1 to unlock')
+  })
+
+  it('counts unfinished lessons in a partially completed unit after a republished unit', async () => {
+    const base = learnPath()
+    const [level1, ...rest] = base.levels
+    const [first, second] = level1!.units
+    const partial = {
+      ...second!,
+      state: 'ACTIVE' as const,
+      completedCount: 1,
+      lessons: [pathStop(21, 1, 'Fruit', { state: 'DONE' }), ...second!.lessons.slice(1)],
+    }
+    api.path.mockResolvedValue({ ...base, levels: [{ ...level1!, units: [first!, partial] }, ...rest] })
+    const wrapper = await mountPage()
+    const goal = wrapper.get('[data-testid="next-goal"]')
+    expect(goal.text()).toContain('Reach the level checkpoint')
+    expect(goal.text()).toContain('2 lessons to go.')
+    expect(wrapper.get('[data-testid="checkpoint"]').text()).toContain('Finish Unit 2 to unlock')
   })
 
   it('counts a bonus chest out of the lessons to go', async () => {

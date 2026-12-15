@@ -29,7 +29,7 @@ public class AccountService {
         return new AccountSettingsResponse(
                 user.getDisplayName(),
                 user.getEmail(),
-                accountEmailService.pendingEmail(user.getId()).orElse(null),
+                accountEmailService.pendingChange(user.getId()),
                 preferencesOf(user, role), emailProperties.enabled());
     }
 

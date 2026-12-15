@@ -4,6 +4,7 @@
  * can notice (A5.08): publish, unpublish, archive, restore and delete, new classes and practice activities, edits of
  * published content, accounts, AI settings and report decisions; edits of drafts are not logged.
  */
+import { auditActionMessages } from '@/plugins/auditActionMessages'
 import type { Translate } from '@/plugins/i18n'
 import type { AuditCategory } from '@/types/ops'
 
@@ -12,7 +13,7 @@ import type { AuditCategory } from '@/types/ops'
  * `auditActions`.
  */
 export function auditActionLabel(t: Translate, actionType: string): string {
-  return t(`auditActions.action.${actionType}`)
+  return Object.hasOwn(auditActionMessages.en.action, actionType) ? t(`auditActions.action.${actionType}`) : actionType
 }
 
 /** The name of an audit category, with the same `t`. */

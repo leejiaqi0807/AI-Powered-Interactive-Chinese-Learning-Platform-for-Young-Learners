@@ -165,14 +165,14 @@ const { guardRequest } = useStaleGuard()
  * Undo of a join that ended here: the class is left again and the learner is back in Find classes, where it is listed
  * again. If navigation stops after the class was left, refresh this list to show the saved membership.
  */
-async function undoJoin(classId: number): Promise<void> {
+async function undoJoin(classId: number, enrolmentId: number): Promise<void> {
   if (undoing) return
   undoing = true
   undoFailure.value = null
   const isStale = guardRequest()
 
   try {
-    await studentClassesApi.leave(classId)
+    await studentClassesApi.leave(classId, enrolmentId)
   } catch (reason) {
     if (isStale()) return
     await resource.reload()

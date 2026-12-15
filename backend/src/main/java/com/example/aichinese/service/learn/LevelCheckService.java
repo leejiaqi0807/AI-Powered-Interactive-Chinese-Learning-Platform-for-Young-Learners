@@ -81,7 +81,7 @@ public class LevelCheckService {
         String runId = startOrVerify(studentId, startLevel, request);
         Set<Long> ids = answeredIds(answers);
         // A withdrawn question still contributes its skill if this run already answered it.
-        List<LevelCheckQuestion> bank = questionRepository.findPublishedOrAnswered(ids);
+        List<LevelCheckQuestion> bank = questionRepository.findCandidatesAndAnswered(ids);
         int maxQuestions = (int) bank.stream().map(LevelCheckQuestion::getSkill).distinct().count();
         List<Graded> graded = answers.isEmpty() ? List.of() : loadAndGrade(answers, ids, bank);
         LevelCheckNextResponse.Feedback feedback = null;

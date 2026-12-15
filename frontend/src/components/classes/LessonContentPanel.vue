@@ -259,7 +259,7 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
   if (videoBusy.value || !props.editor.editable) return
   const { signal, isCurrent } = guardPanel()
   if (!isCurrent()) return
-  const id = props.editor.lessonId
+  const current = props.editor
   const hadControlFocus =
     document.activeElement === removeVideoButton.value ||
     document.activeElement === videoFileInput.value ||
@@ -278,8 +278,8 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
         return
       }
       const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
-      next = await lessonEditorApi.saveVideo(id, { title, file, durationSeconds }, signal)
-    } else next = await lessonEditorApi.removeVideo(id)
+      next = await lessonEditorApi.saveVideo(current, { title, file, durationSeconds }, signal)
+    } else next = await lessonEditorApi.removeVideo(current)
     if (!isCurrent()) return
     pendingVideo.value = null
     emit('updated', next)

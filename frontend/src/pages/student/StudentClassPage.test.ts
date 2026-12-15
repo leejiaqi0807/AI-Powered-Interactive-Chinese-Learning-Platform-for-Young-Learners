@@ -31,6 +31,7 @@ const card: ClassCard = {
 function preview(): StudentClass {
   return {
     joined: false,
+    enrolment: null,
     archived: false,
     archivedAt: null,
     summary: card,
@@ -45,6 +46,7 @@ function joined(): StudentClass {
   return {
     ...preview(),
     joined: true,
+    enrolment: { id: 37, requestId: null },
     completedLessons: 1,
     nextStep: {
       lessonId: 12,
@@ -110,30 +112,47 @@ describe('StudentClassPage', () => {
   })
 
   it('joins, then lands in My classes with a notice whose Undo can leave the class again', async () => {
-    api.join.mockResolvedValue(undefined)
+    api.join.mockImplementation(async (_: number, requestId: string) => ({ id: 37, requestId }))
     const { wrapper, router } = await mountPage()
 
     await wrapper.get('[data-testid="join-class"]').trigger('click')
     await flushPromises()
 
-    expect(api.join).toHaveBeenCalledWith(7)
+    expect(api.join).toHaveBeenCalledWith(7, expect.any(String))
     expect(queueClassNotice).toHaveBeenCalledWith({
       message: 'Mandarin for Campus Life is in My classes.',
       targetRoute: 'student-classes',
-      joinedClassId: 7,
+      joined: { classId: 7, enrolmentId: 37 },
     })
     expect(router.currentRoute.value.name).toBe('student-classes')
   })
 
   it('continues to My classes when the join committed before the connection failed', async () => {
-    api.classPage.mockResolvedValueOnce(preview()).mockResolvedValueOnce(joined())
+    api.classPage.mockResolvedValueOnce(preview()).mockImplementationOnce(async () => ({
+      ...joined(),
+      enrolment: { id: 37, requestId: api.join.mock.calls[0]?.[1] },
+    }))
     api.join.mockRejectedValue(new Error('Lost response'))
     const { wrapper, router } = await mountPage()
     await wrapper.get('[data-testid="join-class"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-classes')
     expect(api.join).toHaveBeenCalledTimes(1)
-    expect(queueClassNotice).toHaveBeenCalledWith(expect.objectContaining({ joinedClassId: 7 }))
+    expect(queueClassNotice).toHaveBeenCalledWith(expect.objectContaining({ joined: { classId: 7, enrolmentId: 37 } }))
+  })
+
+  it.each([true, false])('never offers Undo for a join in a different tab (acknowledged: %s)', async (ack) => {
+    api.classPage.mockResolvedValueOnce(preview()).mockResolvedValueOnce(joined())
+    if (ack) api.join.mockResolvedValueOnce({ id: 37, requestId: 'different-join' })
+    else api.join.mockRejectedValueOnce(new Error('Lost response'))
+    const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="join-class"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-classes')
+    expect(queueClassNotice).toHaveBeenCalledExactlyOnceWith({
+      targetRoute: 'student-classes',
+      message: 'Mandarin for Campus Life is in My classes.',
+    })
   })
 
   it.each(['join', 'leave'] as const)('checks an unconfirmed %s again without repeating the write', async (action) => {
@@ -222,7 +241,7 @@ describe('StudentClassPage', () => {
 
   it.each(['success', 'failure'] as const)('ignores an old join %s while joining another class', async (outcome) => {
     const first = deferred<void>()
-    const second = deferred<void>()
+    const second = deferred<{ id: number; requestId: string }>()
     api.classPage.mockImplementation(async (id: number) => ({
       ...preview(),
       summary: { ...card, id, title: `Class ${id}` },
@@ -235,7 +254,10 @@ describe('StudentClassPage', () => {
     const button = wrapper.get<HTMLButtonElement>('[data-testid="join-class"]')
     expect(button.element.disabled).toBe(false)
     await button.trigger('click')
-    expect(api.join.mock.calls).toEqual([[7], [8]])
+    expect(api.join.mock.calls).toEqual([
+      [7, expect.any(String)],
+      [8, expect.any(String)],
+    ])
 
     if (outcome === 'success') first.resolve()
     else first.reject(new Error('Old class join failed'))
@@ -245,10 +267,10 @@ describe('StudentClassPage', () => {
     expect(button.element.disabled).toBe(true)
     expect(queueClassNotice).not.toHaveBeenCalled()
 
-    second.resolve()
+    second.resolve({ id: 38, requestId: api.join.mock.calls[1]![1] })
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-classes')
-    expect(queueClassNotice).toHaveBeenCalledWith(expect.objectContaining({ joinedClassId: 8 }))
+    expect(queueClassNotice).toHaveBeenCalledWith(expect.objectContaining({ joined: { classId: 8, enrolmentId: 38 } }))
   })
 
   it('does not navigate or leave a notice when a join finishes after unmount', async () => {
@@ -323,12 +345,34 @@ describe('StudentClassPage', () => {
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(api.leave).toHaveBeenCalledWith(7)
+    expect(api.leave).toHaveBeenCalledWith(7, 37)
     expect(queueClassNotice).toHaveBeenCalledWith({
       message: 'You left Mandarin for Campus Life.',
       targetRoute: 'student-classes',
     })
     expect(router.currentRoute.value.name).toBe('student-classes')
+  })
+
+  it('closes a stale confirmation and requires a fresh one after rejoining', async () => {
+    api.classPage.mockResolvedValueOnce(joined()).mockResolvedValueOnce({
+      ...joined(),
+      enrolment: { id: 38, requestId: null },
+    })
+    const message = 'You joined this class again. Your new membership is unchanged.'
+    api.leave.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+    const { wrapper } = await mountPage()
+    const confirmLeave = async () => {
+      await wrapper.get('[data-testid="leave-class"]').trigger('click')
+      expect(wrapper.get('[data-testid="confirm-dialog"]').text()).not.toContain(message)
+      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+      await flushPromises()
+    }
+    await confirmLeave()
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain(message)
+    expect(api.leave).toHaveBeenCalledExactlyOnceWith(7, 37)
+    await confirmLeave()
+    expect(api.leave).toHaveBeenLastCalledWith(7, 38)
   })
 
   it('closes the leave dialog if the class was archived while it was open', async () => {

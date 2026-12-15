@@ -251,6 +251,7 @@ const {
   typeAnswer,
   saveTyped,
   flushTypedAnswers,
+  expectedAnswers,
 } = useQuizAttempt({
   session: props.session,
   locked,
@@ -427,7 +428,7 @@ async function submit(): Promise<void> {
       submitFailure.value = flushed.failure ?? { reason: null, fallback: () => t('classPlayer.quiz.saveError') }
       return
     }
-    const next = await studentClassesApi.submitQuiz(props.session.attemptId)
+    const next = await studentClassesApi.submitQuiz(props.session.attemptId, expectedAnswers())
     if (!ownsAttempt()) return
     submitted = true
     stopTimersAndAudio()

@@ -618,22 +618,29 @@ describe('requests that outlive their access-token session', () => {
     expect(getAccessToken()).toBe(FRESH_TOKEN)
   })
 
-  it('rejects a refreshed JWT whose subject belongs to a different account than the active tab token', async () => {
-    const fakeJwt = (sub: string) => {
+  it.each([
+    ['different address', '42', 'bob@example.com', '42', false],
+    ['reused address', '42', 'alice@example.com', '43', false],
+    ['missing account id', '42', 'alice@example.com', undefined, false],
+    ['same account', '42', 'alice@example.com', '42', true],
+    ['first refresh after upgrade', undefined, 'alice@example.com', '42', true],
+  ] as const)('checks account identity on refresh (%s)', async (_, initialId, email, uid, accepted) => {
+    const fakeJwt = (sub: string, uid?: string) => {
       const encode = (obj: object) =>
         btoa(JSON.stringify(obj)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
-      return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub })}.sig`
+      return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub, uid })}.sig`
     }
-    const aliceToken = fakeJwt('alice@example.com')
-    const bobToken = fakeJwt('bob@example.com')
+    const aliceToken = fakeJwt('alice@example.com', initialId)
+    const replacement = fakeJwt(email, uid)
     http.defaults.adapter = (async (config) => {
-      if (config.url === REFRESH_URL) return tokenResponse(config, bobToken)
+      if (config.url === REFRESH_URL) return tokenResponse(config, replacement)
       throw new Error(`Unexpected request ${config.url}`)
     }) satisfies AxiosAdapter
 
     setAccessToken(aliceToken)
-    await expect(refreshAccessToken()).resolves.toBeNull()
-    expect(getAccessToken()).toBeNull()
+    const expected = accepted ? replacement : null
+    await expect(refreshAccessToken()).resolves.toBe(expected)
+    expect(getAccessToken()).toBe(expected)
   })
 
   it('does not attach credentials to public unauthenticated endpoints or cancel them on session change', async () => {

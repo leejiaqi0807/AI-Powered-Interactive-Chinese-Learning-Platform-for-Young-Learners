@@ -12,12 +12,13 @@ export function isBlankPassword(password: string): boolean {
   return !/[^\u0000-\u0020]/.test(password)
 }
 
-/**
- * The upper limit only: bcrypt uses at most 72 UTF-8 bytes of a password. The byte count is never below the
- * character count, so this one check also caps the length at 72 characters.
- */
-export function isWithinPasswordByteLimit(password: string): boolean {
-  return textEncoder.encode(password).byteLength <= BCRYPT_MAX_PASSWORD_BYTES
+type EncodingIssue = 'common.passwordInvalidCharacter' | 'common.passwordLong'
+
+/** TextEncoder replaces lone surrogates. Reject them before counting bytes, as the server does. */
+export function passwordEncodingIssue(password: string): EncodingIssue | undefined {
+  if (password.length > BCRYPT_MAX_PASSWORD_BYTES) return 'common.passwordLong'
+  if (/\p{Cs}/u.test(password)) return 'common.passwordInvalidCharacter'
+  return textEncoder.encode(password).byteLength > BCRYPT_MAX_PASSWORD_BYTES ? 'common.passwordLong' : undefined
 }
 
 export function meetsPasswordMinimum(password: string): boolean {
@@ -34,7 +35,7 @@ export interface PasswordChangeForm {
 type PasswordChangeErrorKey =
   | 'account.currentPasswordWrong'
   | 'common.passwordShort'
-  | 'common.passwordLong'
+  | EncodingIssue
   | 'common.passwordMismatch'
   | 'account.sameAsCurrent'
 
@@ -46,9 +47,10 @@ export type PasswordChangeErrors = Partial<Record<keyof PasswordChangeForm, Pass
  */
 export function validatePasswordChange(form: PasswordChangeForm): PasswordChangeErrors {
   const errors: PasswordChangeErrors = {}
-  if (!isWithinPasswordByteLimit(form.currentPassword)) errors.currentPassword = 'account.currentPasswordWrong'
-  if (!meetsPasswordMinimum(form.newPassword)) errors.newPassword = 'common.passwordShort'
-  else if (!isWithinPasswordByteLimit(form.newPassword)) errors.newPassword = 'common.passwordLong'
+  if (passwordEncodingIssue(form.currentPassword)) errors.currentPassword = 'account.currentPasswordWrong'
+  const issue = passwordEncodingIssue(form.newPassword)
+  if (issue) errors.newPassword = issue
+  else if (!meetsPasswordMinimum(form.newPassword)) errors.newPassword = 'common.passwordShort'
   else if (form.newPassword === form.currentPassword) errors.newPassword = 'account.sameAsCurrent'
   if (form.confirmPassword !== form.newPassword) errors.confirmPassword = 'common.passwordMismatch'
   return errors

@@ -71,6 +71,10 @@
       <div class="plan-layout">
         <section class="panel plan-road-card" aria-labelledby="plan-path-heading">
           <h2 id="plan-path-heading" class="card-title">{{ t('plan.page.yourPath') }}</h2>
+          <p v-if="data.progress.status === 'NO_LESSONS'" class="callout" data-testid="no-plan-lessons">
+            {{ t('plan.cards.noLessonsHint') }}
+            <RouterLink class="btn btn-link" to="/student/practice">{{ t('plan.cards.openPractice') }}</RouterLink>
+          </p>
           <PlanPath :plan="data" live :picked="picked" @pick="togglePick" />
           <p v-if="pickError" class="field-error" role="alert" data-testid="pick-error">{{ pickError }}</p>
         </section>
@@ -186,10 +190,12 @@
     </AppOverlay>
 
     <!-- Closing the drawer with changes in it asks first (X2.31); without changes it just closes. -->
+    <ConfirmDialog v-if="leaveDialog.open" v-bind="leaveDialog" :message="discardMessage" />
     <ConfirmDialog
+      v-else
       :open="discarding"
       :title="t(unconfirmed ? 'plan.page.checkSavedTitle' : 'plan.page.discardTitle')"
-      :message="t(unconfirmed ? 'plan.page.updateUnconfirmed' : 'plan.page.discardMessage')"
+      :message="discardMessage"
       :confirm-label="t(unconfirmed ? 'plan.page.closeAndReload' : 'plan.page.discardChanges')"
       :cancel-label="t('common.keepEditing')"
       @confirm="discardChanges"
@@ -240,6 +246,7 @@ import { canTalkWithXiaomei, usePublicPlatformSettings } from '@/composables/use
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { practiceSetRoute } from '@/config/practiceActivities'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { useRequestFailure, useResource } from '@/composables/useResource'
@@ -298,6 +305,9 @@ const baselineDraft = computed(() =>
   data.value ? draftFromPlan({ ...data.value, today: effectiveToday.value }) : null,
 )
 const goalChanged = computed(() => (baselineDraft.value ? !sameGoal(draft.value, baselineDraft.value) : false))
+const dirty = computed(() => updating.value && (goalChanged.value || unconfirmed.value))
+const discardMessage = computed(() => t(unconfirmed.value ? 'plan.page.updateUnconfirmed' : 'plan.page.discardMessage'))
+const { leaveDialog, trackSave } = useEditorLeaveGuard((route) => route.name === 'student-plan', dirty)
 const otherGoalMissing = computed(
   () => draft.value.reason === 'OTHER' && !draft.value.reasonText.trim() && !draft.value.goalText.trim(),
 )
@@ -404,7 +414,7 @@ watch(options.data, (loaded) => {
 
 /** Cancel, × and Escape: changes to the goal are lost on close, so the learner confirms that first (X2.31). */
 function closeUpdate(): void {
-  if (goalChanged.value || unconfirmed.value) discarding.value = true
+  if (dirty.value) discarding.value = true
   else updating.value = false
 }
 
@@ -419,8 +429,12 @@ async function discardChanges(): Promise<void> {
   }
 }
 
-async function rebuild(): Promise<void> {
+function rebuild(): void {
   if (rebuilding.value || !canRebuild.value) return
+  void trackSave(saveGoal())
+}
+
+async function saveGoal(): Promise<boolean> {
   rebuilding.value = true
   actionFailure.value = null
   const isStale = guardRequest()
@@ -429,30 +443,32 @@ async function rebuild(): Promise<void> {
   const language = locale.value
   try {
     await whenSaved()
-    if (isStale()) return
+    if (isStale()) return false
     const updated = await goalSubmission.send(target, language, base)
-    if (isStale()) return
+    if (isStale()) return false
     resource.replace(updated)
     updating.value = false
     showToast(t('plan.page.updated'))
+    return true
   } catch (reason) {
-    if (isStale()) return
+    if (isStale()) return false
     unconfirmed.value ||= isWriteOutcomeUnknown(reason) || hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)
     if (unconfirmed.value) {
       const latest = await planApi.plan().catch(() => undefined)
-      if (isStale()) return
+      if (isStale()) return false
       if (latest !== undefined && latest?.id !== base) {
         resource.replace(latest)
         updating.value = false
         const goalMatches = latest && sameGoal(target, draftFromPlan(latest))
         showToast(t(goalMatches ? 'plan.page.updated' : 'plan.page.planReloaded'))
-        return
+        return Boolean(goalMatches)
       }
     }
     if (apiErrorStatus(reason) === 400) void options.refresh()
     actionFailure.value = { reason, fallback: () => t('plan.page.rebuildError') }
     await nextTick()
     errorNotice.value?.focus()
+    return false
   } finally {
     if (!isStale()) rebuilding.value = false
   }

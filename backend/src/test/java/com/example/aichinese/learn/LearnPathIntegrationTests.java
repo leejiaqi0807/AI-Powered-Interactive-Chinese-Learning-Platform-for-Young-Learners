@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
+import com.example.aichinese.dto.learn.StopState;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnQuestion;
 import com.example.aichinese.entity.LearnUnit;
@@ -25,6 +27,7 @@ import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearnUnitRepository;
+import com.example.aichinese.service.learn.LearnPathService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 /**
@@ -127,6 +130,46 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             }
         }
         assertThat(pathLessons).isEqualTo(publishedLessons);
+    }
+
+    @Test
+    void playerAccessMatchesEveryStopOnTheMapAsTheLearnerProgresses(@Autowired LearnPathService path) throws Exception {
+        StudentProfile student = registerLearner("map-access").profile();
+        var lessons = learnLessonRepository.findPathInOrder();
+        var required = lessons.stream().filter(l -> l.getUnit().getPublishStatus() == PublishStatus.PUBLISHED)
+                .filter(l -> l.getUnit().getPathLevel() == 1 && l.getLessonKind() != LearnLessonKind.BONUS).toList();
+        var yesterday = LocalDateTime.now().minusDays(1);
+        assertPlayerAccess(path, student, lessons);
+
+        LearnLesson done = required.get(1);
+        completionRepository.save(completion(student, done, yesterday));
+        assertPlayerAccess(path, student, lessons); // A gap before an already completed stop.
+
+        completionRepository.saveAll(required.stream()
+                .filter(l -> l.getLessonKind().countsAsLesson() && !l.getId().equals(done.getId()))
+                .map(l -> completion(student, l, yesterday)).toList());
+        assertPlayerAccess(path, student, lessons); // Only the checkpoint now blocks the next level.
+
+        var gate = required.stream().filter(l -> l.getLessonKind() == LearnLessonKind.CHECKPOINT).findFirst().orElseThrow();
+        completionRepository.save(completion(student, gate, yesterday));
+        assertPlayerAccess(path, student, lessons);
+    }
+
+    private void assertPlayerAccess(LearnPathService path, StudentProfile student, List<LearnLesson> lessons) {
+        var states = new HashMap<Long, StopState>();
+        for (var level : path.path(student).levels()) {
+            if (level.checkpoint() != null) states.put(level.checkpoint().id(), level.checkpoint().state());
+            level.units().forEach(unit -> unit.lessons().forEach(stop -> states.put(stop.id(), stop.state())));
+        }
+        for (var lesson : lessons) {
+            var access = learnLessonRepository.findLessonAccess(student.getId(), lesson.getId());
+            var state = states.get(lesson.getId());
+            if (state == null) {
+                assertThat(access).isEmpty();
+            } else {
+                assertThat(access.orElseThrow().locked()).as(lesson.getTitle()).isEqualTo(state == StopState.LOCKED);
+            }
+        }
     }
 
     @Test
@@ -332,9 +375,19 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         String key = UUID.randomUUID().toString();
         JsonNode earned = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(first.getXpReward())).andReturn());
-        JsonNode replay = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
-                .andExpect(status().isOk()).andReturn());
-        assertThat(replay).isEqualTo(earned);
+        LearnUnit unit = unitRepository.findById(first.getUnit().getId()).orElseThrow();
+        try {
+            unit.setPublishStatus(PublishStatus.DRAFT);
+            unitRepository.save(unit);
+            JsonNode replay = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
+                    .andExpect(status().isOk()).andReturn());
+            assertThat(replay).isEqualTo(earned);
+            mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", UUID.randomUUID().toString()))
+                    .andExpect(status().isNotFound());
+        } finally {
+            unit.setPublishStatus(PublishStatus.PUBLISHED);
+            unitRepository.save(unit);
+        }
         assertThat(namedJdbc.queryForObject("SELECT attempts FROM learn_lesson_completions WHERE student_id=:id",
                 Map.of("id", studentProfile(email).getId()), Integer.class)).isOne();
 

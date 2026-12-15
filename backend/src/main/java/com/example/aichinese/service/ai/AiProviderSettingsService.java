@@ -164,10 +164,12 @@ public class AiProviderSettingsService {
     /**
      * Copies a TEXT or IMAGE feature's saved CUSTOM settings (provider, base URL, model, effort and key) to every TEXT
      * feature, and to the handwriting check when the provider reads images. A feature an admin switched OFF stays off.
-     * {@code expectedRevision} is the source feature's revision the admin confirmed: settings changed since are a 409.
+     * Verify the source and every target that would change against the confirmation snapshot. Older clients send
+     * only the source revision. Already matching settings make a retry safe even after a successful first copy.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminAiProvidersDto.Response applyToAll(SecurityUserDetails admin, AiFeature from, Long expectedRevision) {
+    public AdminAiProvidersDto.Response applyToAll(SecurityUserDetails admin, AiFeature from, Long expectedRevision,
+            Map<AiFeature, Long> targetRevisions) {
         if (!from.kind().textProvider()) {
             throw new ResponseStatusException(BAD_REQUEST,
                     "Only the settings of a text or handwriting feature can be used for all text features.");
@@ -195,6 +197,9 @@ public class AiProviderSettingsService {
             AiFeatureConfig row = rows.get(target);
             if (row != null && (row.getSource() == AiFeatureSource.OFF || sameTextSettings(row, source, sourceKey))) {
                 continue;
+            }
+            if (targetRevisions != null && !isCurrent(targetRevisions.get(target), row)) {
+                throw new ResponseStatusException(CONFLICT, STALE_REVISION_MESSAGE);
             }
             AiFeatureConfig copy = row != null ? row : newRow(target);
             copy.setSource(AiFeatureSource.CUSTOM);
@@ -446,11 +451,11 @@ public class AiProviderSettingsService {
         }
 
         String apiBaseUrl = null;
-        if (rawUrl != null) {
+        if (rawUrl != null && rawUrl.length() > MAX_BASE_URL_LENGTH) {
+            errors.add("apiBaseUrl", "Enter an API base URL of up to 500 characters.");
+        } else if (rawUrl != null) {
             apiBaseUrl = AiProperties.normalizeApiBaseUrl(rawUrl);
-            if (rawUrl.length() > MAX_BASE_URL_LENGTH) {
-                errors.add("apiBaseUrl", "Enter an API base URL of up to 500 characters.");
-            } else if (apiBaseUrl == null) {
+            if (apiBaseUrl == null) {
                 errors.add("apiBaseUrl", "Enter an HTTPS address without a user name, password, query or fragment. "
                         + "Plain HTTP is allowed for this computer (localhost) only.");
             } else if (!availability.customUrlAllowed(apiBaseUrl)) {

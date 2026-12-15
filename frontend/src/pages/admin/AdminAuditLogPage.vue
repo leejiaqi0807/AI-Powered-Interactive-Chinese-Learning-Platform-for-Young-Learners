@@ -5,7 +5,8 @@
       <button
         class="btn btn-secondary"
         type="button"
-        :disabled="exporting || Boolean(rangeError)"
+        :disabled="exporting || Boolean(rangeError) || action === undefined"
+        :aria-describedby="totalItems > EXPORT_LIMIT ? 'admin-audit-export-limit' : undefined"
         :aria-busy="exporting"
         data-testid="admin-audit-export"
         @click="exportCsv"
@@ -16,6 +17,9 @@
     </div>
 
     <DataNotice :error="exportError" />
+    <p v-if="totalItems > EXPORT_LIMIT" id="admin-audit-export-limit" class="admin-meta">
+      {{ t('common.csvLimit', { limit: formatNumber(EXPORT_LIMIT, locale) }) }}
+    </p>
 
     <section class="panel admin-table-card">
       <h2 id="admin-audit-table-title" class="sr-only">{{ t('adminAudit.tableLabel') }}</h2>
@@ -113,8 +117,8 @@
       </div>
 
       <ResourcePanel
-        v-if="log.loading.value || log.error.value"
-        :resource="log"
+        v-if="action === undefined ? actions.loading.value : log.loading.value || log.error.value"
+        :resource="action === undefined ? actions : log"
         :loading-title="t('adminAudit.loading')"
         :loading-message="t('adminAudit.loadingHint')"
         :error-title="t('adminAudit.loadError')"
@@ -186,7 +190,7 @@
         />
       </template>
       <StatePanel
-        v-else-if="!rangeError"
+        v-else-if="!rangeError && action !== undefined"
         tone="empty"
         icon="search"
         spacious
@@ -214,7 +218,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, type LocationQueryRaw } from 'vue-router'
 
 import { adminOverviewApi, adminUsersApi } from '@/api/ops'
@@ -242,6 +246,7 @@ import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
 const PAGE_SIZE = 10
+const EXPORT_LIMIT = 5_000 // AuditLogQueryService.MAX_EXPORT_ROWS
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const MIN_AUDIT_DATE = '1001-01-01'
 const MAX_AUDIT_DATE = '9998-12-31'
@@ -279,10 +284,13 @@ const from = ref(queryDate('from'))
 const to = ref(queryDate('to'))
 const validFrom = computed(() => (isAuditDateInBounds(from.value) ? from.value : ''))
 const validTo = computed(() => (isAuditDateInBounds(to.value) ? to.value : ''))
-/** The action filter from the address: one of the actions the log names, else no filter. */
-function queryAction(): string {
+const actions = useResource(adminOverviewApi.auditActions)
+/** Only unfamiliar links wait for the server's list. Never export all actions while validating a link. */
+function queryAction(): string | undefined {
   const value = firstQueryText(route.query.action)
-  return Object.hasOwn(auditActionMessages.en.action, value) ? value : ''
+  if (!value || Object.hasOwn(auditActionMessages.en.action, value)) return value
+  if (!actions.data.value) return undefined
+  return actions.data.value.includes(value) ? value : ''
 }
 const action = ref(queryAction())
 const userId = ref<number | null>(parseRecordId(route.query.user))
@@ -294,7 +302,7 @@ function listQuery(): LocationQueryRaw {
     actor: actor.value || undefined,
     from: validFrom.value || undefined,
     to: validTo.value || undefined,
-    action: action.value || undefined,
+    action: action.value === undefined ? route.query.action : action.value || undefined,
     user: userId.value === null ? undefined : String(userId.value),
     page: pageQuery(page.value),
   }
@@ -331,7 +339,7 @@ function filters() {
 }
 
 const log = useResource<PageResponse<AuditEntry> | null>(() =>
-  rangeError.value
+  rangeError.value || action.value === undefined
     ? Promise.resolve(null)
     : adminOverviewApi.auditLog({ ...filters(), page: page.value, size: PAGE_SIZE }),
 )
@@ -351,19 +359,31 @@ function writeAddress(extra: LocationQueryRaw = {}): void {
   syncQuery({ query: { ...route.query, ...listQuery(), ...extra } })
 }
 
-usePageFilters([keyword, actor, validFrom, validTo, action, userId, hasRangeError, matchedActions], page, log, {
-  keys: ['q', 'actor', 'from', 'to', 'action', 'user'],
-  onEdit: () => {
-    if (!hasRangeError.value) writeAddress()
+const restoreFilters = usePageFilters(
+  [keyword, actor, validFrom, validTo, action, userId, hasRangeError, matchedActions],
+  page,
+  log,
+  {
+    keys: ['q', 'actor', 'from', 'to', 'action', 'user'],
+    onEdit: () => {
+      if (!hasRangeError.value) writeAddress()
+    },
+    restore() {
+      restoreSearch(firstQueryText(route.query.q))
+      restoreActor(firstQueryText(route.query.actor))
+      from.value = queryDate('from')
+      to.value = queryDate('to')
+      action.value = queryAction()
+      userId.value = parseRecordId(route.query.user)
+    },
   },
-  restore() {
-    restoreSearch(firstQueryText(route.query.q))
-    restoreActor(firstQueryText(route.query.actor))
-    from.value = queryDate('from')
-    to.value = queryDate('to')
+)
+
+watch(actions.data, () => {
+  if (action.value !== undefined) return
+  restoreFilters(() => {
     action.value = queryAction()
-    userId.value = parseRecordId(route.query.user)
-  },
+  })
 })
 
 function clearFilters(): void {
@@ -382,7 +402,6 @@ const searchOnly = computed(() => Boolean(keyword.value) && !hasOtherFilters.val
 const accountName = useRecordById(userId, async (id) => (await adminUsersApi.get(id)).fullName)
 const userLabel = computed(() => accountName.data.value ?? t('adminAudit.userUnknown', { id: userId.value ?? '' }))
 
-const actions = useResource(adminOverviewApi.auditActions)
 const actionOptions = computed(() => {
   const available = new Set(actions.data.value ?? [])
   if (action.value) available.add(action.value)

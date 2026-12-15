@@ -31,7 +31,8 @@ public record MistakeReviewResponse(
      * Where a review question comes from and what the student answered last time; {@code stillLearning} for a flashcard
      * marked "Still learning" in Flashcards.
      */
-    public record ReviewContext(String sourceTitle, boolean fromLearn, String yourAnswer, boolean stillLearning) {
+    public record ReviewContext(String sourceTitle, boolean fromLearn, String yourAnswer, boolean stillLearning,
+            int wrongCount) {
 
         @Override
         public String toString() {

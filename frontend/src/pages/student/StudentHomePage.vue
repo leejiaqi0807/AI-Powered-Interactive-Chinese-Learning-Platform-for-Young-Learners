@@ -49,18 +49,18 @@
     />
 
     <template v-else-if="home">
-      <div v-if="!home.email.confirmed" class="callout home-notice is-info" data-testid="home-email">
+      <div v-if="unconfirmedEmail" class="callout home-notice is-info" data-testid="home-email">
         <IconGlyph name="mail" :size="18" />
         <p class="home-notice-copy">
           {{
-            t(home.email.deliveryAvailable ? 'studentHome.confirmEmail' : 'studentHome.emailUnavailable', {
-              email: home.email.email,
+            t(unconfirmedEmail.deliveryAvailable ? 'studentHome.confirmEmail' : 'studentHome.emailUnavailable', {
+              email: unconfirmedEmail.email,
             })
           }}
         </p>
         <p v-if="sendError" class="field-error" role="alert">{{ sendError }}</p>
         <button
-          v-if="home.email.deliveryAvailable"
+          v-if="unconfirmedEmail.deliveryAvailable"
           ref="sendAgainButton"
           class="btn btn-secondary btn-sm"
           type="button"
@@ -197,6 +197,7 @@ import { mistakesReview, practiceSetRoute } from '@/config/practiceActivities'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatWeekdayDate, ratioPercent, shiftDay } from '@/utils/format'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -264,7 +265,10 @@ const ended = computed(() => {
 })
 
 /** A plan that is still running guides the next step ("Next in your plan"). */
-const planRunning = computed(() => plan.value !== null && plan.value.status !== 'COMPLETE' && !ended.value)
+const planRunning = computed(() => {
+  const status = plan.value?.status
+  return !!status && status !== 'COMPLETE' && status !== 'NO_LESSONS' && !ended.value
+})
 
 /** The page's h1 (for screen readers: the header bar names the page). */
 const greeting = computed(() => {
@@ -384,6 +388,16 @@ const todayItems = computed<TimelineItem[]>(() => {
         action: { label: t('studentHome.startReview'), to: { name: 'student-practice-review' } },
       })
     }
+    if (value.nextClass) {
+      const lesson = value.nextClass
+      items.push({
+        key: 'class',
+        when: t(items.length ? 'studentHome.later' : 'studentHome.then'),
+        title: lesson.lessonTitle,
+        meta: t('studentHome.joinedClass', { title: lesson.classTitle }),
+        action: { label: t('studentHome.openLesson'), to: classLessonRoute(lesson.classId, lesson.lessonId) },
+      })
+    }
     if (xiaomeiAvailable.value) items.push(xiaomeiItem(false))
   }
   if (!items.length) items.push(practiceItem())
@@ -414,10 +428,14 @@ const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
   ...(xiaomeiAvailable.value ? [xiaomeiItem(true)] : []),
 ])
 
-const resendAddress = computed(() => {
+// A resend can confirm an address while Home is refreshing. Keep the rest of that refresh, even if
+// its email snapshot predates confirmation in another tab.
+const confirmedAddress = ref<string | null>(null)
+const unconfirmedEmail = computed(() => {
   const email = home.value?.email
-  return email?.deliveryAvailable && !email.confirmed ? email.email : null
+  return email && !email.confirmed && email.email !== confirmedAddress.value ? email : null
 })
+const resendAddress = computed(() => (unconfirmedEmail.value?.deliveryAvailable ? unconfirmedEmail.value.email : null))
 
 watch(resendAddress, () => {
   sendFailure.value = null
@@ -437,8 +455,8 @@ async function sendAgain(): Promise<void> {
     if (sent.deliveryAvailable && !sent.confirmed) showToast(t('studentHome.linkSent', { email: sent.email }))
   } catch (reason) {
     if (isStale() || address !== resendAddress.value) return
-    if (home.value && hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED)) {
-      resource.replace({ ...home.value, email: { ...home.value.email, confirmed: true } })
+    if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED)) {
+      confirmedAddress.value = address
     } else {
       sendFailure.value = { reason }
     }

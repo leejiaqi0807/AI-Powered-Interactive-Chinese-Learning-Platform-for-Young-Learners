@@ -102,11 +102,17 @@ public class AiAvailabilityService {
         return route(feature, configs.findById(feature).orElse(null), serverText());
     }
 
-    /** Every feature's settings, in enum order. */
+    /** Public and learner status only need provider details for available features. */
     public Map<AiFeature, AiRoute> resolveAll() {
+        Map<AiFeature, AiRoute> routes = new EnumMap<>(AiFeature.class);
+        if (!masterSwitchOn()) {
+            for (AiFeature feature : AiFeature.values()) {
+                routes.put(feature, AiRoute.unavailable(feature, AiFeatureProblem.MASTER_SWITCH_OFF, null, null));
+            }
+            return routes;
+        }
         var saved = byFeature(configs.findAll());
         var defaults = serverText();
-        Map<AiFeature, AiRoute> routes = new EnumMap<>(AiFeature.class);
         for (AiFeature feature : AiFeature.values()) {
             routes.put(feature, route(feature, saved.get(feature), defaults));
         }

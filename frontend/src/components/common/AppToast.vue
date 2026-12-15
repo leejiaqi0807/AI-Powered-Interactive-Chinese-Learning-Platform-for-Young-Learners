@@ -16,7 +16,8 @@
         >
           <IconGlyph :name="icons[tone]" :size="16" />
           <span>{{ typeof message === 'string' ? message : message.text }}</span>
-          <button v-if="action" type="button" class="toast-action" @click="action.run()">{{ action.label }}</button>
+          <!-- Capture this toast's action. Its button stays in the DOM during the leave transition. -->
+          <button v-if="action" type="button" class="toast-action" :onClick="action.run">{{ action.label }}</button>
         </p>
       </Transition>
     </div>

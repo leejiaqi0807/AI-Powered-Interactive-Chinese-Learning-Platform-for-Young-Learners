@@ -136,7 +136,7 @@ test.describe('Practice', () => {
     // This card supplies the extra mistake that exercises the six-row preview.
     expect(total).toBeGreaterThan(6)
     await expect(mistakes.getByRole('listitem')).toHaveCount(6)
-    await expect(mistakes).toContainText(`+${total - 6} more`)
+    await expect(mistakes).toContainText(`Page 1 of ${Math.ceil(total / 6)}`)
     const newest = mistakes.getByRole('listitem').first()
     await expect(newest).toContainText('What does 机场 mean?')
     await expect(newest).toContainText('Flashcards · marked “Still learning” · 机场 = airport')
@@ -268,6 +268,9 @@ test.describe('Practice', () => {
       `· about ${Math.ceil(Math.min(total, 20) / 2)} min · First mistake cleared each day: +10 XP`,
     )
 
+    await mistakes.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(mistakes).toContainText('Page 2 of')
+    await expect(mistakes.getByRole('listitem')).toHaveCount(Math.min(6, total - 6))
     await filters.getByRole('button', { name: 'Learn · 2' }).click()
     await expect(filters.getByRole('button', { name: 'Learn · 2' })).toHaveAttribute('aria-pressed', 'true')
     await expect(mistakes.getByRole('listitem')).toHaveCount(2)
@@ -275,6 +278,13 @@ test.describe('Practice', () => {
       mistakes.getByRole('listitem').filter({ hasText: 'Listen and choose: which phrase did you hear?' }),
     ).toContainText('You answered bà · correct: pà')
 
+    await mistakes.getByRole('link', { name: 'Start review' }).click()
+    await expect(page).toHaveURL(/\/student\/practice\/review\?source=LEARN$/)
+    await expect(page.getByText('Mistakes review · 1 of 2')).toBeVisible()
+    await page.getByRole('button', { name: 'Leave the review' }).click()
+    await expect(page).toHaveURL(/\/student\/practice\/mistakes\?source=LEARN$/)
+    await expect(filters.getByRole('button', { name: 'Learn · 2' })).toHaveAttribute('aria-pressed', 'true')
+    await filters.getByRole('button', { name: `All · ${total}` }).click()
     await mistakes.getByRole('link', { name: 'Start review' }).click()
     await expect(page).toHaveURL(/\/student\/practice\/review$/)
     await expectFocusMode(page)

@@ -151,7 +151,34 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         assertThat(second).isEqualTo(first + 1);
     }
 
-    /** Support's reply makes the request Answered and goes to the learner by e-mail and in the private thread. */
+    @Test
+    void followUpRequiresTheLatestAnswerButAnAcknowledgedRetryStillReturnsTheThread() throws Exception {
+        String token = api.registerStudent(uniqueEmail("stale-follow-up"));
+        int number = createRequest(token, "Two staff updates");
+        Long requestId = supportRequestId(number);
+        String staff = ADMIN + "/" + requestId + "/replies";
+        String admin = api.adminToken();
+        String mine = OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID() + "&lastMessageId=";
+        long first = api.data(mockMvc.perform(api.jsonPost(staff, admin, Map.of("body", "First")))
+                .andExpect(status().isOk()).andReturn()).path("messages").get(1).required("id").asLong();
+        long latest = api.data(mockMvc.perform(api.jsonPost(staff, admin, Map.of("body", "Update")))
+                .andExpect(status().isOk()).andReturn()).path("messages").get(2).required("id").asLong();
+        // A clock correction between appends must not make the latest answer impossible to acknowledge.
+        jdbc.update("update support_messages set created_at = created_at - interval 1 hour where id = ?", latest);
+        for (var read : List.of(api.authGet(OWN + "/" + number, token), api.authGet(ADMIN + "/" + requestId, admin))) {
+            mockMvc.perform(read).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.messages[2].id").value(latest));
+        }
+        var body = Map.of("body", "My follow-up");
+        mockMvc.perform(api.jsonPost(mine + first, token, body)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("There are new messages. Read them before continuing."));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(api.jsonPost(mine + latest, token, body)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                    .andExpect(jsonPath("$.data.messages.length()").value(4));
+        }
+    }
+
     @Test
     void onlyTheOwnerCanCloseAndARetryCannotCloseAReopenedThread() throws Exception {
         String token = api.registerStudent(uniqueEmail("close-mine"));
@@ -457,8 +484,15 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.messages.length()").value(2))
                     .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("UNCONFIRMED"));
         }
-        mockMvc.perform(api.authGet(OWN + "/" + number, token)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.messages.length()").value(1));
+        String mine = OWN + "/" + number;
+        JsonNode visible = api.data(mockMvc.perform(api.authGet(mine, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages.length()").value(1)).andReturn()).required("messages");
+        long lastVisible = visible.required(0).required("id").asLong();
+        mockMvc.perform(api.authPost(mine + "/solve?operationId=" + UUID.randomUUID() + "&lastMessageId=" + lastVisible, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("SOLVED"))
+                .andExpect(jsonPath("$.data.messages.length()").value(1))
+                .andExpect(jsonPath("$.data.messages[0].id").value(lastVisible));
         mockMvc.perform(api.jsonPost(route, admin, Map.of("body", "Another answer"))).andExpect(status().isConflict());
         assertThat(supportReplies(mailSender, email)).hasSize(1);
         assertThat(jdbc.queryForObject("select count(*) from audit_logs where action_type = 'SUPPORT_REPLY_SENT' and target_id = ?",

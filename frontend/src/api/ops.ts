@@ -2,7 +2,7 @@
  * API of the ops module: the Account page, support requests, and the admin users, support queue, dashboard, analytics
  * and audit log.
  */
-import { apiDelete, apiDownload, apiGet, apiPost, apiPut, withOperationId } from './request'
+import { apiDelete, apiDownload, apiGet, apiPost, apiPut } from './request'
 import type {
   AccountSettingsResponse,
   AdminAnalyticsResponse,
@@ -56,12 +56,12 @@ export const accountOpsApi = {
     return apiPost<EmailChangeResponse>('/users/me/email-change', payload)
   },
   /** "Resend link": a new link to the address that waits for confirmation; the link sent before stops working. */
-  resendEmailChange() {
-    return apiPost<EmailChangeResponse>('/users/me/email-change/resend')
+  resendEmailChange(expectedChangeId: number) {
+    return apiPost<EmailChangeResponse>('/users/me/email-change/resend', undefined, { params: { expectedChangeId } })
   },
   /** "Cancel change": the waiting e-mail change ends and its link stops working. */
-  cancelEmailChange() {
-    return apiDelete<null>('/users/me/email-change')
+  cancelEmailChange(expectedChangeId: number) {
+    return apiDelete<null>('/users/me/email-change', { params: { expectedChangeId } })
   },
   /** Returns a fresh access token; the server revokes every other session and sets a new refresh cookie (FRAUTH08). */
   changePassword(payload: PasswordChangeForm) {
@@ -85,8 +85,12 @@ export const supportApi = {
       params: { lastMessageId, operationId },
     })
   },
-  followUp(number: number, body: string, operationId: string) {
-    return apiPost<LearnerConversation>(`/users/me/support/${number}/replies`, { body }, withOperationId(operationId))
+  followUp(number: number, body: string, lastMessageId: number, operationId: string) {
+    return apiPost<LearnerConversation>(
+      `/users/me/support/${number}/replies`,
+      { body },
+      { params: { lastMessageId, operationId } },
+    )
   },
   create(request: NewSupportRequest, operationId?: string) {
     const form = new FormData()
@@ -123,16 +127,16 @@ export const adminUsersApi = {
     )
   },
   /** Sends an invite, or sends a pending one again ("Resend"): a new link replaces the one sent before. */
-  invite(email: string, operationId: string) {
-    return apiPost<AdminInvite>('/admin/admin-invites', { email }, withOperationId(operationId))
+  invite(email: string, operationId: string, expectedSentAt?: string) {
+    return apiPost<AdminInvite>('/admin/admin-invites', { email }, { params: { operationId, expectedSentAt } })
   },
   /** Withdraws a pending invite: its e-mail link stops working until the cancel is undone. */
-  cancelInvite(id: number) {
-    return apiDelete<null>(`/admin/admin-invites/${id}`)
+  cancelInvite(id: number, expectedSentAt: string) {
+    return apiDelete<null>(`/admin/admin-invites/${id}`, { params: { expectedSentAt } })
   },
   /** The Undo of a cancel: the invite is pending again and the link already sent works again. */
-  restoreInvite(id: number) {
-    return apiPost<AdminInvite>(`/admin/admin-invites/${id}/restore`)
+  restoreInvite(id: number, expectedSentAt: string) {
+    return apiPost<AdminInvite>(`/admin/admin-invites/${id}/restore`, undefined, { params: { expectedSentAt } })
   },
 }
 

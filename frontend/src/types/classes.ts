@@ -87,9 +87,15 @@ export interface MyClasses {
   moreClassCount: number
 }
 
-/** A class page: before joining only `summary` and `preview` are filled; after joining `preview` is empty and progress and `units` are filled. */
+export interface ClassEnrolment {
+  id: number
+  requestId: string | null
+}
+
+/** A class page with a preview before joining and the learner's progress afterwards. */
 export interface StudentClass {
   joined: boolean
+  enrolment: ClassEnrolment | null
   archived: boolean
   archivedAt: string | null
   summary: ClassCard
@@ -222,6 +228,11 @@ interface QuizQuestion {
   hasHint: boolean
   options: QuizOption[]
 }
+
+export type QuizAnswer = { questionId: number } & (
+  | { optionId: number; answerText?: never }
+  | { optionId?: never; answerText: string }
+)
 
 export interface SavedAnswer {
   questionId: number

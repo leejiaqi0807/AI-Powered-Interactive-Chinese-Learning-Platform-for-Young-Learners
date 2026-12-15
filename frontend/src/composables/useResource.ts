@@ -129,25 +129,28 @@ export function usePageFilters<T>(
     void resource.reload()
   })
 
+  // An option loaded from the server may finish resolving just one linked filter after the user edits the others.
+  function restoreFilters(apply: () => void, nextPage = page.value): void {
+    if (route.name !== pageName) return
+    apply()
+    // Compare against the watcher's last committed values so a same-tick change reversed by restore still updates page.
+    if (filters.some((filter, index) => !Object.is(filter.value, committed[index]))) {
+      linkedPage = nextPage
+      void nextTick(() => {
+        if (linkedPage === nextPage) linkedPage = null
+      })
+    } else if (nextPage !== page.value) {
+      page.value = nextPage
+      void resource.reload()
+    }
+  }
+
   // Ignore unrelated query changes (such as selecting a row or opening a drawer).
   watch(
     [...keys, 'page'].map((key) => () => route.query[key]),
-    () => {
-      if (route.name !== pageName) return
-      const nextPage = pageFromQuery(route.query.page)
-      restore()
-      // Compare against the watcher's last committed values so a same-tick change reversed by restore still updates page.
-      if (filters.some((filter, index) => !Object.is(filter.value, committed[index]))) {
-        linkedPage = nextPage
-        void nextTick(() => {
-          if (linkedPage === nextPage) linkedPage = null
-        })
-      } else if (nextPage !== page.value) {
-        page.value = nextPage
-        void resource.reload()
-      }
-    },
+    () => restoreFilters(restore, pageFromQuery(route.query.page)),
   )
+  return restoreFilters
 }
 
 interface ServerPage<T> {

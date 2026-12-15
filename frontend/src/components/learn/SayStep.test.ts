@@ -130,6 +130,32 @@ describe('SayStep (say a phrase from the lesson)', () => {
     expect(recorder.current!.stop).toHaveBeenCalledOnce()
   })
 
+  it.each(['recording', 'requesting'] as const)(
+    'stops the microphone while %s when leaving the step',
+    async (phase) => {
+      const wrapper = mountStep()
+      recorder.current!.status.value = phase
+      await flushPromises()
+      await wrapper.setProps({ paused: true })
+      expect(recorder.current!.stop).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('drops a pending permission query when the lesson is submitted, even if saving fails', async () => {
+    const permission = deferred<{ state: PermissionState }>()
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: () => permission.promise } })
+    const wrapper = mountStep()
+    await wrapper.get('[data-testid="say-record"]').trigger('click')
+    await wrapper.setProps({ paused: true })
+    await wrapper.setProps({ paused: false })
+    permission.resolve({ state: 'granted' })
+    await flushPromises()
+    expect(recorder.current!.start).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="say-record"]').trigger('click')
+    await flushPromises()
+    expect(recorder.current!.start).toHaveBeenCalledOnce()
+  })
+
   it('plays a finished recording back from its own button', async () => {
     const wrapper = mountStep()
     recorder.current!.status.value = 'recorded'

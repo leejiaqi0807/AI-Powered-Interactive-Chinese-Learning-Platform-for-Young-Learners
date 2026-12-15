@@ -63,6 +63,7 @@ describe('AdminAnalyticsPage', () => {
       /^6 new accounts · .+ – .+ · deleted accounts not counted$/,
     )
     expect(wrapper.text()).toContain('6 of 8')
+    expect(wrapper.text()).toContain('Each learner counts once per period')
     expect(wrapper.text()).toContain('78%')
 
     const content = wrapper.findAll('[data-testid="admin-insights-content-row"]').map((row) => row.text())

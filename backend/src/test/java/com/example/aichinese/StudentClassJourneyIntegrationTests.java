@@ -132,10 +132,34 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.totalItems").value(publicTotal));
     }
 
-    /**
-     * Leaving is the Undo of joining: the class leaves My classes and goes back to Find classes, its lessons close,
-     * and joining again brings back everything the learner did in it.
-     */
+    @Test
+    void aLeaveOrUndoCanOnlyRemoveTheEnrolmentThatTheLearnerSaw() throws Exception {
+        PublishedClass course = api.publishedClass(api.adminToken(), "Membership " + uniqueSuffix());
+        String student = api.registerStudent(uniqueEmail("enrolment"));
+        String path = STUDENT + "/" + course.classId();
+        String first = "209380ef-1504-4f94-a849-000000001111";
+        String second = "209380ef-1504-4f94-a849-000000002222";
+        var result = api.data(mockMvc.perform(api.authPost(path + "/join", student).param("requestId", first))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requestId").value(first)).andReturn());
+        String original = result.required("id").asText();
+        mockMvc.perform(api.authPost(path + "/join", student).param("requestId", second))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requestId").value(first));
+        mockMvc.perform(api.authGet(path, student))
+                .andExpect(jsonPath("$.data.enrolment.requestId").value(first));
+        mockMvc.perform(api.authPost(path + "/leave", student).param("expectedEnrolmentId", original))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authPost(path + "/join", student).param("requestId", second))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requestId").value(second));
+        mockMvc.perform(api.authPost(path + "/leave", student).param("expectedEnrolmentId", original))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(path, student))
+                .andExpect(jsonPath("$.data.joined").value(true))
+                .andExpect(jsonPath("$.data.enrolment.requestId").value(second));
+    }
+
     @Test
     void leavingAClassKeepsTheProgressForJoiningAgain() throws Exception {
         PublishedClass published = api.publishedClass(api.adminToken(), "Leave class " + uniqueSuffix());
@@ -183,7 +207,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         long classId = published.classId();
         long lessonId = published.lessonId();
 
-        String studentToken = api.registerStudent(uniqueEmail("progress-student"));
+        String email = uniqueEmail("progress-student");
+        String studentToken = api.registerStudent(email);
+        long studentId = studentProfile(email).getId();
         api.join(studentToken, classId);
         JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, studentToken))
                 .andExpect(status().isOk())
@@ -193,6 +219,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andReturn());
         Map<String, Long> activityIds = activityIds(lesson);
         long quizId = lesson.required("quiz").path("id").asLong();
+        assertThat(attemptRepository.findLessonQuizzes(studentId, List.of(lessonId)))
+                .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, false, false));
 
         mockMvc.perform(api.authGet(STUDENT + "/activities/flashcards/" + activityIds.get("FLASHCARDS"), studentToken))
                 .andExpect(status().isOk())
@@ -283,7 +311,13 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
 
         // A tied high score belongs to the newest attempt. An open retake changes only the in-progress flag.
         long tiedId = api.submitQuiz(studentToken, quizId, true, "hǎo").path("attemptId").asLong();
+        assertThat(attemptRepository.findLessonQuizzes(studentId, List.of(lessonId)))
+                .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, true, false));
         api.startQuiz(studentToken, quizId);
+        assertThat(attemptRepository.findLessonQuizzes(studentId, List.of(lessonId)))
+                .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, true, true));
+        mockMvc.perform(api.authGet(STUDENT + "/" + classId, studentToken))
+                .andExpect(jsonPath("$.data.completedLessons").value(1));
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.quiz.attemptCount").value(4))
@@ -516,6 +550,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         PublishedClass published = api.publishedClass(adminToken, "Archived class " + uniqueSuffix());
         String studentToken = api.registerStudent(uniqueEmail("archived-student"));
         long attemptId = api.submitQuiz(studentToken, published.quizId(), true, "hǎo").path("attemptId").asLong();
+        long retakeId = api.answerQuiz(studentToken, published.quizId(), false, "hǎo");
         JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
                 .andReturn());
         long flashcardsId = activityIds(lesson).get("FLASHCARDS");
@@ -546,6 +581,10 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(STUDENT + "/quiz-attempts/" + attemptId, studentToken)).andExpect(status().isOk());
 
         // Nothing changes in it: no quiz, no activity, no video progress, and it can't be left.
+        mockMvc.perform(api.authDelete(STUDENT + "/quiz-attempts/" + retakeId, studentToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(ARCHIVED_READ_ONLY));
+        assertThat(answerRepository.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(retakeId)).hasSize(5);
         mockMvc.perform(api.authPost(STUDENT + "/quizzes/" + published.quizId() + "/attempts", studentToken))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(ARCHIVED_READ_ONLY));

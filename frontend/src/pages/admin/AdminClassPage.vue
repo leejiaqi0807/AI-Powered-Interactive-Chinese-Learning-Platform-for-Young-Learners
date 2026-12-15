@@ -445,10 +445,15 @@ async function run(
 }
 
 /** Keep the revision the form was filled from even when a separate unit or lesson refreshes the page. */
-async function writeDetails(id: number, isCurrent: () => boolean): Promise<void> {
+async function writeDetails(id: number, isCurrent: () => boolean, expectedUpdatedAt?: string): Promise<void> {
   const submitted = detailsSnapshot.value
   try {
-    const saved = await adminClassesApi.saveDetails(id, detailsPayload.value, detailsBase?.detailsRevision ?? '')
+    const saved = await adminClassesApi.saveDetails(
+      id,
+      detailsPayload.value,
+      detailsBase?.detailsRevision ?? '',
+      expectedUpdatedAt,
+    )
     if (isCurrent()) replaceFromDetailsSave(saved, detailsSnapshot.value === submitted)
   } catch (reason) {
     if (isCurrent() && apiErrorStatus(reason) === 409) {
@@ -528,7 +533,7 @@ async function saveDirtyDetails(id: number, isCurrent: () => boolean): Promise<b
     return false
   }
   try {
-    await writeDetails(id, isCurrent)
+    await writeDetails(id, isCurrent, page.value?.updatedAt)
     if (!isCurrent()) return false
     if (detailsDirty.value) dialogFailure.value = { reason: null, fallback: () => t('adminClasses.details.saveFirst') }
     return !detailsDirty.value
@@ -542,7 +547,8 @@ async function changeStatus(action: 'publish' | 'archive'): Promise<void> {
   const publishing = action === 'publish'
   await run(publishing ? 'adminClasses.publish.error' : 'adminClasses.archive.error', async (id, isCurrent) => {
     if (!(await saveDirtyDetails(id, isCurrent)) || !isCurrent()) return
-    const updated = await adminClassesApi[action](id)
+    if (!page.value) return
+    const updated = await adminClassesApi[action](id, page.value.updatedAt)
     if (!isCurrent()) return
     resource.replace(updated)
     dialog.value = null
@@ -558,7 +564,8 @@ async function restore(): Promise<void> {
   const hadFocus = document.activeElement === restoreClassButton.value
   const canRestoreFocus = guardClass()
   await run('adminClasses.page.restoreError', async (id, isCurrent) => {
-    const restored = await adminClassesApi.restore(id)
+    if (!page.value) return
+    const restored = await adminClassesApi.restore(id, page.value.updatedAt)
     if (!isCurrent()) return
     resource.replace(restored)
     const asDraft = restored.status === 'DRAFT'
@@ -592,8 +599,9 @@ const deleteMessage = computed(() => removedContentMessage(page.value?.units ?? 
 
 async function remove(): Promise<void> {
   await run('adminClasses.remove.error', async (id, isCurrent) => {
-    const title = page.value?.title ?? ''
-    await adminClassesApi.remove(id)
+    if (!page.value) return
+    const { title, updatedAt } = page.value
+    await adminClassesApi.remove(id, updatedAt)
     if (!isCurrent()) return
     const failed = await leaveTo({ name: 'admin-classes', query: { deleted: title } }).catch(() => true)
     if (failed && isCurrent()) {

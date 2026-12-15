@@ -2,12 +2,14 @@ import { computed, ref } from 'vue'
 
 import { publicClassesApi } from '@/api/classes'
 import { useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { PageResponse } from '@/types/api'
 import type { CatalogueQuery, ClassCard } from '@/types/classes'
 
 const PAGE_SIZE = 12
 /** The catalogue is small, so it is loaded whole: the theme chips count it and filter it without a round trip. */
 const CATALOGUE_PAGE_SIZE = 100
+const MAX_PARALLEL_PAGES = 4
 
 /**
  * A class catalogue page (public Classes, Find classes): the whole catalogue, the themes in it with their counts (in
@@ -15,20 +17,27 @@ const CATALOGUE_PAGE_SIZE = 100
  */
 export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>) {
   const topics = useResource(publicClassesApi.topics, false)
+  const { guardRequest } = useStaleGuard()
+  let latestLoad = 0
   const resource = useResource(async () => {
+    const isStale = guardRequest()
+    const load = ++latestLoad
     // Topic order is optional. Never block browsing or refetch it during a retry in flight.
     if (!topics.data.value && !topics.loading.value) void topics.reload()
     const first = await loader({ page: 0, size: CATALOGUE_PAGE_SIZE })
+    if (isStale() || load !== latestLoad) return []
     if (first.totalPages <= 1) return first.items
-    const rest = await Promise.all(
-      Array.from({ length: first.totalPages - 1 }, (_, index) =>
-        loader({ page: index + 1, size: CATALOGUE_PAGE_SIZE }),
-      ),
-    )
     // Publishing or archiving classes between requests can put the same class on two pages.
-    const cards = new Map<number, ClassCard>()
-    for (const page of [first, ...rest]) {
-      for (const card of page.items) cards.set(card.id, card)
+    const cards = new Map(first.items.map((card) => [card.id, card]))
+    for (let start = 1; start < first.totalPages; start += MAX_PARALLEL_PAGES) {
+      const length = Math.min(MAX_PARALLEL_PAGES, first.totalPages - start)
+      const batch = await Promise.all(
+        Array.from({ length }, (_, offset) => loader({ page: start + offset, size: CATALOGUE_PAGE_SIZE })),
+      )
+      if (isStale() || load !== latestLoad) return []
+      for (const page of batch) {
+        for (const card of page.items) cards.set(card.id, card)
+      }
     }
     return [...cards.values()]
   })

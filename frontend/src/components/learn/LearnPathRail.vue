@@ -84,25 +84,22 @@ const goal = computed<Goal>(() => {
   const { nextLesson, levels } = props.path
   let remaining = 0
   for (const level of levels) {
-    const entering = remaining === 0
     for (const unit of level.units) {
-      if (remaining > 0 && unit.state === 'LOCKED') {
+      if (!remaining && unit.id !== nextLesson?.unitId) continue
+      if (unit.state === 'LOCKED') {
         return { kind: 'lessons', title: t('learn.unlockUnit', { number: unit.number }), remaining }
       }
-      if (unit.id === nextLesson?.unitId) remaining = Math.max(0, unit.lessonCount - unit.completedCount)
+      // Republishing an earlier unit can leave more than one unit partly completed.
+      if (unit.state === 'ACTIVE') remaining += unit.lessonCount - unit.completedCount
     }
-    // Only the current level's checkpoint can come before the next locked unit.
-    if (entering && remaining && level.checkpoint && level.checkpoint.state !== 'DONE') {
+    if (remaining && level.checkpoint?.state === 'LOCKED') {
       return { kind: 'lessons', title: t('learn.reachCheckpoint'), remaining }
     }
-  }
-  if (remaining) return { kind: 'lessons', title: t('learn.finishPath'), remaining }
-  for (const level of levels) {
     if (level.checkpoint?.state === 'AVAILABLE') {
       return { kind: 'checkpoint', checkpoint: level.checkpoint, hskLevel: level.hskLevel }
     }
   }
-  return { kind: 'done' }
+  return remaining ? { kind: 'lessons', title: t('learn.finishPath'), remaining } : { kind: 'done' }
 })
 
 /** Only promise a lesson can finish the goal when its actual first-completion reward covers the gap. */

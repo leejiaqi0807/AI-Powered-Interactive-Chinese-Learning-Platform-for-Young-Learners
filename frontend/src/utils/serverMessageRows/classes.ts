@@ -6,6 +6,11 @@ export const JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE = 'Join this class to open its l
 export const CLASSES_MESSAGES: readonly MessageRow[] = [
   // Classes and units (admin class authoring)
   [
+    'This content has changed. Reload the page to review the latest version.',
+    'Kandungan ini telah berubah. Muat semula halaman untuk menyemak versi terkini.',
+    '内容已更改，请刷新页面查看最新版本。',
+  ],
+  [
     'Class details changed. Review the saved details before saving again.',
     'Butiran kelas telah berubah. Semak butiran tersimpan sebelum menyimpan semula.',
     '课堂详情已更改，请核对已保存的详情后再保存。',
@@ -242,6 +247,11 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ['Hints are not available in this quiz.', 'Petunjuk tidak tersedia dalam kuiz ini.', '该测验不提供提示。'],
   ['This quiz attempt has not been submitted yet.', 'Cubaan kuiz ini belum dihantar.', '该测验作答尚未提交。'],
   ['This quiz attempt has already been submitted.', 'Cubaan kuiz ini sudah dihantar.', '该测验作答已提交。'],
+  [
+    'Your answers changed. Reload the quiz before submitting.',
+    'Jawapan anda telah berubah. Muat semula kuiz sebelum menghantar.',
+    '你的答案已更改。请刷新测验页面，核对后再提交。',
+  ],
   ['Answer every question before you submit.', 'Jawab setiap soalan sebelum menghantar.', '提交前请回答所有题目。'],
   ['Question does not belong to this quiz.', 'Soalan ini bukan daripada kuiz ini.', '该题目不属于这个测验。'],
   // The media link of a question: the backend builds the message with the word "Audio" or "Image".
@@ -257,6 +267,11 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ],
 
   // Joining, leaving and archived classes (learners)
+  [
+    'You joined this class again. Your new membership is unchanged.',
+    'Anda telah menyertai semula kelas ini. Keahlian baharu anda tidak berubah.',
+    '你已重新加入这个课堂，本次操作未影响新的报名记录。',
+  ],
   [
     JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE,
     'Sertai kelas ini untuk membuka pelajarannya.',

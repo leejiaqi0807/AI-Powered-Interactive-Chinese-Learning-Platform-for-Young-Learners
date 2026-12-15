@@ -144,6 +144,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(get("/api/v1/public/platform-settings"))
                 .andExpect(jsonPath("$.data.aiProviders[0]").value("openai"))
                 .andExpect(jsonPath("$.data.aiProviders", hasSize(1)))
+                .andExpect(jsonPath("$.data.textConversationAvailable").value(false))
                 .andExpect(jsonPath("$.data.handwritingProvider").value(nullValue()))
                 .andExpect(jsonPath("$.data.pronunciationAvailable").value(false))
                 .andExpect(jsonPath("$.data.liveVideoDeploymentId").doesNotExist());
@@ -306,6 +307,35 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 "Admin set STORY_GENERATOR to CUSTOM (openai).");
     }
 
+    @Test
+    void applyingToAllCannotOverwriteAnUnseenTargetChangeOrPartiallyCopy() throws Exception {
+        String admin = api.adminToken();
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 0, customOpenAi(KEY))).andExpect(status().isOk());
+        Map<String, Long> revisions = new HashMap<>();
+        for (AiFeature feature : AiFeature.values()) {
+            if (feature.kind().textProvider() && feature != AiFeature.CHAT_TUTOR) {
+                revisions.put(feature.name(), 0L);
+            }
+        }
+        mockMvc.perform(save(admin, "HANDWRITING_CHECK", 0, customOpenAi("sk-other-1234")))
+                .andExpect(status().isOk());
+
+        String path = applyAll("CHAT_TUTOR", 1);
+        mockMvc.perform(api.jsonPost(path, admin, revisions))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(STALE));
+        assertThat(jdbc.queryForObject("select count(*) from ai_feature_configs", Integer.class)).isEqualTo(2);
+        assertThat(auditDescriptions(AiProviderSettingsService.APPLY_ALL_ACTION)).isEmpty();
+
+        revisions.put("HANDWRITING_CHECK", 1L);
+        mockMvc.perform(api.jsonPost(path, admin, revisions))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[6].revision").value(2));
+        // A retry after a lost response has nothing left to overwrite.
+        mockMvc.perform(api.jsonPost(path, admin, revisions)).andExpect(status().isOk());
+        assertThat(auditDescriptions(AiProviderSettingsService.APPLY_ALL_ACTION)).hasSize(1);
+    }
+
     /**
      * One feature's Custom settings copied to the text features: a feature switched Off stays off, the handwriting
      * check only gets a provider that reads images, and the copy is refused (409) once the source feature changed
@@ -343,8 +373,9 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         assertThat(applied.getResponse().getContentAsString()).doesNotContain(KEY);
         assertThat(auditDescriptions(AiProviderSettingsService.APPLY_ALL_ACTION)).singleElement()
                 .asString().contains("CHAT_TUTOR", "openai", "HANDWRITING_CHECK").doesNotContain("STORY_GENERATOR");
-        // The privacy pages say where handwriting photos go now.
+        // The privacy pages follow both the handwriting check and Xiaomei's independent text route.
         mockMvc.perform(get("/api/v1/public/platform-settings"))
+                .andExpect(jsonPath("$.data.textConversationAvailable").value(true))
                 .andExpect(jsonPath("$.data.handwritingProvider").value("openai"));
 
         // A text-only provider leaves the handwriting check as it was.

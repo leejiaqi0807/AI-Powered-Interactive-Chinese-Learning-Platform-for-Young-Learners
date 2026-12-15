@@ -6,6 +6,7 @@ import static com.example.aichinese.entity.enums.QuizQuestionType.MULTIPLE_CHOIC
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 import com.example.aichinese.entity.enums.QuizQuestionType;
 
@@ -581,8 +582,7 @@ final class DemoClassContent {
 
     /**
      * The lesson's quiz (2 marks a question): its own when it has one, else built from its words and phrases: two word
-     * meanings, the situation, what a sentence means and which phrase you hear. Options rotate so the right one is not
-     * always first, and phrase options are capped at 4 so 5-phrase lessons obey the 3–4 option rule.
+     * meanings, the situation, what a sentence means and which phrase you hear.
      */
     static List<Question> quiz(LessonSpec spec) {
         if (spec.isDraft()) {
@@ -598,28 +598,28 @@ final class DemoClassContent {
         Word heard = sentences.getLast();
         List<Word> words = spec.words();
         return List.of(
-                wordMeaning(words, words.get(0), 3, "Say it aloud: " + words.get(0).pinyin() + "."),
-                wordMeaning(words, words.get(1), 2, null),
-                new Question(MULTIPLE_CHOICE, spec.situation().prompt(), options(phrases, reply, 1, true),
+                wordMeaning(words, words.get(0), "Say it aloud: " + words.get(0).pinyin() + "."),
+                wordMeaning(words, words.get(1), null),
+                new Question(MULTIPLE_CHOICE, spec.situation().prompt(), options(phrases, reply, true),
                         reply.explanation(),
                         spec.situation().hint(), null),
                 new Question(MULTIPLE_CHOICE, "What does " + sentence.chinese() + " (" + sentence.pinyin() + ") mean?",
-                        options(phrases, sentence, 2, false),
+                        options(phrases, sentence, false),
                         sentence.explanation(), null, null),
                 new Question(LISTEN_CHOOSE, "Listen and choose: which phrase did you hear?",
-                        options(phrases, heard, 2, true),
+                        options(phrases, heard, true),
                         "You heard " + heard.chinese() + " (" + heard.pinyin() + "): “" + heard.meaning() + "”.",
                         null, heard.chinese()));
     }
 
-    private static Question wordMeaning(List<Word> words, Word word, int rotateBy, String hint) {
+    private static Question wordMeaning(List<Word> words, Word word, String hint) {
         return new Question(MULTIPLE_CHOICE, "What does " + word.chinese() + " mean?",
-                options(words, word, rotateBy, false),
+                options(words, word, false),
                 word.explanation(), hint, null);
     }
 
-    /** Keep the answer and the first three distractors in source order, then vary the answer position. */
-    private static List<Option> options(List<Word> words, Word answer, int rotateBy, boolean chinese) {
+    /** Shuffle the answer and up to three distractors reproducibly across demo resets. */
+    private static List<Option> options(List<Word> words, Word answer, boolean chinese) {
         List<Option> options = new ArrayList<>(4);
         int distractors = 0;
         for (Word word : words) {
@@ -632,7 +632,7 @@ final class DemoClassContent {
             }
             options.add(chinese ? zh(word.chinese(), word.pinyin(), correct) : new Option(word.meaning(), correct));
         }
-        Collections.rotate(options, -rotateBy);
+        Collections.shuffle(options, new Random(answer.chinese().hashCode()));
         return options;
     }
 

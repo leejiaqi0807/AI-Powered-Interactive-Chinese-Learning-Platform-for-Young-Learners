@@ -149,6 +149,25 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aRepeatedBuildOrRetakeNeverRunsTheAdvisorTwice() throws Exception {
+        var setup = new PlanRequests.BuildRequest(goal(ORIGINAL, PlanPace.HOURS_1_TO_2),
+                skippedCheck(), "en", UUID.randomUUID());
+        duringDraft(() -> service.build(principal, setup),
+                () -> assertHttpError(() -> service.build(principal, setup), 409));
+        long draft = service.build(principal, setup).id();
+        verify(advisor).draft(any(), any(), any(), any(), any(), any(), any());
+        service.confirm(principal, draft);
+        clearInvocations(advisor);
+        FinishedCheck check = finishCheck(true);
+        var retake = new PlanRequests.RetakeRequest(check.answers(), "en", check.runToken(), draft, UUID.randomUUID());
+        duringDraft(() -> service.retake(principal, retake),
+                () -> assertHttpError(() -> service.retake(principal, retake), 409));
+        assertThat(service.retake(principal, retake).changed()).isTrue();
+        assertThat(current().getVersion()).isEqualTo(2);
+        verify(advisor).draft(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void buildIsRefusedOnceAPlanIsAlreadyActive() {
         build();
         assertHttpError(() -> buildDraft(LATEST, PlanPace.UNDER_30_MIN), 409);
@@ -319,7 +338,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     }
 
     private void buildDraft(String words, PlanPace pace) {
-        service.build(principal, new PlanRequests.BuildRequest(goal(words, pace), skippedCheck(), "en"));
+        service.build(principal, new PlanRequests.BuildRequest(goal(words, pace), skippedCheck(), "en", UUID.randomUUID()));
     }
 
     private void updateGoal(String words, PlanPace pace) {
@@ -330,7 +349,8 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     }
 
     private void retake(FinishedCheck check) {
-        service.retake(principal, new PlanRequests.RetakeRequest(check.answers(), "en", check.runToken()));
+        service.retake(principal, new PlanRequests.RetakeRequest(
+                check.answers(), "en", check.runToken(), current().getId(), UUID.randomUUID()));
     }
 
     private LearningPlan current() {

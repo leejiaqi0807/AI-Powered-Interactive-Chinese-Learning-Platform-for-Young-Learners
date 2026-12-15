@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   saveContent: vi.fn(),
   saveVideo: vi.fn(),
   removeVideo: vi.fn(),
+  updateQuiz: vi.fn(),
   addQuestion: vi.fn(),
   deleteQuestion: vi.fn(),
   keepQuestion: vi.fn(),
@@ -212,12 +213,15 @@ describe('AdminLessonEditorPage', () => {
     await saveDraftButton(wrapper).trigger('click')
     await flushPromises()
 
-    expect(api.saveContent).toHaveBeenCalledExactlyOnceWith(13, {
-      title: 'University Life 2',
-      unitId: 70,
-      // The blank row added last is left out.
-      keyPhrases: [{ chinese: '我是大学生。', pinyin: 'wǒ shì dàxuéshēng.', meaning: 'I’m a university student.' }],
-    })
+    expect(api.saveContent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
+      {
+        title: 'University Life 2',
+        unitId: 70,
+        // The blank row added last is left out.
+        keyPhrases: [{ chinese: '我是大学生。', pinyin: 'wǒ shì dàxuéshēng.', meaning: 'I’m a university student.' }],
+      },
+    )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Draft saved.')
     expect(wrapper.get('.page-header p').text()).toContain('learners keep seeing the published version')
     // The saved edits can be dropped from beside Publish.
@@ -341,7 +345,7 @@ describe('AdminLessonEditorPage', () => {
     await dialog.get('[data-testid="publish-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(api.publish).toHaveBeenCalledWith(13)
+    expect(api.publish).toHaveBeenCalledWith(expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }))
     expect(wrapper.find('[data-testid="publish-dialog"]').exists()).toBe(false)
     expect(statusLine(wrapper).text()).toContain('Published')
     expect(statusLine(wrapper).text()).toContain('Published. Learners see this version now.')
@@ -398,7 +402,7 @@ describe('AdminLessonEditorPage', () => {
 
     expect(probe).toHaveBeenCalledOnce()
     expect(api.saveVideo).toHaveBeenCalledExactlyOnceWith(
-      13,
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
       { title: 'notes', durationSeconds: 1, file: voice },
       expect.any(AbortSignal),
     )
@@ -464,7 +468,7 @@ describe('AdminLessonEditorPage', () => {
 
     expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:lesson-video')
     expect(api.saveVideo).toHaveBeenCalledExactlyOnceWith(
-      13,
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
       { title, file, durationSeconds: null },
       expect.any(AbortSignal),
     )
@@ -474,7 +478,7 @@ describe('AdminLessonEditorPage', () => {
     const order: string[] = []
     api.saveContent.mockImplementation(async () => {
       order.push('save')
-      return lesson(13, { title: 'University Life 2', hasUnpublishedChanges: true })
+      return lesson(13, { title: 'University Life 2', hasUnpublishedChanges: true, updatedAt: 'saved-version' })
     })
     api.publish.mockImplementation(async () => {
       order.push('publish')
@@ -489,7 +493,55 @@ describe('AdminLessonEditorPage', () => {
     await flushPromises()
 
     expect(order).toEqual(['save', 'publish'])
+    expect(api.publish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ updatedAt: 'saved-version' }))
     expect(statusLine(wrapper).text()).toContain('Published.')
+  })
+
+  it('requires a new review when a lost save response is followed by another edit before publication', async () => {
+    const { wrapper } = await mountEditor()
+    api.saveContent.mockRejectedValueOnce(new Error('response lost'))
+    api.get.mockResolvedValueOnce(
+      lesson(13, {
+        title: 'Edited',
+        hasUnpublishedChanges: true,
+        updatedAt: 'another-version',
+        quiz: { ...quiz(), hintsAllowed: false },
+      }),
+    )
+    await wrapper.get('#lesson-title').setValue('Edited')
+    await publishButton(wrapper).trigger('click')
+    await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.publish).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="publish-dialog"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('Review the latest lesson')
+    expect(saveDraftButton(wrapper).element.disabled).toBe(true)
+    expect(publishButton(wrapper).element.disabled).toBe(false)
+  })
+
+  it('does not adopt another title as the base of local edits when reading back a quiz setting', async () => {
+    const { wrapper, router } = await mountEditor()
+    await wrapper.get('#lesson-title').setValue('Local')
+    await router.push('/admin/content/classes/5/lessons/13/quiz')
+    api.updateQuiz.mockRejectedValueOnce(new Error('response lost'))
+    api.get.mockResolvedValueOnce(
+      lesson(13, {
+        title: 'Concurrent',
+        updatedAt: 'another-version',
+        quiz: { ...quiz(), hintsAllowed: false },
+      }),
+    )
+    await wrapper.get('[data-testid="quiz-hints"]').setValue(false)
+    await flushPromises()
+    expect(api.updateQuiz).toHaveBeenCalledOnce()
+    expect(wrapper.get('[role="alert"]').text()).toContain('This lesson has changed')
+    await router.push('/admin/content/classes/5/lessons/13')
+    expect(wrapper.get<HTMLInputElement>('#lesson-title').element.value).toBe('Local')
+    await saveDraftButton(wrapper).trigger('click')
+    expect(api.saveContent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ updatedAt: 'lesson-version' }),
+      expect.objectContaining({ title: 'Local' }),
+    )
   })
 
   it.each(['saved', 'unknown'])(
@@ -604,7 +656,9 @@ describe('AdminLessonEditorPage', () => {
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(api.discardChanges).toHaveBeenCalledWith(13)
+    expect(api.discardChanges).toHaveBeenCalledWith(
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
+    )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Changes discarded.')
     expect(wrapper.get('h1').text()).toBe('University Life')
     expect(wrapper.get<HTMLInputElement>('#lesson-title').element.value).toBe('University Life')
@@ -666,7 +720,10 @@ describe('AdminLessonEditorPage', () => {
     await wrapper.get('button[aria-label="Delete question 5"]').trigger('click')
     await flushPromises()
 
-    expect(api.deleteQuestion).toHaveBeenCalledWith(13, 305)
+    expect(api.deleteQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
+      305,
+    )
     const toast = wrapper.get('[data-testid="toast"]')
     expect(toast.text()).toContain('Question 5 deleted.')
     expect(publishHint(wrapper).text()).toBe('Add 1 question to publish. A lesson quiz has exactly 5.')
@@ -677,7 +734,7 @@ describe('AdminLessonEditorPage', () => {
     await flushPromises()
     expect(api.addQuestion.mock.calls[0]).toEqual(api.addQuestion.mock.calls[1])
     expect(api.addQuestion).toHaveBeenCalledWith(
-      13,
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
       3,
       {
         questionType: 'MULTIPLE_CHOICE',
@@ -748,7 +805,7 @@ describe('AdminLessonEditorPage', () => {
     await flushPromises()
 
     expect(api.addQuestion).toHaveBeenCalledWith(
-      13,
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
       3,
       expect.objectContaining({ aiDraft: true, position: 5 }),
       expect.any(String),
@@ -773,7 +830,10 @@ describe('AdminLessonEditorPage', () => {
 
     await wrapper.get('button[aria-label="Keep question 4"]').trigger('click')
     await flushPromises()
-    expect(api.keepQuestion).toHaveBeenLastCalledWith(13, 304)
+    expect(api.keepQuestion).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
+      304,
+    )
     expect(publishHint(wrapper).text()).toBe('Check the AI draft (question 5) before you publish: Keep it or Edit it.')
     expect(publishButton(wrapper).element.disabled).toBe(true)
 
@@ -965,14 +1025,18 @@ describe('AdminLessonEditorPage', () => {
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(api.archive).toHaveBeenCalledExactlyOnceWith(13)
+    expect(api.archive).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
+    )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Lesson archived.')
     expect(wrapper.find('[data-testid="archive-lesson"]').exists()).toBe(false)
 
     await wrapper.get('[data-testid="restore-lesson"]').trigger('click')
     await flushPromises()
 
-    expect(api.restore).toHaveBeenCalledExactlyOnceWith(13)
+    expect(api.restore).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
+    )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('“University Life” is restored and published.')
     expect(wrapper.find('[data-testid="archive-lesson"]').exists()).toBe(true)
   })
@@ -1008,7 +1072,10 @@ describe('AdminLessonEditorPage', () => {
 
     await saveDraftButton(wrapper).trigger('click')
     await flushPromises()
-    expect(api.saveContent).toHaveBeenCalledExactlyOnceWith(13, expect.objectContaining({ unitId: 71 }))
+    expect(api.saveContent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
+      expect.objectContaining({ unitId: 71 }),
+    )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Lesson moved to the new unit.')
   })
 })

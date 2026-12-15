@@ -257,6 +257,7 @@ export function tracingSet(overrides: Partial<AdminPracticeSetDetail> = {}): Adm
   return {
     id: 2,
     revision: 'tracing-revision',
+    updatedAt: '2026-05-08T03:00:00Z',
     type: 'TRACING',
     title: 'Write 你好',
     stage: 'GUIDED',
@@ -276,6 +277,7 @@ export function tracingSet(overrides: Partial<AdminPracticeSetDetail> = {}): Adm
 export function flashcardSet(overrides: Partial<PracticeSet> = {}): PracticeSet {
   return {
     id: 5,
+    revision: 'set-v1',
     type: 'FLASHCARDS',
     stage: 'GUIDED',
     xpReward: 10,

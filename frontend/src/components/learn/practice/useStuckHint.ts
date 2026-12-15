@@ -6,6 +6,8 @@ import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { HintStep, PracticeType } from '@/types/learn'
 
+import { watchPracticeError } from './usePracticeRun'
+
 interface StuckHintOptions {
   /** The item on screen; a new item starts over. */
   readonly itemKey: Readonly<Ref<string | null>>
@@ -30,9 +32,10 @@ export function useStuckHint(options: StuckHintOptions) {
   const isStale = useStaleGuard().guardRequest()
   const hint = ref<HintStep | null>(null)
   const loading = ref(false)
-  const { failure, error, errorStatus } = useRequestFailure()
+  const { failure, error, errorStatus, errorReason } = useRequestFailure()
+  watchPracticeError(errorReason)
   // A refusal ends the offer. A transient failure leaves it available for retry.
-  const refused = computed(() => [400, 403, 404].includes(errorStatus.value ?? 0))
+  const refused = computed(() => [400, 403, 404, 409].includes(errorStatus.value ?? 0))
   /** Distinct items of this run that opened a hint. */
   const usedItems = reactive(new Set<string>())
   /** Bumped on reset() so a new run restarts offer timers and ignores late responses from the previous run. */
@@ -108,6 +111,7 @@ export function useStuckHint(options: StuckHintOptions) {
     offered: offer.offered,
     loading,
     failed: computed(() => failure.value !== null),
+    errorStatus,
     refusal: computed(() => (refused.value ? error.value : null)),
     budgetLeft,
     /** The item's hint has opened: the answer then counts as a guess (the server knows the hints it gave). */

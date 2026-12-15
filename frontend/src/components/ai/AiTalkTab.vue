@@ -393,12 +393,12 @@ let conversation = 0
 let onScreen = true
 
 function startActiveClock(): void {
-  if (activeSince === null && onScreen && !ended.value) activeSince = Date.now()
+  if (activeSince === null && onScreen && !ended.value) activeSince = performance.now()
 }
 
 function pauseActiveClock(): void {
   if (activeSince !== null) {
-    elapsedMs += Math.max(0, Date.now() - activeSince)
+    elapsedMs += performance.now() - activeSince
     activeSince = null
   }
 }
@@ -430,6 +430,14 @@ const {
 const hasLiveVideo = computed(() => Boolean(props.tavusDeploymentId))
 const hasMicMode = computed(() => hasLiveVideo.value || speech.canListen)
 const typing = computed(() => !speech.listening.value && (typedMode.value || !hasMicMode.value))
+watch(
+  () => props.tavusDeploymentId,
+  (deploymentId) => {
+    if (liveCall.value && liveCall.value.deploymentId !== deploymentId) void closeLiveVideo()
+    // Public settings can arrive after the learner has already started a typed reply.
+    if (deploymentId && (draft.value || draftInput.value === document.activeElement)) typedMode.value = true
+  },
+)
 
 const currentScenario = computed(() => XIAOMEI_SCENARIOS.find((option) => option.key === scenario.value)!)
 const dialogue = computed(() => {
@@ -477,7 +485,7 @@ watch(() => entries.value.length, showLatest, { flush: 'post' })
 
 async function openLiveVideo(): Promise<void> {
   const deploymentId = props.tavusDeploymentId
-  if (!deploymentId) return
+  if (!deploymentId || isStale() || !onScreen || ended.value) return
   stopAudio()
   failure.value = null
   const earlier = dialogue.value.replies ? xiaomeiTurns(entries.value) : []
@@ -531,7 +539,10 @@ const listenSeconds = ref(0)
 watch(listening, (active, _, cleanup) => {
   if (!active) return
   listenSeconds.value = 0
-  const timer = setInterval(() => listenSeconds.value++, 1000)
+  const started = performance.now()
+  const timer = setInterval(() => {
+    listenSeconds.value = Math.floor((performance.now() - started) / 1000)
+  }, 1000)
   cleanup(() => clearInterval(timer))
 })
 

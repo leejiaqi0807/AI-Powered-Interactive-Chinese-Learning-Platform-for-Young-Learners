@@ -135,6 +135,7 @@ public class PlatformSettingsService {
         return new PublicPlatformSettingsResponse(
                 stringSetting(AI_DISCLAIMER_TEXT),
                 providers,
+                routes.get(AiFeature.XIAOMEI_CONVERSATION).available(),
                 handwriting.available() ? handwriting.provider() : null,
                 routes.get(AiFeature.PRONUNCIATION_CHECK).available(),
                 routes.get(AiFeature.LIVE_VIDEO).deploymentId(),

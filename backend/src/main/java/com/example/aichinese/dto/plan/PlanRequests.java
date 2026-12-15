@@ -114,7 +114,8 @@ public final class PlanRequests {
             LevelCheckInput levelCheck,
 
             @Size(max = 20, message = "Language preference must not exceed 20 characters.")
-            String language) {
+            String language,
+            UUID operationId) {
 
         public BuildRequest {
             language = trimToNull(language);
@@ -164,7 +165,9 @@ public final class PlanRequests {
             String language,
 
             @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = "Start the level check again.")
-            String runToken) {
+            String runToken,
+            @Positive(message = "Base plan id must be positive.") Long basePlanId,
+            UUID operationId) {
 
         public RetakeRequest {
             answers = immutableListOrEmpty(answers);

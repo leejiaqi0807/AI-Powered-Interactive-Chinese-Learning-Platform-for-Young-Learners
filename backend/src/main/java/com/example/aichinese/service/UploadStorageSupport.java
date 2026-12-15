@@ -84,7 +84,8 @@ final class UploadStorageSupport {
             throw new ResponseStatusException(BAD_REQUEST, policy.requiredMessage());
         }
 
-        if (multipartFile.getSize() > maxFileSize.toBytes()) {
+        long fileSize = multipartFile.getSize();
+        if (fileSize > maxFileSize.toBytes()) {
             throw new ResponseStatusException(PAYLOAD_TOO_LARGE, FriendlyErrorMessageResolver.UPLOAD_TOO_LARGE);
         }
 
@@ -97,7 +98,7 @@ final class UploadStorageSupport {
             boolean acceptsExtension = format.extensions.contains(extension);
             boolean acceptsType = format.contentTypes.contains(contentType);
             if (acceptsExtension && acceptsType) {
-                if (!format.matches(readPrefix(multipartFile))) {
+                if (!format.matches(readPrefix(multipartFile), fileSize)) {
                     throw new ResponseStatusException(BAD_REQUEST, policy.signatureMismatchMessage());
                 }
                 return new ValidatedUpload(originalFileName, extension, contentType);
@@ -354,14 +355,14 @@ final class UploadStorageSupport {
     /**
      * Parses an ISO 14496-12 {@code ftyp} box (4-byte big-endian size, {@code "ftyp"}, 4-byte major brand, 4-byte
      * minor version, and zero or more 4-byte compatible brands) and tests whether its major brand or any compatible
-     * brand inside the prefix matches {@code predicate}.
+     * brand inside the prefix matches {@code brandPredicate}. The box can exceed the prefix but must fit the file.
      */
-    private static boolean hasFtypBrand(byte[] bytes, Predicate<String> brandPredicate) {
+    private static boolean hasFtypBrand(byte[] bytes, long fileSize, Predicate<String> brandPredicate) {
         if (bytes.length < 16 || !hasAsciiAt(bytes, 4, "ftyp")) {
             return false;
         }
         long boxSize = Integer.toUnsignedLong(ByteBuffer.wrap(bytes).getInt());
-        if (boxSize < 16 || (boxSize - 16) % 4 != 0) {
+        if (boxSize < 16 || boxSize > fileSize || boxSize % 4 != 0) {
             return false;
         }
         String majorBrand = readFourCc(bytes, 8);
@@ -412,33 +413,33 @@ final class UploadStorageSupport {
     }
 
     enum FileSignature {
-        JPEG(Set.of(".jpg", ".jpeg"), Set.of("image/jpeg"),
-                prefix -> startsWith(prefix, 0xFF, 0xD8, 0xFF)),
-        PNG(Set.of(".png"), Set.of("image/png"),
-                prefix -> startsWith(prefix, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)),
-        MP4(Set.of(".mp4"), Set.of("video/mp4"),
-                prefix -> hasFtypBrand(prefix, MP4_BRANDS::contains)),
-        WEBM_VIDEO(Set.of(".webm"), Set.of("video/webm"), UploadStorageSupport::isWebm),
-        WEBM_AUDIO(Set.of(".webm"), Set.of("audio/webm"), UploadStorageSupport::isWebm),
-        QUICKTIME(Set.of(".mov"), Set.of("video/quicktime"),
-                prefix -> hasFtypBrand(prefix, "qt  "::equals)),
-        WAV(Set.of(".wav"), Set.of("audio/wav", "audio/x-wav"),
-                prefix -> hasAsciiAt(prefix, 0, "RIFF") && hasAsciiAt(prefix, 8, "WAVE")),
-        MP3(Set.of(".mp3", ".mpeg"), Set.of("audio/mpeg", "audio/mp3"),
-                prefix -> hasAsciiAt(prefix, 0, "ID3") || isMp3FrameSync(prefix));
+        JPEG(Set.of(".jpg", ".jpeg"), Set.of("image/jpeg")),
+        PNG(Set.of(".png"), Set.of("image/png")),
+        MP4(Set.of(".mp4"), Set.of("video/mp4")),
+        WEBM_VIDEO(Set.of(".webm"), Set.of("video/webm")),
+        WEBM_AUDIO(Set.of(".webm"), Set.of("audio/webm")),
+        QUICKTIME(Set.of(".mov"), Set.of("video/quicktime")),
+        WAV(Set.of(".wav"), Set.of("audio/wav", "audio/x-wav")),
+        MP3(Set.of(".mp3", ".mpeg"), Set.of("audio/mpeg", "audio/mp3"));
 
         private final Set<String> extensions;
         private final Set<String> contentTypes;
-        private final Predicate<byte[]> signature;
 
-        FileSignature(Set<String> extensions, Set<String> contentTypes, Predicate<byte[]> signature) {
+        FileSignature(Set<String> extensions, Set<String> contentTypes) {
             this.extensions = extensions;
             this.contentTypes = contentTypes;
-            this.signature = signature;
         }
 
-        boolean matches(byte[] prefix) {
-            return signature.test(prefix);
+        boolean matches(byte[] prefix, long fileSize) {
+            return switch (this) {
+                case JPEG -> startsWith(prefix, 0xFF, 0xD8, 0xFF);
+                case PNG -> startsWith(prefix, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A);
+                case MP4 -> hasFtypBrand(prefix, fileSize, MP4_BRANDS::contains);
+                case QUICKTIME -> hasFtypBrand(prefix, fileSize, "qt  "::equals);
+                case WEBM_VIDEO, WEBM_AUDIO -> isWebm(prefix);
+                case WAV -> hasAsciiAt(prefix, 0, "RIFF") && hasAsciiAt(prefix, 8, "WAVE");
+                case MP3 -> hasAsciiAt(prefix, 0, "ID3") || isMp3FrameSync(prefix);
+            };
         }
     }
 }

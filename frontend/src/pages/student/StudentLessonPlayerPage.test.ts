@@ -219,6 +219,26 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(wrapper.get('.focus-footer-end [data-testid="lesson-continue"]').classes()).toContain('btn-primary')
   })
 
+  it('pauses the Say step during leave confirmation and while the lesson result is pending', async () => {
+    const lesson = lessonPlay()
+    api.lesson.mockResolvedValue({ ...lesson, questions: lesson.questions.slice(0, 1) })
+    api.checkLesson.mockResolvedValue(answerCheck())
+    const saving = deferred<ReturnType<typeof lessonResult>>()
+    api.completeLesson.mockReturnValueOnce(saving.promise)
+    const { wrapper } = await mountPage()
+    await skipToResult(wrapper)
+    const say = wrapper.get('[data-testid="say-step"]')
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    expect(say.attributes('inert')).toBeDefined()
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(say.attributes('inert')).toBeUndefined()
+    await wrapper.get('[data-testid="say-done"]').trigger('click')
+    expect(say.attributes('inert')).toBeDefined()
+    saving.reject(new Error('offline'))
+    await flushPromises()
+    expect(say.attributes('inert')).toBeUndefined()
+  })
+
   it('sends a skipped question as a null answer and calls the verdict Skipped', async () => {
     api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
     const { wrapper } = await mountPage()

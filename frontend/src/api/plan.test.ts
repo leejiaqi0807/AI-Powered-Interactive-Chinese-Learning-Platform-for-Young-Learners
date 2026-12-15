@@ -64,7 +64,7 @@ describe('learning plan API wrappers', () => {
     })
     await planApi.updateGoal(GOAL, 'ms')
     await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN')
-    await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN', 'signed-retake-token')
+    await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN', 'signed-retake-token', 17, 'retake-key')
 
     expect(calls).toMatchObject([
       {
@@ -96,7 +96,13 @@ describe('learning plan API wrappers', () => {
       {
         method: 'POST',
         url: '/students/plan/level-check',
-        data: { answers: [{ questionId: 2, optionId: 20 }], language: 'zh-CN', runToken: 'signed-retake-token' },
+        data: {
+          answers: [{ questionId: 2, optionId: 20 }],
+          language: 'zh-CN',
+          runToken: 'signed-retake-token',
+          basePlanId: 17,
+          operationId: 'retake-key',
+        },
         timeout: 60_000,
       },
     ])

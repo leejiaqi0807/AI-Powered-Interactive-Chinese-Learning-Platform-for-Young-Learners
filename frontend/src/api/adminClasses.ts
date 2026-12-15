@@ -3,7 +3,7 @@
  * lessons the MandarinSpark team makes. Every admin can edit every class; publishing needs no review.
  */
 import { AI_REQUEST_CONFIG } from '@/api/ai'
-import { apiDelete, apiGet, apiPost, apiPut, withOperationId, withRevision } from '@/api/request'
+import { apiDelete, apiGet, apiPost, apiPut, withOperationId } from '@/api/request'
 import type { AiQuizGeneratorResponse, AppLanguage, PageResponse } from '@/types/api'
 import type {
   ActivityPayload,
@@ -26,6 +26,12 @@ const CLASSES = '/admin/classes'
 const classPath = (classId: number) => `${CLASSES}/${classId}`
 const lessonPath = (lessonId: number) => `/admin/lessons/${lessonId}`
 
+type LessonTarget = Pick<LessonEditor, 'lessonId' | 'updatedAt'>
+
+function withVersion(expectedUpdatedAt: string, operationId?: string) {
+  return { params: { expectedUpdatedAt, operationId } }
+}
+
 export const adminClassesApi = {
   /** Classes and lessons, newest change first (Content › Classes). */
   list(query: AdminContentQuery) {
@@ -39,28 +45,28 @@ export const adminClassesApi = {
     return apiGet<AdminClassPage>(classPath(classId))
   },
   /** Saved at once, also on a published class: learners see the new details right away. */
-  saveDetails(classId: number, payload: ClassDetailsPayload, expectedRevision: string) {
-    return apiPut<AdminClassPage>(classPath(classId), payload, withRevision(expectedRevision))
+  saveDetails(classId: number, payload: ClassDetailsPayload, expectedRevision: string, expectedUpdatedAt?: string) {
+    return apiPut<AdminClassPage>(classPath(classId), payload, { params: { expectedRevision, expectedUpdatedAt } })
   },
   /** Only when the class can be published (`canPublish`: 2 units, 4–6 published lessons). */
-  publish(classId: number) {
-    return apiPost<AdminClassPage>(`${classPath(classId)}/publish`)
+  publish(classId: number, updatedAt: string) {
+    return apiPost<AdminClassPage>(`${classPath(classId)}/publish`, undefined, withVersion(updatedAt))
   },
-  archive(classId: number) {
-    return apiPost<AdminClassPage>(`${classPath(classId)}/archive`)
+  archive(classId: number, updatedAt: string) {
+    return apiPost<AdminClassPage>(`${classPath(classId)}/archive`, undefined, withVersion(updatedAt))
   },
-  restore(classId: number) {
-    return apiPost<AdminClassPage>(`${classPath(classId)}/restore`)
+  restore(classId: number, updatedAt: string) {
+    return apiPost<AdminClassPage>(`${classPath(classId)}/restore`, undefined, withVersion(updatedAt))
   },
   /** A draft class that was never published, with its units and lessons. */
-  remove(classId: number) {
-    return apiDelete<null>(classPath(classId))
+  remove(classId: number, updatedAt: string) {
+    return apiDelete<null>(classPath(classId), withVersion(updatedAt))
   },
   addUnit(classId: number, title: string, operationId?: string) {
     return apiPost<AdminClassPage>(`${classPath(classId)}/units`, { title }, withOperationId(operationId))
   },
-  renameUnit(unitId: number, title: string) {
-    return apiPut<AdminClassPage>(`/admin/units/${unitId}`, { title })
+  renameUnit(unitId: number, title: string, updatedAt: string) {
+    return apiPut<AdminClassPage>(`/admin/units/${unitId}`, { title }, withVersion(updatedAt))
   },
   /** A new lesson starts as a draft; the answer is its editor. */
   addLesson(unitId: number, title: string, operationId?: string) {
@@ -73,12 +79,12 @@ export const lessonEditorApi = {
     return apiGet<LessonEditor>(lessonPath(lessonId))
   },
   /** Saves the working copy: learners keep a published lesson as it was until it is published again. */
-  saveContent(lessonId: number, payload: LessonContentPayload) {
-    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/content`, payload)
+  saveContent({ lessonId, updatedAt }: LessonTarget, payload: LessonContentPayload) {
+    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/content`, payload, withVersion(updatedAt))
   },
   /** Upload duration depends on file size and connection speed; callers pass an AbortSignal to cancel on leave. */
   saveVideo(
-    lessonId: number,
+    { lessonId, updatedAt }: LessonTarget,
     payload: { title: string; file: File; durationSeconds?: number | null },
     signal?: AbortSignal,
   ) {
@@ -88,60 +94,69 @@ export const lessonEditorApi = {
     if (payload.durationSeconds !== null && payload.durationSeconds !== undefined) {
       form.append('durationSeconds', String(payload.durationSeconds))
     }
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/video`, form, { timeout: VIDEO_UPLOAD_TIMEOUT_MS, signal })
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/video`, form, {
+      ...withVersion(updatedAt),
+      timeout: VIDEO_UPLOAD_TIMEOUT_MS,
+      signal,
+    })
   },
-  removeVideo(lessonId: number) {
-    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/video`)
+  removeVideo({ lessonId, updatedAt }: LessonTarget) {
+    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/video`, withVersion(updatedAt))
   },
-  addActivity(lessonId: number, payload: ActivityPayload, operationId?: string) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/activities`, payload, withOperationId(operationId))
+  addActivity({ lessonId, updatedAt }: LessonTarget, payload: ActivityPayload, operationId?: string) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/activities`, payload, withVersion(updatedAt, operationId))
   },
-  updateActivity(lessonId: number, activityId: number, payload: ActivityPayload) {
+  updateActivity({ lessonId, updatedAt }: LessonTarget, activityId: number, payload: ActivityPayload) {
     return apiPut<LessonEditor>(
       `${lessonPath(lessonId)}/activities/${activitySlug(payload.type)}/${activityId}`,
       payload,
+      withVersion(updatedAt),
     )
   },
-  addQuiz(lessonId: number, payload: QuizPayload, operationId?: string) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes`, payload, withOperationId(operationId))
+  addQuiz({ lessonId, updatedAt }: LessonTarget, payload: QuizPayload, operationId?: string) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes`, payload, withVersion(updatedAt, operationId))
   },
   /** The quiz's "Allow SparkBot hints" switch. */
-  updateQuiz(lessonId: number, quizId: number, payload: QuizSettingsPayload) {
-    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/quizzes/${quizId}`, payload)
+  updateQuiz({ lessonId, updatedAt }: LessonTarget, quizId: number, payload: QuizSettingsPayload) {
+    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/quizzes/${quizId}`, payload, withVersion(updatedAt))
   },
   /** A lesson quiz has at most 5 questions; `position` puts the question at that place (the Undo of a delete). */
-  addQuestion(lessonId: number, quizId: number, payload: QuestionPayload, operationId?: string) {
+  addQuestion({ lessonId, updatedAt }: LessonTarget, quizId: number, payload: QuestionPayload, operationId?: string) {
     return apiPost<LessonEditor>(
       `${lessonPath(lessonId)}/quizzes/${quizId}/questions`,
       payload,
-      withOperationId(operationId),
+      withVersion(updatedAt, operationId),
     )
   },
-  updateQuestion(lessonId: number, questionId: number, payload: QuestionPayload) {
-    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`, payload)
+  updateQuestion({ lessonId, updatedAt }: LessonTarget, questionId: number, payload: QuestionPayload) {
+    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`, payload, withVersion(updatedAt))
   },
-  deleteQuestion(lessonId: number, questionId: number) {
-    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`)
+  deleteQuestion({ lessonId, updatedAt }: LessonTarget, questionId: number) {
+    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`, withVersion(updatedAt))
   },
   /** Keep: the admin checked an AI-drafted question as it is (saving an edit checks it too). */
-  keepQuestion(lessonId: number, questionId: number) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}/keep`)
+  keepQuestion({ lessonId, updatedAt }: LessonTarget, questionId: number) {
+    return apiPost<LessonEditor>(
+      `${lessonPath(lessonId)}/questions/${questionId}/keep`,
+      undefined,
+      withVersion(updatedAt),
+    )
   },
   /** Publishes a draft lesson, or the saved changes of a published one: learners see this version from now on. */
-  publish(lessonId: number) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/publish`)
+  publish({ lessonId, updatedAt }: LessonTarget) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/publish`, undefined, withVersion(updatedAt))
   },
   /** Archives a lesson so learners no longer see it while keeping existing learner history intact. */
-  archive(lessonId: number) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/archive`)
+  archive({ lessonId, updatedAt }: LessonTarget) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/archive`, undefined, withVersion(updatedAt))
   },
   /** Restores an archived lesson to its pre-archive status (published lessons become live again; drafts return to draft). */
-  restore(lessonId: number) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/restore`)
+  restore({ lessonId, updatedAt }: LessonTarget) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/restore`, undefined, withVersion(updatedAt))
   },
   /** Drops the unpublished changes of a published lesson: the editor shows the published version again. */
-  discardChanges(lessonId: number) {
-    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/revision`)
+  discardChanges({ lessonId, updatedAt }: LessonTarget) {
+    return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/revision`, withVersion(updatedAt))
   },
 }
 

@@ -38,7 +38,7 @@
         </template>
       </StatePanel>
       <LessonDone v-else-if="result" :result="result" />
-      <SayStep v-else-if="saying && sayPhrase" v-bind="sayPhrase" />
+      <SayStep v-else-if="saying && sayPhrase" v-bind="sayPhrase" :paused="savingResult || leaving" />
       <QuestionStage
         v-else-if="question"
         v-model="answer"

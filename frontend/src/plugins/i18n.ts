@@ -43,6 +43,7 @@ const messages = {
       emailLinkUnconfirmed:
         'We couldn’t confirm your request. Check your inbox and spam folder before requesting another link. Only the newest link works.',
       exportCsv: 'Export CSV',
+      csvLimit: 'The CSV includes only the latest {limit} matching records.',
       csvDownloaded: 'CSV downloaded.',
       csvError: 'The CSV could not be downloaded.',
       edit: 'Edit',
@@ -63,6 +64,7 @@ const messages = {
       passwordHint: 'At least 8 characters.',
       passwordLong:
         'Use a shorter password. The limit is 72 bytes. Accented letters, Chinese characters and emoji take more than one byte.',
+      passwordInvalidCharacter: 'One character is incomplete. Please retype your password.',
       passwordShort: 'Use at least 8 characters.',
       passwordMismatch: 'Passwords do not match.',
       helloMeaning: 'hello',
@@ -156,6 +158,7 @@ const messages = {
       emailLinkUnconfirmed:
         'Kami belum dapat mengesahkan permintaan anda. Semak peti masuk dan folder spam sebelum meminta pautan lain. Hanya pautan terbaharu boleh digunakan.',
       exportCsv: 'Eksport CSV',
+      csvLimit: 'CSV hanya mengandungi {limit} rekod terkini yang sepadan.',
       csvDownloaded: 'CSV dimuat turun.',
       csvError: 'CSV tidak dapat dimuat turun.',
       edit: 'Sunting',
@@ -176,6 +179,7 @@ const messages = {
       passwordHint: 'Sekurang-kurangnya 8 aksara.',
       passwordLong:
         'Pendekkan kata laluan. Hadnya ialah 72 bait. Huruf beraksen, aksara Cina dan emoji menggunakan lebih daripada satu bait.',
+      passwordInvalidCharacter: 'Ada aksara yang tidak lengkap. Sila taip semula kata laluan anda.',
       passwordShort: 'Gunakan sekurang-kurangnya 8 aksara.',
       passwordMismatch: 'Kata laluan tidak sepadan.',
       helloMeaning: 'helo',
@@ -270,6 +274,7 @@ const messages = {
       emailLinkUnconfirmed:
         '暂时无法确认请求是否已收到。请先查看收件箱和垃圾邮件，再决定是否重新申请。只有最新的链接有效。',
       exportCsv: '导出 CSV',
+      csvLimit: 'CSV 仅包含符合筛选条件的最新 {limit} 条记录。',
       csvDownloaded: 'CSV 已下载。',
       csvError: '无法下载 CSV。',
       edit: '编辑',
@@ -289,6 +294,7 @@ const messages = {
       emailInvalid: '请输入有效的邮箱地址。',
       passwordHint: '至少 8 个字符。',
       passwordLong: '请缩短密码。上限为 72 字节，汉字、带重音的字母和表情符号会占用多个字节。',
+      passwordInvalidCharacter: '密码中有不完整的字符，请重新输入。',
       passwordShort: '请至少使用 8 个字符。',
       passwordMismatch: '两次输入的密码不一致。',
       helloMeaning: '打招呼',

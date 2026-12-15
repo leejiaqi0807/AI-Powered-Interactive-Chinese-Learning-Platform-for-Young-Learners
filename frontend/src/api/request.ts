@@ -3,10 +3,10 @@ import type { AxiosRequestConfig } from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import type { ApiResponse } from '@/types/api'
-import { ApiEnvelopeError } from '@/utils/apiError'
+import { ApiEnvelopeError, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { cleanServerMessage } from '@/utils/serverMessages'
 
-import { http } from './http'
+import { getAuthSessionVersion, http } from './http'
 
 const DISPOSITION_PARAMETER = /(?:^|;)\s*([^=\s;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))/g
 export const JSON_CONTENT_TYPE_PATTERN = /^\s*application\/(?:[^;\s]+\+)?json\s*(?:;|$)/i
@@ -40,7 +40,25 @@ export const apiPost = <T>(url: string, body?: unknown, config?: AxiosRequestCon
 export const apiPut = <T>(url: string, body?: unknown, config?: AxiosRequestConfig) =>
   unwrap<T>(http.put(url, body, config))
 export const apiPatch = <T>(url: string, body?: unknown) => unwrap<T>(http.patch(url, body))
-export const apiDelete = <T>(url: string) => unwrap<T>(http.delete(url))
+export const apiDelete = <T>(url: string, config?: AxiosRequestConfig) => unwrap<T>(http.delete(url, config))
+
+/** A missing receipt can follow a committed change. Read once in the same session and keep the original error on a mismatch. */
+export async function writeWithReadback<T>(
+  write: () => Promise<T>,
+  read: () => Promise<T>,
+  matches: (saved: T) => boolean,
+): Promise<T> {
+  const session = getAuthSessionVersion()
+  try {
+    return await write()
+  } catch (failure) {
+    if (session === getAuthSessionVersion() && isWriteOutcomeUnknown(failure)) {
+      const saved = await read().catch(() => null)
+      if (saved != null && session === getAuthSessionVersion() && matches(saved)) return saved
+    }
+    throw failure
+  }
+}
 
 export const withOperationId = (operationId?: string) => ({ params: { operationId } })
 export const withRevision = (expectedRevision?: string | number) => ({ params: { expectedRevision } })

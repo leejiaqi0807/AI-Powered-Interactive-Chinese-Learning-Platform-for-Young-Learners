@@ -159,7 +159,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         }, () -> completeTurn(new AiChatRequest("second question", "en", session.getId())));
         assertQuestionBefore(firstAnswerId.get(), "first question");
         assertQuestionBefore(secondAnswer.chatMessageId(), "second question");
-        assertThat(messages.findBySessionIdOrderByCreatedAtDescIdDesc(session.getId(), Pageable.unpaged())).hasSize(4);
+        assertThat(messages.findBySessionIdOrderByIdDesc(session.getId(), Pageable.unpaged())).hasSize(4);
     }
 
     @Test
@@ -185,8 +185,9 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
                 assertThat(turn.content()).startsWith(prefix).doesNotContain("mei"));
     }
 
-    @Test
-    void historyLimitKeepsTheLatestTurnsWhenTimestampsAreEqual() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void historyLimitKeepsTheLatestTurnsWhenTimestampsTieOrGoBackwards(boolean clockMovesBack) {
         AiChatSession session = newSession();
         LocalDateTime sameInstant = LocalDateTime.of(2026, 1, 1, 12, 0);
         List<AiChatMessage> history = IntStream.range(0, 24).mapToObj(index -> {
@@ -194,7 +195,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
             message.setSession(session);
             message.setSenderRole(index % 2 == 0 ? AiChatSenderRole.USER : AiChatSenderRole.ASSISTANT);
             message.setMessageText("turn " + index);
-            message.setCreatedAt(sameInstant);
+            message.setCreatedAt(clockMovesBack ? sameInstant.minusSeconds(index) : sameInstant);
             return message;
         }).toList();
         messages.saveAll(history);

@@ -32,6 +32,25 @@ function mountToast(message: string, action: ToastAction | null) {
 }
 
 describe('AppToast', () => {
+  it('ignores a second click on the Undo button while the old toast is leaving', async () => {
+    const action = makeAction()
+    const errors = vi.fn()
+    const { result } = withSetup(useToast)
+    result.showToast('Archived.', action)
+    const wrapper = mount(AppToast, {
+      attachTo: document.body,
+      props: { message: result.toast.value, action: result.toastAction.value },
+      global: { stubs: { transition: false }, config: { errorHandler: errors } },
+    })
+    const button = byTestId('toast').querySelector('button')!
+    button.click()
+    await wrapper.setProps({ message: result.toast.value, action: result.toastAction.value })
+    expect(button.isConnected).toBe(true)
+    button.click()
+    expect(errors).not.toHaveBeenCalled()
+    expect(action.run).toHaveBeenCalledOnce()
+  })
+
   it('changes the icon and readable message when a confirmation is replaced by a notice or failure', async () => {
     const { wrapper, toast } = mountToast('Saved.', null)
     expect(toast.querySelector('icon-glyph-stub')?.getAttribute('name')).toBe('check')

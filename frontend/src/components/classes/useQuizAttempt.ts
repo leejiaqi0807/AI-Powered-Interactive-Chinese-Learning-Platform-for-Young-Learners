@@ -2,7 +2,7 @@ import { computed, ref, type ComputedRef } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
 import type { RequestFailure } from '@/composables/useResource'
-import type { QuizSession } from '@/types/classes'
+import type { QuizAnswer, QuizSession } from '@/types/classes'
 import { isTypedQuestion } from '@/utils/classes'
 
 const TYPING_SAVE_DELAY_MS = 700
@@ -140,8 +140,18 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     return { ok: true }
   }
 
+  /** Compare the answers shown in this tab with the saved attempt under the server's submit lock. */
+  function expectedAnswers(): QuizAnswer[] {
+    return session.questions.map(({ id: questionId }) =>
+      typedQuestionIds.has(questionId)
+        ? { questionId, answerText: typed.value[questionId]!.trim() }
+        : { questionId, optionId: chosen.value[questionId]! },
+    )
+  }
+
   return {
     chosen,
+    expectedAnswers,
     typed,
     savingOption,
     isAnswered,
