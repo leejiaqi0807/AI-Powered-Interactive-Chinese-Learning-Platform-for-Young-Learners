@@ -102,6 +102,7 @@ describe('FlashcardsPlayer', () => {
       ],
       undefined,
       expect.any(String),
+      'set-v1',
     )
     expect(wrapper.emitted('finished')).toHaveLength(1)
   })
@@ -147,6 +148,7 @@ describe('FlashcardsPlayer', () => {
       ],
       undefined,
       expect.any(String),
+      'set-v1',
     )
   })
 })

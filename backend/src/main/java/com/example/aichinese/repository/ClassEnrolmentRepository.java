@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.example.aichinese.dto.plan.HomeResponse;
 import com.example.aichinese.entity.ClassEnrolment;
 import com.example.aichinese.entity.CoursePackage;
 
@@ -22,8 +23,6 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
             select p from ClassEnrolment e join e.coursePackage p left join fetch p.category
             """ + VISIBLE_TO_MEMBER;
 
-    boolean existsByStudentIdAndCoursePackageId(Long studentId, Long coursePackageId);
-
     Optional<ClassEnrolment> findByStudentIdAndCoursePackageId(Long studentId, Long coursePackageId);
 
     @Query(VISIBLE_CLASSES + "order by e.joinedAt desc, e.id desc")
@@ -34,6 +33,20 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
 
     @Query("select count(e) from ClassEnrolment e join e.coursePackage p " + VISIBLE_TO_MEMBER)
     long countVisibleClasses(@Param("studentId") Long studentId);
+
+    /** Same order as My classes and its lessons. Restrict Home to a single, unfinished, writable lesson. */
+    @Query("""
+            select c.id, c.title, l.id, l.title
+            from ClassEnrolment e join e.coursePackage c
+            join LearningModule m on m.coursePackage = c
+            join Lesson l on l.module = m
+            where e.student.id = :studentId and c.contentStatus = PUBLISHED
+              and l.contentStatus = PUBLISHED and l.revisionOf is null
+              and not exists (select p.id from LessonProgress p
+                  where p.student = e.student and p.lesson = l and p.completed = true)
+            order by e.joinedAt desc, e.id desc, m.sortOrder, m.id, l.unitPosition, l.id limit 1
+            """)
+    Optional<HomeResponse.ClassLesson> nextClassLesson(@Param("studentId") Long studentId);
 
     /** Bounded ascending slice of active learner user ids who joined the class ("Lesson updated"). */
     @Query("""

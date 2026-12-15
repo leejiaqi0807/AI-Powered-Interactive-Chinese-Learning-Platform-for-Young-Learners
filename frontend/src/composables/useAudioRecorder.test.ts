@@ -81,15 +81,17 @@ describe('useAudioRecorder', () => {
         queueMicrotask(() => super.stop())
       }
     }
-    const { recorder, scope } = setup({ MediaRecorder: BrowserRecorder })
+    const { recorder, scope, track } = setup({ MediaRecorder: BrowserRecorder })
     await recorder.start()
     const statuses: string[] = []
     scope.run(() => watch(recorder.status, (status) => statuses.push(status), { flush: 'sync' }))
 
     recorder.stop()
+    expect(track.stop).toHaveBeenCalledOnce()
     recorder.stop()
     await Promise.resolve()
 
+    expect(track.stop).toHaveBeenCalledOnce()
     expect(statuses).toEqual(['recorded'])
     expect(recorder.recording.value?.size).toBeGreaterThan(0)
   })
@@ -112,6 +114,18 @@ describe('useAudioRecorder', () => {
     await recorder.start()
     vi.advanceTimersByTime(MAX_RECORDING_SECONDS * 1_000 + 250)
     expect(recorder.status.value).toBe('recorded')
+    expect(recorder.elapsedSeconds.value).toBe(MAX_RECORDING_SECONDS)
+  })
+
+  it.each([-1, 1])('keeps the time limit when the system clock jumps by %i hour', async (hours) => {
+    const { recorder, track } = setup()
+    await recorder.start()
+    vi.setSystemTime(Date.now() + hours * 3_600_000)
+    vi.advanceTimersByTime(2_000)
+    expect(recorder.elapsedSeconds.value).toBe(2)
+    expect(recorder.isRecording.value).toBe(true)
+    vi.advanceTimersByTime((MAX_RECORDING_SECONDS - 2) * 1000)
+    expect(track.stop).toHaveBeenCalledOnce()
     expect(recorder.elapsedSeconds.value).toBe(MAX_RECORDING_SECONDS)
   })
 

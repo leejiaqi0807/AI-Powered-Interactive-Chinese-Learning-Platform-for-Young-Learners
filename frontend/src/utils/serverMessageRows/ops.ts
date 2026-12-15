@@ -19,6 +19,11 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
   ['Student profile could not be found.', 'Profil pelajar tidak ditemui.', '找不到学生资料。'],
   ['This is already your email address.', 'Ini sudah alamat e-mel anda.', '这已经是你的邮箱地址。'],
   [
+    'The pending email change was replaced. Check the latest request.',
+    'Permintaan pertukaran e-mel telah diganti. Semak permintaan terkini.',
+    '待确认的邮箱变更已被替换，请核对最新申请。',
+  ],
+  [
     NO_PENDING_EMAIL_CHANGE_MESSAGE,
     'Tiada pertukaran e-mel yang menunggu pengesahan. Gunakan Tukar e-mel untuk bermula semula.',
     '没有等待确认的邮箱更改。请使用“更改邮箱”重新开始。',
@@ -59,6 +64,11 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
   ['This invite was not found.', 'Jemputan ini tidak ditemui.', '找不到该邀请。'],
   [INVITE_ALREADY_ACCEPTED_MESSAGE, 'Jemputan ini sudah diterima.', '该邀请已被接受。'],
   [
+    'This invite has changed. Check the latest invitation before trying again.',
+    'Jemputan ini telah berubah. Semak jemputan terkini sebelum mencuba lagi.',
+    '该邀请已变更，请核对最新邀请后重试。',
+  ],
+  [
     'This invite has expired. Send a new invite.',
     'Jemputan ini telah tamat tempoh. Hantar jemputan baharu.',
     '该邀请已过期，请重新发送邀请。',
@@ -80,9 +90,14 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     '本次提交的内容与原请求不一致。',
   ],
   [
-    'This plan update is in progress. Please try again shortly.',
-    'Pelan ini sedang dikemas kini. Cuba lagi sebentar lagi.',
-    '计划正在更新，请稍后重试。',
+    'This content has changed. Review it before trying again.',
+    'Kandungan ini telah berubah. Semak kandungan ini sebelum mencuba semula.',
+    '内容已更新，请核对后再试。',
+  ],
+  [
+    'This activity has changed. Review it before trying again.',
+    'Aktiviti ini telah berubah. Semak aktiviti ini sebelum mencuba semula.',
+    '这项活动已更新，请核对后再试。',
   ],
   [
     'This activity changed while you were editing it.',

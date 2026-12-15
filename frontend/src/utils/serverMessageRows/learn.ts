@@ -29,6 +29,11 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
 
   // Mistakes review (MistakeService)
   [
+    'This mistake changed. Reload your mistakes to continue.',
+    'Kesilapan ini telah berubah. Muat semula kesilapan anda untuk meneruskan.',
+    '这道错题已更新，请重新加载错题后继续。',
+  ],
+  [
     'This mistake is not on your list any more.',
     'Kesilapan ini sudah tiada dalam senarai anda.',
     '这道错题已不在你的列表中。',
@@ -43,6 +48,11 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
 
   // Practice sets (PracticeService, PracticeCatalog)
   ['This practice set is not available.', 'Set latihan ini tidak tersedia.', '这个练习组不可用。'],
+  [
+    'This practice set changed. Open the latest version to try again.',
+    'Set latihan ini telah berubah. Buka versi terkini untuk mencuba lagi.',
+    '这组练习已更新，请打开最新版本重新练习。',
+  ],
   ['Practice set not found.', 'Set latihan tidak ditemui.', '找不到该练习组。'],
   ['This item is not part of the set.', 'Item ini bukan sebahagian daripada set.', '这一项不属于该练习组。'],
   [
@@ -106,6 +116,12 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     '每个句子至少需要 2 个词块和意思。',
   ],
   ['Add at least 2 pairs.', 'Tambah sekurang-kurangnya 2 pasangan.', '请至少添加 2 组配对。'],
+  ['Pair each word with one meaning.', 'Padankan setiap perkataan dengan satu makna.', '请为每个词配对一个意思。'],
+  [
+    'Only matching sets have pairs to check.',
+    'Hanya latihan padanan mempunyai pasangan untuk disemak.',
+    '只有配对练习可以检查配对。',
+  ],
   [
     'Every pair needs Chinese and a meaning.',
     'Setiap pasangan memerlukan teks Cina dan maksud.',

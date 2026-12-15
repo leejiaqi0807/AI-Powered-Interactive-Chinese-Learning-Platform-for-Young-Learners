@@ -296,20 +296,13 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import GoalForm, { type Section } from '@/components/plan/GoalForm.vue'
-import {
-  deadlinePassed,
-  deadlineReady,
-  emptyDraft,
-  goalInput,
-  sameGoal,
-  type GoalDraft,
-} from '@/components/plan/goalDraft'
+import { deadlinePassed, deadlineReady, emptyDraft, sameGoal, type GoalDraft } from '@/components/plan/goalDraft'
 import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
 import { FOCUS_FOR_SKILL, LEVEL_KEYS, SELF_LEVELS, type SelfLevelChoice } from '@/components/plan/planLabels'
 import PlanResult from '@/components/plan/PlanResult.vue'
 import PlanSetupLevel from '@/components/plan/PlanSetupLevel.vue'
 import PlanSetupPath from '@/components/plan/PlanSetupPath.vue'
-import { planGoalSubmission } from '@/components/plan/planGoalSubmission'
+import { planBuildSubmission, planGoalSubmission } from '@/components/plan/planGoalSubmission'
 import { usePlanOptions } from '@/components/plan/usePlanOptions'
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
@@ -459,6 +452,7 @@ const {
   errorReason: buildErrorReason,
 } = useRequestFailure((reason) => resolveApiError(reason, t('plan.setup.buildError')))
 const goalSubmission = planGoalSubmission()
+const submitBuild = planBuildSubmission()
 let pendingBuild: Promise<LearningPlan | null> | null = null
 const LEVEL_CHECK_RESTART_MESSAGES = [
   SERVER_MESSAGE.RESTART_LEVEL_CHECK,
@@ -839,7 +833,7 @@ async function build(): Promise<void> {
             throw reason
         }
       }
-      return planApi.build({ goal: goalInput(target), levelCheck: currentLevelCheck(), language })
+      return submitBuild(target, language, currentLevelCheck())
     })
     const built = await pendingBuild
     if (built && stillBuilding()) applyBuiltPlan(built)

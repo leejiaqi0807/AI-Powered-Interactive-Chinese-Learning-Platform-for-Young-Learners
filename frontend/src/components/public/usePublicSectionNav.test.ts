@@ -96,6 +96,20 @@ describe('usePublicSectionNav', () => {
     expect(cancelSpy).toHaveBeenCalledTimes(1)
   })
 
+  it('tracks reflow without a scroll event and preserves a pinned link during resize', () => {
+    const { api } = mountNav()
+    setSectionTops({ a: -120, b: 0, c: 400 })
+    window.dispatchEvent(new Event('resize'))
+    vi.advanceTimersByTime(20)
+    expect(api.activeId.value).toBe('b')
+
+    api.pinSection('c')
+    vi.advanceTimersByTime(200)
+    window.dispatchEvent(new Event('resize'))
+    vi.advanceTimersByTime(20)
+    expect(api.activeId.value).toBe('c')
+  })
+
   it('keeps a pinned section through settle window and unpins on wheel or non-editable scroll keys', () => {
     const rafCallbacks: FrameRequestCallback[] = []
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {

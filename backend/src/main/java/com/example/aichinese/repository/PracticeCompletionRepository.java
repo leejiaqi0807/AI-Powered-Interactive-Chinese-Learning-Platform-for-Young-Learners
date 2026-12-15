@@ -33,7 +33,7 @@ public interface PracticeCompletionRepository extends JpaRepository<PracticeComp
 
     @Query("""
             select count(distinct c.student.id) from PracticeCompletion c
-            where c.practiceType = :type and c.activityId = :activityId
+            where c.practiceType = :type and c.activityId = :activityId and c.student.user.deletedAt is null
             """)
     long countStudentsWhoPlayed(@Param("type") PracticeType type, @Param("activityId") Long activityId);
 }

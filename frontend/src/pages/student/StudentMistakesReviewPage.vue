@@ -32,7 +32,7 @@
         spacious
       >
         <template #actions>
-          <RouterLink class="btn btn-primary" to="/student/practice">{{ t('learn.goToPractice') }}</RouterLink>
+          <RouterLink class="btn btn-primary" :to="listRoute">{{ t('learn.goToPractice') }}</RouterLink>
         </template>
       </StatePanel>
 
@@ -67,11 +67,11 @@
         :context="contextLine"
         :ruled-out="hint.ruledOut.value"
       />
-      <div v-if="actionError" class="callout is-danger" role="alert">
+      <div v-if="reviewError" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
-        <span>{{ actionError }}</span>
+        <span>{{ reviewError }}</span>
         <button
-          v-if="mistakeMissing"
+          v-if="reviewOutdated"
           class="btn btn-secondary btn-sm"
           type="button"
           data-testid="review-reload"
@@ -89,11 +89,7 @@
         }}</RouterLink>
       </template>
       <template #end>
-        <RouterLink
-          class="btn btn-primary btn-lg"
-          :to="{ name: 'student-practice', params: { type: 'mistakes' } }"
-          data-testid="review-done"
-        >
+        <RouterLink class="btn btn-primary btn-lg" :to="listRoute" data-testid="review-done">
           {{ t('learn.done') }}
         </RouterLink>
       </template>
@@ -115,6 +111,7 @@
       <!-- As in a lesson: SparkBot's hint takes the footer's middle once the learner is stuck; until then, the keys. -->
       <template #middle>
         <QuestionHint
+          v-if="!reviewOutdated"
           :question="question"
           :hint="hint"
           :report-context="`MISTAKE #${question.id}`"
@@ -144,7 +141,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import { mistakesApi } from '@/api/learn'
 import AppToast from '@/components/common/AppToast.vue'
@@ -163,7 +160,9 @@ import { useQuestionRun } from '@/components/learn/useQuestionRun'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
+import { mistakeSource } from '@/config/practiceActivities'
 import { learnBundle } from '@/plugins/learnMessages'
+import type { MistakeAnswer, QuestionAnswer } from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { stepProgress } from '@/utils/format'
 import '@/styles/learn-shared.css'
@@ -177,11 +176,25 @@ import '@/styles/learn-shared.css'
 const { t } = useLocalMessages({ learn: learnBundle })
 const { toast, showToast, openPage } = usePageNavigation()
 
-const review = useResource(mistakesApi.review)
+const route = useRoute()
+const source = computed(() => mistakeSource(route.query.source))
+const listRoute = computed(() => ({
+  name: 'student-practice',
+  params: { type: 'mistakes' },
+  query: { source: source.value ?? undefined },
+}))
+const review = useResource(() => mistakesApi.review(source.value))
+watch(source, () => {
+  if (route.name === 'student-practice-review') reloadBatch()
+})
 const leaving = ref(false)
 const doneHeading = ref<HTMLElement | null>(null)
 
 const questions = computed(() => review.data.value?.questions ?? [])
+// The review's context, questions and submitted answers share the same order, including skips.
+function withVersion(answer: QuestionAnswer, position: number): MistakeAnswer {
+  return { ...answer, expectedWrongCount: review.data.value?.context[position]?.wrongCount }
+}
 const {
   index,
   answer,
@@ -201,13 +214,17 @@ const {
   reset,
 } = useQuestionRun({
   questions,
-  grade: mistakesApi.check,
-  saveResult: mistakesApi.complete,
+  grade: (answer, position) => mistakesApi.check(withVersion(answer, position)),
+  saveResult: (answers, key) => mistakesApi.complete(answers.map(withVersion), key),
   t,
   keysBlocked: () => leaving.value,
-  loadHint: (id) => mistakesApi.hint(id, review.data.value),
+  loadHint: (id, position) => mistakesApi.hint(id, review.data.value, review.data.value?.context[position]?.wrongCount),
 })
-const mistakeMissing = computed(() => actionErrorStatus.value === 404)
+const reviewOutdated = computed(() => {
+  const status = actionErrorStatus.value ?? hint.errorStatus.value
+  return status === 404 || status === 409
+})
+const reviewError = computed(() => actionError.value || (reviewOutdated.value && hint.refusal.value))
 const progress = computed(() => {
   if (result.value) return 100
   if (review.loading.value || review.error.value || !questions.value.length) return null
@@ -278,7 +295,7 @@ function requestLeave(): void {
 
 function leave(): void {
   leaving.value = false
-  openPage({ name: 'student-practice', params: { type: 'mistakes' } })
+  openPage(listRoute.value)
 }
 </script>
 

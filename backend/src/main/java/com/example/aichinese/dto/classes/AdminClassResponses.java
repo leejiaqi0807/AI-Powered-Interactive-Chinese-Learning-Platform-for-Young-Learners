@@ -36,7 +36,7 @@ public final class AdminClassResponses {
     }
 
     /** A unit of the class, with its lessons in order (archived ones included). */
-    public record Unit(Long id, String title, List<LessonRow> lessons) {
+    public record Unit(Long id, String title, List<LessonRow> lessons, LocalDateTime updatedAt) {
     }
 
     /**
@@ -53,7 +53,8 @@ public final class AdminClassResponses {
             int lessonCount,
             List<Unit> units,
             boolean canPublish,
-            String detailsRevision) {
+            String detailsRevision,
+            LocalDateTime updatedAt) {
     }
 
     // Lesson editor
@@ -146,6 +147,7 @@ public final class AdminClassResponses {
             long videoUploadMaxBytes,
             List<Activity> activities,
             Quiz quiz,
-            Checklist checklist) {
+            Checklist checklist,
+            LocalDateTime updatedAt) {
     }
 }

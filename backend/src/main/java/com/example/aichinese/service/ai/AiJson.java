@@ -1,5 +1,6 @@
 package com.example.aichinese.service.ai;
 
+import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -9,9 +10,13 @@ import java.util.function.Predicate;
 
 import com.example.aichinese.dto.ai.AiStoryLineResponse;
 import com.example.aichinese.util.AiInputSanitizer;
+import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadConstraints;
+import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
@@ -20,12 +25,21 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  */
 public final class AiJson {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    // Both the HTTP envelope and the generated object must have one unambiguous root. Bound the tree before
+    // decoding feature fields or recursively screening its leaves, including any fields the feature ignores.
+    private static final ObjectMapper MAPPER = new ObjectMapper(JsonFactory.builder()
+            .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(64).maxTokenCount(50_000).build())
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .build()).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {
     };
     private static final int MAX_OPTION_ITEMS = 8;
 
     private AiJson() {
+    }
+
+    static JsonNode readEnvelope(byte[] body) throws IOException {
+        return MAPPER.readTree(body);
     }
 
     /** The reply's JSON object; empty when the reply is not valid JSON (or an empty object). */

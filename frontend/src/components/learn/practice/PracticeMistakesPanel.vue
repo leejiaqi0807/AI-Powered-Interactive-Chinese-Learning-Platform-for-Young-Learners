@@ -38,9 +38,13 @@
           :options="filters"
           @update:model-value="setSource"
         />
-        <div class="practice-footer-end">
+        <div v-if="reviewTotal && !changingSource && !mistakes.error.value" class="practice-footer-end">
           <p class="practice-mistakes-call">{{ reviewLine }}</p>
-          <RouterLink class="btn btn-primary" :to="{ name: 'student-practice-review' }" data-testid="start-review">
+          <RouterLink
+            class="btn btn-primary"
+            :to="{ name: 'student-practice-review', query: { source: source ?? undefined } }"
+            data-testid="start-review"
+          >
             <IconGlyph name="retry" :size="16" />{{ t('practice.startReview') }}
           </RouterLink>
         </div>
@@ -80,9 +84,12 @@
           :title="t('practice.noneFromSource')"
           :message="t('practice.noneFromSourceHint')"
         />
-        <p v-if="moreCount > 0" class="practice-mistakes-more">
-          {{ t('practice.moreMistakes', { more: moreCount }) }}
-        </p>
+        <PaginationBar
+          :label="t('practice.mistakesTitle')"
+          :page="displayedPage"
+          :total-pages="totalPages"
+          @update:page="goToPage"
+        />
       </template>
     </template>
   </section>
@@ -90,24 +97,27 @@
 
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import { mistakesApi } from '@/api/learn'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource } from '@/composables/useResource'
-import { MISTAKES_REVIEW_SIZE, mistakesReview } from '@/config/practiceActivities'
+import { useQuerySync } from '@/composables/usePageNavigation'
+import { useResource, useServerPage } from '@/composables/useResource'
+import { MISTAKES_REVIEW_SIZE, mistakeSource, mistakesReview } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { MistakeRow, MistakeSource } from '@/types/learn'
+import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 
 /**
  * The Mistakes tab: the waiting mistakes filtered by where they came from (All · Learn · Practice, each with its
  * count), each with what was asked and either what was answered and the right answer, or the flashcard marked "Still
- * learning" (reviewed as a multiple-choice question). Reviews cover up to MISTAKES_REVIEW_SIZE across all filters.
+ * learning" (reviewed as a multiple-choice question). A review covers the selected source across pages.
  */
 const VISIBLE_ROWS = 6
 
@@ -115,25 +125,52 @@ const { t } = useLocalMessages({ practice: practiceMessages })
 const titleId = useId()
 const emit = defineEmits<{ total: [count: number] }>()
 
-const source = ref<MistakeSource | null>(null)
+const route = useRoute()
+const sync = useQuerySync()
+const source = ref(mistakeSource(route.query.source))
+const page = ref(pageFromQuery(route.query.page))
 const mistakes = useResource(async () => {
   const requestedSource = source.value
-  return { ...(await mistakesApi.list(requestedSource, VISIBLE_ROWS)), source: requestedSource }
+  return { ...(await mistakesApi.list(requestedSource, VISIBLE_ROWS, page.value)), source: requestedSource }
 })
+function syncAddress() {
+  sync({ query: { source: source.value ?? undefined, page: pageQuery(page.value) } })
+}
+const {
+  items: rows,
+  displayedPage,
+  totalItems: reviewTotal,
+  totalPages,
+  goToPage,
+} = useServerPage({ data: computed(() => mistakes.data.value?.page ?? null), reload: mistakes.reload }, page, {
+  stepBackFromEmpty: true,
+  onPageChange: syncAddress,
+})
+
+watch(
+  () => route.query,
+  (query) => {
+    if (route.name !== 'student-practice' || route.params.type !== 'mistakes') return
+    const next = mistakeSource(query.source)
+    const index = pageFromQuery(query.page)
+    if (source.value === next && page.value === index) return
+    source.value = next
+    page.value = index
+    void mistakes.reload()
+  },
+)
 
 watch(mistakes.data, (list) => {
   if (list) emit('total', list.all)
 })
 
 const changingSource = computed(() => mistakes.data.value?.source !== source.value)
-const rows = computed(() => mistakes.data.value?.page.items ?? [])
-const moreCount = computed(() => Math.max(0, (mistakes.data.value?.page.totalItems ?? 0) - rows.value.length))
 
 const counts = computed(() => mistakes.data.value ?? { all: 0, learn: 0, practice: 0 })
 
-/** The next review covers the whole waiting list or the first batch. */
+/** The next review covers the selected source or its first batch. */
 const reviewLine = computed(() => {
-  const total = counts.value.all
+  const total = reviewTotal.value
   const review = mistakesReview(total)
   const values = { ...review, total, reward: t('common.mistakeReward', { xp: review.xp }) }
   return total <= MISTAKES_REVIEW_SIZE
@@ -155,6 +192,8 @@ const filters = computed(() => [
 function setSource(value: MistakeSource | null): void {
   if (value === source.value) return
   source.value = value
+  page.value = 0
+  syncAddress()
   void mistakes.reload()
 }
 

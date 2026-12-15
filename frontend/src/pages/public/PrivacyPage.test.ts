@@ -119,21 +119,24 @@ describe('PrivacyPage AI provider paragraph', () => {
 
       const paragraphs = wrapper.findAll('#ai-provider p').map((paragraph) => paragraph.text())
       expect(paragraphs).toContain(
-        'For Xiaomei’s text replies, our server also sends your plan goal and any notes she remembers from earlier chats. You can ask her to forget these in any chat summary.',
+        'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can ask her to forget them in any chat summary.',
       )
       i18n.global.locale.value = 'zh-CN'
       await flushPromises()
-      expect(text(wrapper)).toContain('生成小美的文字回复时，服务器还会发送你的计划目标')
+      expect(text(wrapper)).toContain('生成文字回复和聊天总结时，服务器还会发送小美仍记得的计划目标')
     },
   )
 
-  it('omits Xiaomei’s notes while AI text requests are disabled', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: [] })
+  it.each([{ aiProviders: [] }, { aiProviders: ['openai'] }])(
+    'omits Xiaomei’s notes when her text route is disabled (%j)',
+    async ({ aiProviders }) => {
+      mocks.platformSettings.mockResolvedValue({ aiProviders, textConversationAvailable: false })
 
-    const wrapper = await mountPage()
+      const wrapper = await mountPage()
 
-    expect(text(wrapper)).not.toContain('Xiaomei')
-  })
+      expect(text(wrapper)).not.toContain('Xiaomei')
+    },
+  )
 
   it('discloses the live call provider independently of the text service', async () => {
     mocks.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'example' })

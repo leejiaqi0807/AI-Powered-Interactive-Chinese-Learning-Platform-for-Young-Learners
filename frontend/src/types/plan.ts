@@ -36,7 +36,7 @@ export type PlanGoal =
 export type PlanPace = 'UNDER_30_MIN' | 'MINUTES_30_TO_60' | 'HOURS_1_TO_2' | 'HOURS_2_PLUS'
 export type PlanFocus = 'LISTENING' | 'SPEAKING' | 'READING' | 'WRITING'
 export type PlanSelfLevel = 'NEW_TO_MANDARIN' | 'A_LITTLE' | 'THE_BASICS' | 'NOT_SURE'
-export type PlanStatus = 'STARTS_TODAY' | 'ON_TRACK' | 'BEHIND' | 'COMPLETE'
+export type PlanStatus = 'STARTS_TODAY' | 'ON_TRACK' | 'BEHIND' | 'COMPLETE' | 'NO_LESSONS'
 export type StepStatus =
   | 'DONE'
   | 'IN_PROGRESS'
@@ -78,6 +78,7 @@ export interface GoalInput {
 }
 
 export interface BuildPlanPayload {
+  operationId?: string
   goal: GoalInput
   levelCheck: { selfLevel: PlanSelfLevel; skipped: boolean; answers: LevelCheckAnswer[]; runToken?: string | null }
   language: AppLanguage
@@ -190,6 +191,7 @@ export interface LearningPlan {
 // At a glance
 
 export interface PlanSummary {
+  readonly id: number
   readonly goalTitle: string | null
   readonly reason: PlanReason
   readonly deadline: string | null
@@ -269,12 +271,18 @@ export interface HomeView {
   readonly firstName: string
   /** Today's XP against the daily goal; its last `week` day is the platform's today. */
   readonly today: TodaySummary
-  /** No XP earned and no Learn lessons completed yet. */
+  /** Show the welcome checklist until there is progress, a joined class or a waiting mistake. */
   readonly firstTime: boolean
   readonly hasPublishedLessons: boolean
   readonly textConversationAvailable: boolean
   readonly email: EmailConfirmation
   readonly setupState: 'NOT_STARTED' | 'SKIPPED' | 'COMPLETED'
   readonly next: HomeNextLesson | null
+  readonly nextClass: {
+    readonly classId: number
+    readonly classTitle: string
+    readonly lessonId: number
+    readonly lessonTitle: string
+  } | null
   readonly plan: PlanSummary | null
 }

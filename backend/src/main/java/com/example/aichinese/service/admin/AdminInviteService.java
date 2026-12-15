@@ -5,6 +5,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -57,6 +58,7 @@ public class AdminInviteService {
     private static final Duration INVITE_TTL = Duration.ofDays(7);
     private static final String INVALID_INVITE = "This invite link is invalid or has expired. Ask an admin to send a new one.";
     private static final String INVITE_NOT_FOUND = "This invite was not found.";
+    private static final String INVITE_CHANGED = "This invite has changed. Check the latest invitation before trying again.";
     private static final String INVITE_ACCEPTED = "This invite was already accepted.";
     private static final String INVITE_EXPIRED = "This invite has expired. Send a new invite.";
 
@@ -96,22 +98,30 @@ public class AdminInviteService {
      * SERIALIZABLE full-table shared locks on {@code users} and S-to-X lock-upgrade deadlocks.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminInviteResponse invite(SecurityUserDetails currentUser, String rawEmail, UUID operationId) {
+    public AdminInviteResponse invite(SecurityUserDetails currentUser, String rawEmail, UUID operationId,
+            Instant expectedSentAt) {
         User admin = currentAccount.lock(currentUser);
         String email = TextUtils.normalizeEmail(rawEmail);
         Long id = receipts.run(operationId, admin.getId(), List.of("admin.invite", email), Long.class,
-                () -> sendInvite(admin, email));
+                () -> sendInvite(admin, email, expectedSentAt));
         return inviteRepository.findSummary(id)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND));
     }
 
-    private Long sendInvite(User admin, String email) {
+    private Long sendInvite(User admin, String email, Instant expectedSentAt) {
         emailProperties.requireLinkDelivery();
 
         AdminInvite invite = inviteRepository.findLockedByEmailAndAcceptedAtIsNull(email)
                 .orElseGet(AdminInvite::new);
         // Check after acquiring the invite lock so an accept() that committed while waiting is visible under READ_COMMITTED.
         AccountGuards.requireUnregisteredEmail(userRepository, email);
+        // A resend from the list must still target that pending link. A fresh invitation has no precondition.
+        if (expectedSentAt != null) {
+            requireSameLink(invite, expectedSentAt);
+            if (invite.getCancelledAt() != null || !invite.getExpiresAt().isAfter(LocalDateTime.now())) {
+                throw new ResponseStatusException(CONFLICT, INVITE_CHANGED);
+            }
+        }
         invite.setEmail(email);
         String rawToken = SecureTokens.newHexToken();
         invite.setTokenHash(SecureTokens.sha256Hex(rawToken));
@@ -128,9 +138,9 @@ public class AdminInviteService {
 
     /** Keeps the token so an admin can undo the cancellation before it expires. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void cancel(SecurityUserDetails currentUser, Long inviteId) {
+    public void cancel(SecurityUserDetails currentUser, Long inviteId, Instant expectedSentAt) {
         User admin = currentAccount.lock(currentUser);
-        AdminInvite invite = requireUnacceptedForUpdate(inviteId);
+        AdminInvite invite = requireUnacceptedForUpdate(inviteId, expectedSentAt);
         if (invite.getCancelledAt() != null) {
             throw new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND);
         }
@@ -149,9 +159,9 @@ public class AdminInviteService {
      * An invite that is not cancelled (never cancelled, or sent again meanwhile) stays as it is.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminInviteResponse restore(SecurityUserDetails currentUser, Long inviteId) {
+    public AdminInviteResponse restore(SecurityUserDetails currentUser, Long inviteId, Instant expectedSentAt) {
         User admin = currentAccount.lock(currentUser);
-        AdminInvite invite = requireUnacceptedForUpdate(inviteId);
+        AdminInvite invite = requireUnacceptedForUpdate(inviteId, expectedSentAt);
         if (!invite.getExpiresAt().isAfter(LocalDateTime.now())) {
             throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
         }
@@ -165,7 +175,7 @@ public class AdminInviteService {
         return response;
     }
 
-    private AdminInvite requireUnacceptedForUpdate(Long inviteId) {
+    private AdminInvite requireUnacceptedForUpdate(Long inviteId, Instant expectedSentAt) {
         AdminInvite invite = inviteRepository.findById(inviteId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND));
         try {
@@ -176,7 +186,15 @@ public class AdminInviteService {
         if (invite.getAcceptedAt() != null) {
             throw new ResponseStatusException(CONFLICT, INVITE_ACCEPTED);
         }
+        requireSameLink(invite, expectedSentAt);
         return invite;
+    }
+
+    /** Cancel and Undo preserve updatedAt. Only a new sending changes it. Check under the invite row lock. */
+    private static void requireSameLink(AdminInvite invite, Instant expectedSentAt) {
+        if (expectedSentAt != null && !invite.matchesUpdateTime(expectedSentAt)) {
+            throw new ResponseStatusException(CONFLICT, INVITE_CHANGED);
+        }
     }
 
     @Transactional(readOnly = true)

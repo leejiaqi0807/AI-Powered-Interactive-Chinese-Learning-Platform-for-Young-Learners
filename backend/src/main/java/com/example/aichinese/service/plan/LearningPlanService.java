@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -65,8 +67,8 @@ public class LearningPlanService {
 
     /** How long a built plan can wait for "Start my path". */
     private static final Duration DRAFT_LIFETIME = Duration.ofDays(1);
-    /** How long a goal edit holds its operation while SparkBot drafts it: a retry sooner is told it is in progress. */
-    private static final Duration GOAL_EDIT_IN_PROGRESS = Duration.ofMinutes(2);
+    /** During a draft, a retry must not start a second external request. */
+    private static final Duration DRAFT_IN_PROGRESS = Duration.ofMinutes(2);
     /** The length of a step's stored title ({@code learning_plan_steps.title}). */
     private static final int MAX_STEP_TITLE = 200;
     private static final int MAX_REASON_TEXT = PlanRequests.GoalInput.MAX_REASON_TEXT;
@@ -134,6 +136,11 @@ public class LearningPlanService {
      * to "how much Mandarin do you know"), saved as a draft that "Start my path" ({@link #confirm}) makes the plan.
      */
     public PlanResponses.Plan build(SecurityUserDetails currentUser, PlanRequests.BuildRequest request) {
+        var submission = new Submission(request.operationId(), List.of("plan.build", request));
+        var saved = completed(currentUser, submission);
+        if (saved.isPresent()) {
+            return planView(currentUser, saved.get());
+        }
         Instant now = clock.now();
         LocalDate today = clock.dayAt(now);
         LocalDateTime checkedAt = clock.serverTimeAt(now);
@@ -151,7 +158,7 @@ public class LearningPlanService {
             return new ComposeInputs(user, null, setup, requestedGoal, placement,
                     placement.checked() ? checkedAt : null, candidates, today);
         });
-        return planView(currentUser, compose(currentUser, inputs, request.language(), Change.BUILD, null));
+        return planView(currentUser, compose(currentUser, inputs, request.language(), Change.BUILD, submission));
     }
 
     /**
@@ -160,9 +167,10 @@ public class LearningPlanService {
      * goal"), which still waits for "Start my path".
      */
     public PlanResponses.Plan updateGoal(SecurityUserDetails currentUser, PlanRequests.UpdateGoalRequest request) {
-        var saved = receipts.completed(request.operationId(), currentUser.getUserId(), goalEditReceipt(request), Long.class);
+        var submission = new Submission(request.operationId(), List.of("plan.goal", request));
+        var saved = completed(currentUser, submission);
         if (saved.isPresent()) {
-            return planView(currentUser, savedEdit(currentUser, saved.get()));
+            return planView(currentUser, saved.get());
         }
         LocalDate today = clock.today();
         PlanComposer.Goal requestedGoal = goal(request.goal(), today);
@@ -180,7 +188,7 @@ public class LearningPlanService {
             return new ComposeInputs(user, expected, setup, requestedGoal, placement,
                     plan.getLevelCheckedAt(), candidates, today);
         });
-        return planView(currentUser, compose(currentUser, inputs, request.language(), Change.EDIT_GOAL, request));
+        return planView(currentUser, compose(currentUser, inputs, request.language(), Change.EDIT_GOAL, submission));
     }
 
     /**
@@ -259,6 +267,17 @@ public class LearningPlanService {
      * otherwise only the check's details are updated and the path stays the same.
      */
     public PlanResponses.RetakeResult retake(SecurityUserDetails currentUser, PlanRequests.RetakeRequest request) {
+        if (request.operationId() != null && request.basePlanId() == null) {
+            throw new ResponseStatusException(BAD_REQUEST, "Identify the plan before retrying a level check.");
+        }
+        var submission = new Submission(request.operationId(), List.of("plan.retake", request));
+        // A successful rebuild may have changed the start level. Recover it before validating the old token.
+        var saved = completed(currentUser, submission);
+        if (saved.isPresent()) {
+            LearningPlan plan = saved.get();
+            return new PlanResponses.RetakeResult(plan.getPlacedLevel(), !plan.getId().equals(request.basePlanId()));
+        }
+
         record RetakeSnapshot(
                 PlanSnapshot expected,
                 LevelCheckService.Placement result,
@@ -271,6 +290,7 @@ public class LearningPlanService {
             User user = currentAccount.require(currentUser);
             StudentProfile student = accessService.requireStudent(currentUser);
             LearningPlan current = active(student).orElseThrow(LearningPlanService::noPlan);
+            requireSamePlan(current, request.basePlanId());
             PlanSnapshot expected = PlanSnapshot.of(current);
             // The retake starts at the plan's level.
             LevelCheckService.Placement result = levelCheckService.evaluate(
@@ -294,20 +314,20 @@ public class LearningPlanService {
             // No published question, so nothing was asked: the plan and its earlier check stay as they are, skills too.
             return new PlanResponses.RetakeResult(snapshot.expected().placement().level(), false);
         }
-        boolean rebuild = snapshot.rebuildInputs() != null;
-        if (rebuild) {
-            compose(currentUser, snapshot.rebuildInputs(), request.language(), Change.RETAKE, null);
+        LearningPlan applied;
+        if (snapshot.rebuildInputs() != null) {
+            applied = compose(currentUser, snapshot.rebuildInputs(), request.language(), Change.RETAKE, submission);
         } else {
-            transactions.writeReadCommitted(() -> {
-                StudentProfile locked = lockStudent(currentUser);
+            applied = saveSubmission(currentUser, submission, locked -> {
                 LearningPlan plan = lockUnchangedPlan(locked, snapshot.expected());
                 plan.setKnownSkills(PlanCodec.names(snapshot.result().knownSkills()));
                 plan.setNewSkills(PlanCodec.names(snapshot.result().newSkills()));
                 plan.setLevelCheckedAt(checkedAt);
                 plan.setLevelCheckAnswered(snapshot.result().answeredCount());
+                return plan;
             });
         }
-        return new PlanResponses.RetakeResult(snapshot.result().level(), rebuild);
+        return new PlanResponses.RetakeResult(applied.getPlacedLevel(), !applied.getId().equals(snapshot.expected().id()));
     }
 
     // Reading
@@ -337,6 +357,15 @@ public class LearningPlanService {
 
     private enum Change { BUILD, EDIT_GOAL, RETAKE }
 
+    /** A receipt stores only the plan id. All three writes replay only while that version is still current. */
+    private record Submission(UUID id, List<?> input) {
+    }
+
+    private Optional<LearningPlan> completed(SecurityUserDetails currentUser, Submission submission) {
+        return receipts.completed(submission.id(), currentUser.getUserId(), submission.input(), Long.class)
+                .map(id -> savedPlan(currentUser, id));
+    }
+
     /** Inputs read before calling SparkBot. Only a setup draft carries the setup state to verify before saving. */
     private record ComposeInputs(
             User user,
@@ -360,18 +389,16 @@ public class LearningPlanService {
             ComposeInputs inputs,
             String requestedLanguage,
             Change change,
-            PlanRequests.UpdateGoalRequest edit) {
-        var operationId = edit == null ? null : edit.operationId();
-        List<Object> input = edit == null ? List.of() : goalEditReceipt(edit);
+            Submission submission) {
         boolean callProvider = true;
-        if (operationId != null) {
+        if (submission.id() != null) {
             var reservation = transactions.writeReadCommitted(() -> {
                 currentAccount.lock(currentUser);
-                return receipts.prepareExternal(operationId, currentUser.getUserId(), input, Long.class,
-                        GOAL_EDIT_IN_PROGRESS, "This plan update is in progress. Please try again shortly.");
+                return receipts.prepareExternal(submission.id(), currentUser.getUserId(), submission.input(), Long.class,
+                        DRAFT_IN_PROGRESS, "This plan update is in progress. Please try again shortly.");
             });
             if (reservation.completed().isPresent()) {
-                return savedEdit(currentUser, reservation.completed().get());
+                return savedPlan(currentUser, reservation.completed().get());
             }
             callProvider = reservation.callProvider();
         }
@@ -379,23 +406,19 @@ public class LearningPlanService {
         Optional<PlanComposer.AiDraft> aiDraft = callProvider ? planAdvisor.draft(
                 inputs.user(), currentUser.getSessionId(), language, inputs.goal(), inputs.placement(),
                 inputs.candidates(), inputs.today()) : Optional.empty();
+        return saveSubmission(currentUser, submission, locked -> saveComposition(locked, inputs, change, aiDraft));
+    }
+
+    private LearningPlan saveSubmission(SecurityUserDetails currentUser, Submission submission,
+            Function<StudentProfile, LearningPlan> save) {
         return transactions.writeReadCommitted(() -> {
             StudentProfile locked = lockStudent(currentUser);
-            if (operationId == null) {
-                return saveComposition(locked, inputs, change, aiDraft);
-            }
-            Long id = receipts.run(operationId, currentUser.getUserId(), input, Long.class,
-                    () -> saveComposition(locked, inputs, change, aiDraft).getId());
-            return requireCurrentVersion(locked, id);
+            return receipts.runWithReference(submission.id(), currentUser.getUserId(), submission.input(), Long.class,
+                    () -> save.apply(locked), LearningPlan::getId, id -> requireCurrentVersion(locked, id));
         });
     }
 
-    /** What a goal edit's operation receipt is keyed on: the replay check and the save must use the same input. */
-    private static List<Object> goalEditReceipt(PlanRequests.UpdateGoalRequest edit) {
-        return List.of("plan.goal", edit);
-    }
-
-    private LearningPlan savedEdit(SecurityUserDetails currentUser, Long id) {
+    private LearningPlan savedPlan(SecurityUserDetails currentUser, Long id) {
         return transactions.readOnly(() -> {
             currentAccount.require(currentUser);
             return requireCurrentVersion(accessService.requireStudent(currentUser), id);

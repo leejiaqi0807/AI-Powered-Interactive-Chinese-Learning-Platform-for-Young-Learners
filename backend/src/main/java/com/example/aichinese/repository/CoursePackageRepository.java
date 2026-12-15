@@ -62,6 +62,27 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
     @Query("select p from CoursePackage p where p.id = :id")
     Optional<CoursePackage> findForEnrolment(@Param("id") Long id);
 
+    /**
+     * Learner writes take the student lock, then a shared lock on the same class row as authoring. Resolve its
+     * id in a subquery so a wait for publication never leaves pre-publication state in the persistence context.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select p from CoursePackage p where p.id = (select l.module.coursePackage.id from Lesson l where l.id = :lessonId)")
+    Optional<CoursePackage> lockForLesson(@Param("lessonId") Long lessonId);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select p from CoursePackage p where p.id = (select q.lesson.module.coursePackage.id from Quiz q where q.id = :quizId)")
+    Optional<CoursePackage> lockForQuiz(@Param("quizId") Long quizId);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+            select p from CoursePackage p where p.id = (
+                select a.quiz.lesson.module.coursePackage.id from QuizAttempt a
+                where a.id = :attemptId and a.student.id = :studentId
+            )
+            """)
+    Optional<CoursePackage> lockForAttempt(@Param("attemptId") Long attemptId, @Param("studentId") Long studentId);
+
     /** Group each table before combining their counts. Working copies are not separate lessons. */
     @Query("""
             select p.contentStatus as status, count(p) as count from CoursePackage p group by p.contentStatus

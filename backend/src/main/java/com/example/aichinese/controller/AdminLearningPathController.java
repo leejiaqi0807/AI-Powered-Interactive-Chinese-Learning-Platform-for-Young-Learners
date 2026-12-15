@@ -1,5 +1,6 @@
 package com.example.aichinese.controller;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -45,17 +46,19 @@ public class AdminLearningPathController {
     @PostMapping("/units/{unitId}/publish")
     public ApiResponse<AdminLearningPathResponse.UnitDetail> publishUnit(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long unitId) {
+            @PathVariable Long unitId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Unit published.",
-                learningPathAdminService.setUnitStatus(currentUser, unitId, PublishStatus.PUBLISHED));
+                learningPathAdminService.setUnitStatus(currentUser, unitId, PublishStatus.PUBLISHED, expectedUpdatedAt));
     }
 
     @PostMapping("/units/{unitId}/unpublish")
     public ApiResponse<AdminLearningPathResponse.UnitDetail> unpublishUnit(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long unitId) {
+            @PathVariable Long unitId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Unit unpublished.",
-                learningPathAdminService.setUnitStatus(currentUser, unitId, PublishStatus.DRAFT));
+                learningPathAdminService.setUnitStatus(currentUser, unitId, PublishStatus.DRAFT, expectedUpdatedAt));
     }
 
     @GetMapping("/level-check-questions")
@@ -94,17 +97,19 @@ public class AdminLearningPathController {
     @PostMapping("/level-check-questions/{questionId}/publish")
     public ApiResponse<LevelCheckQuestionDto.Detail> publishQuestion(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long questionId) {
+            @PathVariable Long questionId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Question published.",
-                learningPathAdminService.publishQuestion(currentUser, questionId));
+                learningPathAdminService.publishQuestion(currentUser, questionId, expectedUpdatedAt));
     }
 
     /** Back to a draft, as it is saved: the Undo of Publish. */
     @PostMapping("/level-check-questions/{questionId}/unpublish")
     public ApiResponse<LevelCheckQuestionDto.Detail> unpublishQuestion(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long questionId) {
+            @PathVariable Long questionId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Question unpublished.",
-                learningPathAdminService.unpublishQuestion(currentUser, questionId));
+                learningPathAdminService.unpublishQuestion(currentUser, questionId, expectedUpdatedAt));
     }
 }

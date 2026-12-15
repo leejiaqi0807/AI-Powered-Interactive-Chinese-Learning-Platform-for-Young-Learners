@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
 import com.example.aichinese.entity.CoursePackage;
@@ -26,6 +28,7 @@ import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.RewardBadge;
+import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LessonRepository.StudentLesson;
 import com.example.aichinese.repository.QuizAttemptAnswerRepository;
 import com.example.aichinese.repository.QuizAttemptRepository;
@@ -39,9 +42,6 @@ import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.service.learn.XpService;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityNotFoundException;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -68,20 +68,18 @@ public class ClassQuizService {
     private final QuizOptionRepository optionRepository;
     private final HintPolicyService hintPolicyService;
     private final XpService xpService;
-    private final EntityManager entityManager;
+    private final CoursePackageRepository classes;
 
     // During an attempt
 
     /** Resumes the open attempt, or starts one. */
     public LessonResponses.QuizSession start(SecurityUserDetails currentUser, Long quizId) {
         StudentProfile student = studentAccess.requireLockedStudent(currentUser);
-        Quiz quiz = quizRepository.findById(quizId)
+        Quiz quiz = classes.lockForQuiz(quizId)
+                .flatMap(ignored -> quizRepository.findById(quizId))
                 .filter(ClassContentSupport::isLive)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND));
         StudentLesson found = access.requireOpenLesson(student, quiz.getLesson().getId());
-        // Share-lock and refresh the quiz row (student_profiles -> quizzes) so concurrent lesson publishing waits
-        // before replacing questions or pruning open answers, and re-verify the quiz row's live state.
-        lockLiveQuiz(quiz);
         List<QuizQuestion> questions = content.questions(quizId);
         if (questions.isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, "This quiz has no questions yet.");
@@ -102,8 +100,7 @@ public class ClassQuizService {
             SecurityUserDetails currentUser,
             Long attemptId,
             QuizSubmissionAnswerRequest request) {
-        QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId);
-        lockLiveQuiz(attempt.getQuiz());
+        QuizAttempt attempt = requireOpenAttempt(lockAttempt(currentUser, attemptId));
         QuizQuestion question = requireQuestion(attempt, request.questionId());
         List<QuizOption> options = request.optionId() == null || !question.getQuestionType().isOptionBased() ? List.of()
                 : optionRepository.findInDisplayOrder(List.of(question.getId()));
@@ -116,8 +113,7 @@ public class ClassQuizService {
     }
 
     public void clearAnswer(SecurityUserDetails currentUser, Long attemptId, Long questionId) {
-        QuizAttempt attempt = requireOpenAttempt(studentAccess.requireLockedStudent(currentUser), attemptId);
-        lockLiveQuiz(attempt.getQuiz());
+        QuizAttempt attempt = requireOpenAttempt(lockAttempt(currentUser, attemptId));
         QuizQuestion question = requireQuestion(attempt, questionId);
         answerRepository.findByQuizAttemptAndQuestion(attempt, question).ifPresent(answerRepository::delete);
     }
@@ -126,7 +122,7 @@ public class ClassQuizService {
     @Transactional(readOnly = true)
     public LessonResponses.QuizHint hint(SecurityUserDetails currentUser, Long attemptId, Long questionId) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
-        QuizAttempt attempt = requireOpenAttempt(student, attemptId);
+        QuizAttempt attempt = requireOpenAttempt(requireOwnAttempt(student, attemptId));
         if (!attempt.getQuiz().isHintsAllowed()) {
             throw new ResponseStatusException(BAD_REQUEST, "Hints are not available in this quiz.");
         }
@@ -142,17 +138,24 @@ public class ClassQuizService {
      * Scores and submits the attempt; submitting it again returns the same result. Read committed, one lesson step of
      * the student at a time.
      */
-    public LessonResponses.QuizResult submit(SecurityUserDetails currentUser, Long attemptId) {
-        QuizAttempt attempt = requireOwnAttempt(studentAccess.requireLockedStudent(currentUser), attemptId);
+    public LessonResponses.QuizResult submit(SecurityUserDetails currentUser, Long attemptId,
+            ClassRequests.QuizSubmission request) {
+        QuizAttempt attempt = lockAttempt(currentUser, attemptId);
         if (attempt.isSubmitted()) {
             return submittedResult(attempt);
         }
-        Quiz quiz = attempt.getQuiz();
-        Lesson lesson = quiz.getLesson();
-        StudentLesson found = access.requireOpenLesson(attempt.getStudent(), lesson.getId());
-        // Share-lock and refresh the quiz row so a concurrent lesson publish waits before replacing questions or pruning open answers.
-        lockLiveQuiz(quiz);
+        StudentLesson found = requireLiveQuiz(attempt);
         AttemptContent contents = attemptContent(attempt);
+        if (request != null) {
+            // Tabs share one open attempt. Compare under the same lock as saves, ignoring answer order.
+            var expected = request.expectedAnswers().stream()
+                    .map(answer -> new LessonResponses.SavedAnswer(answer.questionId(), answer.optionId(), answer.answerText()))
+                    .collect(Collectors.toSet());
+            if (request.expectedAnswers().size() != contents.answers().size()
+                    || !contents.answers().values().stream().map(ClassQuizService::savedAnswer).allMatch(expected::contains)) {
+                throw new ResponseStatusException(CONFLICT, "Your answers changed. Reload the quiz before submitting.");
+            }
+        }
         return result(attempt, found, finish(attempt, contents), contents);
     }
 
@@ -177,30 +180,29 @@ public class ClassQuizService {
      * attempt ids are ignored idempotently without probing whether another student owns that id.
      */
     public void discard(SecurityUserDetails currentUser, Long attemptId) {
-        StudentProfile student = studentAccess.requireLockedStudent(currentUser);
-        QuizAttempt attempt = attemptRepository.findByIdAndStudentId(attemptId, student.getId()).orElse(null);
+        QuizAttempt attempt = findForWrite(currentUser, attemptId).orElse(null);
         if (attempt == null) {
             return;
         }
-        if (attempt.isSubmitted()) {
-            throw new ResponseStatusException(CONFLICT, ALREADY_SUBMITTED);
-        }
-        entityManager.lock(attempt.getQuiz(), LockModeType.PESSIMISTIC_READ);
+        requireOpenAttempt(attempt);
         answerRepository.deleteByQuizAttempt(attempt);
         answerRepository.flush();
         attemptRepository.delete(attempt);
     }
 
-    private QuizAttempt requireOpenAttempt(StudentProfile student, Long attemptId) {
-        QuizAttempt attempt = requireOwnAttempt(student, attemptId);
+    private QuizAttempt requireOpenAttempt(QuizAttempt attempt) {
         if (attempt.isSubmitted()) {
             throw new ResponseStatusException(CONFLICT, ALREADY_SUBMITTED);
         }
+        requireLiveQuiz(attempt);
+        return attempt;
+    }
+
+    private StudentLesson requireLiveQuiz(QuizAttempt attempt) {
         if (!ClassContentSupport.isLive(attempt.getQuiz())) {
             throw new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND);
         }
-        access.requireOpenLesson(attempt.getStudent(), attempt.getQuiz().getLesson().getId());
-        return attempt;
+        return access.requireOpenLesson(attempt.getStudent(), attempt.getQuiz().getLesson().getId());
     }
 
     /** An attempt of the signed-in student, so the attempt's student is the caller's student profile. */
@@ -209,15 +211,15 @@ public class ClassQuizService {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ATTEMPT_NOT_FOUND));
     }
 
-    private void lockLiveQuiz(Quiz quiz) {
-        try {
-            entityManager.refresh(quiz, LockModeType.PESSIMISTIC_READ);
-        } catch (EntityNotFoundException deleted) {
-            throw new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND, deleted);
-        }
-        if (!ClassContentSupport.isLive(quiz)) {
-            throw new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND);
-        }
+    private Optional<QuizAttempt> findForWrite(SecurityUserDetails currentUser, Long attemptId) {
+        Long studentId = studentAccess.requireLockedStudent(currentUser).getId();
+        return classes.lockForAttempt(attemptId, studentId)
+                .flatMap(ignored -> attemptRepository.findByIdAndStudentId(attemptId, studentId));
+    }
+
+    private QuizAttempt lockAttempt(SecurityUserDetails currentUser, Long attemptId) {
+        return findForWrite(currentUser, attemptId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ATTEMPT_NOT_FOUND));
     }
 
     private record AttemptContent(
@@ -329,13 +331,13 @@ public class ClassQuizService {
         // The best of the quiz's submitted attempts, this one on a tie, and its right answers out of its questions (every
         // question had an answer when it was submitted).
         int percent = ClassProgressService.attemptPercent(attempt);
-        var history = state.quiz();
+        var history = progress.quizHistory(attempt.getStudent(), state.quiz());
         int bestPercent = percent;
         int bestCorrect = correctCount;
         int bestTotal = contents.questions().size();
-        if (history != null && history.getBestPercent() != null && history.getBestPercent() > percent) {
-            bestPercent = history.getBestPercent();
-            var counts = answerRepository.countAnswers(history.getBestAttemptId());
+        if (history.bestPercent() != null && history.bestPercent() > percent) {
+            bestPercent = history.bestPercent();
+            var counts = answerRepository.countAnswers(history.bestAttemptId());
             bestCorrect = counts.getCorrect();
             bestTotal = counts.getTotal();
         }

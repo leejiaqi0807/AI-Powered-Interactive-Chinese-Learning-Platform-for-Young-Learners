@@ -108,7 +108,7 @@ export const learnMessages = {
     seeMistakesShort: 'See mistakes',
     tryAgain: 'Try again',
     leaveLessonTitle: 'Leave this lesson?',
-    leaveLessonMessage: 'If you leave now, your answers in this lesson won’t be saved.',
+    leaveLessonMessage: 'You’ll start this lesson from the beginning next time. Saved mistakes stay on your list.',
     leaveReviewTitle: 'Leave the review?',
     leaveReviewMessage: 'If you leave now, your progress in this review isn’t saved. The mistakes stay on your list.',
     leave: 'Leave',
@@ -240,7 +240,8 @@ export const learnMessages = {
     seeMistakesShort: 'Lihat kesilapan',
     tryAgain: 'Cuba lagi',
     leaveLessonTitle: 'Tinggalkan pelajaran ini?',
-    leaveLessonMessage: 'Jika anda keluar sekarang, jawapan anda dalam pelajaran ini tidak akan disimpan.',
+    leaveLessonMessage:
+      'Anda akan bermula dari awal pada kali seterusnya. Kesilapan yang disimpan kekal dalam senarai anda.',
     leaveReviewTitle: 'Tinggalkan ulang kaji?',
     leaveReviewMessage:
       'Jika anda keluar sekarang, kemajuan anda dalam ulang kaji ini tidak disimpan. Kesilapan kekal dalam senarai anda.',
@@ -370,7 +371,7 @@ export const learnMessages = {
     seeMistakesShort: '查看错题',
     tryAgain: '再试一次',
     leaveLessonTitle: '要离开本课吗？',
-    leaveLessonMessage: '现在离开的话，本课的答案不会保存。',
+    leaveLessonMessage: '现在离开，下次需要从头开始本课。已记录的错题仍会保留在列表里。',
     leaveReviewTitle: '要离开复习吗？',
     leaveReviewMessage: '现在离开的话，这次复习的进度不会保存。错题仍会留在你的列表里。',
     leave: '离开',

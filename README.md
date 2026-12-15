@@ -28,8 +28,18 @@ The frontend calls the REST API under `/api/v1`; in development Vite proxies `/a
 ## Backend profiles
 
 All profiles apply the versioned Flyway migrations in `backend/src/main/resources/db/migration/` in order.
-V2 adds the `IN_APP` delivery status for support replies and preserves existing delivery records. Hibernate
-validates the mappings after migration. For a new installation, point `DB_NAME` at an empty database. Persistent profiles preserve
+V2 adds the `IN_APP` delivery status for support replies and preserves existing delivery records.
+V3 lets Xiaomei keep a forgotten goal hidden across profile renames. It adds a nullable, account-specific
+fingerprint so a forgotten goal needs no copy of its title in the memory table.
+V4 indexes chat and support histories by message ID within each conversation to preserve the order of
+questions and replies across server clock changes. It leaves message content and timestamps intact.
+V5 widens `learning_mistakes.your_answer` to 356 characters so a learner can submit all the tiles in a
+Drag & Drop exercise, including the extra tiles, and review the full attempt later.
+V6 extends the level check index so each step can load the first published question for each skill and
+difficulty at each level, together with questions the learner has already answered.
+V7 adds an optional request ID to class enrolments. The learner page uses it to recognise its own join
+after a lost response. Existing enrolments keep their IDs and have no associated request.
+Hibernate validates the mappings after migration. For a new installation, point `DB_NAME` at an empty database. Persistent profiles preserve
 the data on restart. If Flyway reports a conflicting schema or checksum, keep that database intact and choose a
 separate empty database for this installation.
 
@@ -99,6 +109,10 @@ instance, without a restart. **Use these settings for all text features** copies
 other text features (and to the handwriting check when the provider reads images); features switched off stay off. **Test
 connection** sends a short prompt with the saved settings outside the learners' quota and the usage log (at most
 `FORGOT_PASSWORD_REQUESTS_PER_WINDOW` tests per admin in 15 minutes).
+
+Text and image providers must return a single JSON response no larger than 1 MiB, including metadata.
+The client rejects duplicate keys, trailing data, nesting deeper than 64 levels and more than 50,000 JSON tokens.
+The same structural limits apply to generated JSON such as quizzes and stories.
 
 Saved keys are encrypted in the database (AES-256-GCM, with a key derived from `JWT_SECRET`) and never shown again:
 the page only shows the last four characters. Changing `JWT_SECRET` makes saved keys unreadable; the page then reports
@@ -203,7 +217,7 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 | `DB_MAX_POOL_SIZE`, `DB_MIN_IDLE` | `30`, `2` | connection pool |
 | `DEMO_DB_NAME` | `ai_chinese_learning_demo` | database of the `demo` profile |
 | `JWT_SECRET` | none (`local`/`demo` have development values) | HMAC key for access tokens, the run ID and start time used by per-set hint limits, and signed adaptive level-check answers; also the source of the key that encrypts the AI keys saved in Admin › AI › Providers. Changing it signs everyone out, makes open lessons/sets ask to be reopened before the next hint, requires restarting any in-progress level check, and makes saved AI keys unreadable until an admin enters them again |
-| `JWT_EXPIRATION`, `JWT_REFRESH_EXPIRATION` | `900000` (15 min), `604800000` (7 days) | token lifetimes in ms |
+| `JWT_EXPIRATION`, `JWT_REFRESH_EXPIRATION` | `900000` (15 min), `604800000` (7 days) | token lifetimes in ms, from 1 second to 3650 days |
 | `JWT_REFRESH_COOKIE_NAME`, `JWT_REFRESH_COOKIE_SECURE`, `JWT_REFRESH_COOKIE_SAME_SITE` | `mandarin_spark_refresh`, `false`, `Strict` | refresh-token cookie |
 | `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:5174,http://127.0.0.1:5174` outside production | comma-separated exact origins allowed to call the API with credentials |
 | `APP_SECURITY_FORWARDED_TRUSTED_PROXIES` | empty | proxy IPs/CIDRs whose `X-Forwarded-For` is trusted (loopback always is); the resulting client address feeds the per-IP rate limits |
@@ -211,9 +225,9 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 | `APP_DEFAULT_TIME_ZONE` | `Asia/Singapore` | zone of the platform day (streaks, daily goals, plan weeks, the scheduled jobs below) |
 | `APP_SCHEDULING_ENABLED` | `true` | background jobs: the admins' daily summary e-mail (from 8:00 platform time, once a day, when AI reports or support requests are waiting), the learners' daily-goal reminder (from 19:00, once a day) and the weekly mistakes reminder (Mondays from 10:00, at least 5 waiting); the tests switch them off |
 | `DEFAULT_ADMIN_EMAIL`, `DEFAULT_ADMIN_PASSWORD` | empty | first admin account (see above) |
-| `DEMO_STUDENT_PASSWORD` | `DemoStudent123!` | password of the demo learners (`demo` profile) |
+| `DEMO_STUDENT_PASSWORD` | `DemoStudent123!` | non-blank password for demo learners, up to 72 UTF-8 bytes (`demo` profile) |
 | `UPLOAD_DIR`, `RECORDED_VIDEO_UPLOAD_DIR` | `./uploads`, `./uploads/recorded-videos` | file storage |
-| `MAX_SUPPORT_SCREENSHOT_FILE_SIZE`, `MAX_AI_AUDIO_FILE_SIZE`, `MAX_AI_IMAGE_FILE_SIZE`, `MAX_VIDEO_FILE_SIZE`, `MAX_REQUEST_SIZE` | `5MB`, `10MB`, `10MB`, `200MB`, `201MB` | Screenshot, audio, image, video and whole-request limits. Set the whole-request limit above the largest file limit to allow for form fields and multipart headers. |
+| `MAX_SUPPORT_SCREENSHOT_FILE_SIZE`, `MAX_AI_AUDIO_FILE_SIZE`, `MAX_AI_IMAGE_FILE_SIZE`, `MAX_VIDEO_FILE_SIZE`, `MAX_REQUEST_SIZE` | `5MB`, `10MB`, `10MB`, `200MB`, `201MB` | Screenshot, audio, image, video and whole-request limits. Leave space in the request limit for form fields and headers. Screenshots and videos stream to disk (limit 10GB). AI uploads occupy heap memory. Size them for concurrent requests and Base64 expansion. Startup rejects audio limits over 2047MB and image limits over 1535MB to keep array lengths representable. |
 | `AI_ENABLE_REAL_PROVIDER` | `true` (`demo` and the tests: `false`) | kill switch of every real AI provider call: `false` makes every AI feature unavailable, whatever Admin › AI › Providers saved |
 | `AI_PROVIDER`, `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL_NAME` | `openai`, the provider's own endpoint, empty, the provider's default model | Server default text and image provider, used by the features Admin › AI › Providers leaves on the server default. `openai` uses Responses for text and handwriting photos. `anthropic` uses Claude through the Anthropic Messages API for text and handwriting photos (an empty base URL means `https://api.anthropic.com`, given without `/v1`). An empty `AI_MODEL_NAME` means `gpt-5.6-luna` for `openai` and `claude-opus-5-5` for `anthropic`; `deepseek` and `openai-compatible` need one. `deepseek` and `openai-compatible` use text-only Chat Completions. An empty base URL means `https://api.deepseek.com` for `deepseek` and `https://api.openai.com/v1` for `openai`; `openai-compatible` has no endpoint of its own and needs `AI_API_BASE_URL` (without it the server default is unavailable). The base URL must be `https` (plain `http` only to localhost) without credentials, query or fragment. Locally, `app.ai.api-key-file` can also point to a file containing the API key (ignored when `AI_API_KEY` is set) |
 | `AI_EFFORT` | `low` | Claude only: `low`, `medium`, `high`, `xhigh` or `max`, how much Claude thinks before answering; empty sends none (for models without the setting). Claude's thinking gets 4096 tokens on top of `AI_MAX_OUTPUT_TOKENS`. On models that support it, a declined request is retried server-side on Anthropic's recommended fallback model |
@@ -292,7 +306,9 @@ npm run build  # includes vue-tsc type checking
 ```
 
 Playwright builds the executable jar in `backend/target-e2e` so browser tests can run alongside Maven tests.
-It starts the `demo` backend on port 8185 with its own MySQL database `ai_chinese_learning_e2e` and Vite on port 5185.
+It starts the `demo` backend on port 8185 with its own MySQL database `ai_chinese_learning_e2e`.
+Vite builds a fresh copy of the production frontend in `frontend/test-results/site` and serves it on port 5185.
+The usual `frontend/dist` build stays intact.
 Set `DB_USERNAME` and `DB_PASSWORD` for MySQL before running the suite.
 
 ```bash
@@ -304,12 +320,65 @@ npm run test:e2e
 ## Notes
 
 Learner and editor lesson responses contain a single nullable `quiz`. The editor reports `checklist.quizReady`.
+On quiz submission, the web client sends `expectedAnswers` with each question ID and its chosen option ID or typed
+answer. If another tab changed the open attempt, the server returns 409 and leaves it open for review. A request
+without a body still grades the saved answers. Retrying a submitted attempt returns its existing result.
 Activity requests send `characters` for tracing, `pairs` for matching and `cards` for flashcards. Send
 `cards: []` explicitly to use the lesson's key phrases.
 
-Class details use a revision of the editable fields. Read `detailsRevision` from the class page and send it as `expectedRevision` when saving details. A stale changed write returns HTTP 409. Repeating the already-saved values succeeds. When creating a unit, lesson, activity, quiz or question, reuse the same optional `operationId` after a lost acknowledgement. A replay returns the current class or lesson editor. The quiz editor retains unconfirmed AI questions for retry or discard.
+Home offers the next unfinished, published lesson in a joined class, checking the most recently joined class first.
+Class work does not award XP. When no lessons count towards a learning plan, its status is `NO_LESSONS` and
+`daysBehind` is zero. The plan keeps its steps and recalculates progress when lessons become available.
+
+Practice set details include `revision`. Pass it as the `expectedRevision` query parameter on `check`, `check-pairs`, `complete`,
+`hint` and typing `candidates`. On HTTP 409 for a changed set, fetch the latest version and start a new run.
+After a lost response, retry the same Learn or Practice submission with its original `operationId` and payload.
+While the receipt is retained, the submitting account can recover the result even if the content was withdrawn.
+Matching submits the whole board as `{ "answers": [...] }` to `POST /api/v1/students/practice/matching/sets/{id}/check-pairs`.
+The server records answers and mistakes in one transaction and returns `correctByItem`, keyed by item ID.
+Use a separate operation ID for `complete` to claim the result and any XP.
+
+For plan builds, goal edits and level check retakes, send an `operationId` and reuse the exact payload when
+retrying. A retake with an operation ID also needs `basePlanId` from `plan.id` in the overview that started it.
+An HTTP 409 reporting an update in progress means to wait and retry. If the plan has changed, reload it first.
+The receipt identifies the saved plan version. It cannot restore a discarded draft or replace a newer goal.
+
+`GET /api/v1/students/mistakes` accepts zero-based `page`, `size` and optional `source` (`LEARN` or `PRACTICE`).
+The page total follows the filter. Source counts cover all waiting mistakes. Pass the same `source` to
+`GET /api/v1/students/mistakes/review` to review that group. The first daily review reward is shared across sources.
+Send the corresponding `context[].wrongCount` as `expectedWrongCount` with each check, hint and answer in
+the final batch. If the same mistake has changed in another tab, checks and hints return HTTP 409.
+Completion leaves the newer mistake untouched and grades the remaining answers.
+
+For a pending admin invitation, pass its original ISO `sentAt` as the `expectedSentAt` query parameter when
+resending, cancelling or undoing a cancellation. If another admin has replaced the link, HTTP 409 tells the
+client to reload the list. A retry of the same resend keeps both `operationId` and `expectedSentAt`.
+
+For a pending email change, pass the `pendingChangeId` shown by Account as the `expectedChangeId` query
+parameter when resending or cancelling. A resend returns a new id, even for the same address. On HTTP 409,
+refresh the pending change and let the user review it before taking further action.
+
+When replying to an answered support request, send the last visible message's id as `lastMessageId` alongside
+`operationId`. If a newer reply causes HTTP 409, refresh the conversation and let the learner review their draft.
+
+The admin Practice library, Learn units and level check questions return `updatedAt` in both lists and details. Pass it unchanged as `expectedUpdatedAt` when changing the publication or archive status. Use the timestamp from the write response for Undo. If that response is lost, a later read can confirm the current status but cannot identify who made the change, so the page omits Undo. A change since the last view returns HTTP 409. Content edits still use `expectedRevision`. Learners answering a question do not invalidate its publication timestamp.
+
+Class details use a revision of the editable fields. Read `detailsRevision` from the class page and send it as `expectedRevision` when saving details. A stale changed write returns HTTP 409. Repeating the already-saved values succeeds.
+
+Class pages, units and lesson editors also return `updatedAt`. Pass the relevant timestamp unchanged as `expectedUpdatedAt` on class status changes, draft deletion, unit renames and all lesson edits. Class timestamps include changes to units and lessons. When saving details before a status change, send both preconditions, then use the returned timestamp for the next request. A stale timestamp returns HTTP 409. If a lost save response requires reloading a lesson, review it again before publishing.
+
+When creating a unit, lesson, activity, quiz or question, reuse the same optional `operationId` after a lost acknowledgement. A replay returns the current class or lesson editor. The quiz editor retains unconfirmed AI questions for retry or discard.
+
+For a learner joining a class, send a fresh UUID as `requestId`. The join response and the class page's
+`enrolment` identify the active membership. Offer Undo only if the returned request ID matches. Send its
+`id` as `expectedEnrolmentId` when leaving or undoing a join. The server returns HTTP 409 if the learner
+has since left and rejoined. Progress stays available after rejoining.
 
 The admin AI settings and hint rules each have their own revision; so does each feature in Admin › AI › Providers (`revision`, 0 for a feature never saved, sent as `expectedRevision` on `PUT /api/v1/admin/ai/providers/{feature}`). An API client editing either resource reads `revision` from its GET response and sends it as the `expectedRevision` query parameter on PUT. A competing change returns HTTP 409 so the editor can load the saved values. Retrying values that already match succeeds without another audit entry.
+
+For `POST /api/v1/admin/ai/providers/apply-to-all`, the admin page sends the source feature in `from`, its revision in
+`expectedRevision` and a JSON object mapping target feature names to their revisions. A stale or missing revision for
+any target that would change cancels the whole copy with HTTP 409. Older clients that omit the body check only the source.
 
 - E-mail texts: the fixed words are in `backend/src/main/resources/i18n/emails*.properties` (English, Malay,
   Chinese). In-app notifications are separate from account emails, support replies and the daily admin summary.
@@ -332,7 +401,7 @@ The admin AI settings and hint rules each have their own revision; so does each 
   saves a change, subsequent requests on every backend instance can use it.
 - A learning plan built in the setup is saved as a draft and becomes the learner's plan on "Start my path"; "Set up
   later" discards it.
-- Operation receipts make retries safe for practice answers and completion, creating classes, units, lessons, activities, quizzes and questions, goal edits, support submissions, learner reports of AI answers, and requests to send or resend admin invitations. The web client supplies the same UUID while retrying an unconfirmed action. A new submission gets a new UUID.
+- Operation receipts make retries safe for practice answers and completion, creating classes, units, lessons, activities, quizzes and questions, plan builds, goal edits, level check retakes, support submissions, learner reports of AI answers, and requests to send or resend admin invitations. The web client supplies the same UUID while retrying an unconfirmed action. A new submission gets a new UUID.
 - When email is disabled, requesting a password reset, email address change or administrator invitation leaves existing links valid. Both known and unknown addresses receive the same password-reset response. The daily admin summary keeps the day available until mail resumes, and the Account page shows the pause while retaining the saved preference.
 - A perfect review of a lesson or unit review first completed before the current platform day earns 10 XP. The
   server awards this once per lesson for up to three different lessons per day. Checkpoints and bonus chests are

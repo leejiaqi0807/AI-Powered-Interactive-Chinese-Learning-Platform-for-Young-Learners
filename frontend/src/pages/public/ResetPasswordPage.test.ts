@@ -160,7 +160,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     await wrapper.get('#reset-password').setValue(password)
     await wrapper.get('#reset-confirm').setValue(password)
 
-    expect(wrapper.get('#reset-too-long').text()).toBe(
+    expect(wrapper.get('#reset-password-error').text()).toBe(
       'Use a shorter password. The limit is 72 bytes. Accented letters, Chinese characters and emoji take more than one byte.',
     )
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()

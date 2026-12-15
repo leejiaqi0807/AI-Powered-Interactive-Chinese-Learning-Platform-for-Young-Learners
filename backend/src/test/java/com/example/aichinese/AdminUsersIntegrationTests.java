@@ -24,6 +24,7 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -347,6 +348,38 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("This invite was not found."));
     }
 
+    @Test
+    void aStaleInviteListCannotReplaceCancelOrRestoreANewerLink() throws Exception {
+        String admin = api.adminToken();
+        String email = uniqueEmail("invite-generation");
+        long id = sendInvite(admin, email).required("id").asLong();
+        String path = INVITES + "/" + id;
+        backdateInvite(email, 1);
+        String oldTime = pendingInvite(admin, email).required("sentAt").asText();
+        String resend = INVITES + "?operationId=" + UUID.randomUUID();
+        JsonNode updated = api.data(mockMvc.perform(api.jsonPost(resend, admin, Map.of("email", email))
+                .param("expectedSentAt", oldTime)).andExpect(status().isOk()).andReturn());
+        String currentTime = updated.required("sentAt").asText();
+        assertThat(currentTime).isNotEqualTo(oldTime);
+        // A retry after losing the response can recover the replacement with the original precondition.
+        mockMvc.perform(api.jsonPost(resend, admin, Map.of("email", email)).param("expectedSentAt", oldTime))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.sentAt").value(currentTime));
+        mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email)).param("expectedSentAt", oldTime))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authDelete(path, admin).param("expectedSentAt", oldTime)).andExpect(status().isConflict());
+        mockMvc.perform(api.authDelete(path, admin).param("expectedSentAt", currentTime)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(path + "/restore", admin).param("expectedSentAt", oldTime))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email)).param("expectedSentAt", currentTime))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(path, admin)).andExpect(jsonPath("$.data.state").value("CANCELLED"));
+        mockMvc.perform(api.authPost(path + "/restore", admin).param("expectedSentAt", currentTime))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.sentAt").value(currentTime));
+        assertThat(auditEntriesAbout("AdminInvite", id)).extracting(AuditLog::getActionType)
+                .containsExactlyInAnyOrder("ADMIN_INVITE_SENT", "ADMIN_INVITE_SENT", "ADMIN_INVITE_CANCELLED",
+                        "ADMIN_INVITE_RESTORED");
+    }
+
     /** A cancelled invite sent again is pending again, with a new link. */
     @Test
     void aCancelledInviteCanBeSentAgain() throws Exception {
@@ -373,7 +406,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void anAcceptanceThatReadTheInviteBeforeItChangedCreatesNoAccount(String change) throws Exception {
         String email = uniqueEmail("users-invite-race");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email, null).id();
+        Long inviteId = adminInviteService.invite(admin, email, null, null).id();
         String rawToken = knownInviteToken(inviteId);
 
         assertHttpError(() -> withEarlierRead(transactionManager,
@@ -381,8 +414,8 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 () -> adminInviteService.accept(acceptance(rawToken)),
                 () -> {
                     switch (change) {
-                        case "cancel" -> adminInviteService.cancel(admin, inviteId);
-                        case "send again" -> adminInviteService.invite(admin, email, null);
+                        case "cancel" -> adminInviteService.cancel(admin, inviteId, null);
+                        case "send again" -> adminInviteService.invite(admin, email, null, null);
                         case "accept" -> adminInviteService.accept(acceptance(rawToken));
                         default -> throw new AssertionError(change);
                     }
@@ -397,7 +430,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void changesToAnInviteAcceptedSinceItWasReadAreRefused(String operation) throws Exception {
         String email = uniqueEmail("users-invite-cancel-race");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email, null).id();
+        Long inviteId = adminInviteService.invite(admin, email, null, null).id();
         String rawToken = knownInviteToken(inviteId);
 
         assertHttpError(() -> withEarlierRead(transactionManager,
@@ -417,7 +450,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void changesToAnInviteDeletedSinceItWasReadReturnNotFound(String operation) throws Exception {
         String email = uniqueEmail("users-invite-delete-race");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email, null).id();
+        Long inviteId = adminInviteService.invite(admin, email, null, null).id();
         api.registerStudentAccount(email);
         jdbc.update("update users set email_verified_at = ? where email = ?",
                 Timestamp.valueOf(LocalDateTime.now()), email);
@@ -447,7 +480,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             throws Exception {
         String email = uniqueEmail("users-invite-lock-order");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email, null).id();
+        Long inviteId = adminInviteService.invite(admin, email, null, null).id();
         String rawInviteToken = knownInviteToken(inviteId);
         String emailChangeToken = null;
         if (competingFlow.equals("email-change")) {
@@ -479,8 +512,8 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void anExpiredCancelledInviteStaysCancelled() throws Exception {
         String email = uniqueEmail("users-invite-expired");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        Long inviteId = adminInviteService.invite(admin, email, null).id();
-        adminInviteService.cancel(admin, inviteId);
+        Long inviteId = adminInviteService.invite(admin, email, null, null).id();
+        adminInviteService.cancel(admin, inviteId, null);
         jdbc.update("update admin_invites set expires_at = ? where id = ?",
                 Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), inviteId);
 
@@ -492,9 +525,9 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
     private void cancelOrRestore(String operation, SecurityUserDetails admin, Long inviteId) {
         if (operation.equals("cancel")) {
-            adminInviteService.cancel(admin, inviteId);
+            adminInviteService.cancel(admin, inviteId, null);
         } else {
-            adminInviteService.restore(admin, inviteId);
+            adminInviteService.restore(admin, inviteId, null);
         }
     }
 

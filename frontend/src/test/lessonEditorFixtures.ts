@@ -35,6 +35,7 @@ export function draftLesson(overrides: Partial<LessonEditor> = {}): LessonEditor
   const activitiesComplete = activityTypes.size === 3
   return {
     lessonId: 21,
+    updatedAt: 'lesson-version',
     classId: 5,
     classTitle: 'Hawker Food Mandarin',
     classStatus: 'DRAFT',

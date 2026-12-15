@@ -23,7 +23,7 @@ import jakarta.validation.constraints.Size;
  * </ul>
  */
 public record PracticeItemDto(
-        @Size(max = 100, message = "Chinese text must not exceed 100 characters.")
+        @Size(max = PracticeItemDto.MAX_HANZI_LENGTH, message = "Chinese text must not exceed {max} characters.")
         String hanzi,
 
         @Size(max = 200, message = "Pinyin must not exceed 200 characters.")
@@ -54,8 +54,13 @@ public record PracticeItemDto(
         @Size(max = 500, message = "Explanation must not exceed 500 characters.")
         String explanation,
 
-        @Size(max = 255, message = "Extra tiles must not exceed 255 characters.")
+        @Size(max = PracticeItemDto.MAX_DISTRACTORS_LENGTH, message = "Extra tiles must not exceed {max} characters.")
         String distractors) {
+
+    private static final int MAX_HANZI_LENGTH = 100;
+    private static final int MAX_DISTRACTORS_LENGTH = 255;
+    /** Both Practice and Mistakes allow selecting every tile, with one space between tiles. */
+    static final int MAX_ATTEMPT_LENGTH = MAX_HANZI_LENGTH + 1 + MAX_DISTRACTORS_LENGTH;
 
     public PracticeItemDto {
         hanzi = trimToNull(hanzi);

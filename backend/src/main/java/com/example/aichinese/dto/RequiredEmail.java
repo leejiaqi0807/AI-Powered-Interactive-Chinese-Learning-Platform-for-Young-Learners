@@ -18,7 +18,7 @@ import jakarta.validation.constraints.Size;
 @Target({ ElementType.FIELD, ElementType.METHOD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT, ElementType.TYPE_USE })
 @Retention(RetentionPolicy.RUNTIME)
 @NotBlank(message = "Email is required")
-@Email(regexp = "^[^\\p{Cc}\\p{Cf}\\s\\p{Z}]*$", message = "Email format is invalid")
+@Email(regexp = "^[^\\p{Cc}\\p{Cf}\\p{Cs}\\s\\p{Z}]*$", message = "Email format is invalid")
 @Size(max = 150, message = "Email must be at most 150 characters")
 public @interface RequiredEmail {
     String message() default "Email format is invalid";

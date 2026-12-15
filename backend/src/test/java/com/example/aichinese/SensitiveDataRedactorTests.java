@@ -22,6 +22,17 @@ class SensitiveDataRedactorTests {
     private static final String RIGHT_TO_LEFT_OVERRIDE = "\u202E";
 
     @Test
+    void redactsLevelCheckTokensAndRefreshCredentialsInDiagnostics() {
+        String text = """
+                {"runToken":"signed-answers","rawRefreshToken":"original","refreshTokenHash":"stored"}
+                run_token=signed-run&step=2 rawToken=raw-secret
+                """;
+        assertThat(SensitiveDataRedactor.redactText(text))
+                .contains("run_token=" + TEXT_REDACTED + "&step=2")
+                .doesNotContain("signed-answers", "original", "stored", "signed-run", "raw-secret");
+    }
+
+    @Test
     void removesStoredMailboxSpellingsFromDiagnosticText() {
         assertThat(SensitiveDataRedactor.redactText("Delivery to \"mei..li@school\"@localhost or o'neil@school."))
                 .isEqualTo("Delivery to " + TEXT_REDACTED + " or " + TEXT_REDACTED + ".");

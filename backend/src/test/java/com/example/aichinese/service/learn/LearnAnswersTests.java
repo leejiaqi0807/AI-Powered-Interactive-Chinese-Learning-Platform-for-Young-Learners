@@ -47,8 +47,19 @@ class LearnAnswersTests {
     void translationAcceptsTheTimePhraseBeforeOrAfterTheSubjectWhileListeningRequiresTheSpokenOrder(
             String reference, String alternative) {
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, reference, alternative)).isTrue();
+        assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, alternative, reference)).isTrue();
+        assertThat(LearnAnswers.isCorrect(LearnQuestionType.LISTEN_BUILD, alternative, reference)).isFalse();
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.LISTEN_BUILD, reference, alternative)).isFalse();
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, reference, "我 很 昨天 忙")).isFalse();
+    }
+
+    @Test
+    void mixingRepeatedTilesDoesNotLeaveTheAnswerAtTheFrontWhenAnotherOrderIsPossible() {
+        List<String> answer = List.of("看", "看");
+        // This shuffle leaves 看 看 你 看. Rotating once still reveals 看 看.
+        List<String> mixed = LearnAnswers.mixedTiles(answer, List.of("你", "看"), 259);
+        assertThat(mixed).containsExactlyInAnyOrder("看", "看", "你", "看");
+        assertThat(mixed.subList(0, 2)).isNotEqualTo(answer);
     }
 
     /** A question about 大 (dà) whose answers are Chinese too: the verdict reads 小 with its own pinyin. */

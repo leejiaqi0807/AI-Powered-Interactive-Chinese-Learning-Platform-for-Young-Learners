@@ -156,7 +156,7 @@
                       :aria-busy="publishingId === row.id"
                       :aria-label="t('adminLearning.publishQuestionLabel', { question: row.prompt })"
                       data-testid="publish-question"
-                      @click.stop="setQuestionPublished(row.id, true)"
+                      @click.stop="setQuestionPublished(row, true)"
                     >
                       {{ t('adminLearning.publish') }}
                     </button>
@@ -185,7 +185,13 @@
       </template>
     </section>
 
-    <UnitDetail v-if="unitId !== null" :unit-id="unitId" @close="unitId = null" @changed="onUnitChanged" />
+    <UnitDetail
+      v-if="unitId !== null"
+      :unit-id="unitId"
+      @close="unitId = null"
+      @changed="onUnitChanged"
+      @stale="path.reload"
+    />
     <LevelCheckQuestionDrawer
       v-if="questionId !== undefined"
       :question-id="questionId"
@@ -219,7 +225,8 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
-import type { LevelCheckQuestionDetail, PublishStatus } from '@/types/learn'
+import type { LevelCheckQuestionDetail, LevelCheckQuestionRow, PublishStatus } from '@/types/learn'
+import { apiErrorStatus } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatBadgeCount, formatNumber } from '@/utils/format'
 import { hskLevelName } from '@/utils/hsk'
@@ -292,25 +299,29 @@ function onQuestionSaved(question: LevelCheckQuestionDetail, previousStatus: Pub
   const published = question.status === 'PUBLISHED'
   questionId.value = undefined
   questionActionFailure.value = null
-  if (previousStatus !== 'PUBLISHED' && published) showPublished(question.id)
+  if (previousStatus !== 'PUBLISHED' && published) showPublished(question)
   else if (previousStatus === null) showToast(t('adminLearning.questionAddedDraft'))
   else showToast(t(published ? 'adminLearning.questionSaved' : 'adminLearning.questionSavedDraft'))
   void questions.reload()
 }
 
-/** "Question published. It can now appear in level checks.", with the Undo that makes it a draft again. */
-function showPublished(id: number): void {
-  showToast(t('adminLearning.questionPublished'), {
-    label: t('common.undo'),
-    run: () => void setQuestionPublished(id, false),
-  })
+function showPublished(receipt: LevelCheckQuestionRow | null): void {
+  showToast(
+    t('adminLearning.questionPublished'),
+    receipt
+      ? {
+          label: t('common.undo'),
+          run: () => void setQuestionPublished(receipt, false),
+        }
+      : undefined,
+  )
 }
 
 /**
  * Publishes a draft question from its row, as it is stored (A4.16), or, as the Undo of Publish, makes it a draft again
  * so new learners are not asked it; then lists the questions again.
  */
-async function setQuestionPublished(id: number, publish: boolean): Promise<void> {
+async function setQuestionPublished({ id, updatedAt }: LevelCheckQuestionRow, publish: boolean): Promise<void> {
   if (publishingId.value !== null || questionId.value !== undefined) return
   const hadFocus = Boolean(document.activeElement && questionsTableRef.value?.contains(document.activeElement))
   hideToast()
@@ -318,16 +329,17 @@ async function setQuestionPublished(id: number, publish: boolean): Promise<void>
   publishingId.value = id
   questionActionFailure.value = null
   try {
-    await adminLearningApi.setQuestionPublished(id, publish)
+    const updated = await adminLearningApi.setQuestionPublished(id, publish, updatedAt)
     if (isStale()) return
     await questions.reload()
     if (isStale()) return
-    if (publish) showPublished(id)
+    if (publish) showPublished(updated.fromReadback ? null : updated)
     else showToast(t('adminLearning.questionUnpublished'))
   } catch (reason) {
     if (!isStale()) {
       const failed = publish ? 'adminLearning.questionPublishFailed' : 'adminLearning.saveFailed'
       questionActionFailure.value = { reason, fallback: () => t(failed) }
+      if (apiErrorStatus(reason) === 409) await questions.reload()
     }
   } finally {
     if (!isUnmounted()) publishingId.value = null

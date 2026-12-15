@@ -71,6 +71,17 @@ class RewardRulesTests {
     }
 
     @Test
+    void progressReservesZeroAndOneHundredForTheActualEndpoints() {
+        assertThat(RewardRules.progressPercent(0, 0)).isZero();
+        assertThat(RewardRules.progressPercent(0, 500)).isZero();
+        assertThat(RewardRules.progressPercent(1, 500)).isOne();
+        assertThat(RewardRules.progressPercent(2, 3)).isEqualTo(67);
+        assertThat(RewardRules.progressPercent(499, 500)).isEqualTo(99);
+        assertThat(RewardRules.progressPercent(500, 500)).isEqualTo(100);
+        assertThat(RewardRules.accuracyPercent(499, 500)).isEqualTo(100);
+    }
+
+    @Test
     void aRankOpensEveryHundredXp() {
         assertThat(RewardRules.rankXp(1)).isZero();
         assertThat(RewardRules.rankXp(3)).isEqualTo(200);

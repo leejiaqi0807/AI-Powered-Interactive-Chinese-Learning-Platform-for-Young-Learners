@@ -42,6 +42,7 @@ import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearnLessonRepository;
+import com.example.aichinese.repository.LearnLessonRepository.LessonAccess;
 import com.example.aichinese.repository.LearnLessonRepository.PathEntry;
 import com.example.aichinese.repository.LearnQuestionRepository;
 import com.example.aichinese.repository.LearnUnitPhraseRepository;
@@ -83,7 +84,7 @@ public class LearnPathService {
 
     @Transactional(readOnly = true)
     public LearnPathResponse path(StudentProfile student) {
-        LearnPathModel model = model(student);
+        LearnPathModel model = new LearnPathModel(lessonRepository.findStudentPath(student.getId()), null);
         Map<Long, Long> questionCounts = questionRepository.countPerCheckpoint().stream()
                 .collect(Collectors.toMap(row -> row.getId(), row -> row.getTotal()));
         Optional<StopNode> nextStop = model.next();
@@ -122,13 +123,13 @@ public class LearnPathService {
     @Transactional(readOnly = true)
     public LessonPlayResponse lesson(SecurityUserDetails currentUser, Long lessonId) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        LearnLesson lesson = openStop(model(student), lessonId).lesson();
+        LessonAccess lesson = openLesson(student, lessonId);
         List<LearnQuestion> questions = playableQuestions(lessonId);
         HintPolicyService.Run run = hintPolicyService.startRun(student, hintScope(lessonId));
         return new LessonPlayResponse(
-                lesson.getTitle(),
-                lesson.getLessonKind(),
-                lesson.getLessonKind() == LearnLessonKind.CHECKPOINT ? RewardRules.CHECKPOINT_PASS_PERCENT : null,
+                lesson.title(),
+                lesson.kind(),
+                lesson.kind() == LearnLessonKind.CHECKPOINT ? RewardRules.CHECKPOINT_PASS_PERCENT : null,
                 questions.stream().map(question -> gradable(question).view(question.getId())).toList(),
                 run.startedAt(),
                 run.signature());
@@ -139,18 +140,16 @@ public class LearnPathService {
     public AnswerCheckResponse check(
             SecurityUserDetails currentUser, Long lessonId, QuestionAnswerRequest answer, UUID operationId) {
         StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
-        StopNode stop = openStop(model(student), lessonId);
-        LearnQuestion question = lessonQuestion(lessonId, answer.questionId());
         return receipts.run(operationId, currentUser.getUserId(), List.of("learn.check", lessonId, answer),
-                AnswerCheckResponse.class, () -> check(student, stop, question, answer.answer()));
+                AnswerCheckResponse.class, () -> check(student, openLesson(student, lessonId).title(),
+                        lessonQuestion(lessonId, answer.questionId()), answer.answer()));
     }
 
-    private AnswerCheckResponse check(StudentProfile student, StopNode stop, LearnQuestion question, String given) {
+    private AnswerCheckResponse check(StudentProfile student, String title, LearnQuestion question, String given) {
         GradableItem item = gradable(question);
         AnswerCheckResponse result = item.check(given);
         if (!result.correct()) {
-            mistakeService.record(student, MistakeSource.LEARN, mistakeRef(question), stop.lesson().getTitle(), item,
-                    given, false);
+            mistakeService.record(student, MistakeSource.LEARN, mistakeRef(question), title, item, given, false);
         }
         return result;
     }
@@ -164,8 +163,7 @@ public class LearnPathService {
     public HintDto.Step hint(SecurityUserDetails currentUser, Long lessonId, HintDto.QuestionRequest request) {
         StudentProfile student = accessService.requireStudent(currentUser);
         hintPolicyService.requireHintsOn(student);
-        StopNode stop = openStop(model(student), lessonId);
-        if (stop.lesson().getLessonKind() == LearnLessonKind.CHECKPOINT) {
+        if (openLesson(student, lessonId).kind() == LearnLessonKind.CHECKPOINT) {
             throw new ResponseStatusException(BAD_REQUEST, "Checkpoints have no hints.");
         }
         LearnQuestion question = lessonQuestion(lessonId, request.questionId());
@@ -188,18 +186,18 @@ public class LearnPathService {
     public LessonCompleteResponse complete(
             SecurityUserDetails currentUser, Long lessonId, LessonCompleteRequest request, UUID operationId) {
         StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
+        // A committed result still belongs to this learner if the unit left the path before the response arrived.
+        return receipts.run(operationId, currentUser.getUserId(), List.of("learn.complete", lessonId, request),
+                LessonCompleteResponse.class, () -> complete(student, lessonId, request));
+    }
+
+    private LessonCompleteResponse complete(StudentProfile student, Long lessonId, LessonCompleteRequest request) {
         // Acquire the student's XP lock before reading the path so concurrent completions serialize cleanly.
         XpService.XpSession session = xpService.begin(student);
         List<PathEntry> entries = lessonRepository.findStudentPath(session.student().getId());
         LearnPathModel before = new LearnPathModel(entries, null);
-        StopNode stop = openStop(before, lessonId);
-        return receipts.run(operationId, currentUser.getUserId(), List.of("learn.complete", lessonId, request),
-                LessonCompleteResponse.class, () -> complete(session, entries, before, stop, request));
-    }
-
-    private LessonCompleteResponse complete(
-            XpService.XpSession session, List<PathEntry> entries, LearnPathModel before, StopNode stop,
-            LessonCompleteRequest request) {
+        StopNode stop = before.stop(lessonId).orElseThrow(LearnPathService::missingLesson);
+        requireUnlocked(stop.state() == StopState.LOCKED);
         LearnLesson lesson = stop.lesson();
         List<LearnQuestion> questions = playableQuestions(lesson.getId());
         Map<Long, String> answers =
@@ -333,19 +331,22 @@ public class LearnPathService {
                 stop.state() == StopState.LOCKED ? stop.unlockAfter().getTitle() : null);
     }
 
-    /** The path as this student sees it now. */
-    private LearnPathModel model(StudentProfile student) {
-        return new LearnPathModel(lessonRepository.findStudentPath(student.getId()), null);
+    private LessonAccess openLesson(StudentProfile student, Long lessonId) {
+        LessonAccess lesson = lessonRepository.findLessonAccess(student.getId(), lessonId)
+                .orElseThrow(LearnPathService::missingLesson);
+        requireUnlocked(lesson.locked());
+        return lesson;
     }
 
-    private static StopNode openStop(LearnPathModel model, Long lessonId) {
-        StopNode stop = model.stop(lessonId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This lesson is not on the learning path."));
-        if (stop.state() == StopState.LOCKED) {
+    private static ResponseStatusException missingLesson() {
+        return new ResponseStatusException(NOT_FOUND, "This lesson is not on the learning path.");
+    }
+
+    private static void requireUnlocked(boolean locked) {
+        if (locked) {
             throw new ResponseStatusException(CONFLICT,
                     "This lesson is still locked. Finish the lessons before it first.");
         }
-        return stop;
     }
 
     private LearnLessonCompletion recordCompletion(StudentProfile student, LearnLesson lesson, int accuracy, LocalDateTime now) {

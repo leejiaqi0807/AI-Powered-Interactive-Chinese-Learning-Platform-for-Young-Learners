@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { axiosResponse, expectRequests, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
+import {
+  axiosHttpError,
+  axiosResponse,
+  expectRequests,
+  installAxiosCapture,
+  restoreAxiosAdapterAfterEach,
+} from '@/test/axiosCapture'
 
 import { publicClassesApi, studentClassesApi, videoBlob } from './classes'
 
@@ -17,7 +23,7 @@ describe('class API wrappers', () => {
       [() => studentClassesApi.catalogueMembership(), 'GET /students/classes/catalogue/membership'],
       [() => studentClassesApi.classPage(7), 'GET /students/classes/7'],
       [() => studentClassesApi.join(7), 'POST /students/classes/7/join'],
-      [() => studentClassesApi.leave(7), 'POST /students/classes/7/leave'],
+      [() => studentClassesApi.leave(7, 37), 'POST /students/classes/7/leave'],
       [() => studentClassesApi.lesson(11), 'GET /students/classes/lessons/11'],
       [() => studentClassesApi.markVideoWatched(11, 3), 'POST /students/classes/lessons/11/video/watched'],
       [() => studentClassesApi.activity('FLASHCARDS', 3), 'GET /students/classes/activities/flashcards/3'],
@@ -32,7 +38,10 @@ describe('class API wrappers', () => {
       [() => studentClassesApi.clearAnswer(40, 1), 'DELETE /students/classes/quiz-attempts/40/answers/1'],
       [() => studentClassesApi.hint(40, 1), 'POST /students/classes/quiz-attempts/40/hint'],
       [() => studentClassesApi.discardAttempt(40), 'DELETE /students/classes/quiz-attempts/40'],
-      [() => studentClassesApi.submitQuiz(40), 'POST /students/classes/quiz-attempts/40/submit'],
+      [
+        () => studentClassesApi.submitQuiz(40, [{ questionId: 1, optionId: 2 }]),
+        'POST /students/classes/quiz-attempts/40/submit',
+      ],
       [() => studentClassesApi.quizResult(40), 'GET /students/classes/quiz-attempts/40'],
     ])
 
@@ -43,6 +52,8 @@ describe('class API wrappers', () => {
     await studentClassesApi.saveAnswer(40, { questionId: 1, optionId: 2 })
     await studentClassesApi.hint(40, 1)
     await studentClassesApi.markVideoWatched(11, 3)
+    await studentClassesApi.join(7, 'my-join')
+    await studentClassesApi.leave(7, 37)
 
     expect(calls[0]?.params).toEqual({ page: 1, size: 12 })
     expect(calls[1]?.data).toEqual({ pairs: [{ wordId: 1, meaning: 'tea' }] })
@@ -50,6 +61,34 @@ describe('class API wrappers', () => {
     expect(calls[3]?.data).toEqual({ questionId: 1, optionId: 2 })
     expect(calls[4]?.data).toEqual({ questionId: 1 })
     expect(calls[5]?.params).toEqual({ videoId: 3 })
+    expect(calls[6]?.params).toEqual({ requestId: 'my-join' })
+    expect(calls[7]?.params).toEqual({ expectedEnrolmentId: 37 })
+  })
+
+  it('checks the submitted attempt once after a lost response without submitting twice', async () => {
+    const calls = installAxiosCapture((config) => {
+      if (config.method === 'post') throw new Error('offline')
+      return axiosResponse(config, 200, { success: true, data: { attemptId: 40 } })
+    })
+    const expectedAnswers = [
+      { questionId: 1, optionId: 2 },
+      { questionId: 2, answerText: '你好' },
+    ]
+    await expect(studentClassesApi.submitQuiz(40, expectedAnswers)).resolves.toEqual({ attemptId: 40 })
+    expect(calls).toMatchObject([
+      { method: 'POST', url: '/students/classes/quiz-attempts/40/submit', data: { expectedAnswers } },
+      { method: 'GET', url: '/students/classes/quiz-attempts/40' },
+    ])
+  })
+
+  it('does not treat a stale answer conflict as a lost submission', async () => {
+    const calls = installAxiosCapture((config) => {
+      throw axiosHttpError(config, 409, {})
+    })
+    await expect(studentClassesApi.submitQuiz(40, [{ questionId: 1, optionId: 2 }])).rejects.toMatchObject({
+      response: { status: 409 },
+    })
+    expect(calls).toHaveLength(1)
   })
 
   it('downloads an uploaded lesson video blob, stripping /api/v1 and forwarding timeout and abort signal', async () => {

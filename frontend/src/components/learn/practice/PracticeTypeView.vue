@@ -49,11 +49,11 @@
         <h2 :id="`${baseId}-title`" class="sr-only">{{ selected.title }} · {{ meta }}</h2>
 
         <StatePanel
-          v-if="detail.error.value"
+          v-if="invalidated.error.value || (detail.error.value && !removedAfterCompletion)"
           class="practice-stage-state"
           tone="error"
           :title="t('practice.setError')"
-          :message="detail.error.value"
+          :message="invalidated.error.value ?? detail.error.value ?? undefined"
           @retry="retryDetail"
         />
         <StatePanel
@@ -68,6 +68,7 @@
           v-bind="completion"
           :set="detail.data.value"
           :busy="restarting"
+          :available="!!listed && !removedAfterCompletion"
           @again="practiseAgain"
         />
         <!-- A set read again gets a new player: a run never goes on over a set replaced under it. -->
@@ -92,14 +93,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef, useId, watch, type Component } from 'vue'
+import { computed, provide, shallowRef, useId, watch, type Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { practiceApi } from '@/api/learn'
 import StatePanel from '@/components/common/StatePanel.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useRecordById, useResource } from '@/composables/useResource'
+import { useRecordById, useRequestFailure, useResource } from '@/composables/useResource'
 import { PRACTICE_ACTIVITIES, practiceSetRoute } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSetSummary, PracticeType } from '@/types/learn'
@@ -112,6 +113,7 @@ import PracticeSetList from './PracticeSetList.vue'
 import type { PracticeCompletion } from './practiceTypes'
 import SetDoneCard from './SetDoneCard.vue'
 import TracingPlayer from './TracingPlayer.vue'
+import { practiceInvalidated } from './usePracticeRun'
 import { useRankUpLater } from './useRankUpLater'
 
 /**
@@ -139,16 +141,26 @@ const setList = computed(() => sets.data.value ?? [])
 
 const hasSetLink = computed(() => route.query.set !== undefined)
 const defaultSet = computed(() => setList.value.find((item) => !item.done) ?? setList.value[0] ?? null)
-const selected = computed<PracticeSetSummary | null>(() => {
+const listed = computed<PracticeSetSummary | null>(() => {
   if (!hasSetLink.value) return defaultSet.value
   const wanted = parseRecordId(route.query.set)
   return setList.value.find((item) => item.id === wanted) ?? null
 })
 
+// The catalogue can change between saving a result and reloading the list. Keep only the finished run's receipt.
+const receiptSet = shallowRef<PracticeSetSummary | null>(null)
+const selected = computed(
+  () => listed.value ?? (receiptSet.value?.id === parseRecordId(route.query.set) ? receiptSet.value : null),
+)
 const selectedId = computed(() => selected.value?.id ?? null)
 const detail = useRecordById(selectedId, (id) => practiceApi.set(props.type, id))
 
 const completion = shallowRef<PracticeCompletion | null>(null)
+const removedAfterCompletion = computed(() => !!completion.value && detail.errorStatus.value === 404)
+const invalidated = useRequestFailure()
+provide(practiceInvalidated, (reason) => {
+  if (!completion.value) invalidated.failure.value = { reason }
+})
 const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => completion.value?.result.xp ?? null)
 /** Practise again is reading the set again. */
 const restarting = detail.pending
@@ -166,6 +178,8 @@ const meta = computed(() => {
 })
 
 watch(selectedId, () => {
+  invalidated.failure.value = null
+  receiptSet.value = null
   completion.value = null
 })
 
@@ -178,6 +192,7 @@ async function onFinished(done: PracticeCompletion): Promise<void> {
     await router.replace({ query: { ...route.query, set: finished.id } })
   }
   if (detail.data.value !== finished || selectedId.value !== finished.id) return
+  receiptSet.value = selected.value
   completion.value = done
   // If a guard kept us on the default route, reloading would immediately hide the receipt.
   if (parseRecordId(route.query.set) === finished.id) void sets.reload()
@@ -193,12 +208,24 @@ async function practiseAgain(): Promise<void> {
   dismissRankUp()
   await detail.reload()
   if (completion.value !== previous) return
+  if (removedAfterCompletion.value) {
+    void sets.reload()
+    return
+  }
   // A failed read shows its panel (Try again comes back here); another set opened meanwhile has its own run.
-  if (!detail.error.value) completion.value = null
+  if (!detail.error.value) {
+    receiptSet.value = null
+    completion.value = null
+  }
 }
 
 /** Try again after a failed read: a failed Practise again tries that again, so its run still starts on a fresh copy. */
 function retryDetail(): void {
+  if (invalidated.failure.value || detail.errorStatus.value === 404) {
+    invalidated.failure.value = null
+    detail.replace(null)
+    void sets.reload()
+  }
   if (completion.value) void practiseAgain()
   else void detail.reload()
 }

@@ -50,8 +50,9 @@ const accountUser = shallowRef<{ id: number } | null>(null)
 /** The AppBrand stub shows where the logo leads. */
 const AppBrandStub = { props: ['to'], template: '<a class="brand-stub" :href="to">MandarinSpark</a>' }
 
-function mountPage(kind: 'not-found' | 'unauthorized' | 'maintenance'): VueWrapper {
+function mountPage(kind: 'not-found' | 'unauthorized' | 'maintenance', attachTo?: HTMLElement): VueWrapper {
   return mount(SystemStatusPage, {
+    attachTo,
     props: { kind },
     global: { stubs: { AppBrand: AppBrandStub, IconGlyph: true, LanguageSwitcher: true } },
   })
@@ -183,7 +184,7 @@ describe('SystemStatusPage 403', () => {
     signInAs('STUDENT')
     route.query = { redirect: '/student/classes/12/lessons/34' }
     join.mockRejectedValueOnce(new Error('offline'))
-    const wrapper = mountPage('unauthorized')
+    const wrapper = mountPage('unauthorized', document.body)
 
     await wrapper.get('[data-testid="system-join"]').trigger('click')
     await flushPromises()
@@ -191,6 +192,7 @@ describe('SystemStatusPage 403', () => {
     expect(wrapper.get('[data-testid="system-join-error"]').text()).toBe('The class could not be joined. Try again.')
     expect(router.replace).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="system-join"]').text()).toBe('Join class')
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="system-join"]').element)
   })
 
   it.each(['account', 'visit'] as const)(

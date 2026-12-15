@@ -44,10 +44,11 @@ public final class PersonalDataRedactor {
             "(?:" + QUOTED_MAILBOX + "|(?<!" + MAILBOX_CHAR + ")" + MAILBOX_CHAR + "++|(?<!\\p{IsHan})\\p{IsHan}++)[@＠]"
                     + "(?:" + ADDRESS_LITERAL + "|" + DOTTED_DOMAIN + "|" + LOCAL_DOMAIN + ")");
 
-    private static final String SEP = "[ \\u00A0\\u202F\\u3000\\u2011\\u2013－-]";
+    // Pasted number groups can have several spaces around a dash, but must not span lines.
+    private static final String SEP = "(?:[\\p{Zs}\\t]*+\\p{Pd}[\\p{Zs}\\t]*+|[\\p{Zs}\\t]++)";
 
     private static final Pattern NRIC = Pattern.compile(
-            "(?<![\\d+＋\\u2011\\u2013－-])(?:\\d{6}" + SEP + "\\d{2}" + SEP + "\\d{4}|\\d{12})(?![\\d\\u2011\\u2013－-])",
+            "(?<![\\d+＋\\p{Pd}])(?:\\d{6}" + SEP + "\\d{2}" + SEP + "\\d{4}|\\d{12})(?![\\d\\p{Pd}])",
             Pattern.UNICODE_CHARACTER_CLASS);
 
     private static final Pattern PHONE = Pattern.compile(

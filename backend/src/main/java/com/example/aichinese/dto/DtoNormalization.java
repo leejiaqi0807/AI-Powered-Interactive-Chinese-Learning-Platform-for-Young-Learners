@@ -12,8 +12,8 @@ import com.example.aichinese.util.TextUtils;
 public final class DtoNormalization {
 
     private static final String REDACTED = "<redacted>";
-    /** Rejects ASCII/Unicode control and format characters while allowing empty values to be handled by {@code @NotBlank}. */
-    public static final String NO_CONTROL_CHARS_PATTERN = "^[^\\p{Cc}\\p{Cf}]*$";
+    /** Single-line names exclude controls, formatting, unpaired surrogates and Unicode line separators. */
+    public static final String NO_CONTROL_CHARS_PATTERN = "^[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]*$";
     /** Requires at least one non-space character (matching {@link TextUtils#isSpace(int)}) when a nullable field is present. */
     public static final String NON_BLANK_PATTERN = "(?sU).*[^\\s\\p{javaWhitespace}\\x{FEFF}].*";
 

@@ -1,5 +1,6 @@
 package com.example.aichinese.controller;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -80,27 +81,30 @@ public class AdminPracticeLibraryController {
     public ApiResponse<AdminPracticeSetDetailResponse> publish(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
-            @PathVariable Long setId) {
+            @PathVariable Long setId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Practice set published.",
-                practiceLibraryService.publish(currentUser, LearnParams.practiceType(type), setId));
+                practiceLibraryService.publish(currentUser, LearnParams.practiceType(type), setId, expectedUpdatedAt));
     }
 
     @PostMapping("/{type}/{setId}/unpublish")
     public ApiResponse<AdminPracticeSetDetailResponse> unpublish(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
-            @PathVariable Long setId) {
+            @PathVariable Long setId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Practice set unpublished.",
-                practiceLibraryService.unpublish(currentUser, LearnParams.practiceType(type), setId));
+                practiceLibraryService.unpublish(currentUser, LearnParams.practiceType(type), setId, expectedUpdatedAt));
     }
 
     @PostMapping("/{type}/{setId}/archive")
     public ApiResponse<AdminPracticeSetDetailResponse> archive(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
-            @PathVariable Long setId) {
+            @PathVariable Long setId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Practice set archived.",
-                practiceLibraryService.archive(currentUser, LearnParams.practiceType(type), setId));
+                practiceLibraryService.archive(currentUser, LearnParams.practiceType(type), setId, expectedUpdatedAt));
     }
 
     /** Restore (from the list): the set comes back as a draft. */
@@ -108,9 +112,10 @@ public class AdminPracticeLibraryController {
     public ApiResponse<AdminPracticeSetDetailResponse> restore(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
-            @PathVariable Long setId) {
+            @PathVariable Long setId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Practice set restored.",
-                practiceLibraryService.restore(currentUser, LearnParams.practiceType(type), setId));
+                practiceLibraryService.restore(currentUser, LearnParams.practiceType(type), setId, expectedUpdatedAt));
     }
 
     /** The Undo of Archive: the set goes back to the status it had before. */
@@ -118,8 +123,9 @@ public class AdminPracticeLibraryController {
     public ApiResponse<AdminPracticeSetDetailResponse> unarchive(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
-            @PathVariable Long setId) {
+            @PathVariable Long setId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Practice set restored.",
-                practiceLibraryService.unarchive(currentUser, LearnParams.practiceType(type), setId));
+                practiceLibraryService.unarchive(currentUser, LearnParams.practiceType(type), setId, expectedUpdatedAt));
     }
 }

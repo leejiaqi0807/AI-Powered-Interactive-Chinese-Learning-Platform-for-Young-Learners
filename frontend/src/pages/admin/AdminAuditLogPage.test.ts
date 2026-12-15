@@ -99,6 +99,66 @@ describe('AdminAuditLogPage', () => {
     expect(overview.auditLog).toHaveBeenCalledTimes(1)
   })
 
+  it('validates a newer server action before loading or exporting a linked page', async () => {
+    const options = deferred<string[]>()
+    overview.auditActions.mockReturnValueOnce(options.promise)
+    const code = 'NEW_SERVER_EVENT'
+    overview.auditLog.mockResolvedValue(pageOf([entry({ actionType: code })], 1, 25))
+    const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?action=' + code + '&page=2')
+    const exportButton = wrapper.get('[data-testid="admin-audit-export"]')
+    expect(exportButton.attributes('disabled')).toBeDefined()
+    expect(overview.auditLog).not.toHaveBeenCalled()
+    options.resolve([code])
+    await flushPromises()
+    expect(overview.auditLog).toHaveBeenCalledWith({ actionType: code, page: 1, size: 10 })
+    expect(wrapper.get('[data-testid="admin-audit-row"]').text()).toContain(code)
+    expect(wrapper.text()).not.toContain('auditActions.action')
+    expect(exportButton.attributes('disabled')).toBeUndefined()
+    const select = wrapper.get<HTMLSelectElement>('[data-testid="admin-audit-action"]')
+    expect(select.element.value).toBe(code)
+    await select.setValue('')
+    await flushPromises()
+    await select.setValue(code)
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ action: code })
+    expect(select.element.value).toBe(code)
+  })
+
+  it('keeps the date range and search being edited when a linked action is confirmed late', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const options = deferred<string[]>()
+    overview.auditActions.mockReturnValueOnce(options.promise)
+    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?action=NEW_EVENT&from=2026-05-10')
+    const to = wrapper.get<HTMLInputElement>('#admin-audit-to')
+    await to.setValue('2026-05-03')
+    await wrapper.get('#admin-audit-search').setValue('Daniel')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+    options.resolve(['NEW_EVENT'])
+    await flushPromises()
+
+    expect(to.element.value).toBe('2026-05-03')
+    expect(wrapper.get<HTMLInputElement>('#admin-audit-search').element.value).toBe('Daniel')
+    expect(wrapper.get('[data-testid="admin-audit-export"]').attributes('disabled')).toBeDefined()
+    expect(overview.auditLog).not.toHaveBeenCalled()
+    await to.setValue('2026-05-31')
+    await flushPromises()
+    expect(overview.auditLog).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ keyword: 'Daniel', actionType: 'NEW_EVENT', to: '2026-05-31' }),
+    )
+  })
+
+  it('warns only when matching events exceed the audit CSV limit', async () => {
+    overview.auditLog
+      .mockResolvedValueOnce(pageOf([entry()], 0, 5001))
+      .mockResolvedValueOnce(pageOf([entry()], 0, 5000))
+    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log')
+    expect(wrapper.text()).toContain('only the latest 5,000 matching records')
+    await wrapper.get('[data-testid="admin-audit-action"]').setValue('ADMIN_USER_DEACTIVATE')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('only the latest')
+  })
+
   it('ignores an action in the address that the log does not name', async () => {
     const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?action=NOT_AN_ACTION')
 

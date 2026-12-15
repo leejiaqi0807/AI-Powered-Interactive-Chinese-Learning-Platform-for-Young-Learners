@@ -81,6 +81,13 @@ public final class RewardRules {
         return total <= 0 ? 0 : (int) Math.round(correct * 100.0 / total);
     }
 
+    /** The UI uses 0 for “not started” and 100 for “complete”, even in a large catalogue. */
+    public static int progressPercent(long completed, long total) {
+        if (completed <= 0 || total <= 0) return 0;
+        if (completed >= total) return 100;
+        return Math.clamp(accuracyPercent(completed, total), 1, 99);
+    }
+
     /** The total XP rank {@code rank} opens at (Rank 1 at 0, Rank 2 at 100, ...). */
     public static int rankXp(int rank) {
         return (Math.max(1, rank) - 1) * XP_PER_LEVEL;

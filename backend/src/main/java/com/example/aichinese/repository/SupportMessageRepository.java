@@ -10,13 +10,25 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.example.aichinese.dto.support.LearnerSupport;
 import com.example.aichinese.entity.SupportMessage;
 import com.example.aichinese.entity.UploadedFile;
 
 public interface SupportMessageRepository extends JpaRepository<SupportMessage, Long> {
 
+    // Appends hold the request lock. ID order agrees with latestMessageId even across server clock changes.
     @EntityGraph(attributePaths = { "author", "attachment" })
-    List<SupportMessage> findByRequestIdOrderByCreatedAtAscIdAsc(Long requestId);
+    List<SupportMessage> findByRequestIdOrderByIdAsc(Long requestId);
+
+    @Query("""
+            select new com.example.aichinese.dto.support.LearnerSupport$Message(
+                m.id, m.fromSupport, m.body, m.createdAt)
+            from SupportMessage m
+            where m.request.id = :requestId
+              and (m.fromSupport = false or m.deliveryStatus in (ACCEPTED, IN_APP))
+            order by m.id
+            """)
+    List<LearnerSupport.Message> findLearnerMessages(@Param("requestId") Long requestId);
 
     @Query("select max(m.id) from SupportMessage m where m.request.id = :requestId")
     Long latestMessageId(@Param("requestId") Long requestId);

@@ -60,6 +60,66 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     private UploadProperties uploadProperties;
 
     @Test
+    void staleEditorsCannotPublishOverwriteOrDiscardSomeoneElsesLessonDraft() throws Exception {
+        String admin = api.adminToken();
+        var course = api.publishedClass(admin, "Revision checks " + uniqueSuffix(), "Live");
+        String path = ADMIN + "/lessons/" + course.lessonId();
+        String previous = api.data(mockMvc.perform(api.authGet(path, admin)).andReturn()).required("updatedAt").asText();
+        var saved = api.data(mockMvc.perform(api.jsonPut(path + "/content", admin, content("First draft"))
+                        .param("expectedUpdatedAt", previous))
+                .andExpect(status().isOk()).andReturn());
+        String first = saved.required("updatedAt").asText();
+        assertThat(first).isNotEqualTo(previous);
+        var updated = api.data(mockMvc.perform(api.jsonPut(path + "/quizzes/" + saved.at("/quiz/id").asLong(),
+                        admin, Map.of("hintsAllowed", false)).param("expectedUpdatedAt", first))
+                .andExpect(status().isOk()).andReturn());
+        String latest = updated.required("updatedAt").asText();
+        assertThat(latest).isNotEqualTo(first);
+        for (var change : List.of(api.authPost(path + "/publish", admin), api.authPost(path + "/archive", admin),
+                api.authDelete(path + "/revision", admin), api.authDelete(path + "/video", admin),
+                api.authDelete(path + "/questions/" + updated.at("/quiz/questions/0/id").asLong(), admin),
+                api.jsonPut(path + "/content", admin, content("Stale edit")))) {
+            mockMvc.perform(change.param("expectedUpdatedAt", first)).andExpect(status().isConflict());
+        }
+        var discarded = api.data(mockMvc.perform(api.authDelete(path + "/revision", admin)
+                        .param("expectedUpdatedAt", latest))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.title").value("Live")).andReturn());
+        assertThat(discarded.required("updatedAt").asText()).isNotIn(first, latest, previous);
+        mockMvc.perform(api.authPost(path + "/archive", admin).param("expectedUpdatedAt", previous))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void deletingADraftChecksChangesToItsLessonsAndUnitRenameChecksTheUnit() throws Exception {
+        String admin = api.adminToken();
+        long id = api.draftClass(admin, "Draft protection " + uniqueSuffix());
+        long unit = api.unit(admin, id, "First unit");
+        long lesson = api.draftLesson(admin, unit, "First lesson");
+        String path = ADMIN + "/classes/" + id;
+        var before = api.data(mockMvc.perform(api.authGet(path, admin)).andReturn());
+        String classVersion = before.required("updatedAt").asText();
+        String unitVersion = before.requiredAt("/units/0/updatedAt").asText();
+        api.readyLesson(admin, lesson);
+        mockMvc.perform(api.authDelete(path, admin).param("expectedUpdatedAt", classVersion))
+                .andExpect(status().isConflict());
+        String revision = before.required("detailsRevision").asText();
+        var edited = details("Updated details " + uniqueSuffix(), 2);
+        mockMvc.perform(api.jsonPut(path, admin, edited).param("expectedRevision", revision)
+                        .param("expectedUpdatedAt", classVersion))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPut(path, admin, edited).param("expectedRevision", revision))
+                .andExpect(status().isOk());
+        String unitPath = ADMIN + "/units/" + unit;
+        var renamed = api.data(mockMvc.perform(api.jsonPut(unitPath, admin, Map.of("title", "Edited"))
+                        .param("expectedUpdatedAt", unitVersion))
+                .andExpect(status().isOk()).andReturn());
+        mockMvc.perform(api.jsonPut(unitPath, admin, Map.of("title", "Older edit")).param("expectedUpdatedAt", unitVersion))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authDelete(path, admin).param("expectedUpdatedAt", renamed.required("updatedAt").asText()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void newlyAuthoredActivitiesUseTheirLessonSlotsRegardlessOfInsertionOrder() throws Exception {
         String admin = api.adminToken();
         long classId = api.draftClass(admin, "Activity slots " + uniqueSuffix());
@@ -306,7 +366,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         LearningModule unit = entityManager.find(LearningModule.class, moduleId);
         assertThat(entityManager.contains(unit)).isTrue();
 
-        authoring.deleteClass(admin, classId);
+        authoring.deleteClass(admin, classId, null);
         entityManager.flush();
 
         assertThat(entityManager.find(LearningModule.class, moduleId)).isNull();
@@ -774,10 +834,12 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         Long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Fruit"), "Ordering fruit");
         String path = ADMIN + "/lessons/" + lessonId;
         String quizzes = path + "/quizzes?operationId=" + UUID.randomUUID();
+        String original = api.data(mockMvc.perform(api.authGet(path, admin)).andReturn()).required("updatedAt").asText();
         String activities = path + "/activities?operationId=" + UUID.randomUUID();
         var quiz = Map.of("title", "Fruit", "hintsAllowed", false);
         var activity = Map.of("type", "FLASHCARDS", "title", "Fruit cards", "cards", List.of());
-        var created = api.data(mockMvc.perform(api.jsonPost(quizzes, admin, quiz)).andExpect(status().isOk()).andReturn());
+        var created = api.data(mockMvc.perform(api.jsonPost(quizzes, admin, quiz).param("expectedUpdatedAt", original))
+                .andExpect(status().isOk()).andReturn());
         long quizId = created.required("quiz").path("id").asLong();
         mockMvc.perform(api.jsonPost(activities, admin, activity)).andExpect(status().isOk());
         String questions = path + "/quizzes/" + quizId + "/questions?operationId=" + UUID.randomUUID();
@@ -786,7 +848,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
 
         for (var retry : List.of(api.jsonPost(quizzes, admin, quiz), api.jsonPost(activities, admin, activity),
                 api.jsonPost(questions, admin, question))) {
-            mockMvc.perform(retry).andExpect(status().isOk())
+            mockMvc.perform(retry.param("expectedUpdatedAt", original)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.activities.length()").value(1))
                     .andExpect(jsonPath("$.data.quiz.id").value(quizId))
                     .andExpect(jsonPath("$.data.quiz.questions.length()").value(1));

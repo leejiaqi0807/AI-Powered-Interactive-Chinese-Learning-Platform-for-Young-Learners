@@ -325,7 +325,7 @@ public class AiService {
     }
 
     private List<AiProviderPrompt.AiMessage> chatHistory(AiChatSession session) {
-        return aiChatMessageRepository.findBySessionIdOrderByCreatedAtDescIdDesc(session.getId(), PageRequest.of(0, CHAT_HISTORY_LIMIT))
+        return aiChatMessageRepository.findBySessionIdOrderByIdDesc(session.getId(), PageRequest.of(0, CHAT_HISTORY_LIMIT))
                 .reversed().stream()
                 .map(message -> new AiProviderPrompt.AiMessage(
                         message.getSenderRole() == AiChatSenderRole.USER ? "user" : "assistant",

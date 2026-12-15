@@ -903,7 +903,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 .class-matching {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-6);
+  gap: var(--space-3) var(--space-6);
 }
 
 .class-matching-column {
@@ -912,6 +912,14 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   grid-auto-rows: 1fr;
   gap: var(--space-3);
   min-width: 0;
+}
+
+/* Share the heading and each tile row across columns. A long meaning only enlarges its own row. */
+@supports (grid-template-rows: subgrid) {
+  .class-matching-column {
+    grid-row: span calc(var(--pair-count) + 1);
+    grid-template-rows: subgrid;
+  }
 }
 
 .class-matching-item {

@@ -109,8 +109,8 @@ const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
   isWriteOutcomeUnknown(reason) ? t('common.emailLinkUnconfirmed') : resolveApiError(reason, t('recovery.sendFailed')),
 )
 
-const { error: emailError, validate: validateEmail } = useFieldCheck(email, (value) =>
-  isPlausibleAccountEmail(value.trim()) ? null : 'common.emailInvalid',
+const { error: emailError, validate: validateEmail } = useFieldCheck(normalizedEmail, (value) =>
+  isPlausibleAccountEmail(value) ? null : 'common.emailInvalid',
 )
 
 const submitLabel = computed(() => {

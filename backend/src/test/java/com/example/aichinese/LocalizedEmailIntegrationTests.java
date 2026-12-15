@@ -94,10 +94,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
                 "Confirm your email address", "Permintaan tetapan semula kata laluan", "密码重置请求");
     }
 
-    /**
-     * Support's reply to a learner's "Report a problem" goes to the account's address, in the account's language; it
-     * is how the learner hears back (no notification).
-     */
+    /** Both the localized reply and the in-app notification link the learner to the same request. */
     @Test
     void aLearnersReplyIsInTheAccountsLanguage() throws Exception {
         String studentEmail = uniqueEmail("mail-language-learner");

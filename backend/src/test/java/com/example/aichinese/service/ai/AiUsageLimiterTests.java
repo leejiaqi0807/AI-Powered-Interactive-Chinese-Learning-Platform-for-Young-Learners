@@ -80,6 +80,31 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aSlowerServerCannotRefillTheMinuteQuota() {
+        var user = createUser("minute-skew");
+        allow(limiterAtFixedInstant(1, GENEROUS_QUOTA), user);
+        var slower = new AiUsageLimiter(platformClock(FIXED_INSTANT.minusSeconds(1)), 1, GENEROUS_QUOTA,
+                currentAccount, quotaCounterRepository);
+        assertHttpError(() -> allow(slower, user), 429);
+        assertThat(persistedCounter(user.id()).getDayCount()).isOne();
+    }
+
+    @Test
+    void aSlowerServerAtMidnightSeesTheSameDailyBudgetAndReset() {
+        var user = createUser("midnight-skew");
+        Instant midnight = Instant.parse("2026-05-25T16:00:00Z");
+        var faster = new AiUsageLimiter(platformClock(midnight), GENEROUS_QUOTA, DAILY_QUOTA,
+                currentAccount, quotaCounterRepository);
+        var slower = new AiUsageLimiter(platformClock(midnight.minusSeconds(1)), GENEROUS_QUOTA, DAILY_QUOTA,
+                currentAccount, quotaCounterRepository);
+        allow(faster, user);
+        assertThat(slower.dailyUsage(user.id())).isEqualTo(new AiUsageLimiter.DailyUsage(
+                1, Instant.parse("2026-05-26T16:00:00Z")));
+        assertHttpError(() -> allow(slower, user), 429, "Daily AI request limit reached.");
+        assertThat(persistedCounter(user.id()).getUsageDay()).isEqualTo(FIXED_USAGE_DAY.plusDays(1));
+    }
+
+    @Test
     void maintainsIndependentQuotasPerStudentInSharedStore() {
         AiUsageLimiter limiter = limiterAtFixedInstant(DAILY_QUOTA, DAILY_QUOTA);
         var first = createUser("first-quota");

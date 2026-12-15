@@ -20,14 +20,22 @@ describe('ops API', () => {
         () => accountOpsApi.requestEmailChange({ newEmail: 'n@b.co', currentPassword: 'p' }),
         'POST /users/me/email-change',
       ],
-      [() => accountOpsApi.resendEmailChange(), 'POST /users/me/email-change/resend'],
-      [() => accountOpsApi.cancelEmailChange(), 'DELETE /users/me/email-change'],
       [
         () => accountOpsApi.changePassword({ currentPassword: 'p', newPassword: 'n', confirmPassword: 'n' }),
         'POST /users/me/password',
       ],
       [() => accountOpsApi.deleteAccount('a@b.co'), 'POST /users/me/delete'],
       [() => supportApi.create({ topic: 'CLASSES', subject: 'S', message: 'M' }), 'POST /users/me/support'],
+    ])
+  })
+
+  it('identifies an email change by the displayed request id without putting the address in the URL', async () => {
+    const calls = installAxiosCapture()
+    await accountOpsApi.resendEmailChange(14)
+    await accountOpsApi.cancelEmailChange(15)
+    expect(calls).toMatchObject([
+      { method: 'POST', url: '/users/me/email-change/resend', params: { expectedChangeId: 14 } },
+      { method: 'DELETE', url: '/users/me/email-change', params: { expectedChangeId: 15 } },
     ])
   })
 
@@ -40,8 +48,6 @@ describe('ops API', () => {
       [() => adminUsersApi.invites(), 'GET /admin/admin-invites'],
       [() => adminUsersApi.inviteStatus(4), 'GET /admin/admin-invites/4'],
       [() => adminUsersApi.invite('new@b.co', 'operation-key'), 'POST /admin/admin-invites'],
-      [() => adminUsersApi.cancelInvite(4), 'DELETE /admin/admin-invites/4'],
-      [() => adminUsersApi.restoreInvite(4), 'POST /admin/admin-invites/4/restore'],
       [() => adminSupportApi.queue('OPEN', 0, 20), 'GET /admin/support'],
       [() => adminSupportApi.get(9), 'GET /admin/support/9'],
       [() => adminSupportApi.reply(9, 'R'), 'POST /admin/support/9/replies'],
@@ -52,6 +58,33 @@ describe('ops API', () => {
       [() => adminOverviewApi.auditLog({ actor: 'olivia', page: 0 }), 'GET /admin/audit-logs'],
       [() => adminOverviewApi.auditEntry(4), 'GET /admin/audit-logs/4'],
       [() => adminOverviewApi.auditActions(), 'GET /admin/audit-logs/actions'],
+    ])
+  })
+
+  it('preserves the displayed invite timestamp including its offset and microseconds', async () => {
+    const calls = installAxiosCapture()
+    const expectedSentAt = '2026-09-20T14:10:07.123456+08:00'
+    await adminUsersApi.invite('mei@example.com', 'resend', expectedSentAt)
+    await adminUsersApi.cancelInvite(4, expectedSentAt)
+    await adminUsersApi.restoreInvite(4, expectedSentAt)
+    expect(calls).toMatchObject([
+      { method: 'POST', url: '/admin/admin-invites', params: { operationId: 'resend', expectedSentAt } },
+      { method: 'DELETE', url: '/admin/admin-invites/4', params: { expectedSentAt } },
+      { method: 'POST', url: '/admin/admin-invites/4/restore', params: { expectedSentAt } },
+    ])
+  })
+
+  it('binds follow-ups and closure to the last visible message and the original operation', async () => {
+    const calls = installAxiosCapture()
+    await supportApi.followUp(1042, 'More detail', 17, 'follow-up')
+    await supportApi.solve(1042, 19, 'close')
+    expect(calls).toMatchObject([
+      {
+        method: 'POST',
+        url: '/users/me/support/1042/replies',
+        params: { lastMessageId: 17, operationId: 'follow-up' },
+      },
+      { method: 'POST', url: '/users/me/support/1042/solve', params: { lastMessageId: 19, operationId: 'close' } },
     ])
   })
 

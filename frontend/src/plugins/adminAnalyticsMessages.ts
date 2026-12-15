@@ -16,6 +16,8 @@ export const adminAnalyticsMessages = {
     dayCount: '{day} · {count}',
     learning: 'Learning activity',
     activeStudents: 'Active learners',
+    activeDefinition:
+      'Each learner counts once per period across lessons, quizzes, practice, credited reviews and successful AI learning sessions.',
     activeOf: '{active} of {total}',
     lessonsCompleted: 'Lessons completed',
     quizAverage: 'Quiz average',
@@ -61,6 +63,8 @@ export const adminAnalyticsMessages = {
     dayCount: '{day} · {count}',
     learning: 'Aktiviti pembelajaran',
     activeStudents: 'Pelajar aktif',
+    activeDefinition:
+      'Setiap pelajar dikira sekali setiap tempoh bagi pelajaran, kuiz, latihan, ulang kaji yang diberi XP dan sesi pembelajaran AI yang berjaya.',
     activeOf: '{active} / {total}',
     lessonsCompleted: 'Pelajaran selesai',
     quizAverage: 'Purata kuiz',
@@ -106,6 +110,8 @@ export const adminAnalyticsMessages = {
     dayCount: '{day} · {count}',
     learning: '学习活动',
     activeStudents: '活跃学习者',
+    activeDefinition:
+      '所选时段内，参与课程、测验、练习、获得经验值的错题复习或成功使用 AI 辅导的学习者，每人只计一次。',
     activeOf: '{active} / {total}',
     lessonsCompleted: '完成的课时',
     quizAverage: '测验平均分',

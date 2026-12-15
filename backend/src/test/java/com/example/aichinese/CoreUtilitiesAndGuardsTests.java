@@ -60,6 +60,14 @@ class CoreUtilitiesAndGuardsTests {
     }
 
     @Test
+    void csvWriterChecksTabsAndLineBreaksAfterFormSpacesWithoutChangingOrdinaryIndentation() {
+        String csv = new CsvWriter()
+                .row(List.of(" \tvalue", "\u3000\rvalue", "\uFEFF\nvalue", "  text", "  ", ""))
+                .toString();
+        assertThat(csv).isEqualTo("' \tvalue,\"'\u3000\rvalue\",\"'\uFEFF\nvalue\",  text,  ,\r\n");
+    }
+
+    @Test
     void fileNamesStripsUnicodeSpacesAndHandlesNull() {
         assertThat(FileNames.sanitize(null)).isEmpty();
         assertThat(FileNames.sanitize("\u00A0\u202F")).isEmpty();

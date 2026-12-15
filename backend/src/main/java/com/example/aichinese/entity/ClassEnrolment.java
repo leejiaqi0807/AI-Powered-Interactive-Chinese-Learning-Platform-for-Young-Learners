@@ -1,6 +1,7 @@
 package com.example.aichinese.entity;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import com.example.aichinese.entity.base.BaseEntity;
 
@@ -30,4 +31,7 @@ public class ClassEnrolment extends BaseEntity {
 
     @Column(name = "joined_at", nullable = false, updatable = false)
     private LocalDateTime joinedAt;
+
+    @Column(name = "join_request_id", updatable = false)
+    private UUID joinRequestId;
 }

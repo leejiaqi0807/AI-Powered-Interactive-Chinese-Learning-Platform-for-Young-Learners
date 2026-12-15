@@ -1,6 +1,5 @@
 package com.example.aichinese.config.seed;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -157,12 +156,8 @@ public class DataSeeder implements CommandLineRunner {
             throw new IllegalStateException(
                     "DEFAULT_ADMIN_EMAIL must be a valid non-reserved email address of at most 150 characters.");
         }
-        if (defaultAdminPassword.getBytes(StandardCharsets.UTF_8).length > MaxUtf8Bytes.BCRYPT_MAX_PASSWORD_BYTES) {
-            throw new IllegalStateException(
-                    "DEFAULT_ADMIN_PASSWORD must be at most " + MaxUtf8Bytes.BCRYPT_MAX_PASSWORD_BYTES
-                            + " bytes in UTF-8 encoding.");
-        }
-        String strippedPassword = defaultAdminPassword.strip();
+        requireLoginPassword(validator, "DEFAULT_ADMIN_PASSWORD", defaultAdminPassword);
+        String strippedPassword = TextUtils.stripFormSpaces(defaultAdminPassword);
         if (ProductionProfiles.isActive(environment)
                 && (ProductionProfiles.isPlaceholder(strippedPassword)
                         || DISALLOWED_PROD_PASSWORDS.contains(strippedPassword.toLowerCase(Locale.ROOT))
@@ -180,6 +175,14 @@ public class DataSeeder implements CommandLineRunner {
                 "Platform Administrator", normalizedEmail, defaultAdminPassword, LanguageCodes.ENGLISH, RoleName.ADMIN);
         admin.setEmailVerifiedAt(LocalDateTime.now());
         log.info("Default admin account created.");
+    }
+
+    /** Check seed credentials against the sign-in form before hashing or writing any account. */
+    static void requireLoginPassword(Validator validator, String setting, String password) {
+        if (!validator.validateValue(LoginRequest.class, "password", password).isEmpty()) {
+            throw new IllegalStateException(setting + " must be valid, non-blank UTF-8 of at most "
+                    + MaxUtf8Bytes.BCRYPT_MAX_PASSWORD_BYTES + " bytes.");
+        }
     }
 
     /** Validates against {@link LoginRequest#email()} so a seeded admin address is always accepted at sign-in. */

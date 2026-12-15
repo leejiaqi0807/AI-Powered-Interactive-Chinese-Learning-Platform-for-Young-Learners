@@ -62,11 +62,12 @@ public interface LearnLessonCompletionRepository extends JpaRepository<LearnLess
     /** Per unit, the students who finished at least one of its stops ("N students started"). */
     @Query("""
             select l.unit.id as id, count(distinct c.student.id) as total
-            from LearnLessonCompletion c join c.lesson l
+            from LearnLessonCompletion c join c.lesson l where c.student.user.deletedAt is null
             group by l.unit.id
             """)
     List<IdCountProjection> countStudentsPerUnit();
 
-    @Query("select count(distinct c.student.id) from LearnLessonCompletion c where c.lesson.unit.id = :unitId")
+    @Query("select count(distinct c.student.id) from LearnLessonCompletion c "
+            + "where c.lesson.unit.id = :unitId and c.student.user.deletedAt is null")
     long countStudentsInUnit(@Param("unitId") Long unitId);
 }

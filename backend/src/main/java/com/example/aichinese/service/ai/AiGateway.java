@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureKey;
@@ -21,7 +22,6 @@ import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.service.AiLogService;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
-import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -141,7 +141,8 @@ public class AiGateway {
         // Screen the sanitised text (control tokens and invisible characters removed) without truncating tail content,
         // so words reassembled by AiInputSanitizer cannot slip past safety screening.
         String rawText = result.text();
-        String sanitizedReply = AiInputSanitizer.sanitizeUnbounded(rawText);
+        // SSE deltas and the final answer must agree on line breaks, even at a chunk boundary.
+        String sanitizedReply = DtoNormalization.sanitizeMultiline(rawText);
         if (sanitizedReply == null) {
             return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, EMPTY_REPLY_ERROR);
         }

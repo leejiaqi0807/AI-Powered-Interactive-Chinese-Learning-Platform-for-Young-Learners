@@ -233,7 +233,10 @@ describe('StudentQuizPage', () => {
     await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
     await flushPromises()
 
-    expect(api.submitQuiz).toHaveBeenCalledWith(40)
+    expect(api.submitQuiz).toHaveBeenCalledWith(40, [
+      { questionId: 1, optionId: 102 },
+      { questionId: 2, optionId: 201 },
+    ])
     // S11.15: this attempt's score, then the best one, both as answers and a percentage.
     const head = wrapper.get('[data-testid="quiz-result"]')
     expect(head.get('h1').text()).toBe('You scored 1 out of 2 (50%)')
@@ -604,7 +607,7 @@ describe('StudentQuizPage', () => {
     await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
     await flushPromises()
     expect(api.saveAnswer).toHaveBeenLastCalledWith(40, { questionId: 1, answerText: 'original' })
-    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40)
+    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40, [{ questionId: 1, answerText: 'original' }])
   })
 
   it('locks the typed answer while flushing its last edit and submitting', async () => {
@@ -680,7 +683,11 @@ describe('StudentQuizPage', () => {
       [40, { questionId: 8, answerText: 'edited first' }],
       [40, { questionId: 3, answerText: 'last' }],
     ])
-    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40)
+    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40, [
+      { questionId: 8, answerText: 'edited first' },
+      { questionId: 2, optionId: 201 },
+      { questionId: 3, answerText: 'last' },
+    ])
   })
 
   it('waits for a debounced edit and retries the saved draft if that request fails', async () => {
@@ -709,7 +716,7 @@ describe('StudentQuizPage', () => {
       [40, { questionId: 1, answerText: 'new' }],
       [40, { questionId: 1, answerText: 'new' }],
     ])
-    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40)
+    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40, [{ questionId: 1, answerText: 'new' }])
   })
 
   it('advances on the first click of Next even when blurring the typed box starts saving it', async () => {
@@ -755,7 +762,7 @@ describe('StudentQuizPage', () => {
       [40, { questionId: 1, answerText: 'ni hao' }],
       [40, { questionId: 1, answerText: 'ni hao' }],
     ])
-    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40)
+    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40, [{ questionId: 1, answerText: 'ni hao' }])
   })
 
   it('reloads cleanly when navigating to another quiz while mounted', async () => {
@@ -1103,7 +1110,7 @@ describe('StudentQuizPage', () => {
     await submit.trigger('click')
     await flushPromises()
 
-    expect(api.submitQuiz).toHaveBeenCalledWith(40)
+    expect(api.submitQuiz).toHaveBeenCalledWith(40, [{ questionId: 1, optionId: 101 }])
     expect(wrapper.find('[data-testid="quiz-result"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="quiz-option-101"]').exists()).toBe(true)
     expect(submit.element.disabled).toBe(false)

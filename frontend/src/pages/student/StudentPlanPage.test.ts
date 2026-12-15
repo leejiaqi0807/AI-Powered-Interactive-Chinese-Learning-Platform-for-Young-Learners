@@ -277,6 +277,15 @@ describe('StudentPlanPage', () => {
     expect(api.pickClass).toHaveBeenCalledOnce()
   })
 
+  it('offers practice when no lessons count towards the plan', async () => {
+    api.plan.mockResolvedValue(
+      learningPlan({ steps: [], progress: { percent: 0, daysThisWeek: 0, status: 'NO_LESSONS' } }),
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('No lessons currently in this plan')
+    expect(wrapper.get('[data-testid="no-plan-lessons"] a').attributes('href')).toBe('/student/practice')
+  })
+
   it('moves on to the next unit when a Learn unit of the plan was unpublished', async () => {
     const [first, joined, second, optional] = learningPlan().steps
     const lost = { ...first!, status: 'UNAVAILABLE' as const, unitNumber: null, titleZh: null, nextLesson: null }
@@ -515,6 +524,41 @@ describe('StudentPlanPage', () => {
     await buttonNamed(wrapper, 'Cancel').trigger('click')
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(drawerOpen()).toBe(false)
+  })
+
+  it('protects the edited goal on page exit and keeps it when the learner cancels navigation', async () => {
+    const { wrapper, router } = await mountPage('/student/progress/plan?edit=goal')
+    const pace = '[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]'
+    const canUnload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    expect(canUnload()).toBe(true)
+    await wrapper.get(pace).trigger('click')
+    expect(canUnload()).toBe(false)
+    await router.push('/student/progress')
+    expect(router.currentRoute.value.name).toBe('student-plan')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.get(pace).attributes('aria-pressed')).toBe('true')
+
+    await router.push('/student/progress')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-progress')
+    expect(api.updateGoal).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('waits for the rebuild before navigating away (saved %s)', async (saved) => {
+    const rebuild = deferred<ReturnType<typeof learningPlan>>()
+    api.updateGoal.mockReturnValueOnce(rebuild.promise)
+    const { wrapper, router } = await mountPage('/student/progress/plan?edit=goal')
+    await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
+    await wrapper.get('[data-testid="rebuild"]').trigger('click')
+    const leaving = router.push('/student/progress')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-plan')
+    if (saved) rebuild.resolve(learningPlan({ id: 2 }))
+    else rebuild.reject({ response: { status: 422 } })
+    await leaving
+    expect(router.currentRoute.value.name).toBe(saved ? 'student-progress' : 'student-plan')
+    expect(wrapper.find('[data-testid="rebuild-error"]').exists()).toBe(!saved)
   })
 
   it('says at the top of the drawer that a refused rebuild left the plan as it was', async () => {

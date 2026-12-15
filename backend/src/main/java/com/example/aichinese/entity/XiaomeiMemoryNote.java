@@ -36,8 +36,7 @@ public class XiaomeiMemoryNote extends BaseEntity {
     private User studentUser;
 
     /**
-     * Null for a goal note whose plan was built from rules or whose title can no longer be shared (after a rename it
-     * holds the learner's name): the note keeps its identity and forgotten state.
+     * A plan title is omitted if the learner forgot the goal or the title cannot be shared.
      */
     @Column(name = "note_text", length = MAX_TEXT_LENGTH)
     private String text;
@@ -46,6 +45,10 @@ public class XiaomeiMemoryNote extends BaseEntity {
     // An existing chat fact can become the plan goal without losing its id or forgotten state.
     @Column(name = "plan_reason", length = 20)
     private PlanReason planReason;
+
+    /** Account-specific digest of the normalized plan title, independent of the current display name. */
+    @Column(name = "goal_fingerprint", length = 64)
+    private String goalFingerprint;
 
     @Column(name = "forgotten_at")
     private LocalDateTime forgottenAt;

@@ -16,6 +16,7 @@ import com.example.aichinese.config.seed.LearnPathContent.UnitSpec;
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
+import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.service.learn.LearnAnswers;
 
@@ -74,6 +75,7 @@ class LearnPathContentTests {
                 } else {
                     assertThat(questions.size()).as(where).isBetween(5, 8);
                 }
+                Set<Integer> positions = new HashSet<>();
                 for (LearnQuestionGenerator.Question question : questions) {
                     assertThat(question.explanation()).as(where).isNotBlank();
                     assertThat(question.audioText()).as(where).isNotBlank();
@@ -87,12 +89,41 @@ class LearnPathContentTests {
                                 .as(where + " already shows the answer: " + initialOrder).isFalse();
                     } else {
                         List<String> options = LearnAnswers.readOptions(question.choices()).stream().map(ChoiceOptionDto::text).toList();
+                        positions.add(options.indexOf(question.answer()));
                         assertThat(options).as(where + ": " + question.answer())
                                 .hasSizeBetween(2, 4).contains(question.answer())
                                 .extracting(LearnAnswers::normalize).doesNotContain("").doesNotHaveDuplicates();
                     }
                 }
+                assertThat(positions).as(where).hasSizeGreaterThan(1);
             }
+        }
+    }
+
+    @Test
+    void pronunciationLessonsDoNotRepeatOneAnswerPattern() {
+        UnitSpec unit = PATH.getFirst();
+        var patterns = unit.lessons().stream()
+                .filter(lesson -> lesson.kind() == LearnLessonKind.LESSON)
+                .map(lesson -> LearnQuestionGenerator.questionsFor(unit, lesson, PATH).stream()
+                        .filter(question -> !question.type().buildsFromTiles())
+                        .map(question -> LearnAnswers.readOptions(question.choices()).stream()
+                                .map(ChoiceOptionDto::text).toList().indexOf(question.answer()))
+                        .toList())
+                .toList();
+        assertThat(patterns).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void listeningExercisesVaryAnswerPositionsAcrossSets() {
+        var sets = PracticeSetContent.sets().stream()
+                .filter(set -> set.type() == PracticeType.LISTENING)
+                .map(set -> set.request().items())
+                .toList();
+        for (int i = 0; i < sets.getFirst().size(); i++) {
+            int position = i;
+            assertThat(sets.stream().map(set -> set.get(position).correctIndex()).distinct())
+                    .as("question %d across listening sets", i + 1).hasSizeGreaterThanOrEqualTo(3);
         }
     }
 

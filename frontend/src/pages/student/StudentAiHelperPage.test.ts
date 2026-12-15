@@ -409,6 +409,7 @@ describe('StudentAiHelperPage', () => {
           id: 3,
           featureKey: 'QUIZ_DRAFT',
           reasonCategory: 'UNCLEAR_EXPLANATION',
+          aiResponseSnapshot: '好'.repeat(91),
           status: 'PENDING_REVIEW',
           createdAt: '2025-05-01T12:00:00Z',
         },
@@ -420,6 +421,7 @@ describe('StudentAiHelperPage', () => {
     expect(reports.text()).toContain('2 reports')
     expect(reports.text()).toContain('Quiz drafts')
     expect(reports.text()).toContain('“What is the difference between 再见 and 拜拜?”')
+    expect(reports.text()).toContain(`“${'好'.repeat(89)}…”`)
     expect(reports.text()).toContain('Thanks — SparkBot now explains both.')
   })
 

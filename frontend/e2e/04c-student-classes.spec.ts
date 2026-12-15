@@ -4,6 +4,7 @@ import { E2E_ACCOUNTS } from './accounts'
 import { AMIRA, MY_CLASS, signInAmira } from './studentSupport'
 import {
   API_BASE_URL,
+  CONFLICT,
   bestEffortApi,
   expect,
   expectFocusMode,
@@ -285,7 +286,7 @@ test.describe('Classes', () => {
     await expect(quiz).toContainText('80%')
   })
 
-  test('a lesson quiz is answered question by question and ends on the result', async ({ page }) => {
+  async function retakeQuiz(page: Page) {
     await signInAmira(page, '/student/classes')
     await myClass(page, MY_CLASS)
       .getByRole('link', { name: `Open class: ${MY_CLASS}` })
@@ -296,6 +297,45 @@ test.describe('Classes', () => {
     const quiz = page.getByRole('region', { name: 'Lesson quiz' })
     await quiz.getByRole('link', { name: 'Retake quiz' }).click()
     await expect(page).toHaveURL(/\/student\/quiz\/\d+$/)
+    return { lessonUrl, quiz }
+  }
+
+  test('a stale tab cannot grade a different set of answers', async ({ page, context, expectedConsoleErrors }) => {
+    const { lessonUrl } = await retakeQuiz(page)
+    for (let number = 1; number <= 5; number++) {
+      await expect(page.getByTestId('quiz-position')).toHaveText('Question ' + number + ' of 5')
+      await page.getByRole('radio').first().click()
+      if (number < 5) await page.getByTestId('quiz-next').click()
+    }
+    const submit = page.getByTestId('quiz-submit')
+    await expect(submit).toBeEnabled()
+    const other = await context.newPage()
+    await other.goto(page.url())
+    await expect(other.getByRole('radio').first()).toBeChecked()
+    const saved = other.waitForResponse(
+      (response) => /\/quiz-attempts\/\d+\/answers$/.test(response.url()) && response.request().method() === 'PUT',
+    )
+    await other.getByRole('radio').nth(1).click()
+    expect((await saved).ok()).toBe(true)
+    await other.close()
+
+    expectedConsoleErrors.push(CONFLICT)
+    const rejected = page.waitForResponse(/\/quiz-attempts\/\d+\/submit$/)
+    await submit.click()
+    expect((await rejected).status()).toBe(409)
+    await expect(page.getByTestId('quiz-submit-error')).toHaveText(
+      'Your answers changed. Reload the quiz before submitting.',
+    )
+    await page.reload()
+    await expect(page.getByRole('radio').nth(1)).toBeChecked()
+    await page.getByRole('button', { name: 'Leave the quiz' }).click()
+    const dialog = await expectLeaveStep(page, 'Leave the quiz?', 'Leave')
+    await dialog.getByRole('button', { name: 'Leave', exact: true }).click()
+    await expect(page).toHaveURL(lessonUrl)
+  })
+
+  test('a lesson quiz is answered question by question and ends on the result', async ({ page }) => {
+    const { lessonUrl, quiz } = await retakeQuiz(page)
 
     // The seeded questions and right answers (config/seed/DemoClassContent).
     const answers = [/^我叫 Amira。/, /^Student$/, /^Nice to meet you\.$/, /^Name$/, /^你是学生吗？/]

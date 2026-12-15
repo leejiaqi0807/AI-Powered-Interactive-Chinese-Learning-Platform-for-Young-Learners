@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from '@/api/http'
 import { progressVersion } from '@/composables/useProgressRefresh'
 import { deferred, mountPlayer } from '@/test/helpers'
-import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
-import type { AnswerCheck, PracticeSet } from '@/types/learn'
+import { flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
+import type { PracticeSet } from '@/types/learn'
 
 const matchingSet: PracticeSet = {
   ...flashcardSet(),
@@ -15,12 +15,14 @@ const matchingSet: PracticeSet = {
   matchingChoices: ['dad', 'mum'],
 }
 
-const api = vi.hoisted(() => ({ check: vi.fn(), complete: vi.fn(), hint: vi.fn() }))
+const api = vi.hoisted(() => ({ checkPairs: vi.fn(), complete: vi.fn(), hint: vi.fn() }))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
 
 vi.mock('@/api/learn', () => ({ practiceApi: api, hintApi }))
 
 import MatchingPlayer from './MatchingPlayer.vue'
+
+const right = { correctByItem: { 1: true, 2: true } }
 
 async function pairWords(wrapper: VueWrapper) {
   await wrapper.get('[data-testid="word-1"]').trigger('click')
@@ -44,10 +46,7 @@ describe('MatchingPlayer', () => {
       items: [...matchingSet.items, practiceItem('3', { hanzi: '学生', pinyin: 'xuésheng' })],
       matchingChoices: [...matchingSet.matchingChoices, 'student'],
     }
-    api.check
-      .mockResolvedValueOnce(answerCheck({ correct: false, correctAnswer: 'mum' }))
-      .mockResolvedValueOnce(answerCheck({ correct: false, correctAnswer: 'dad' }))
-      .mockResolvedValueOnce(answerCheck({ correct: true, correctAnswer: 'student' }))
+    api.checkPairs.mockResolvedValueOnce({ correctByItem: { 1: false, 2: false, 3: true } })
     api.complete.mockResolvedValue(
       practiceResult({ type: 'MATCHING', correctCount: 1, itemCount: 3, allCorrect: false }),
     )
@@ -73,9 +72,16 @@ describe('MatchingPlayer', () => {
     await wrapper.get('[data-testid="matching-check"]').trigger('click')
     await flushPromises()
     expect(progressVersion.value).toBeGreaterThan(progressBefore)
-    expect(api.check).toHaveBeenCalledWith('MATCHING', 9, { itemKey: '1', answer: 'dad' }, expect.any(String))
-    expect(api.check).toHaveBeenCalledWith('MATCHING', 9, { itemKey: '2', answer: 'mum' }, expect.any(String))
-    expect(api.check).toHaveBeenCalledWith('MATCHING', 9, { itemKey: '3', answer: 'student' }, expect.any(String))
+    expect(api.checkPairs).toHaveBeenCalledExactlyOnceWith(
+      9,
+      [
+        { itemKey: '1', answer: 'dad' },
+        { itemKey: '2', answer: 'mum' },
+        { itemKey: '3', answer: 'student' },
+      ],
+      expect.any(String),
+      'set-v1',
+    )
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('1 of 3 pairs right')
     expect(wrapper.get('[data-testid="word-1"]').classes()).toContain('is-wrong')
     expect(wrapper.get('[data-testid="word-1"]').text()).toContain('wrong pair')
@@ -101,6 +107,7 @@ describe('MatchingPlayer', () => {
       ],
       undefined,
       expect.any(String),
+      'set-v1',
     )
     expect(wrapper.emitted('finished')).toHaveLength(1)
     expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ recap: '妈妈 dad · 爸爸 mum · 学生 student' })
@@ -123,8 +130,8 @@ describe('MatchingPlayer', () => {
   })
 
   it('keeps the new focus when pair grading finishes after the learner moved away', async () => {
-    const checked = deferred<AnswerCheck>()
-    api.check.mockReturnValue(checked.promise)
+    const checked = deferred<typeof right>()
+    api.checkPairs.mockReturnValue(checked.promise)
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
     const elsewhere = document.body.appendChild(document.createElement('button'))
     try {
@@ -133,7 +140,7 @@ describe('MatchingPlayer', () => {
       submit.element.focus()
       await submit.trigger('click')
       elsewhere.focus()
-      checked.resolve(answerCheck())
+      checked.resolve(right)
       await flushPromises()
       expect(wrapper.find('[data-testid="continue"]').exists()).toBe(true)
       expect(document.activeElement).toBe(elsewhere)
@@ -143,61 +150,54 @@ describe('MatchingPlayer', () => {
   })
 
   it('discards late grades and prevents an old board from submitting as another learner', async () => {
-    const pending = deferred<AnswerCheck>()
-    api.check.mockReturnValue(pending.promise)
+    const pending = deferred<typeof right>()
+    api.checkPairs.mockReturnValue(pending.promise)
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
     await pairWords(wrapper)
     const submit = wrapper.get('[data-testid="matching-check"]')
     await submit.trigger('click')
     const before = progressVersion.value
     setAccessToken('another-learner')
-    pending.resolve(answerCheck({ correct: false }))
+    pending.resolve({ correctByItem: { 1: false, 2: false } })
     await flushPromises()
     expect(progressVersion.value).toBe(before)
     expect(wrapper.find('[data-testid="continue"]').exists()).toBe(false)
     await submit.trigger('click')
-    expect(api.check).toHaveBeenCalledTimes(2)
+    expect(api.checkPairs).toHaveBeenCalledTimes(1)
   })
 
-  it('finishes the pending pair before retrying just the check that failed', async () => {
-    const accepted = deferred<AnswerCheck>()
-    api.check.mockReturnValueOnce(accepted.promise).mockRejectedValueOnce(new Error('offline'))
+  it('retries the whole board with the same operation ID after losing the result', async () => {
+    api.checkPairs.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(right)
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
     await pairWords(wrapper)
     const check = wrapper.get('[data-testid="matching-check"]')
     await check.trigger('click')
     await flushPromises()
-    expect(check.attributes('disabled')).toBeDefined()
-    accepted.resolve(answerCheck({ correct: true, correctAnswer: 'mum' }))
-    await flushPromises()
     expect(wrapper.find('[role="alert"]').exists()).toBe(true)
-
-    api.check.mockResolvedValueOnce(answerCheck({ correct: true, correctAnswer: 'dad' }))
+    expect(wrapper.find('[data-testid="check-bar"]').exists()).toBe(false)
     await check.trigger('click')
     await flushPromises()
-    expect(api.check.mock.calls.map(([, , answer]) => answer.itemKey)).toEqual(['1', '2', '2'])
-    const ids = api.check.mock.calls.map((call) => call[3])
-    expect(ids[0]).toEqual(expect.any(String))
-    expect(ids[1]).toEqual(expect.any(String))
-    expect(ids[1]).not.toBe(ids[0])
-    expect(ids[2]).toBe(ids[1])
+    expect(api.checkPairs).toHaveBeenCalledTimes(2)
+    expect(api.checkPairs.mock.calls[0]![2]).toEqual(expect.any(String))
+    expect(api.checkPairs.mock.calls[1]).toEqual(api.checkPairs.mock.calls[0])
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('2 of 2 pairs right')
     expect(wrapper.get('[data-testid="check-bar"]').text()).not.toContain('XP')
     expect(api.complete).not.toHaveBeenCalled()
   })
 
   it.each(['reset', 're-pair'])('keeps matching answers fixed during a pending check: %s', async (action) => {
-    const checked = deferred<AnswerCheck>()
-    api.check.mockReturnValue(checked.promise)
+    const checked = deferred<typeof right>()
+    api.checkPairs.mockReturnValue(checked.promise)
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
     await pairWords(wrapper)
     await wrapper.get('[data-testid="matching-check"]').trigger('click')
+    expect(wrapper.get('[data-testid="matching-check"]').attributes('disabled')).toBeDefined()
     if (action === 'reset') await wrapper.get('[data-testid="reset"]').trigger('click')
     else {
       await wrapper.get('[data-testid="word-1"]').trigger('click')
       await wrapper.get('[data-testid="meaning-dad"]').trigger('click')
     }
-    checked.resolve(answerCheck())
+    checked.resolve(right)
     await flushPromises()
     await wrapper.get('[data-testid="continue"]').trigger('click')
     await flushPromises()
@@ -211,6 +211,7 @@ describe('MatchingPlayer', () => {
       ],
       undefined,
       expect.any(String),
+      'set-v1',
     )
     expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ recap: '妈妈 mum · 爸爸 dad' })
   })

@@ -53,7 +53,7 @@ export const http = axios.create({
 })
 
 let accessToken: string | null = null
-let sessionSubject: string | null = null
+let sessionIdentity: TokenIdentity | null = null
 let refreshPromise: Promise<string | null> | null = null
 // Explicit sign-in, sign-out and password-token replacement end ownership of older requests.
 // A routine refresh rotates the token within the same session and does not advance this version.
@@ -68,7 +68,7 @@ export function setAccessToken(token: string | null): void {
   refreshPromise = null
   otherTabRefreshAt = Number.NEGATIVE_INFINITY
   accessToken = token
-  sessionSubject = jwtSubject(token)
+  sessionIdentity = tokenIdentity(token)
 }
 
 export function getAuthSessionVersion(): number {
@@ -88,8 +88,13 @@ function isPublicUnauthenticatedPath(path: string): boolean {
   return path === HEALTH_ENDPOINT || PUBLIC_UNAUTHENTICATED_ENDPOINTS.has(path) || path.startsWith('/public/')
 }
 
-/** Normalized `sub` claim of a 3-part JWT, or null for non-JWT test tokens or unreadable payloads. */
-function jwtSubject(token: string | null): string | null {
+interface TokenIdentity {
+  email: string
+  uid?: string
+}
+
+/** Compare refreshes against the account the tab displays. Only the server authenticates a JWT. */
+function tokenIdentity(token: string | null): TokenIdentity | null {
   if (!token) return null
   const parts = token.split('.')
   if (parts.length !== 3 || !parts[1]) return null
@@ -98,8 +103,9 @@ function jwtSubject(token: string | null): string | null {
     const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
     const binary = atob(padded)
     const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0))
-    const payload = JSON.parse(new TextDecoder().decode(bytes)) as { sub?: unknown }
-    return typeof payload.sub === 'string' && payload.sub.trim() ? payload.sub.trim().toLowerCase() : null
+    const { sub, uid } = JSON.parse(new TextDecoder().decode(bytes)) as { sub?: unknown; uid?: unknown }
+    if (typeof sub !== 'string' || !sub.trim() || (uid !== undefined && typeof uid !== 'string')) return null
+    return { email: sub.trim().toLowerCase(), uid }
   } catch {
     return null
   }
@@ -234,12 +240,17 @@ async function renewAccessToken(version: number): Promise<string | null> {
   if (version !== authSessionVersion) return null
 
   // A delayed storage event may leave this tab using another account's refresh cookie.
-  const subject = jwtSubject(token)
-  if (sessionOwner() === null || (sessionSubject && subject && subject !== sessionSubject)) {
+  const identity = tokenIdentity(token)
+  // A released address can be registered again. Once an ID is known, never fall back to email alone.
+  const changedAccount =
+    sessionIdentity &&
+    (identity?.email !== sessionIdentity.email ||
+      (sessionIdentity.uid !== undefined && identity.uid !== sessionIdentity.uid))
+  if (sessionOwner() === null || changedAccount) {
     accessToken = null
     return null
   }
-  sessionSubject ??= subject
+  sessionIdentity = identity
   accessToken = token
   return token
 }

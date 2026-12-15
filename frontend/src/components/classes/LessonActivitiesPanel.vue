@@ -127,15 +127,15 @@ function open(type: ClassActivityType, activity: EditorActivity | null): void {
 async function save(payload: ActivityPayload): Promise<void> {
   if (!props.editor.editable || !drawer.value || busy.value) return
   const { activity } = drawer.value
-  const lessonId = props.editor.lessonId
+  const current = props.editor
   const { signal, isCurrent } = guardPanel()
   if (!isCurrent()) return
   busy.value = true
   failure.value = null
   try {
     const next = activity
-      ? await lessonEditorApi.updateActivity(lessonId, activity.id, payload)
-      : await creation.send([lessonId, payload], (key) => lessonEditorApi.addActivity(lessonId, payload, key))
+      ? await lessonEditorApi.updateActivity(current, activity.id, payload)
+      : await creation.send([current.lessonId, payload], (key) => lessonEditorApi.addActivity(current, payload, key))
     if (!isCurrent()) return
     emit('updated', next)
     emit('notice', t('lessonEditor.activities.saved'))

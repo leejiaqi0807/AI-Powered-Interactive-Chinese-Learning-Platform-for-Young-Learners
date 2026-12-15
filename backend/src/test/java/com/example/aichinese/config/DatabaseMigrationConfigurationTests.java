@@ -108,7 +108,9 @@ class DatabaseMigrationConfigurationTests {
     void keepsTheInitialSchemaAndItsOrderedUpgrades() throws IOException {
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
             assertThat(files.map(path -> path.getFileName().toString()).sorted())
-                    .containsExactly("V1__schema.sql", "V2__support_in_app.sql");
+                    .containsExactly("V1__schema.sql", "V2__support_in_app.sql", "V3__xiaomei_goal_identity.sql",
+                            "V4__message_order.sql", "V5__mistake_attempt_length.sql", "V6__level_check_candidates.sql",
+                            "V7__class_join_request.sql");
         }
     }
 

@@ -1,4 +1,4 @@
-import { apiDelete, apiDownload, apiGet, apiPost, apiPut } from './request'
+import { apiDelete, apiDownload, apiGet, apiPost, apiPut, writeWithReadback } from './request'
 import type { ClassTopic, PageResponse } from '@/types/api'
 import type {
   ActivityOutcome,
@@ -7,9 +7,11 @@ import type {
   CatalogueQuery,
   ClassActivityType,
   ClassCard,
+  ClassEnrolment,
   ClassPreview,
   MatchHint,
   MyClasses,
+  QuizAnswer,
   QuizResult,
   QuizSession,
   SavedAnswer,
@@ -56,12 +58,12 @@ export const studentClassesApi = {
   classPage(classId: number) {
     return apiGet<StudentClass>(`${STUDENT}/${classId}`)
   },
-  join(classId: number) {
-    return apiPost<void>(`${STUDENT}/${classId}/join`)
+  join(classId: number, requestId?: string) {
+    return apiPost<ClassEnrolment>(`${STUDENT}/${classId}/join`, undefined, { params: { requestId } })
   },
   /** Leaves the class (also the Undo of joining it); the learner's progress is kept for joining again. */
-  leave(classId: number) {
-    return apiPost<void>(`${STUDENT}/${classId}/leave`)
+  leave(classId: number, expectedEnrolmentId: number) {
+    return apiPost<void>(`${STUDENT}/${classId}/leave`, undefined, { params: { expectedEnrolmentId } })
   },
   lesson(lessonId: number) {
     return apiGet<StudentLesson>(`${STUDENT}/lessons/${lessonId}`)
@@ -85,7 +87,7 @@ export const studentClassesApi = {
   startQuiz(quizId: number) {
     return apiPost<QuizSession>(`${STUDENT}/quizzes/${quizId}/attempts`)
   },
-  saveAnswer(attemptId: number, answer: { questionId: number; optionId?: number; answerText?: string }) {
+  saveAnswer(attemptId: number, answer: QuizAnswer) {
     return apiPut<SavedAnswer>(`${STUDENT}/quiz-attempts/${attemptId}/answers`, answer)
   },
   clearAnswer(attemptId: number, questionId: number) {
@@ -98,8 +100,12 @@ export const studentClassesApi = {
   hint(attemptId: number, questionId: number) {
     return apiPost<{ hint: string }>(`${STUDENT}/quiz-attempts/${attemptId}/hint`, { questionId })
   },
-  submitQuiz(attemptId: number) {
-    return apiPost<QuizResult>(`${STUDENT}/quiz-attempts/${attemptId}/submit`)
+  submitQuiz(attemptId: number, expectedAnswers: QuizAnswer[]) {
+    return writeWithReadback(
+      () => apiPost<QuizResult>(`${STUDENT}/quiz-attempts/${attemptId}/submit`, { expectedAnswers }),
+      () => studentClassesApi.quizResult(attemptId),
+      (saved) => saved.attemptId === attemptId,
+    )
   },
   quizResult(attemptId: number) {
     return apiGet<QuizResult>(`${STUDENT}/quiz-attempts/${attemptId}`)

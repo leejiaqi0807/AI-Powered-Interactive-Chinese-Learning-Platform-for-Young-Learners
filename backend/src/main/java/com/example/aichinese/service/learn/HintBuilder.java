@@ -142,15 +142,11 @@ final class HintBuilder {
 
     /** Fallback rung for a valid 2-option Hanzi question that has neither pinyin nor a maskable explanation. */
     private static Step fallbackClue(ChoiceOptionDto answer, boolean listening) {
-        String text = answer.text() == null ? "" : answer.text().strip();
-        if (text.codePointCount(0, text.length()) >= 2) {
-            String first = Character.toString(text.codePointAt(0));
-            return new Step("FIRST_LETTER", List.of(first), List.of(), null, null, List.of());
-        }
-        if (listening) {
+        Step initial = firstLetter(answer.text());
+        if (initial == null && listening) {
             return new Step("LISTEN_SLOW", List.of(), List.of(), null, null, List.of());
         }
-        return null;
+        return initial;
     }
 
     /** The middle step of a choice: the explanation without the answer, else the answer's first sound or letter. */
@@ -170,8 +166,13 @@ final class HintBuilder {
         if (masked != null) {
             return new Step("CLUE", List.of(), List.of(), masked, null, List.of());
         }
-        String text = answer.text() == null ? "" : answer.text().strip();
-        if (text.codePointCount(0, text.length()) < 2 || HAN.matcher(text).find()) {
+        return HAN.matcher(answer.text()).find() ? null : firstLetter(answer.text());
+    }
+
+    /** Count letters as graded. Punctuation or a combining accent cannot hide a one-letter answer. */
+    private static Step firstLetter(String answer) {
+        String text = LearnAnswers.normalize(answer);
+        if (text.codePointCount(0, text.length()) < 2) {
             return null;
         }
         String firstLetter = Character.toString(text.codePointAt(0)).toUpperCase(Locale.ROOT);
@@ -217,8 +218,8 @@ final class HintBuilder {
         if (explanation == null || explanation.isBlank() || answer.text() == null || answer.text().isBlank()) {
             return null;
         }
-        // A pasted tone mark may be a separate code point, even within the same explanation.
-        String normalized = Normalizer.normalize(explanation, Normalizer.Form.NFC);
+        // Fold width and combining tone marks as grading does, including within the same explanation.
+        String normalized = Normalizer.normalize(explanation, Normalizer.Form.NFKC);
         Matcher answerInExplanation = anyCase(answer.text()).matcher(normalized);
         if (!answerInExplanation.find()) {
             return null;
@@ -249,7 +250,7 @@ final class HintBuilder {
 
     /** The text, stripped, as a case-insensitive literal with word boundaries on non-Han letter/digit edges. */
     private static Pattern anyCase(String text) {
-        String stripped = Normalizer.normalize(text.strip(), Normalizer.Form.NFC);
+        String stripped = Normalizer.normalize(text.strip(), Normalizer.Form.NFKC);
         String pattern = Pattern.quote(stripped);
         if (!stripped.isEmpty()) {
             if (TextUtils.isNonHanLetterOrDigit(stripped.codePointAt(0))) {

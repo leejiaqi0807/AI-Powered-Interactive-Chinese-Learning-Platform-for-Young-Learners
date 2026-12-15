@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.dto.learn.LearnPathResponse;
 import com.example.aichinese.dto.learn.StopState;
+import com.example.aichinese.dto.learn.TodayResponse;
 import com.example.aichinese.dto.learn.UnitState;
 import com.example.aichinese.dto.plan.HomeResponse;
 import com.example.aichinese.dto.plan.PlanResponses;
@@ -18,6 +19,7 @@ import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.PlanStepKind;
+import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.LearnQuestionRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -41,6 +43,7 @@ public class StudentHomeService {
 
     private final StudentLearningAccessService accessService;
     private final LearningPlanRepository planRepository;
+    private final ClassEnrolmentRepository enrolments;
     private final PlanViewAssembler assembler;
     private final XpService xpService;
     private final AiHelperStatusService aiStatus;
@@ -54,15 +57,20 @@ public class StudentHomeService {
         Optional<LearningPlan> plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(student.getId());
         PlanViewAssembler.Live live = assembler.live(student, plan.orElse(null));
         PlanResponses.Summary summary = plan.map(found -> assembler.summary(student, found, live)).orElse(null);
+        TodayResponse today = xpService.dailyProgress(student, live.today());
+        HomeResponse.ClassLesson nextClass = enrolments.nextClassLesson(student.getId()).orElse(null);
+        boolean firstTime = student.getTotalPoints() == 0 && live.path().completedLessons() == 0
+                && today.mistakesWaiting() == 0 && nextClass == null && enrolments.countVisibleClasses(student.getId()) == 0;
         return new HomeResponse(
                 firstName(user.getDisplayName()),
-                xpService.dailyProgress(student, live.today()),
-                student.getTotalPoints() == 0 && live.path().completedLessons() == 0,
-                live.units().values().stream().anyMatch(unit -> unit.lessonCount() > 0),
+                today,
+                firstTime,
+                !live.units().isEmpty(),
                 aiStatus.canStartConversation(user.getId()),
                 emailConfirmationService.status(user),
                 student.getPlanSetupState(),
                 next(live),
+                nextClass,
                 summary);
     }
 

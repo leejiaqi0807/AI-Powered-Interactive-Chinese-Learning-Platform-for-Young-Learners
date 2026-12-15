@@ -981,7 +981,8 @@ a.sidebar-status:hover {
   background: var(--color-ink-700);
 }
 
-.filter-chip:disabled {
+/* Keep the light label on the selected chip's dark background while a save is pending. */
+.filter-chip:where(:disabled) {
   color: var(--text-disabled);
   cursor: not-allowed;
 }

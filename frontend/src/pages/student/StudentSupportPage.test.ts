@@ -89,7 +89,7 @@ describe('My requests', () => {
 
   it('checks the server after a missing closure response and retains the operation until acknowledged', async () => {
     api.solve.mockRejectedValue({ request: {} })
-    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')
     for (const status of ['ANSWERED', 'SOLVED'] as const) {
       api.get.mockResolvedValueOnce(thread(101, status))
       await wrapper.get('[data-testid="ticket-close"]').trigger('click')
@@ -100,6 +100,17 @@ describe('My requests', () => {
     expect(api.solve.mock.calls[0]).toEqual(api.solve.mock.calls[1])
     expect(wrapper.find('.field-error').exists()).toBe(false)
     expect(wrapper.text()).toContain('This request is closed.')
+
+    // Staff may reopen without adding a message. The confirmed closure must not be replayed.
+    await router.push(path)
+    await router.push(path + '?request=101')
+    await flushPromises()
+    api.solve.mockResolvedValueOnce(thread(101, 'SOLVED'))
+    await wrapper.get('[data-testid="ticket-close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.solve.mock.calls[2]![2]).not.toBe(api.solve.mock.calls[0]![2])
+    expect(wrapper.text()).toContain('This request is closed.')
   })
 
   it('keeps a copyable draft when a follow-up loses a race with closure', async () => {
@@ -109,9 +120,28 @@ describe('My requests', () => {
     await wrapper.get('#ticket-body').setValue('More information')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(api.followUp).toHaveBeenCalledWith(101, 'More information', expect.any(String))
+    expect(api.followUp).toHaveBeenCalledWith(101, 'More information', 102, expect.any(String))
     expect(wrapper.get('form').isVisible()).toBe(false)
     expect(wrapper.get<HTMLTextAreaElement>('#ticket-draft').element.value).toBe('More information')
     expect(wrapper.text()).toContain('This request is closed.')
+  })
+
+  it('keeps the draft while a newer answer loads and resubmits against the answer now shown', async () => {
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    const refresh = deferred()
+    api.followUp.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(thread(101, 'OPEN'))
+    api.get.mockReturnValueOnce(refresh.promise)
+    await wrapper.get('#ticket-body').setValue('Here is more')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    expect(api.followUp).toHaveBeenCalledOnce()
+    const updated = thread(101)
+    updated.messages.push({ id: 103, fromSupport: true, body: 'Another answer', createdAt })
+    refresh.resolve(updated)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Another answer')
+    await wrapper.get('form').trigger('submit')
+    expect(api.followUp).toHaveBeenLastCalledWith(101, 'Here is more', 103, expect.any(String))
   })
 })

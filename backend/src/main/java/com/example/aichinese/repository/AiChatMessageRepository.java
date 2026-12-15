@@ -14,7 +14,8 @@ import com.example.aichinese.entity.AiChatMessage;
 
 public interface AiChatMessageRepository extends JpaRepository<AiChatMessage, Long> {
 
-    List<AiChatMessage> findBySessionIdOrderByCreatedAtDescIdDesc(Long sessionId, Pageable pageable);
+    /** Appends hold the session lock. ID order keeps pairs together and agrees with findReportTurn across clock changes. */
+    List<AiChatMessage> findBySessionIdOrderByIdDesc(Long sessionId, Pageable pageable);
 
     /** An owned assistant answer and the closest earlier user question in that same session, if any. */
     @Query("""

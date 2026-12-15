@@ -149,8 +149,7 @@ export function buildSummaryReportTarget(
   written: XiaomeiSummary,
   youLabel: string,
 ): TalkReportTarget {
-  const lines = (items: readonly AiStoryLine[]) =>
-    items.map((line) => `${line.chinese} ${line.translation ?? ''}`.trim())
+  const expression = (line: AiStoryLine) => [line.chinese, line.pinyin, line.translation].filter(Boolean).join(' ')
   const naturalLines = summaryNaturalTips(entries).flatMap((item) => [item.natural, item.tip])
   return {
     targetId: 'summary',
@@ -158,11 +157,11 @@ export function buildSummaryReportTarget(
       featureKey: 'XIAOMEI_CONVERSATION',
       promptSnapshot: buildReportHistory(entries.slice(-MAX_TURNS), youLabel),
       aiResponseSnapshot: [
-        written.goodbye?.chinese,
+        written.goodbye && expression(written.goodbye),
         written.feedback,
-        ...lines(written.newExpressions),
+        ...written.newExpressions.map(expression),
         ...naturalLines,
-        ...lines(written.wordsUsed),
+        ...written.wordsUsed.map((word) => [word.chinese, word.translation].filter(Boolean).join(' ')),
       ]
         .filter((part) => part?.trim())
         .join('\n'),

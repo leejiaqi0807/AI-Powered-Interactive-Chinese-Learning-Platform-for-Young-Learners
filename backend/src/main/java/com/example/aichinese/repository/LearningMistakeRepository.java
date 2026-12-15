@@ -29,13 +29,13 @@ public interface LearningMistakeRepository extends JpaRepository<LearningMistake
             @Param("studentId") Long studentId,
             @Param("itemRefs") Collection<String> itemRefs);
 
-    /** Waiting mistakes (optionally filtered by source), "Sure" mistakes first, then newest. */
+    /** "Sure" mistakes first. The list shows newest first and a review asks the oldest first. */
     @Query("""
             select m from LearningMistake m
             where m.student.id = :studentId
               and m.clearedAt is null
               and (:source is null or m.mistakeSource = :source)
-            order by m.sureWrong desc, m.lastWrongAt desc, m.id desc
+            order by m.sureWrong desc
             """)
     List<LearningMistake> findWaiting(
             @Param("studentId") Long studentId,
@@ -58,10 +58,6 @@ public interface LearningMistakeRepository extends JpaRepository<LearningMistake
             group by m.mistakeSource
             """)
     List<SourceCount> countWaitingBySource(@Param("studentId") Long studentId);
-
-    /** The waiting mistakes a review asks: the ones answered wrong while "Sure" first, then the oldest. */
-    List<LearningMistake> findByStudentIdAndClearedAtIsNullOrderBySureWrongDescLastWrongAtAscIdAsc(
-            Long studentId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from LearningMistake m where m.student.id = :studentId and m.id in :ids and m.clearedAt is null order by m.id asc")

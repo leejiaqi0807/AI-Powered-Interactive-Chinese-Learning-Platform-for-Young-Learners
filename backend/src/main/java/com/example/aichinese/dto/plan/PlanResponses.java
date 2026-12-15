@@ -38,7 +38,7 @@ public final class PlanResponses {
      * STARTS_TODAY: the plan's first day, nothing done yet; BEHIND: a day of this plan week before today went without
      * the daily goal, or progress is well under the time that has passed.
      */
-    public enum PlanStatus { STARTS_TODAY, ON_TRACK, BEHIND, COMPLETE }
+    public enum PlanStatus { STARTS_TODAY, ON_TRACK, BEHIND, COMPLETE, NO_LESSONS }
 
     /** UNAVAILABLE: a unit or class that left the catalogue since the plan was built. */
     public enum StepStatus { DONE, IN_PROGRESS, NEXT, LATER, IN_MY_CLASSES, OPTIONAL, ARCHIVED, UNAVAILABLE }
@@ -299,6 +299,7 @@ public final class PlanResponses {
      */
     @Schema(name = "LearningPlanSummary")
     public record Summary(
+            long id,
             String goalTitle,
             PlanReason reason,
             LocalDate deadline,

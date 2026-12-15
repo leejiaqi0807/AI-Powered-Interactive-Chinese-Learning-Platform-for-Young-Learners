@@ -202,7 +202,7 @@ import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/util
 import { focusStayedOrDropped } from '@/utils/focus'
 import { signedInDestination } from '@/utils/appRoute'
 import { isValidEmail } from '@/utils/email'
-import { isBlankPassword, isWithinPasswordByteLimit, meetsPasswordMinimum } from '@/utils/password'
+import { isBlankPassword, meetsPasswordMinimum, passwordEncodingIssue } from '@/utils/password'
 import { defaultRouteForRole } from '@/utils/role'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
@@ -261,8 +261,10 @@ function fieldIssue(field: RegisterField): string | undefined {
     }
     case 'password':
       if (isBlankPassword(form.password)) return 'auth.passwordRequired'
-      if (!isWithinPasswordByteLimit(form.password)) return 'common.passwordLong'
-      return meetsPasswordMinimum(form.password) ? undefined : 'common.passwordShort'
+      return (
+        passwordEncodingIssue(form.password) ??
+        (meetsPasswordMinimum(form.password) ? undefined : 'common.passwordShort')
+      )
     case 'confirmPassword':
       return form.confirmPassword && form.confirmPassword === form.password ? undefined : 'common.passwordMismatch'
     case 'consent':

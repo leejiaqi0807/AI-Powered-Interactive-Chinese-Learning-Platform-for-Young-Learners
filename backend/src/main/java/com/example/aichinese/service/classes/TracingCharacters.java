@@ -31,7 +31,11 @@ public final class TracingCharacters {
         List<String> meanings = split(exercise.getMeaning());
         List<LessonResponses.TraceCharacter> result = new ArrayList<>(characters.size());
         for (int index = 0; index < characters.size(); index++) {
-            result.add(new LessonResponses.TraceCharacter(characters.get(index), at(pinyin, index), at(meanings, index)));
+            // Older rows may have their own slot for an invisible character. Preserve the following indexes.
+            String character = characters.get(index);
+            if (isSingleCharacter(character)) {
+                result.add(new LessonResponses.TraceCharacter(character, at(pinyin, index), at(meanings, index)));
+            }
         }
         return result;
     }
@@ -67,7 +71,7 @@ public final class TracingCharacters {
 
     /** True when the text is exactly one character (one code point), e.g. 好 or 𠀀. */
     public static boolean isSingleCharacter(String text) {
-        return !TextUtils.isBlankOrSpaces(text) && text.codePointCount(0, text.length()) == 1;
+        return text != null && text.codePointCount(0, text.length()) == 1 && TextUtils.tracingCharacterCount(text) == 1;
     }
 
     private static List<String> split(String value) {

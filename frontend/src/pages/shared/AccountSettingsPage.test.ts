@@ -54,6 +54,7 @@ function settings(overrides: Partial<AccountSettingsResponse> = {}): AccountSett
     fullName: 'Amira Hassan',
     email: 'amira.hassan@example.com',
     pendingEmail: null,
+    pendingChangeId: overrides.pendingEmail ? 11 : null,
     emailDeliveryAvailable: true,
     notifications: { reviewQueues: null },
     ...overrides,
@@ -236,7 +237,7 @@ describe('AccountSettingsPage', () => {
   })
 
   it('sends an email change link, confirms it in a toast and says the new address waits to be confirmed', async () => {
-    accountOpsApi.requestEmailChange.mockResolvedValue({ pendingEmail: 'amira.new@example.com' })
+    accountOpsApi.requestEmailChange.mockResolvedValue({ pendingEmail: 'amira.new@example.com', pendingChangeId: 12 })
     const wrapper = await mountPage()
 
     await wrapper.find('[data-testid="account-change-email"]').trigger('click')
@@ -296,9 +297,18 @@ describe('AccountSettingsPage', () => {
     expect(send().disabled).toBe(true)
   })
 
+  it('explains why an incomplete pending request cannot be resent or cancelled', async () => {
+    accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'new@example.com', pendingChangeId: null }))
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="account-email-pending-error"]').text()).toContain('Reopen Account')
+    for (const action of ['resend', 'cancel']) {
+      expect(wrapper.get<HTMLButtonElement>(`[data-testid="account-email-${action}"]`).element.disabled).toBe(true)
+    }
+  })
+
   it('sends the link of a waiting email change again, or cancels the change', async () => {
     accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'amira.new@example.com' }))
-    const resend = deferred<{ pendingEmail: string }>()
+    const resend = deferred<{ pendingEmail: string; pendingChangeId: number }>()
     accountOpsApi.resendEmailChange.mockReturnValueOnce(resend.promise)
     accountOpsApi.cancelEmailChange.mockResolvedValue(null)
     const wrapper = await mountPage()
@@ -311,14 +321,14 @@ describe('AccountSettingsPage', () => {
 
     await wrapper.get('[data-testid="account-email-resend"]').trigger('click')
     expect(wrapper.get<HTMLButtonElement>('[data-testid="account-change-email"]').element.disabled).toBe(true)
-    resend.resolve({ pendingEmail: 'amira.new@example.com' })
+    resend.resolve({ pendingEmail: 'amira.new@example.com', pendingChangeId: 12 })
     await flushPromises()
-    expect(accountOpsApi.resendEmailChange).toHaveBeenCalledOnce()
+    expect(accountOpsApi.resendEmailChange).toHaveBeenCalledExactlyOnceWith(11)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('New confirmation link requested.')
 
     await wrapper.get('[data-testid="account-email-cancel"]').trigger('click')
     await flushPromises()
-    expect(accountOpsApi.cancelEmailChange).toHaveBeenCalledOnce()
+    expect(accountOpsApi.cancelEmailChange).toHaveBeenCalledExactlyOnceWith(12)
     expect(pending().exists()).toBe(false)
     expect(wrapper.get('#account-email').attributes('aria-describedby')).toBeUndefined()
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Email change cancelled.')
@@ -338,6 +348,45 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.find('[data-testid="account-email-dialog"]').exists()).toBe(false)
     expect(accountOpsApi.requestEmailChange).toHaveBeenCalledTimes(1)
   })
+
+  it('does not treat an existing link for the same address as proof of a lost request', async () => {
+    accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'new@example.com' }))
+    accountOpsApi.requestEmailChange.mockRejectedValueOnce({ request: {} })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="account-change-email"]').trigger('click')
+    await wrapper.get('#account-new-email').setValue('new@example.com')
+    await wrapper.get('#account-email-password').setValue('Password123!')
+    await wrapper.get('#account-email-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('#account-email-error').text()).toContain('couldn’t confirm the request')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it.each(['resend', 'cancel'])(
+    'refreshes a replaced request after a stale %s without replaying it',
+    async (action) => {
+      accountOpsApi.settings
+        .mockResolvedValueOnce(settings({ pendingEmail: 'old@example.com' }))
+        .mockResolvedValueOnce(settings({ pendingEmail: 'new@example.com', pendingChangeId: 12 }))
+      const request = action === 'resend' ? accountOpsApi.resendEmailChange : accountOpsApi.cancelEmailChange
+      const message = 'The pending email change was replaced. Check the latest request.'
+      request.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+      const wrapper = await mountPage()
+      await wrapper.get('#account-name').setValue('Name draft')
+      await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+      await wrapper.get(`[data-testid="account-email-${action}"]`).trigger('click')
+      await flushPromises()
+      expect(request).toHaveBeenCalledExactlyOnceWith(11)
+      expect(wrapper.get('#account-email-pending').text()).toContain('new@example.com')
+      expect(wrapper.get('[data-testid="account-email-pending-error"]').text()).toBe(message)
+      expect(wrapper.get<HTMLInputElement>('#account-name').element.value).toBe('Name draft')
+      expect(wrapper.get('[data-testid="account-goal-30"]').attributes('aria-pressed')).toBe('true')
+
+      await wrapper.get('[data-testid="account-email-cancel"]').trigger('click')
+      await flushPromises()
+      expect(accountOpsApi.cancelEmailChange).toHaveBeenLastCalledWith(12)
+    },
+  )
 
   it('keeps the refused password associated with its translated email change error', async () => {
     const wrapper = await mountPage()

@@ -68,7 +68,7 @@ class AiProviderSettingsServiceTests {
 
         assertThatThrownBy(() -> service.update(admin, AiFeature.CHAT_TUTOR,
                 customOpenAi("https://api.example.test/v1"), 0L)).isSameAs(expired);
-        assertThatThrownBy(() -> service.applyToAll(admin, AiFeature.CHAT_TUTOR, 0L)).isSameAs(expired);
+        assertThatThrownBy(() -> service.applyToAll(admin, AiFeature.CHAT_TUTOR, 0L, null)).isSameAs(expired);
         verifyNoInteractions(configs, auditLogService);
     }
 

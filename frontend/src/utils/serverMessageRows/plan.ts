@@ -2,6 +2,7 @@ import type { MessageRow } from './types'
 
 /** Canonical backend refusal when building a plan with an incomplete level check. */
 export const FINISH_LEVEL_CHECK_FIRST_MESSAGE = 'Finish the level check first.'
+export const PLAN_IN_PROGRESS_MESSAGE = 'This plan update is in progress. Please try again shortly.'
 
 export const PLAN_CHANGED_MESSAGE =
   'Your learning plan changed while this request was running. Reload it and try again.'
@@ -19,6 +20,12 @@ export const EMAIL_ALREADY_CONFIRMED_MESSAGE = 'Your email address is already co
 export const PLAN_MESSAGES: readonly MessageRow[] = [
   // Building and changing the plan (LearningPlanService, LevelCheckService)
   [FINISH_LEVEL_CHECK_FIRST_MESSAGE, 'Selesaikan semakan tahap dahulu.', '请先完成水平测试。'],
+  [PLAN_IN_PROGRESS_MESSAGE, 'Pelan ini sedang dikemas kini. Cuba lagi sebentar lagi.', '计划正在更新，请稍后重试。'],
+  [
+    'Identify the plan before retrying a level check.',
+    'Nyatakan pelan sebelum mencuba semula semakan tahap.',
+    '请先指定学习计划，再重试水平测试。',
+  ],
   [
     'Tell us your reason in your own words.',
     'Beritahu sebab anda dengan kata-kata anda sendiri.',

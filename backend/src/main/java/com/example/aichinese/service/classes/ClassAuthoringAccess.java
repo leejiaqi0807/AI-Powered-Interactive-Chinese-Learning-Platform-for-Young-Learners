@@ -3,6 +3,8 @@ package com.example.aichinese.service.classes;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
+import java.time.Instant;
+
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -10,6 +12,7 @@ import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.base.BaseEntity;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningModuleRepository;
@@ -47,6 +50,19 @@ public class ClassAuthoringAccess {
 
     /** A lesson (never a working copy) with its class, as read once the class is locked. */
     public record LockedLesson(CoursePackage coursePackage, Lesson lesson) {
+    }
+
+    static void requireUnchanged(BaseEntity entity, Instant expectedUpdatedAt) {
+        if (expectedUpdatedAt != null && !entity.matchesUpdateTime(expectedUpdatedAt)) {
+            throw new ResponseStatusException(CONFLICT, "This content has changed. Reload the page to review the latest version.");
+        }
+    }
+
+    /** Child edits also invalidate an older Publish, Discard or Delete confirmation. Return the flushed timestamps. */
+    void recordLessonChange(CoursePackage coursePackage, Lesson lesson) {
+        lesson.touch();
+        coursePackage.touch();
+        lessonRepository.flush();
     }
 
     User requireAdmin(SecurityUserDetails currentUser) {

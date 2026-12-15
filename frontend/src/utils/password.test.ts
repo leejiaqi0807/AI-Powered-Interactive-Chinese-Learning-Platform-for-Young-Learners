@@ -1,19 +1,26 @@
 import { describe, expect, it } from 'vitest'
 
-import { isBlankPassword, isWithinPasswordByteLimit, meetsPasswordMinimum, validatePasswordChange } from './password'
+import { isBlankPassword, meetsPasswordMinimum, passwordEncodingIssue, validatePasswordChange } from './password'
 
 describe('password length and byte limits', () => {
   it('accepts passwords within both the character and UTF-8 byte limits', () => {
     for (const password of ['secure123', 'a'.repeat(72), '  pass word  ']) {
       expect(meetsPasswordMinimum(password)).toBe(true)
-      expect(isWithinPasswordByteLimit(password)).toBe(true)
+      expect(passwordEncodingIssue(password)).toBeUndefined()
     }
   })
 
   it('rejects passwords outside the backend bcrypt limits', () => {
     expect(meetsPasswordMinimum('short7')).toBe(false)
-    expect(isWithinPasswordByteLimit('a'.repeat(73))).toBe(false)
-    expect(isWithinPasswordByteLimit('密'.repeat(25))).toBe(false)
+    expect(passwordEncodingIssue('a'.repeat(73))).toBe('common.passwordLong')
+    expect(passwordEncodingIssue('密'.repeat(25))).toBe('common.passwordLong')
+    expect(passwordEncodingIssue('😀'.repeat(18))).toBeUndefined()
+    expect(passwordEncodingIssue('😀'.repeat(18) + 'x')).toBe('common.passwordLong')
+  })
+
+  it('rejects incomplete characters without treating them as byte overflow', () => {
+    expect(passwordEncodingIssue('Password1\ud800')).toBe('common.passwordInvalidCharacter')
+    expect(passwordEncodingIssue('\udc00Password1')).toBe('common.passwordInvalidCharacter')
   })
 
   it('rejects a password the server counts as blank, however long', () => {

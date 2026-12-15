@@ -20,7 +20,10 @@ describe('AI Helper wrappers', () => {
     await aiHelperApi.practiceCheckLessons()
     await aiHelperApi.deletePracticeCheck(7)
     await aiHelperApi.reports(1)
-    await aiHelperApi.report({ featureKey: 'STORY_GENERATOR', reasonCategory: 'UNCLEAR_EXPLANATION' }, 'report-1')
+    await aiHelperApi.report(
+      { featureKey: 'CHAT_TUTOR', chatMessageId: 5, reasonCategory: 'UNCLEAR_EXPLANATION' },
+      'report-1',
+    )
     await aiHelperApi.getReport(4)
     await aiHelperApi.restorePracticeCheck(7)
     await aiHelperApi.xiaomeiMemory()
@@ -47,7 +50,11 @@ describe('AI Helper wrappers', () => {
     expect(calls[1]?.data).toEqual({ scenario: 'CAFE', turns, message: '我要一杯奶茶', languagePreference: 'en' })
     expect(calls[5]?.params).toEqual({ page: 0, size: 5 })
     expect(calls[8]?.params).toEqual({ page: 1, size: 20 })
-    expect(calls[9]?.data).toEqual({ featureKey: 'STORY_GENERATOR', reasonCategory: 'UNCLEAR_EXPLANATION' })
+    expect(calls[9]?.data).toEqual({
+      featureKey: 'CHAT_TUTOR',
+      chatMessageId: 5,
+      reasonCategory: 'UNCLEAR_EXPLANATION',
+    })
   })
 
   it('fits both report snapshots into the server fields without splitting a Han character', async () => {
@@ -228,7 +235,7 @@ describe('admin AI wrappers', () => {
 
     await adminAiApi.providers()
     await adminAiApi.saveProvider('CHAT_TUTOR', update, 3)
-    await adminAiApi.applyProviderToAll('CHAT_TUTOR', 4)
+    await adminAiApi.applyProviderToAll('CHAT_TUTOR', 4, { HANDWRITING_CHECK: 5, QUIZ_GENERATOR: 0 })
     await adminAiApi.testProvider('HANDWRITING_CHECK')
 
     expect(calls).toMatchObject([
@@ -238,7 +245,7 @@ describe('admin AI wrappers', () => {
         method: 'POST',
         url: '/admin/ai/providers/apply-to-all',
         params: { from: 'CHAT_TUTOR', expectedRevision: 4 },
-        data: undefined,
+        data: { HANDWRITING_CHECK: 5, QUIZ_GENERATOR: 0 },
       },
       { method: 'POST', url: '/admin/ai/providers/HANDWRITING_CHECK/test', timeout: 45_000 },
     ])

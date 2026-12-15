@@ -1,5 +1,10 @@
 <template>
-  <section class="learn-question" :aria-labelledby="`${baseId}-title`" data-testid="say-step">
+  <section
+    class="learn-question"
+    :aria-labelledby="`${baseId}-title`"
+    :inert="paused || undefined"
+    data-testid="say-step"
+  >
     <h2 :id="`${baseId}-title`" ref="heading" class="focus-title" tabindex="-1">{{ t('learn.instructionSay') }}</h2>
 
     <div class="learn-question-prompt">
@@ -120,6 +125,7 @@ import ListenButtons from './ListenButtons.vue'
  * Stop.
  */
 const props = defineProps<{
+  paused?: boolean
   hanzi: string
   pinyin: string | null
   meaning: string | null
@@ -184,11 +190,23 @@ function onPlaybackError(): void {
 }
 
 function requestRecording(): void {
-  if (recorder.isBusy.value) return
+  if (props.paused || recorder.isBusy.value) return
   stopSpeaking()
   stopPlayback()
   void mic.request()
 }
+
+// A slow save or a leave dialog keeps this step mounted. Stop capture and pending requests immediately.
+watch(
+  () => props.paused,
+  (paused) => {
+    if (!paused) return
+    mic.cancel()
+    recorder.stop()
+    stopPlayback()
+    stopSpeaking()
+  },
+)
 
 // A new recording replaces the one being played.
 watch(recorder.previewUrl, () => {

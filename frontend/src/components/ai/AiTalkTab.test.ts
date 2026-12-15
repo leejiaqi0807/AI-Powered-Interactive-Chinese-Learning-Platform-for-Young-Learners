@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, ref } from 'vue'
 
+import { setAccessToken } from '@/api/http'
 import { publicApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
 import { FakeRecognition, stubSpeech } from '@/test/fakeSpeech'
@@ -92,6 +93,56 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     // The scripted opener is not an AI answer, so it carries no AI label and cannot be reported.
     expect(wrapper.find('[data-testid="ai-result-label"]').exists()).toBe(false)
     expect(wrapper.get<HTMLButtonElement>('[data-testid="ai-talk-end"]').element.disabled).toBe(true)
+  })
+
+  it('keeps an active typing session when the video settings arrive late', async () => {
+    const wrapper = mountTalk()
+    await wrapper.get('.ai-talk-type input').setValue('我想练习')
+    await wrapper.setProps({ tavusDeploymentId: 'demo-deployment' })
+    expect(wrapper.get<HTMLInputElement>('.ai-talk-type input').element.value).toBe('我想练习')
+    expect(wrapper.find('tavus-embed').exists()).toBe(false)
+  })
+
+  it('does not start a live call with a previous account’s transcript', async () => {
+    api.xiaomeiReply.mockResolvedValue(replyWith('好啊。'))
+    const wrapper = await mountTypedAfterLiveError()
+    await typeAndSend(wrapper, '我想练习')
+    setAccessToken('another-session')
+    try {
+      await buttonNamed(wrapper, 'Try the microphone again').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('tavus-embed').exists()).toBe(false)
+    } finally {
+      setAccessToken(null)
+    }
+  })
+
+  it('returns to typing if the video frame never becomes ready and ignores a late ready event', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountTalk(null, 'demo-deployment')
+    await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
+    await flushPromises()
+    const video = wrapper.get('tavus-embed').element
+    const startConversation = vi.fn()
+    Object.assign(video, { startConversation })
+    await vi.advanceTimersByTimeAsync(30_000)
+    video.dispatchEvent(new CustomEvent('tavus:ready'))
+    expect(startConversation).not.toHaveBeenCalled()
+    expect(wrapper.find('tavus-embed').exists()).toBe(false)
+    expect(wrapper.get('.ai-talk-type input').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Couldn’t connect')
+  })
+
+  it('stops a live call if the configured deployment is withdrawn', async () => {
+    const wrapper = mountTalk(null, 'demo-deployment')
+    await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
+    await flushPromises()
+    const endConversation = vi.fn()
+    Object.assign(wrapper.get('tavus-embed').element, { endConversation })
+    await wrapper.setProps({ tavusDeploymentId: '' })
+    await flushPromises()
+    expect(endConversation).toHaveBeenCalledOnce()
+    expect(wrapper.find('tavus-embed').exists()).toBe(false)
   })
 
   it('starts live on the original microphone, shares the scenario and records the call in the same transcript', async () => {
@@ -493,13 +544,27 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.emitted('reported')).toHaveLength(1)
   })
 
+  it('measures practice time independently of changes to the computer clock', async () => {
+    vi.useFakeTimers()
+    api.xiaomeiReply.mockResolvedValue(replyWith('好的。'))
+    api.xiaomeiSummary.mockResolvedValue(summaryWith('再见！'))
+    const wrapper = mountTalk()
+    await typeAndSend(wrapper, '你好')
+    await vi.advanceTimersByTimeAsync(120_000)
+    vi.setSystemTime(Date.now() + 3_600_000)
+    await typeAndSend(wrapper, '谢谢')
+    await wrapper.get('[data-testid="ai-talk-end"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.ai-summary-heading').text()).toContain('· 2 min')
+  })
+
   it('reports the written summary like any AI answer', async () => {
     api.xiaomeiReply.mockResolvedValue(replyWith('我也很好！'))
     api.xiaomeiSummary.mockResolvedValue({
       status: 'SUCCESS',
-      goodbye: { chinese: '再见！' },
+      goodbye: { chinese: '再见！', pinyin: 'Zàijiàn!', translation: 'Bye!' },
       feedback: 'You answered in Chinese.',
-      newExpressions: [{ chinese: '下次见', translation: 'see you next time' }],
+      newExpressions: [{ chinese: '下次见', pinyin: 'xià cì jiàn', translation: 'see you next time' }],
       wordsUsed: [],
     })
     api.report.mockResolvedValue({ id: 5, status: 'PENDING_REVIEW' })
@@ -515,7 +580,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(api.report.mock.lastCall?.[0]).toMatchObject({
       featureKey: 'XIAOMEI_CONVERSATION',
       promptSnapshot: `小美: ${OPENER}\nYou: 我很好\n小美: 我也很好！\nYou: 谢谢\n小美: 我也很好！`,
-      aiResponseSnapshot: '再见！\nYou answered in Chinese.\n下次见 see you next time',
+      aiResponseSnapshot: '再见！ Zàijiàn! Bye!\nYou answered in Chinese.\n下次见 xià cì jiàn see you next time',
     })
     expect(wrapper.find('[data-testid="ai-summary-report"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="ai-talk-summary"] .ai-reported').text()).toBe('Reported')

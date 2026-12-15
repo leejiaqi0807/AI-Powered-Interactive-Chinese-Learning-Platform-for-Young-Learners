@@ -261,7 +261,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
                 new ChangePasswordRequest(USER_PASSWORD, NEW_PASSWORD, NEW_PASSWORD),
                 "203.0.113.124")), 401, FriendlyErrorMessageResolver.SESSION_EXPIRED);
         assertThat(passwordEncoder.matches(NEW_PASSWORD, user(student.getEmail()).getPasswordHash())).isTrue();
-        assertThat(emailChangeTokenRepository.findPendingEmail(student.getId(), LocalDateTime.now()))
+        assertThat(emailChangeTokenRepository.findPendingChange(student.getId(), LocalDateTime.now()))
                 .isEmpty();
     }
 
@@ -321,9 +321,9 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     void resendingAnEmailChangeRespectsACancellationThatCommittedWhileItWaited() {
         createEmailLink(false, uniqueEmail("cancelled-destination"));
         assertHttpError(() -> withEarlierAccountRead(
-                () -> accountEmailService.resendLink(principal, "203.0.113.130"),
-                () -> accountEmailService.cancel(principal)), 400);
-        assertThat(accountEmailService.pendingEmail(student.getId())).isEmpty();
+                () -> accountEmailService.resendLink(principal, "203.0.113.130", null),
+                () -> accountEmailService.cancel(principal, null)), 400);
+        assertThat(emailChangeTokenRepository.findPendingChange(student.getId(), LocalDateTime.now())).isEmpty();
     }
 
     @ParameterizedTest

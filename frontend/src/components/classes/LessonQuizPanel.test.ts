@@ -128,7 +128,7 @@ describe('LessonQuizPanel', () => {
 
     expect(api.addQuestion).toHaveBeenCalledOnce()
     expect(api.addQuestion).toHaveBeenCalledWith(
-      11,
+      expect.objectContaining({ lessonId: 11, updatedAt: 'lesson-version' }),
       3,
       {
         questionType: 'MULTIPLE_CHOICE',
@@ -172,8 +172,8 @@ describe('LessonQuizPanel', () => {
 
   it('retries just the unconfirmed AI questions using the same submission for a lost reply', async () => {
     const wrapper = mountPanel()
-    const first = lesson({ questions: questions(1) })
-    const second = lesson({ questions: questions(2) })
+    const first = lesson({ questions: questions(1) }, { updatedAt: 'after-first' })
+    const second = lesson({ questions: questions(2) }, { updatedAt: 'after-second' })
     const third = lesson({ questions: questions(3) })
     api.addQuestion
       .mockResolvedValueOnce(first)
@@ -200,6 +200,12 @@ describe('LessonQuizPanel', () => {
     expect(calls.map((call) => call[2].questionText)).toEqual(
       [1, 2, 2, 3].map((index) => `What does word ${index} mean?`),
     )
+    expect(calls.map((call) => call[0].updatedAt)).toEqual([
+      'lesson-version',
+      'after-first',
+      'after-first',
+      'after-second',
+    ])
     expect(itemAt(calls, 1)[3]).toBe(itemAt(calls, 2)[3])
     expect(new Set(calls.map((call) => call[3])).size).toBe(3)
     expect(wrapper.emitted('updated')).toEqual([[first], [second], [third]])
@@ -253,7 +259,10 @@ describe('LessonQuizPanel', () => {
     await wrapper.get('[data-testid="keep-question"]').trigger('click')
     await flushPromises()
 
-    expect(api.keepQuestion).toHaveBeenCalledWith(11, 200)
+    expect(api.keepQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({ lessonId: 11, updatedAt: 'lesson-version' }),
+      200,
+    )
     expect(wrapper.find('[data-testid="ai-draft-tag"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="keep-question"]').exists()).toBe(false)
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit question 5')
@@ -281,13 +290,17 @@ describe('LessonQuizPanel', () => {
     await wrapper.get('[role="dialog"] form').trigger('submit')
     await flushPromises()
 
-    expect(api.updateQuestion).toHaveBeenCalledWith(11, 200, expect.objectContaining({ questionText: 'Question 5?' }))
+    expect(api.updateQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({ lessonId: 11, updatedAt: 'lesson-version' }),
+      200,
+      expect.objectContaining({ questionText: 'Question 5?' }),
+    )
     expect(wrapper.emitted('updated')?.at(-1)).toEqual([after])
     expect(wrapper.emitted('notice')?.at(-1)).toEqual(['Question saved.'])
   })
 
   it('gives a new lesson its quiz, hints off, with its first AI questions', async () => {
-    const withQuiz = lesson({ questions: [] })
+    const withQuiz = lesson({ questions: [] }, { updatedAt: 'quiz-added' })
     api.addQuiz.mockResolvedValue(withQuiz)
     api.addQuestion.mockResolvedValue(lesson({ questions: questions(1) }))
     const wrapper = mountPanel(lesson(null))
@@ -295,9 +308,13 @@ describe('LessonQuizPanel', () => {
     draftPanel(wrapper).vm.$emit('quiz-draft', draft(1))
     await flushPromises()
 
-    expect(api.addQuiz).toHaveBeenCalledWith(11, { title: 'University Life', hintsAllowed: false }, expect.any(String))
+    expect(api.addQuiz).toHaveBeenCalledWith(
+      expect.objectContaining({ lessonId: 11, updatedAt: 'lesson-version' }),
+      { title: 'University Life', hintsAllowed: false },
+      expect.any(String),
+    )
     expect(api.addQuestion).toHaveBeenCalledWith(
-      11,
+      expect.objectContaining({ lessonId: 11, updatedAt: 'quiz-added' }),
       3,
       expect.objectContaining({ questionText: 'What does word 1 mean?' }),
       expect.any(String),
@@ -313,14 +330,22 @@ describe('LessonQuizPanel', () => {
 
     await toggle.setValue(true)
     await flushPromises()
-    expect(api.updateQuiz).toHaveBeenCalledWith(11, 3, { hintsAllowed: true })
+    expect(api.updateQuiz).toHaveBeenCalledWith(
+      expect.objectContaining({ lessonId: 11, updatedAt: 'lesson-version' }),
+      3,
+      { hintsAllowed: true },
+    )
     expect(wrapper.emitted('notice')?.at(-1)).toEqual(['Hint setting saved.'])
 
     api.addQuiz.mockResolvedValue(lesson({ hintsAllowed: true }))
     const noQuiz = mountPanel(lesson(null))
     await noQuiz.get('[data-testid="quiz-hints"]').setValue(true)
     await flushPromises()
-    expect(api.addQuiz).toHaveBeenCalledWith(11, { title: 'University Life', hintsAllowed: true }, expect.any(String))
+    expect(api.addQuiz).toHaveBeenCalledWith(
+      expect.objectContaining({ lessonId: 11, updatedAt: 'lesson-version' }),
+      { title: 'University Life', hintsAllowed: true },
+      expect.any(String),
+    )
   })
 
   it('shows the switch as it is being saved, and the saved setting again when the save fails', async () => {
@@ -369,7 +394,10 @@ describe('LessonQuizPanel', () => {
     await wrapper.get('button[aria-label="Delete question 5"]').trigger('click')
     await flushPromises()
 
-    expect(api.deleteQuestion).toHaveBeenCalledWith(11, 104)
+    expect(api.deleteQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({ lessonId: 11, updatedAt: 'lesson-version' }),
+      104,
+    )
     expect(wrapper.emitted('updated')?.[0]).toEqual([after])
     expect(wrapper.emitted('deleted')?.[0]).toEqual([current.quiz?.questions[4], 3])
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)

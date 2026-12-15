@@ -1,6 +1,6 @@
-/** Characters the learner traces, one Unicode code point per cell. Spaces separate characters in authored text. */
+/** Keep variation selectors and other marks with the base glyph counted by TextUtils.tracingCharacterCount. */
 export function tracingGlyphs(text: string): string[] {
-  return Array.from(text).filter((character) => character.trim() !== '')
+  return text.match(/[^\p{Z}\p{Cc}\p{Cf}\p{Cs}\p{M}]\p{M}*/gu) ?? []
 }
 
 /** A point in the tracing canvas's coordinate system. */

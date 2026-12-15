@@ -1,5 +1,6 @@
 package com.example.aichinese.service.ai;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.concurrent.Callable;
@@ -16,9 +17,11 @@ import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.stereotype.Component;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.stereotype.Component;
 import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
@@ -33,6 +36,10 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Component
 public class AiProviderClient implements AutoCloseable {
+
+    /** Includes the provider's metadata and reasoning, well beyond the configured 4,000 visible tokens. */
+    private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
+    private static final MediaType JSON_SUFFIX = new MediaType("application", "*+json");
 
     private final int maxOutputTokens;
     /**
@@ -60,6 +67,12 @@ public class AiProviderClient implements AutoCloseable {
                     protected boolean hasError(HttpStatusCode statusCode) {
                         return !statusCode.is2xxSuccessful();
                     }
+
+                    @Override
+                    protected byte[] getResponseBody(ClientHttpResponse response) {
+                        // Only the HTTP status is useful here. An error body may be large or echo credentials.
+                        return new byte[0];
+                    }
                 })
                 .build();
     }
@@ -82,8 +95,9 @@ public class AiProviderClient implements AutoCloseable {
             headers.setBearerAuth(target.apiKey());
             var body = protocol.request(target, maxOutputTokens, prompt, headers);
             var request = new HttpEntity<>(body, headers);
-            JsonNode response = within(callExecutor, deadline,
-                    () -> restTemplate.postForObject(url, request, JsonNode.class));
+            JsonNode response = within(callExecutor, deadline, () -> restTemplate.execute(
+                    url, HttpMethod.POST, restTemplate.httpEntityCallback(request, JsonNode.class),
+                    AiProviderClient::readResponse));
             return protocol.parse(response, prompt.expectJson());
         } catch (RuntimeException failure) {
             // Provider bodies and exception messages can echo the key or the learner's prompt.
@@ -99,6 +113,23 @@ public class AiProviderClient implements AutoCloseable {
             }
             return AiProviderResult.failure(summary);
         }
+    }
+
+    private static JsonNode readResponse(ClientHttpResponse response) throws IOException {
+        var headers = response.getHeaders();
+        if (headers.getContentLength() > MAX_RESPONSE_BYTES) {
+            throw new IOException("Provider response too large.");
+        }
+        // A chunked response has no Content-Length. Check the bytes read before building a JSON tree.
+        byte[] body = response.getBody().readNBytes(MAX_RESPONSE_BYTES + 1);
+        if (body.length == 0) {
+            return null;
+        }
+        MediaType type = headers.getContentType();
+        if (body.length > MAX_RESPONSE_BYTES || !(MediaType.APPLICATION_JSON.includes(type) || JSON_SUFFIX.includes(type))) {
+            throw new IOException("Invalid provider response.");
+        }
+        return AiJson.readEnvelope(body);
     }
 
     /**

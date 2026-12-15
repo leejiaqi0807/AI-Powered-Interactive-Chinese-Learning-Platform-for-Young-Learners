@@ -15,8 +15,8 @@
         :title="page.summary.title"
         :meta="page.joined ? joinedFacts : (page.summary.topicName ?? undefined)"
       >
-        <template v-if="page.joined && !page.archived" #actions>
-          <button class="btn btn-secondary" type="button" data-testid="leave-class" @click="leaveOpen = true">
+        <template v-if="page.enrolment && !page.archived" #actions>
+          <button class="btn btn-secondary" type="button" data-testid="leave-class" @click="setLeaveOpen(true)">
             {{ t('studentClasses.classPage.leave') }}
           </button>
         </template>
@@ -146,7 +146,7 @@
           :confirm-label="t('studentClasses.classPage.leave')"
           :cancel-label="t('studentClasses.classPage.stay')"
           @confirm="changeMembership('leave')"
-          @cancel="closeLeave"
+          @cancel="setLeaveOpen(false)"
         />
       </template>
     </template>
@@ -199,6 +199,7 @@ import { catalogueQuery, classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
+import { operationId } from '@/utils/retryableSubmission'
 import '@/styles/classes.css'
 
 const { t } = useLocalMessages({
@@ -225,7 +226,7 @@ const page = resource.data
 const guardClass = useRecordGuard(classId, () => {
   activeChange.value = null
   membershipCheckFailed.value = false
-  closeLeave()
+  setLeaveOpen(false)
 })
 
 /** "Free · best after Unit 3 of Learn · join to open the lessons" */
@@ -292,8 +293,8 @@ function stateTone(lesson: LessonProgressRow): PillTone {
   return lesson.status === 'NOT_STARTED' ? 'outline' : 'neutral'
 }
 
-function closeLeave(): void {
-  leaveOpen.value = false
+function setLeaveOpen(open: boolean): void {
+  leaveOpen.value = open
   membershipFailure.value = null
 }
 
@@ -303,32 +304,38 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
   const isCurrent = guardClass()
   const { id, title } = page.value.summary
   const isJoin = action === 'join'
+  const requestId = isJoin ? operationId() : undefined
+  let enrolment = page.value.enrolment
   activeChange.value = isCurrent
   membershipFailure.value = null
   membershipCheckFailed.value = false
   try {
     try {
-      await studentClassesApi[action](id)
+      if (isJoin) enrolment = await studentClassesApi.join(id, requestId)
+      else if (enrolment) await studentClassesApi.leave(id, enrolment.id)
+      else return
     } catch (reason) {
       if (!isCurrent()) return
       await resource.reload()
       if (!isCurrent()) return
       if (resource.error.value || !page.value) {
         membershipCheckFailed.value = true
-        closeLeave()
+        setLeaveOpen(false)
         page.value = null
         return
       }
       if (page.value.archived) {
         // Membership is now read-only. The archive banner explains why leaving is no longer available.
-        closeLeave()
+        setLeaveOpen(false)
         return
       }
       if (page.value.joined !== isJoin) {
+        if (!isJoin && enrolment?.id !== page.value.enrolment?.id) setLeaveOpen(false)
         const key = isJoin ? 'studentClasses.classPage.preview.joinError' : 'studentClasses.classPage.leaveError'
         membershipFailure.value = { reason, fallback: () => t(key) }
         return
       }
+      enrolment = page.value.enrolment
     }
     if (!isCurrent()) return
     if (!isJoin) leaveOpen.value = false
@@ -338,7 +345,9 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
           ? {
               message: t('studentClasses.classPage.preview.joined', { title }),
               targetRoute: 'student-classes',
-              joinedClassId: id,
+              ...(enrolment && enrolment.requestId === requestId
+                ? { joined: { classId: id, enrolmentId: enrolment.id } }
+                : {}),
             }
           : { message: t('studentClasses.classPage.left', { title }), targetRoute: 'student-classes' },
       )

@@ -1,12 +1,14 @@
 package com.example.aichinese.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnUnit;
+import com.example.aichinese.entity.enums.LearnLessonKind;
 
 public interface LearnLessonRepository extends JpaRepository<LearnLesson, Long> {
 
@@ -21,6 +23,23 @@ public interface LearnLessonRepository extends JpaRepository<LearnLesson, Long> 
     List<PathEntry> findStudentPath(Long studentId);
 
     record PathEntry(LearnUnit unit, LearnLesson lesson, Long completionId) {
+    }
+
+    /** Same prerequisite rule as LearnPathModel, without loading the whole path for each answer or hint. */
+    @Query("""
+            select l.title, l.lessonKind, case when done.id is null and exists (
+                select earlier.id from LearnLesson earlier join earlier.unit previousUnit
+                left join LearnLessonCompletion finished on finished.lesson = earlier and finished.student.id = :studentId
+                where previousUnit.publishStatus = PUBLISHED and earlier.lessonKind <> BONUS and finished.id is null
+                  and (previousUnit.position < u.position or (previousUnit = u and earlier.position < l.position))
+            ) then true else false end
+            from LearnLesson l join l.unit u
+            left join LearnLessonCompletion done on done.lesson = l and done.student.id = :studentId
+            where l.id = :lessonId and u.publishStatus = PUBLISHED
+            """)
+    Optional<LessonAccess> findLessonAccess(Long studentId, Long lessonId);
+
+    record LessonAccess(String title, LearnLessonKind kind, boolean locked) {
     }
 
     /** The whole path in order (unit, then stop), with each stop's unit. */

@@ -13,8 +13,7 @@ import java.util.Locale;
 public final class CsvWriter {
 
     private static final String LINE_END = "\r\n";
-    private static final String FORMULA_PREFIXES = "=+-@";
-    private static final String FORMULA_LEADING_TRIGGERS = "=+-@\t\r\n";
+    private static final String FORMULA_TRIGGERS = "=+-@\t\r\n";
     private static final DateTimeFormatter OFFSET_TIME =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ssXXX", Locale.ROOT);
 
@@ -50,19 +49,14 @@ public final class CsvWriter {
     }
 
     private static boolean needsFormulaNeutralization(String raw) {
-        if (raw.isEmpty()) {
-            return false;
-        }
-        if (FORMULA_LEADING_TRIGGERS.indexOf(raw.charAt(0)) >= 0) {
-            return true;
-        }
-        int offset = 0;
-        while (offset < raw.length()) {
-            int codePoint = raw.codePointAt(offset);
-            if (!TextUtils.isSpace(codePoint)) {
-                return codePoint < 128 && FORMULA_PREFIXES.indexOf(codePoint) >= 0;
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            if (FORMULA_TRIGGERS.indexOf(ch) >= 0) {
+                return true;
             }
-            offset += Character.charCount(codePoint);
+            if (!TextUtils.isSpace(ch)) {
+                return false;
+            }
         }
         return false;
     }

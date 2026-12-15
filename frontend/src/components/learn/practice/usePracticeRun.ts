@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, inject, ref, watch, type InjectionKey, type Ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { practiceApi } from '@/api/learn'
@@ -6,8 +6,20 @@ import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import type { AnswerCheck, PracticeItemAnswer, PracticeResult, PracticeSet } from '@/types/learn'
-import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
+
+/** The parent replaces a stale player with one recovery action for grades, hints and typing lookups. */
+export const practiceInvalidated: InjectionKey<(reason: unknown) => void> = Symbol('practiceInvalidated')
+
+export function watchPracticeError(reason: Readonly<Ref<unknown>>) {
+  const invalidate = inject(practiceInvalidated, null)
+  if (!invalidate) return
+  watch(reason, (error) => {
+    const status = apiErrorStatus(error)
+    if (status === 404 || status === 409) invalidate(error)
+  })
+}
 
 /** PracticeTypeView mounts a fresh player for each signed run. Only its original session may submit answers. */
 export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
@@ -19,9 +31,10 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
   const state = ref<'ready' | 'busy' | 'finished'>('ready')
   const busy = computed(() => state.value === 'busy')
   const locked = computed(() => state.value !== 'ready')
-  const { failure, error } = useRequestFailure((reason) =>
+  const { failure, error, errorReason } = useRequestFailure((reason) =>
     isWriteOutcomeUnknown(reason) ? t('practice.saveUnconfirmed') : resolveApiError(reason, t('practice.saveFailed')),
   )
+  watchPracticeError(errorReason)
 
   function clearError(): void {
     failure.value = null
@@ -49,16 +62,26 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
 
   function check(answer: PracticeItemAnswer): Promise<AnswerCheck | null> {
     return submit(async () => {
-      const verdict = await checking.send(answer, (id) => practiceApi.check(set.type, set.id, answer, id))
+      const verdict = await checking.send(answer, (id) => practiceApi.check(set.type, set.id, answer, id, set.revision))
       if (!verdict.correct && !answer.audioFailed) progressChanged()
       return verdict
+    })
+  }
+
+  function checkPairs(answers: readonly PracticeItemAnswer[]): Promise<Map<string, boolean> | null> {
+    return submit(async () => {
+      const { correctByItem } = await checking.send(answers, (id) =>
+        practiceApi.checkPairs(set.id, answers, id, set.revision),
+      )
+      if (Object.values(correctByItem).includes(false)) progressChanged()
+      return new Map(Object.entries(correctByItem))
     })
   }
 
   function complete(answers: readonly PracticeItemAnswer[], strokeCount?: number): Promise<PracticeResult | null> {
     return submit(async () => {
       const result = await finishing.send([answers, strokeCount], (id) =>
-        practiceApi.complete(set.type, set.id, answers, strokeCount, id),
+        practiceApi.complete(set.type, set.id, answers, strokeCount, id, set.revision),
       )
       state.value = 'finished'
       progressChanged()
@@ -66,5 +89,5 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
     })
   }
 
-  return { busy, locked, error, clearError, submit, progressChanged, check, complete }
+  return { busy, locked, error, clearError, check, checkPairs, complete }
 }

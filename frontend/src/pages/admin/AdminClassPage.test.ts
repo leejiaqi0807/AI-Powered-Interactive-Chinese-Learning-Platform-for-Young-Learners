@@ -29,6 +29,7 @@ import AdminClassPage from './AdminClassPage.vue'
 const PUBLISHED_UNITS: AdminUnit[] = [
   {
     id: 70,
+    updatedAt: 'unit-version',
     title: 'First Conversations',
     lessons: [
       { id: 11, title: 'Meeting Classmates', status: 'PUBLISHED', hasUnpublishedChanges: false },
@@ -38,6 +39,7 @@ const PUBLISHED_UNITS: AdminUnit[] = [
   },
   {
     id: 71,
+    updatedAt: 'unit-version',
     title: 'Campus Life',
     lessons: [
       { id: 14, title: 'Ordering Food at the Canteen', status: 'PUBLISHED', hasUnpublishedChanges: false },
@@ -58,6 +60,7 @@ function classPage(id: number, overrides: Partial<ClassPage> = {}): ClassPage {
     units: PUBLISHED_UNITS,
     canPublish: false,
     detailsRevision: 'class-revision',
+    updatedAt: 'class-version',
     ...overrides,
   }
 }
@@ -135,7 +138,7 @@ describe('AdminClassPage', () => {
     await dialog.get('[data-testid="publish-class-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(api.publish).toHaveBeenCalledWith(5)
+    expect(api.publish).toHaveBeenCalledWith(5, 'class-version')
     expect(wrapper.find('[data-testid="publish-class-dialog"]').exists()).toBe(false)
     expect(wrapper.get('.page-header').text()).toContain('Published')
     expect(wrapper.find('[data-testid="class-notice"]').exists()).toBe(false)
@@ -194,7 +197,7 @@ describe('AdminClassPage', () => {
     expect(publishDialog.text()).toContain('Your unsaved class details will be saved first.')
     await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
     await flushPromises()
-    expect(api.saveDetails).toHaveBeenCalledExactlyOnceWith(5, expectedPayload, 'class-revision')
+    expect(api.saveDetails).toHaveBeenCalledExactlyOnceWith(5, expectedPayload, 'class-revision', 'class-version')
     expect(api.publish).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe(
       'The changes could not be saved.',
@@ -202,7 +205,7 @@ describe('AdminClassPage', () => {
 
     // Valid dirty details save first and publish with the updated title in the toast.
     const order: string[] = []
-    const saved = { ...readyDraft, title: 'Updated Hawker Mandarin' }
+    const saved = { ...readyDraft, title: 'Updated Hawker Mandarin', updatedAt: 'saved-version' }
     api.saveDetails.mockImplementationOnce(async () => {
       order.push('save')
       return saved
@@ -214,8 +217,8 @@ describe('AdminClassPage', () => {
     await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
     await flushPromises()
     expect(api.saveDetails).toHaveBeenCalledTimes(2)
-    expect(api.saveDetails).toHaveBeenNthCalledWith(2, 5, expectedPayload, 'class-revision')
-    expect(api.publish).toHaveBeenCalledWith(5)
+    expect(api.saveDetails).toHaveBeenNthCalledWith(2, 5, expectedPayload, 'class-revision', 'class-version')
+    expect(api.publish).toHaveBeenCalledWith(5, 'saved-version')
     expect(order).toEqual(['save', 'publish'])
     expect(wrapper.get('[data-testid="toast"]').text()).toContain('Updated Hawker Mandarin')
   })
@@ -301,20 +304,21 @@ describe('AdminClassPage', () => {
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(api.remove).toHaveBeenCalledWith(5)
+    expect(api.remove).toHaveBeenCalledWith(5, 'class-version')
     expect(router.currentRoute.value.path).toBe('/admin/content')
     expect(router.currentRoute.value.query).toEqual({ deleted: 'Hawker Food Mandarin' })
   })
 
   it.each([
     [
-      [{ id: 72, title: 'At the Stall', lessons: [] }],
+      [{ id: 72, updatedAt: 'unit-version', title: 'At the Stall', lessons: [] }],
       'The draft class and its unit are removed. You can’t undo this.',
     ],
     [
       [
         {
           id: 72,
+          updatedAt: 'unit-version',
           title: 'At the Stall',
           lessons: [
             { id: 21, title: 'Ordering', status: 'DRAFT', hasUnpublishedChanges: false },
@@ -348,7 +352,7 @@ describe('AdminClassPage', () => {
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(api.archive).toHaveBeenCalledWith(5)
+    expect(api.archive).toHaveBeenCalledWith(5, 'class-version')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Class archived.')
     expect(wrapper.get('.page-header').text()).toContain('Archived')
     expect(wrapper.get('[data-testid="class-notice"]').text()).toBe(
@@ -367,7 +371,7 @@ describe('AdminClassPage', () => {
     await wrapper.get('[data-testid="restore-class"]').trigger('click')
     await flushPromises()
 
-    expect(api.restore).toHaveBeenCalledWith(5)
+    expect(api.restore).toHaveBeenCalledWith(5, 'class-version')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('“Mandarin for Campus Life” is restored and published.')
     expect(wrapper.find('[data-testid="archive-class"]').exists()).toBe(true)
   })
@@ -430,6 +434,7 @@ describe('AdminClassPage', () => {
         bestAfterUnit: 3,
       },
       'class-revision',
+      undefined,
     )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Changes saved.')
     expect(save().element.disabled).toBe(true)
@@ -456,6 +461,7 @@ describe('AdminClassPage', () => {
       5,
       { title: 'Shared title', description: 'Local description', categoryId: null, bestAfterUnit: 4 },
       'latest',
+      undefined,
     )
   })
 
@@ -542,7 +548,9 @@ describe('AdminClassPage', () => {
 
   it('keeps the details typed on the Details tab when a unit is added on the Lessons tab', async () => {
     api.classPage.mockResolvedValue(draft())
-    api.addUnit.mockResolvedValue(draft({ units: [{ id: 72, title: 'At the Hawker Stall', lessons: [] }] }))
+    api.addUnit.mockResolvedValue(
+      draft({ units: [{ id: 72, updatedAt: 'unit-version', title: 'At the Hawker Stall', lessons: [] }] }),
+    )
     const { wrapper, router } = await mountPage('/admin/content/classes/5/details')
     await wrapper.get('form textarea').setValue('Order at hawker stalls.')
 
@@ -595,7 +603,7 @@ describe('AdminClassPage', () => {
   })
 
   it('shows the created lesson when unsaved class details keep the editor from opening', async () => {
-    const unit: AdminUnit = { id: 72, title: 'At the Hawker Stall', lessons: [] }
+    const unit: AdminUnit = { id: 72, updatedAt: 'unit-version', title: 'At the Hawker Stall', lessons: [] }
     const added = { id: 90, title: 'Ordering lunch', status: 'DRAFT', hasUnpublishedChanges: false } as const
     api.classPage.mockResolvedValueOnce(draft({ units: [unit] }))
     api.classPage.mockResolvedValue(draft({ units: [{ ...unit, lessons: [added] }], lessonCount: 1 }))

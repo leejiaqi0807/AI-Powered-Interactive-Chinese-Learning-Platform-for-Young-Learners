@@ -570,10 +570,19 @@ describe('AdminSupportPage', () => {
     })
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     const beforeProgress = progressVersion.value
+    const refresh = deferred<SupportRequestDetail>()
+    supportApi.get.mockReturnValueOnce(refresh.promise)
 
     await wrapper.get('[data-testid="admin-support-reply"]').setValue('Following up')
     await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
     await flushPromises()
+    expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="admin-support-solve"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    expect(supportApi.reply).toHaveBeenCalledOnce()
+    refresh.resolve(detailOf(summary()))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeUndefined()
 
     expect(wrapper.text()).toContain('This request is already solved.')
     expect(replyInput(wrapper).element.value).toBe('Following up')

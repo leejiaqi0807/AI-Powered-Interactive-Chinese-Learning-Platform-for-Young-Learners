@@ -128,7 +128,7 @@ const baseId = useId()
 function quotedLine(report: StudentAiResponseReportResponse): string {
   const source = report.promptSnapshot?.trim() || report.aiResponseSnapshot?.trim() || ''
   const text = source.slice(source.lastIndexOf('\n') + 1).trim()
-  return text.length > QUOTE_MAX_LENGTH ? `${truncateText(text, QUOTE_MAX_LENGTH - 3)}…` : text
+  return text.length > QUOTE_MAX_LENGTH ? `${truncateText(text, QUOTE_MAX_LENGTH - 1)}…` : text
 }
 
 const reportRows = computed(() => reports.value.map((report) => ({ report, quote: quotedLine(report) })))

@@ -184,6 +184,33 @@ class AccountIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aStaleAccountPageCannotCancelOrReplaceANewerEmailLink() throws Exception {
+        String token = api.registerStudent(uniqueEmail("account-email-stale"));
+        String newEmail = uniqueEmail("account-email-destination");
+        long original = api.data(mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token,
+                        Map.of("newEmail", newEmail, "currentPassword", USER_PASSWORD)).with(fromNewClient()))
+                .andExpect(status().isOk()).andReturn()).path("pendingChangeId").asLong();
+        assertThat(original).isPositive();
+        String staleId = Long.toString(original);
+        long current = api.data(mockMvc.perform(api.authPost(EMAIL_CHANGE + "/resend", token)
+                        .param("expectedChangeId", staleId).with(fromNewClient()))
+                .andExpect(status().isOk()).andReturn()).path("pendingChangeId").asLong();
+        assertThat(current).isGreaterThan(original);
+
+        mockMvc.perform(api.authPost(EMAIL_CHANGE + "/resend", token)
+                        .param("expectedChangeId", staleId).with(fromNewClient()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authDelete(EMAIL_CHANGE, token).param("expectedChangeId", staleId))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(ACCOUNT, token))
+                .andExpect(jsonPath("$.data.pendingEmail").value(newEmail))
+                .andExpect(jsonPath("$.data.pendingChangeId").value(current));
+        mockMvc.perform(api.authDelete(EMAIL_CHANGE, token).param("expectedChangeId", Long.toString(current)))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet(ACCOUNT, token)).andExpect(jsonPath("$.data.pendingChangeId").doesNotExist());
+    }
+
+    @Test
     void changingThePasswordRetiresTheOpenEmailChangeLink() throws Exception {
         String email = uniqueEmail("account-email-password");
         String token = api.registerStudent(email);
@@ -441,7 +468,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
 
         assertThat(supportRequestRepository.findById(sentSignedOut)).isEmpty();
-        assertThat(supportMessageRepository.findByRequestIdOrderByCreatedAtAscIdAsc(sentSignedOut)).isEmpty();
+        assertThat(supportMessageRepository.findByRequestIdOrderByIdAsc(sentSignedOut)).isEmpty();
         mockMvc.perform(api.authGet(ADMIN_SUPPORT + sentSignedOut, adminToken)).andExpect(status().isNotFound());
         assertThat(notificationRepository.findAll())
                 .noneMatch(notice -> SupportService.TARGET_TYPE.equals(notice.getTargetType())

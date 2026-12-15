@@ -23,6 +23,7 @@ public record AdminPracticeSetDetailResponse(
         Integer hskLevel,
         int xpReward,
         ContentStatus status,
+        LocalDateTime updatedAt,
         String createdBy,
         long playedBy,
         List<PracticeItemDto> items,

@@ -157,14 +157,14 @@ class DtoToStringRedactionTests {
     @Test
     void planDiagnosticsKeepLanguageCodesWithoutEchoingPersonalText() {
         String privateText = "Jane Example";
-        var build = new PlanRequests.BuildRequest(null, null, privateText);
+        var build = new PlanRequests.BuildRequest(null, null, privateText, null);
         var update = new PlanRequests.UpdateGoalRequest(null, privateText, 1L, null);
-        var retake = new PlanRequests.RetakeRequest(List.of(), privateText, null);
+        var retake = new PlanRequests.RetakeRequest(List.of(), privateText, null, null, null);
 
         assertThat(List.of(build, update, retake)).allSatisfy(request ->
                 assertThat(request.toString()).doesNotContain(privateText).contains("language=null"));
         assertThat(build.language()).isEqualTo(privateText);
-        assertThat(new PlanRequests.RetakeRequest(List.of(), "ms", null).toString()).contains("language=ms");
+        assertThat(new PlanRequests.RetakeRequest(List.of(), "ms", null, null, null).toString()).contains("language=ms");
     }
 
     @Test
@@ -184,7 +184,7 @@ class DtoToStringRedactionTests {
         var entry = new AdminPracticeSetDetailResponse.HistoryEntry("UPDATED", "admin.jane@example.com", AT);
         var detail = new AdminPracticeSetDetailResponse(
                 4L, PracticeType.FLASHCARDS, "Greetings", LearningStage.GUIDED, 1, 10,
-                ContentStatus.PUBLISHED, "Jane Admin", 15L, List.of(), null, null, List.of(entry), "revision");
+                ContentStatus.PUBLISHED, AT, "Jane Admin", 15L, List.of(), null, null, List.of(entry), "revision");
 
         assertThat(entry.toString()).doesNotContain("admin.jane@example.com").contains("action=UPDATED");
         assertThat(detail.toString()).doesNotContain("Jane Admin", "admin.jane@example.com")
@@ -229,7 +229,7 @@ class DtoToStringRedactionTests {
         var mistakeReview = new MistakeReviewResponse(List.of(), List.of(), AT, "signed-mistake-hmac-789");
         var practiceSet = new PracticeSetResponse(
                 3L, PracticeType.LISTENING, LearningStage.GUIDED, 15, false, List.of(), List.of(),
-                null, null, AT, "signed-practice-hmac-012");
+                null, null, AT, "signed-practice-hmac-012", "revision");
 
         for (Object dto : List.of(levelCheck, lessonPlay, mistakeReview, practiceSet)) {
             assertThat(dto.toString())

@@ -23,6 +23,7 @@ import com.example.aichinese.entity.LearningPlan;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.XiaomeiMemoryNote;
 import com.example.aichinese.entity.enums.AiFeatureKey;
+import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.XiaomeiMemoryNoteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -310,6 +311,65 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(MEMORY + "/" + goalId + "/restore", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].text").doesNotExist());
         assertThat(memory.chatContext(user(email))).contains("learning Chinese for travel").doesNotContain("Lian");
+    }
+
+    @Test
+    void aLegacyOptOutWithoutATitleIsPreservedUntilExplicitUndo() throws Exception {
+        String email = uniqueEmail("xiaomei-v2");
+        api.startTravelPlan(api.registerStudent(email));
+        var learner = principalFor(email);
+        LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
+                studentProfile(email).getId()).orElseThrow();
+        plan.setGoalTitle("Visit Beijing");
+        planRepository.saveAndFlush(plan);
+        Long id = memory.notes(learner).getFirst().id();
+        // V2 could clear the title on a rename, leaving only the reason and the time of Forget.
+        jdbc.update("""
+                update xiaomei_memory_notes set note_text = null, goal_fingerprint = null, forgotten_at = ?
+                where id = ?
+                """, LocalDateTime.now().minusDays(1), id);
+        assertThat(memory.chatContext(user(email))).isEmpty();
+        assertThat(memory.remember(learner, List.of("Visit Beijing!"))).isEmpty();
+        assertThat(notesOf(email)).singleElement().satisfies(note -> {
+            assertThat(note.getGoalFingerprint()).hasSize(64);
+            assertThat(note.getText()).isNull();
+        });
+        assertThat(memory.restore(learner, id)).extracting(XiaomeiResponses.MemoryNote::text)
+                .containsExactly("Visit Beijing");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TRAVEL", "OTHER"})
+    void changingTheDisplayNameTwiceCannotBringBackAForgottenGoal(String reason) throws Exception {
+        String email = uniqueEmail("xiaomei-rename-twice");
+        String token = api.registerStudent(email);
+        api.startTravelPlan(token);
+        var learner = principalFor(email);
+        LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
+                studentProfile(email).getId()).orElseThrow();
+        plan.setReason(PlanReason.valueOf(reason));
+        plan.setGoalTitle("Visit Lian in Beijing");
+        planRepository.saveAndFlush(plan);
+        Long id = memory.notes(learner).getFirst().id();
+        memory.forget(learner, id);
+
+        for (String name : List.of("Lian", "Mei Tan")) {
+            mockMvc.perform(api.jsonPut("/api/v1/users/me/profile", token, Map.of("displayName", name)))
+                    .andExpect(status().isOk());
+            assertThat(memory.chatContext(user(email))).isEmpty();
+            assertThat(memory.notes(learner)).isEmpty();
+            assertThat(notesOf(email)).singleElement().satisfies(note -> {
+                assertThat(note.getId()).isEqualTo(id);
+                assertThat(note.getForgottenAt()).isNotNull();
+                assertThat(note.getText()).isNull();
+            });
+        }
+
+        plan.setGoalTitle("Find a hotel in Shanghai");
+        planRepository.saveAndFlush(plan);
+        assertThat(memory.chatContext(user(email))).contains("Find a hotel in Shanghai");
+        assertThat(memory.notes(learner)).extracting(XiaomeiResponses.MemoryNote::text)
+                .containsExactly("Find a hotel in Shanghai");
     }
 
     @Test

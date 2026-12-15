@@ -63,6 +63,16 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(wrapper.get(SUBMIT).attributes('disabled')).toBeUndefined()
   })
 
+  it('checks the length of the lowercased address that will be sent', async () => {
+    const wrapper = mountPage()
+    const email = 'İ'.repeat(32) + '@' + 'a'.repeat(113) + '.com'
+    expect(email).toHaveLength(150)
+    await wrapper.get('#forgot-email').setValue(email)
+    await send(wrapper)
+    expect(wrapper.get('#forgot-email-error').text()).toBe('Enter a valid email address.')
+    expect(mocks.forgotPassword).not.toHaveBeenCalled()
+  })
+
   it('checks the address before sending anything', async () => {
     const wrapper = mountPage()
 

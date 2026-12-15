@@ -1,5 +1,6 @@
 package com.example.aichinese.controller;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -95,16 +96,18 @@ public class AdminUsersController {
     public ApiResponse<AdminInviteResponse> invite(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @Valid @RequestBody AdminInviteRequest request,
-            @RequestParam(required = false) UUID operationId) {
-        return ApiResponse.success("Invitation requested.", adminInviteService.invite(currentUser, request.email(), operationId));
+            @RequestParam(required = false) UUID operationId,
+            @RequestParam(required = false) Instant expectedSentAt) {
+        return ApiResponse.success("Invitation requested.",
+                adminInviteService.invite(currentUser, request.email(), operationId, expectedSentAt));
     }
 
     /** "Cancel invite": the invite's link stops working until the cancel is undone. */
     @DeleteMapping("/admin-invites/{id}")
     public ApiResponse<Void> cancelInvite(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long id) {
-        adminInviteService.cancel(currentUser, id);
+            @PathVariable Long id, @RequestParam(required = false) Instant expectedSentAt) {
+        adminInviteService.cancel(currentUser, id, expectedSentAt);
         return ApiResponse.success("Invite cancelled. The link no longer works.", null);
     }
 
@@ -112,7 +115,7 @@ public class AdminUsersController {
     @PostMapping("/admin-invites/{id}/restore")
     public ApiResponse<AdminInviteResponse> restoreInvite(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long id) {
-        return ApiResponse.success("Invite restored.", adminInviteService.restore(currentUser, id));
+            @PathVariable Long id, @RequestParam(required = false) Instant expectedSentAt) {
+        return ApiResponse.success("Invite restored.", adminInviteService.restore(currentUser, id, expectedSentAt));
     }
 }

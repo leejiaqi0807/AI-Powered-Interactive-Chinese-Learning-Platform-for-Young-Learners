@@ -1,5 +1,5 @@
 <template>
-  <figure class="landing-word" :class="{ 'is-speaking': speaking }">
+  <figure class="landing-word" :class="{ 'is-speaking': speaking }" @focusin="pauseForKeyboard">
     <div class="postcard-picture">
       <Transition name="postcard-swap">
         <img :key="city.id" :src="city.image" :alt="t(`landing.cities.${city.id}.scene`)" width="1056" height="704" />
@@ -89,6 +89,11 @@ const playbackLabel = computed(() => t(paused.value ? 'landing.playPostcards' : 
 
 function turn(offset: number): void {
   index.value = (index.value + offset + cities.length) % cities.length
+}
+
+function pauseForKeyboard(event: FocusEvent): void {
+  // A pointer click on Pause also moves focus before it toggles playback.
+  if (event.target instanceof HTMLElement && event.target.matches(':focus-visible')) paused.value = true
 }
 
 /** The device has a Mandarin voice: Listen is offered only where the word will really be heard. */

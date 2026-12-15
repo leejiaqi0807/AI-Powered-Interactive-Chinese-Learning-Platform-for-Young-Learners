@@ -1,6 +1,9 @@
 package com.example.aichinese.entity.base;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 import org.hibernate.proxy.HibernateProxy;
 
@@ -32,7 +35,7 @@ public abstract class BaseEntity {
     /** Keeps a creation or change time set before the first save; the ones not set become now. */
     @PrePersist
     protected void onCreate() {
-        final LocalDateTime now = LocalDateTime.now();
+        final LocalDateTime now = databaseTime();
         if (createdAt == null) {
             createdAt = now;
         }
@@ -42,12 +45,25 @@ public abstract class BaseEntity {
     }
 
     /**
-     * Stamps each flushed change of a row with now, replacing an updatedAt set by hand. Bulk JPQL updates skip this
-     * callback, so those queries set updatedAt themselves where it matters.
+     * Advance the version even if two writes share a clock tick or the clock moves back. Call this explicitly
+     * for child-only edits so Hibernate also flushes the parent. Bulk JPQL updates skip this callback.
      */
     @PreUpdate
-    protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
+    public void touch() {
+        LocalDateTime now = databaseTime();
+        updatedAt = updatedAt == null || now.isAfter(updatedAt)
+                ? now : updatedAt.truncatedTo(ChronoUnit.MICROS).plus(1, ChronoUnit.MICROS);
+    }
+
+    /** Match MySQL DATETIME(6) so a timestamp returned on save also matches the next read. */
+    private static LocalDateTime databaseTime() {
+        return LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** Compare the stored server-local timestamp with the offset timestamp returned by the API. */
+    public boolean matchesUpdateTime(Instant expected) {
+        LocalDateTime actual = getUpdatedAt();
+        return actual != null && actual.atZone(ZoneId.systemDefault()).toInstant().equals(expected);
     }
 
     @Override

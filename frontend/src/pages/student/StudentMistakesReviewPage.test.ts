@@ -23,7 +23,14 @@ function review(context: Partial<MistakeReview['context'][number]> = {}): Mistak
   return {
     questions: [{ ...first!, id: 7 }],
     context: [
-      { sourceTitle: 'Polite phrases', fromLearn: true, yourAnswer: 'teacher', stillLearning: false, ...context },
+      {
+        sourceTitle: 'Polite phrases',
+        fromLearn: true,
+        yourAnswer: 'teacher',
+        stillLearning: false,
+        wrongCount: 1,
+        ...context,
+      },
     ],
     runStartedAt: RUN,
     runSignature: SIGNATURE,
@@ -60,7 +67,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     api.check.mockResolvedValue(answerCheck())
     await wrapper.get('[data-testid="check"]').trigger('click')
     await flushPromises()
-    expect(api.check).toHaveBeenLastCalledWith({ questionId: 7, answer: 'teacher' })
+    expect(api.check).toHaveBeenLastCalledWith({ questionId: 7, expectedWrongCount: 1, answer: 'teacher' })
   })
 
   it('asks each waiting mistake again with where it came from and clears it when answered right', async () => {
@@ -78,7 +85,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(wrapper.get('.focus-footer-middle').text()).toBe('Press 1–2 to choose · Enter to check')
 
     await checkChoice(wrapper, 0)
-    expect(api.check).toHaveBeenCalledWith({ questionId: 7, answer: 'name' })
+    expect(api.check).toHaveBeenCalledWith({ questionId: 7, expectedWrongCount: 1, answer: 'name' })
     // Checked: the right option is marked and the footer says why.
     expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
     const bar = wrapper.get('[data-testid="check-bar"]')
@@ -90,7 +97,10 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     finish.click()
     await flushPromises()
     expect(api.complete).toHaveBeenCalledTimes(1)
-    expect(api.complete).toHaveBeenCalledWith([{ questionId: 7, answer: 'name' }], expect.any(String))
+    expect(api.complete).toHaveBeenCalledWith(
+      [{ questionId: 7, expectedWrongCount: 1, answer: 'name' }],
+      expect.any(String),
+    )
     const close = wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]')
     expect(close.element.disabled).toBe(true)
     await close.trigger('click')
@@ -150,7 +160,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     await wrapper.get('[data-testid="skip"]').trigger('click')
     await flushPromises()
 
-    expect(api.check).toHaveBeenCalledWith({ questionId: 7, answer: null })
+    expect(api.check).toHaveBeenCalledWith({ questionId: 7, expectedWrongCount: 1, answer: null })
     const bar = wrapper.get('[data-testid="check-bar"]')
     expect(bar.get('.learn-checkbar-title').text()).toBe('Skipped')
     expect(bar.get('.learn-checkbar-explanation').text()).toBe(
@@ -167,7 +177,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     const wrapper = await mountPage()
 
     await checkChoice(wrapper, 1)
-    expect(api.check).toHaveBeenCalledWith({ questionId: 7, answer: 'teacher' })
+    expect(api.check).toHaveBeenCalledWith({ questionId: 7, expectedWrongCount: 1, answer: 'teacher' })
     const bar = wrapper.get('[data-testid="check-bar"]')
     expect(bar.get('.learn-checkbar-title').text()).toBe('Not quite.')
     expect(bar.get('.learn-checkbar-explanation').text()).toBe('It stays on your Mistakes list.')
@@ -182,7 +192,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(wrapper.get('[data-testid="option-0"]').attributes('aria-pressed')).toBe('true')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
     await flushPromises()
-    expect(api.check).toHaveBeenCalledWith({ questionId: 7, answer: 'name' })
+    expect(api.check).toHaveBeenCalledWith({ questionId: 7, expectedWrongCount: 1, answer: 'name' })
   })
 
   // The server reads a built answer as the lesson shows it (Chinese tiles close up, other words keep their spaces).
@@ -285,7 +295,9 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
           tiles: [],
         },
       ],
-      context: [{ sourceTitle: 'At the café', fromLearn: false, yourAnswer: '一碗米饭', stillLearning: false }],
+      context: [
+        { sourceTitle: 'At the café', fromLearn: false, yourAnswer: '一碗米饭', stillLearning: false, wrongCount: 3 },
+      ],
       runStartedAt: RUN,
       runSignature: SIGNATURE,
     })
@@ -295,7 +307,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     await wrapper.get('[data-testid="hint-show"]').trigger('click')
     await flushPromises()
     // The hint names the review's run: the server counts its hints against the level's limit.
-    expect(api.hint).toHaveBeenCalledWith(9, expect.objectContaining({ runStartedAt: RUN, runSignature: SIGNATURE }))
+    expect(api.hint).toHaveBeenCalledWith(9, expect.objectContaining({ runStartedAt: RUN, runSignature: SIGNATURE }), 3)
     const card = wrapper.get('.focus-footer-middle [data-testid="hint-card"]')
     expect(card.get('.hint-panel-text').text()).toBe(sentence)
     expect(card.get('.hint-panel-note').text()).toBe('Hints never cost XP.')
@@ -310,10 +322,22 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     await wrapper.get('[data-testid="hint-show"]').trigger('click')
     await flushPromises()
 
-    expect(api.hint).toHaveBeenCalledWith(7, expect.objectContaining({ runStartedAt: RUN, runSignature: SIGNATURE }))
+    expect(api.hint).toHaveBeenCalledWith(7, expect.objectContaining({ runStartedAt: RUN, runSignature: SIGNATURE }), 1)
     expect(wrapper.get('[data-testid="hint-failed"]').text()).toBe('There are no hints left in this set.')
     expect(wrapper.find('[data-testid="hint-offer"]').exists()).toBe(false)
     expect(api.hint).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers to reload a changed mistake immediately when asking for a hint', async () => {
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
+    api.hint.mockRejectedValueOnce({
+      response: { status: 409, data: { message: 'This mistake changed. Reload your mistakes to continue.' } },
+    })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="hint-show"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="review-reload"]').text()).toBe('Reload mistakes')
+    expect(wrapper.find('[data-testid="hint-offer"]').exists()).toBe(false)
   })
 
   it('says there is nothing to review when no mistake is waiting', async () => {
@@ -325,8 +349,31 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(wrapper.find('.focus-topbar [role="progressbar"]').exists()).toBe(false)
   })
 
-  it('offers Reload mistakes when a concurrent 404 reports that the mistake was cleared elsewhere', async () => {
-    api.check.mockRejectedValueOnce({ response: { status: 404, data: { message: 'Mistake was not found.' } } })
+  it('sends the version of each mistake the learner actually saw when checking and finishing', async () => {
+    const batch = review({ wrongCount: 2 })
+    api.review.mockResolvedValueOnce({
+      ...batch,
+      questions: [...batch.questions, { ...batch.questions[0], id: 9 }],
+      context: [...batch.context, { ...batch.context[0], wrongCount: 5 }],
+    })
+    api.check.mockResolvedValue(answerCheck())
+    api.complete.mockResolvedValue({ cleared: 1, left: 1, xp: xpResult() })
+    const wrapper = await mountPage()
+    const expected = [
+      { questionId: 7, answer: 'name', expectedWrongCount: 2 },
+      { questionId: 9, answer: 'teacher', expectedWrongCount: 5 },
+    ]
+    for (const i of [0, 1]) {
+      await checkChoice(wrapper, i)
+      await wrapper.get('[data-testid="continue"]').trigger('click')
+      await flushPromises()
+    }
+    expect(api.check.mock.calls.map(([submitted]) => submitted)).toEqual(expected)
+    expect(api.complete).toHaveBeenCalledWith(expected, expect.any(String))
+  })
+
+  it.each([404, 409])('offers Reload mistakes when a concurrent change returns %i', async (status) => {
+    api.check.mockRejectedValueOnce({ response: { status, data: { message: 'Mistake was not found.' } } })
     const wrapper = await mountPage()
     await checkChoice(wrapper, 0)
 

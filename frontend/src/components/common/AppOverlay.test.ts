@@ -175,20 +175,22 @@ describe('AppOverlay', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  it('does not move focus out of the top dialog when an underlying drawer closes', async () => {
+  it('keeps focus in the top dialog and returns to the original opener when the drawer closes first', async () => {
     const opener = document.createElement('button')
     document.body.append(opener)
     onTestFinished(() => opener.remove())
     opener.focus()
     const drawer = mount(AppOverlay, { attachTo: document.body, props: { title: 'Drawer' } })
     await flushPromises()
-    mount(ConfirmDialog, { attachTo: document.body, props: { title: 'Confirm', confirmLabel: 'Save' } })
+    const dialog = mount(ConfirmDialog, { attachTo: document.body, props: { title: 'Confirm', confirmLabel: 'Save' } })
     await flushPromises()
     const focused = document.activeElement
     expect(focused).toBe(byTestId('confirm-dialog-cancel'))
     await drawer.setProps({ open: false })
     expect(document.activeElement).toBe(focused)
     expect(document.documentElement.classList).toContain('has-overlay-open')
+    await dialog.setProps({ open: false })
+    expect(document.activeElement).toBe(opener)
   })
 
   it('closes only the innermost of two open overlays on Escape and keeps the page locked until both close', async () => {

@@ -79,8 +79,8 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
 
         withPausedOperation(
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
-                        practiceService.check(first.principal(), PracticeType.LISTENING, set.getId(), wrong, null)),
-                () -> practiceService.check(second.principal(), PracticeType.LISTENING, set.getId(), wrong, null));
+                        practiceService.check(first.principal(), PracticeType.LISTENING, set.getId(), wrong, null, null)),
+                () -> practiceService.check(second.principal(), PracticeType.LISTENING, set.getId(), wrong, null, null));
 
         assertThat(mistakeRepository.countByStudentIdAndClearedAtIsNull(first.profile().getId())).isEqualTo(1);
         assertThat(mistakeRepository.countByStudentIdAndClearedAtIsNull(second.profile().getId())).isEqualTo(1);
@@ -144,7 +144,7 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
                 .map(card -> new PracticeItemAnswerRequest(card.key(), "GOT_IT", null, false))
                 .toList();
         practiceService.complete(learner.principal(), PracticeType.FLASHCARDS, cards.getId(),
-                new PracticeCompleteRequest(ratings, null), null);
+                new PracticeCompleteRequest(ratings, null), null, null);
         return learner;
     }
 
@@ -158,7 +158,7 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
     }
 
     private MistakeReviewCompleteRequest rightAnswerToTheMistake(Learner learner, LearnQuestion question) {
-        Long mistakeId = mistakeService.list(learner.principal(), null, 1).page().items().getFirst().id();
+        Long mistakeId = mistakeService.list(learner.principal(), null, 0, 1).page().items().getFirst().id();
         return new MistakeReviewCompleteRequest(List.of(new QuestionAnswerRequest(mistakeId, question.getAnswer())));
     }
 

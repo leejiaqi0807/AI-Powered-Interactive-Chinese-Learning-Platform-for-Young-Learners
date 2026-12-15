@@ -100,7 +100,7 @@ class LessonEditorServiceTests {
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title is required."));
         MockMultipartFile file = new MockMultipartFile("file", "lesson.mp4", "video/mp4", new byte[] { 1, 2, 3 });
 
-        assertHttpError(() -> editor.saveVideo(admin, LESSON_ID, "Unsafe title", 30, file),
+        assertHttpError(() -> editor.saveVideo(admin, LESSON_ID, null, "Unsafe title", 30, file),
                 400, "Title is required.");
         verifyNoInteractions(fileStorage, access, revisions);
     }
@@ -111,7 +111,7 @@ class LessonEditorServiceTests {
         stubPublishedLesson();
         when(quizRepository.existsByLessonId(LESSON_ID)).thenReturn(true);
 
-        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, new QuizRequest("Second quiz", null)),
+        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, null, new QuizRequest("Second quiz", null)),
                 409, "This lesson already has a quiz.");
         verify(revisions, never()).createRevision(any());
         verify(quizRepository, never()).save(any());
@@ -123,7 +123,7 @@ class LessonEditorServiceTests {
         stubPublishedLesson();
         when(content.activities(LESSON_ID, ClassActivityType.FLASHCARDS)).thenReturn(List.of(new Flashcard()));
 
-        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID,
+        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, null,
                 new ClassRequests.Activity("FLASHCARDS", "Cards", null, null, null)),
                 409, "This lesson already has an activity of this type.");
         verify(revisions, never()).createRevision(any());
@@ -138,7 +138,7 @@ class LessonEditorServiceTests {
 
         ClassRequests.Activity tooFewPairs = new ClassRequests.Activity("MATCHING", "Match", null,
                 List.of(new ClassRequests.MatchPair("你好", "nǐ hǎo", "hello")), null);
-        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, tooFewPairs),
+        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, null, tooFewPairs),
                 400, "A matching activity needs at least 2 pairs.");
         verify(revisions, never()).createRevision(any());
     }
@@ -151,7 +151,7 @@ class LessonEditorServiceTests {
         when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
         when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
 
-        assertHttpErrorContaining(() -> editor.addQuestion(admin, null, LESSON_ID, 88L, validChoiceQuestion()),
+        assertHttpErrorContaining(() -> editor.addQuestion(admin, null, LESSON_ID, null, 88L, validChoiceQuestion()),
                 400, "submitted attempts");
         verify(revisions, never()).createRevision(any());
     }
@@ -164,7 +164,7 @@ class LessonEditorServiceTests {
         when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
         when(quizQuestionRepository.countByQuizId(88L)).thenReturn(5L);
 
-        assertHttpErrorContaining(() -> editor.addQuestion(admin, null, LESSON_ID, 88L, validChoiceQuestion()),
+        assertHttpErrorContaining(() -> editor.addQuestion(admin, null, LESSON_ID, null, 88L, validChoiceQuestion()),
                 400, "exactly 5 questions");
         verify(revisions, never()).createRevision(any());
     }
@@ -184,9 +184,9 @@ class LessonEditorServiceTests {
                 "MULTIPLE_CHOICE", "Prompt", null, 2,
                 List.of(new QuizOptionRequest("Same", true, null), new QuizOptionRequest("Same", false, null)),
                 null, null, null, null, null, null);
-        assertHttpError(() -> editor.addQuestion(admin, null, LESSON_ID, 88L, duplicateOptions),
+        assertHttpError(() -> editor.addQuestion(admin, null, LESSON_ID, null, 88L, duplicateOptions),
                 400, "The answers of a question must all be different.");
-        assertHttpError(() -> editor.updateQuestion(LESSON_ID, 301L, duplicateOptions),
+        assertHttpError(() -> editor.updateQuestion(LESSON_ID, null, 301L, duplicateOptions),
                 400, "The answers of a question must all be different.");
         verify(revisions, never()).createRevision(any());
     }
@@ -200,10 +200,10 @@ class LessonEditorServiceTests {
         when(quizQuestionRepository.findById(301L)).thenReturn(Optional.of(question));
         when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
 
-        assertHttpErrorContaining(() -> editor.updateQuestion(LESSON_ID, 301L, validChoiceQuestion()),
+        assertHttpErrorContaining(() -> editor.updateQuestion(LESSON_ID, null, 301L, validChoiceQuestion()),
                 400, "submitted attempts");
-        assertHttpErrorContaining(() -> editor.keepQuestion(LESSON_ID, 301L), 400, "submitted attempts");
-        assertHttpErrorContaining(() -> editor.deleteQuestion(LESSON_ID, 301L), 400, "submitted attempts");
+        assertHttpErrorContaining(() -> editor.keepQuestion(LESSON_ID, null, 301L), 400, "submitted attempts");
+        assertHttpErrorContaining(() -> editor.deleteQuestion(LESSON_ID, null, 301L), 400, "submitted attempts");
         verify(revisions, never()).createRevision(any());
     }
 
@@ -219,9 +219,9 @@ class LessonEditorServiceTests {
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsafe text"));
 
         ClassRequests.Activity invalidActivity = new ClassRequests.Activity("FLASHCARDS", "", null, null, null);
-        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, invalidActivity), 409);
-        assertHttpError(() -> editor.updateActivity(LESSON_ID, "FLASHCARDS", 999L, invalidActivity), 404);
-        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, new QuizRequest("", null)), 409);
+        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, null, invalidActivity), 409);
+        assertHttpError(() -> editor.updateActivity(LESSON_ID, null, "FLASHCARDS", 999L, invalidActivity), 404);
+        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, null, new QuizRequest("", null)), 409);
     }
 
     /** An archived class is read-only: nothing is copied or stored. */
@@ -231,7 +231,7 @@ class LessonEditorServiceTests {
         when(access.lockLesson(LESSON_ID))
                 .thenReturn(new ClassAuthoringAccess.LockedLesson(classWith(ContentStatus.ARCHIVED), lesson));
 
-        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, new QuizRequest("Quiz", null)),
+        assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, null, new QuizRequest("Quiz", null)),
                 409, "Restore the class before you edit it.");
         verify(revisions, never()).createRevision(any());
     }
@@ -249,7 +249,7 @@ class LessonEditorServiceTests {
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lesson title is required."));
 
         ClassRequests.LessonContent request = new ClassRequests.LessonContent("", 999L, List.of());
-        assertHttpError(() -> editor.saveContent(admin, LESSON_ID, request),
+        assertHttpError(() -> editor.saveContent(admin, LESSON_ID, null, request),
                 409, "Restore the lesson before you edit it.");
         verifyNoInteractions(safety);
     }
@@ -273,7 +273,7 @@ class LessonEditorServiceTests {
         stubPassThroughSafety();
         when(access.requireAdmin(admin)).thenReturn(adminUser);
 
-        editor.saveContent(admin, LESSON_ID, new ClassRequests.LessonContent("Greetings", 20L, List.of()));
+        editor.saveContent(admin, LESSON_ID, null, new ClassRequests.LessonContent("Greetings", 20L, List.of()));
 
         assertThat(published.getModule()).isSameAs(unitTwo);
         assertThat(published.getUnitPosition()).isEqualTo(3);
@@ -289,14 +289,14 @@ class LessonEditorServiceTests {
         when(content.video(LESSON_ID)).thenReturn(Optional.empty());
         stubPassThroughSafety();
 
-        editor.removeVideo(LESSON_ID);
+        editor.removeVideo(LESSON_ID, null);
 
         Flashcard existingCards = new Flashcard();
         existingCards.setId(44L);
         existingCards.setTitle("Cards");
         when(content.activities(LESSON_ID, ClassActivityType.FLASHCARDS)).thenReturn(List.of(existingCards));
         when(content.cardViews(44L)).thenReturn(List.of(new LessonResponses.KeyPhrase("你好", "nǐ hǎo", "hello")));
-        editor.updateActivity(LESSON_ID, "FLASHCARDS", 44L, new ClassRequests.Activity(
+        editor.updateActivity(LESSON_ID, null, "FLASHCARDS", 44L, new ClassRequests.Activity(
                 "FLASHCARDS", "Cards", null, null, List.of(new ClassRequests.Card("你好", "nǐ hǎo", "hello"))));
 
         Quiz quiz = quizFor(published, 88L);
@@ -314,7 +314,7 @@ class LessonEditorServiceTests {
         optB.setCorrectOption(false);
         when(quizQuestionRepository.findById(301L)).thenReturn(Optional.of(existingQuestion));
         when(quizOptionRepository.findInDisplayOrder(List.of(301L))).thenReturn(List.of(optA, optB));
-        editor.updateQuestion(LESSON_ID, 301L, validChoiceQuestion());
+        editor.updateQuestion(LESSON_ID, null, 301L, validChoiceQuestion());
 
         verify(revisions, never()).createRevision(any());
     }
@@ -362,7 +362,7 @@ class LessonEditorServiceTests {
         when(content.questions(99L)).thenReturn(List.of());
         when(revisionDiff.sameQuestions(List.of(publishedQuestion), List.of())).thenReturn(false);
 
-        assertHttpError(() -> editor.keepQuestion(LESSON_ID, 301L),
+        assertHttpError(() -> editor.keepQuestion(LESSON_ID, null, 301L),
                 409, "This quiz has changed. Reload the lesson before editing its questions.");
     }
 

@@ -200,16 +200,27 @@ function markDirty(feature: AiProviderFeature, isDirty: boolean): void {
 const { leaveDialog, trackSave } = useEditorLeaveGuard((route) => route.name === 'admin-ai-providers', dirty)
 
 // "Use these settings for all text features", after a confirmation.
-const applyFrom = shallowRef<AdminAiFeatureConfig | null>(null)
+const applyFrom = shallowRef<{
+  feature: AiProviderFeature
+  revision: number
+  targets: Partial<Record<AiProviderFeature, number>>
+} | null>(null)
 const applying = ref(false)
 const { failure: applyFailure, error: applyError } = useRequestFailure((reason) =>
   resolveApiError(reason, t('adminAi.providers.applyAllError')),
 )
 const applyFromName = computed(() => (applyFrom.value ? t(`adminAi.providers.feature.${applyFrom.value.feature}`) : ''))
 
-function openApplyAll(config: AdminAiFeatureConfig): void {
+function openApplyAll({ feature, revision }: AdminAiFeatureConfig): void {
   applyFailure.value = null
-  applyFrom.value = config
+  // Freeze the displayed versions before any pending save can update cards behind the dialog.
+  const targets: Partial<Record<AiProviderFeature, number>> = {}
+  for (const target of byFeature.value.values()) {
+    if (target.feature !== feature && (target.kind === 'TEXT' || target.kind === 'IMAGE')) {
+      targets[target.feature] = target.revision
+    }
+  }
+  applyFrom.value = { feature, revision, targets }
 }
 
 function closeApplyAll(): void {
@@ -223,16 +234,16 @@ async function applyAll(): Promise<void> {
   applying.value = true
   applyFailure.value = null
   try {
-    const updated = await adminAiApi.applyProviderToAll(from.feature, from.revision)
+    const updated = await adminAiApi.applyProviderToAll(from.feature, from.revision, from.targets)
     if (isStale()) return
     saved(updated, t('adminAi.providers.applyAllDone'))
     applyFrom.value = null
   } catch (reason) {
     if (isStale()) return
     if (apiErrorStatus(reason) === 409) {
-      // The source feature was saved meanwhile: nothing was copied. The cards show the saved values again.
+      // A source or target changed. Reload the cards and preserve any unsaved drafts.
       applyFrom.value = null
-      showToast(t('adminAi.providers.applyAllConflict', { feature: t(`adminAi.providers.feature.${from.feature}`) }))
+      showToast(t('adminAi.providers.applyAllConflict'))
       void reloadProviders()
     } else {
       applyFailure.value = { reason }

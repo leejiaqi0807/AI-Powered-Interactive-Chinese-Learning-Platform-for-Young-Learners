@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.aichinese.dto.ApiResponse;
@@ -100,16 +101,19 @@ public class UserAccountController {
     @PostMapping("/email-change/resend")
     public ApiResponse<EmailChangeResponse> resendEmailChangeLink(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(required = false) Long expectedChangeId,
             HttpServletRequest httpRequest) {
         return ApiResponse.success(
                 "New confirmation link requested.",
-                accountEmailService.resendLink(currentUser, clientIpResolver.resolve(httpRequest)));
+                accountEmailService.resendLink(currentUser, clientIpResolver.resolve(httpRequest), expectedChangeId));
     }
 
     /** "Cancel change": the waiting e-mail change ends and its link stops working. */
     @DeleteMapping("/email-change")
-    public ApiResponse<Void> cancelEmailChange(@AuthenticationPrincipal SecurityUserDetails currentUser) {
-        accountEmailService.cancel(currentUser);
+    public ApiResponse<Void> cancelEmailChange(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(required = false) Long expectedChangeId) {
+        accountEmailService.cancel(currentUser, expectedChangeId);
         return ApiResponse.success("Email change cancelled.", null);
     }
 

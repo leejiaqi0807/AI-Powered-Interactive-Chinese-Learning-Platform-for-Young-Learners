@@ -6,7 +6,7 @@ import { E2E_ACCOUNTS, E2E_BACKEND_PORT, E2E_FRONTEND_PORT } from './e2e/account
 
 /**
  * End-to-end tests run against the real stack: the Spring Boot backend in its `demo` profile (the demo personas and
- * content seeded at start-up into a rebuilt MySQL database, AI provider off) and the Vite dev server proxying `/api/v1`
+ * content seeded at start-up into a rebuilt MySQL database, AI provider off) and Vite preview proxying `/api/v1`
  * to it. Both use their own ports and the backend its own database. The backend reaches MySQL through DB_HOST,
  * DB_PORT, DB_USERNAME and DB_PASSWORD. Running the packaged jar also works in Windows paths outside the system code page.
  */
@@ -59,7 +59,8 @@ export default defineConfig({
       },
     },
     {
-      command: `npm run dev -- --host 127.0.0.1 --port ${E2E_FRONTEND_PORT} --strictPort`,
+      // Each fresh browser context loads production chunks instead of hundreds of individual dev modules.
+      command: `npm run preview:e2e -- --host 127.0.0.1 --port ${E2E_FRONTEND_PORT} --strictPort`,
       url: `${frontendUrl}/`,
       env: {
         VITE_API_BASE_URL: '/api/v1',

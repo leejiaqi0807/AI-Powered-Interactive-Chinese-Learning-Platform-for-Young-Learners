@@ -4,6 +4,7 @@ import static com.example.aichinese.dto.DtoNormalization.immutableListOrNull;
 import static com.example.aichinese.dto.DtoNormalization.strip;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import jakarta.validation.Valid;
@@ -35,7 +36,8 @@ public final class LevelCheckQuestionDto {
             LevelCheckSkill skill,
             LevelCheckDifficulty difficulty,
             LevelCheckLevel level,
-            PublishStatus status) {
+            PublishStatus status,
+            LocalDateTime updatedAt) {
     }
 
     /** {@code correctPercent} is null while nobody answered the question. */
@@ -49,6 +51,7 @@ public final class LevelCheckQuestionDto {
             LevelCheckDifficulty difficulty,
             LevelCheckLevel level,
             PublishStatus status,
+            LocalDateTime updatedAt,
             int answeredCount,
             Integer correctPercent,
             List<Option> options,

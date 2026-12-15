@@ -31,6 +31,7 @@ import AdminLearningPathPage from './AdminLearningPathPage.vue'
 
 // The fixtures count lessons and reviews in `lessonCount`, with chests counted separately in `bonusCount`.
 const greetings: AdminUnitRow = {
+  updatedAt: '2026-05-10T08:00:00Z',
   id: 1,
   number: 1,
   title: 'Greetings',
@@ -42,6 +43,7 @@ const greetings: AdminUnitRow = {
   status: 'PUBLISHED',
 }
 const work: AdminUnitRow = {
+  updatedAt: '2026-05-10T09:00:00Z',
   id: 7,
   number: 7,
   title: 'Work',
@@ -74,6 +76,7 @@ function unitDetail(status: 'PUBLISHED' | 'DRAFT'): AdminUnitDetail {
 }
 
 const question: LevelCheckQuestionRow = {
+  updatedAt: '2026-05-10T10:00:00Z',
   id: 3,
   prompt: 'What does 你好 mean?',
   skill: 'VOCABULARY',
@@ -82,6 +85,7 @@ const question: LevelCheckQuestionRow = {
   status: 'PUBLISHED',
 }
 const draftQuestion: LevelCheckQuestionRow = {
+  updatedAt: '2026-05-10T11:00:00Z',
   id: 4,
   prompt: 'Which one means “thank you”?',
   skill: 'VOCABULARY',
@@ -279,7 +283,7 @@ describe('AdminLearningPathPage', () => {
     const pathLoads = api.path.mock.calls.length
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
-    expect(api.setUnitPublished).toHaveBeenCalledWith(1, false)
+    expect(api.setUnitPublished).toHaveBeenCalledWith(1, false, greetings.updatedAt)
     expect(toast(wrapper).text()).toBe(
       'Unit 1 · Greetings · 问候 is unpublished and hidden from learners. Their progress is kept.',
     )
@@ -370,9 +374,32 @@ describe('AdminLearningPathPage', () => {
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
+  it('reloads a question edited since the list was opened before offering Publish again', async () => {
+    api.questions.mockResolvedValueOnce(pageOf([draftQuestion], 0, 1, 8))
+    api.setQuestionPublished.mockRejectedValue({ response: { status: 409 } })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="publish-question"]').trigger('click')
+    await flushPromises()
+    expect(api.questions).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="publish-question"]').exists()).toBe(false)
+    expect(wrapper.find('.data-notice').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it('shows a publication confirmed by a later read without offering to undo another editor’s work', async () => {
+    api.questions.mockResolvedValueOnce(pageOf([draftQuestion], 0, 1, 8))
+    api.setQuestionPublished.mockResolvedValueOnce({ ...storedDraft, status: 'PUBLISHED', fromReadback: true })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="publish-question"]').trigger('click')
+    await flushPromises()
+    expect(toast(wrapper).text()).toContain('Question published.')
+    expect(toast(wrapper).find('.toast-action').exists()).toBe(false)
+  })
+
   it('publishes a draft question from its row, without opening it (A4.16)', async () => {
     api.questions.mockResolvedValue(pageOf([question, draftQuestion], 0, 2, 8))
-    api.setQuestionPublished.mockResolvedValueOnce({ ...storedDraft, status: 'PUBLISHED' })
+    const publishedAt = '2026-05-12T08:15:00.123456+08:00'
+    api.setQuestionPublished.mockResolvedValueOnce({ ...storedDraft, status: 'PUBLISHED', updatedAt: publishedAt })
     const wrapper = await mountPage()
 
     // Only a draft offers Publish, before Open; its level reads as an HSK level.
@@ -392,7 +419,7 @@ describe('AdminLearningPathPage', () => {
     await flushPromises()
 
     // The server publishes the question as it is stored: nothing is read or sent again.
-    expect(api.setQuestionPublished).toHaveBeenCalledExactlyOnceWith(4, true)
+    expect(api.setQuestionPublished).toHaveBeenCalledExactlyOnceWith(4, true, draftQuestion.updatedAt)
     expect(api.question).not.toHaveBeenCalled()
     expect(api.saveQuestion).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="question-drawer"]').exists()).toBe(false)
@@ -406,8 +433,8 @@ describe('AdminLearningPathPage', () => {
     await toast(wrapper).get('.toast-action').trigger('click')
     await flushPromises()
     expect(api.setQuestionPublished.mock.calls).toEqual([
-      [4, true],
-      [4, false],
+      [4, true, draftQuestion.updatedAt],
+      [4, false, publishedAt],
     ])
     expect(toast(wrapper).text()).toBe('Question is a draft again. It won’t appear in level checks.')
     expect(questionButtons(wrapper)).toEqual([['Open'], ['Publish', 'Open']])
@@ -439,7 +466,7 @@ describe('AdminLearningPathPage', () => {
     expect(buttons()[0]!.attributes('aria-busy')).toBe('true')
     expect(buttons().map((button) => button.element.disabled)).toEqual([true, true])
     await buttons()[1]!.trigger('click')
-    expect(api.setQuestionPublished).toHaveBeenCalledExactlyOnceWith(4, true)
+    expect(api.setQuestionPublished).toHaveBeenCalledExactlyOnceWith(4, true, draftQuestion.updatedAt)
 
     publication.resolve({ ...storedDraft, status: 'PUBLISHED' })
     await flushPromises()
@@ -495,6 +522,21 @@ describe('AdminLearningPathPage', () => {
     expect(toast(wrapper).text()).toBe('Unit 1 · Greetings · 问候 is published. Learners see it on their path.')
   })
 
+  it('refreshes both the unit drawer and the path after a conflicting publication', async () => {
+    api.unit.mockResolvedValueOnce(unitDetail('DRAFT'))
+    api.setUnitPublished.mockRejectedValueOnce({ response: { status: 409 } })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="open-unit-1"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="unit-publish"]').trigger('click')
+    await flushPromises()
+    expect(api.unit).toHaveBeenCalledTimes(2)
+    expect(api.path).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="unit-unpublish"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="unit-detail"] [role="alert"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
   it('says in the open drawer when unpublishing a unit fails, once the confirmation has closed', async () => {
     api.setUnitPublished.mockRejectedValue(new Error('offline'))
     const wrapper = await mountPage()
@@ -504,7 +546,7 @@ describe('AdminLearningPathPage', () => {
     await wrapper.get('[data-testid="unit-unpublish"]').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
-    expect(api.setUnitPublished).toHaveBeenCalledWith(1, false)
+    expect(api.setUnitPublished).toHaveBeenCalledWith(1, false, greetings.updatedAt)
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="unit-detail"] .overlay-footer [role="alert"]').text()).toBe(
       'Your changes could not be saved. Please try again.',

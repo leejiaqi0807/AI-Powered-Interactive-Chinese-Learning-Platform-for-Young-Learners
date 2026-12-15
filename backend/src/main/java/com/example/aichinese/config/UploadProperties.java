@@ -9,7 +9,10 @@ import lombok.Getter;
 @ConfigurationProperties(prefix = "app.upload")
 public class UploadProperties {
 
-    private static final DataSize MAX_CONFIGURED_FILE_SIZE = DataSize.ofGigabytes(10);
+    private static final DataSize MAX_STREAMED_SIZE = DataSize.ofGigabytes(10);
+    // Largest whole MiB below the JVM array limit. Image data also expands by 4/3 in a Base64 data URL.
+    private static final DataSize MAX_AUDIO_SIZE = DataSize.ofMegabytes(2047);
+    private static final DataSize MAX_IMAGE_SIZE = DataSize.ofMegabytes(1535);
 
     private String directory = "./uploads";
     /** The screenshot a learner may add to a support request (Report a problem). */
@@ -25,19 +28,19 @@ public class UploadProperties {
 
     public void setSupportScreenshotMaxFileSize(DataSize supportScreenshotMaxFileSize) {
         this.supportScreenshotMaxFileSize = requireValidSize(
-                supportScreenshotMaxFileSize,
+                supportScreenshotMaxFileSize, MAX_STREAMED_SIZE,
                 "Maximum support screenshot file size");
     }
 
     public void setAiAudioMaxFileSize(DataSize aiAudioMaxFileSize) {
         this.aiAudioMaxFileSize = requireValidSize(
-                aiAudioMaxFileSize,
+                aiAudioMaxFileSize, MAX_AUDIO_SIZE,
                 "Maximum AI audio file size");
     }
 
     public void setAiImageMaxFileSize(DataSize aiImageMaxFileSize) {
         this.aiImageMaxFileSize = requireValidSize(
-                aiImageMaxFileSize,
+                aiImageMaxFileSize, MAX_IMAGE_SIZE,
                 "Maximum AI image file size");
     }
 
@@ -48,7 +51,7 @@ public class UploadProperties {
     }
 
     public void setMaxVideoFileSize(DataSize maxVideoFileSize) {
-        this.maxVideoFileSize = requireValidSize(maxVideoFileSize, "Maximum recorded video file size");
+        this.maxVideoFileSize = requireValidSize(maxVideoFileSize, MAX_STREAMED_SIZE, "Maximum recorded video file size");
     }
 
     private static String requireText(String value, String message) {
@@ -58,7 +61,7 @@ public class UploadProperties {
         return value.strip();
     }
 
-    private static DataSize requireValidSize(DataSize value, String label) {
+    private static DataSize requireValidSize(DataSize value, DataSize limit, String label) {
         if (value == null) {
             throw new IllegalArgumentException(label + " must not be null.");
         }
@@ -66,9 +69,8 @@ public class UploadProperties {
         if (bytes <= 0) {
             throw new IllegalArgumentException(label + " must be greater than zero.");
         }
-        if (bytes > MAX_CONFIGURED_FILE_SIZE.toBytes()) {
-            throw new IllegalArgumentException(
-                    label + " must be at most " + MAX_CONFIGURED_FILE_SIZE.toGigabytes() + " GB.");
+        if (bytes > limit.toBytes()) {
+            throw new IllegalArgumentException(label + " must be at most " + limit.toMegabytes() + " MB.");
         }
         return value;
     }

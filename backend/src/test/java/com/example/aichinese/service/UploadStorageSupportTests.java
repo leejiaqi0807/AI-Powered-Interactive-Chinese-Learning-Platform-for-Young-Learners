@@ -22,6 +22,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.entity.UploadedFile;
+import com.example.aichinese.service.UploadStorageSupport.FileSignature;
 import com.example.aichinese.support.TestTransactions;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -207,6 +208,10 @@ class UploadStorageSupportTests {
                 400, UploadStorageSupport.INVALID_FILE_NAME_MESSAGE);
     }
 
+    private static boolean matches(FileSignature format, byte[] file) {
+        return format.matches(file, file.length);
+    }
+
     @Test
     void mp4SignatureAcceptsCompatibleBrandsAndRejectsAudioOnlyM4aOrInvalidBoxSize() {
         // Major brand unknown ("xxxx"), compatible brand "iso6" -> valid ISO 14496-12 MP4 box.
@@ -218,7 +223,7 @@ class UploadStorageSupportTests {
                 'i', 's', 'o', '6',
                 'h', 'v', 'c', '1'
         };
-        assertThat(UploadStorageSupport.FileSignature.MP4.matches(compatibleIso6)).isTrue();
+        assertThat(matches(FileSignature.MP4, compatibleIso6)).isTrue();
 
         // Audio-only M4A brand without a video brand must not match MP4 video.
         byte[] m4aOnly = new byte[] {
@@ -228,7 +233,7 @@ class UploadStorageSupportTests {
                 0x00, 0x00, 0x00, 0x00,
                 'M', '4', 'A', ' '
         };
-        assertThat(UploadStorageSupport.FileSignature.MP4.matches(m4aOnly)).isFalse();
+        assertThat(matches(FileSignature.MP4, m4aOnly)).isFalse();
 
         // Malformed ftyp box size (not >= 16 and 4-byte aligned) is rejected.
         byte[] badBoxSize = new byte[] {
@@ -238,24 +243,24 @@ class UploadStorageSupportTests {
                 0x00, 0x00, 0x00, 0x00,
                 'i', 's', 'o', 'm'
         };
-        assertThat(UploadStorageSupport.FileSignature.MP4.matches(badBoxSize)).isFalse();
+        assertThat(matches(FileSignature.MP4, badBoxSize)).isFalse();
     }
 
     @Test
     void mp3SignatureRequiresValidFrameHeaderFieldsWhenNoId3Tag() {
         // MPEG1 Layer III, 128 kbps, 44.1 kHz -> valid MP3 frame sync.
-        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { (byte) 0xFF, (byte) 0xFB, (byte) 0x90 }))
+        assertThat(matches(FileSignature.MP3, new byte[] { (byte) 0xFF, (byte) 0xFB, (byte) 0x90 }))
                 .isTrue();
         // ID3 tag header -> valid.
-        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { 'I', 'D', '3', 0x03 })).isTrue();
+        assertThat(matches(FileSignature.MP3, new byte[] { 'I', 'D', '3', 0x03 })).isTrue();
         // All-ones (invalid bitrate 0xF and reserved sample rate 0x3) -> rejected.
-        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { (byte) 0xFF, (byte) 0xFF, (byte) 0xFF }))
+        assertThat(matches(FileSignature.MP3, new byte[] { (byte) 0xFF, (byte) 0xFF, (byte) 0xFF }))
                 .isFalse();
         // Reserved MPEG version 01 (bits 4..3 = 01 -> 0xEA) -> rejected.
-        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { (byte) 0xFF, (byte) 0xEA, (byte) 0x90 }))
+        assertThat(matches(FileSignature.MP3, new byte[] { (byte) 0xFF, (byte) 0xEA, (byte) 0x90 }))
                 .isFalse();
         // Reserved layer 00 (bits 2..1 = 00 -> 0xF8) -> rejected.
-        assertThat(UploadStorageSupport.FileSignature.MP3.matches(new byte[] { (byte) 0xFF, (byte) 0xF8, (byte) 0x90 }))
+        assertThat(matches(FileSignature.MP3, new byte[] { (byte) 0xFF, (byte) 0xF8, (byte) 0x90 }))
                 .isFalse();
     }
 

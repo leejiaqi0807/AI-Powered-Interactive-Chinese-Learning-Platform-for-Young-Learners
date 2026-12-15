@@ -127,11 +127,11 @@
           required
           :readonly="submitting"
           :placeholder="t('recovery.newPasswordPlaceholder')"
-          :aria-invalid="tooLong"
-          :aria-describedby="tooLong ? 'reset-too-long reset-readiness' : 'reset-readiness'"
+          :aria-invalid="Boolean(encodingIssue)"
+          :aria-describedby="encodingIssue ? 'reset-password-error reset-readiness' : 'reset-readiness'"
         />
-        <p v-if="tooLong" id="reset-too-long" class="field-error" role="alert">
-          <IconGlyph name="alert" :size="14" />{{ t('common.passwordLong') }}
+        <p v-if="encodingIssue" id="reset-password-error" class="field-error" role="alert">
+          <IconGlyph name="alert" :size="14" />{{ t(encodingIssue) }}
         </p>
       </div>
 
@@ -207,7 +207,7 @@ import { useAuthStore } from '@/stores/auth'
 import { appLocale } from '@/plugins/i18n'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { isWithinPasswordByteLimit, meetsPasswordMinimum } from '@/utils/password'
+import { meetsPasswordMinimum, passwordEncodingIssue } from '@/utils/password'
 import { firstQueryText } from '@/utils/routeQuery'
 
 const route = useRoute()
@@ -259,8 +259,8 @@ const invalidMessage = computed(() => {
   // The server's refusal of a used or old link names its token; say it in the learner's words.
   return isInvite ? t('recovery.inviteExpiredCopy') : t('recovery.expiredHint')
 })
-const tooLong = computed(() => !isWithinPasswordByteLimit(password.value))
-const validLength = computed(() => meetsPasswordMinimum(password.value) && !tooLong.value)
+const encodingIssue = computed(() => passwordEncodingIssue(password.value))
+const validLength = computed(() => meetsPasswordMinimum(password.value) && !encodingIssue.value)
 const passwordsMatch = computed(() => Boolean(confirmPassword.value) && password.value === confirmPassword.value)
 const checks = computed(() => [
   { id: 'length', label: t('recovery.ruleLength'), met: validLength.value },
@@ -282,7 +282,7 @@ const submitError = computed(() => {
 const submitDescribedBy = computed(() => {
   const ids = [
     isInvite && nameError.value ? 'invite-name-error' : null,
-    tooLong.value ? 'reset-too-long' : null,
+    encodingIssue.value ? 'reset-password-error' : null,
     submitError.value ? 'reset-submit-error' : null,
   ].filter(Boolean)
   return ids.length ? ids.join(' ') : undefined

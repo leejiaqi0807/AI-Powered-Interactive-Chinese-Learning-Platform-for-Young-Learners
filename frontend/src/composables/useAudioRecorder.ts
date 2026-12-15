@@ -60,7 +60,7 @@ export function useAudioRecorder() {
   }
 
   function updateElapsed(): void {
-    elapsed.value = Math.max(0, Math.floor((Date.now() - startedAt) / 1000))
+    elapsed.value = Math.floor((performance.now() - startedAt) / 1000)
   }
 
   function tick(): void {
@@ -119,7 +119,7 @@ export function useAudioRecorder() {
       return
     }
 
-    startedAt = Date.now()
+    startedAt = performance.now()
     elapsed.value = 0
     status.value = 'recording'
     timer = setInterval(tick, 250)
@@ -141,6 +141,8 @@ export function useAudioRecorder() {
     clearInterval(timer)
     try {
       recorder.stop()
+      // The final data and stop events are queued. Release the microphone without waiting for them.
+      stopTracks()
     } catch {
       teardown('error')
     }

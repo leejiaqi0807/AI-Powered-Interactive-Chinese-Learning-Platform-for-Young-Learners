@@ -117,7 +117,8 @@ describe('HelpPage (FRSUP01)', () => {
 
     expect(answer.text()).toContain('your level and the lesson topic')
     expect(answer.text()).toContain('the handwriting photo you submit')
-    expect(answer.text()).toContain('Tencent Cloud receives your recording and target text')
+    expect(answer.text()).toContain('sends the recording and the target text to Tencent Cloud')
+    expect(answer.text()).toContain('For text replies and chat summaries')
     expect(answer.text()).not.toContain('Tavus')
     expect(answer.text()).toContain('Leave personal details out of your text, recordings and photos.')
     expect(answer.get('a').attributes('href')).toBe('/responsible-ai')
@@ -129,7 +130,7 @@ describe('HelpPage (FRSUP01)', () => {
     expect(wrapper.get('#ai-and-safety li:last-child .help-answer').text()).not.toContain('Tavus')
     await flushPromises()
     expect(wrapper.get('#ai-and-safety li:last-child .help-answer').text()).toContain(
-      'Tavus receives the call audio and recent messages',
+      'Tavus receives the call audio and any recent messages',
     )
   })
 
@@ -140,6 +141,20 @@ describe('HelpPage (FRSUP01)', () => {
       expect(wrapper.get(`#${id}`).attributes('required'), id).toBeDefined()
       expect(wrapper.get(`label[for="${id}"] .required-mark`).text(), id).toBe('*')
     }
+  })
+
+  it('keeps the AI data answer specific to enabled features', async () => {
+    mocks.platformSettings.mockResolvedValue({
+      aiProviders: ['deepseek'],
+      handwritingProvider: null,
+      textConversationAvailable: false,
+      pronunciationAvailable: false,
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+    const answer = wrapper.get('#ai-and-safety li:last-child .help-answer').text()
+    expect(answer).toContain('your question')
+    expect(answer).not.toMatch(/handwriting|Tencent Cloud|plan goal|Tavus/)
   })
 
   it('checks a field when the visitor leaves it and keeps Send message off until the error is fixed', async () => {

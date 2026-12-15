@@ -15,8 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * Everything the student Home shows in one request: the greeting, today's XP and streak week, the e-mail
  * confirmation state, the next lesson (in the plan, or the next open Learn lesson without one) and the plan at a
- * glance. {@code firstTime}: the student has not earned any XP or finished a
- * Learn lesson yet.
+ * glance. The welcome checklist gives way to real work as soon as there is progress, a class or a waiting mistake.
  */
 public record HomeResponse(
         String firstName,
@@ -27,6 +26,7 @@ public record HomeResponse(
         EmailConfirmationResponse email,
         PlanSetupState setupState,
         NextLesson next,
+        ClassLesson nextClass,
         PlanResponses.Summary plan) {
 
     @Override
@@ -68,6 +68,10 @@ public record HomeResponse(
             boolean quickReview,
             int unitMinutesLeft,
             boolean inPlan) {
+    }
+
+    @Schema(name = "HomeClassLesson")
+    public record ClassLesson(Long classId, String classTitle, Long lessonId, String lessonTitle) {
     }
 
     @Schema(name = "HomeLessonPhrase")

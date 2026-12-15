@@ -227,10 +227,16 @@ export interface MistakeReview extends HintRun {
   readonly context: readonly {
     readonly sourceTitle: string
     readonly fromLearn: boolean
+    /** A new wrong answer reuses the same mistake ID and increments this count. */
+    readonly wrongCount: number
     readonly yourAnswer: string | null
     /** A flashcard marked "Still learning" in Flashcards. */
     readonly stillLearning: boolean
   }[]
+}
+
+export interface MistakeAnswer extends QuestionAnswer {
+  readonly expectedWrongCount?: number
 }
 
 export interface MistakeReviewResult {
@@ -260,6 +266,7 @@ export interface PracticeItem extends QuestionContent {
 
 export interface PracticeSet extends HintRun {
   readonly id: number
+  readonly revision: string
   readonly type: PracticeType
   readonly stage: LearningStage | null
   readonly xpReward: number
@@ -379,6 +386,7 @@ export interface SkillProgress {
 // Admin
 
 export interface AdminUnitRow {
+  readonly updatedAt: string
   readonly id: number
   readonly number: number
   readonly title: string
@@ -425,6 +433,7 @@ export type LevelCheckLevel = 'BEGINNER_1' | 'BEGINNER_2'
 export type Difficulty = 'EASY' | 'MEDIUM' | 'HARD'
 
 export interface LevelCheckQuestionRow {
+  readonly updatedAt: string
   readonly id: number
   readonly prompt: string
   readonly skill: LevelCheckSkill
@@ -488,15 +497,10 @@ export interface PracticeItemData {
 export type PracticeSetAction = 'publish' | 'unpublish' | 'archive' | 'restore' | 'unarchive'
 export type PracticeHistoryAction = 'CREATED' | 'UPDATED' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED' | 'RESTORED'
 
-export interface AdminPracticeSetDetail {
+export interface AdminPracticeSetDetail extends AdminPracticeSetRow {
   readonly revision: string
-  readonly id: number
-  readonly type: PracticeType
-  readonly title: string
   readonly stage: LearningStage | null
-  readonly hskLevel: number | null
   readonly xpReward: number
-  readonly status: ContentStatus
   /** Null for seeded platform content. */
   readonly createdBy: string | null
   readonly playedBy: number

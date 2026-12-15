@@ -9,5 +9,5 @@ export function isValidEmail(value: string): boolean {
 export function isPlausibleAccountEmail(value: string): boolean {
   if (value.length > 150) return false
   const separator = value.lastIndexOf('@')
-  return separator > 0 && separator < value.length - 1 && !/[\s\p{Cc}\p{Cf}]/u.test(value)
+  return separator > 0 && separator < value.length - 1 && !/[\s\p{Cc}\p{Cf}\p{Cs}]/u.test(value)
 }

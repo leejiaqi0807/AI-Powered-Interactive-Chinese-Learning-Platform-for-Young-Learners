@@ -199,6 +199,19 @@ describe('AdminAiUsagePage', () => {
     expect(rows[0]!.text()).toContain('Olivia Tan')
   })
 
+  it('announces the CSV cap only when it omits matching rows', async () => {
+    api.usageLogs.mockResolvedValueOnce(pageOf(ROWS, 0, 10001)).mockResolvedValueOnce(pageOf(ROWS, 0, 10000))
+    const wrapper = await mountPage()
+    const button = buttonNamed(wrapper, 'Export CSV')
+    expect(wrapper.get('#' + button.attributes('aria-describedby')).text()).toContain(
+      'only the latest 10,000 matching records',
+    )
+    await wrapper.findAll('select')[1]!.setValue('SUCCESS')
+    await flushPromises()
+    expect(button.attributes('aria-describedby')).toBeUndefined()
+    expect(wrapper.text()).not.toContain('only the latest')
+  })
+
   it('exports the filtered log as CSV and says the export is in the audit log', async () => {
     const file = { blob: new Blob(['id\r\n']), fileName: 'ai-usage-log.csv' }
     api.exportUsageLogs.mockResolvedValue(file)

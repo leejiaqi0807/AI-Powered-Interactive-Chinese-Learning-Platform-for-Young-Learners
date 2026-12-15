@@ -21,7 +21,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     /** The latest entries about one target matching specific actions, newest first. */
     @EntityGraph(attributePaths = { "actorUser" })
-    List<AuditLog> findByTargetTypeAndTargetIdAndActionTypeInOrderByCreatedAtDescIdDesc(
+    List<AuditLog> findByTargetTypeAndTargetIdAndActionTypeInOrderByIdDesc(
             String targetType, Long targetId, Collection<String> actionTypes, Pageable pageable);
 
     /** The latest entry of one action about one target (the reason of an account's current deactivation). */

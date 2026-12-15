@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -15,6 +16,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
@@ -116,6 +119,30 @@ class HttpAiProviderClientTests {
             assertThat(result.success()).isFalse();
             assertThat(result.errorSummary()).isEqualTo("Provider answered with HTTP 307.");
             assertThat(redirectedHit).isFalse();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void oversizedJsonIsRejectedEvenWhenTheLengthIsUnknown(boolean chunked) throws Exception {
+        String prefix = """
+                {"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"extra":"
+                """.strip();
+        byte[] bytes = (prefix + "x".repeat(1024 * 1024) + "\"}").getBytes(StandardCharsets.UTF_8);
+        try (StubHttpServer server = StubHttpServer.start("/responses", exchange -> {
+            try (exchange) {
+                StubHttpServer.requestBody(exchange);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, chunked ? 0 : bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        })) {
+            AiProperties props = new AiProperties();
+            props.setApiBaseUrl(server.baseUrl());
+            props.setApiKey("test-key");
+            AiProviderResult result = AiTestSupport.generate(props,
+                    new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null));
+            assertThat(result).isEqualTo(AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR));
         }
     }
 

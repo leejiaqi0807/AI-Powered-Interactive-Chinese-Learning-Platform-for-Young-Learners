@@ -26,6 +26,18 @@ class SecurityPropertiesTests {
     }
 
     @Test
+    void requiresAtLeastOneSecondForJwtAndCookieLifetimes() {
+        assertThatThrownBy(() -> new SecurityProperties(SECRET, 999, REFRESH_TOKEN_EXPIRATION_MS,
+                REFRESH_COOKIE_NAME, false, "Strict"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("JWT expiration");
+        assertThatThrownBy(() -> new SecurityProperties(SECRET, ACCESS_TOKEN_EXPIRATION_MS, 999,
+                REFRESH_COOKIE_NAME, false, "Strict"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Refresh token expiration");
+        assertThat(new SecurityProperties(SECRET, 1000, 1000, REFRESH_COOKIE_NAME, false, "Strict").expiration())
+                .isEqualTo(1000);
+    }
+
+    @Test
     void rejectsInvalidRefreshCookieSettings() {
         assertInvalidRefreshCookieSettings("refresh cookie", "Strict", "cookie name");
 

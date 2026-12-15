@@ -31,7 +31,7 @@ public record PracticeSetRequest(
         @Max(value = 6, message = "HSK level must be between 1 and 6.")
         Integer hskLevel,
 
-        @Size(max = 30, message = "A set has at most 30 items.")
+        @Size(max = PracticeSetRequest.MAX_ITEMS, message = "A set has at most {max} items.")
         List<@NotNull(message = "Item is required.") @Valid PracticeItemDto> items,
 
         @Min(value = 1, message = "Total strokes must be between 1 and 600.")
@@ -43,6 +43,7 @@ public record PracticeSetRequest(
                 @Min(value = 1, message = "Strokes must be between 1 and 60.")
                 @Max(value = PracticeSetRequest.MAX_STROKES_PER_CHARACTER, message = "Strokes must be between 1 and 60.") Integer> characterStrokes) {
 
+    public static final int MAX_ITEMS = 30;
     public static final int MAX_TRACING_CHARACTERS = 10;
     public static final int MAX_STROKES_PER_CHARACTER = 60;
     public static final int MAX_TOTAL_STROKES = MAX_TRACING_CHARACTERS * MAX_STROKES_PER_CHARACTER;

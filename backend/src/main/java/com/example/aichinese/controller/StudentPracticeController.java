@@ -19,6 +19,7 @@ import jakarta.validation.Valid;
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.learn.AnswerCheckResponse;
 import com.example.aichinese.dto.learn.HintDto;
+import com.example.aichinese.dto.learn.MatchingCheckDto;
 import com.example.aichinese.dto.learn.PracticeCompleteRequest;
 import com.example.aichinese.dto.learn.PracticeCompleteResponse;
 import com.example.aichinese.dto.learn.PracticeItemAnswerRequest;
@@ -65,9 +66,25 @@ public class StudentPracticeController {
             @PathVariable String type,
             @PathVariable Long setId,
             @RequestParam(required = false) UUID operationId,
+            @RequestParam(required = false) String expectedRevision,
             @Valid @RequestBody PracticeItemAnswerRequest answer) {
         return ApiResponse.success("Answer checked.",
-                practiceService.check(currentUser, LearnParams.practiceType(type), setId, answer, operationId));
+                practiceService.check(currentUser, LearnParams.practiceType(type), setId, answer, operationId, expectedRevision));
+    }
+
+    @PostMapping("/{setId}/check-pairs")
+    public ApiResponse<MatchingCheckDto.Response> checkPairs(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @PathVariable String type,
+            @PathVariable Long setId,
+            @RequestParam(required = false) UUID operationId,
+            @RequestParam(required = false) String expectedRevision,
+            @Valid @RequestBody MatchingCheckDto.Request request) {
+        if (LearnParams.practiceType(type) != PracticeType.MATCHING) {
+            throw new ResponseStatusException(NOT_FOUND, "Only matching sets have pairs to check.");
+        }
+        return ApiResponse.success("Pairs checked.",
+                practiceService.checkPairs(currentUser, setId, request, operationId, expectedRevision));
     }
 
     @PostMapping("/{setId}/hint")
@@ -75,9 +92,9 @@ public class StudentPracticeController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId,
-            @Valid @RequestBody HintDto.Request request) {
+            @RequestParam(required = false) String expectedRevision, @Valid @RequestBody HintDto.Request request) {
         return ApiResponse.success("Hint retrieved.",
-                practiceService.hint(currentUser, LearnParams.practiceType(type), setId, request));
+                practiceService.hint(currentUser, LearnParams.practiceType(type), setId, request, expectedRevision));
     }
 
     /** Typing only: the words the typed pinyin spells. */
@@ -86,11 +103,11 @@ public class StudentPracticeController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
             @PathVariable Long setId,
-            @Valid @RequestBody TypingCandidatesDto.Request request) {
+            @RequestParam(required = false) String expectedRevision, @Valid @RequestBody TypingCandidatesDto.Request request) {
         if (LearnParams.practiceType(type) != PracticeType.TYPING) {
             throw new ResponseStatusException(NOT_FOUND, "Only typing sets offer words to choose from.");
         }
-        return ApiResponse.success("Words retrieved.", practiceService.candidates(currentUser, setId, request));
+        return ApiResponse.success("Words retrieved.", practiceService.candidates(currentUser, setId, request, expectedRevision));
     }
 
     @PostMapping("/{setId}/complete")
@@ -99,8 +116,9 @@ public class StudentPracticeController {
             @PathVariable String type,
             @PathVariable Long setId,
             @RequestParam(required = false) UUID operationId,
+            @RequestParam(required = false) String expectedRevision,
             @Valid @RequestBody PracticeCompleteRequest request) {
         return ApiResponse.success("Practice set finished.",
-                practiceService.complete(currentUser, LearnParams.practiceType(type), setId, request, operationId));
+                practiceService.complete(currentUser, LearnParams.practiceType(type), setId, request, operationId, expectedRevision));
     }
 }

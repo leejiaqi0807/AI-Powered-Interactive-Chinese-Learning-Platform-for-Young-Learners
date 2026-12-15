@@ -1,5 +1,6 @@
 package com.example.aichinese.controller;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -69,36 +70,42 @@ public class AdminClassController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long classId,
             @RequestParam(required = false) String expectedRevision,
+            @RequestParam(required = false) Instant expectedUpdatedAt,
             @Valid @RequestBody ClassRequests.ClassDetails request) {
-        return ApiResponse.success("Class details saved.", classes.saveDetails(currentUser, classId, request, expectedRevision));
+        return ApiResponse.success("Class details saved.",
+                classes.saveDetails(currentUser, classId, request, expectedRevision, expectedUpdatedAt));
     }
 
     @PostMapping("/classes/{classId}/publish")
     public ApiResponse<AdminClassResponses.ClassPage> publish(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long classId) {
-        return ApiResponse.success("Class published.", classes.publish(currentUser, classId));
+            @PathVariable Long classId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
+        return ApiResponse.success("Class published.", classes.publish(currentUser, classId, expectedUpdatedAt));
     }
 
     @PostMapping("/classes/{classId}/archive")
     public ApiResponse<AdminClassResponses.ClassPage> archive(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long classId) {
-        return ApiResponse.success("Class archived.", classes.archive(currentUser, classId));
+            @PathVariable Long classId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
+        return ApiResponse.success("Class archived.", classes.archive(currentUser, classId, expectedUpdatedAt));
     }
 
     @PostMapping("/classes/{classId}/restore")
     public ApiResponse<AdminClassResponses.ClassPage> restore(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long classId) {
-        return ApiResponse.success("Class restored.", classes.restore(currentUser, classId));
+            @PathVariable Long classId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
+        return ApiResponse.success("Class restored.", classes.restore(currentUser, classId, expectedUpdatedAt));
     }
 
     @DeleteMapping("/classes/{classId}")
     public ApiResponse<Void> deleteClass(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long classId) {
-        classes.deleteClass(currentUser, classId);
+            @PathVariable Long classId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
+        classes.deleteClass(currentUser, classId, expectedUpdatedAt);
         return ApiResponse.success("Draft class deleted.", null);
     }
 
@@ -116,8 +123,9 @@ public class AdminClassController {
     public ApiResponse<AdminClassResponses.ClassPage> renameUnit(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long unitId,
+            @RequestParam(required = false) Instant expectedUpdatedAt,
             @Valid @RequestBody ClassRequests.UnitTitle request) {
-        return ApiResponse.success("Unit renamed.", classes.renameUnit(currentUser, unitId, request));
+        return ApiResponse.success("Unit renamed.", classes.renameUnit(currentUser, unitId, expectedUpdatedAt, request));
     }
 
     /** Adds a draft lesson to the unit and answers with its editor. */

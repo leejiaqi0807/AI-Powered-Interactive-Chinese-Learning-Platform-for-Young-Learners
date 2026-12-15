@@ -296,6 +296,7 @@
 
 .home-timeline-body {
   display: grid;
+  overflow-wrap: anywhere;
   align-content: start;
   justify-items: start;
   gap: var(--space-1);

@@ -13,7 +13,7 @@
     </section>
 
     <div class="practice-footer">
-      <div class="btn-group">
+      <div v-if="available" class="btn-group">
         <button
           class="btn btn-secondary"
           type="button"
@@ -25,6 +25,7 @@
           <IconGlyph name="retry" :size="16" />{{ t('common.practiseAgain') }}
         </button>
       </div>
+      <p v-else class="field-hint">{{ t('practice.setUnavailable') }}</p>
       <div class="practice-footer-end">
         <RouterLink
           v-if="result.nextSet"
@@ -71,6 +72,7 @@ import type { PracticeCompletion } from './practiceTypes'
  */
 const props = defineProps<
   PracticeCompletion & {
+    available: boolean
     /**
      * The set as played: its XP, whether it was done (every item right once) before this run, so its XP was paid then,
      * and a traced set's characters and strokes.

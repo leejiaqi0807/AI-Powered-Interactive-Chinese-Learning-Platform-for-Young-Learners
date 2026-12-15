@@ -28,5 +28,7 @@ describe('tracing pad geometry', () => {
     expect(tracingGlyphs(' 你 好\u3000𠀀\t文 ')).toEqual(['你', '好', '𠀀', '文'])
     expect(tracingGlyphs('   \n\t  ')).toEqual([])
     expect(tracingGlyphs('')).toEqual([])
+    expect(tracingGlyphs('\u200B\u202E\uFE0F\u009F\uDFFF')).toEqual([])
+    expect(tracingGlyphs('中\uFE0F\u200B𠀀\u{E0100} 文')).toEqual(['中\uFE0F', '𠀀\u{E0100}', '文'])
   })
 })

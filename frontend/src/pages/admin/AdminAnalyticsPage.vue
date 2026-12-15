@@ -116,6 +116,7 @@
               <dd>{{ formatNumber(data.learning.needsSupport) }}</dd>
             </div>
           </dl>
+          <p class="admin-meta">{{ t('adminInsights.activeDefinition') }}</p>
         </section>
 
         <section

@@ -23,6 +23,8 @@ import io.jsonwebtoken.security.Keys;
 public class JwtService {
 
     private static final int MINIMUM_SECRET_BYTES = 32;
+    /** Stable across mailbox changes. A string keeps every BIGINT digit in the browser. */
+    private static final String CLAIM_USER_ID = "uid";
     private static final String CLAIM_SESSION_VERSION = "sessionVersion";
     /** Whether the sign-in behind the token chose "Keep me signed in" (its refresh cookie outlives the browser). */
     private static final String CLAIM_PERSISTENT_SESSION = "persistent";
@@ -53,6 +55,7 @@ public class JwtService {
         Date expiry = new Date(Math.addExact(now.getTime(), securityProperties.expiration()));
         return Jwts.builder()
                 .subject(user.getEmail())
+                .claim(CLAIM_USER_ID, user.getId().toString())
                 .claim(CLAIM_SESSION_VERSION, user.getSessionVersion())
                 .claim(CLAIM_PERSISTENT_SESSION, persistentSession)
                 .claim(CLAIM_SESSION_ID, sessionId)
@@ -67,11 +70,14 @@ public class JwtService {
     SecurityUserDetails verifiedPrincipal(Claims claims, SecurityUserDetails account) {
         try {
             Date expiration = claims.getExpiration();
+            // Older access tokens still have to match the live session of this user in the JWT filter.
+            String userId = claims.get(CLAIM_USER_ID, String.class);
             Long version = claims.get(CLAIM_SESSION_VERSION, Long.class);
             Boolean persistent = claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class);
             String sessionId = claims.get(CLAIM_SESSION_ID, String.class);
             if (account.isEnabled() && expiration != null && expiration.after(new Date())
                     && TextUtils.sameEmail(account.getUsername(), claims.getSubject())
+                    && (userId == null || userId.equals(account.getUserId().toString()))
                     && version != null && version == account.getSessionVersion()
                     && persistent != null && StringUtils.hasText(sessionId)) {
                 return account.withSession(persistent, sessionId);

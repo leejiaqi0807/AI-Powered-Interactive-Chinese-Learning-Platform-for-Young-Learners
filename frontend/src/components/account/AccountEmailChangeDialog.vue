@@ -75,15 +75,17 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { accountMessages } from '@/plugins/accountMessages'
+import type { EmailChangeResponse } from '@/types/ops'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { isValidEmail } from '@/utils/email'
-import { isBlankPassword, isWithinPasswordByteLimit } from '@/utils/password'
+import { isBlankPassword, passwordEncodingIssue } from '@/utils/password'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 const props = defineProps<{
   currentEmail: string
+  pendingChangeId: number | null
 }>()
-const emit = defineEmits<{ close: []; requested: [pendingEmail: string] }>()
+const emit = defineEmits<{ close: []; requested: [change: EmailChangeResponse] }>()
 
 const { t } = useLocalMessages({ account: accountMessages })
 
@@ -115,7 +117,7 @@ watch(form, () => {
 
 async function submit(): Promise<void> {
   if (sending.value || !canSend.value) return
-  if (!isWithinPasswordByteLimit(form.password)) {
+  if (passwordEncodingIssue(form.password)) {
     failure.value = { message: () => t('account.currentPasswordWrong'), target: 'password' }
     return
   }
@@ -129,14 +131,21 @@ async function submit(): Promise<void> {
       currentPassword: form.password,
     })
     if (isStale()) return
-    emit('requested', result.pendingEmail)
+    emit('requested', result)
   } catch (reason) {
     if (isStale()) return
     if (isWriteOutcomeUnknown(reason)) {
       const latest = await accountOpsApi.settings().catch(() => null)
       if (isStale()) return
-      if (latest?.pendingEmail === requestedEmail) emit('requested', requestedEmail)
-      else failure.value = { message: () => t('account.emailRequestUnconfirmed', { email: requestedEmail }) }
+      if (
+        latest?.pendingEmail === requestedEmail &&
+        latest.pendingChangeId &&
+        latest.pendingChangeId !== props.pendingChangeId
+      ) {
+        emit('requested', { pendingEmail: requestedEmail, pendingChangeId: latest.pendingChangeId })
+      } else {
+        failure.value = { message: () => t('account.emailRequestUnconfirmed', { email: requestedEmail }) }
+      }
     } else {
       const target = hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)
         ? 'password'

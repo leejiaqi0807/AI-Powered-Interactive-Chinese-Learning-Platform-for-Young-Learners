@@ -211,6 +211,7 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useToast } from '@/composables/useToast'
+import { aiDisclosureMessages, aiFeatureDisclosures } from '@/plugins/aiDisclosureMessages'
 import { helpMessages } from '@/plugins/helpMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { appLocale } from '@/plugins/i18n'
@@ -243,7 +244,7 @@ const railTopics = [...TOPICS, { id: 'contact', icon: 'mail', title: 'shell.foot
 const auth = useAuthStore()
 const route = useRoute()
 
-const { t } = useLocalMessages({ help: helpMessages, opsLabels: opsLabelMessages })
+const { t } = useLocalMessages({ help: helpMessages, opsLabels: opsLabelMessages, aiDisclosure: aiDisclosureMessages })
 const { toast, showToast, hideToast } = useToast()
 
 // Search: filters the questions on the page by the words shown in the current language.
@@ -255,15 +256,16 @@ const { activeId, pinSection } = usePublicSectionNav(
   useTemplateRef<HTMLElement>('rail'),
   () => route.hash,
 )
-// The live-call disclosure follows the live video deployment the server names.
 const { settings, liveVideoDeploymentId } = usePublicPlatformSettings()
 const mailPaused = computed(() => settings.value?.emailDeliveryAvailable === false)
 
 function itemAnswer(item: (typeof TOPICS)[number]['items'][number]): string {
   if (item !== 'aiData') return t(`help.${item}Answer`)
+  const current = settings.value
+  const text = current?.handwritingProvider === null ? 'help.aiDataText' : 'help.aiDataAnswer'
   const parts = [
-    t('help.aiDataAnswer'),
-    ...(liveVideoDeploymentId.value ? [t('help.aiDataLiveVideo')] : []),
+    t(current?.aiProviders?.length === 0 ? 'aiDisclosure.off' : text),
+    ...aiFeatureDisclosures(current, t, Boolean(liveVideoDeploymentId.value)),
     t('help.aiDataCaution'),
   ]
   return parts.join(appLocale.value === 'zh-CN' ? '' : ' ')

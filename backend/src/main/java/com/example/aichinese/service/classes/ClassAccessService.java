@@ -55,17 +55,17 @@ public class ClassAccessService {
         CoursePackage coursePackage = coursePackageRepository.findForEnrolment(classId)
                 .filter(ClassAccessService::isOpenToJoinedStudents)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.CLASS_NOT_FOUND));
-        ClassEnrolment existing = enrolmentRepository.findByStudentIdAndCoursePackageId(student.getId(), classId)
-                .orElse(null);
+        ClassEnrolment existing = enrolment(student, coursePackage);
         if (existing == null && coursePackage.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.CLASS_NOT_FOUND);
         }
         return new EnrolmentState(coursePackage, existing);
     }
 
-    boolean hasJoined(StudentProfile student, CoursePackage coursePackage) {
+    ClassEnrolment enrolment(StudentProfile student, CoursePackage coursePackage) {
         return isOpenToJoinedStudents(coursePackage)
-                && enrolmentRepository.existsByStudentIdAndCoursePackageId(student.getId(), coursePackage.getId());
+                ? enrolmentRepository.findByStudentIdAndCoursePackageId(student.getId(), coursePackage.getId()).orElse(null)
+                : null;
     }
 
     /**
@@ -113,5 +113,11 @@ public class ClassAccessService {
     }
 
     record EnrolmentState(CoursePackage coursePackage, ClassEnrolment existing) {
+    }
+
+    StudentLesson lockOpenLesson(StudentProfile student, Long lessonId) {
+        coursePackageRepository.lockForLesson(lessonId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND));
+        return requireOpenLesson(student, lessonId);
     }
 }

@@ -14,6 +14,7 @@ import AdminClassUnits from './AdminClassUnits.vue'
 
 const FIRST_UNIT: AdminUnit = {
   id: 70,
+  updatedAt: 'unit-version',
   title: 'First Conversations',
   lessons: [
     { id: 11, title: 'Meeting Classmates', status: 'PUBLISHED', hasUnpublishedChanges: false },
@@ -21,7 +22,7 @@ const FIRST_UNIT: AdminUnit = {
   ],
 }
 /** A class has 2 units: these are all of them. */
-const UNITS: AdminUnit[] = [FIRST_UNIT, { id: 71, title: 'Campus Life', lessons: [] }]
+const UNITS: AdminUnit[] = [FIRST_UNIT, { id: 71, updatedAt: 'unit-version', title: 'Campus Life', lessons: [] }]
 
 function classPage(units: AdminUnit[]): AdminClassPage {
   return {
@@ -35,6 +36,7 @@ function classPage(units: AdminUnit[]): AdminClassPage {
     units,
     canPublish: false,
     detailsRevision: 'class-revision',
+    updatedAt: 'class-version',
   }
 }
 
@@ -122,7 +124,7 @@ describe('AdminClassUnits', () => {
     await dialog.get('form').trigger('submit')
     await flushPromises()
 
-    expect(api.renameUnit).toHaveBeenCalledWith(70, 'Hello')
+    expect(api.renameUnit).toHaveBeenCalledWith(70, 'Hello', 'unit-version')
     expect(wrapper.emitted('notice')).toEqual([['Unit name saved.']])
   })
 
@@ -179,6 +181,7 @@ describe('AdminClassUnits', () => {
     const unitsWithArchived: AdminUnit[] = [
       {
         id: 70,
+        updatedAt: 'unit-version',
         title: 'First Conversations',
         lessons: [{ id: 13, title: 'Archived Lesson', status: 'ARCHIVED', hasUnpublishedChanges: false }],
       },

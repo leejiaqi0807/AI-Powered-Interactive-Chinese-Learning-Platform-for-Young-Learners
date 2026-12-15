@@ -25,6 +25,11 @@ public abstract class LessonActivity extends PracticeActivityContent {
     @JoinColumn(name = "lesson_id")
     private Lesson lesson;
 
+    /** Resolve the class lock before fetching a possibly changing lesson. */
+    public Long lessonId() {
+        return lesson == null ? null : lesson.entityId();
+    }
+
     public abstract LessonActivity getRevisionSource();
 
     /** Identifier of the published activity this working-copy activity was copied from; null otherwise. */

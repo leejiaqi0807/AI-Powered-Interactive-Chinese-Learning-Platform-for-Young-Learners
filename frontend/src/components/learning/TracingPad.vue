@@ -186,7 +186,6 @@ function attachWindowPointerFallback(): void {
   window.addEventListener('pointermove', onPointerMove, { signal })
   window.addEventListener('pointerup', endStroke, { signal })
   window.addEventListener('pointercancel', cancelStroke, { signal })
-  window.addEventListener('blur', () => cancelStroke(), { signal })
 }
 
 function capturePointer(pointerId: number): boolean {
@@ -200,9 +199,12 @@ function capturePointer(pointerId: number): boolean {
 
 function onPointerDown(event: PointerEvent): void {
   if (props.disabled || event.button !== 0 || capturedPointer !== null) return
-  showCursor = false
-  cancelStroke()
+  if (showCursor || current) {
+    showCursor = false
+    cancelStroke()
+  }
   capturedPointer = event.pointerId
+  window.addEventListener('blur', onWindowBlur)
   if (!capturePointer(event.pointerId)) attachWindowPointerFallback()
   current = [pointOf(event)]
 }
@@ -230,25 +232,38 @@ function endStroke(event?: PointerEvent): void {
   if (!props.disabled && current && current.length >= MIN_POINTS) {
     lastCommittedStrokes = [...(lastCommittedStrokes ?? strokes.value), current]
     strokes.value = lastCommittedStrokes
+    // The model watcher repaints with the committed stroke and any new stroke already in progress.
+    releaseStroke()
+    return
   }
+  cancelStroke()
+}
+
+function onWindowBlur(): void {
   cancelStroke()
 }
 
 function cancelStroke(event?: PointerEvent): void {
   if (event && event.pointerId !== capturedPointer) return
+  releaseStroke()
+  redraw()
+}
+
+function releaseStroke(): void {
   current = null
   const pointer = capturedPointer
+  if (pointer === null) return
   capturedPointer = null
+  window.removeEventListener('blur', onWindowBlur)
   fallback?.abort()
   fallback = null
-  if (pointer !== null && canvas.value?.hasPointerCapture?.(pointer)) {
+  if (canvas.value?.hasPointerCapture?.(pointer)) {
     try {
       canvas.value.releasePointerCapture(pointer)
     } catch {
       // Capture may already have been released by the browser.
     }
   }
-  redraw()
 }
 
 function scrollCursorIntoView(): void {
@@ -267,9 +282,10 @@ function scrollCursorIntoView(): void {
 }
 
 function onFocus(): void {
-  showCursor = canvas.value?.matches(':focus-visible') ?? false
+  showCursor = capturedPointer === null && (canvas.value?.matches(':focus-visible') ?? false)
+  if (!showCursor) return
   redraw()
-  if (showCursor) scrollCursorIntoView()
+  scrollCursorIntoView()
 }
 
 function onBlur(): void {
@@ -333,10 +349,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   context = null
   forcedColorsQuery?.removeEventListener?.('change', setup)
-  cancelStroke()
+  releaseStroke()
 })
 watch([() => props.characters, () => props.cellSize], () => {
-  cancelStroke()
+  releaseStroke()
   cursor = cellCentre(0)
   setup()
 })

@@ -43,6 +43,7 @@ export interface AdminUnit {
   id: number
   title: string
   lessons: AdminLessonRow[]
+  updatedAt: string
 }
 
 /** The class page (A3.05–A3.13): its details, units and lessons. */
@@ -59,6 +60,7 @@ export interface AdminClassPage {
   /** The class has what publishing needs: 2 units with 4–6 published lessons. */
   canPublish: boolean
   detailsRevision: string
+  updatedAt: string
 }
 
 /** New class and the Details tab; saved at once, also on a published class. */
@@ -136,6 +138,7 @@ interface EditorChecklist {
 
 /** A lesson as the editor shows it: the working copy, with the changes saved since it was last published. */
 export interface LessonEditor {
+  updatedAt: string
   lessonId: number
   classId: number
   classTitle: string

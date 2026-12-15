@@ -1,5 +1,6 @@
 package com.example.aichinese.dto.learn;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import com.example.aichinese.entity.enums.LearnLessonKind;
@@ -33,7 +34,8 @@ public record AdminLearningPathResponse(
             int lessonCount,
             int bonusCount,
             long studentsStarted,
-            PublishStatus status) {
+            PublishStatus status,
+            LocalDateTime updatedAt) {
     }
 
     /** A unit in the drawer: its stops in order (a level checkpoint is listed last). */

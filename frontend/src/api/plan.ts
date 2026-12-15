@@ -55,8 +55,14 @@ export const planApi = {
   pickClass(classId: number | null, basePlanId?: number) {
     return apiPut<LearningPlan>('/students/plan/class-pick', { classId }, planVersion(basePlanId))
   },
-  retake(answers: readonly LevelCheckAnswer[], language: AppLanguage, runToken?: string | null) {
-    const body = runToken ? { answers, language, runToken } : { answers, language }
+  retake(
+    answers: readonly LevelCheckAnswer[],
+    language: AppLanguage,
+    runToken?: string | null,
+    basePlanId?: number,
+    operationId?: string,
+  ) {
+    const body = { answers, language, runToken: runToken ?? undefined, basePlanId, operationId }
     return apiPost<RetakeResult>('/students/plan/level-check', body, BUILD_CONFIG)
   },
   /** Leave setup before building a plan, or discard the specific draft currently on screen. */

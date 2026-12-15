@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -92,6 +93,20 @@ class FileStorageServiceTests {
         var staged = storage
                 .stageRecordedVideo(multipart("lesson.mp4", "video/mp4", TestUploadFixtures.minimalMp4()));
         staged.close();
+        assertNoStoredFiles();
+    }
+
+    @Test
+    void aVideoFileTypeBoxMaySpanThePrefixButCannotExtendPastTheFile() throws IOException {
+        FileStorageService storage = storageService();
+        byte[] header = TestUploadFixtures.minimalMp4();
+        header[3] = 80;
+        assertHttpErrorContaining(() -> storage.stageRecordedVideo(multipart("partial.mp4", "video/mp4", header)),
+                400, "Uploaded video content does not match");
+        assertNoStoredFiles();
+
+        byte[] complete = Arrays.copyOf(header, 80);
+        storage.stageRecordedVideo(multipart("whole.mp4", "video/mp4", complete)).close();
         assertNoStoredFiles();
     }
 

@@ -1,5 +1,7 @@
 package com.example.aichinese.controller;
 
+import java.util.UUID;
+
 import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -65,19 +67,20 @@ public class StudentClassController {
     }
 
     @PostMapping("/{classId:\\d+}/join")
-    public ApiResponse<Void> join(
+    public ApiResponse<ClassResponses.Enrolment> join(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long classId) {
-        classes.join(currentUser, classId);
-        return ApiResponse.success("You joined the class.", null);
+            @PathVariable Long classId,
+            @RequestParam(required = false) UUID requestId) {
+        return ApiResponse.success("You joined the class.", classes.join(currentUser, classId, requestId));
     }
 
     /** Leaves the class (also the Undo of joining it); the learner's progress is kept for joining again. */
     @PostMapping("/{classId:\\d+}/leave")
     public ApiResponse<Void> leave(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long classId) {
-        classes.leave(currentUser, classId);
+            @PathVariable Long classId,
+            @RequestParam(required = false) Long expectedEnrolmentId) {
+        classes.leave(currentUser, classId, expectedEnrolmentId);
         return ApiResponse.success("You left the class.", null);
     }
 
@@ -179,8 +182,9 @@ public class StudentClassController {
     @PostMapping("/quiz-attempts/{attemptId}/submit")
     public ApiResponse<LessonResponses.QuizResult> submitQuiz(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long attemptId) {
-        return ApiResponse.success("Quiz submitted.", quizzes.submit(currentUser, attemptId));
+            @PathVariable Long attemptId,
+            @Valid @RequestBody(required = false) ClassRequests.QuizSubmission request) {
+        return ApiResponse.success("Quiz submitted.", quizzes.submit(currentUser, attemptId, request));
     }
 
     /** Leaves a quiz midway: the open attempt and its saved answers are discarded (submitted attempts stay). */

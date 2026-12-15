@@ -25,7 +25,6 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.XiaomeiMemoryNote;
 import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.repository.LearningPlanRepository;
-import com.example.aichinese.repository.LearningPlanRepository.XiaomeiPlanGoal;
 import com.example.aichinese.repository.XiaomeiMemoryNoteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.CurrentAccount;
@@ -43,8 +42,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>The notes are the learner's alone: they are the context of the learner's own chats with Xiaomei and are listed in
  * the chat summary ("Xiaomei will remember"), where "Forget" takes one away at once and its Undo brings it back. A
- * forgotten chat note is deleted for good once the Undo window has passed; a forgotten plan goal stays forgotten until
- * the plan's goal changes. Account deletion deletes them all.</p>
+ * forgotten chat note is removed from storage on the next memory sync after the Undo window. A forgotten goal
+ * stays hidden until the plan's goal changes. Account deletion deletes all notes.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -76,7 +75,8 @@ public class XiaomeiMemoryService {
     /** The notes Xiaomei remembers about the signed-in learner, the plan's goal first (kept in step with the plan). */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<XiaomeiResponses.MemoryNote> notes(SecurityUserDetails currentUser) {
-        return remembered(prepare(currentAccount.lock(currentUser)));
+        User user = currentAccount.lock(currentUser);
+        return remembered(prepare(user, activeGoal(user)));
     }
 
     /**
@@ -88,11 +88,21 @@ public class XiaomeiMemoryService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<XiaomeiResponses.MemoryNote> remember(SecurityUserDetails currentUser, List<String> facts) {
         User user = currentAccount.lock(currentUser);
-        List<XiaomeiMemoryNote> notes = prepare(user);
+        Goal goal = activeGoal(user);
+        List<XiaomeiMemoryNote> notes = prepare(user, goal);
         if (facts == null || facts.isEmpty()) {
             return remembered(notes);
         }
-        Set<String> known = knownKeys(notes);
+        // Include the current goal even when its text has been removed by Forget.
+        Set<String> known = new HashSet<>();
+        if (goal != null && goal.prompt() != null) {
+            known.add(key(goal.prompt()));
+        }
+        for (XiaomeiMemoryNote note : notes) {
+            if (!note.isPlanGoal()) {
+                known.add(key(note.getText()));
+            }
+        }
         int added = 0;
         for (String fact : facts) {
             if (added == MAX_FACTS_PER_CHAT) {
@@ -117,10 +127,14 @@ public class XiaomeiMemoryService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ResponseStatusException.class)
     public List<XiaomeiResponses.MemoryNote> forget(SecurityUserDetails currentUser, Long noteId) {
-        List<XiaomeiMemoryNote> notes = prepare(currentAccount.lock(currentUser));
+        User user = currentAccount.lock(currentUser);
+        List<XiaomeiMemoryNote> notes = prepare(user, activeGoal(user));
         XiaomeiMemoryNote note = find(notes, noteId);
         if (note.getForgottenAt() == null) {
             note.setForgottenAt(LocalDateTime.now());
+            if (note.isPlanGoal()) {
+                note.setText(null);
+            }
         }
         return remembered(notes);
     }
@@ -131,9 +145,19 @@ public class XiaomeiMemoryService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ResponseStatusException.class)
     public List<XiaomeiResponses.MemoryNote> restore(SecurityUserDetails currentUser, Long noteId) {
-        List<XiaomeiMemoryNote> notes = prepare(currentAccount.lock(currentUser));
+        User user = currentAccount.lock(currentUser);
+        Goal goal = activeGoal(user);
+        List<XiaomeiMemoryNote> notes = prepare(user, goal);
         XiaomeiMemoryNote note = find(notes, noteId);
         if (note.getForgottenAt() != null) {
+            if (note.isPlanGoal()) {
+                // An explicit undo clears the marker even if the goal has no shareable description today.
+                if (goal.prompt() == null) {
+                    noteRepository.delete(note);
+                    return remembered(notes);
+                }
+                note.setText(goal.title());
+            }
             note.setForgottenAt(null);
             keepWithinLimit(notes, note);
         }
@@ -149,12 +173,11 @@ public class XiaomeiMemoryService {
     public String chatContext(User user) {
         List<XiaomeiMemoryNote> notes = noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(user.getId());
         List<String> parts = new ArrayList<>();
-        XiaomeiPlanGoal goal = shareableGoal(user);
-        String goalText = goal == null ? null : goalForPrompt(goal);
+        Goal goal = activeGoal(user);
+        String goalText = goal == null ? null : goal.prompt();
         String goalKey = key(goalText);
-        boolean goalRemembered = goal != null && notes.stream()
-                .noneMatch(note -> note.getForgottenAt() != null && matchesGoal(goal, note, user.getDisplayName()));
-        // shareableGoal only returns a goal that goalForPrompt can describe.
+        boolean goalRemembered = goalText != null && notes.stream()
+                .noneMatch(note -> note.getForgottenAt() != null && goal.matches(note));
         if (goalRemembered) {
             parts.add("the goal of their learning plan is \"" + goalText + "\"");
         }
@@ -205,11 +228,11 @@ public class XiaomeiMemoryService {
      * Deletes the chat notes whose Undo is over and keeps the plan's goal in step with the active plan; returns every
      * note of the learner, remembered or forgotten, oldest first.
      */
-    private List<XiaomeiMemoryNote> prepare(User user) {
+    private List<XiaomeiMemoryNote> prepare(User user, Goal goal) {
         noteRepository.deleteChatNotesForgottenBefore(user.getId(), LocalDateTime.now().minus(UNDO_WINDOW));
         List<XiaomeiMemoryNote> notes =
                 new ArrayList<>(noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(user.getId()));
-        syncPlanGoal(user, notes);
+        syncPlanGoal(user, notes, goal);
         keepWithinLimit(notes, null);
         return notes;
     }
@@ -218,12 +241,12 @@ public class XiaomeiMemoryService {
      * The goal of the active plan is a note: a new goal replaces the note of the one before (forgotten or not), a goal
      * the learner told Xiaomei to forget stays forgotten, and without an active plan there is no such note.
      */
-    private void syncPlanGoal(User user, List<XiaomeiMemoryNote> notes) {
-        XiaomeiPlanGoal goal = shareableGoal(user);
+    private void syncPlanGoal(User user, List<XiaomeiMemoryNote> notes, Goal goal) {
         // Older data may contain a fact and a goal for the same text. Keep the forgotten copy's id
         // so the learner can still undo it, otherwise prefer the existing goal.
         XiaomeiMemoryNote current = goal == null ? null : notes.stream()
-                .filter(note -> matchesGoal(goal, note, user.getDisplayName()))
+                .filter(goal::matches)
+                .filter(note -> goal.prompt() != null || note.getForgottenAt() != null)
                 .min(Comparator.comparing((XiaomeiMemoryNote note) -> note.getForgottenAt() == null)
                         .thenComparing(note -> !note.isPlanGoal()))
                 .orElse(null);
@@ -231,31 +254,53 @@ public class XiaomeiMemoryService {
             XiaomeiMemoryNote note = iterator.next();
             if (note == current) {
                 note.setPlanReason(goal.reason());
-                note.setText(goal.goalTitle());
-            } else if (note.isPlanGoal() || (goal != null && matchesGoal(goal, note, user.getDisplayName()))) {
+                note.setGoalFingerprint(goal.fingerprint());
+                note.setText(note.getForgottenAt() == null ? goal.title() : null);
+            } else if (note.isPlanGoal() || (goal != null && goal.matches(note))) {
                 noteRepository.delete(note);
                 iterator.remove();
             }
         }
-        if (goal != null && current == null) {
-            notes.add(noteRepository.save(newNote(user, goal.goalTitle(), goal.reason())));
+        if (goal != null && goal.prompt() != null && current == null) {
+            XiaomeiMemoryNote note = newNote(user, goal.title(), goal.reason());
+            note.setGoalFingerprint(goal.fingerprint());
+            notes.add(noteRepository.save(note));
         }
     }
 
-    private XiaomeiPlanGoal shareableGoal(User user) {
+    private Goal activeGoal(User user) {
         return planRepository.findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(user.getId())
-                .map(goal -> new XiaomeiPlanGoal(usableFact(goal.goalTitle(), user.getDisplayName()), goal.reason()))
-                .filter(goal -> goalForPrompt(goal) != null)
+                .map(plan -> new Goal(user.getId(), plan.reason(), usableFact(plan.goalTitle(), user.getDisplayName()),
+                        goalFingerprint(user.getId(), plan.goalTitle())))
                 .orElse(null);
     }
 
-    private boolean matchesGoal(XiaomeiPlanGoal goal, XiaomeiMemoryNote note, String learnerName) {
-        if (!note.isPlanGoal()) {
-            return Objects.equals(key(goalForPrompt(goal)), key(note.getText()));
+    private static String goalFingerprint(Long userId, String title) {
+        return SecureTokens.sha256Hex(userId + ":" + Objects.toString(key(title), ""));
+    }
+
+    /** The title safe to show may change with the profile. The goal's identity follows the plan. */
+    private record Goal(Long userId, PlanReason reason, String title, String fingerprint) {
+        String prompt() {
+            return goalForPrompt(title, reason);
         }
-        // A rename may make a formerly shareable title private, leaving only the plan reason.
-        return goal.reason() == note.getPlanReason()
-                && Objects.equals(key(goal.goalTitle()), key(usableFact(note.getText(), learnerName)));
+
+        boolean matches(XiaomeiMemoryNote note) {
+            if (!note.isPlanGoal()) {
+                return prompt() != null && key(prompt()).equals(key(note.getText()));
+            }
+            if (reason != note.getPlanReason()) {
+                return false;
+            }
+            if (note.getGoalFingerprint() != null) {
+                return fingerprint.equals(note.getGoalFingerprint());
+            }
+            // Pre-V3 notes could already have lost the title. Preserve a previous opt-out in ambiguous cases.
+            if (note.getText() == null && note.getForgottenAt() != null) {
+                return true;
+            }
+            return fingerprint.equals(goalFingerprint(userId, note.getText()));
+        }
     }
 
     /** At most {@link #MAX_NOTES} remembered notes: the oldest chat notes other than {@code restored} make way for good. */
@@ -269,10 +314,6 @@ public class XiaomeiMemoryService {
                 excess--;
             }
         }
-    }
-
-    private static String goalForPrompt(XiaomeiPlanGoal goal) {
-        return goalForPrompt(goal.goalTitle(), goal.reason());
     }
 
     /** The goal as Xiaomei is told it: the title, or what the reason means; null when it says nothing ("other"). */
@@ -315,21 +356,6 @@ public class XiaomeiMemoryService {
                 .sorted(Comparator.comparing((XiaomeiMemoryNote note) -> !note.isPlanGoal()))
                 .map(note -> new XiaomeiResponses.MemoryNote(note.getId(), note.getText(), note.getPlanReason()))
                 .toList();
-    }
-
-    /** The {@link #key} of every note, remembered or forgotten; the plan's goal as Xiaomei is told it. */
-    private static Set<String> knownKeys(List<XiaomeiMemoryNote> notes) {
-        Set<String> known = new HashSet<>();
-        for (XiaomeiMemoryNote note : notes) {
-            String knownText = note.isPlanGoal()
-                    ? goalForPrompt(note.getText(), note.getPlanReason())
-                    : note.getText();
-            String normalizedKey = key(knownText);
-            if (normalizedKey != null) {
-                known.add(normalizedKey);
-            }
-        }
-        return known;
     }
 
     /** Two notes are the same note whatever their case, compatibility form, spacing and final full stop. */

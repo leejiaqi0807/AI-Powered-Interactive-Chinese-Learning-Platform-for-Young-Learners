@@ -79,7 +79,13 @@ public final class HintDto {
             Long questionId,
             LocalDateTime runStartedAt,
             @Size(max = 128, message = "Hint run signature is invalid.")
-            String runSignature) {
+            String runSignature,
+
+            @Positive Integer expectedWrongCount) {
+
+        public QuestionRequest(Long questionId, LocalDateTime runStartedAt, String runSignature) {
+            this(questionId, runStartedAt, runSignature, null);
+        }
 
         public QuestionRequest {
             runSignature = trimToNull(runSignature);

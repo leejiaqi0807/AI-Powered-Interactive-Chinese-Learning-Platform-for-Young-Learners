@@ -62,18 +62,19 @@ public class StudentClassActivityService {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ACTIVITY_NOT_FOUND));
     }
 
-    private OpenActivity open(StudentProfile student, ClassActivityType type, Long activityId) {
+    private OpenActivity open(StudentProfile student, ClassActivityType type, Long activityId, boolean forWrite) {
         LessonActivity activity = content.findActivity(type, activityId)
                 .filter(found -> found.getLesson() != null)
                 .filter(ClassContentSupport::isLive)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ACTIVITY_NOT_FOUND));
-        StudentLesson context = access.requireOpenLesson(student, activity.getLesson().getId());
+        Long lessonId = activity.lessonId();
+        StudentLesson context = forWrite ? access.lockOpenLesson(student, lessonId) : access.requireOpenLesson(student, lessonId);
         return new OpenActivity(student, context.coursePackage().getId(), context.lesson(), type, activity);
     }
 
     @Transactional(readOnly = true)
     public LessonResponses.ActivityPlay play(SecurityUserDetails currentUser, String type, Long activityId) {
-        OpenActivity open = open(studentAccess.requireStudent(currentUser), activityType(type), activityId);
+        OpenActivity open = open(studentAccess.requireStudent(currentUser), activityType(type), activityId, false);
         List<LessonResponses.ActivityRef> activities = completionRepository
                 .findLiveActivities(open.student().getId(), List.of(open.lesson().getId())).stream()
                 .map(row -> new LessonResponses.ActivityRef(row.type(), row.id())).toList();
@@ -125,7 +126,7 @@ public class StudentClassActivityService {
     /** Flashcards (every card reviewed) and tracing (not graded) complete when the student says so. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LessonResponses.ActivityOutcome complete(SecurityUserDetails currentUser, String type, Long activityId) {
-        OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), activityType(type), activityId);
+        OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), activityType(type), activityId, true);
         if (open.type() == ClassActivityType.MATCHING) {
             throw new ResponseStatusException(BAD_REQUEST, "Check your pairs to finish a matching activity.");
         }
@@ -138,7 +139,7 @@ public class StudentClassActivityService {
             SecurityUserDetails currentUser,
             Long activityId,
             ClassRequests.MatchingAnswer request) {
-        OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), ClassActivityType.MATCHING, activityId);
+        OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), ClassActivityType.MATCHING, activityId, true);
         List<MatchingGameItem> items = content.matchingItems(activityId);
         Map<Long, String> chosen = new HashMap<>();
         for (ClassRequests.ChosenPair pair : request.pairs()) {
@@ -171,7 +172,7 @@ public class StudentClassActivityService {
      */
     @Transactional(readOnly = true)
     public LessonResponses.MatchHint matchingHint(SecurityUserDetails currentUser, Long activityId, Long wordId) {
-        OpenActivity open = open(studentAccess.requireStudent(currentUser), ClassActivityType.MATCHING, activityId);
+        OpenActivity open = open(studentAccess.requireStudent(currentUser), ClassActivityType.MATCHING, activityId, false);
         if (!quizRepository.hintsAllowed(open.lesson().getId())) {
             throw new ResponseStatusException(BAD_REQUEST, "Hints are not available in this activity.");
         }

@@ -83,7 +83,8 @@ class LessonEditorAssembler {
                 uploadProperties.getMaxVideoFileSize().toBytes(),
                 parts.activities(),
                 parts.quiz(),
-                parts.checklist());
+                parts.checklist(),
+                lesson.getUpdatedAt());
     }
 
     /** The publish checks, on the version the editor shows (the working copy of a published lesson). */

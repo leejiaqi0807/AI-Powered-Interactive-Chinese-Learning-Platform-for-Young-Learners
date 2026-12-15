@@ -113,9 +113,9 @@ async function submitInviteChange(
   stale: () => boolean,
 ): Promise<boolean> {
   try {
-    if (action === 'resend') await resend.send([id, sentAt], (key) => adminUsersApi.invite(email, key))
-    else if (action === 'cancel') await adminUsersApi.cancelInvite(id)
-    else await adminUsersApi.restoreInvite(id)
+    if (action === 'resend') await resend.send(sentAt, (key) => adminUsersApi.invite(email, key, sentAt), id)
+    else if (action === 'cancel') await adminUsersApi.cancelInvite(id, sentAt)
+    else await adminUsersApi.restoreInvite(id, sentAt)
   } catch (failure) {
     if (stale()) return false
     if (!isWriteOutcomeUnknown(failure)) {
@@ -162,7 +162,7 @@ async function changeInvite(invite: AdminInvite, action: InviteAction): Promise<
         },
       })
     } else if (action === 'resend') {
-      resend.reset()
+      resend.reset(invite.id)
       emit('toast', t('adminUsers.inviteResent'))
     } else {
       emit('toast', t('adminUsers.inviteRestored'))

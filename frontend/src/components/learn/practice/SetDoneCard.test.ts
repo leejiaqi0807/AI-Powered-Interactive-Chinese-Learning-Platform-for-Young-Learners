@@ -9,7 +9,7 @@ import SetDoneCard from './SetDoneCard.vue'
 
 function mountCard(result: PracticeResult, tally: RunTally | null, xpReward = 15) {
   return mount(SetDoneCard, {
-    props: { result, set: flashcardSet({ xpReward }), recap: '', tally },
+    props: { result, set: flashcardSet({ xpReward }), recap: '', tally, available: true },
     global: { stubs: { RouterLink: RouterLinkStub } },
   })
 }

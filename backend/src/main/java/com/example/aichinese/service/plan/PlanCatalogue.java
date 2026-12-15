@@ -73,6 +73,9 @@ public class PlanCatalogue {
         List<Unit> units = new ArrayList<>();
         for (LearnPathResponse.Level level : learnPathService.path(student).levels()) {
             for (LearnPathResponse.Unit unit : level.units()) {
+                if (unit.lessonCount() == 0) {
+                    continue;
+                }
                 String text = Stream.concat(
                                 Stream.of(unit.title(), unit.titleZh()),
                                 unit.lessons().stream().map(LearnPathResponse.Stop::title))

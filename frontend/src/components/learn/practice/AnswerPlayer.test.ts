@@ -123,6 +123,7 @@ describe('AnswerPlayer', () => {
           confidence: 'SURE',
         },
         expect.any(String),
+        'set-v1',
       )
       const bar = wrapper.get('[data-testid="check-bar"]')
       expect(bar.text()).toContain('Correct!')
@@ -186,6 +187,7 @@ describe('AnswerPlayer', () => {
         [{ itemKey: '1', answer: '我' }],
         undefined,
         expect.any(String),
+        'set-v1',
       )
     })
   })
@@ -217,6 +219,7 @@ describe('AnswerPlayer', () => {
           confidence: 'SURE',
         },
         expect.any(String),
+        'set-v1',
       )
       const bar = wrapper.get('[data-testid="check-bar"]')
       expect(bar.classes()).toContain('is-wrong')
@@ -293,6 +296,7 @@ describe('AnswerPlayer', () => {
         ],
         undefined,
         expect.any(String),
+        'set-v1',
       )
       // Both answered, and nothing went to Mistakes: the done card says so.
       expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 2, mistakes: 0 } })
@@ -320,6 +324,7 @@ describe('AnswerPlayer', () => {
         14,
         { itemKey: '2', answer: null, confidence: null },
         expect.any(String),
+        'set-v1',
       )
       expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Skipped.')
       expect(wrapper.find('.learn-option.is-wrong').exists()).toBe(false)
@@ -381,6 +386,7 @@ describe('AnswerPlayer', () => {
             audioFailed: true,
           },
           expect.any(String),
+          'set-v1',
         )
         // A voice returning after submission cannot turn an exempt skip into a mistake.
         if (speech) {
@@ -402,6 +408,7 @@ describe('AnswerPlayer', () => {
           [{ itemKey: '0', answer: null }],
           undefined,
           expect.any(String),
+          'set-v1',
         )
         expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 0, mistakes: 0 } })
       })
@@ -439,6 +446,7 @@ describe('AnswerPlayer', () => {
           12,
           { itemKey: '0', answer: null, confidence: null },
           expect.any(String),
+          'set-v1',
         )
         expect(wrapper.get('.practice-feedback-note').text()).toBe('It’s on your Mistakes list.')
       })
@@ -483,7 +491,7 @@ describe('AnswerPlayer', () => {
       expect(wrapper.text()).toContain('“Thank you”')
 
       await enterSpelling(wrapper, 'xiexie')
-      expect(api.candidates).toHaveBeenCalledWith(15, '0', 'xiexie')
+      expect(api.candidates).toHaveBeenCalledWith(15, '0', 'xiexie', 'set-v1')
       expect(wrapper.findAll('[data-testid^="candidate-"]').map((chip) => chip.text())).toEqual([
         '1写',
         '2谢',
@@ -506,6 +514,7 @@ describe('AnswerPlayer', () => {
           confidence: 'SURE',
         },
         expect.any(String),
+        'set-v1',
       )
       expect(wrapper.get('[data-testid="candidate-1"]').classes()).toContain('is-wrong')
       expect(wrapper.get('[data-testid="candidate-2"]').classes()).toContain('is-correct')
@@ -525,7 +534,7 @@ describe('AnswerPlayer', () => {
       await input.setValue('')
       cleared.resolve(['写', '谢'])
       await flushPromises()
-      expect(api.candidates).toHaveBeenCalledWith(15, '0', 'xie')
+      expect(api.candidates).toHaveBeenCalledWith(15, '0', 'xie', 'set-v1')
       expect(offered()).toEqual([])
 
       // Typed on while they are on their way: only the new spelling's words, once its own lookup answers.
@@ -541,7 +550,7 @@ describe('AnswerPlayer', () => {
       api.candidates.mockResolvedValue(['谢谢'])
       vi.advanceTimersByTime(300)
       await flushPromises()
-      expect(api.candidates).toHaveBeenLastCalledWith(15, '0', 'xiexie')
+      expect(api.candidates).toHaveBeenLastCalledWith(15, '0', 'xiexie', 'set-v1')
       expect(offered()).toEqual(['1谢谢'])
 
       await input.setValue('xie')
@@ -604,7 +613,7 @@ describe('AnswerPlayer', () => {
 
       const pinyin = 'nihao'.repeat(40)
       await enterSpelling(wrapper, pinyin)
-      expect(api.candidates).toHaveBeenCalledExactlyOnceWith(15, '0', pinyin)
+      expect(api.candidates).toHaveBeenCalledExactlyOnceWith(15, '0', pinyin, 'set-v1')
       expect(wrapper.get('[data-testid="candidate-0"]').text()).toContain('你好')
     })
 
@@ -615,7 +624,7 @@ describe('AnswerPlayer', () => {
       expect(wrapper.get('[role="alert"]').text()).toBe('Couldn’t load the words for this spelling.')
       await buttonNamed(wrapper, 'Try again').trigger('click')
       await flushPromises()
-      expect(api.candidates).toHaveBeenLastCalledWith(15, '0', 'xie')
+      expect(api.candidates).toHaveBeenLastCalledWith(15, '0', 'xie', 'set-v1')
       const input = wrapper.get('[data-testid="typing-input"]')
       await input.trigger('keydown', { key: '2', isComposing: true })
       await input.trigger('keydown', { key: '2', shiftKey: true })
@@ -683,6 +692,7 @@ describe('AnswerPlayer', () => {
         15,
         { itemKey: '0', answer: null, confidence: null },
         expect.any(String),
+        'set-v1',
       )
       expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Skipped.')
       expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('谢谢')
@@ -694,6 +704,7 @@ describe('AnswerPlayer', () => {
         [{ itemKey: '0', answer: null }],
         undefined,
         expect.any(String),
+        'set-v1',
       )
     })
   })
@@ -760,6 +771,7 @@ describe('AnswerPlayer', () => {
           confidence: 'GUESS',
         },
         expect.any(String),
+        'set-v1',
       )
     })
 

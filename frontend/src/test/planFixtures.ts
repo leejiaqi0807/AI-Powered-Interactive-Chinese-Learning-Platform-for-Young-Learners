@@ -158,6 +158,7 @@ export function planWithClassChoice(): LearningPlan {
 
 export function planSummary(overrides: Partial<PlanSummary> = {}): PlanSummary {
   return {
+    id: 1,
     goalTitle: 'Travel to Shanghai',
     reason: 'TRAVEL',
     deadline: '2026-07-18',
@@ -179,6 +180,7 @@ export function planSummary(overrides: Partial<PlanSummary> = {}): PlanSummary {
 export function homeView(overrides: Partial<HomeView> = {}): HomeView {
   return {
     firstName: 'Amira',
+    nextClass: null,
     today: today(),
     firstTime: false,
     hasPublishedLessons: true,

@@ -9,7 +9,7 @@ interface ClassNotice {
   /** Route name this notice belongs to so it cannot leak onto an unrelated classes page. */
   readonly targetRoute: string
   /** The class just joined: the next page offers Undo, which leaves it again. */
-  readonly joinedClassId?: number
+  readonly joined?: { classId: number; enrolmentId: number }
 }
 
 let pending: (ClassNotice & { sessionVersion: number }) | null = null
@@ -51,7 +51,10 @@ export function reconcileClassNoticeNavigation(
  * A page's toast that first shows what the previous page left for it, if anything; `showToast` is for its own actions.
  * `routeName` scopes notices to their intended destination; a page that can undo a join also passes `undoJoin`.
  */
-export function useClassNotice(routeName: string, undoJoin?: { label: string; run: (classId: number) => void }) {
+export function useClassNotice(
+  routeName: string,
+  undoJoin?: { label: string; run: (classId: number, enrolmentId: number) => void },
+) {
   const { toast, toastAction, showToast } = useToast()
 
   onMounted(() => {
@@ -59,14 +62,14 @@ export function useClassNotice(routeName: string, undoJoin?: { label: string; ru
     if (!notice) return
     pending = null
     if (notice.sessionVersion !== getAuthSessionVersion() || notice.targetRoute !== routeName) return
-    const classId = notice.joinedClassId
-    if (classId === undefined || !undoJoin) {
+    const joined = notice.joined
+    if (!joined || !undoJoin) {
       showToast(notice.message)
       return
     }
     showToast(notice.message, {
       label: undoJoin.label,
-      run: () => undoJoin.run(classId),
+      run: () => undoJoin.run(joined.classId, joined.enrolmentId),
     })
   })
 

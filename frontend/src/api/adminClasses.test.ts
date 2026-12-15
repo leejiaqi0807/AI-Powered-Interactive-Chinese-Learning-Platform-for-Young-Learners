@@ -6,22 +6,30 @@ import { adminClassesApi, adminQuizDraftApi, lessonEditorApi } from './adminClas
 
 restoreAxiosAdapterAfterEach()
 
+const UPDATED_AT = '2026-10-02T08:00:00.423110+08:00'
+const LESSON = { lessonId: 11, updatedAt: UPDATED_AT }
 const DETAILS = { title: 'Hawker Food Mandarin', description: null, categoryId: 3, bestAfterUnit: 3 }
 const QUESTION = { questionType: 'MULTIPLE_CHOICE' as const, questionText: 'What does 茶 mean?', points: 2 }
 
 describe('admin class authoring API', () => {
+  it('checks the class version as well as the details when saving before publication', async () => {
+    const calls = installAxiosCapture()
+    await adminClassesApi.saveDetails(7, DETAILS, 'revision', UPDATED_AT)
+    expect(calls[0]?.params).toEqual({ expectedRevision: 'revision', expectedUpdatedAt: UPDATED_AT })
+  })
+
   it('maps the classes list, the class page, its units and lessons', async () => {
     await expectRequests([
       [() => adminClassesApi.list({ keyword: 'tea', type: 'LESSON', status: 'DRAFT', page: 1 }), 'GET /admin/classes'],
       [() => adminClassesApi.create(DETAILS), 'POST /admin/classes'],
       [() => adminClassesApi.classPage(7), 'GET /admin/classes/7'],
       [() => adminClassesApi.saveDetails(7, DETAILS, 'class-revision'), 'PUT /admin/classes/7'],
-      [() => adminClassesApi.publish(7), 'POST /admin/classes/7/publish'],
-      [() => adminClassesApi.archive(7), 'POST /admin/classes/7/archive'],
-      [() => adminClassesApi.restore(7), 'POST /admin/classes/7/restore'],
-      [() => adminClassesApi.remove(7), 'DELETE /admin/classes/7'],
+      [() => adminClassesApi.publish(7, UPDATED_AT), 'POST /admin/classes/7/publish'],
+      [() => adminClassesApi.archive(7, UPDATED_AT), 'POST /admin/classes/7/archive'],
+      [() => adminClassesApi.restore(7, UPDATED_AT), 'POST /admin/classes/7/restore'],
+      [() => adminClassesApi.remove(7, UPDATED_AT), 'DELETE /admin/classes/7'],
       [() => adminClassesApi.addUnit(7, 'Unit 1: At the Hawker Stall'), 'POST /admin/classes/7/units'],
-      [() => adminClassesApi.renameUnit(70, 'Unit 1: Ordering'), 'PUT /admin/units/70'],
+      [() => adminClassesApi.renameUnit(70, 'Unit 1: Ordering', UPDATED_AT), 'PUT /admin/units/70'],
       [() => adminClassesApi.addLesson(70, 'At the Hawker Stall'), 'POST /admin/units/70/lessons'],
     ])
   })
@@ -30,22 +38,22 @@ describe('admin class authoring API', () => {
     await expectRequests([
       [() => lessonEditorApi.get(11), 'GET /admin/lessons/11'],
       [
-        () => lessonEditorApi.saveContent(11, { title: 'T', unitId: 70, keyPhrases: [] }),
+        () => lessonEditorApi.saveContent(LESSON, { title: 'T', unitId: 70, keyPhrases: [] }),
         'PUT /admin/lessons/11/content',
       ],
       [
         () =>
-          lessonEditorApi.saveVideo(11, {
+          lessonEditorApi.saveVideo(LESSON, {
             title: 'Campus tour',
             file: new File(['v'], 'tour.mp4', { type: 'video/mp4' }),
             durationSeconds: 95,
           }),
         'POST /admin/lessons/11/video',
       ],
-      [() => lessonEditorApi.removeVideo(11), 'DELETE /admin/lessons/11/video'],
+      [() => lessonEditorApi.removeVideo(LESSON), 'DELETE /admin/lessons/11/video'],
       [
         () =>
-          lessonEditorApi.addActivity(11, {
+          lessonEditorApi.addActivity(LESSON, {
             type: 'TRACING',
             title: 'Trace',
             characters: [{ character: '好', pinyin: 'hǎo', meaning: null }],
@@ -54,7 +62,7 @@ describe('admin class authoring API', () => {
       ],
       [
         () =>
-          lessonEditorApi.updateActivity(11, 5, {
+          lessonEditorApi.updateActivity(LESSON, 5, {
             type: 'MATCHING',
             title: 'Match',
             pairs: [
@@ -64,16 +72,16 @@ describe('admin class authoring API', () => {
           }),
         'PUT /admin/lessons/11/activities/matching/5',
       ],
-      [() => lessonEditorApi.addQuiz(11, { title: 'T', hintsAllowed: false }), 'POST /admin/lessons/11/quizzes'],
-      [() => lessonEditorApi.updateQuiz(11, 3, { hintsAllowed: true }), 'PUT /admin/lessons/11/quizzes/3'],
-      [() => lessonEditorApi.addQuestion(11, 3, QUESTION), 'POST /admin/lessons/11/quizzes/3/questions'],
-      [() => lessonEditorApi.updateQuestion(11, 30, QUESTION), 'PUT /admin/lessons/11/questions/30'],
-      [() => lessonEditorApi.deleteQuestion(11, 30), 'DELETE /admin/lessons/11/questions/30'],
-      [() => lessonEditorApi.keepQuestion(11, 30), 'POST /admin/lessons/11/questions/30/keep'],
-      [() => lessonEditorApi.publish(11), 'POST /admin/lessons/11/publish'],
-      [() => lessonEditorApi.archive(11), 'POST /admin/lessons/11/archive'],
-      [() => lessonEditorApi.restore(11), 'POST /admin/lessons/11/restore'],
-      [() => lessonEditorApi.discardChanges(11), 'DELETE /admin/lessons/11/revision'],
+      [() => lessonEditorApi.addQuiz(LESSON, { title: 'T', hintsAllowed: false }), 'POST /admin/lessons/11/quizzes'],
+      [() => lessonEditorApi.updateQuiz(LESSON, 3, { hintsAllowed: true }), 'PUT /admin/lessons/11/quizzes/3'],
+      [() => lessonEditorApi.addQuestion(LESSON, 3, QUESTION), 'POST /admin/lessons/11/quizzes/3/questions'],
+      [() => lessonEditorApi.updateQuestion(LESSON, 30, QUESTION), 'PUT /admin/lessons/11/questions/30'],
+      [() => lessonEditorApi.deleteQuestion(LESSON, 30), 'DELETE /admin/lessons/11/questions/30'],
+      [() => lessonEditorApi.keepQuestion(LESSON, 30), 'POST /admin/lessons/11/questions/30/keep'],
+      [() => lessonEditorApi.publish(LESSON), 'POST /admin/lessons/11/publish'],
+      [() => lessonEditorApi.archive(LESSON), 'POST /admin/lessons/11/archive'],
+      [() => lessonEditorApi.restore(LESSON), 'POST /admin/lessons/11/restore'],
+      [() => lessonEditorApi.discardChanges(LESSON), 'DELETE /admin/lessons/11/revision'],
       [() => adminQuizDraftApi.availability(), 'GET /admin/ai/quiz-draft/availability'],
       [
         () =>
@@ -94,12 +102,13 @@ describe('admin class authoring API', () => {
     const videoFile = new File(['v'], 'tour.mp4', { type: 'video/mp4' })
 
     await adminClassesApi.list({ keyword: 'tea', type: 'CLASS', status: 'PUBLISHED', page: 2, size: 10 })
-    await lessonEditorApi.addQuestion(11, 3, { ...QUESTION, position: 5, aiDraft: true }, 'undo-operation')
-    await lessonEditorApi.saveVideo(11, { title: 'Campus tour', file: videoFile, durationSeconds: 95 })
+    await lessonEditorApi.addQuestion(LESSON, 3, { ...QUESTION, position: 5, aiDraft: true }, 'undo-operation')
+    await lessonEditorApi.saveVideo(LESSON, { title: 'Campus tour', file: videoFile, durationSeconds: 95 })
 
     expect(calls[0]?.params).toEqual({ keyword: 'tea', type: 'CLASS', status: 'PUBLISHED', page: 2, size: 10 })
     expect(calls[1]?.data).toEqual({ ...QUESTION, position: 5, aiDraft: true })
-    expect(calls[1]?.params).toEqual({ operationId: 'undo-operation' })
+    expect(calls[1]?.params).toEqual({ operationId: 'undo-operation', expectedUpdatedAt: UPDATED_AT })
+    expect(calls[2]?.params).toEqual({ expectedUpdatedAt: UPDATED_AT })
     const form = calls[2]?.data as FormData
     expect(form).toBeInstanceOf(FormData)
     expect(form.get('title')).toBe('Campus tour')
@@ -112,7 +121,7 @@ describe('admin class authoring API', () => {
     const calls = installAxiosCapture()
 
     await lessonEditorApi.saveVideo(
-      11,
+      LESSON,
       { title: 'Short clip', file: new File(['v'], 'clip.mp4', { type: 'video/mp4' }), durationSeconds: null },
       controller.signal,
     )

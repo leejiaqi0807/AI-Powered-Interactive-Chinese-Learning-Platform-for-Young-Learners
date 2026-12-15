@@ -24,12 +24,21 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
 
     boolean existsByPublishStatus(PublishStatus publishStatus);
 
-    /** Includes earlier questions even if they were unpublished during the learner's run. */
-    @Query("""
-            select q from LevelCheckQuestion q
-            where q.publishStatus = com.example.aichinese.entity.enums.PublishStatus.PUBLISHED or q.id in :answeredIds
-            """)
-    List<LevelCheckQuestion> findPublishedOrAnswered(@Param("answeredIds") Set<Long> answeredIds);
+    /**
+     * The adaptive picker breaks ties by lowest id. Load one candidate per skill and tier, plus all questions
+     * already issued to this learner even if later withdrawn. Deduplicate the ids before reading the full rows.
+     */
+    @Query(value = """
+            select q.* from level_check_questions q
+            join (
+                select min(id) as id from level_check_questions
+                where publish_status = 'PUBLISHED'
+                group by publish_status, mandarin_level, difficulty, skill
+                union
+                select id from level_check_questions where id in (:answeredIds)
+            ) picked on picked.id = q.id
+            """, nativeQuery = true)
+    List<LevelCheckQuestion> findCandidatesAndAnswered(@Param("answeredIds") Set<Long> answeredIds);
 
     /** Admin list: Beginner 1 before Beginner 2, easy then medium then hard (not alphabetical), then oldest first. */
     @Query(value = """

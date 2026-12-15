@@ -14,6 +14,7 @@
       v-model="answer"
       v-model:typed="typed"
       :set-id="set.id"
+      :revision="set.revision"
       :item-key="item.key"
       :meaning="item.meaning"
       :locked="locked"

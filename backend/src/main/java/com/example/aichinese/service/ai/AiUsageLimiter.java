@@ -79,11 +79,14 @@ public class AiUsageLimiter {
         AiUsageQuotaCounter counter = quotaCounterRepository.findLockedByUserId(user.getId())
                 .orElseGet(AiUsageQuotaCounter::new);
         LocalDateTime start = counter.getMinuteStartedAt();
-        if (start == null || now.isBefore(start) || !now.isBefore(start.plusMinutes(1))) {
+        // Nearby servers can disagree by a few seconds. A small backwards step must not refill the window.
+        // A larger backwards jump (e.g. the server's DST change) starts a fresh minute as before.
+        if (start == null || !now.isAfter(start.minusMinutes(1)) || !now.isBefore(start.plusMinutes(1))) {
             counter.setMinuteStartedAt(now);
             counter.setMinuteCount(0);
         }
-        if (!today.equals(counter.getUsageDay())) {
+        // Never reopen yesterday when two servers straddle platform midnight.
+        if (counter.getUsageDay() == null || today.isAfter(counter.getUsageDay())) {
             counter.setUsageDay(today);
             counter.setDayCount(0);
         }
@@ -103,8 +106,9 @@ public class AiUsageLimiter {
     @Transactional(readOnly = true)
     public DailyUsage dailyUsage(Long userId) {
         LocalDate today = learnClock.today();
-        int used = quotaCounterRepository.findDayCount(userId, today).orElse(0);
-        return new DailyUsage(used, learnClock.startOfDayInstant(today.plusDays(1)));
+        var count = quotaCounterRepository.findByUserIdAndUsageDayGreaterThanEqual(userId, today)
+                .orElse(new AiUsageQuotaCounterRepository.DayCount(today, 0));
+        return new DailyUsage(count.dayCount(), learnClock.startOfDayInstant(count.usageDay().plusDays(1)));
     }
 
     public int requestsPerDay() {

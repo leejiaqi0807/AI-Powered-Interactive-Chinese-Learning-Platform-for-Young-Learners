@@ -71,6 +71,19 @@ class JwtServiceTests {
     }
 
     @Test
+    void anAddressReusedByAnotherAccountDoesNotMatchTheOriginalToken() {
+        User original = buildUser(VALIDATION_EMAIL);
+        original.setId(41L);
+        String token = JWT_SERVICE.generateToken(original, true, "session-1");
+        assertThat(JWT_SERVICE.extractAllClaims(token).get("uid")).isEqualTo("41");
+        assertThat(principal(token, original)).isNotNull();
+
+        User replacement = buildUser(VALIDATION_EMAIL);
+        replacement.setId(42L);
+        assertThat(principal(token, replacement)).isNull();
+    }
+
+    @Test
     void shouldRejectTokenWhenSessionVersionChanges() {
         String email = "versioned@example.com";
         User user = buildUser(email);
@@ -208,6 +221,7 @@ class JwtServiceTests {
 
     private User buildUser(String email) {
         User user = new User();
+        user.setId(1L);
         user.setEmail(email);
         user.setSessionVersion(0L);
         return user;

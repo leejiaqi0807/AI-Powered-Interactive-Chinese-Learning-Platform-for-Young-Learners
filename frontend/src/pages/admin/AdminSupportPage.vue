@@ -137,6 +137,7 @@
                   v-if="message.deliveryStatus === 'PENDING'"
                   class="btn btn-secondary btn-sm"
                   type="button"
+                  :disabled="actionBusy"
                   @click="detail.reload()"
                 >
                   {{ t('adminSupport.refreshDelivery') }}
@@ -149,7 +150,7 @@
                   "
                   class="btn btn-secondary btn-sm"
                   type="button"
-                  :disabled="pendingAction !== null"
+                  :disabled="actionBusy"
                   @click="reuseReply(message.body)"
                 >
                   {{ t('adminSupport.reuseReply') }}
@@ -202,7 +203,7 @@
               <button
                 class="btn btn-secondary"
                 type="button"
-                :disabled="pendingAction !== null"
+                :disabled="actionBusy"
                 :aria-busy="pendingAction === 'solve'"
                 data-testid="admin-support-solve"
                 @click="changeRequest('solve', current.request.id)"
@@ -212,7 +213,7 @@
               <button
                 class="btn btn-primary"
                 type="submit"
-                :disabled="pendingAction !== null || !reply.trim()"
+                :disabled="actionBusy || !reply.trim()"
                 :aria-busy="pendingAction === 'reply'"
                 data-testid="admin-support-send"
               >
@@ -224,7 +225,7 @@
             <button
               class="btn btn-secondary"
               type="button"
-              :disabled="pendingAction !== null"
+              :disabled="actionBusy"
               :aria-busy="pendingAction === 'reopen'"
               data-testid="admin-support-reopen"
               @click="changeRequest('reopen', current.request.id)"
@@ -288,7 +289,7 @@ const EMPTY_KEYS: Record<SupportStatus, { title: string; hint: string }> = {
   ANSWERED: { title: 'adminSupport.emptyAnsweredTitle', hint: 'adminSupport.emptyAnswered' },
   SOLVED: { title: 'adminSupport.emptySolvedTitle', hint: 'adminSupport.emptySolved' },
 }
-/** Where the e-mail of a reply stands, under the reply. */
+/** Delivery status shown under a staff reply. */
 const DELIVERY_STATUS_KEYS: Readonly<Record<NonNullable<SupportMessage['deliveryStatus']>, string>> = {
   PENDING: 'adminSupport.deliveryPending',
   ACCEPTED: 'adminSupport.deliveryAccepted',
@@ -389,7 +390,7 @@ function requestMeta(request: SupportRequestSummary): string {
 const reply = ref('')
 type SupportAction = 'reply' | 'solve' | 'reopen'
 const replyEditor = ref<HTMLTextAreaElement | null>(null)
-const replySubmissions = new Map<number, ReturnType<typeof retryableSubmission>>()
+const replySubmissions = retryableSubmission()
 function reuseReply(body: string) {
   reply.value = body
   replyEditor.value?.focus()
@@ -409,6 +410,7 @@ const current = detail.data
 const pendingAction = computed<SupportAction | null>(() =>
   selectedId.value === null ? null : (pendingActions.get(selectedId.value) ?? null),
 )
+const actionBusy = computed(() => pendingAction.value !== null || detail.pending.value)
 const messages = computed(() =>
   (current.value?.messages ?? []).map((message) => ({
     ...message,
@@ -499,16 +501,9 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
 
 const lastMessageId = computed(() => current.value?.messages.at(-1)?.id)
 
-async function submitReply(targetId: number, body: string) {
-  const submission = replySubmissions.get(targetId) ?? retryableSubmission()
-  replySubmissions.set(targetId, submission)
-  const updated = await submission.send(body, (key) => adminSupportApi.reply(targetId, body, key, lastMessageId.value))
-  replySubmissions.delete(targetId)
-  return updated
-}
-
 async function changeRequest(action: SupportAction, targetId: number, undo = false): Promise<void> {
   const body = action === 'reply' ? reply.value.trim() : ''
+  if (selectedId.value === targetId && detail.pending.value) return
   if (pendingActions.has(targetId) || (action === 'reply' && !body)) return
   const hadDetailFocus = Boolean(detailRef.value?.contains(document.activeElement))
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -520,7 +515,13 @@ async function changeRequest(action: SupportAction, targetId: number, undo = fal
   if (selectedId.value === targetId || action === 'reopen') actionFailure.value = null
   try {
     const updated =
-      action === 'reply' ? await submitReply(targetId, body) : await updateStatus(targetId, action, authSession)
+      action === 'reply'
+        ? await replySubmissions.send(
+            body,
+            (key) => adminSupportApi.reply(targetId, body, key, lastMessageId.value),
+            targetId,
+          )
+        : await updateStatus(targetId, action, authSession)
     // The sidebar badge counts outlive this page: they catch up even when the admin has already moved on.
     if (authSession !== getAuthSessionVersion()) return
     notifyProgressChanged()

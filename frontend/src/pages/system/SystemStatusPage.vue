@@ -284,8 +284,8 @@ async function joinClass(): Promise<void> {
     }
   } finally {
     if (started === visit) busy.value = false
+    if (stillHere()) await restoreActionFocus(started)
   }
-  await restoreActionFocus(started)
 }
 
 /**

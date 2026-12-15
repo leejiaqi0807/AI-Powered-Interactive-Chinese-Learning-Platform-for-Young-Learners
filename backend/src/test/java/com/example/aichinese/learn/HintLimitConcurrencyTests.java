@@ -81,8 +81,8 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
         Function<PracticeCatalog.Item, HintDto.Request> request = item ->
                 new HintDto.Request(item.key(), run.runStartedAt(), run.runSignature());
 
-        race(() -> practiceService.hint(principal, PracticeType.LISTENING, set.getId(), request.apply(items.get(0))),
-                () -> practiceService.hint(principal, PracticeType.LISTENING, set.getId(), request.apply(items.get(1))));
+        race(() -> practiceService.hint(principal, PracticeType.LISTENING, set.getId(), request.apply(items.get(0)), run.revision()),
+                () -> practiceService.hint(principal, PracticeType.LISTENING, set.getId(), request.apply(items.get(1)), run.revision()));
 
         assertThat(hintedItems("PRACTICE#LISTENING#" + set.getId() + "#%")).isEqualTo(1);
     }

@@ -106,6 +106,18 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
     expect(dataSectionText(wrapper)).toContain('Tavus receives the call audio and any recent messages')
   })
 
+  it('keeps video separate from memory when only other AI features can use text', async () => {
+    mocks.platformSettings.mockResolvedValue({
+      aiProviders: ['deepseek'],
+      textConversationAvailable: false,
+      liveVideoDeploymentId: 'example',
+    })
+    const text = dataSectionText(await mountPage())
+    expect(text).toContain('DeepSeek')
+    expect(text).toContain('Tavus')
+    expect(text).not.toContain('plan goal')
+  })
+
   it('quotes the AI notice an admin set, and the default notice in the reader’s language', async () => {
     const notice = (wrapper: VueWrapper) => wrapper.get('#responsible-ai-limits .legal-note').text()
     mocks.platformSettings.mockResolvedValue({
@@ -159,12 +171,12 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
       const wrapper = await mountPage()
 
       expect(dataSectionText(wrapper)).toContain(
-        'For Xiaomei’s text replies, our server also sends your plan goal and any notes she remembers from earlier chats. You can ask her to forget these in any chat summary.',
+        'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can ask her to forget them in any chat summary.',
       )
       i18n.global.locale.value = 'ms'
       await flushPromises()
       expect(dataSectionText(wrapper)).toContain(
-        'Untuk balasan teks Xiaomei, pelayan kami turut menghantar matlamat pelan anda',
+        'Untuk balasan teks dan ringkasan perbualan, pelayan kami turut menghantar matlamat pelan',
       )
     },
   )

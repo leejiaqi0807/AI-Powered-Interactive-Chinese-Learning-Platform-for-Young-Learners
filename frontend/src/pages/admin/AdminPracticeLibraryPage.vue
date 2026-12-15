@@ -225,6 +225,7 @@ import { PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import { CONTENT_STATUSES } from '@/types/api'
 import type { AdminPracticeSetDetail, AdminPracticeSetRow, PracticeSetAction, PracticeType } from '@/types/learn'
+import { apiErrorStatus } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { setStatusKey } from '@/utils/learnLabels'
@@ -406,7 +407,7 @@ function onDetailsAction(action: PracticeSetAction): void {
  */
 async function runAction(
   action: PracticeSetAction,
-  target: SetKey,
+  target: AdminPracticeSetRow,
   { undoable = true, fromDrawer = false }: { undoable?: boolean; fromDrawer?: boolean } = {},
 ): Promise<void> {
   const key = setKeyString(target)
@@ -416,12 +417,11 @@ async function runAction(
   const hadRowFocus = !fromDrawer && Boolean(active && tableWrapRef.value?.contains(active))
   hideToast()
   const drawer = openRow.value
-  const undo = undoable ? UNDO_ACTIONS[action] : undefined
   busyKeys.add(key)
   actionFailure.value = null
   if (fromDrawer) detailsActionFailure.value = null
   try {
-    const updated = await adminLearningApi.changePracticeSet(target.type, target.id, action)
+    const updated = await adminLearningApi.changePracticeSet(target.type, target.id, action, target.updatedAt)
     if (isStale()) return
     if (inDrawer(target)) {
       if (fromDrawer && drawer === openRow.value) closeDetails()
@@ -432,6 +432,7 @@ async function runAction(
     }
     await library.reload()
     if (isStale()) return
+    const undo = undoable && !updated.fromReadback ? UNDO_ACTIONS[action] : undefined
     showToast(
       outcome(action, updated),
       undo ? { label: t('common.undo'), run: () => void runAction(undo, updated, { undoable: false }) } : undefined,
@@ -439,6 +440,10 @@ async function runAction(
   } catch (reason) {
     if (!isStale()) {
       showActionFailure(target, reason)
+      if (apiErrorStatus(reason) === 409) {
+        if (inDrawer(target)) void details.reload()
+        await library.reload()
+      }
     }
   } finally {
     busyKeys.delete(key)

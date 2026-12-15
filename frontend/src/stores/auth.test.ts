@@ -444,6 +444,27 @@ describe('auth operation ownership', () => {
     expect(announcedUserId()).toBeNull()
   })
 
+  it('keeps another account’s announcement when a previous account reset finishes late', () => {
+    const auth = signedIn()
+    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 2, at: 2 }))
+
+    auth.clearSessionInAllTabs()
+
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.endedSessionEmail).toBeNull()
+    expect(announcedUserId()).toBe(2)
+  })
+
+  it('ignores a delayed sign-out event superseded by a new sign-in', async () => {
+    const auth = signedIn()
+    setAccessToken('new-session')
+    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 2 }))
+    const invalidated = vi.fn()
+    await withAuthInvalidated(invalidated, () => auth.followOtherTabSession(JSON.stringify({ userId: null, at: 1 })))
+    expect(invalidated).not.toHaveBeenCalled()
+    expect(getAccessToken()).toBe('new-session')
+  })
+
   it('knows whether the refresh cookie still opens a session', async () => {
     const auth = signedIn()
 

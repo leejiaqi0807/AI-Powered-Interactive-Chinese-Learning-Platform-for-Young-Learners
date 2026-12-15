@@ -3,6 +3,7 @@ package com.example.aichinese.service;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,12 +44,14 @@ public class DatabaseHealthProbe implements AutoCloseable {
     private final BooleanSupplier aiCheck;
     private final LongSupplier nanoClock;
     private final long probeWaitTimeoutMillis;
-    private final ExecutorService probeExecutor = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().daemon().name("db-health-probe").factory());
+    // A stalled settings lookup must leave a worker free for the next database check.
+    private final ExecutorService probeExecutor = Executors.newFixedThreadPool(2,
+            Thread.ofPlatform().daemon().name("health-probe-", 0).factory());
+    private final BoundedCheck database = new BoundedCheck();
+    private final BoundedCheck settings = new BoundedCheck();
 
     private Snapshot cached;
     private long expiresAtNanos;
-    private Future<?> worker;
 
     /** What the public health check reports: the database answers, and an AI text feature is available. */
     public record Snapshot(boolean databaseUp, boolean aiAvailable) {
@@ -95,25 +98,19 @@ public class DatabaseHealthProbe implements AutoCloseable {
 
     /** Returns {@code null} when the caller thread was interrupted so an interrupted request never poisons the cache. */
     private Snapshot probeBounded() {
-        if (worker != null && !worker.isDone()) {
-            return recordFailure("Health check database probe is still stalled waiting for a database connection.");
-        }
-        // Cancel the inner task to interrupt JDBC. Only the outer future tells us when run() really exits,
-        // even if the driver ignores interruption or the task was cancelled before the worker started.
-        FutureTask<Snapshot> task = new FutureTask<>(this::probeDatabase);
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(probeWaitTimeoutMillis);
         try {
-            worker = probeExecutor.submit(task);
-            worker.get(probeWaitTimeoutMillis, TimeUnit.MILLISECONDS);
-            Snapshot snapshot = task.get();
-            return snapshot.databaseUp() ? snapshot : recordFailure("Health check database probe returned invalid connection.");
+            if (!database.run(this::probeDatabase, deadline)) {
+                return recordFailure("Health check database probe returned invalid connection.");
+            }
+            // The connection is back in the pool. The optional settings read gets only the remaining time.
+            return new Snapshot(true, aiAvailable(deadline));
         } catch (TimeoutException timedOut) {
-            task.cancel(true);
             return recordFailure("Health check database probe timed out after " + probeWaitTimeoutMillis + " ms.");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            task.cancel(true);
             return null;
-        } catch (Exception unavailable) {
+        } catch (ExecutionException | RuntimeException unavailable) {
             Throwable cause = unavailable instanceof ExecutionException ? unavailable.getCause() : unavailable;
             return recordFailure("Health check database probe failed: " + ExceptionLogUtils.safeSummary(cause));
         }
@@ -126,23 +123,41 @@ public class DatabaseHealthProbe implements AutoCloseable {
         return DOWN;
     }
 
-    private Snapshot probeDatabase() throws SQLException {
+    private boolean probeDatabase() throws SQLException {
         try (Connection connection = dataSource.getConnection()) {
-            if (!connection.isValid(DATABASE_CHECK_TIMEOUT_SECONDS)) {
-                return DOWN;
-            }
+            return connection.isValid(DATABASE_CHECK_TIMEOUT_SECONDS);
         }
-        // After the probe's connection is back in the pool: the settings read borrows its own.
-        return new Snapshot(true, aiAvailable());
     }
 
-    /** A failed settings read (a transaction that cannot start, a query error) only makes AI unavailable. */
-    private boolean aiAvailable() {
+    /** A failed or timed-out settings read only makes AI unavailable. */
+    private boolean aiAvailable(long deadline) throws InterruptedException {
         try {
-            return aiCheck.getAsBoolean();
-        } catch (RuntimeException unreadable) {
+            return settings.run(aiCheck::getAsBoolean, deadline);
+        } catch (ExecutionException | TimeoutException | RuntimeException unreadable) {
             log.debug("Health check could not read the AI settings: {}", ExceptionLogUtils.safeSummary(unreadable));
             return false;
+        }
+    }
+
+    /** Called under check()'s monitor. Never queue another task behind one that ignored interruption. */
+    private final class BoundedCheck {
+        private Future<?> worker;
+
+        boolean run(Callable<Boolean> check, long deadline)
+                throws InterruptedException, ExecutionException, TimeoutException {
+            if ((worker != null && !worker.isDone()) || deadline - System.nanoTime() <= 0) {
+                throw new TimeoutException();
+            }
+            // Cancel the inner task to interrupt JDBC. The outer future tracks when run() really exits.
+            FutureTask<Boolean> task = new FutureTask<>(check);
+            worker = probeExecutor.submit(task);
+            try {
+                worker.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                return task.get();
+            } catch (TimeoutException | InterruptedException stopped) {
+                task.cancel(true);
+                throw stopped;
+            }
         }
     }
 }
