@@ -7,23 +7,16 @@ import com.example.aichinese.entity.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
 @Entity
-@Table(name = "refresh_tokens", indexes = {
-        @Index(name = "idx_refresh_tokens_family_active", columnList = "user_id,family_id,revoked_at,expires_at"),
-        @Index(name = "idx_refresh_tokens_user_revoked", columnList = "user_id,revoked_at")
-}, uniqueConstraints = {
-        @UniqueConstraint(name = "uk_refresh_tokens_token_hash", columnNames = "token_hash")
-})
+@Table(name = "refresh_tokens")
 public class RefreshToken extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

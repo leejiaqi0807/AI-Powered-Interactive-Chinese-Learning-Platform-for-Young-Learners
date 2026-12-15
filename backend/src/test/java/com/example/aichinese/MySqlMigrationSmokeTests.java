@@ -1,6 +1,5 @@
 package com.example.aichinese;
 
-import static com.example.aichinese.support.FlywayMigrationFiles.EXPECTED_VERSIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -10,24 +9,17 @@ import java.util.List;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 
 import com.example.aichinese.support.MySqlSchema;
 
-/**
- * Runs against a real MySQL server: Flyway applies the migrations and Hibernate validates the entities against them
- * (the context only starts when both succeed).
- */
-// MOCK (not NONE): the security configuration needs the servlet web-security auto-configuration,
-// which is skipped in a non-web context, so a NONE context fails before Flyway/Hibernate are checked.
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.MOCK,
-        properties = "app.security.jwt.secret=mysql-migration-smoke-test-secret-0123456789")
-@EnabledIfEnvironmentVariable(named = "RUN_MYSQL_MIGRATION_TEST", matches = "true")
+/** The real MySQL schema, mappings and reference data, isolated from the persistent application database. */
+@SpringBootTest
+@ActiveProfiles("test")
 class MySqlMigrationSmokeTests {
 
     private static final LocalDateTime SAMPLE_TIME = LocalDateTime.of(2026, 10, 3, 9, 30);
@@ -39,9 +31,9 @@ class MySqlMigrationSmokeTests {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void buildsTheBaselineWithItsReferenceData() {
+    void buildsTheSchemaWithItsReferenceData() {
         assertThat(Arrays.stream(flyway.info().applied()).map(migration -> migration.getVersion().getVersion()))
-                .containsExactlyElementsOf(EXPECTED_VERSIONS);
+                .containsExactly("1");
         assertThat(count("select next_number from support_request_numbers where id = 1"))
                 .isGreaterThanOrEqualTo(1000L);
         // Learners and admins.
@@ -87,9 +79,15 @@ class MySqlMigrationSmokeTests {
                         "uk_quiz_attempt_answers_attempt_question",
                         "uk_admin_invites_unaccepted_email",
                         "uk_lessons_revision_of",
-                        "fk_package_items_module",
-                        "uk_package_items_package_item",
-                        "uk_package_items_item",
+                        "fk_learning_modules_class",
+                        "uk_learning_modules_class_order",
+                        "uk_recorded_videos_active_lesson",
+                        "uk_flashcards_lesson",
+                        "uk_matching_games_lesson",
+                        "uk_tracing_exercises_lesson",
+                        "uk_quizzes_lesson",
+                        "chk_learning_modules_order",
+                        "uk_password_reset_tokens_token_hash",
                         "chk_course_packages_archived_at",
                         "chk_lessons_status_before_archive",
                         "chk_support_messages_delivery_status",
@@ -209,7 +207,7 @@ class MySqlMigrationSmokeTests {
         LocalDateTime at = SAMPLE_TIME;
         LocalDateTime expires = at.plusDays(7);
         // "_schema_check" matches the database name provisioned for the least-privilege MySQL test user.
-        try (MySqlSchema schema = MySqlSchema.recreate("migration", "_schema_check")) {
+        try (MySqlSchema schema = MySqlSchema.recreate("_schema_check")) {
             Flyway freshFlyway = Flyway.configure().dataSource(schema.dataSource()).load();
             freshFlyway.migrate();
             JdbcTemplate jdbc = schema.jdbc();
@@ -223,7 +221,10 @@ class MySqlMigrationSmokeTests {
     }
 
     private static void assertColumnWidthsAndLearnerSeed(JdbcTemplate jdbc, LocalDateTime at) {
-        // Column sizes.
+        assertThat(jdbc.queryForObject("""
+                select character_maximum_length from information_schema.columns
+                where table_schema = database() and table_name = 'password_reset_tokens' and column_name = 'token_hash'
+                """, Integer.class)).isEqualTo(64);
         assertThat(jdbc.queryForObject("""
                 select character_maximum_length from information_schema.columns
                 where table_schema = database() and table_name = 'tracing_exercises' and column_name = 'pinyin'
@@ -266,36 +267,20 @@ class MySqlMigrationSmokeTests {
     }
 
     private static void assertCourseAndQuizConstraints(JdbcTemplate jdbc, LocalDateTime at) {
-        // package_items: FK to learning_modules and unique (course_package_id, item_id).
+        // Unit order is unique within each class. Every unit must have a valid class.
         jdbc.update("""
                 insert into course_packages (id, created_at, updated_at, title, content_status)
-                values (1, ?, ?, 'Travel Class', 'PUBLISHED')
-                """, at, at);
-        jdbc.update("""
-                insert into learning_modules (id, created_at, updated_at, title)
-                values (10, ?, ?, 'Unit 1')
-                """, at, at);
-        jdbc.update("""
-                insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
-                values (1, ?, ?, 1, 10, 1)
-                """, at, at);
-        assertRejected(jdbc, "uk_package_items_package_item", """
-                insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
-                values (2, ?, ?, 1, 10, 2)
-                """, at, at);
-        assertRejected(jdbc, "fk_package_items_module", """
-                insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
-                values (3, ?, ?, 1, 998, 3)
-                """, at, at);
-        // A unit belongs to exactly one class.
-        jdbc.update("""
-                insert into course_packages (id, created_at, updated_at, title, content_status)
-                values (2, ?, ?, 'Work Class', 'DRAFT')
-                """, at, at);
-        assertRejected(jdbc, "uk_package_items_item", """
-                insert into package_items (id, created_at, updated_at, course_package_id, item_id, sort_order)
-                values (4, ?, ?, 2, 10, 1)
-                """, at, at);
+                values (1, ?, ?, 'Travel Class', 'PUBLISHED'), (2, ?, ?, 'Work Class', 'DRAFT')
+                """, at, at, at, at);
+        String insertUnit = """
+                insert into learning_modules (id, created_at, updated_at, title, course_package_id, sort_order)
+                values (?, ?, ?, 'Unit 1', ?, ?)
+                """;
+        jdbc.update(insertUnit, 10, at, at, 1, 1);
+        jdbc.update(insertUnit, 11, at, at, 2, 1);
+        assertRejected(jdbc, "uk_learning_modules_class_order", insertUnit, 12, at, at, 1, 1);
+        assertRejected(jdbc, "fk_learning_modules_class", insertUnit, 12, at, at, 998, 1);
+        assertRejected(jdbc, "chk_learning_modules_order", insertUnit, 12, at, at, 1, 0);
         // An archived class records when; any other class has no archive time.
         assertRejected(jdbc, "chk_course_packages_archived_at", """
                 insert into course_packages (id, created_at, updated_at, title, content_status)
@@ -329,6 +314,17 @@ class MySqlMigrationSmokeTests {
                     status_before_archive)
                 values (15, 10, ?, ?, 'Draft Lesson', 'DRAFT', 4, 'PUBLISHED')
                 """, at, at);
+
+        // A replacement is allowed once the current video retires. Multiple retired videos can retain progress.
+        String insertVideo = """
+                insert into recorded_lesson_videos (lesson_id, created_at, updated_at, active, title, source_type, external_video_url)
+                values (10, ?, ?, ?, 'Greetings', 'EXTERNAL_URL', 'https://example.com/video')
+                """;
+        jdbc.update(insertVideo, at, at, true);
+        assertRejected(jdbc, "uk_recorded_videos_active_lesson", insertVideo, at, at, true);
+        jdbc.update("update recorded_lesson_videos set active = false where lesson_id = 10");
+        jdbc.update(insertVideo, at, at, false);
+        jdbc.update(insertVideo, at, at, true);
 
         // quizzes, case-sensitive question_type check, and 64-bit quiz_attempts score bounds.
         jdbc.update("""

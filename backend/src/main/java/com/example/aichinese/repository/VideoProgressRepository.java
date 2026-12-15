@@ -23,7 +23,6 @@ public interface VideoProgressRepository extends JpaRepository<VideoProgress, Lo
             select v, p.completed from RecordedLessonVideo v
             left join VideoProgress p on p.recordedVideo = v and p.student.id = :studentId
             where v.lesson.id in :lessonIds and v.active = true
-            order by v.sortOrder, v.id
             """)
     List<LessonVideo> findLessonVideos(@Param("studentId") Long studentId, @Param("lessonIds") Collection<Long> lessonIds);
 

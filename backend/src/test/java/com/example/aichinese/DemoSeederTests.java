@@ -32,7 +32,7 @@ import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LessonProgressRepository;
 import com.example.aichinese.repository.LessonRepository;
-import com.example.aichinese.repository.PackageItemRepository;
+import com.example.aichinese.repository.LearningModuleRepository;
 import com.example.aichinese.repository.QuizAttemptRepository;
 import com.example.aichinese.repository.RoleRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
@@ -69,7 +69,7 @@ class DemoSeederTests {
     private LessonRepository lessonRepository;
 
     @Autowired
-    private PackageItemRepository packageItemRepository;
+    private LearningModuleRepository learningModuleRepository;
 
     @Autowired
     private CoursePackageRepository coursePackageRepository;
@@ -157,11 +157,11 @@ class DemoSeederTests {
                 AdminClassResponses.LessonEditor editor = lessonEditor.editor(lesson.id());
                 assertThat(editor.checklist().missing()).as(lesson.title()).isEmpty();
                 assertThat(editor.video().durationSeconds()).as("A topic search has no playback duration").isNull();
-                assertThat(editor.quizzes().stream().mapToInt(quiz -> quiz.questions().size()).sum())
+                assertThat(editor.quiz().questions().size())
                         .as(lesson.title()).isEqualTo(5);
-                assertThat(editor.quizzes()).allSatisfy(quiz -> assertThat(quiz.hintsAllowed()).isTrue());
+                assertThat(editor.quiz().hintsAllowed()).isTrue();
                 // As the editor requires: the answers of a question are all different.
-                assertThat(editor.quizzes()).flatExtracting(AdminClassResponses.Quiz::questions)
+                assertThat(editor.quiz().questions())
                         .allSatisfy(question -> assertThat(question.options())
                                 .extracting(AdminClassResponses.QuestionOption::text).doesNotHaveDuplicates());
                 assertThat(editor.activities()).allSatisfy(activity -> {
@@ -280,7 +280,7 @@ class DemoSeederTests {
         AdminClassResponses.LessonEditor editor = lessonEditor.editor(orderingFood.getId());
 
         assertThat(editor.hasUnpublishedChanges()).isFalse();
-        assertThat(editor.quizzes()).singleElement().satisfies(quiz -> {
+        assertThat(editor.quiz()).satisfies(quiz -> {
             assertThat(quiz.questionsLocked()).isTrue();
             assertThat(quiz.questions()).hasSize(5);
         });
@@ -312,8 +312,8 @@ class DemoSeederTests {
                 .filter(attempt -> attempt.getCompletedAt().isAfter(archivedAt))
                 .map(attempt -> attempt.getQuiz().getLesson().getId())
                 .toList();
-        List<Long> unitIds = packageItemRepository.findUnitsInOrder(List.of(foundations.getId())).stream()
-                .map(unit -> unit.unit().getId())
+        List<Long> unitIds = learningModuleRepository.findUnitsInOrder(List.of(foundations.getId())).stream()
+                .map(unit -> unit.getId())
                 .toList();
         List<Long> foundationLessons = lessonRepository
                 .findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(unitIds).stream()

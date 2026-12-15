@@ -14,11 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * Unit coverage for {@code AiProductionGuard}: production no longer requires an AI server configuration (the admin AI
- * providers page configures features at runtime, and AI_ENABLE_REAL_PROVIDER=false is a valid kill switch), but an
- * invalid or unsafe one is still refused at startup.
- */
+/** AI server defaults are optional. The production guard validates any configured values. */
 class AiProductionGuardTests {
 
     static Stream<Arguments> productionMisconfigurations() {

@@ -193,7 +193,7 @@ const columns = computed(() => {
     { key: 'meaning', label: t('lessonEditor.fields.meaning'), maxlength: lengths.meaning },
   ] as const
 })
-// An activity keeps its rows (an older Flashcards activity has none); a new one starts with the rows to fill.
+// Start a new activity with blank rows and preserve the saved choice of key phrases when editing.
 const rows = ref<DraftRow[]>(
   props.activity ? savedRows(props.activity) : Array.from({ length: Math.max(1, rowSet.value.min) }, blankRow),
 )
@@ -211,22 +211,28 @@ function removeRow(index: number): void {
 }
 
 function save(): void {
-  if (props.busy || !title.value.trim()) return
-  const payload: ActivityPayload = {
-    type: props.type,
-    title: title.value.trim(),
-  }
-  // Leave out untouched rows, but submit partial ones so validation can tell the editor what is missing.
+  const name = title.value.trim()
+  if (props.busy || !name) return
+  // Keep partial rows for validation. An empty cards array selects the lesson’s key phrases.
   const typed = normalizeKeyPhrases(rows.value)
-  if (props.type === 'TRACING') {
-    payload.characters = typed.map((row) => ({
-      character: row.chinese,
-      pinyin: row.pinyin,
-      meaning: row.meaning || null,
-    }))
+  const type = props.type
+  switch (type) {
+    case 'TRACING':
+      emit('save', {
+        type,
+        title: name,
+        characters: typed.map((row) => ({
+          character: row.chinese,
+          pinyin: row.pinyin,
+          meaning: row.meaning || null,
+        })),
+      })
+      break
+    case 'MATCHING':
+      emit('save', { type, title: name, pairs: typed })
+      break
+    case 'FLASHCARDS':
+      emit('save', { type, title: name, cards: typed })
   }
-  if (props.type === 'MATCHING') payload.pairs = typed
-  if (props.type === 'FLASHCARDS') payload.cards = typed
-  emit('save', payload)
 }
 </script>

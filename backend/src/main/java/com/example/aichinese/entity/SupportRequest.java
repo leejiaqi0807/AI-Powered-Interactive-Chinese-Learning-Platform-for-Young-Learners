@@ -14,11 +14,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -28,15 +26,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "support_requests", indexes = {
-        @Index(name = "idx_support_requests_requester_created", columnList = "requester_user_id,created_at"),
-        @Index(name = "idx_support_requests_status_updated", columnList = "request_status,updated_at,id"),
-        @Index(name = "idx_support_requests_status_solved", columnList = "request_status,solved_at,id"),
-        @Index(name = "idx_support_requests_requester_email", columnList = "requester_email"),
-        @Index(name = "idx_support_requests_status_closes", columnList = "request_status,closes_at")
-}, uniqueConstraints = {
-        @UniqueConstraint(name = "uk_support_requests_number", columnNames = "request_number")
-})
+@Table(name = "support_requests")
 public class SupportRequest extends BaseEntity {
 
     private static final Duration AUTO_CLOSE_AFTER = Duration.ofDays(7);

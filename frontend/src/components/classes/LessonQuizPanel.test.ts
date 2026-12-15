@@ -44,7 +44,7 @@ function lesson(quiz: Partial<EditorQuiz> | null = {}, overrides: Partial<Lesson
   return draftLesson({
     lessonId: 11,
     title: 'University Life',
-    quizzes: quiz === null ? [] : [{ id: 3, hintsAllowed: false, questionsLocked: false, questions: [], ...quiz }],
+    quiz: quiz === null ? null : { id: 3, hintsAllowed: false, questionsLocked: false, questions: [], ...quiz },
     ...overrides,
   })
 }
@@ -336,7 +336,7 @@ describe('LessonQuizPanel', () => {
 
     expect(api.deleteQuestion).toHaveBeenCalledWith(11, 104)
     expect(wrapper.emitted('updated')?.[0]).toEqual([after])
-    expect(wrapper.emitted('deleted')?.[0]).toEqual([current.quizzes[0]!.questions[4], 3])
+    expect(wrapper.emitted('deleted')?.[0]).toEqual([current.quiz!.questions[4], 3])
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
   })
 

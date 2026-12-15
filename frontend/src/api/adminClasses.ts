@@ -17,7 +17,6 @@ import type {
   QuizPayload,
   QuizSettingsPayload,
 } from '@/types/adminClasses'
-import type { ClassActivityType } from '@/types/classes'
 import { activitySlug } from '@/utils/classes'
 
 /** A lesson video upload gets 30 minutes: a large file on a slow connection still finishes. */
@@ -97,8 +96,11 @@ export const lessonEditorApi = {
   addActivity(lessonId: number, payload: ActivityPayload, operationId?: string) {
     return apiPost<LessonEditor>(`${lessonPath(lessonId)}/activities`, payload, { params: { operationId } })
   },
-  updateActivity(lessonId: number, type: ClassActivityType, activityId: number, payload: ActivityPayload) {
-    return apiPut<LessonEditor>(`${lessonPath(lessonId)}/activities/${activitySlug(type)}/${activityId}`, payload)
+  updateActivity(lessonId: number, activityId: number, payload: ActivityPayload) {
+    return apiPut<LessonEditor>(
+      `${lessonPath(lessonId)}/activities/${activitySlug(payload.type)}/${activityId}`,
+      payload,
+    )
   },
   addQuiz(lessonId: number, payload: QuizPayload, operationId?: string) {
     return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes`, payload, { params: { operationId } })

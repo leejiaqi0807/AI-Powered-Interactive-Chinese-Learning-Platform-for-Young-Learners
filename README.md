@@ -27,18 +27,28 @@ The frontend calls the REST API under `/api/v1`; in development Vite proxies `/a
 
 ## Backend profiles
 
-| Profile               | Database                                                                      | Schema                          | Use |
-| --------------------- | ----------------------------------------------------------------------------- | ------------------------------- | --- |
-| *(none)*              | `DB_NAME` (default `ai_chinese_learning`), credentials from `DB_USERNAME`/`DB_PASSWORD` | Flyway migrations, Hibernate `validate` | base settings for every environment |
-| `local`               | as above, user defaults to `aichinese_app`                                    | Flyway, `validate`              | development against a persistent database; binds to 127.0.0.1 and has a development JWT secret |
-| `demo`                | `DEMO_DB_NAME` (default `ai_chinese_learning_demo`, created if missing)       | **rebuilt on every start**: its tables are dropped, Hibernate creates them, then demo data is filled in | demonstrations and end-to-end tests; AI provider and e-mail off |
-| `prod` / `production` | as the base profile                                                           | Flyway, `validate`              | deployment; start-up guards refuse unsafe settings (see below) |
+All profiles use Flyway to apply `backend/src/main/resources/db/migration/V1__schema.sql` and Hibernate to
+validate the mappings. For a new installation, point `DB_NAME` at an empty database. Persistent profiles preserve
+the data on restart. If Flyway reports a conflicting schema or checksum, keep that database intact and choose a
+separate empty database for this installation.
+
+| Profile | Database | Use |
+| --- | --- | --- |
+| *(none)* | `DB_NAME` (default `ai_chinese_learning`), credentials from `DB_USERNAME` and `DB_PASSWORD` | Base settings for every environment |
+| `local` | Same database, user defaults to `aichinese_app` | Development on 127.0.0.1 with a development JWT secret |
+| `demo` | `DEMO_DB_NAME` (default `ai_chinese_learning_demo`) | Rebuilds and seeds demo data on startup with external AI and email disabled |
+| `test` | `TEST_DB_NAME` (default `ai_chinese_learning_test`) | Rebuilds the schema for each Spring test context |
+| `prod` / `production` | Same as the base profile | Deployment with startup checks for unsafe settings |
+
+**Use separate disposable databases for demo and tests.** These profiles create their database if missing and
+drop its tables at startup. The reset checks the connected database name and refuses the persistent database,
+MySQL system databases and production profiles.
 
 `mvnw spring-boot:run` uses the `local` profile unless `-Dspring-boot.run.profiles=...` says otherwise.
 
 ## Running locally
 
-Create the database and an application user once (any names work; these match the defaults):
+The following SQL creates a database and a user matching the local defaults.
 
 ```sql
 CREATE DATABASE ai_chinese_learning CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -166,15 +176,14 @@ DB_USERNAME=root DB_PASSWORD=... DEFAULT_ADMIN_EMAIL=admin@fyp.local DEFAULT_ADM
 DEMO_STUDENT_PASSWORD=... ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 ```
 
-The demo database is emptied and re-seeded on every start (only `DEMO_DB_NAME`; the start-up refuses any other
-database). Four learners share `DEMO_STUDENT_PASSWORD` — `student@fyp.local` (Amira Hassan),
+Four learners share `DEMO_STUDENT_PASSWORD` — `student@fyp.local` (Amira Hassan),
 `chen.hao@fyp.local`, `zhang.yi@fyp.local` and `nur.aisyah@fyp.local`. The deactivated learner
 `zhang.yuxi@fyp.local` cannot sign in. Use `DEFAULT_ADMIN_EMAIL` and `DEFAULT_ADMIN_PASSWORD` for the admin.
 The catalogue has eight published classes, one archived class (*Mandarin Foundations*, finished by Amira before it was
 archived), and two admin drafts. Demo lesson video links open a YouTube search for the lesson topic. Learners can mark an external video as watched
 after viewing it. Uploaded recordings record progress when playback ends. The learner page identifies the video it
 showed so replacing it during playback leaves the new recording unwatched. Progress requests must include the displayed
-`videoId` from the lesson response. Stale or unidentified confirmations return HTTP 409 and require reloading the lesson. Without
+`videoId` from the lesson response. A missing ID returns HTTP 400. If the video has been replaced, HTTP 409 tells the client to reload the lesson. Without
 `DEFAULT_ADMIN_EMAIL` and `DEFAULT_ADMIN_PASSWORD` there is no admin, so demo support requests, admin notifications
 and the audit log are skipped (learner notifications are still seeded).
 
@@ -213,7 +222,7 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 | `AI_TIMEOUT_SECONDS` | `30` (allowed 1–40) | provider response deadline in seconds. Pronunciation clips streamed at playback speed get their duration plus five seconds in addition to this deadline. Audio decoding has a separate 15-second timeout |
 | `AI_MAX_OUTPUT_TOKENS`, `AI_REQUESTS_PER_MINUTE`, `AI_REQUESTS_PER_DAY` | `1200` (allowed 1–4000), `10`, `100` (at least 1) | AI output size and limits per user; values out of range stop start-up |
 | `SMTP_ENABLED`, `SMTP_PROTOCOL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | `false`, `smtp`, empty, `587`, empty, empty, empty | outgoing e-mail (`smtp` with required STARTTLS, or `smtps` with implicit TLS) |
-| `FRONTEND_BASE_URL` / `PASSWORD_RESET_BASE_URL` | `http://localhost:5174` / `${FRONTEND_BASE_URL}/reset-password` | links in e-mails (reset, e-mail confirmation, invites, notification e-mails) |
+| `FRONTEND_BASE_URL` / `PASSWORD_RESET_BASE_URL` | `http://localhost:5174` / `${FRONTEND_BASE_URL}/reset-password` | links for password resets, email confirmation, invites, support replies and admin summaries |
 | `VITE_API_BASE_URL` (frontend build) | `/api/v1` | API base URL of the built frontend |
 | `VITE_API_PROXY_TARGET` (frontend dev) | `http://127.0.0.1:8080` | where the Vite dev server proxies `/api/v1` |
 
@@ -251,30 +260,23 @@ Build the frontend with `npm run build` and serve `frontend/dist` so that `/api/
 
 ## Tests and checks
 
-Backend (needs the MySQL server; each Spring test context empties and rebuilds the tables of its own database
-`TEST_DB_NAME`, default `ai_chinese_learning_test`, created if missing; `SchemaResetTests` also creates and drops
-`<TEST_DB_NAME>_reset_check` (`schema_reset_check` when `TEST_DB_NAME` is unset), so the test user needs the right to
-create and drop databases):
+The backend tests require MySQL. Use a dedicated `TEST_DB_NAME` for each concurrent run.
+The test user needs access to that database and permission to create and drop the two scratch databases
+`<TEST_DB_NAME>_reset_check` and `<TEST_DB_NAME>_schema_check`. With defaults, their names are
+`ai_chinese_learning_test_reset_check` and `ai_chinese_learning_test_schema_check`.
 
 ```bash
 cd backend
 DB_USERNAME=root DB_PASSWORD=... ./mvnw test
 ```
 
-Concurrent test runs against one MySQL server must use different `TEST_DB_NAME` values.
 The startup, scheduled job, hint, support and quiz concurrency tests observe row locks. Enable MySQL Performance
 Schema and give the test user read access to `performance_schema.data_locks`.
 
-`MySqlMigrationSmokeTests` builds the schema from the Flyway migrations, validates the JPA mappings, checks its
-integrity constraints and hot-path indexes, and exercises live MySQL enforcement (case-sensitive enum checks, generated
-unique keys, foreign keys, CHECK constraints, 64-bit quiz score bounds, JSON columns and composite covering index
-orders) in an isolated scratch database. It is skipped unless enabled. It needs an existing, empty database and creates
-and drops `<TEST_DB_NAME>_schema_check` (`migration_schema_check` when `TEST_DB_NAME` is unset), so the user needs
-the right to create and drop databases:
-
-```bash
-RUN_MYSQL_MIGRATION_TEST=true DB_USERNAME=root DB_PASSWORD=... DB_NAME=an_empty_database ./mvnw test -Dtest='MySqlMigration*Tests'
-```
+The regular suite includes `SchemaResetTests` and `MySqlMigrationSmokeTests`. These check reset safeguards,
+JPA mappings and MySQL enforcement of case-sensitive enums, generated unique keys, foreign keys, CHECK constraints,
+64-bit quiz score bounds, JSON columns and composite index order. To run just these database checks, use
+`./mvnw test -Dtest=SchemaResetTests,MySqlMigrationSmokeTests` with the same credentials.
 
 Set `AI_FFMPEG_PATH` to an installed FFmpeg executable to include the audio decoder tests, which use synthetic audio.
 
@@ -300,12 +302,17 @@ npm run test:e2e
 
 ## Notes
 
+Learner and editor lesson responses contain a single nullable `quiz`. The editor reports `checklist.quizReady`.
+Activity requests send `characters` for tracing, `pairs` for matching and `cards` for flashcards. Send
+`cards: []` explicitly to use the lesson's key phrases.
+
 Class details use a revision of the editable fields. Read `detailsRevision` from the class page and send it as `expectedRevision` when saving details. A stale changed write returns HTTP 409. Repeating the already-saved values succeeds. When creating a unit, lesson, activity, quiz or question, reuse the same optional `operationId` after a lost acknowledgement. A replay returns the current class or lesson editor. The quiz editor retains unconfirmed AI questions for retry or discard.
 
 The admin AI settings and hint rules each have their own revision; so does each feature in Admin › AI › Providers (`revision`, 0 for a feature never saved, sent as `expectedRevision` on `PUT /api/v1/admin/ai/providers/{feature}`). An API client editing either resource reads `revision` from its GET response and sends it as the `expectedRevision` query parameter on PUT. A competing change returns HTTP 409 so the editor can load the saved values. Retrying values that already match succeeds without another audit entry.
 
 - E-mail texts: the fixed words are in `backend/src/main/resources/i18n/emails*.properties` (English, Malay,
-  Chinese). Notifications appear only in the app. Delivery starts after the business transaction commits. A delivery
+  Chinese). In-app notifications are separate from account emails, support replies and the daily admin summary.
+  Notification delivery starts after the business transaction commits. A delivery
   failure is logged and the submitted support request, AI report or published content stays saved. The notifications
   page translates the stored English text using `frontend/src/utils/serverMessageRows/notifications.ts`.
   The frontend tests also check the catalogue against the backend's current wording, so a reworded notification needs
@@ -327,8 +334,3 @@ The admin AI settings and hint rules each have their own revision; so does each 
 - Operation receipts make retries safe for practice answers and completion, creating classes, units, lessons, activities, quizzes and questions, goal edits, support submissions, learner reports of AI answers, and requests to send or resend admin invitations. The web client supplies the same UUID while retrying an unconfirmed action. A new submission gets a new UUID.
 - When email is disabled, requesting a password reset, email address change or administrator invitation leaves existing links valid. Both known and unknown addresses receive the same password-reset response. The daily admin summary keeps the day available until mail resumes, and the Account page shows the pause while retaining the saved preference.
 - Every support reply records its email transport outcome. SMTP acceptance starts the seven-day closing period. An unconfirmed attempt stays visible for staff follow-up.
-- The schema is the Flyway baseline `backend/src/main/resources/db/migration/V1__schema.sql` plus the numbered
-  migrations after it in the same folder. Database changes go into a new migration there
-  (`V<next number>__<description>.sql`); never edit an applied migration. A database built
-  by an earlier migration history fails Flyway validation at startup: drop and recreate it. The test and demo profiles
-  build their tables from the entities instead, so run `MySqlMigrationSmokeTests` after changing an entity.

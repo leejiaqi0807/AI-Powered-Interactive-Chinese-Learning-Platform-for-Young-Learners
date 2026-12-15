@@ -118,9 +118,9 @@ class TransactionalEmailDispatcherTests {
                 default -> "For more help with request #1042, use the MandarinSpark contact form.";
             } + LINE + helpLink);
         }
-        var legacy = dispatcher.supportReply(EMAIL, null, 1042, "Can't\u000Bsign\tin", reply, helpLink);
-        assertThat(legacy.subject()).isEqualTo(subject);
-        assertThat(legacy.body()).endsWith("For more help with request #1042, use the MandarinSpark contact form." + LINE + helpLink);
+        var unspecifiedLanguage = dispatcher.supportReply(EMAIL, null, 1042, "Can't\u000Bsign\tin", reply, helpLink);
+        assertThat(unspecifiedLanguage.subject()).isEqualTo(subject);
+        assertThat(unspecifiedLanguage.body()).endsWith("For more help with request #1042, use the MandarinSpark contact form." + LINE + helpLink);
     }
 
     @Test

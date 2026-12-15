@@ -6,7 +6,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -26,9 +25,7 @@ import com.example.aichinese.entity.enums.PublishStatus;
 @Entity
 // The learner's check increments answer totals independently of admin edits.
 @DynamicUpdate
-@Table(name = "level_check_questions", indexes = {
-        @Index(name = "idx_level_check_questions_pick", columnList = "publish_status,mandarin_level,difficulty")
-})
+@Table(name = "level_check_questions")
 public class LevelCheckQuestion extends BaseEntity {
 
     @Column(name = "prompt", nullable = false, length = 300)

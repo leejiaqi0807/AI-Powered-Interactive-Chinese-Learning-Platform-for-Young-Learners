@@ -86,7 +86,7 @@ export interface EditorActivity {
   number: number
   characters: TraceCharacter[]
   pairs: KeyPhrase[]
-  /** The Flashcards cards (Chinese · Pinyin · Meaning); none on an older activity, whose learners review the key phrases. */
+  /** An empty Flashcards list selects the lesson’s key phrases. */
   cards: KeyPhrase[]
 }
 
@@ -129,7 +129,7 @@ interface EditorChecklist {
   keyPhrasesAdded: boolean
   activitiesComplete: boolean
   /** The quiz has its 5 questions, each with a correct answer. */
-  quizzesReady: boolean
+  quizReady: boolean
   /** Every key phrase, flashcard, tracing character and matching pair has its pinyin. */
   pinyinComplete: boolean
 }
@@ -154,7 +154,7 @@ export interface LessonEditor {
   video: EditorVideo | null
   videoUploadMaxBytes: number
   activities: EditorActivity[]
-  quizzes: EditorQuiz[]
+  quiz: EditorQuiz | null
   checklist: EditorChecklist
 }
 
@@ -170,14 +170,10 @@ interface TraceCharacterInput {
   meaning: string | null
 }
 
-export interface ActivityPayload {
-  type: ClassActivityType
-  title: string
-  characters?: TraceCharacterInput[]
-  pairs?: KeyPhrase[]
-  /** Flashcards: up to 20 cards, each with its Chinese, pinyin and meaning. */
-  cards?: KeyPhrase[]
-}
+export type ActivityPayload =
+  | { type: 'FLASHCARDS'; title: string; cards: KeyPhrase[] }
+  | { type: 'TRACING'; title: string; characters: TraceCharacterInput[] }
+  | { type: 'MATCHING'; title: string; pairs: KeyPhrase[] }
 
 /** The lesson's quiz as it is made; hints start off unless `hintsAllowed`. */
 export interface QuizPayload {

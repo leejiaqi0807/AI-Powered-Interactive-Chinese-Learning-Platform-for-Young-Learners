@@ -127,6 +127,9 @@ class LessonActivityEditor {
     }
 
     private List<LessonResponses.KeyPhrase> validateCards(List<ClassRequests.Card> cards) {
+        if (cards == null) {
+            throw new ResponseStatusException(BAD_REQUEST, "Choose flashcards or the lesson’s key phrases.");
+        }
         List<LessonResponses.KeyPhrase> safe = new ArrayList<>(cards.size());
         for (ClassRequests.Card card : cards) {
             String chinese = safety.requireSafeText(card.chinese(), 100, "Chinese is required for every card.");

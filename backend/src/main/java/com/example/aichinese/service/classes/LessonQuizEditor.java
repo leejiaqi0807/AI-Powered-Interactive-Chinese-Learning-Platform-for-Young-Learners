@@ -137,11 +137,9 @@ class LessonQuizEditor {
     }
 
     int openQuestionSlots(Lesson shown) {
-        List<Quiz> quizzes = content.quizzes(shown.getId());
-        if (quizzes.isEmpty()) {
-            return LessonEditorService.QUIZ_QUESTIONS;
-        }
-        return requireOpenQuestionSlots(quizzes.getFirst());
+        return content.quiz(shown.getId())
+                .map(this::requireOpenQuestionSlots)
+                .orElse(LessonEditorService.QUIZ_QUESTIONS);
     }
 
     private int requireOpenQuestionSlots(Quiz quiz) {
@@ -155,9 +153,8 @@ class LessonQuizEditor {
 
     /** A quiz of the working copy, or the copy of a published one the editor addressed before. */
     Quiz requireQuiz(Lesson working, Long quizId) {
-        return content.quizzes(working.getId()).stream()
+        return content.quiz(working.getId())
                 .filter(quiz -> quizId.equals(quiz.getId()) || quizId.equals(quiz.getRevisionSourceId()))
-                .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Requested quiz was not found."));
     }
 

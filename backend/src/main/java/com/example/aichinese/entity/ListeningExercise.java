@@ -4,7 +4,6 @@ import com.example.aichinese.entity.base.PracticeActivityContent;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Index;
 import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -13,9 +12,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "listening_exercises", indexes = {
-        @Index(name = "idx_listening_exercises_status_updated", columnList = "content_status,updated_at")
-})
+@Table(name = "listening_exercises")
 public class ListeningExercise extends PracticeActivityContent {
 
     @Lob

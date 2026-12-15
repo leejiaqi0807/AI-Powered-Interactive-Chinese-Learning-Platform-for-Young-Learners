@@ -210,7 +210,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit"), "Lesson");
         long quizId = api.data(mockMvc.perform(api.jsonPost("/api/v1/admin/lessons/" + lessonId + "/quizzes",
                         admin, Map.of("title", "Quiz")))
-                .andExpect(status().isOk()).andReturn()).path("quizzes").get(0).path("id").asLong();
+                .andExpect(status().isOk()).andReturn()).required("quiz").path("id").asLong();
         String first = uniqueEmail("analytics-first");
         String second = uniqueEmail("analytics-second");
         api.registerStudentAccount(first);

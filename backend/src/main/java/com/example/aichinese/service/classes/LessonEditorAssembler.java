@@ -82,7 +82,7 @@ class LessonEditorAssembler {
                 parts.video(),
                 uploadProperties.getMaxVideoFileSize().toBytes(),
                 parts.activities(),
-                parts.quizzes(),
+                parts.quiz(),
                 parts.checklist());
     }
 
@@ -91,7 +91,7 @@ class LessonEditorAssembler {
         EditorContent parts = readEditorContent(shown);
         AdminClassResponses.Checklist checklist = parts.checklist();
         if (!checklist.videoAdded() || !checklist.keyPhrasesAdded()
-                || !checklist.activitiesComplete() || !checklist.quizzesReady()) {
+                || !checklist.activitiesComplete() || !checklist.quizReady()) {
             throw new ResponseStatusException(BAD_REQUEST,
                     "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
         }
@@ -112,8 +112,8 @@ class LessonEditorAssembler {
                 .orElse(null);
         List<LessonResponses.KeyPhrase> keyPhrases = content.keyPhraseViews(lessonId);
         List<AdminClassResponses.Activity> activities = content.activities(lessonId).stream().map(this::activityView).toList();
-        List<AdminClassResponses.Quiz> quizzes = content.quizzes(lessonId).stream().map(this::quizView).toList();
-        return new EditorContent(video, keyPhrases, activities, quizzes);
+        AdminClassResponses.Quiz quiz = content.quiz(lessonId).map(this::quizView).orElse(null);
+        return new EditorContent(video, keyPhrases, activities, quiz);
     }
 
     private AdminClassResponses.Activity activityView(LessonActivity activity) {
@@ -164,7 +164,7 @@ class LessonEditorAssembler {
             AdminClassResponses.Video video,
             List<LessonResponses.KeyPhrase> keyPhrases,
             List<AdminClassResponses.Activity> activities,
-            List<AdminClassResponses.Quiz> quizzes) {
+            AdminClassResponses.Quiz quiz) {
 
         /**
          * What publishing needs, from the parts of the version the editor shows. The questions of a quiz learners have
@@ -178,13 +178,11 @@ class LessonEditorAssembler {
                     .map(AdminClassResponses.Activity::type)
                     .distinct()
                     .count() == ClassActivityType.values().length;
-            boolean quizzesReady = !quizzes.isEmpty() && quizzes.stream().allMatch(quiz -> quiz.questionsLocked()
+            boolean quizReady = quiz != null && (quiz.questionsLocked()
                     || (quiz.questions().size() == LessonEditorService.QUIZ_QUESTIONS
                             && quiz.questions().stream().allMatch(LessonEditorAssembler::readyQuestion)));
-            boolean aiDraftsChecked = quizzes.stream()
-                    .filter(quiz -> !quiz.questionsLocked())
-                    .flatMap(quiz -> quiz.questions().stream())
-                    .noneMatch(AdminClassResponses.Question::aiDraft);
+            boolean aiDraftsChecked = quiz == null || quiz.questionsLocked()
+                    || quiz.questions().stream().noneMatch(AdminClassResponses.Question::aiDraft);
             boolean pinyinComplete = keyPhrases.stream().allMatch(phrase -> notBlank(phrase.pinyin()))
                     && activities.stream().allMatch(activity ->
                             activity.cards().stream().allMatch(card -> notBlank(card.pinyin()))
@@ -200,7 +198,7 @@ class LessonEditorAssembler {
             if (!activitiesComplete) {
                 missing.add("ACTIVITIES");
             }
-            if (!quizzesReady) {
+            if (!quizReady) {
                 missing.add("QUIZ");
             }
             if (!aiDraftsChecked) {
@@ -213,7 +211,7 @@ class LessonEditorAssembler {
                     videoAdded,
                     keyPhrasesAdded,
                     activitiesComplete,
-                    quizzesReady,
+                    quizReady,
                     pinyinComplete,
                     List.copyOf(missing));
         }

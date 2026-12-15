@@ -1,7 +1,5 @@
 package com.example.aichinese.entity;
 
-import org.hibernate.annotations.Check;
-
 import com.example.aichinese.entity.base.PublishableContent;
 import com.example.aichinese.entity.enums.ContentStatus;
 
@@ -10,36 +8,23 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
-/** A lesson of a unit. The {@code @Check} mirrors V1 so the Hibernate-built test and demo schemas enforce it too. */
+/** A lesson of a unit. */
 @Getter
 @Setter
 @Entity
-@Check(name = "chk_lessons_status_before_archive", constraints = "(content_status = 'ARCHIVED'"
-        + " and status_before_archive is not null and status_before_archive in ('DRAFT', 'PUBLISHED'))"
-        + " or (content_status <> 'ARCHIVED' and status_before_archive is null)")
-@Table(name = "lessons", indexes = {
-        @Index(name = "idx_lessons_status_updated", columnList = "content_status,updated_at"),
-        @Index(name = "idx_lessons_module_position", columnList = "module_id,unit_position")
-}, uniqueConstraints = {
-        @UniqueConstraint(name = "uk_lessons_revision_of", columnNames = "revision_of_lesson_id")
-})
+@Table(name = "lessons")
 public class Lesson extends PublishableContent {
 
     /** The unit the lesson (or its working copy) belongs to. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "module_id", nullable = false)
     private LearningModule module;
-
-    @Column(name = "summary", length = 1000)
-    private String summary;
 
     /** Order of the lesson inside its unit. */
     @Column(name = "unit_position", nullable = false)

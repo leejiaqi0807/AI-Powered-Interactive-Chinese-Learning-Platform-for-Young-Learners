@@ -116,7 +116,7 @@ public final class AdminClassResponses {
             boolean videoAdded,
             boolean keyPhrasesAdded,
             boolean activitiesComplete,
-            boolean quizzesReady,
+            boolean quizReady,
             boolean pinyinComplete,
             List<String> missing) {
     }
@@ -145,7 +145,7 @@ public final class AdminClassResponses {
             Video video,
             long videoUploadMaxBytes,
             List<Activity> activities,
-            List<Quiz> quizzes,
+            Quiz quiz,
             Checklist checklist) {
     }
 }

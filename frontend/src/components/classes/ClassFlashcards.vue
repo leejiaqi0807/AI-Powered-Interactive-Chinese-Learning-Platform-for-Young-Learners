@@ -92,8 +92,7 @@ import { classesMessages } from '@/plugins/classesMessages'
 import type { KeyPhrase } from '@/types/classes'
 
 /**
- * The activity's flashcards (an older activity without cards of its own gets the lesson's key phrases from the
- * server): flip each card (the word and its pinyin, then the meaning with the pinyin), Previous and Next
+ * Flip each card (the word and its pinyin, then the meaning with the pinyin), Previous and Next
  * through the set. Next on the last card finishes it (`finish`); after that (`done`) the page's result band replaces
  * the footer and the last card stays on show.
  */

@@ -2,9 +2,7 @@ package com.example.aichinese.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,13 +15,8 @@ import com.example.aichinese.entity.base.OneTimeUserToken;
 @Getter
 @Setter
 @Entity
-@Table(name = "email_confirmation_tokens", indexes = {
-        @Index(name = "idx_email_confirmation_tokens_user", columnList = "user_id,created_at")
-}, uniqueConstraints = {
-        @UniqueConstraint(name = "uk_email_confirmation_tokens_hash", columnNames = "token_hash")
-})
+@Table(name = "email_confirmation_tokens")
 public class EmailConfirmationToken extends OneTimeUserToken {
-
     @Column(name = "email", nullable = false, updatable = false, length = 150)
     private String email;
 }

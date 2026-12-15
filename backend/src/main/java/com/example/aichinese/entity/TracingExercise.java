@@ -5,8 +5,6 @@ import com.example.aichinese.entity.base.LessonActivity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -16,13 +14,11 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "tracing_exercises", indexes = {
-        @Index(name = "idx_tracing_exercises_status_updated", columnList = "content_status,updated_at")
-})
+@Table(name = "tracing_exercises")
 public class TracingExercise extends LessonActivity {
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "revision_source_id", foreignKey = @ForeignKey(name = "fk_tracing_exercises_revision_source"))
+    @JoinColumn(name = "revision_source_id")
     private TracingExercise revisionSource;
 
     @Column(name = "target_character", length = 100)

@@ -12,7 +12,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -22,12 +21,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "ai_usage_logs", indexes = {
-        @Index(name = "idx_ai_usage_logs_feature_status", columnList = "feature_key,status"),
-        @Index(name = "idx_ai_usage_logs_created_at", columnList = "created_at"),
-        @Index(name = "idx_ai_usage_logs_status_created_at", columnList = "status,created_at"),
-        @Index(name = "idx_ai_usage_logs_user_feature_created", columnList = "user_id,feature_key,created_at")
-})
+@Table(name = "ai_usage_logs")
 public class AiUsageLog extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

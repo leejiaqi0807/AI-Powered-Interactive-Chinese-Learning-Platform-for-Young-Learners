@@ -23,8 +23,8 @@ import jakarta.persistence.LockModeType;
 public interface CoursePackageRepository extends JpaRepository<CoursePackage, Long> {
 
     String CATALOGUE_LIVE_LESSONS = """
-             join PackageItem item on item.coursePackage = p
-             join Lesson lesson on lesson.module = item.module
+             join LearningModule unit on unit.coursePackage = p
+             join Lesson lesson on lesson.module = unit
              where p.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
                and lesson.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
                and lesson.revisionOf is null
@@ -109,8 +109,8 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
                 cast(count(lesson.id) filter (where lesson.contentStatus <> com.example.aichinese.entity.enums.ContentStatus.ARCHIVED) as integer),
                 greatest(p.updatedAt, coalesce(max(lesson.updatedAt), p.updatedAt)))
             from CoursePackage p
-            left join PackageItem item on item.coursePackage = p
-            left join Lesson lesson on lesson.module = item.module and lesson.revisionOf is null
+            left join LearningModule unit on unit.coursePackage = p
+            left join Lesson lesson on lesson.module = unit and lesson.revisionOf is null
             where p.id in :classIds
             group by p.id
             order by p.createdAt desc, p.id desc

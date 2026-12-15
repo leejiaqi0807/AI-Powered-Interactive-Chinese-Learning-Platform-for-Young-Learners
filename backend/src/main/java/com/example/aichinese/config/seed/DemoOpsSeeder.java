@@ -46,7 +46,6 @@ import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.service.classes.ClassAuthoringAccess;
 import com.example.aichinese.service.classes.ClassAuthoringService;
-import com.example.aichinese.service.classes.ClassContentSupport;
 import com.example.aichinese.service.learn.LearnerNotifications;
 import com.example.aichinese.service.learn.LearnerReminderJobs;
 import com.example.aichinese.service.learn.PracticeSetDirectory;
@@ -79,7 +78,6 @@ public class DemoOpsSeeder implements CommandLineRunner {
     private final LessonRepository lessonRepository;
     private final NotificationRepository notificationRepository;
     private final SystemSettingRepository systemSettingRepository;
-    private final ClassContentSupport classContent;
     private final PracticeSetDirectory practiceSets;
     private final EntityManager entityManager;
     private final DemoClock clock;
@@ -256,7 +254,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
         notify(student, LearnerNotifications.rankReachedDraft(3), clock.daysAgo(2, 18, 30), true);
         lessonRepository.findByClassAndLessonTitle("Mandarin Foundations", DemoClassContent.GREETINGS.title())
                 .ifPresent(greetings -> {
-                    CoursePackage foundations = classContent.requireClassOfLesson(greetings);
+                    CoursePackage foundations = greetings.getModule().getCoursePackage();
                     notify(student,
                             LearnerNotifications.lessonUpdatedDraft(
                                     foundations.getId(), foundations.getTitle(), greetings.getId(), greetings.getTitle()),

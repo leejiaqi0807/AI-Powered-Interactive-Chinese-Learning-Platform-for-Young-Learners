@@ -54,10 +54,9 @@ import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.entity.enums.SupportRequesterRole;
 import com.example.aichinese.entity.enums.SupportTopic;
-import com.example.aichinese.support.FlywayMigrationFiles;
 
 /**
- * Pins Java enum values against the enum columns and CHECK constraints of the Flyway migrations.
+ * Pins Java enum values against the enum columns and CHECK constraints of the Flyway schema.
  */
 class SchemaEnumContractTests {
 
@@ -67,10 +66,6 @@ class SchemaEnumContractTests {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern UNSUPPORTED_DDL = Pattern.compile(
             "^(?:ALTER|DROP)\\s+TABLE\\b",
-            Pattern.CASE_INSENSITIVE);
-    /** An ALTER TABLE that only drops or adds plain indexes, so it cannot change an enum column or a CHECK. */
-    private static final Pattern INDEX_ONLY_ALTER = Pattern.compile(
-            "^ALTER\\s+TABLE\\s+\\S+\\s+(?:(?:DROP\\s+INDEX\\s+\\S+|ADD\\s+(?:INDEX|KEY)\\s+\\S+\\s*\\([^)]*\\))\\s*(?:,\\s*|$))+$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern ENUM_COLUMN = Pattern.compile(
             "`?(\\w+)`?\\s+enum\\s*\\(([^)]*)\\)",
@@ -138,14 +133,12 @@ class SchemaEnumContractTests {
     private final Set<String> practiceChecks = new LinkedHashSet<>();
 
     @Test
-    void migrationsMatchApplicationEnumsAndIntegrityChecks() throws IOException {
-        for (Path migration : FlywayMigrationFiles.inVersionOrder()) {
-            String code = Files.readString(migration).lines()
-                    .filter(line -> !line.strip().startsWith("--"))
-                    .collect(Collectors.joining("\n"));
-            for (String statement : code.split(";")) {
-                verifyTable(statement.strip());
-            }
+    void schemaMatchesApplicationEnumsAndIntegrityChecks() throws IOException {
+        String code = Files.readString(Path.of("src/main/resources/db/migration/V1__schema.sql")).lines()
+                .filter(line -> !line.strip().startsWith("--"))
+                .collect(Collectors.joining("\n"));
+        for (String statement : code.split(";")) {
+            verifyTable(statement.strip());
         }
         assertThat(columns).containsExactlyInAnyOrderElementsOf(EXPECTED_ENUM_COLUMNS.keySet());
         Set<String> expected = new LinkedHashSet<>(EXPECTED_ENUM_CHECKS.keySet());
@@ -157,9 +150,8 @@ class SchemaEnumContractTests {
     }
 
     private void verifyTable(String statement) {
-        if (INDEX_ONLY_ALTER.matcher(statement).matches()) return;
         assertThat(UNSUPPORTED_DDL.matcher(statement).find())
-                .as("A migration changes the schema; extend this test to track it: %s", statement)
+                .as("Define each table in its CREATE statement: %s", statement)
                 .isFalse();
         Matcher create = CREATE_TABLE.matcher(statement);
         if (!create.find()) return;

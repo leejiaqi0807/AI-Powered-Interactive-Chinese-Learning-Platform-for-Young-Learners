@@ -34,7 +34,7 @@ public class SupportRequestNumberSequence implements CommandLineRunner {
     private final SupportRequestRepository requestRepository;
     private final EntityManager entityManager;
 
-    /** Flyway seeds the main database; the Hibernate-created demo and test schemas need the same starting point. */
+    /** Initialize once and keep the counter ahead of seeded requests without reusing issued numbers. */
     @Override
     @Transactional
     public void run(String... args) {

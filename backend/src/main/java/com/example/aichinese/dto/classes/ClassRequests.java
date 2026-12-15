@@ -193,8 +193,8 @@ public final class ClassRequests {
     }
 
     /**
-     * An activity of a lesson. Flashcards have their {@code cards} (without any, learners review the lesson's key
-     * phrases); tracing needs {@code characters} and matching needs {@code pairs}.
+     * An activity of a lesson. Send {@code cards} for flashcards (an empty list selects the lesson's key phrases),
+     * {@code characters} for tracing and {@code pairs} for matching.
      */
     @Schema(name = "ClassActivityInput")
     public record Activity(
@@ -214,6 +214,7 @@ public final class ClassRequests {
             @Valid
             List<@NotNull(message = "Pair must not be null.") MatchPair> pairs,
 
+            @Schema(description = "Required for FLASHCARDS. An empty array selects the lesson's key phrases.")
             @Size(max = 20, message = "A flashcards activity can have at most 20 cards.")
             @Valid
             List<@NotNull(message = "Card must not be null.") Card> cards) {
@@ -223,7 +224,7 @@ public final class ClassRequests {
             title = strip(title);
             characters = immutableListOrEmpty(characters);
             pairs = immutableListOrEmpty(pairs);
-            cards = immutableListOrEmpty(cards);
+            cards = immutableListOrNull(cards);
         }
     }
 

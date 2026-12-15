@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.entity.enums.RoleName;
 
-/** An account's role, and a clear failure for an account that has none (a database left from an older version). */
+/** An account's role, and a clear failure for an account that has none. */
 class UserRolesTests {
 
     @Test

@@ -10,8 +10,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -27,17 +25,14 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "xiaomei_memory_notes", indexes = {
-        @Index(name = "idx_xiaomei_memory_notes_student", columnList = "student_user_id,forgotten_at")
-})
+@Table(name = "xiaomei_memory_notes")
 public class XiaomeiMemoryNote extends BaseEntity {
 
     /** The longest note: a short phrase, never a paragraph. */
     public static final int MAX_TEXT_LENGTH = 80;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "student_user_id", nullable = false, updatable = false,
-            foreignKey = @ForeignKey(name = "fk_xiaomei_memory_notes_student_user"))
+    @JoinColumn(name = "student_user_id", nullable = false, updatable = false)
     private User studentUser;
 
     /**

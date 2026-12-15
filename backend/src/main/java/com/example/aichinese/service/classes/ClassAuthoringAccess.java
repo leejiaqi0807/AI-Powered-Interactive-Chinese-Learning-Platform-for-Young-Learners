@@ -14,7 +14,6 @@ import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningModuleRepository;
 import com.example.aichinese.repository.LessonRepository;
-import com.example.aichinese.repository.PackageItemRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.account.CurrentAccount;
@@ -39,7 +38,6 @@ public class ClassAuthoringAccess {
     private final CoursePackageRepository coursePackageRepository;
     private final LearningModuleRepository learningModuleRepository;
     private final LessonRepository lessonRepository;
-    private final PackageItemRepository packageItemRepository;
     private final CurrentAccount currentAccount;
     private final AuditLogService auditLogService;
 
@@ -69,7 +67,7 @@ public class ClassAuthoringAccess {
     }
 
     LockedUnit lockUnit(Long unitId) {
-        Long classId = packageItemRepository.findClassIdOfUnit(unitId)
+        Long classId = learningModuleRepository.findClassIdOfUnit(unitId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, UNIT_NOT_FOUND));
         CoursePackage locked = lockClass(classId);
         LearningModule unit = learningModuleRepository.findById(unitId)

@@ -41,7 +41,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * The learner's classes: My classes, Find classes, joining and leaving, the class page (lessons with progress) and the
- * lesson page (video, key phrases, activities, quizzes). Learners only open lessons of classes they joined; an archived
+ * lesson page (video, key phrases, activities, quiz). Learners only open lessons of classes they joined; an archived
  * class is read-only.
  */
 @Service
@@ -278,14 +278,9 @@ public class StudentClassService {
      * publishing waits before deleting a superseded unwatched video; retries once if a waited-on row was replaced.
      */
     private RecordedLessonVideo lockActiveVideo(Long lessonId) {
-        List<RecordedLessonVideo> active = videoRepository.findActiveForShareByLessonId(lessonId);
-        if (active.isEmpty()) {
-            active = videoRepository.findActiveForShareByLessonId(lessonId);
-        }
-        if (active.isEmpty()) {
-            throw new ResponseStatusException(NOT_FOUND, VIDEO_NOT_FOUND);
-        }
-        return active.getFirst();
+        return videoRepository.findActiveForShareByLessonId(lessonId)
+                .or(() -> videoRepository.findActiveForShareByLessonId(lessonId))
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, VIDEO_NOT_FOUND));
     }
 
     @Transactional(readOnly = true)
@@ -308,7 +303,7 @@ public class StudentClassService {
         ClassProgressService.LessonState state = progress.lessonState(student, lesson);
         if (!available) {
             return new LessonResponses.StudentLesson(coursePackage.getId(), coursePackage.getTitle(), lesson.getTitle(),
-                    false, null, List.of(), List.of(), List.of(),
+                    false, null, List.of(), List.of(), null,
                     state.stepsDone(), state.stepsTotal(), state.status(), archived);
         }
         // In an archived class the video is listed but no longer plays: no link to it.
@@ -329,19 +324,19 @@ public class StudentClassService {
                 videoView,
                 content.keyPhraseViews(lesson.getId()),
                 state.activities(),
-                quizCards(state, archived),
+                quizCard(state.quiz(), archived),
                 state.stepsDone(),
                 state.stepsTotal(),
                 state.status(),
                 archived);
     }
 
-    private List<LessonResponses.QuizCard> quizCards(ClassProgressService.LessonState state, boolean archived) {
-        Map<Long, Integer> questionCounts = content.questionCounts(state.quizzes().keySet());
-        List<LessonResponses.QuizCard> cards = new ArrayList<>();
-        state.quizzes().forEach((id, quiz) -> cards.add(new LessonResponses.QuizCard(
-                id, questionCounts.getOrDefault(id, 0), quiz.getBestPercent(), quiz.getSubmitted(),
-                quiz.getBestAttemptId(), !archived && quiz.isOpen())));
-        return cards;
+    private LessonResponses.QuizCard quizCard(ClassProgressService.QuizProgress quiz, boolean archived) {
+        if (quiz == null) {
+            return null;
+        }
+        return new LessonResponses.QuizCard(
+                quiz.getQuizId(), content.questionCount(quiz.getQuizId()), quiz.getBestPercent(), quiz.getSubmitted(),
+                quiz.getBestAttemptId(), !archived && quiz.isOpen());
     }
 }

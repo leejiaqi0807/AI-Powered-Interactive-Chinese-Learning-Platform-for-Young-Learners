@@ -11,8 +11,8 @@
 	<groupId>com.example</groupId>
 	<artifactId>aichinese</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>aichinese</name>
-	<description>AI-Powered Interactive Chinese Learning Platform</description>
+	<name>MandarinSpark Backend</name>
+	<description>MandarinSpark desktop learning platform REST API</description>
 	<properties>
 		<java.version>21</java.version>
 		<mandarinspark.build.directory>target</mandarinspark.build.directory>

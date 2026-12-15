@@ -90,12 +90,11 @@ public class StudentClassController {
         return ApiResponse.success("Lesson retrieved successfully.", classes.lesson(currentUser, lessonId));
     }
 
-    /** An older page without a video ID receives a reload instruction instead of marking an unseen video. */
     @PostMapping("/lessons/{lessonId}/video/watched")
     public ApiResponse<Void> markVideoWatched(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long lessonId,
-            @RequestParam(required = false) Long videoId) {
+            @RequestParam Long videoId) {
         classes.markVideoWatched(currentUser, lessonId, videoId);
         return ApiResponse.success("Video marked as watched.", null);
     }

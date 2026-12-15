@@ -1,10 +1,5 @@
--- MandarinSpark MySQL schema (Flyway baseline).
---
--- The complete schema in one migration: every table with its keys, foreign keys, CHECK constraints and indexes,
--- plus the reference rows the application expects on a fresh database. Hibernate validates the entities against it
--- (spring.jpa.hibernate.ddl-auto=validate). The demo and test profiles let Hibernate build their own databases.
---
--- Tables reference each other in both directions, so foreign-key checks are off while they are created.
+-- MandarinSpark schema. Flyway creates it in every profile and Hibernate validates the mappings.
+-- Tables reference each other in both directions, so foreign-key checks are off during creation.
 
 SET FOREIGN_KEY_CHECKS = 0;
 
@@ -48,6 +43,27 @@ CREATE TABLE `ai_chat_sessions` (
   PRIMARY KEY (`id`),
   KEY `idx_ai_chat_sessions_user_id` (`user_id`),
   CONSTRAINT `fk_ai_chat_sessions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `ai_feature_configs` (
+  `feature` enum('CHAT_TUTOR','XIAOMEI_CONVERSATION','QUIZ_GENERATOR','STORY_GENERATOR','LEARNING_PLAN','QUIZ_DRAFT','HANDWRITING_CHECK','PRONUNCIATION_CHECK','LIVE_VIDEO') NOT NULL,
+  `source` enum('CUSTOM','DEFAULT','OFF') NOT NULL,
+  `provider` varchar(40) DEFAULT NULL,
+  `api_base_url` varchar(500) DEFAULT NULL,
+  `model_name` varchar(120) DEFAULT NULL,
+  `effort` varchar(10) DEFAULT NULL,
+  `access_id` varchar(200) DEFAULT NULL,
+  `app_id` varchar(20) DEFAULT NULL,
+  `deployment_id` varchar(100) DEFAULT NULL,
+  `secret_ciphertext` varchar(1024) DEFAULT NULL,
+  `secret_hint` varchar(8) DEFAULT NULL,
+  `version` bigint NOT NULL,
+  `created_at` datetime(6) NOT NULL,
+  `updated_at` datetime(6) NOT NULL,
+  `updated_by_user_id` bigint DEFAULT NULL,
+  PRIMARY KEY (`feature`),
+  KEY `idx_ai_feature_configs_updated_by` (`updated_by_user_id`),
+  CONSTRAINT `fk_ai_feature_configs_updated_by` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `ai_practice_checks` (
@@ -266,7 +282,7 @@ CREATE TABLE `drag_drop_items` (
   `pinyin` varchar(255) DEFAULT NULL,
   `distractors` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_drag_drop_items_activity_order` (`drag_drop_activity_id`,`sort_order`,`created_at`),
+  KEY `idx_drag_drop_items_activity_order` (`drag_drop_activity_id`,`sort_order`),
   CONSTRAINT `fk_drag_drop_items_drag_drop_activity` FOREIGN KEY (`drag_drop_activity_id`) REFERENCES `drag_drop_activities` (`id`),
   CONSTRAINT `chk_drag_drop_items_sort_order_range` CHECK ((`sort_order` between 0 and 10000))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -333,7 +349,7 @@ CREATE TABLE `flashcards` (
   KEY `idx_flashcards_created_by_user_id` (`created_by_user_id`),
   KEY `idx_flashcards_status_updated` (`content_status`,`updated_at`),
   KEY `fk_flashcards_revision_source` (`revision_source_id`),
-  KEY `idx_flashcards_lesson` (`lesson_id`),
+  UNIQUE KEY `uk_flashcards_lesson` (`lesson_id`),
   CONSTRAINT `fk_flashcards_lesson` FOREIGN KEY (`lesson_id`) REFERENCES `lessons` (`id`),
   CONSTRAINT `fk_flashcards_revision_source` FOREIGN KEY (`revision_source_id`) REFERENCES `flashcards` (`id`),
   CONSTRAINT `fk_flashcards_created_by_user` FOREIGN KEY (`created_by_user_id`) REFERENCES `users` (`id`),
@@ -472,7 +488,12 @@ CREATE TABLE `learning_modules` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `updated_at` datetime(6) NOT NULL,
   `title` varchar(200) NOT NULL,
-  PRIMARY KEY (`id`)
+  `course_package_id` bigint NOT NULL,
+  `sort_order` int NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_learning_modules_class_order` (`course_package_id`,`sort_order`),
+  CONSTRAINT `fk_learning_modules_class` FOREIGN KEY (`course_package_id`) REFERENCES `course_packages` (`id`),
+  CONSTRAINT `chk_learning_modules_order` CHECK (`sort_order` > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `learning_plan_steps` (
@@ -574,7 +595,6 @@ CREATE TABLE `lessons` (
   `module_id` bigint NOT NULL,
   `updated_at` datetime(6) NOT NULL,
   `title` varchar(200) NOT NULL,
-  `summary` varchar(1000) DEFAULT NULL,
   `content_status` enum('ARCHIVED','DRAFT','PUBLISHED') NOT NULL,
   `status_before_archive` enum('ARCHIVED','DRAFT','PUBLISHED') DEFAULT NULL,
   `unit_position` int NOT NULL,
@@ -657,7 +677,7 @@ CREATE TABLE `matching_game_items` (
   `right_text` varchar(500) NOT NULL,
   `pinyin` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_matching_game_items_game_order` (`matching_game_id`,`sort_order`,`created_at`),
+  KEY `idx_matching_game_items_game_order` (`matching_game_id`,`sort_order`),
   CONSTRAINT `fk_matching_game_items_matching_game` FOREIGN KEY (`matching_game_id`) REFERENCES `matching_games` (`id`),
   CONSTRAINT `chk_matching_game_items_sort_order_range` CHECK ((`sort_order` between 0 and 10000))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -678,7 +698,7 @@ CREATE TABLE `matching_games` (
   KEY `idx_matching_games_created_by_user_id` (`created_by_user_id`),
   KEY `idx_matching_games_status_updated` (`content_status`,`updated_at`),
   KEY `fk_matching_games_revision_source` (`revision_source_id`),
-  KEY `idx_matching_games_lesson` (`lesson_id`),
+  UNIQUE KEY `uk_matching_games_lesson` (`lesson_id`),
   CONSTRAINT `fk_matching_games_created_by_user` FOREIGN KEY (`created_by_user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `fk_matching_games_lesson` FOREIGN KEY (`lesson_id`) REFERENCES `lessons` (`id`),
   CONSTRAINT `fk_matching_games_revision_source` FOREIGN KEY (`revision_source_id`) REFERENCES `matching_games` (`id`),
@@ -721,21 +741,6 @@ CREATE TABLE `operation_receipts` (
   CONSTRAINT `fk_operation_receipts_support` FOREIGN KEY (`support_request_id`) REFERENCES `support_requests` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE `package_items` (
-  `sort_order` int NOT NULL,
-  `course_package_id` bigint NOT NULL,
-  `created_at` datetime(6) NOT NULL,
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `item_id` bigint NOT NULL,
-  `updated_at` datetime(6) NOT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_package_items_package_item` (`course_package_id`,`item_id`),
-  UNIQUE KEY `uk_package_items_item` (`item_id`),
-  CONSTRAINT `fk_package_items_course_package` FOREIGN KEY (`course_package_id`) REFERENCES `course_packages` (`id`),
-  CONSTRAINT `fk_package_items_module` FOREIGN KEY (`item_id`) REFERENCES `learning_modules` (`id`),
-  CONSTRAINT `chk_package_items_sort_order_non_negative` CHECK ((`sort_order` >= 0))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
 CREATE TABLE `password_reset_tokens` (
   `created_at` datetime(6) NOT NULL,
   `expires_at` datetime(6) NOT NULL,
@@ -743,10 +748,10 @@ CREATE TABLE `password_reset_tokens` (
   `updated_at` datetime(6) NOT NULL,
   `used_at` datetime(6) DEFAULT NULL,
   `user_id` bigint NOT NULL,
-  `token` varchar(128) NOT NULL,
+  `token_hash` varchar(64) NOT NULL,
   `active_token_user_id` bigint GENERATED ALWAYS AS ((case when (`used_at` is null) then `user_id` else NULL end)) STORED,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `idx_password_reset_tokens_token` (`token`),
+  UNIQUE KEY `uk_password_reset_tokens_token_hash` (`token_hash`),
   UNIQUE KEY `uk_password_reset_tokens_active_user` (`active_token_user_id`),
   KEY `idx_password_reset_tokens_user_id` (`user_id`),
   CONSTRAINT `fk_password_reset_tokens_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
@@ -852,7 +857,7 @@ CREATE TABLE `quiz_options` (
   `option_text` longtext NOT NULL,
   `feedback` varchar(300) DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_quiz_options_question_order` (`question_id`,`sort_order`,`created_at`),
+  KEY `idx_quiz_options_question_order` (`question_id`,`sort_order`),
   CONSTRAINT `fk_quiz_options_question` FOREIGN KEY (`question_id`) REFERENCES `quiz_questions` (`id`),
   CONSTRAINT `chk_quiz_options_sort_order_non_negative` CHECK ((`sort_order` >= 0))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -873,7 +878,7 @@ CREATE TABLE `quiz_questions` (
   `image_url` varchar(500) DEFAULT NULL,
   `ai_draft` bit(1) NOT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_quiz_questions_quiz_order` (`quiz_id`,`sort_order`,`created_at`),
+  KEY `idx_quiz_questions_quiz_order` (`quiz_id`,`sort_order`),
   CONSTRAINT `fk_quiz_questions_quiz` FOREIGN KEY (`quiz_id`) REFERENCES `quizzes` (`id`),
   CONSTRAINT `chk_quiz_questions_points_positive` CHECK ((`points` > 0)),
   CONSTRAINT `chk_quiz_questions_question_type` CHECK (((`question_type` collate utf8mb4_bin) in (_utf8mb4'MULTIPLE_CHOICE',_utf8mb4'TRUE_FALSE',_utf8mb4'FILL_BLANK',_utf8mb4'MATCH_WORD_MEANING',_utf8mb4'MATCH_WORD_IMAGE',_utf8mb4'LISTEN_CHOOSE',_utf8mb4'REARRANGE_SENTENCE',_utf8mb4'CHOOSE_PINYIN',_utf8mb4'CHOOSE_TONE',_utf8mb4'CHARACTER_MEANING'))),
@@ -890,7 +895,7 @@ CREATE TABLE `quizzes` (
   `revision_source_id` bigint DEFAULT NULL,
   `hints_allowed` bit(1) NOT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_quizzes_lesson_id` (`lesson_id`),
+  UNIQUE KEY `uk_quizzes_lesson` (`lesson_id`),
   KEY `fk_quizzes_revision_source` (`revision_source_id`),
   CONSTRAINT `fk_quizzes_revision_source` FOREIGN KEY (`revision_source_id`) REFERENCES `quizzes` (`id`),
   CONSTRAINT `fk_quizzes_lesson` FOREIGN KEY (`lesson_id`) REFERENCES `lessons` (`id`)
@@ -899,7 +904,6 @@ CREATE TABLE `quizzes` (
 CREATE TABLE `recorded_lesson_videos` (
   `active` bit(1) NOT NULL,
   `duration_seconds` int DEFAULT NULL,
-  `sort_order` int NOT NULL,
   `created_at` datetime(6) NOT NULL,
   `id` bigint NOT NULL AUTO_INCREMENT,
   `lesson_id` bigint NOT NULL,
@@ -909,15 +913,16 @@ CREATE TABLE `recorded_lesson_videos` (
   `external_video_url` varchar(500) DEFAULT NULL,
   `source_type` enum('EXTERNAL_URL','UPLOADED_FILE') NOT NULL,
   `revision_source_id` bigint DEFAULT NULL,
+  `active_lesson_id` bigint GENERATED ALWAYS AS (IF(`active`, `lesson_id`, NULL)) STORED,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_recorded_videos_active_lesson` (`active_lesson_id`),
   KEY `idx_recorded_videos_uploaded_file_id` (`uploaded_file_id`),
-  KEY `idx_recorded_videos_lesson_active_sort` (`lesson_id`,`active`,`sort_order`),
+  KEY `idx_recorded_videos_lesson_active` (`lesson_id`,`active`),
   KEY `fk_recorded_videos_revision_source` (`revision_source_id`),
   CONSTRAINT `fk_recorded_videos_revision_source` FOREIGN KEY (`revision_source_id`) REFERENCES `recorded_lesson_videos` (`id`),
   CONSTRAINT `fk_recorded_lesson_videos_lesson` FOREIGN KEY (`lesson_id`) REFERENCES `lessons` (`id`),
   CONSTRAINT `fk_recorded_lesson_videos_uploaded_file` FOREIGN KEY (`uploaded_file_id`) REFERENCES `uploaded_files` (`id`),
   CONSTRAINT `chk_recorded_videos_duration_non_negative` CHECK (((`duration_seconds` is null) or (`duration_seconds` >= 0))),
-  CONSTRAINT `chk_recorded_videos_sort_order_range` CHECK ((`sort_order` between 0 and 10000)),
   CONSTRAINT `chk_recorded_videos_source_reference` CHECK ((((`source_type` = _utf8mb4'UPLOADED_FILE') and (`uploaded_file_id` is not null) and (`external_video_url` is null)) or ((`source_type` = _utf8mb4'EXTERNAL_URL') and (`uploaded_file_id` is null) and (`external_video_url` is not null) and (char_length(trim(`external_video_url`)) > 0))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -1079,7 +1084,7 @@ CREATE TABLE `tracing_exercises` (
   KEY `idx_tracing_exercises_created_by_user_id` (`created_by_user_id`),
   KEY `idx_tracing_exercises_status_updated` (`content_status`,`updated_at`),
   KEY `fk_tracing_exercises_revision_source` (`revision_source_id`),
-  KEY `idx_tracing_exercises_lesson` (`lesson_id`),
+  UNIQUE KEY `uk_tracing_exercises_lesson` (`lesson_id`),
   CONSTRAINT `fk_tracing_exercises_created_by_user` FOREIGN KEY (`created_by_user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `fk_tracing_exercises_lesson` FOREIGN KEY (`lesson_id`) REFERENCES `lessons` (`id`),
   CONSTRAINT `fk_tracing_exercises_revision_source` FOREIGN KEY (`revision_source_id`) REFERENCES `tracing_exercises` (`id`),
@@ -1178,14 +1183,5 @@ CREATE TABLE `xiaomei_memory_notes` (
   CONSTRAINT `fk_xiaomei_memory_notes_student_user` FOREIGN KEY (`student_user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `chk_xiaomei_memory_notes_content` CHECK (((`note_text` is not null) or (`plan_reason` is not null)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
-INSERT INTO `badges` (`active`, `created_at`, `updated_at`, `icon_key`, `name`, `description`) VALUES
-  (1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), 'first-steps', 'First Steps', 'Earned the first time you submit a quiz or complete a practice activity.'),
-  (1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), 'quiz-star', 'Quiz Star', 'Earned the first time you score at least 80% on a quiz.'),
-  (1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), 'lesson-finisher', 'Lesson Finisher', 'Earned the first time you complete a lesson.'),
-  (1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), 'streak-explorer', 'Streak Explorer', 'Earned when you learn on 3 days in a row (submit a quiz or complete a practice activity each day).'),
-  (1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), 'xp-starter', 'XP Starter', 'Earned when you collect at least 50 learning points.');
-
-INSERT INTO `support_request_numbers` (`id`, `next_number`) VALUES (1,1000);
 
 SET FOREIGN_KEY_CHECKS = 1;

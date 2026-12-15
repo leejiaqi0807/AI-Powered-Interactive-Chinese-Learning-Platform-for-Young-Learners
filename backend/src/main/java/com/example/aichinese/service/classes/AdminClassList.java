@@ -36,8 +36,8 @@ public class AdminClassList {
                    l.content_status as status,
                    greatest(l.updated_at, coalesce(rev.updated_at, l.updated_at)) as updated_at
             from course_packages c
-            join package_items item on item.course_package_id = c.id
-            join lessons l on l.module_id = item.item_id
+            join learning_modules u on u.course_package_id = c.id
+            join lessons l on l.module_id = u.id
             left join lessons rev on rev.revision_of_lesson_id = l.id
             where l.revision_of_lesson_id is null
             """;

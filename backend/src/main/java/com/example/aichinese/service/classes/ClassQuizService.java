@@ -329,7 +329,7 @@ public class ClassQuizService {
         // The best of the quiz's submitted attempts, this one on a tie, and its right answers out of its questions (every
         // question had an answer when it was submitted).
         int percent = ClassProgressService.attemptPercent(attempt);
-        var history = state.quizzes().get(quiz.getId());
+        var history = state.quiz();
         int bestPercent = percent;
         int bestCorrect = correctCount;
         int bestTotal = contents.questions().size();

@@ -8,12 +8,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -34,11 +32,7 @@ import com.example.aichinese.entity.enums.PlanSelfLevel;
 @Getter
 @Setter
 @Entity
-@Table(name = "learning_plans", indexes = {
-        @Index(name = "idx_learning_plans_student_active", columnList = "student_id,active")
-}, uniqueConstraints = {
-        @UniqueConstraint(name = "uk_learning_plans_student_version", columnNames = { "student_id", "version" })
-})
+@Table(name = "learning_plans")
 public class LearningPlan extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

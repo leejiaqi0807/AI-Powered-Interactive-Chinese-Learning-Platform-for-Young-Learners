@@ -1,6 +1,5 @@
 package com.example.aichinese.entity;
 
-import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 
 import com.example.aichinese.entity.base.BaseEntity;
@@ -15,7 +14,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -23,12 +21,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @DynamicUpdate
-@Table(
-        name = "student_profiles",
-        uniqueConstraints = {
-                @UniqueConstraint(name = "idx_student_profiles_user_id", columnNames = "user_id")
-        }
-)
+@Table(name = "student_profiles")
 public class StudentProfile extends BaseEntity {
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
@@ -48,7 +41,6 @@ public class StudentProfile extends BaseEntity {
     private PlanSetupState planSetupState = PlanSetupState.NOT_STARTED;
 
     /** Every committed skip invalidates older setup builds, including when setup was already skipped. */
-    @ColumnDefault("0")
     @Column(name = "plan_skip_revision", nullable = false)
     private long planSkipRevision;
 

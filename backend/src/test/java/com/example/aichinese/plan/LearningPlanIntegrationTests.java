@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -1075,7 +1076,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     private AutoCloseable hidePublishedQuestions() {
-        List<LevelCheckQuestion> published = levelCheckQuestionRepository.findByPublishStatusOrderByIdAsc(PublishStatus.PUBLISHED);
+        List<LevelCheckQuestion> published = levelCheckQuestionRepository.findPublishedOrAnswered(Set.of());
         published.forEach(question -> question.setPublishStatus(PublishStatus.DRAFT));
         levelCheckQuestionRepository.saveAll(published);
         return () -> {

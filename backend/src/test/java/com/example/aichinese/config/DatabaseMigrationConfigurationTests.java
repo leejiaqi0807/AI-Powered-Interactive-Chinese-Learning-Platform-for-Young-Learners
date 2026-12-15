@@ -3,6 +3,7 @@ package com.example.aichinese.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -15,14 +16,9 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.FileSystemResource;
 
 import com.example.aichinese.support.DemoProfileTest;
-import com.example.aichinese.support.FlywayMigrationFiles;
 import org.springframework.test.context.ActiveProfiles;
 
-/**
- * Pins the MySQL migration contract and explicitly documents the separate schema strategy of the demo and test
- * profiles, whose databases Hibernate rebuilds. What the migrations build is checked on a real database by
- * {@link com.example.aichinese.MySqlMigrationSmokeTests}.
- */
+/** Every profile uses the same Flyway schema and Hibernate validation. */
 class DatabaseMigrationConfigurationTests {
 
     private static final Path APPLICATION_YML = Path.of("src/main/resources/application.yml");
@@ -30,8 +26,6 @@ class DatabaseMigrationConfigurationTests {
     private static final Path APPLICATION_DEMO_YML = Path.of("src/main/resources/application-demo.yml");
     private static final Path APPLICATION_TEST_YML = Path.of("src/test/resources/application-test.yml");
     private static final Path APPLICATION_DEMO_TEST_YML = Path.of("src/test/resources/application-demo-test.yml");
-    private static final Path BASELINE_MIGRATION =
-            FlywayMigrationFiles.MIGRATION_DIRECTORY.resolve("V1__schema.sql");
 
     private final YamlPropertySourceLoader yamlLoader = new YamlPropertySourceLoader();
 
@@ -40,8 +34,7 @@ class DatabaseMigrationConfigurationTests {
         List<PropertySource<?>> appDocs = loadYamlDocuments(APPLICATION_YML);
         List<PropertySource<?>> localDocs = loadYamlDocuments(APPLICATION_LOCAL_YML);
 
-        assertSchemaStrategy(APPLICATION_YML, appDocs, "validate", true, true);
-        assertNoSchemaResetDatabase(APPLICATION_YML, appDocs);
+        assertSchemaStrategy(APPLICATION_YML, appDocs, true);
         PropertySource<?> baseApp = appDocs.getFirst();
         assertThat(baseApp.getProperty("spring.datasource.username")).isEqualTo("${DB_USERNAME:}");
         assertThat(baseApp.getProperty("spring.datasource.password")).isEqualTo("${DB_PASSWORD:}");
@@ -66,11 +59,10 @@ class DatabaseMigrationConfigurationTests {
         assertThat(localDoc.getProperty("server.address")).isEqualTo("127.0.0.1");
         assertThat(localDoc.getProperty("app.security.jwt.secret"))
                 .isEqualTo("${JWT_SECRET:LocalDevelopmentOnlyJwtSecret1234567890AB}");
-        assertSchemaStrategy(APPLICATION_LOCAL_YML, localDocs, "validate", true, false);
-        assertNoSchemaResetDatabase(APPLICATION_LOCAL_YML, localDocs);
+        assertSchemaStrategy(APPLICATION_LOCAL_YML, localDocs, false);
     }
 
-    /** The reset and Hibernate rebuild run only against the databases of the demo and test profiles. */
+    /** The demo and test profiles rebuild isolated databases using the shared schema. */
     @Test
     void rebuiltProfilesUseTheirOwnDatabases() throws IOException {
         List<PropertySource<?>> demoDocs = loadYamlDocuments(APPLICATION_DEMO_YML);
@@ -79,25 +71,20 @@ class DatabaseMigrationConfigurationTests {
         assertThat(String.valueOf(demoDoc.getProperty("spring.datasource.url")))
                 .contains("/${DEMO_DB_NAME:ai_chinese_learning_demo}?createDatabaseIfNotExist=true")
                 .doesNotContain("DB_NAME:ai_chinese_learning}");
-        assertSchemaStrategy(APPLICATION_DEMO_YML, demoDocs, "create-only", false, true);
-        assertThat(demoDoc.getProperty("app.schema-reset.database"))
-                .isEqualTo("${DEMO_DB_NAME:ai_chinese_learning_demo}");
+        assertSchemaStrategy(APPLICATION_DEMO_YML, demoDocs, false);
 
         List<PropertySource<?>> testDocs = loadYamlDocuments(APPLICATION_TEST_YML);
         PropertySource<?> testDoc = testDocs.getFirst();
         assertThat(String.valueOf(testDoc.getProperty("spring.datasource.url")))
                 .contains("/${TEST_DB_NAME:ai_chinese_learning_test}?createDatabaseIfNotExist=true");
-        assertSchemaStrategy(APPLICATION_TEST_YML, testDocs, "create-only", false, true);
-        assertThat(testDoc.getProperty("app.schema-reset.database"))
-                .isEqualTo("${TEST_DB_NAME:ai_chinese_learning_test}");
+        assertSchemaStrategy(APPLICATION_TEST_YML, testDocs, false);
 
         // Demo seeder tests layer demo -> test -> demo-test, so demo-test must not override the test DB or schema rules.
         ActiveProfiles demoProfiles = DemoProfileTest.class.getAnnotation(ActiveProfiles.class);
         assertThat(demoProfiles).isNotNull();
         assertThat(demoProfiles.value()).containsExactly("demo", "test", "demo-test");
         List<PropertySource<?>> demoTestDocs = loadYamlDocuments(APPLICATION_DEMO_TEST_YML);
-        assertSchemaStrategy(APPLICATION_DEMO_TEST_YML, demoTestDocs, "create-only", false, false);
-        assertNoSchemaResetDatabase(APPLICATION_DEMO_TEST_YML, demoTestDocs);
+        assertSchemaStrategy(APPLICATION_DEMO_TEST_YML, demoTestDocs, false);
         assertThat(demoTestDocs.getFirst().getProperty("spring.datasource.url")).isNull();
     }
 
@@ -117,14 +104,11 @@ class DatabaseMigrationConfigurationTests {
         assertThat(flyway.isValidateOnMigrate()).isTrue();
     }
 
-    /** Every migration follows Flyway naming and the complete sequence matches the pinned version list. */
     @Test
-    void migrationsAreVersionedFromTheUntouchedBaseline() throws IOException {
-        List<Path> migrations = FlywayMigrationFiles.inVersionOrder();
-        List<String> versions = migrations.stream().map(FlywayMigrationFiles::version).toList();
-
-        assertThat(versions).containsExactlyElementsOf(FlywayMigrationFiles.EXPECTED_VERSIONS);
-        assertThat(migrations.getFirst()).isEqualTo(BASELINE_MIGRATION);
+    void oneSchemaDefinesEveryTable() throws IOException {
+        try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
+            assertThat(files.map(path -> path.getFileName().toString())).containsExactly("V1__schema.sql");
+        }
     }
 
     /**
@@ -136,27 +120,19 @@ class DatabaseMigrationConfigurationTests {
     }
 
     private static void assertSchemaStrategy(
-            Path profile, List<PropertySource<?>> documents, String ddlAuto, boolean flywayEnabled, boolean requireOnFirstDoc) {
+            Path profile, List<PropertySource<?>> documents, boolean requireOnFirstDoc) {
         assertThat(documents).as(profile + " YAML documents").isNotEmpty();
         for (int index = 0; index < documents.size(); index++) {
             PropertySource<?> doc = documents.get(index);
             Object actualDdl = doc.getProperty("spring.jpa.hibernate.ddl-auto");
             Object actualFlyway = doc.getProperty("spring.flyway.enabled");
             if (index == 0 && requireOnFirstDoc) {
-                assertThat(actualDdl).as(profile + " doc#0 ddl-auto").isEqualTo(ddlAuto);
-                assertThat(actualFlyway).as(profile + " doc#0 flyway").isEqualTo(flywayEnabled);
+                assertThat(actualDdl).as(profile + " doc#0 ddl-auto").isEqualTo("validate");
+                assertThat(actualFlyway).as(profile + " doc#0 flyway").isEqualTo(true);
             } else {
-                assertThat(actualDdl).as(profile + " doc#" + index + " ddl-auto").isIn(null, ddlAuto);
-                assertThat(actualFlyway).as(profile + " doc#" + index + " flyway").isIn(null, flywayEnabled);
+                assertThat(actualDdl).as(profile + " doc#" + index + " ddl-auto").isIn(null, "validate");
+                assertThat(actualFlyway).as(profile + " doc#" + index + " flyway").isIn(null, true);
             }
-        }
-    }
-
-    private static void assertNoSchemaResetDatabase(Path profile, List<PropertySource<?>> documents) {
-        for (int index = 0; index < documents.size(); index++) {
-            assertThat(documents.get(index).getProperty("app.schema-reset.database"))
-                    .as(profile + " doc#" + index + " app.schema-reset.database")
-                    .isNull();
         }
     }
 }

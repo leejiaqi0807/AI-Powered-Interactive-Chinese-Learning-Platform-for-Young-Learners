@@ -51,7 +51,7 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
         String change = SecureTokens.newHexToken();
         String invite = SecureTokens.newHexToken();
         jdbc.update("""
-                insert into password_reset_tokens (user_id, token, expires_at, created_at, updated_at)
+                insert into password_reset_tokens (user_id, token_hash, expires_at, created_at, updated_at)
                 values (?, ?, now() + interval 1 hour, now(), now())
                 """, userId, SecureTokens.sha256Hex(reset));
         jdbc.update("""
@@ -72,7 +72,7 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
         expectMailUnavailable(api.jsonPost("/api/v1/users/me/email-change/resend", student, Map.of()));
         expectMailUnavailable(api.jsonPost("/api/v1/admin/admin-invites", admin, Map.of("email", invitee)));
 
-        assertThat(jdbc.queryForList("select token from password_reset_tokens where user_id = ? and used_at is null",
+        assertThat(jdbc.queryForList("select token_hash from password_reset_tokens where user_id = ? and used_at is null",
                 String.class, userId)).containsExactly(SecureTokens.sha256Hex(reset));
         assertThat(jdbc.queryForList("select token_hash from email_change_tokens where user_id = ? and used_at is null",
                 String.class, userId)).containsExactly(SecureTokens.sha256Hex(change));

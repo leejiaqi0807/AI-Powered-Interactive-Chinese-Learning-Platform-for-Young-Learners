@@ -8,8 +8,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -19,9 +17,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "recorded_lesson_videos", indexes = {
-        @Index(name = "idx_recorded_videos_lesson_active_sort", columnList = "lesson_id,active,sort_order")
-})
+@Table(name = "recorded_lesson_videos")
 public class RecordedLessonVideo extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -45,15 +41,13 @@ public class RecordedLessonVideo extends BaseEntity {
     @Column(name = "duration_seconds")
     private Integer durationSeconds;
 
-    @Column(name = "sort_order", nullable = false)
-    private Integer sortOrder = 0;
-
+    /** One active video per lesson. Retired recordings keep their viewing history. */
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
     /** On a video of a lesson revision: the published video it was copied from. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "revision_source_id", foreignKey = @ForeignKey(name = "fk_recorded_videos_revision_source"))
+    @JoinColumn(name = "revision_source_id")
     private RecordedLessonVideo revisionSource;
 
     /** Identifier of {@link #revisionSource}, readable from an uninitialized lazy proxy without hitting the database. */

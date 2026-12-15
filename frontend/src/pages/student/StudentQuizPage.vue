@@ -155,7 +155,8 @@ const topProgress = computed(() => {
 
 const leaveMessage = computed(() => {
   const activeQuizId = activeSession.value?.quiz.id
-  const best = lesson.value?.quizzes.find((quiz) => quiz.id === activeQuizId)?.bestPercent ?? null
+  const quiz = lesson.value?.quiz
+  const best = quiz && quiz.id === activeQuizId ? quiz.bestPercent : null
   return best === null ? t('classPlayer.quiz.leaveMessageFirst') : t('classPlayer.quiz.leaveMessage', { percent: best })
 })
 

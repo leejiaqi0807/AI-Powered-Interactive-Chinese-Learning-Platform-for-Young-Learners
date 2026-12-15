@@ -9,7 +9,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.aichinese.entity.QuizQuestion;
-import com.example.aichinese.repository.projection.IdCountProjection;
 
 public interface QuizQuestionRepository extends JpaRepository<QuizQuestion, Long> {
 
@@ -22,10 +21,4 @@ public interface QuizQuestionRepository extends JpaRepository<QuizQuestion, Long
             order by q.sortOrder, q.id
             """)
     List<QuizQuestion> findInDisplayOrder(@Param("quizIds") Collection<Long> quizIds);
-
-    @Query("""
-            select q.quiz.id as id, count(q) as total from QuizQuestion q
-            where q.quiz.id in :quizIds group by q.quiz.id
-            """)
-    List<IdCountProjection> countByQuiz(@Param("quizIds") Collection<Long> quizIds);
 }

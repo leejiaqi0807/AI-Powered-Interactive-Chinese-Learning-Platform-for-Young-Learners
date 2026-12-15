@@ -5,7 +5,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
@@ -24,9 +23,7 @@ import com.example.aichinese.entity.enums.LearnQuestionType;
 @Getter
 @Setter
 @Entity
-@Table(name = "learn_questions", indexes = {
-        @Index(name = "idx_learn_questions_lesson", columnList = "lesson_id,position")
-})
+@Table(name = "learn_questions")
 public class LearnQuestion extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

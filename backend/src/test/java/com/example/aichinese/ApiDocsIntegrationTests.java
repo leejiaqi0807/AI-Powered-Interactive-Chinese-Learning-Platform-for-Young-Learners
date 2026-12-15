@@ -60,6 +60,15 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
                 .required("application/json").required("schema"));
         assertEquals(20, input.requiredAt("/properties/cards/maxItems").intValue());
 
+        for (String path : List.of("/api/v1/admin/lessons/{lessonId}", "/api/v1/students/classes/lessons/{lessonId}")) {
+            JsonNode lesson = responseData(document, paths.required(path).required("get"));
+            JsonNode quiz = component(document, lesson.requiredAt("/properties/quiz"));
+            assertTrue(quiz.required("properties").has("id"));
+        }
+        JsonNode watch = paths.required("/api/v1/students/classes/lessons/{lessonId}/video/watched");
+        assertTrue(java.util.stream.StreamSupport.stream(watch.requiredAt("/post/parameters").spliterator(), false)
+                .anyMatch(param -> "videoId".equals(param.path("name").textValue()) && param.path("required").asBoolean()));
+
         JsonNode weekTask = document.requiredAt("/components/schemas/WeekTask");
         assertEquals(4, weekTask.required("oneOf").size());
         assertEquals("kind", weekTask.requiredAt("/discriminator/propertyName").textValue());

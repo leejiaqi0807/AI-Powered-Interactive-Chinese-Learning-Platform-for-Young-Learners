@@ -208,7 +208,7 @@ import type { EditorQuestion, LessonEditor, QuestionPayload } from '@/types/admi
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { questionTypeKey } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { QUIZ_SIZE, lessonQuiz, quizDraftToQuestionPayloads } from '@/utils/lessonEditor'
+import { QUIZ_SIZE, quizDraftToQuestionPayloads } from '@/utils/lessonEditor'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
 import LessonQuestionDrawer from './LessonQuestionDrawer.vue'
@@ -234,7 +234,7 @@ const { t } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: cl
 const baseId = useId()
 const countHintId = `${baseId}-count-hint`
 
-const quiz = computed(() => lessonQuiz(props.editor))
+const quiz = computed(() => props.editor.quiz)
 const questions = computed(() => quiz.value?.questions ?? [])
 const canEdit = computed(() => props.editor.editable && !quiz.value?.questionsLocked)
 const remaining = computed(() => Math.max(0, QUIZ_SIZE - questions.value.length))
@@ -367,12 +367,12 @@ async function addQuiz(current: LessonEditor, hints: boolean, isCurrent: () => b
 
 /** The id of the lesson's quiz; a new lesson gets it, hints off, with its first question. */
 async function ensureQuiz(current: LessonEditor, isCurrent: () => boolean): Promise<number | null> {
-  const existing = lessonQuiz(current)
+  const existing = current.quiz
   if (existing) return existing.id
   const next = await addQuiz(current, false, isCurrent)
   if (!isCurrent()) return null
   emit('updated', next)
-  return next.quizzes[0]!.id
+  return next.quiz!.id
 }
 
 /**
@@ -388,7 +388,7 @@ async function setHints(input: HTMLInputElement): Promise<void> {
   }
   const hadFocus = document.activeElement === input
   const current = props.editor
-  const existing = lessonQuiz(current)
+  const existing = current.quiz
   savingHints.value = allowed
   await runBusyAction(
     async (isCurrent) => {
@@ -403,7 +403,7 @@ async function setHints(input: HTMLInputElement): Promise<void> {
         if (!isCurrent()) return
         if (!fresh) throw reason
         emit('updated', fresh)
-        if (lessonQuiz(fresh)?.hintsAllowed !== allowed) throw reason
+        if (fresh.quiz?.hintsAllowed !== allowed) throw reason
         return
       }
       if (!isCurrent()) return

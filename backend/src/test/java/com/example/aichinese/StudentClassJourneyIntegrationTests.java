@@ -89,7 +89,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.archived").value(false))
-                .andExpect(jsonPath("$.data.quizzes[0].questionCount").value(5));
+                .andExpect(jsonPath("$.data.quiz.questionCount").value(5));
     }
 
     @Test
@@ -170,9 +170,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.stepsDone").value(2))
-                .andExpect(jsonPath("$.data.quizzes[0].attemptCount").value(1))
-                .andExpect(jsonPath("$.data.quizzes[0].bestPercent").value(80))
-                .andExpect(jsonPath("$.data.quizzes[0].bestAttemptId").value(attemptId));
+                .andExpect(jsonPath("$.data.quiz.attemptCount").value(1))
+                .andExpect(jsonPath("$.data.quiz.bestPercent").value(80))
+                .andExpect(jsonPath("$.data.quiz.bestAttemptId").value(attemptId));
         mockMvc.perform(api.authGet(STUDENT + "/quiz-attempts/" + attemptId, studentToken))
                 .andExpect(status().isOk());
     }
@@ -192,7 +192,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("NOT_STARTED"))
                 .andReturn());
         Map<String, Long> activityIds = activityIds(lesson);
-        long quizId = lesson.path("quizzes").get(0).path("id").asLong();
+        long quizId = lesson.required("quiz").path("id").asLong();
 
         mockMvc.perform(api.authGet(STUDENT + "/activities/flashcards/" + activityIds.get("FLASHCARDS"), studentToken))
                 .andExpect(status().isOk())
@@ -267,8 +267,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         // Both submitted attempts count; the best one is the perfect retake.
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].attemptCount").value(2))
-                .andExpect(jsonPath("$.data.quizzes[0].bestAttemptId").value(bestAttemptId));
+                .andExpect(jsonPath("$.data.quiz.attemptCount").value(2))
+                .andExpect(jsonPath("$.data.quiz.bestAttemptId").value(bestAttemptId));
         assertThat(firstAttemptId).isNotEqualTo(bestAttemptId);
         mockMvc.perform(api.authGet("/api/v1/students/rewards", studentToken))
                 .andExpect(jsonPath("$.data.totalPoints").value(0));
@@ -286,9 +286,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         api.startQuiz(studentToken, quizId);
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes[0].attemptCount").value(4))
-                .andExpect(jsonPath("$.data.quizzes[0].bestAttemptId").value(tiedId))
-                .andExpect(jsonPath("$.data.quizzes[0].inProgress").value(true));
+                .andExpect(jsonPath("$.data.quiz.attemptCount").value(4))
+                .andExpect(jsonPath("$.data.quiz.bestAttemptId").value(tiedId))
+                .andExpect(jsonPath("$.data.quiz.inProgress").value(true));
     }
 
     @Test
@@ -301,9 +301,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         jdbc.update("update quiz_questions set points = ? where quiz_id = ?", 1_000_000_000, hintedQuiz);
         mockMvc.perform(api.authGet("/api/v1/admin/lessons/" + published.lessonId(), adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quizzes.length()").value(1))
-                .andExpect(jsonPath("$.data.quizzes[0].hintsAllowed").value(true))
-                .andExpect(jsonPath("$.data.quizzes[0].questions.length()").value(5));
+                .andExpect(jsonPath("$.data.quiz.id").isNumber())
+                .andExpect(jsonPath("$.data.quiz.hintsAllowed").value(true))
+                .andExpect(jsonPath("$.data.quiz.questions.length()").value(5));
         String studentToken = api.registerStudent(uniqueEmail("quiz-flow-student"));
 
         JsonNode session = api.startQuiz(studentToken, hintedQuiz);
@@ -351,8 +351,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Answer every question before you submit."));
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
-                .andExpect(jsonPath("$.data.quizzes[0].attemptCount").value(0))
-                .andExpect(jsonPath("$.data.quizzes[0].inProgress").value(true));
+                .andExpect(jsonPath("$.data.quiz.attemptCount").value(0))
+                .andExpect(jsonPath("$.data.quiz.inProgress").value(true));
         mockMvc.perform(api.saveAnswer(studentToken, attemptId,
                         Map.of("questionId", questions.get(1).path("id").asLong(), "answerText", "nǐ")))
                 .andExpect(status().isOk());
@@ -416,9 +416,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         assertThat(answerRepository.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attemptId)).isEmpty();
         assertThat(api.startQuiz(otherToken, published.quizId()).path("answers")).hasSize(1);
         mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
-                .andExpect(jsonPath("$.data.quizzes[0].inProgress").value(false))
+                .andExpect(jsonPath("$.data.quiz.inProgress").value(false))
                 .andExpect(jsonPath("$.data.status").value("NOT_STARTED"))
-                .andExpect(jsonPath("$.data.quizzes[0].attemptCount").value(0));
+                .andExpect(jsonPath("$.data.quiz.attemptCount").value(0));
         // Sent again (a retried request): already gone, nothing to do.
         mockMvc.perform(api.authDelete(STUDENT + "/quiz-attempts/" + attemptId, studentToken))
                 .andExpect(status().isOk());
@@ -446,6 +446,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         api.join(classmate, classId);
         String lessonPath = STUDENT + "/lessons/" + lessonId;
         mockMvc.perform(api.authPost(lessonPath + "/video/watched", watcher))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(api.authPost(lessonPath + "/video/watched", watcher).param("videoId", "0"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Reload the lesson to confirm the current video."));
         JsonNode lesson = api.data(mockMvc.perform(api.authGet(lessonPath, watcher))
@@ -540,7 +542,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.video.durationSeconds").value(280))
                 .andExpect(jsonPath("$.data.video.streamPath").doesNotExist())
                 .andExpect(jsonPath("$.data.video.externalUrl").doesNotExist())
-                .andExpect(jsonPath("$.data.quizzes[0].bestPercent").value(100));
+                .andExpect(jsonPath("$.data.quiz.bestPercent").value(100));
         mockMvc.perform(api.authGet(STUDENT + "/quiz-attempts/" + attemptId, studentToken)).andExpect(status().isOk());
 
         // Nothing changes in it: no quiz, no activity, no video progress, and it can't be left.
@@ -550,8 +552,10 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(STUDENT + "/activities/FLASHCARDS/" + flashcardsId + "/complete", studentToken))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(ARCHIVED_READ_ONLY));
-        mockMvc.perform(api.authPost(STUDENT + "/lessons/" + published.lessonId() + "/video/watched", studentToken))
-                .andExpect(status().isConflict());
+        mockMvc.perform(api.authPost(STUDENT + "/lessons/" + published.lessonId() + "/video/watched", studentToken)
+                        .param("videoId", lesson.required("video").required("id").asText()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(ARCHIVED_READ_ONLY));
         mockMvc.perform(api.authPost(STUDENT + "/" + published.classId() + "/leave", studentToken))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(

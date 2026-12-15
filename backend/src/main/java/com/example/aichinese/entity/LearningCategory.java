@@ -5,19 +5,13 @@ import com.example.aichinese.entity.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
 @Entity
-@Table(
-        name = "learning_categories",
-        uniqueConstraints = {
-                @UniqueConstraint(name = "idx_learning_categories_name", columnNames = "name")
-        }
-)
+@Table(name = "learning_categories")
 public class LearningCategory extends BaseEntity {
 
     @Column(name = "name", nullable = false, length = 120)

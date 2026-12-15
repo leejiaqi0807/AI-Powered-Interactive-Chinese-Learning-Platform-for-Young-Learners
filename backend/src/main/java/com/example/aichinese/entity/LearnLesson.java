@@ -8,7 +8,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -22,9 +21,7 @@ import com.example.aichinese.entity.enums.LearnLessonKind;
 @Getter
 @Setter
 @Entity
-@Table(name = "learn_lessons", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_learn_lessons_unit_position", columnNames = { "unit_id", "position" })
-})
+@Table(name = "learn_lessons")
 public class LearnLesson extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

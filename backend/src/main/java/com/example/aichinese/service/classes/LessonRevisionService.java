@@ -1,11 +1,9 @@
 package com.example.aichinese.service.classes;
 
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -40,13 +38,13 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Unpublished changes of a published lesson: learners keep the published lesson while an admin edits a working copy (a
- * lesson row with {@code revision_of_lesson_id}). The copy holds its own key phrases, video, activities and quizzes;
- * each copied part remembers the published part it came from ({@code revision_source_id}). Publishing applies the copy
+ * lesson row with {@code revision_of_lesson_id}). The copy holds its own key phrases, video, activities and quiz.
+ * Each copied part remembers the published part it came from ({@code revision_source_id}). Publishing applies the copy
  * to the published lesson part by part, so learners keep their completions, video progress and quiz attempts, then
  * deletes the copy. The questions of a quiz with a submitted attempt are never replaced (the editor locks them, and
  * publishing takes a write lock on the quiz row to serialize with in-flight learner submits); changed questions of any
  * other quiz replace the published ones, and answers saved in attempts still open go with them. A working copy only
- * adds or changes activities and quizzes, it never removes one.
+ * adds or edits activities and the quiz.
  */
 @Service
 @RequiredArgsConstructor
@@ -79,16 +77,11 @@ public class LessonRevisionService {
         Lesson saved = lessonRepository.save(revision);
 
         keyPhraseRepository.copyTo(lesson.getId(), saved.getId(), saved.getCreatedAt());
-        for (RecordedLessonVideo video : videoRepository
-                .findByLessonIdInAndActiveTrueOrderBySortOrderAscIdAsc(List.of(lesson.getId()))) {
-            copyVideo(video, saved);
-        }
+        content.video(lesson.getId()).ifPresent(video -> copyVideo(video, saved));
         for (LessonActivity activity : content.activities(lesson.getId())) {
             copyActivityToRevision(activity, saved);
         }
-        for (Quiz quiz : content.quizzes(lesson.getId())) {
-            copyQuizToRevision(quiz, saved);
-        }
+        content.quiz(lesson.getId()).ifPresent(quiz -> copyQuizToRevision(quiz, saved));
         return saved;
     }
 
@@ -161,9 +154,7 @@ public class LessonRevisionService {
         for (LessonActivity activity : content.activities(lesson.getId())) {
             activity.setContentStatus(ContentStatus.PUBLISHED);
         }
-        for (Quiz quiz : content.quizzes(lesson.getId())) {
-            quiz.setContentStatus(ContentStatus.PUBLISHED);
-        }
+        content.quiz(lesson.getId()).ifPresent(quiz -> quiz.setContentStatus(ContentStatus.PUBLISHED));
     }
 
     /**
@@ -182,9 +173,9 @@ public class LessonRevisionService {
             keyPhraseRepository.deleteByLessonId(lesson.getId());
             keyPhraseRepository.copyTo(revision.getId(), lesson.getId(), LocalDateTime.now());
         }
-        changed |= applyVideos(revision, lesson);
+        changed |= applyVideo(revision, lesson);
         changed |= applyActivities(revision, lesson);
-        changed |= applyQuizzes(revision, lesson);
+        changed |= applyQuiz(revision, lesson);
         entityManager.flush();
         if (changed) {
             lesson.setUpdatedAt(LocalDateTime.now());
@@ -194,40 +185,33 @@ public class LessonRevisionService {
         return changed;
     }
 
-    /** A copy still points at the published video it came from; a new video replaces that one. */
-    private boolean applyVideos(Lesson revision, Lesson lesson) {
-        List<RecordedLessonVideo> revisionVideos = videoRepository
-                .findByLessonIdInAndActiveTrueOrderBySortOrderAscIdAsc(List.of(revision.getId()));
-        List<RecordedLessonVideo> liveVideos = videoRepository
-                .findByLessonIdInAndActiveTrueOrderBySortOrderAscIdAsc(List.of(lesson.getId()));
-        boolean changed = LessonRevisionDiff.videoChanged(
-                liveVideos.isEmpty() ? null : liveVideos.getFirst(),
-                revisionVideos.isEmpty() ? null : revisionVideos.getFirst());
-        Set<Long> kept = new HashSet<>();
-        for (RecordedLessonVideo copy : revisionVideos) {
-            if (copy.getRevisionSourceId() != null) {
-                kept.add(copy.getRevisionSourceId());
-            } else {
-                copy.setLesson(lesson);
-            }
+    /** A replacement must take the active slot only after the previous video has released it. */
+    private boolean applyVideo(Lesson revision, Lesson lesson) {
+        var videos = content.videoByLesson(List.of(lesson.getId(), revision.getId()));
+        RecordedLessonVideo live = videos.get(lesson.getId());
+        RecordedLessonVideo replacement = videos.get(revision.getId());
+        if (!LessonRevisionDiff.videoChanged(live, replacement)) {
+            return false;
         }
-        for (RecordedLessonVideo video : liveVideos) {
-            if (!kept.contains(video.getId())) {
-                // Serialize retirement with in-flight learner video-watched writes (course_packages -> recorded_lesson_videos).
-                entityManager.lock(video, LockModeType.PESSIMISTIC_WRITE);
-                if (!videoProgressRepository.existsByRecordedVideoId(video.getId())) {
-                    UploadedFile supersededFile = video.getUploadedFile();
-                    videoRepository.delete(video);
-                    videoRepository.flush();
-                    if (supersededFile != null) {
-                        fileStorage.deleteUnusedRecordedVideo(supersededFile);
-                    }
-                } else {
-                    video.setActive(false);
+        if (live != null) {
+            // Serialize retirement with a learner marking the video watched.
+            entityManager.lock(live, LockModeType.PESSIMISTIC_WRITE);
+            if (videoProgressRepository.existsByRecordedVideoId(live.getId())) {
+                live.setActive(false);
+                videoRepository.flush();
+            } else {
+                UploadedFile file = live.getUploadedFile();
+                videoRepository.delete(live);
+                videoRepository.flush();
+                if (file != null) {
+                    fileStorage.deleteUnusedRecordedVideo(file);
                 }
             }
         }
-        return changed;
+        if (replacement != null) {
+            replacement.setLesson(lesson);
+        }
+        return true;
     }
 
     private boolean applyActivities(Lesson revision, Lesson lesson) {
@@ -273,34 +257,38 @@ public class LessonRevisionService {
         return true;
     }
 
-    private boolean applyQuizzes(Lesson revision, Lesson lesson) {
-        Map<Long, Quiz> sources = LessonRevisionDiff.indexQuizzes(content.quizzes(lesson.getId()));
+    private boolean applyQuiz(Lesson revision, Lesson lesson) {
+        var quizzes = content.quizByLesson(List.of(lesson.getId(), revision.getId()));
+        Quiz copy = quizzes.get(revision.getId());
+        if (copy == null) {
+            return false;
+        }
+        Quiz source = quizzes.get(lesson.getId());
+        if (source == null) {
+            copy.setLesson(lesson);
+            copy.setContentStatus(ContentStatus.PUBLISHED);
+            return true;
+        }
+        if (!source.getId().equals(copy.getRevisionSourceId())) {
+            throw new IllegalStateException("The working copy must reference the published quiz.");
+        }
         boolean changed = false;
-        for (Quiz copy : content.quizzes(revision.getId())) {
-            Quiz source = LessonRevisionDiff.sourceOf(copy, sources);
-            if (source == null) {
-                copy.setLesson(lesson);
-                copy.setContentStatus(ContentStatus.PUBLISHED);
-                changed = true;
-                continue;
-            }
-            if (!diff.questionsLocked(source)) {
-                List<QuizQuestion> sourceQuestions = content.questions(source.getId());
-                List<QuizQuestion> copyQuestions = content.questions(copy.getId());
-                if (!diff.sameQuestions(sourceQuestions, copyQuestions)) {
-                    // Serialize question replacement with in-flight learner submits (which take PESSIMISTIC_READ on the quiz).
-                    entityManager.lock(source, LockModeType.PESSIMISTIC_WRITE);
-                    if (!diff.questionsLocked(source)) {
-                        replaceQuestions(source, sourceQuestions, copyQuestions);
-                        changed = true;
-                    }
+        if (!diff.questionsLocked(source)) {
+            List<QuizQuestion> sourceQuestions = content.questions(source.getId());
+            List<QuizQuestion> copyQuestions = content.questions(copy.getId());
+            if (!diff.sameQuestions(sourceQuestions, copyQuestions)) {
+                // Serialize question replacement with in-flight learner submits (which take PESSIMISTIC_READ on the quiz).
+                entityManager.lock(source, LockModeType.PESSIMISTIC_WRITE);
+                if (!diff.questionsLocked(source)) {
+                    replaceQuestions(source, sourceQuestions, copyQuestions);
+                    changed = true;
                 }
             }
-            // The hint setting is not a question: it is applied to a quiz learners have taken too.
-            if (source.isHintsAllowed() != copy.isHintsAllowed()) {
-                source.setHintsAllowed(copy.isHintsAllowed());
-                changed = true;
-            }
+        }
+        // The hint setting is not a question: it is applied to a quiz learners have taken too.
+        if (source.isHintsAllowed() != copy.isHintsAllowed()) {
+            source.setHintsAllowed(copy.isHintsAllowed());
+            changed = true;
         }
         return changed;
     }
@@ -328,10 +316,10 @@ public class LessonRevisionService {
         for (LessonActivity activity : content.activities(lesson.getId())) {
             deleteActivity(activity);
         }
-        for (Quiz quiz : content.quizzes(lesson.getId())) {
+        content.quiz(lesson.getId()).ifPresent(quiz -> {
             deleteQuestions(content.questions(quiz.getId()));
             quizRepository.delete(quiz);
-        }
+        });
         lessonRepository.flush();
         lessonRepository.delete(lesson);
     }
@@ -342,6 +330,9 @@ public class LessonRevisionService {
         List<UploadedFile> files = videos.stream().map(RecordedLessonVideo::getUploadedFile)
                 .filter(Objects::nonNull).distinct().toList();
         videoRepository.deleteAll(videos);
+        if (!videos.isEmpty()) {
+            videoRepository.flush();
+        }
         files.forEach(fileStorage::deleteUnusedRecordedVideo);
     }
 
@@ -362,8 +353,6 @@ public class LessonRevisionService {
         copy.setTitle(video.getTitle());
         copy.setExternalVideoUrl(video.getExternalVideoUrl());
         copy.setDurationSeconds(video.getDurationSeconds());
-        copy.setSortOrder(video.getSortOrder());
-        copy.setActive(true);
         videoRepository.save(copy);
     }
 

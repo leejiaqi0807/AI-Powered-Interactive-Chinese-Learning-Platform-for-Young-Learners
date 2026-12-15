@@ -5,19 +5,13 @@ import com.example.aichinese.entity.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
 @Entity
-@Table(
-        name = "badges",
-        uniqueConstraints = {
-                @UniqueConstraint(name = "idx_badges_name", columnNames = "name")
-        }
-)
+@Table(name = "badges")
 public class Badge extends BaseEntity {
 
     @Column(name = "name", nullable = false, length = 120)
