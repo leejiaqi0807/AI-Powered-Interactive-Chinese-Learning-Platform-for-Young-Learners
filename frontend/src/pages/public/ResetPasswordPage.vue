@@ -6,9 +6,11 @@
       <p>{{ t('recovery.checkingLink') }}</p>
     </div>
 
-    <div v-else-if="showUnconfirmed" class="auth-form">
-      <h1 class="auth-title">{{ formTitle }}</h1>
-      <p class="callout is-warning" role="alert">
+    <div v-else-if="mutationCompleted || showUnconfirmed" class="auth-form">
+      <h1 class="auth-title">
+        {{ mutationCompleted ? t(isInvite ? 'auth.noticeInvite' : 'auth.noticeReset') : formTitle }}
+      </h1>
+      <p v-if="showUnconfirmed" class="callout is-warning" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{
           t(isInvite ? 'recovery.inviteUnconfirmed' : 'recovery.resetUnconfirmed', { email: linkEmail })
@@ -23,13 +25,14 @@
         class="btn btn-primary btn-lg btn-block"
         type="button"
         :disabled="submitting"
-        data-testid="link-unconfirmed-signin"
+        :aria-busy="submitting"
+        :data-testid="mutationCompleted ? 'link-completed-signin' : 'link-unconfirmed-signin'"
         @click="submit"
       >
         {{ t(auth.currentUser ? 'recovery.signOutToSignIn' : 'recovery.continueToSignIn') }}
       </button>
       <button
-        v-if="state !== 'invalid'"
+        v-if="showUnconfirmed && state !== 'invalid'"
         ref="retryButton"
         class="btn btn-secondary btn-lg btn-block"
         type="button"
@@ -39,7 +42,7 @@
       >
         {{ t('recovery.checkLinkAgain') }}
       </button>
-      <template v-else>
+      <template v-else-if="state === 'invalid'">
         <p class="field-hint">{{ invalidMessage }}</p>
         <RouterLink v-if="!isInvite" class="btn btn-link" to="/forgot-password">{{
           t('recovery.requestNewLink')
@@ -91,7 +94,7 @@
 
       <div v-if="isInvite" class="field">
         <label class="field-label" for="invite-full-name">
-          {{ t('recovery.fullName') }}<span class="required-mark" aria-hidden="true">*</span>
+          {{ t('common.fullName') }}<span class="required-mark" aria-hidden="true">*</span>
         </label>
         <input
           id="invite-full-name"
@@ -101,8 +104,8 @@
           autocomplete="name"
           required
           maxlength="120"
-          :readonly="submitting || mutationCompleted"
-          :placeholder="t('recovery.fullNamePlaceholder')"
+          :readonly="submitting"
+          :placeholder="t('common.fullNamePlaceholder')"
           :aria-invalid="Boolean(nameError)"
           :aria-describedby="nameError ? 'invite-name-error' : undefined"
           @blur="validateName"
@@ -122,13 +125,13 @@
           v-model="password"
           autocomplete="new-password"
           required
-          :readonly="submitting || mutationCompleted"
+          :readonly="submitting"
           :placeholder="t('recovery.newPasswordPlaceholder')"
           :aria-invalid="tooLong"
           :aria-describedby="tooLong ? 'reset-too-long reset-readiness' : 'reset-readiness'"
         />
         <p v-if="tooLong" id="reset-too-long" class="field-error" role="alert">
-          <IconGlyph name="alert" :size="14" />{{ t('recovery.passwordTooLong') }}
+          <IconGlyph name="alert" :size="14" />{{ t('common.passwordLong') }}
         </p>
       </div>
 
@@ -141,7 +144,7 @@
           v-model="confirmPassword"
           autocomplete="new-password"
           required
-          :readonly="submitting || mutationCompleted"
+          :readonly="submitting"
           :placeholder="t('recovery.confirmPlaceholder')"
           aria-describedby="reset-readiness"
         />
@@ -164,7 +167,7 @@
         ref="submitButton"
         class="btn btn-primary btn-lg btn-block"
         type="submit"
-        :disabled="submitting || (!mutationCompleted && (!passwordReady || (isInvite && Boolean(nameError))))"
+        :disabled="submitting || !passwordReady || (isInvite && Boolean(nameError))"
         :aria-busy="submitting"
         :aria-describedby="submitDescribedBy"
         @mousedown.prevent
@@ -174,7 +177,11 @@
       </button>
     </form>
 
-    <p v-if="state && state !== 'checking' && !showUnconfirmed" ref="switchSection" class="auth-switch">
+    <p
+      v-if="state && state !== 'checking' && !showUnconfirmed && !mutationCompleted"
+      ref="switchSection"
+      class="auth-switch"
+    >
       <span v-if="!isInvite">{{ t('recovery.rememberPassword') }}</span>
       <RouterLink class="btn btn-link auth-text-link" to="/auth">{{ t('recovery.backToSignIn') }}</RouterLink>
     </p>
@@ -193,29 +200,27 @@ import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
+import { clearLinkTokens, finishSessionEndNavigation } from '@/composables/usePageNavigation'
+import { authMessages } from '@/plugins/authMessages'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
 import { useAuthStore } from '@/stores/auth'
 import { appLocale } from '@/plugins/i18n'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { isWithinPasswordByteLimit, meetsPasswordMinimum } from '@/utils/password'
-import { firstQueryText, withoutQueryKeys } from '@/utils/routeQuery'
+import { firstQueryText } from '@/utils/routeQuery'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const { t } = useLocalMessages({ recovery: recoveryMessages })
+const { t } = useLocalMessages({ auth: authMessages, recovery: recoveryMessages })
 
 // An admin invite opens this page with ?invite=…, a password reset with ?token=…
 const inviteToken = firstQueryText(route.query.invite)
 const token = inviteToken || firstQueryText(route.query.token)
 const isInvite = Boolean(inviteToken)
 
-// The link token leaves the address bar and history once it has been read.
-if (route.query.invite || route.query.token) {
-  void router.replace({ name: 'reset-password', query: withoutQueryKeys(route.query, 'invite', 'token') })
-}
+void clearLinkTokens(router, 'reset-password', route.query)
 
 /** The heading while the link is checked, on the form and once a write is unconfirmed. */
 const formTitle = computed(() => t(isInvite ? 'recovery.inviteTitle' : 'recovery.resetTitle'))
@@ -233,7 +238,7 @@ const checkError = computed(() => resolveApiError(checkFailure.value, t('recover
 const fullName = ref('')
 // The name is checked on blur and on submit; typing one clears the message.
 const { error: nameError, validate: validateName } = useFieldCheck(fullName, (name) =>
-  name.trim() ? null : 'recovery.nameRequired',
+  name.trim() ? null : 'common.nameRequired',
 )
 const password = ref('')
 const confirmPassword = ref('')
@@ -264,7 +269,6 @@ const checks = computed(() => [
 const passwordReady = computed(() => validLength.value && passwordsMatch.value)
 const submitLabel = computed(() => {
   if (submitting.value) return t(isInvite ? 'recovery.inviteCreating' : 'recovery.resetting')
-  if (mutationCompleted.value) return t('recovery.continueToSignIn')
   return t(isInvite ? 'recovery.inviteSubmit' : 'recovery.resetSubmit')
 })
 const submitError = computed(() => {
@@ -355,6 +359,7 @@ async function submit(): Promise<void> {
       } else {
         await authApi.resetPassword(request)
       }
+      password.value = confirmPassword.value = ''
       state.value = 'completed'
     }
     if (sessionVersion !== getAuthSessionVersion()) return

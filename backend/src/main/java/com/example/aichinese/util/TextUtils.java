@@ -1,6 +1,7 @@
 package com.example.aichinese.util;
 
 import java.text.Normalizer;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -30,9 +31,31 @@ public final class TextUtils {
     private TextUtils() {
     }
 
+    public static boolean isNonHanLetterOrDigit(int codePoint) {
+        return Character.isLetterOrDigit(codePoint) && Character.UnicodeScript.of(codePoint) != Character.UnicodeScript.HAN;
+    }
+
     /** Removes ISO control ({@code \p{Cc}}) and invisible Unicode format/BiDi ({@code \p{Cf}}) characters. */
     public static String stripControlAndFormat(String value) {
         return value == null ? null : CONTROL_AND_FORMAT_CHARS.matcher(value).replaceAll("");
+    }
+
+    /** Choice labels are selected by id. Preserve case, width, word boundaries and tones when comparing them. */
+    public static String optionLabelKey(String value) {
+        String visible = stripFormSpaces(stripControlAndFormat(value));
+        return Normalizer.normalize(visible, Normalizer.Form.NFC);
+    }
+
+    /** Provider drafts and previously saved quizzes must have visible, distinct labels before use. */
+    public static boolean hasDistinctOptionLabels(List<String> labels) {
+        var seen = new HashSet<String>();
+        for (String label : labels) {
+            String key = optionLabelKey(label);
+            if (key.isEmpty() || !seen.add(key)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Quiz, matching and Learn answer keys ignore case, width, spacing and invisible controls. Pinyin tones stay. */
@@ -113,8 +136,7 @@ public final class TextUtils {
         if (value == null) {
             return null;
         }
-        String collapsed = stripFormSpaces(UNICODE_SPACES.matcher(value).replaceAll(" "));
-        return collapsed.isEmpty() ? null : collapsed;
+        return trimToNull(UNICODE_SPACES.matcher(value).replaceAll(" "));
     }
 
     /** Non-empty tokens separated by Unicode or Java whitespace (including {@code U+FEFF}); empty for blank input. */

@@ -1,9 +1,11 @@
 package com.example.aichinese.service.learn;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -87,6 +89,18 @@ public final class LearnAnswers {
      */
     public static String joinTiles(String spaceSeparated) {
         return SPACE_OUTSIDE_LATIN.matcher(String.join(" ", tiles(spaceSeparated))).replaceAll("");
+    }
+
+    /** Stable on reload. Moving only the distractors would leave the answer at the front of the board. */
+    public static List<String> mixedTiles(List<String> answer, List<String> extras, long seed) {
+        List<String> tiles = new ArrayList<>(answer.size() + extras.size());
+        tiles.addAll(answer);
+        tiles.addAll(extras);
+        Collections.shuffle(tiles, new Random(seed));
+        if (tiles.subList(0, answer.size()).equals(answer)) {
+            Collections.rotate(tiles, 1);
+        }
+        return List.copyOf(tiles);
     }
 
     // JSON

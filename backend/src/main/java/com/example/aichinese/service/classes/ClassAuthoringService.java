@@ -32,8 +32,6 @@ import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.OperationReceipts;
-import com.example.aichinese.service.SecureTokens;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -60,7 +58,6 @@ public class ClassAuthoringService {
 
     private final ClassAuthoringAccess access;
     private final OperationReceipts receipts;
-    private final ObjectMapper json;
     private final ClassContentSupport content;
     private final LessonRevisionService revisions;
     private final LessonRevisionDiff revisionDiff;
@@ -317,7 +314,7 @@ public class ClassAuthoringService {
         LearningCategory category = coursePackage.getCategory();
         var fields = new ClassRequests.ClassDetails(coursePackage.getTitle(), coursePackage.getDescription(),
                 category == null ? null : category.getId(), coursePackage.getBestAfterUnit());
-        return SecureTokens.sha256Hex(json.valueToTree(fields).toString());
+        return receipts.fingerprint(fields);
     }
 
     private boolean applyDetails(CoursePackage coursePackage, ClassRequests.ClassDetails request, String expectedRevision) {

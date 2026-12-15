@@ -76,7 +76,7 @@ async function expectHiddenPageTitle(page: Page, title: string): Promise<void> {
   await expect(heading).toHaveClass(/sr-only/)
   const box = await heading.boundingBox()
   expect(box, `the h1 "${title}" is laid out`).not.toBeNull()
-  expect(box!.width, `the h1 "${title}" takes no room`).toBeLessThanOrEqual(1)
+  expect(box?.width, `the h1 "${title}" takes no room`).toBeLessThanOrEqual(1)
 }
 
 // Home page and sidebar of each role (frontend/src/config/navigation.ts). There are two roles: learners and admins.
@@ -86,12 +86,30 @@ const ROLES = [
     account: E2E_ACCOUNTS.student,
     home: '/student/home',
     sidebar: ['Home', 'Learn', 'Practice', 'AI Helper', 'Classes', 'Progress'],
+    pages: [
+      ['/student/home', 'Welcome back, Amira'],
+      ['/student/learn', 'Learn'],
+      ['/student/practice/flashcards', 'Practice'],
+      ['/student/ai/talk', 'AI Helper'],
+      ['/student/classes', 'My classes'],
+      ['/student/classes/find', 'Find classes'],
+      ['/student/progress', 'Progress'],
+    ],
   },
   {
     role: 'admin',
     account: E2E_ACCOUNTS.admin,
     home: '/admin/dashboard',
     sidebar: ['Dashboard', 'Users', 'Content', 'AI', 'Support', 'Analytics', 'Audit log'],
+    pages: [
+      ['/admin/dashboard', 'Dashboard'],
+      ['/admin/users', 'Users'],
+      ['/admin/content', 'Classes'],
+      ['/admin/ai', 'AI reports'],
+      ['/admin/support', 'Support'],
+      ['/admin/analytics', 'Analytics'],
+      ['/admin/audit-log', 'Audit log'],
+    ],
   },
 ] as const
 
@@ -99,7 +117,7 @@ for (const { role, account, home, sidebar } of ROLES) {
   test(`the ${role} signs in, lands on their home with their sidebar, and signs out`, async ({ page }) => {
     await signIn(page, account)
 
-    await expect(page).toHaveURL(new RegExp(`${home}$`))
+    await expect(page).toHaveURL(home)
     await expect(page.getByRole('heading', { level: 1 })).toBeAttached()
     const accountLink = page.getByRole('banner').getByRole('link', { name: `Account: ${account.name}`, exact: true })
     await expect(accountLink).toBeVisible()
@@ -175,36 +193,7 @@ for (const [role, account, path] of [
 
 test.describe('page titles', () => {
   // A section root starts with its tabs or content, so its one h1 only speaks to assistive technology.
-  const SECTION_ROOTS = [
-    {
-      role: 'learner',
-      account: E2E_ACCOUNTS.student,
-      pages: [
-        ['/student/home', 'Welcome back, Amira'],
-        ['/student/learn', 'Learn'],
-        ['/student/practice/flashcards', 'Practice'],
-        ['/student/ai/talk', 'AI Helper'],
-        ['/student/classes', 'My classes'],
-        ['/student/classes/find', 'Find classes'],
-        ['/student/progress', 'Progress'],
-      ],
-    },
-    {
-      role: 'admin',
-      account: E2E_ACCOUNTS.admin,
-      pages: [
-        ['/admin/dashboard', 'Dashboard'],
-        ['/admin/users', 'Users'],
-        ['/admin/content', 'Classes'],
-        ['/admin/ai', 'AI reports'],
-        ['/admin/support', 'Support'],
-        ['/admin/analytics', 'Analytics'],
-        ['/admin/audit-log', 'Audit log'],
-      ],
-    },
-  ] as const
-
-  for (const { role, account, pages } of SECTION_ROOTS) {
+  for (const { role, account, pages } of ROLES) {
     test(`the ${role}’s section roots keep one h1 for assistive technology`, async ({ page }) => {
       await signIn(page, account)
       for (const [path, title] of pages) {
@@ -229,39 +218,32 @@ test.describe('page titles', () => {
     await expect(title).not.toHaveClass(/sr-only/)
     const box = await title.boundingBox()
     expect(box).not.toBeNull()
-    expect(box!.width).toBeGreaterThan(1)
+    expect(box?.width).toBeGreaterThan(1)
   })
 })
 
 test.describe('backend authorisation', () => {
-  const ADMIN_API = `${API_BASE_URL}/admin/users`
-  const AUTHORING_API = `${API_BASE_URL}/admin/classes`
-  const LEARNER_API = `${API_BASE_URL}/students/classes`
-  const AI_STATUS_API = `${API_BASE_URL}/ai/status`
+  const endpoints = [
+    { path: '/admin/users', learner: 403, admin: 200 },
+    { path: '/admin/classes', learner: 403, admin: 200 },
+    { path: '/students/classes', learner: 200, admin: 403 },
+    { path: '/ai/status', learner: 200, admin: 403 },
+  ] as const
 
-  test('a learner token is refused by the admin and class-authoring APIs', async ({ request }) => {
-    const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.student)
-
-    expect((await request.get(ADMIN_API, { headers })).status()).toBe(403)
-    expect((await request.get(AUTHORING_API, { headers })).status()).toBe(403)
-    expect((await request.get(LEARNER_API, { headers })).status()).toBe(200)
-  })
-
-  test('an admin token is accepted by the admin and class-authoring APIs and refused by learner APIs', async ({
-    request,
-  }) => {
-    const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-
-    expect((await request.get(ADMIN_API, { headers })).status()).toBe(200)
-    expect((await request.get(AUTHORING_API, { headers })).status()).toBe(200)
-    expect((await request.get(LEARNER_API, { headers })).status()).toBe(403)
-    expect((await request.get(AI_STATUS_API, { headers })).status()).toBe(403)
-  })
+  for (const { role, account } of ROLES) {
+    test(`the ${role} can only use APIs for their role`, async ({ request }) => {
+      const headers = await apiAuthHeaders(request, account)
+      for (const endpoint of endpoints) {
+        const response = await request.get(API_BASE_URL + endpoint.path, { headers })
+        expect(response.status(), endpoint.path).toBe(endpoint[role])
+      }
+    })
+  }
 
   test('a request without a token is unauthorised', async ({ request }) => {
-    expect((await request.get(ADMIN_API)).status()).toBe(401)
-    expect((await request.get(AUTHORING_API)).status()).toBe(401)
-    expect((await request.get(LEARNER_API)).status()).toBe(401)
-    expect((await request.get(AI_STATUS_API)).status()).toBe(401)
+    for (const { path } of endpoints) {
+      const response = await request.get(API_BASE_URL + path)
+      expect(response.status(), path).toBe(401)
+    }
   })
 })

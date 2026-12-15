@@ -124,6 +124,7 @@ test('a class page shows its units and lessons, no teacher, and asks visitors to
   await expect(main).toContainText('Create a free account to open the lessons.')
   await main.getByRole('link', { name: 'Create account to start' }).click()
   await expect(page).toHaveURL(/\/auth\?tab=register/)
+  await expect(page).toHaveTitle('Create account | MandarinSpark')
   await expect(page.getByRole('tab', { name: 'Create account' })).toHaveAttribute('aria-selected', 'true')
 })
 

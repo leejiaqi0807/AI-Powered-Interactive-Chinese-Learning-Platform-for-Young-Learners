@@ -27,7 +27,7 @@ export const aiVoiceMessages = {
     recordingStaysHere: 'The recording stays on this device until you check it.',
     recorderFailed: 'The recording didn’t work. Try again or choose a file.',
     recorderDenied:
-      'Microphone blocked. Allow it from the lock icon in the address bar, then press Start recording, or upload a file below.',
+      'Microphone blocked. Allow access in your browser’s site settings and try again, or upload an audio file.',
     recorderUnsupported: 'This browser can’t record here. Choose an audio file instead.',
     yourRecording: 'Your recording',
     previewFailed: 'This recording could not be played.',
@@ -136,7 +136,7 @@ export const aiVoiceMessages = {
     recordingStaysHere: 'Rakaman kekal pada peranti ini sehingga anda menyemaknya.',
     recorderFailed: 'Rakaman tidak berjaya. Cuba lagi atau pilih fail.',
     recorderDenied:
-      'Mikrofon disekat. Benarkannya melalui ikon kunci di bar alamat, kemudian tekan Mula merakam, atau muat naik fail di bawah.',
+      'Mikrofon disekat. Benarkan akses dalam tetapan laman pelayar anda dan cuba lagi, atau muat naik fail audio.',
     recorderUnsupported: 'Pelayar ini tidak dapat merakam di sini. Pilih fail audio.',
     yourRecording: 'Rakaman anda',
     previewFailed: 'Rakaman ini tidak dapat dimainkan.',
@@ -244,7 +244,7 @@ export const aiVoiceMessages = {
     recordingSay: '· 现在说“{target}”。',
     recordingStaysHere: '在你检查之前，录音只保存在这台设备上。',
     recorderFailed: '录音没有成功。请再试一次或选择文件。',
-    recorderDenied: '麦克风被阻止了。请点地址栏里的锁形图标允许使用，然后点“开始录音”，或在下方上传文件。',
+    recorderDenied: '麦克风被阻止了。请在浏览器的网站设置中允许访问后重试，或上传音频文件。',
     recorderUnsupported: '这个浏览器无法在这里录音。请选择音频文件。',
     yourRecording: '你的录音',
     previewFailed: '无法播放这段录音。',

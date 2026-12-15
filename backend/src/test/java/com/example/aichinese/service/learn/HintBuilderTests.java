@@ -37,16 +37,17 @@ class HintBuilderTests {
     @Test
     void aSingleHintIsTheRungOfTheLevelsDepthWithTheAnswersRuledOutBeforeIt() {
         GradableItem item = quiz("菜单 (càidān) is the menu at a restaurant.");
-        HintDto.Step deep = HintBuilder.single(HintBuilder.ladder(item), 2);
+        var ladder = HintBuilder.ladder(item);
+        HintDto.Step deep = HintBuilder.single(ladder, 2);
         assertThat(deep.kind()).isEqualTo("CLUE");
         assertThat(deep.text()).isEqualTo("菜单 (càidān) is the ___ at a restaurant.");
         assertThat(deep.ruledOut()).containsExactly("Cup");
 
-        HintDto.Step nudge = HintBuilder.single(HintBuilder.ladder(item), 1);
+        HintDto.Step nudge = HintBuilder.single(ladder, 1);
         assertThat(nudge.kind()).isEqualTo("RULE_OUT");
 
         // An answer ruled out by two rungs is named once.
-        assertThat(HintBuilder.single(HintBuilder.ladder(item), 3).ruledOut()).containsExactlyInAnyOrder("Cup", "Rice");
+        assertThat(HintBuilder.single(ladder, 3).ruledOut()).containsExactlyInAnyOrder("Cup", "Rice");
 
         // A ladder shorter than the depth gives its last rung; an empty one gives none.
         assertThat(HintBuilder.single(HintBuilder.pairLadder(item), 2).kind()).isEqualTo("PAIR");
@@ -111,6 +112,17 @@ class HintBuilderTests {
                 "你好 (nǐ hǎo / ní hǎo) is the everyday greeting.",
                 new ChoiceOptionDto("你好", "nǐ hǎo"), null, null, null, "ní hǎo"))
                 .isEqualTo("___ (___ / ___) is the everyday greeting.");
+    }
+
+    @Test
+    void aClueMasksEveryEquivalentSpellingOfTheAnswerAndItsPinyin() {
+        assertThat(HintBuilder.maskedExplanation(
+                "爱 (a\u0300i) is what you feel for your family.", new ChoiceOptionDto("爱", "ài"), null, null, null, null))
+                .isEqualTo("___ (___) is what you feel for your family.");
+        assertThat(HintBuilder.maskedExplanation(
+                "Café and Cafe\u0301 refer to a place to drink coffee.", new ChoiceOptionDto("Cafe\u0301", null),
+                null, null, null, null))
+                .isEqualTo("___ and ___ refer to a place to drink coffee.");
     }
 
     @Test
@@ -217,6 +229,8 @@ class HintBuilderTests {
         assertThat(Pinyin.syllables("shàngbān")).containsExactly("shang", "ban");
         assertThat(Pinyin.syllables("nǐ hǎo")).containsExactly("ni", "hao");
         assertThat(Pinyin.syllables("xi1an1")).containsExactly("xi", "an");
+        assertThat(Pinyin.syllables("ｘｉ１ａｎ１")).containsExactly("xi", "an");
+        assertThat(Pinyin.syllables("Ｘｉ＇ａｎ")).containsExactly("xi", "an");
         assertThat(Pinyin.syllables("xian1")).containsExactly("xian");
         assertThat(Pinyin.initial("zhong")).isEqualTo("zh");
         assertThat(Pinyin.initial("ai")).isEmpty();

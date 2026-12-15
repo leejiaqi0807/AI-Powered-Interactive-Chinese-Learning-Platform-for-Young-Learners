@@ -77,24 +77,25 @@ export function isTypedQuestion(type: string): boolean {
 export function classInitials(title: string): string {
   const words = title.trim().split(/\s+/).filter(Boolean)
   const named = words.filter((word) => !/^\p{Ll}/u.test(word))
-  const picked = (named.length ? named : words).slice(0, 2)
-  if (picked.length !== 1) {
-    const letters = picked.map((word) => Array.from(word)[0])
-    return letters.join('').toUpperCase()
+  const [firstWord, secondWord] = named.length ? named : words
+  if (!firstWord) return ''
+  const [first = '', next = ''] = firstWord
+  if (secondWord) {
+    const [second = ''] = secondWord
+    return (first + second).toUpperCase()
   }
-  const characters = Array.from(picked[0])
-  const first = characters[0]
-  return first.toLowerCase() !== first.toUpperCase() ? first.toUpperCase() : characters.slice(0, 2).join('')
+  return first.toLowerCase() !== first.toUpperCase() ? first.toUpperCase() : first + next
 }
 
 /** True for a safe web link the browser may open (http or https with a host, no embedded credentials or control chars). */
 export function isWebLink(value: string): boolean {
-  if (!/^https?:\/\//i.test(value) || /\s/.test(value)) return false
+  // Check the original authority before URL normalizes extra slashes, backslashes or empty credentials.
+  if (!/^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value)) return false
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(value)) return false
+  if (/[\\\s\u0000-\u001f\u007f]/.test(value)) return false
   try {
     const url = new URL(value)
-    return Boolean(url.hostname) && url.port !== '0' && !url.username && !url.password
+    return Boolean(url.hostname) && url.port !== '0'
   } catch {
     return false
   }

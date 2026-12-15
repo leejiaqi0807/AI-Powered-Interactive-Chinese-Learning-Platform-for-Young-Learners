@@ -8,10 +8,9 @@ import { cleanServerMessage } from '@/utils/serverMessages'
 
 import { http } from './http'
 
-const CONTENT_DISPOSITION_ASCII_FILENAME_PATTERN = /filename=(?:"([^"]+)"|([^;\s]+))/i
-const CONTENT_DISPOSITION_UTF8_FILENAME_PATTERN = /filename\*=UTF-8''([^;\s]+)/i
-export const JSON_CONTENT_TYPE_PATTERN = /application\/(?:[^;\s]+\+)?json/i
-const HTML_CONTENT_TYPE_PATTERN = /text\/html/i
+const DISPOSITION_PARAMETER = /(?:^|;)\s*([^=\s;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))/g
+export const JSON_CONTENT_TYPE_PATTERN = /^\s*application\/(?:[^;\s]+\+)?json\s*(?:;|$)/i
+const HTML_CONTENT_TYPE_PATTERN = /^\s*(?:text\/html|application\/xhtml\+xml)\s*(?:;|$)/i
 
 export type DownloadResult = {
   blob: Blob
@@ -43,23 +42,27 @@ export const apiPut = <T>(url: string, body?: unknown, config?: AxiosRequestConf
 export const apiPatch = <T>(url: string, body?: unknown) => unwrap<T>(http.patch(url, body))
 export const apiDelete = <T>(url: string) => unwrap<T>(http.delete(url))
 
+export const withOperationId = (operationId?: string) => ({ params: { operationId } })
+export const withRevision = (expectedRevision?: string | number) => ({ params: { expectedRevision } })
+
 /** The file name of a Content-Disposition header (the UTF-8 form first), or null. */
 function parseContentDispositionFileName(contentDisposition: unknown): string | null {
-  if (typeof contentDisposition !== 'string') {
-    return null
-  }
+  if (typeof contentDisposition !== 'string') return null
 
-  const utf8Match = contentDisposition.match(CONTENT_DISPOSITION_UTF8_FILENAME_PATTERN)
-  if (utf8Match?.[1]) {
-    try {
-      return decodeURIComponent(utf8Match[1])
-    } catch {
-      return utf8Match[1]
-    }
+  let fallback: string | undefined
+  let encoded: string | undefined
+  for (const [, name, quoted, token] of contentDisposition.matchAll(DISPOSITION_PARAMETER)) {
+    const value = quoted?.replace(/\\(.)/g, '$1') ?? token
+    if (!value) continue
+    if (name?.toLowerCase() === 'filename') fallback ??= value
+    if (name?.toLowerCase() === 'filename*') encoded ??= /^UTF-8'[^']*'(.+)$/i.exec(value)?.[1]
   }
-
-  const asciiMatch = contentDisposition.match(CONTENT_DISPOSITION_ASCII_FILENAME_PATTERN)
-  return asciiMatch?.[1] ?? asciiMatch?.[2] ?? null
+  if (!encoded) return fallback ?? null
+  try {
+    return decodeURIComponent(encoded)
+  } catch {
+    return fallback ?? encoded
+  }
 }
 
 function blobContentType(data: unknown, headers?: Record<string, unknown>): string {

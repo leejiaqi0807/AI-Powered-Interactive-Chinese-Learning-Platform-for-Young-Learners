@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Random;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -313,10 +312,10 @@ final class LearnQuestionGenerator {
         /** "Click what you hear" with syllable tiles. {@code hanzi} holds the spaced syllables so the answer shows them. */
         Question drill(SoundDrill drill) {
             List<String> answer = LearnAnswers.tiles(drill.answer());
-            List<String> tiles = new ArrayList<>(answer);
-            tiles.addAll(LearnAnswers.tiles(drill.extras()));
+            List<String> tiles = LearnAnswers.mixedTiles(answer, LearnAnswers.tiles(drill.extras()),
+                    seed++ * 31L + drill.answer().length());
             return new Question(LearnQuestionType.LISTEN_BUILD, drill.answer(), null, drill.meaning(), drill.audio(),
-                    LearnAnswers.writeTiles(mixed(tiles, answer, drill.answer().length())), drill.answer(), drill.note());
+                    LearnAnswers.writeTiles(tiles), drill.answer(), drill.note());
         }
 
         Question hanzi(Word word) {
@@ -356,29 +355,20 @@ final class LearnQuestionGenerator {
 
         private Question build(LearnQuestionType type, Sentence sentence) {
             List<String> answer = LearnAnswers.tiles(sentence.tiles());
-            List<String> tiles = new ArrayList<>(answer);
+            List<String> extras = new ArrayList<>(EXTRA_TILES);
             String unspaced = sentence.tiles().replace(" ", "");
             for (Word word : preferUnit(unit.words(), earlier.words())) {
-                if (tiles.size() >= answer.size() + EXTRA_TILES) {
+                if (extras.size() >= EXTRA_TILES) {
                     break;
                 }
-                if (!tiles.contains(word.hanzi()) && !unspaced.contains(word.hanzi())) {
-                    tiles.add(word.hanzi());
+                if (!extras.contains(word.hanzi()) && !unspaced.contains(word.hanzi())) {
+                    extras.add(word.hanzi());
                 }
             }
+            List<String> tiles = LearnAnswers.mixedTiles(answer, extras, seed++ * 31L + sentence.tiles().length());
             String hanzi = sentence.hanzi();
             return new Question(type, hanzi, sentence.pinyin(), sentence.meaning(), hanzi,
-                    LearnAnswers.writeTiles(mixed(tiles, answer, sentence.tiles().length())), String.join(" ", answer),
-                    explain(hanzi, sentence));
-        }
-
-        /** The tiles in a seed-dependent order that is never already the answer. */
-        private List<String> mixed(List<String> tiles, List<String> answer, int salt) {
-            Collections.shuffle(tiles, new Random(seed++ * 31L + salt));
-            if (tiles.subList(0, answer.size()).equals(answer)) {
-                Collections.rotate(tiles, 1);
-            }
-            return tiles;
+                    LearnAnswers.writeTiles(tiles), String.join(" ", answer), explain(hanzi, sentence));
         }
 
         private static String plainOptions(List<String> options) {

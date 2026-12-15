@@ -11,7 +11,7 @@ function operationId(): string {
 }
 
 /** Keep one operation ID for an unchanged, unacknowledged submission. A confirmed submission ends that intent. */
-export function retryableSubmission() {
+export function retryableSubmission(scope: 'session' | 'public' = 'session') {
   let pending: { signature: string; id: string } | null = null
 
   return {
@@ -19,7 +19,7 @@ export function retryableSubmission() {
       pending = null
     },
     async send<T>(input: unknown, submit: (operationId: string) => Promise<T>): Promise<T> {
-      const signature = JSON.stringify([getAuthSessionVersion(), input])
+      const signature = JSON.stringify([scope === 'session' ? getAuthSessionVersion() : null, input])
       if (pending?.signature !== signature) pending = { signature, id: operationId() }
       const attempt = pending
       const result = await submit(attempt.id)

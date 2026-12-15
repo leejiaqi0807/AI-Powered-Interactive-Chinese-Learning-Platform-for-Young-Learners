@@ -143,7 +143,7 @@ describe('AdminAiProvidersPage', () => {
       'Live call with Xiaomei',
     ])
     expect(card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-status"]').text()).toBe(
-      'Working · server default',
+      'Configured · server default',
     )
     expect(card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-uses"]').text()).toBe(
       'Requests go to Anthropic · claude-opus-5-5.',
@@ -264,7 +264,7 @@ describe('AdminAiProvidersPage', () => {
     )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Ask SparkBot saved.')
     const saved = card(wrapper, 'CHAT_TUTOR')
-    expect(saved.get('[data-testid="ai-provider-status"]').text()).toBe('Working · custom')
+    expect(saved.get('[data-testid="ai-provider-status"]').text()).toBe('Configured · custom')
     expect(saved.get('[data-testid="ai-provider-key-hint"]').text()).toBe('Saved key …a1b2 — leave empty to keep it.')
     expect(inputLabelled(wrapper, 'CHAT_TUTOR', 'API key').element.value).toBe('')
     expect(saved.text()).toContain(`Saved ${formatDateTime(CUSTOM_CHAT.updatedAt)} by Admin Lee.`)
@@ -305,6 +305,10 @@ describe('AdminAiProvidersPage', () => {
     await baseUrl.setValue('http://example.com/v1')
     expect(card(wrapper, 'CHAT_TUTOR').text()).toContain('Enter an https:// address without a user name, query or #.')
     expect(baseUrl.attributes('aria-describedby')).toContain(`${baseUrl.attributes('id')}-error`)
+    for (const invalid of ['https:example.com', 'https://example.com:0', 'https://example.com/bad path']) {
+      await baseUrl.setValue(invalid)
+      expect(baseUrl.attributes('aria-invalid'), invalid).toBe('true')
+    }
     await baseUrl.setValue('http://localhost:11434/v1')
     expect(card(wrapper, 'CHAT_TUTOR').text()).not.toContain('Enter an https:// address')
     expect(card(wrapper, 'CHAT_TUTOR').text()).toContain('Enter the model name.')
@@ -385,6 +389,20 @@ describe('AdminAiProvidersPage', () => {
     expect(inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').element.value).toBe('saved-elsewhere')
     expect(card(wrapper, 'LIVE_VIDEO').find('[role="alert"]').exists()).toBe(false)
     expect(api.saveProvider).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks the speech SecretId locally and translates its error when the language changes', async () => {
+    const { wrapper } = await mountPage()
+    await chooseCustom(wrapper, 'PRONUNCIATION_CHECK')
+    const secretId = inputLabelled(wrapper, 'PRONUNCIATION_CHECK', 'SecretId')
+    await secretId.setValue('AK ID')
+    await secretId.trigger('blur')
+    expect(secretId.attributes('aria-invalid')).toBe('true')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(card(wrapper, 'PRONUNCIATION_CHECK').text()).toContain('请输入不超过 200 个字符且不含空格的 SecretId。')
+    await secretId.setValue('AKID-test')
+    expect(secretId.attributes('aria-invalid')).toBeUndefined()
   })
 
   it('saves the speech credentials of the pronunciation check, the secret only when typed', async () => {
@@ -521,7 +539,7 @@ describe('AdminAiProvidersPage', () => {
     expect(api.applyProviderToAll).toHaveBeenCalledExactlyOnceWith('CHAT_TUTOR', 2)
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Settings copied to the text features.')
-    expect(card(wrapper, 'QUIZ_GENERATOR').get('[data-testid="ai-provider-status"]').text()).toBe('Working · custom')
+    expect(card(wrapper, 'QUIZ_GENERATOR').get('[data-testid="ai-provider-status"]').text()).toBe('Configured · custom')
   })
 
   it('copies nothing when the source feature changed meantime, and shows the saved values again', async () => {
@@ -574,6 +592,40 @@ describe('AdminAiProvidersPage', () => {
     expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain(
       'Save this feature with its own (Custom) settings first.',
     )
+  })
+
+  it.each(['aborted', 'rejected'])('keeps the unsaved draft and offers a retry after %s navigation', async (mode) => {
+    const { wrapper, router } = await mountPage()
+    await chooseCustom(wrapper, 'STORY_GENERATOR')
+    await router.push('/admin/ai/settings')
+    await flushPromises()
+    const confirm = () => wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    const remove = router.beforeResolve(() => {
+      if (mode === 'aborted') return false
+      throw new Error('page failed to load')
+    })
+    router.onError(() => undefined)
+    await confirm()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="confirm-dialog"] [role="alert"]').text()).toContain('open that page')
+    expect(
+      card(wrapper, 'STORY_GENERATOR').get<HTMLInputElement>('[data-testid="ai-provider-source-CUSTOM"]').element
+        .checked,
+    ).toBe(true)
+
+    remove()
+    await confirm()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('admin-ai-settings')
+  })
+
+  it('does not lose the unsaved draft when a service outage triggers a maintenance redirect', async () => {
+    const { wrapper, router } = await mountPage()
+    await chooseCustom(wrapper, 'STORY_GENERATOR')
+    await router.replace({ name: 'maintenance' })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('admin-ai-providers')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Leave without saving?')
   })
 
   it('asks before leaving with an unsaved card, and leaves when nothing changed', async () => {

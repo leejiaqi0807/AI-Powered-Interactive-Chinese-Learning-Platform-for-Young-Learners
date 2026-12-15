@@ -188,7 +188,6 @@
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .learn-banner.is-locked .learn-banner-title {
@@ -586,7 +585,6 @@
   font-size: var(--type-card-title-size);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .learn-level-card-meta {

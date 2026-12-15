@@ -43,6 +43,7 @@ import com.example.aichinese.support.TestPrincipals;
 
 /** The ops demo data: the prototype's support requests, the admins' notifications, a deactivated learner, the audit log. */
 @DemoProfileTest
+@Transactional
 class DemoOpsSeederTests {
 
     @Autowired
@@ -76,7 +77,6 @@ class DemoOpsSeederTests {
     private RefreshTokenService refreshTokenService;
 
     @Test
-    @Transactional
     void seedsTheSupportQueueAndADeactivatedLearnerOnce() {
         Map<Integer, SupportRequestStatus> requests = supportRequestRepository.findAll().stream()
                 .collect(Collectors.toMap(SupportRequest::getNumber, SupportRequest::getStatus));
@@ -87,9 +87,9 @@ class DemoOpsSeederTests {
                 entry(1041, SupportRequestStatus.OPEN),
                 entry(1042, SupportRequestStatus.OPEN));
         assertThat(userRepository.findByEmailWithRoles(DemoPersonas.ZHANG_YUXI.email()).orElseThrow().isActive()).isFalse();
-        assertThat(auditLogRepository.count()).isGreaterThanOrEqualTo(10);
         long notificationsBefore = notificationRepository.count();
         long auditLogsBefore = auditLogRepository.count();
+        assertThat(auditLogsBefore).isGreaterThanOrEqualTo(10);
 
         demoOpsSeeder.run();
         assertThat(supportRequestRepository.count()).isEqualTo(requests.size());
@@ -102,7 +102,6 @@ class DemoOpsSeederTests {
 
     /** The queue shows how long ago each request last changed: when it was solved, answered or sent. */
     @Test
-    @Transactional
     void eachSupportRequestWasLastUpdatedByItsLastEvent() {
         assertThat(supportRequestRepository.findAll()).hasSize(5).allSatisfy(request -> {
             LocalDateTime lastEvent = switch (request.getStatus()) {
@@ -116,7 +115,6 @@ class DemoOpsSeederTests {
 
     /** Support's replies were sent (the transport accepted them); a requester's message has no delivery. */
     @Test
-    @Transactional
     void supportRepliesRecordTheirDelivery() {
         assertThat(supportMessageRepository.findAll()).isNotEmpty().allSatisfy(message -> assertThat(
                 message.getDeliveryStatus()).isEqualTo(message.isFromSupport() ? SupportDeliveryStatus.ACCEPTED : null));
@@ -128,7 +126,6 @@ class DemoOpsSeederTests {
      * not as notifications.
      */
     @Test
-    @Transactional
     void seededNotificationsMatchTheEventsTheyReport() {
         List<Notification> all = notificationRepository.findAll();
         assertThat(all).isNotEmpty().extracting(Notification::getNotificationType)
@@ -176,7 +173,6 @@ class DemoOpsSeederTests {
      * the live ones published, Mandarin Foundations archived) and the deactivation, which the user drawer shows.
      */
     @Test
-    @Transactional
     void theAuditLogTellsOfTheSeededEvents() {
         List<AuditLog> entries = auditLogRepository.findAll();
         List<CoursePackage> classes = coursePackageRepository.findAll();

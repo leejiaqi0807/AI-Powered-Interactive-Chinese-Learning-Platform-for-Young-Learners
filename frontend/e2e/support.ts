@@ -40,6 +40,16 @@ export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
 /** The backend API, called directly (not through the Vite proxy) by the authorisation checks. */
 export const API_BASE_URL = `http://127.0.0.1:${E2E_BACKEND_PORT}/api/v1`
 
+/** The first number a pattern captures in a text on the page. */
+export async function numberIn(text: string | Promise<string | null>, pattern: RegExp): Promise<number> {
+  const captured = pattern.exec((await text) ?? '')?.[1]
+  const value = Number(captured)
+  if (!captured || !Number.isFinite(value)) {
+    throw new Error(`Expected ${pattern} to capture a number in the page text`)
+  }
+  return value
+}
+
 /** Fills in and submits the sign-in form of the page that is open (/auth, possibly with a redirect). */
 export async function submitSignIn(page: Page, account: { email: string; password: string }): Promise<void> {
   // The labels end in a required mark ("Password*"); /^Password/ also keeps clear of the "Show password" button.
@@ -126,6 +136,7 @@ export async function apiAuthHeaders(request: APIRequestContext, account: E2eAcc
   })
   expect(response.status()).toBe(200)
   const body = (await response.json()) as { data: { token: string } }
+  expect(body.data.token).toMatch(/\S/)
   return { Authorization: `Bearer ${body.data.token}` }
 }
 

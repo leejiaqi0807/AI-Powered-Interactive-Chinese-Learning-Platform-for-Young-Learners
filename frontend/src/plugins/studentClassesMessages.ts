@@ -3,7 +3,6 @@ import type { LessonProgressStatus } from '@/types/api'
 /** The learner's classes: My classes, a class (its preview before joining), a lesson and its "Contact support". */
 export const studentClassesMessages = {
   en: {
-    membershipUnconfirmed: 'We couldn’t confirm your class membership. Try again to check.',
     lessonsDone: '{done} of 1 lesson done | {done} of {total} lessons done',
     archivedLessonsDone: 'Archived · {done} of 1 lesson done | Archived · {done} of {total} lessons done',
     lessonState: {
@@ -111,7 +110,6 @@ export const studentClassesMessages = {
     },
   },
   ms: {
-    membershipUnconfirmed: 'Status keahlian kelas anda belum dapat disahkan. Cuba lagi untuk menyemaknya.',
     lessonsDone: '{done} daripada {total} pelajaran selesai',
     archivedLessonsDone: 'Diarkibkan · {done} daripada {total} pelajaran selesai',
     lessonState: {
@@ -220,7 +218,6 @@ export const studentClassesMessages = {
     },
   },
   'zh-CN': {
-    membershipUnconfirmed: '暂时无法确认你是否已加入课堂。请重试以核对。',
     lessonsDone: '已完成 {done}/{total} 节课时',
     archivedLessonsDone: '已归档 · 已完成 {done}/{total} 节课时',
     lessonState: {

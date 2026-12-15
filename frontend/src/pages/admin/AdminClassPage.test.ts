@@ -1,6 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
@@ -219,6 +220,75 @@ describe('AdminClassPage', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toContain('Updated Hawker Mandarin')
   })
 
+  it('stops after saving class details if the administrator changed before publishing', async () => {
+    const pending = deferred<ClassPage>()
+    const ready = draft({ units: PUBLISHED_UNITS, canPublish: true })
+    api.classPage.mockResolvedValue(ready)
+    api.saveDetails.mockReturnValueOnce(pending.promise)
+    api.publish.mockResolvedValue(classPage(5))
+    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    await wrapper.get('[data-testid="class-title"]').setValue('Edited class')
+    await wrapper.get('[data-testid="publish-class"]').trigger('click')
+    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
+    expect(api.saveDetails).toHaveBeenCalledOnce()
+    setAccessToken('different-session')
+    try {
+      pending.resolve({ ...ready, title: 'Edited class' })
+      await flushPromises()
+      expect(api.publish).not.toHaveBeenCalled()
+      expect(wrapper.get('h1').text()).toBe(ready.title)
+    } finally {
+      setAccessToken(null)
+    }
+  })
+
+  it.each([
+    ['empty', '请填写课堂标题。'],
+    ['save', '无法保存修改。'],
+    ['publish', '无法发布课堂。'],
+  ])('translates a %s error while the publish dialog stays open', async (step, message) => {
+    api.classPage.mockResolvedValue(draft({ units: PUBLISHED_UNITS, canPublish: true }))
+    api.saveDetails.mockRejectedValue(new Error('offline'))
+    api.publish.mockRejectedValue(new Error('offline'))
+    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    if (step !== 'publish') await wrapper.get('[data-testid="class-title"]').setValue(step === 'empty' ? '' : 'New')
+    await wrapper.get('[data-testid="publish-class"]').trigger('click')
+    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
+    await flushPromises()
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe(message)
+    expect(api.saveDetails).toHaveBeenCalledTimes(step === 'save' ? 1 : 0)
+    expect(api.publish).toHaveBeenCalledTimes(step === 'publish' ? 1 : 0)
+  })
+
+  it.each(['aborted', 'rejected'])('retires the deleted draft even after %s list navigation', async (mode) => {
+    api.classPage.mockResolvedValue(draft())
+    api.remove.mockResolvedValue(null)
+    const { wrapper, router } = await mountPage()
+    const unblock = router.beforeResolve(() => {
+      if (mode === 'aborted') return false
+      throw new Error('list could not load')
+    })
+    router.onError(() => undefined)
+    await wrapper.get('[data-testid="delete-class"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="delete-class"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('“Hawker Food Mandarin” deleted.')
+    expect(wrapper.text()).toContain('open that page')
+    expect(wrapper.find('a[href="/admin/content"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Try again')
+    expect(api.remove).toHaveBeenCalledTimes(1)
+
+    unblock()
+    await router.push('/admin/content/classes/6')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('“Hawker Food Mandarin” deleted.')
+  })
+
   it('deletes a draft class after asking, and goes back to the list without it (A3.09)', async () => {
     api.classPage.mockResolvedValue(draft())
     api.remove.mockResolvedValue(null)
@@ -300,6 +370,24 @@ describe('AdminClassPage', () => {
     expect(api.restore).toHaveBeenCalledWith(5)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('“Mandarin for Campus Life” is restored and published.')
     expect(wrapper.find('[data-testid="archive-class"]').exists()).toBe(true)
+  })
+
+  it('ignores a delayed restore after leaving and reopening the same class', async () => {
+    const restore = deferred<ClassPage>()
+    api.restore.mockReturnValueOnce(restore.promise)
+    api.classPage.mockResolvedValueOnce(classPage(5, { status: 'ARCHIVED' }))
+    const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="restore-class"]').trigger('click')
+    expect(api.restore).toHaveBeenCalledOnce()
+    await router.push('/admin/content/classes/6')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Class 6')
+    await router.push('/admin/content/classes/5')
+    await flushPromises()
+    restore.resolve(classPage(5, { title: 'Obsolete response' }))
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Mandarin for Campus Life')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
   it('says when a class archived as a draft comes back as one', async () => {

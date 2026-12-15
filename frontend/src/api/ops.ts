@@ -2,7 +2,7 @@
  * API of the ops module: the Account page, support requests, and the admin users, support queue, dashboard, analytics
  * and audit log.
  */
-import { apiDelete, apiDownload, apiGet, apiPost, apiPut } from './request'
+import { apiDelete, apiDownload, apiGet, apiPost, apiPut, withOperationId } from './request'
 import type {
   AccountSettingsResponse,
   AdminAnalyticsResponse,
@@ -111,7 +111,7 @@ export const adminUsersApi = {
   },
   /** Sends an invite, or sends a pending one again ("Resend"): a new link replaces the one sent before. */
   invite(email: string, operationId: string) {
-    return apiPost<AdminInvite>('/admin/admin-invites', { email }, { params: { operationId } })
+    return apiPost<AdminInvite>('/admin/admin-invites', { email }, withOperationId(operationId))
   },
   /** Withdraws a pending invite: its e-mail link stops working until the cancel is undone. */
   cancelInvite(id: number) {
@@ -132,7 +132,7 @@ export const adminSupportApi = {
     return apiGet<SupportRequestDetail>(`/admin/support/${id}`)
   },
   reply(id: number, body: string, operationId?: string) {
-    return apiPost<SupportRequestDetail>(`/admin/support/${id}/replies`, { body }, { params: { operationId } })
+    return apiPost<SupportRequestDetail>(`/admin/support/${id}/replies`, { body }, withOperationId(operationId))
   },
   solve(id: number) {
     return apiPost<SupportRequestDetail>(`/admin/support/${id}/solve`)

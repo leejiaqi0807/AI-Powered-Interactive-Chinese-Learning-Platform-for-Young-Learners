@@ -2,7 +2,6 @@ package com.example.aichinese.service.learn;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -26,12 +25,19 @@ final class Pinyin {
      * with a combining diaeresis (as some keyboards and pasted text give it) is still "v".
      */
     static String typed(String value) {
+        return letters(normalize(value));
+    }
+
+    private static String normalize(String value) {
         if (value == null) {
             return "";
         }
         String lower = Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace("u:", "v");
-        lower = UMLAUT.matcher(lower).replaceAll("v");
-        return NON_ASCII_LOWER.matcher(Normalizer.normalize(lower, Normalizer.Form.NFD)).replaceAll("");
+        return Normalizer.normalize(UMLAUT.matcher(lower).replaceAll("v"), Normalizer.Form.NFD);
+    }
+
+    private static String letters(String normalized) {
+        return NON_ASCII_LOWER.matcher(normalized).replaceAll("");
     }
 
     /**
@@ -39,11 +45,9 @@ final class Pinyin {
      * syllables from its consonants and vowels for hints such as "two syllables" for "xièxie".
      */
     static List<String> syllables(String value) {
-        if (value == null) {
-            return List.of();
-        }
-        return Arrays.stream(SYLLABLE_DELIMITERS.split(value.strip()))
-                .map(Pinyin::typed)
+        // Fold full-width digits and apostrophes before deciding where a syllable ends.
+        return SYLLABLE_DELIMITERS.splitAsStream(normalize(value))
+                .map(Pinyin::letters)
                 .filter(typed -> !typed.isEmpty())
                 .flatMap(typed -> splitWord(typed).stream())
                 .toList();

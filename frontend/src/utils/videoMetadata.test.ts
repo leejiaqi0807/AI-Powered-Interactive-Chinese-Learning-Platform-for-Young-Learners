@@ -40,7 +40,7 @@ describe('probeVideoMetadata', () => {
     await expect(pending).resolves.toEqual({ durationSeconds: 1, hasPicture: false })
   })
 
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 2_147_483_648])(
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, -0.1, 2_147_483_648])(
     'retains picture information for invalid duration %s',
     async (invalid) => {
       const { video, revokeObjectURL } = setupVideoProbe({ duration: invalid })

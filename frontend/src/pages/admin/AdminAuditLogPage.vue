@@ -107,18 +107,12 @@
         </button>
       </div>
 
-      <StatePanel
-        v-if="log.loading.value"
-        tone="loading"
-        :title="t('adminAudit.loading')"
-        :message="t('adminAudit.loadingHint')"
-      />
-      <StatePanel
-        v-else-if="log.error.value"
-        tone="error"
-        :title="t('adminAudit.loadError')"
-        :message="log.error.value"
-        @retry="log.reload"
+      <ResourcePanel
+        v-if="log.loading.value || log.error.value"
+        :resource="log"
+        :loading-title="t('adminAudit.loading')"
+        :loading-message="t('adminAudit.loadingHint')"
+        :error-title="t('adminAudit.loadError')"
       />
       <template v-else-if="entries.length">
         <div
@@ -216,7 +210,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
+import { useRoute, type LocationQueryRaw } from 'vue-router'
 
 import { adminOverviewApi, adminUsersApi } from '@/api/ops'
 import AdminAuditEntryDrawer from '@/components/admin/AdminAuditEntryDrawer.vue'
@@ -225,7 +219,9 @@ import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import { useQuerySync } from '@/composables/usePageNavigation'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageFilters, useRecordById, useResource, useServerPage } from '@/composables/useResource'
@@ -246,7 +242,7 @@ const MIN_AUDIT_DATE = '1001-01-01'
 const MAX_AUDIT_DATE = '9998-12-31'
 
 const route = useRoute()
-const router = useRouter()
+const syncQuery = useQuerySync()
 const { t, locale } = useLocalMessages({ adminAudit: adminAuditMessages, auditActions: auditActionMessages })
 
 function isAuditDateInBounds(value: string): boolean {
@@ -347,7 +343,7 @@ const {
 })
 
 function writeAddress(extra: LocationQueryRaw = {}): void {
-  void router.replace({ query: { ...route.query, ...listQuery(), ...extra } })
+  syncQuery({ query: { ...route.query, ...listQuery(), ...extra } })
 }
 
 usePageFilters([keyword, actor, validFrom, validTo, action, userId, hasRangeError, matchedActions], page, log, {
@@ -419,7 +415,7 @@ const { exporting, exportError, toast, exportCsv } = useCsvExport({
     return adminOverviewApi.exportAuditLog(filters())
   },
   fileName: () => `audit-log-${isoDay(new Date())}.csv`,
-  successMessage: () => t('adminAudit.csvDownloaded'),
-  failureMessage: () => t('adminAudit.exportFailed'),
+  successMessage: () => t('common.csvDownloaded'),
+  failureMessage: () => t('common.csvError'),
 })
 </script>

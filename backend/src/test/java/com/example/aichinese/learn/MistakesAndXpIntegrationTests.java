@@ -1,5 +1,6 @@
 package com.example.aichinese.learn;
 
+import static com.example.aichinese.learn.HintRules.questionHint;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -8,16 +9,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-
-import com.fasterxml.jackson.databind.JsonNode;
 
 import com.example.aichinese.entity.DailyStreak;
 import com.example.aichinese.entity.LearnLesson;
@@ -35,6 +32,7 @@ import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.XpService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.fasterxml.jackson.databind.JsonNode;
 
 /** The Mistakes review, the daily goal, the streak and the Progress page. */
 class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
@@ -127,19 +125,18 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
             List<Long> mistakeIds = review.path("questions").valueStream().map(question -> question.path("id").asLong()).toList();
 
             for (Long mistakeId : mistakeIds.subList(0, 2)) {
-                mockMvc.perform(api.jsonPost(hint, token, reviewHint(mistakeId, review)))
+                mockMvc.perform(api.jsonPost(hint, token, questionHint(mistakeId, review)))
                         .andExpect(status().isOk());
             }
-            Map<String, Object> thirdHint = reviewHint(mistakeIds.get(2), review);
+            Map<String, Object> thirdHint = questionHint(mistakeIds.get(2), review);
             mockMvc.perform(api.jsonPost(hint, token, thirdHint))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("There are no hints left in this set."));
             // A mistake that had its hint in this review may ask again.
-            mockMvc.perform(api.jsonPost(hint, token, reviewHint(mistakeIds.get(0), review)))
+            mockMvc.perform(api.jsonPost(hint, token, questionHint(mistakeIds.get(0), review)))
                     .andExpect(status().isOk());
             // The review's start moved to another instant is not a run the server signed.
-            Map<String, Object> moved = new HashMap<>(thirdHint);
-            moved.put("runStartedAt", OffsetDateTime.parse(review.path("runStartedAt").asText()).plusSeconds(1).toString());
+            var moved = HintRules.withLaterStart(thirdHint);
             mockMvc.perform(api.jsonPost(hint, token, moved))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));
@@ -150,7 +147,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
 
             // The review read again is a new run with its own hints.
             JsonNode next = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token)).andReturn());
-            mockMvc.perform(api.jsonPost(hint, token, reviewHint(mistakeIds.get(2), next)))
+            mockMvc.perform(api.jsonPost(hint, token, questionHint(mistakeIds.get(2), next)))
                     .andExpect(status().isOk());
 
             // Right answers after hints clear their mistakes and pay the review, as without hints. (The review asks
@@ -238,7 +235,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         String other = api.registerStudent(uniqueEmail("mistakes-other"));
         LearnQuestion question = firstLessonQuestions().get(0);
         mockMvc.perform(api.jsonPost(firstLessonCheck(), owner,
-                Map.of("questionId", question.getId(), "answer", "wrong")));
+                        Map.of("questionId", question.getId(), "answer", "wrong")))
+                .andExpect(status().isOk());
         Long mistakeId = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes", owner)).andReturn())
                 .path("page").path("items").get(0).path("id").asLong();
 
@@ -319,7 +317,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet("/api/v1/students/rewards", token))
                 .andExpect(jsonPath("$.data.currentStreak").value(2));
 
-        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 10)));
+        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 10)))
+                .andExpect(status().isOk());
         LearnLesson lesson = learnLesson(FIRST_LESSON);
         mockMvc.perform(api.jsonPost("/api/v1/students/learn/lessons/" + lesson.getId() + "/complete", token,
                         Map.of("answers", rightAnswers(lesson))))
@@ -462,13 +461,6 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
     /** Where the first lesson checks one answer. */
     private String firstLessonCheck() {
         return "/api/v1/students/learn/lessons/" + learnLesson(FIRST_LESSON).getId() + "/check";
-    }
-
-    /** A hint request for a mistake, in the run of the review as the server sent it. */
-    private static Map<String, Object> reviewHint(Long mistakeId, JsonNode review) {
-        return Map.of("questionId", mistakeId,
-                "runStartedAt", review.path("runStartedAt").asText(),
-                "runSignature", review.path("runSignature").asText());
     }
 
     private List<LearnQuestion> firstLessonQuestions() {

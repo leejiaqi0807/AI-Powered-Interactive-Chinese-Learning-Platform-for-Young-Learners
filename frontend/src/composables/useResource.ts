@@ -8,7 +8,7 @@ import type { PageResponse } from '@/types/api'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { pageFromQuery } from '@/utils/routeQuery'
 
-interface ResourceState<T> {
+export interface ResourceState<T> {
   readonly data: Ref<T | null>
   readonly error: Readonly<Ref<string | null>>
   readonly errorStatus: Readonly<Ref<number | null>>
@@ -20,9 +20,14 @@ interface ResourceState<T> {
   readonly replace: (value: T | null) => void
 }
 
+export interface RequestFailure {
+  reason: unknown
+  fallback?: () => string
+}
+
 /** Keep a request failure and translate its message in the current interface language. */
 export function useRequestFailure(describe: (reason: unknown, fallback?: string) => string = resolveApiError) {
-  const failure = shallowRef<{ reason: unknown; fallback?: () => string } | null>(null)
+  const failure = shallowRef<RequestFailure | null>(null)
   const error = computed(() => {
     void appLocale.value
     const current = failure.value

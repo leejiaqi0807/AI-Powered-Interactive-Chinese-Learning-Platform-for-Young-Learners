@@ -43,6 +43,11 @@ body {
   text-wrap: balance;
 }
 
+/* Long titles, imported questions and links must fit even in intrinsic grid tracks. */
+:where(h1, h2, h3, h4, p, legend) {
+  overflow-wrap: anywhere;
+}
+
 :where(p) {
   text-wrap: pretty;
 }
@@ -1586,7 +1591,6 @@ a.sidebar-status:hover {
   font-size: var(--type-h1-size);
   line-height: 1.29;
   letter-spacing: var(--letter-spacing-display);
-  overflow-wrap: anywhere;
 }
 
 .page-title p {
@@ -2443,14 +2447,12 @@ a.sidebar-status:hover {
 .overlay-title {
   font-size: var(--font-size-lg);
   line-height: 1.33;
-  overflow-wrap: anywhere;
 }
 
 .overlay-subtitle,
 .overlay-message {
   margin: 0;
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
 }
 
 .overlay-subtitle {

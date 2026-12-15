@@ -809,6 +809,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 }
 
 .class-flashcard-pinyin {
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
   font-size: var(--font-size-lg);
   line-height: var(--line-height-snug);
@@ -997,7 +998,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   margin: 0;
   font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 .quiz-review-line.is-muted {

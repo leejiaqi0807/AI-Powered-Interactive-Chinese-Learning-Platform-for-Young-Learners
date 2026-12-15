@@ -1,7 +1,8 @@
 import { computed, ref, shallowRef } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import { useContentTabCount, type ListedContentKey } from '@/components/admin/adminContentCounts'
+import { useQuerySync } from '@/composables/usePageNavigation'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { usePageFilters, useResource, useServerPage } from '@/composables/useResource'
 import { CONTENT_STATUSES, type ContentStatus, type PageResponse } from '@/types/api'
@@ -27,7 +28,7 @@ interface AdminContentListOptions<TType extends string, TItem> {
  */
 export function useAdminContentList<TType extends string, TItem>(options: AdminContentListOptions<TType, TItem>) {
   const route = useRoute()
-  const router = useRouter()
+  const syncQuery = useQuerySync()
 
   const {
     searchTerm,
@@ -51,7 +52,7 @@ export function useAdminContentList<TType extends string, TItem>(options: AdminC
 
   /** Puts the list in the address; empty filters and the first page are left out. */
   function writeAddress(): void {
-    void router.replace({
+    syncQuery({
       query: {
         q: keyword.value || undefined,
         type: type.value || undefined,

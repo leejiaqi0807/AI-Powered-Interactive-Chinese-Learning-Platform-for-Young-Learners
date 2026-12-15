@@ -34,9 +34,8 @@ class HealthControllerTests {
         when(unreachable.getConnection()).thenThrow(new SQLException("Connection refused"));
 
         AtomicInteger aiReads = new AtomicInteger();
-        DatabaseHealthProbe probe = new DatabaseHealthProbe(unreachable, () -> aiReads.incrementAndGet() > 0, () -> 1L);
-        HealthController health = new HealthController(probe);
-        try {
+        try (var probe = new DatabaseHealthProbe(unreachable, () -> aiReads.incrementAndGet() > 0, () -> 1L)) {
+            HealthController health = new HealthController(probe);
             var entity = health.getHealth();
             assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
             assertThat(entity.getHeaders().getCacheControl()).contains("no-store");
@@ -48,8 +47,6 @@ class HealthControllerTests {
             assertThat(response.data().ai()).isEqualTo("UNAVAILABLE");
             // Without a database the AI settings are not read at all.
             assertThat(aiReads).hasValue(0);
-        } finally {
-            probe.shutdown();
         }
     }
 
@@ -63,9 +60,8 @@ class HealthControllerTests {
         when(dataSource.getConnection()).thenReturn(invalid, valid);
 
         AtomicLong now = new AtomicLong(1_000L);
-        DatabaseHealthProbe probe = new DatabaseHealthProbe(dataSource, () -> false, now::get);
-        HealthController health = new HealthController(probe);
-        try {
+        try (var probe = new DatabaseHealthProbe(dataSource, () -> false, now::get)) {
+            HealthController health = new HealthController(probe);
             var firstDown = health.getHealth();
             assertThat(firstDown.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
             assertThat(firstDown.getBody().data().status()).isEqualTo("DOWN");
@@ -74,7 +70,7 @@ class HealthControllerTests {
             var cachedDown = health.getHealth();
             assertThat(cachedDown.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
             assertThat(cachedDown.getBody().data().status()).isEqualTo("DOWN");
-            verify(dataSource, times(1)).getConnection();
+            verify(dataSource).getConnection();
 
             // After TTL expires, probe re-checks and observes recovery.
             now.addAndGet(Duration.ofSeconds(3).toNanos());
@@ -86,8 +82,6 @@ class HealthControllerTests {
             assertThat(recovered.message()).isEqualTo("Service is running");
             assertThat(recovered.data().status()).isEqualTo("UP");
             verify(dataSource, times(2)).getConnection();
-        } finally {
-            probe.shutdown();
         }
     }
 
@@ -112,16 +106,15 @@ class HealthControllerTests {
             return true;
         };
         AtomicLong now = new AtomicLong(1_000L);
-        DatabaseHealthProbe probe = new DatabaseHealthProbe(dataSource, aiCheck, now::get);
-        HealthController health = new HealthController(probe);
-        try {
+        try (var probe = new DatabaseHealthProbe(dataSource, aiCheck, now::get)) {
+            HealthController health = new HealthController(probe);
             for (int request = 0; request < 5; request++) {
                 var entity = health.getHealth();
                 assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.OK);
                 assertThat(entity.getBody().data().ai()).isEqualTo("AVAILABLE");
             }
             assertThat(aiReads).hasValue(1);
-            verify(dataSource, times(1)).getConnection();
+            verify(dataSource).getConnection();
 
             now.addAndGet(Duration.ofSeconds(4).toNanos());
             settingsUnreadable.set(true);
@@ -130,8 +123,6 @@ class HealthControllerTests {
             assertThat(entity.getBody().data().status()).isEqualTo("UP");
             assertThat(entity.getBody().data().ai()).isEqualTo("UNAVAILABLE");
             assertThat(aiReads).hasValue(2);
-        } finally {
-            probe.shutdown();
         }
     }
 
@@ -148,14 +139,10 @@ class HealthControllerTests {
         AiProperties switchedOff = new AiProperties();
         switchedOff.setApiKey("server-key");
 
-        DatabaseHealthProbe on = new DatabaseHealthProbe(dataSource, AiTestSupport.availability(configured));
-        DatabaseHealthProbe off = new DatabaseHealthProbe(dataSource, AiTestSupport.availability(switchedOff));
-        try {
+        try (var on = new DatabaseHealthProbe(dataSource, AiTestSupport.availability(configured));
+                var off = new DatabaseHealthProbe(dataSource, AiTestSupport.availability(switchedOff))) {
             assertThat(new HealthController(on).getHealth().getBody().data().ai()).isEqualTo("AVAILABLE");
             assertThat(new HealthController(off).getHealth().getBody().data().ai()).isEqualTo("UNAVAILABLE");
-        } finally {
-            on.shutdown();
-            off.shutdown();
         }
     }
 
@@ -185,8 +172,7 @@ class HealthControllerTests {
         });
 
         AtomicLong now = new AtomicLong(1_000L);
-        DatabaseHealthProbe probe = new DatabaseHealthProbe(stalled, () -> false, now::get, 400L);
-        try {
+        try (var probe = new DatabaseHealthProbe(stalled, () -> false, now::get, 400L)) {
             // Warm up the background worker thread and Mockito stub before engaging the stall.
             assertThat(probe.check().databaseUp()).isTrue();
             now.addAndGet(Duration.ofSeconds(4).toNanos());
@@ -206,7 +192,6 @@ class HealthControllerTests {
             assertThat(awaitDatabaseUp(probe, now)).isTrue();
         } finally {
             release.countDown();
-            probe.shutdown();
         }
     }
 
@@ -225,8 +210,7 @@ class HealthControllerTests {
         });
 
         AtomicLong now = new AtomicLong(1_000L);
-        DatabaseHealthProbe probe = new DatabaseHealthProbe(dataSource, () -> false, now::get, 500L);
-        try {
+        try (var probe = new DatabaseHealthProbe(dataSource, () -> false, now::get, 500L)) {
             Thread.currentThread().interrupt();
             assertThat(probe.check().databaseUp()).isFalse();
             assertThat(Thread.interrupted()).isTrue();
@@ -237,7 +221,6 @@ class HealthControllerTests {
         } finally {
             release.countDown();
             Thread.interrupted();
-            probe.shutdown();
         }
     }
 

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
-import { AMIRA, MY_CLASS, numberIn, rankName, sidebarStatus, signInAmira } from './studentSupport'
-import { API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, sidebar, test, toast } from './support'
+import { AMIRA, MY_CLASS, rankName, sidebarStatus, signInAmira } from './studentSupport'
+import { API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, numberIn, sidebar, test, toast } from './support'
 
 const AI_OFF = {
   CHAT_TUTOR: false,
@@ -33,6 +33,7 @@ test('the AI endpoints say the AI is unavailable instead of making up an answer'
   const unavailable = 'AI tutor is currently unavailable. Please try again later.'
 
   const status = await request.get(`${API_BASE_URL}/ai/status`, { headers })
+  expect(status.status()).toBe(200)
   const { features } = ((await status.json()) as { data: { features: Record<string, boolean> } }).data
   expect(features).toEqual(AI_OFF)
   // The chat answers as a server-sent event stream; its final `complete` event carries the outcome.
@@ -78,8 +79,8 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       await unreadFilter.click()
       const firstButton = page.getByTestId('notification-mark-read').first()
       const label = await firstButton.getAttribute('aria-label')
-      expect(label).toBeTruthy()
-      const staleButton = second.getByRole('button', { name: label!, exact: true }).first()
+      if (!label) throw new Error('Missing accessible name on the mark-as-read button')
+      const staleButton = second.getByRole('button', { name: label, exact: true }).first()
       await expect(staleButton).toBeVisible()
       const all = await numberIn(second.getByTestId('notifications-filter-all').textContent(), /(\d+)/)
       const read = await numberIn(second.getByTestId('notifications-filter-read').textContent(), /(\d+)/)
@@ -135,6 +136,8 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       const response = await readAll
       expect(response.ok(), `PATCH /api/v1/notifications/read-all returned HTTP ${response.status()}`).toBe(true)
       markedIds = ((await response.json()) as { data?: number[] }).data ?? []
+      expect(markedIds).toHaveLength(unread)
+      expect(new Set(markedIds).size).toBe(unread)
       const marked = toast(page, 'All notifications marked as read.')
       await expect(marked).toBeVisible()
       const undo = marked.getByRole('button', { name: 'Undo' })
@@ -246,7 +249,8 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       banner.evaluate(async (element) => {
         await element.ownerDocument.fonts.ready
         const { top, height, bottom } = element.getBoundingClientRect()
-        const panel = element.nextElementSibling!
+        const panel = element.nextElementSibling
+        if (!panel) throw new Error('Missing AI panel below the status banner')
         return { top, height, gapBelow: panel.getBoundingClientRect().top - bottom }
       })
     const initialLayout = await bannerLayout()
@@ -285,7 +289,9 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     await page.route(/\/api\/v1\/ai\/practice-checks(?:$|\?)/, async (route) => {
       const request = route.request()
       if (request.method() !== 'POST') return route.continue()
-      const body = new Response(new Uint8Array(request.postDataBuffer()!), { headers: request.headers() })
+      const bytes = request.postDataBuffer()
+      if (!bytes) throw new Error('Missing practice check request body')
+      const body = new Response(new Uint8Array(bytes), { headers: request.headers() })
       const form = await body.formData()
       const type = form.get('type')
       const targetText = form.get('targetText')
@@ -428,7 +434,9 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       else if (weeklyChange > 0) await expect(row.locator('.progress-skill-change')).toHaveText(`+${weeklyChange}`)
       await expect(row.getByRole('progressbar', { name: label })).toHaveAttribute('aria-valuenow', String(percent))
     }
-    const { label, tab } = SKILLS[weakest]!
+    const weakestSkill = SKILLS[weakest]
+    if (!weakestSkill) throw new Error(`Unexpected weakest skill ${weakest}`)
+    const { label, tab } = weakestSkill
     await expect(card).toContainText(`Weakest right now: ${label}.`)
     await card.getByRole('link', { name: `Practise ${label.toLowerCase()}` }).click()
     await expect(page).toHaveURL(new RegExp(`/student/practice/${tab}$`))

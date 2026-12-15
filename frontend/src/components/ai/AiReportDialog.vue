@@ -91,7 +91,7 @@ const emit = defineEmits<{ close: []; sent: [] }>()
 
 const { t } = useI18n()
 /** A score has its own reason. The dialog opens anew for each target. */
-const featureReasons: readonly AiResponseReportReason[] =
+const featureReasons: readonly [AiResponseReportReason, ...AiResponseReportReason[]] =
   props.payload.featureKey === 'PRACTICE_CHECK'
     ? ['SCORE_SEEMS_WRONG', 'INCORRECT_CONTENT', 'INAPPROPRIATE_CONTENT', 'OTHER']
     : ['INCORRECT_CONTENT', 'UNCLEAR_EXPLANATION', 'INAPPROPRIATE_CONTENT', 'OTHER']
@@ -103,7 +103,7 @@ const reasons: readonly AiResponseReportReason[] =
 const baseId = useId()
 const isHint = props.payload.featureKey === 'HINT'
 const testIdPrefix = isHint ? 'hint-report' : 'ai-report'
-const reason = ref<AiResponseReportReason>(props.defaultReason ?? reasons[0]!)
+const reason = ref<AiResponseReportReason>(props.defaultReason ?? featureReasons[0])
 
 function reasonLabel(option: AiResponseReportReason): string {
   if (isHint && option === 'INCORRECT_CONTENT') return t('aiSafety.hintReasonWrong')

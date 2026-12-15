@@ -15,7 +15,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
@@ -112,16 +111,11 @@ class HttpAiProviderClientTests {
             props.setModelName("gpt-test");
             props.setTimeoutSeconds(5);
 
-            var client = new AiProviderClient(props, new RestTemplateBuilder());
-            try {
-                AiProviderResult result = client.generateText(AiTestSupport.target(props),
-                        new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null));
-                assertThat(result.success()).isFalse();
-                assertThat(result.errorSummary()).isEqualTo("Provider answered with HTTP 307.");
-                assertThat(redirectedHit).isFalse();
-            } finally {
-                client.close();
-            }
+            AiProviderResult result = AiTestSupport.generate(props,
+                    new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null));
+            assertThat(result.success()).isFalse();
+            assertThat(result.errorSummary()).isEqualTo("Provider answered with HTTP 307.");
+            assertThat(redirectedHit).isFalse();
         }
     }
 

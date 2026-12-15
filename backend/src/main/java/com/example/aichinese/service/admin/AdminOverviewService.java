@@ -2,7 +2,6 @@ package com.example.aichinese.service.admin;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +17,7 @@ import com.example.aichinese.dto.admin.AdminDashboardResponse;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.AiResponseReportStatus;
 import com.example.aichinese.entity.enums.ContentStatus;
+import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
@@ -118,10 +118,7 @@ public class AdminOverviewService {
 
     /** Classes and lessons per status, each lesson once (a working copy is not a lesson); every status is present. */
     private Map<ContentStatus, Long> contentByStatus() {
-        Map<ContentStatus, Long> counts = new EnumMap<>(ContentStatus.class);
-        for (ContentStatus status : ContentStatus.values()) {
-            counts.put(status, 0L);
-        }
+        Map<ContentStatus, Long> counts = EnumLookups.zeroCounts(ContentStatus.class);
         coursePackageRepository.classAndLessonCounts()
                 .forEach(row -> counts.merge(row.getStatus(), row.getCount(), Long::sum));
         return counts;
@@ -129,10 +126,7 @@ public class AdminOverviewService {
 
     /** Every status is present; the column only holds these values (chk_ai_usage_logs_status). */
     private Map<AiRequestStatus, Long> aiRequestsByStatus() {
-        Map<AiRequestStatus, Long> counts = new EnumMap<>(AiRequestStatus.class);
-        for (AiRequestStatus status : AiRequestStatus.values()) {
-            counts.put(status, 0L);
-        }
+        Map<AiRequestStatus, Long> counts = EnumLookups.zeroCounts(AiRequestStatus.class);
         for (AiUsageLogRepository.FeatureStatusCount row : aiUsageLogRepository.countByFeatureAndStatus()) {
             counts.merge(row.status(), row.count(), Long::sum);
         }
@@ -184,7 +178,7 @@ public class AdminOverviewService {
     private QuizStatistics quizStatistics(LocalDateTime start, LocalDateTime end) {
         return entityManager.createQuery("""
                         select sum(s.totalPercent) / sum(s.attempts),
-                               count(case when s.totalPercent < :threshold * s.attempts then 1 end)
+                               count(s.attempts) filter (where s.totalPercent < :threshold * s.attempts)
                         from (
                             select sum(100.0D * a.score / a.maxScore) as totalPercent, count(a) as attempts
                         """ + SCORED_ATTEMPTS_IN_PERIOD + " group by a.student.id) s", QuizStatistics.class)

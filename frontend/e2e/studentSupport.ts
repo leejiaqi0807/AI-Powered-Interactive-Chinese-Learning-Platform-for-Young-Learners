@@ -20,13 +20,6 @@ export async function signInAmira(page: Page, redirect?: string): Promise<void> 
   if (!redirect) await expect(page).toHaveURL(/\/student\/home$/)
 }
 
-/** The first number a pattern captures in a text on the page. */
-export async function numberIn(text: string | Promise<string | null>, pattern: RegExp): Promise<number> {
-  const match = pattern.exec((await text) ?? '')
-  expect(match, `${pattern} in the page text`).not.toBeNull()
-  return Number(match![1])
-}
-
 /** The sidebar's status card with the total XP ("Rank 3 · Regular 279 XP · 7-day streak"). */
 export function sidebarStatus(page: Page): Locator {
   return page.getByRole('link', { name: /\d+ XP · / })

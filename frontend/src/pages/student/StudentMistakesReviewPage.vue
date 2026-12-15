@@ -13,22 +13,14 @@
     <p class="sr-only" role="status">{{ doneAnnouncement }}</p>
 
     <div class="focus-stage">
-      <StatePanel
-        v-if="review.loading.value"
+      <ResourcePanel
+        v-if="review.loading.value || review.error.value"
         heading-tag="h2"
-        tone="loading"
-        :title="t('learn.reviewLoading')"
-        :message="t('learn.reviewLoadingHint')"
         spacious
-      />
-      <StatePanel
-        v-else-if="review.error.value"
-        heading-tag="h2"
-        tone="error"
-        :title="t('learn.reviewError')"
-        :message="review.error.value"
-        spacious
-        @retry="review.reload"
+        :resource="review"
+        :loading-title="t('learn.reviewLoading')"
+        :loading-message="t('learn.reviewLoadingHint')"
+        :error-title="t('learn.reviewError')"
       />
       <StatePanel
         v-else-if="!questions.length"
@@ -152,12 +144,13 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 
 import { mistakesApi } from '@/api/learn'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
@@ -168,8 +161,8 @@ import QuestionStage from '@/components/learn/QuestionStage.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import { useQuestionRun } from '@/components/learn/useQuestionRun'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { usePageNavigation } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
-import { useToast } from '@/composables/useToast'
 import { learnBundle } from '@/plugins/learnMessages'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { stepProgress } from '@/utils/format'
@@ -181,9 +174,8 @@ import '@/styles/learn-shared.css'
  * learner is stuck; leaving asks first once something is answered. The done screen leads with the XP, the mistakes
  * cleared and those left for later; a review that passes a rank opens the rank-up dialog.
  */
-const router = useRouter()
 const { t } = useLocalMessages({ learn: learnBundle })
-const { toast, showToast } = useToast()
+const { toast, showToast, openPage } = usePageNavigation()
 
 const review = useResource(mistakesApi.review)
 const leaving = ref(false)
@@ -286,7 +278,7 @@ function requestLeave(): void {
 
 function leave(): void {
   leaving.value = false
-  void router.push({ name: 'student-practice', params: { type: 'mistakes' } })
+  openPage({ name: 'student-practice', params: { type: 'mistakes' } })
 }
 </script>
 

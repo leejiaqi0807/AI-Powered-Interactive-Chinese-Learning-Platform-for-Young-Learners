@@ -133,7 +133,7 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
-import type { ToastMessage } from '@/composables/useToast'
+import type { ToastEvent } from '@/composables/useToast'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import type { PracticeCheck } from '@/types/ai'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -151,7 +151,7 @@ defineProps<{
 }>()
 const emit = defineEmits<{
   report: [check: PracticeCheck]
-  toast: [message: ToastMessage, action?: { label: string; run: () => void }]
+  toast: ToastEvent
 }>()
 
 const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })

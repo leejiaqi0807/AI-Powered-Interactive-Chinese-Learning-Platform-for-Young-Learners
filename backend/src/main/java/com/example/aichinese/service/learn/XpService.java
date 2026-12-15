@@ -120,12 +120,12 @@ public class XpService {
 
     @Transactional(readOnly = true)
     public TodayResponse today(SecurityUserDetails currentUser) {
-        return today(accessService.requireStudent(currentUser));
+        return dailyProgress(accessService.requireStudent(currentUser), clock.today());
     }
 
+    /** Use the same platform day throughout a Home response, even across midnight. */
     @Transactional(readOnly = true)
-    public TodayResponse today(StudentProfile student) {
-        LocalDate today = clock.today();
+    public TodayResponse dailyProgress(StudentProfile student, LocalDate today) {
         LocalDate weekStart = today.minusDays(WEEK_DAYS - 1L);
         Set<LocalDate> reached = goalDays(student, weekStart, today);
         int earned = todayXp(student, today);

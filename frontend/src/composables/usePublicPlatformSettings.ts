@@ -1,4 +1,4 @@
-import { computed, readonly, ref } from 'vue'
+import { computed, onBeforeUnmount, readonly, ref, watch } from 'vue'
 
 import { publicApi } from '@/api/services'
 import { useResource } from '@/composables/useResource'
@@ -19,16 +19,31 @@ export function canTalkWithXiaomei(textConversationAvailable: boolean, liveVideo
  */
 export function usePublicPlatformSettings() {
   const answered = ref(false)
-  const { data: settings, reload } = useResource(async () => {
+  // useResource drops superseded results. Also suppress the retry itself once a read is obsolete.
+  let generation = 0
+  onBeforeUnmount(() => {
+    generation++
+  })
+  const {
+    data: settings,
+    reload,
+    pending,
+  } = useResource(async () => {
+    const request = ++generation
     try {
       return await publicApi.platformSettings()
-    } catch {
-      // Retry once if the server was restarting or briefly unreachable.
-      return await publicApi.platformSettings()
-    } finally {
-      answered.value = true
+    } catch (reason) {
+      if (request !== generation) throw reason
+      return publicApi.platformSettings()
     }
   })
+  watch(
+    pending,
+    () => {
+      answered.value = true
+    },
+    { once: true },
+  )
 
   const liveVideoDeploymentId = computed(() => settings.value?.liveVideoDeploymentId ?? null)
   return { settings: readonly(settings), answered: readonly(answered), reload, liveVideoDeploymentId }

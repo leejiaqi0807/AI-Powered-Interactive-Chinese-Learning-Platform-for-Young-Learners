@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 
 import { stubSpeech } from '@/test/fakeSpeech'
+import { deferred } from '@/test/helpers'
 
 /** A recorder whose state the test sets; start() and stop() are spies. */
 const recorder = vi.hoisted(() => ({ current: null as null | ReturnType<typeof fakeRecorder> }))
@@ -23,7 +24,10 @@ function fakeRecorder(supported = true) {
   }
 }
 
-vi.mock('@/composables/useAudioRecorder', () => ({ useAudioRecorder: () => recorder.current }))
+vi.mock('@/composables/useAudioRecorder', async (original) => ({
+  ...(await original<typeof import('@/composables/useAudioRecorder')>()),
+  useAudioRecorder: () => recorder.current,
+}))
 
 import SayStep from './SayStep.vue'
 
@@ -152,6 +156,43 @@ describe('SayStep (say a phrase from the lesson)', () => {
     await wrapper.get('audio').trigger('play')
     expect(wrapper.get('[data-testid="say-play"]').text()).toBe('Stop')
     expect(wrapper.get('[data-testid="say-play"]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('stops a preview started during the permission check before opening the microphone', async () => {
+    const permission = deferred<{ state: PermissionState }>()
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: () => permission.promise } })
+    const wrapper = mountStep()
+    recorder.current!.previewUrl.value = 'blob:first'
+    await flushPromises()
+    const audio = wrapper.get('audio').element
+    const play = deferred<void>()
+    vi.spyOn(audio, 'play').mockReturnValue(play.promise)
+    await wrapper.get('[data-testid="say-record"]').trigger('click')
+    const pause = vi.spyOn(audio, 'pause').mockClear()
+    await wrapper.get('[data-testid="say-play"]').trigger('click')
+    await wrapper.get('audio').trigger('play')
+    permission.resolve({ state: 'granted' })
+    await flushPromises()
+    expect(pause).toHaveBeenCalledBefore(recorder.current!.start)
+    play.reject(new Error('stopped'))
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('ignores a stale preview error after a successful retry', async () => {
+    const wrapper = mountStep()
+    recorder.current!.previewUrl.value = 'blob:first'
+    await flushPromises()
+    const first = deferred<void>()
+    vi.spyOn(wrapper.get('audio').element, 'play').mockReturnValueOnce(first.promise).mockResolvedValueOnce(undefined)
+    const play = wrapper.get('[data-testid="say-play"]')
+    await play.trigger('click')
+    await play.trigger('click')
+    await wrapper.get('audio').trigger('play')
+    first.reject(new Error('late failure'))
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(play.attributes('aria-pressed')).toBe('true')
   })
 
   it('keeps model speech out of an active microphone recording and restores it afterwards', async () => {

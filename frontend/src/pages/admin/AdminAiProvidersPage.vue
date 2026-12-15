@@ -4,20 +4,13 @@
     <AdminAiTabs />
 
     <!-- Only before the first answer: a later reload keeps every card (and its unsaved draft) on screen. -->
-    <StatePanel
-      v-if="!providers && resource.loading.value"
+    <ResourcePanel
+      v-if="!providers && (resource.loading.value || resource.error.value)"
       heading-tag="h2"
-      tone="loading"
-      :title="t('adminAi.providers.loading')"
-      :message="t('adminAi.providers.loadingHint')"
-    />
-    <StatePanel
-      v-else-if="!providers && resource.error.value"
-      heading-tag="h2"
-      tone="error"
-      :title="t('adminAi.providers.loadError')"
-      :message="resource.error.value"
-      @retry="resource.reload"
+      :resource="resource"
+      :loading-title="t('adminAi.providers.loading')"
+      :loading-message="t('adminAi.providers.loadingHint')"
+      :error-title="t('adminAi.providers.loadError')"
     />
 
     <template v-else-if="providers">
@@ -88,15 +81,7 @@
       @cancel="closeApplyAll"
       @confirm="applyAll"
     />
-    <ConfirmDialog
-      :open="leaveTarget !== null"
-      :title="t('adminAi.providers.leaveTitle')"
-      :message="t('adminAi.providers.leaveMessage')"
-      :confirm-label="t('adminAi.providers.leaveConfirm')"
-      :cancel-label="t('adminAi.providers.leaveKeep')"
-      @cancel="leaveTarget = null"
-      @confirm="leaveWithoutSaving"
-    />
+    <ConfirmDialog v-bind="leaveDialog" :message="t('adminAi.providers.leaveMessage')" />
     <AppToast :message="toast" />
   </div>
 </template>
@@ -112,7 +97,7 @@ import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import StatePanel from '@/components/common/StatePanel.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
@@ -212,10 +197,7 @@ function markDirty(feature: AiProviderFeature, isDirty: boolean): void {
   if (isDirty) dirtyFeatures.add(feature)
   else dirtyFeatures.delete(feature)
 }
-const { leaveTarget, leaveWithoutSaving, trackSave } = useEditorLeaveGuard(
-  (route) => route.name === 'admin-ai-providers',
-  dirty,
-)
+const { leaveDialog, trackSave } = useEditorLeaveGuard((route) => route.name === 'admin-ai-providers', dirty)
 
 // "Use these settings for all text features", after a confirmation.
 const applyFrom = shallowRef<AdminAiFeatureConfig | null>(null)

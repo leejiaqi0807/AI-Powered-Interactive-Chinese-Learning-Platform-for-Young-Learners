@@ -5,6 +5,7 @@ import type { AuditEntry } from '@/types/ops'
 
 import { i18n } from '@/plugins/i18n'
 import { deferred, pageOf } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 
 const overview = vi.hoisted(() => ({
@@ -68,12 +69,14 @@ describe('AdminAuditLogPage', () => {
 
     expect(overview.auditLog).toHaveBeenCalledWith({ page: 0, size: 10 })
     const rows = wrapper.findAll('[data-testid="admin-audit-row"]')
-    expect(rows[0].text()).toContain('Account deactivated')
-    expect(rows[0].text()).toContain('Daniel Tan')
-    expect(rows[0].text()).toContain('Nur Admin')
-    expect(rows[1].text()).toContain('Class published')
-    expect(rows[1].text()).toContain('Everyday Conversations')
-    expect(rows[1].text()).toContain('System')
+    const newest = itemAt(rows, 0).text()
+    const previous = itemAt(rows, 1).text()
+    expect(newest).toContain('Account deactivated')
+    expect(newest).toContain('Daniel Tan')
+    expect(newest).toContain('Nur Admin')
+    expect(previous).toContain('Class published')
+    expect(previous).toContain('Everyday Conversations')
+    expect(previous).toContain('System')
     // A tab-less list: the bar says how many there are, once.
     expect(wrapper.get('nav.pagination .pagination-info').text()).toBe('412 events')
     // The action filter names each action the log has, as the rows do, in alphabetical order.
@@ -385,7 +388,7 @@ describe('AdminAuditLogPage', () => {
     const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log')
     expect(wrapper.find('[data-testid="admin-audit-drawer"]').exists()).toBe(false)
 
-    await wrapper.findAll('[data-testid="admin-audit-row"]')[0].trigger('click')
+    await wrapper.get('[data-testid="admin-audit-row"]').trigger('click')
     await flushPromises()
 
     expect(router.currentRoute.value.query.entry).toBe('5')
@@ -477,6 +480,7 @@ describe('AdminAuditLogPage', () => {
     await wrapper.get('[data-testid="admin-audit-export"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Export failed')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
   it.each(['success', 'failure'])('keeps the newer linked entry after an older request %s', async (outcome) => {

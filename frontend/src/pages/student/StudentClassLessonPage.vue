@@ -228,8 +228,8 @@ const classRoute = computed(() =>
 )
 
 const needsEnrollment = computed(() => resource.errorStatus.value === 409)
-const loadError = computed(() => (needsEnrollment.value ? null : resource.error.value))
-const loading = computed(() => resource.loading.value || needsEnrollment.value)
+const loadError = resource.error
+const loading = computed(() => resource.loading.value || (needsEnrollment.value && !redirectFailed.value))
 const reporting = ref(false)
 const { failure: videoProgressFailure, error: videoProgressError } = useRequestFailure()
 const { guardRequest } = useStaleGuard()
@@ -242,7 +242,7 @@ watch(lessonId, () => {
 })
 
 // The lesson id is global; a bookmarked URL may carry a different class in its parent segment.
-usePageRedirect(() => {
+const { redirectFailed } = usePageRedirect(() => {
   if (needsEnrollment.value) return { name: 'unauthorized', query: { redirect: route.fullPath } }
   const current = lesson.value
   const id = lessonId.value

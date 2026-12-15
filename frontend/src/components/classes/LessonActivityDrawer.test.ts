@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
+import { itemAt } from '@/test/itemAt'
 import { editorActivity } from '@/test/lessonEditorFixtures'
 import type { EditorActivity } from '@/types/adminClasses'
 import type { ClassActivityType } from '@/types/classes'
@@ -38,7 +39,7 @@ describe('LessonActivityDrawer', () => {
     await wrapper.get('[data-testid="activity-title"]').setValue(' Hawker Food Words ')
     const inputs = wrapper.findAll('.lesson-rows-grid:not(.is-head) input')
     for (const [index, value] of ['鸡饭', 'jīfàn', 'chicken rice', '茶', 'chá', 'tea'].entries()) {
-      await inputs[index]!.setValue(value)
+      await itemAt(inputs, index).setValue(value)
     }
     expect(save().disabled).toBe(false)
     await wrapper.get('form').trigger('submit')
@@ -86,7 +87,7 @@ describe('LessonActivityDrawer', () => {
     expect(wrapper.get('.lesson-rows-head button').text()).toBe('Add card')
     const inputs = wrapper.findAll('.lesson-rows-grid:not(.is-head) input')
     for (const [index, value] of [' 鸡饭 ', 'jīfàn', 'chicken rice', '面', 'miàn', 'noodles'].entries()) {
-      await inputs[index]!.setValue(value)
+      await itemAt(inputs, index).setValue(value)
     }
     await wrapper.get('form').trigger('submit')
 

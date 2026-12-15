@@ -142,6 +142,42 @@ describe('speech', () => {
     ])
   })
 
+  it('treats an inaccessible voice list as unavailable', () => {
+    synthesis.getVoices.mockImplementation(() => {
+      throw new Error('Speech service unavailable')
+    })
+    expect(mandarinVoice()).toBeNull()
+    expect(speakChinese('你好')).toBe(false)
+    expect(synthesis.speak).not.toHaveBeenCalled()
+  })
+
+  it('keeps an existing reading if the new utterance cannot be constructed', () => {
+    const first = vi.fn()
+    expect(speakChinese('你好', false, first)).toBe(true)
+    vi.stubGlobal(
+      'SpeechSynthesisUtterance',
+      class {
+        constructor() {
+          throw new Error('Speech service unavailable')
+        }
+      },
+    )
+    expect(speakChinese('谢谢')).toBe(false)
+    synthesis.utterance().onend?.()
+    expect(first).toHaveBeenCalledExactlyOnceWith(false, 'ended')
+  })
+
+  it('clears the listener even when the browser refuses to cancel playback', () => {
+    const listener = vi.fn()
+    speakChinese('你好', false, listener)
+    synthesis.cancel.mockImplementationOnce(() => {
+      throw new Error('Speech service unavailable')
+    })
+    expect(() => stopSpeaking()).not.toThrow()
+    synthesis.utterance().onend?.()
+    expect(listener).toHaveBeenCalledExactlyOnceWith(false, 'cancelled')
+  })
+
   it('does nothing where the browser has no speech synthesis', () => {
     Reflect.deleteProperty(window, 'speechSynthesis')
 

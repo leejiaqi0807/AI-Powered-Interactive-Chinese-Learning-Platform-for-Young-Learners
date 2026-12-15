@@ -1,5 +1,6 @@
 import { messageKey } from '@/utils/serverMessages'
 
+import { itemAt } from './itemAt'
 import {
   declaredType,
   depthStep,
@@ -50,6 +51,27 @@ type Sink = {
   template: MessageParts
 }
 
+/** A recursive caller can keep appending text, so comparing complete templates alone cannot stop cycles. */
+class ForwardingQueue<T extends Sink> {
+  private readonly entries = new Map<string, { sink: T; path: string[] }>()
+  private path: string[] = []
+
+  add(sink: T): void {
+    const target = `${sink.cls}.${sink.name}/${sink.arity}`
+    if (this.path.includes(target)) throw new Error(`Cyclic message forwarding at ${target}.`)
+    const key = JSON.stringify(sink)
+    if (!this.entries.has(key)) this.entries.set(key, { sink, path: [...this.path, target] })
+  }
+
+  follow(visit: (sink: T) => void): void {
+    // Map iteration includes any new callers queued by visit.
+    for (const { sink, path } of this.entries.values()) {
+      this.path = path
+      visit(sink)
+    }
+  }
+}
+
 type MessageSink = Sink & {
   /** Record component index when `kind === 'new'`. */
   fieldIndex: number | null
@@ -82,12 +104,14 @@ function isAllLiterals(parts: MessageParts): parts is Array<{ lit: string }> {
 }
 
 function isNullHole(parts: MessageParts): boolean {
-  return parts.length === 1 && 'hole' in parts[0] && parts[0].hole === 'null'
+  const [part] = parts
+  return parts.length === 1 && !!part && 'hole' in part && part.hole === 'null'
 }
 
 function singleLiteral(alternatives: readonly MessageParts[]): string | null {
-  if (alternatives.length !== 1 || !isAllLiterals(alternatives[0])) return null
-  return alternatives[0].map((part) => part.lit).join('')
+  const [parts] = alternatives
+  if (alternatives.length !== 1 || !parts || !isAllLiterals(parts)) return null
+  return parts.map((part) => part.lit).join('')
 }
 
 /** Replaces unresolved parameter/record placeholders with opaque `{}` holes. */
@@ -122,7 +146,7 @@ function substituteSlots(
       if (!('param' in part)) return [part]
       const index = slots.indexOf(part.param)
       if (index < 0) return [part]
-      const value = combination[index]
+      const value = itemAt(combination, index)
       if (isAllLiterals(value)) substitutedLiteral = true
       return value
     })
@@ -140,7 +164,7 @@ function findTopLevelTernary(
   let question = -1
   let pending = 0
   for (let k = from; k < to; k++) {
-    depth += depthStep(tokens[k])
+    depth += depthStep(itemAt(tokens, k))
     if (depth !== 0) continue
     if (isMark(tokens[k], '?') && !isWildcardQuestion(tokens, k)) {
       if (pending === 0) question = k
@@ -212,8 +236,9 @@ export class BackendMessageExtractor {
   private indexCallsAndRecords(file: JavaFile) {
     const t = file.tokens
     for (let k = 1; k < t.length - 1; k++) {
-      if (t[k].kind !== 'word' || !isMark(t[k + 1], '(')) continue
-      const name = t[k].value
+      const token = t[k]
+      if (token?.kind !== 'word' || !isMark(t[k + 1], '(')) continue
+      const name = token.value
       const calls = this.calls.get(name) ?? []
       calls.push({ file, index: k })
       this.calls.set(name, calls)
@@ -222,7 +247,7 @@ export class BackendMessageExtractor {
       components.forEach(([s, e], index) => {
         const name = lastWord(t, s, e)
         const records = this.recordComponents.get(name) ?? []
-        records.push({ record: t[k].value, index, arity: components.length })
+        records.push({ record: token.value, index, arity: components.length })
         this.recordComponents.set(name, records)
       })
     }
@@ -258,7 +283,7 @@ export class BackendMessageExtractor {
         !groups.some(
           (group, i) =>
             group.some((alt) => alt.some((part) => 'lit' in part)) &&
-            !this.isNumericOperand(file, ...operands[i], method),
+            !this.isNumericOperand(file, ...itemAt(operands, i), method),
         )
       )
         return [[{ hole: parenthesised }]]
@@ -276,13 +301,15 @@ export class BackendMessageExtractor {
   private isNumericOperand(file: JavaFile, from: number, to: number, method: JavaMethod | null): boolean {
     const t = file.tokens
     const size = to - from
-    if (size === 1 && t[from].kind === 'number') return true
-    if (size === 1 && t[from].kind === 'word') {
-      const type = declaredType(file, method, t[from].value, from)
+    const first = t[from]
+    if (size === 1 && first?.kind === 'number') return true
+    if (size === 1 && first?.kind === 'word') {
+      const type = declaredType(file, method, first.value, from)
       return type !== null && NUMERIC_TYPES.has(type)
     }
-    if (size === 3 && t[from + 1].value === '.' && this.classes.has(t[from].value)) {
-      return this.classes.get(t[from].value)!.constants.get(t[from + 2].value)?.numeric === true
+    const member = t[from + 2]
+    if (size === 3 && first && member && isMark(t[from + 1], '.')) {
+      return this.classes.get(first.value)?.constants.get(member.value)?.numeric === true
     }
     return false
   }
@@ -323,26 +350,24 @@ export class BackendMessageExtractor {
         .slice(from, to)
         .map((token) => (token.kind === 'text' ? JSON.stringify(token.value) : token.value))
         .join('')
-    if (size === 1 && t[from].kind === 'text') return [[{ lit: t[from].value }]]
-    if (size === 1 && t[from].kind === 'number' && /^[0-9]+[lL]?$/.test(t[from].value)) {
-      return [[{ lit: t[from].value.replace(/[lL]$/, '') }]]
+    const first = t[from]
+    if (size === 1 && first?.kind === 'text') return [[{ lit: first.value }]]
+    if (size === 1 && first?.kind === 'number' && /^[0-9]+[lL]?$/.test(first.value)) {
+      return [[{ lit: first.value.replace(/[lL]$/, '') }]]
     }
-    if (size === 1 && t[from].kind === 'word') {
-      const name = t[from].value
+    if (size === 1 && first?.kind === 'word') {
+      const name = first.value
       if (method?.params.includes(name)) return [[{ param: method.params.indexOf(name), text: name }]]
       const local = method ? this.localVariable(file, method, name, from) : null
       if (local) return local
       const constant = this.constant(file, name)
       if (constant) return constant
     }
-    if (
-      size === 3 &&
-      t[from].kind === 'word' &&
-      isMark(t[from + 1], '.') &&
-      t[from + 2].kind === 'word' &&
-      this.classes.has(t[from].value)
-    ) {
-      const constant = this.constant(this.classes.get(t[from].value)!, t[from + 2].value)
+    const member = t[from + 2]
+    const qualified = first?.kind === 'word' && isMark(t[from + 1], '.') && member?.kind === 'word'
+    if (size === 3 && qualified) {
+      const owner = this.classes.get(first.value)
+      const constant = owner && this.constant(owner, member.value)
       if (constant) return constant
     }
     if (isMark(t[from], '(') && matchClose(t, from) === to - 1) {
@@ -356,23 +381,16 @@ export class BackendMessageExtractor {
       if (returned) return returned
     }
     // A fixed-message helper, or `value.component()` of a record that carries the message.
-    if (
-      size === 5 &&
-      t[from].kind === 'word' &&
-      isMark(t[from + 1], '.') &&
-      t[from + 2].kind === 'word' &&
-      isMark(t[from + 3], '(') &&
-      isMark(t[from + 4], ')')
-    ) {
-      const owner = this.classes.get(t[from].value)
-      const getter = owner?.methods.find((m) => m.name === t[from + 2].value && m.params.length === 0)
+    if (size === 5 && qualified && isMark(t[from + 3], '(') && isMark(t[from + 4], ')')) {
+      const owner = this.classes.get(first.value)
+      const getter = owner?.methods.find((m) => m.name === member.value && m.params.length === 0)
       const body = owner && getter ? owner.tokens.slice(getter.start + 1, getter.end) : []
-      if (body.length === 3 && isWord(body[0], 'return') && body[1].kind === 'text' && isMark(body[2], ';')) {
+      if (body.length === 3 && isWord(body[0], 'return') && body[1]?.kind === 'text' && isMark(body[2], ';')) {
         return [[{ lit: body[1].value }]]
       }
-      const records = this.recordComponents.get(t[from + 2].value)
+      const records = this.recordComponents.get(member.value)
       if (records && !owner) {
-        const receiverType = declaredType(file, method, t[from].value, from)
+        const receiverType = declaredType(file, method, first.value, from)
         const matched = receiverType ? records.filter((r) => r.record === receiverType) : records
         if (matched.length) {
           const text = sourceText()
@@ -405,7 +423,7 @@ export class BackendMessageExtractor {
    */
   private helperTexts(file: JavaFile, helper: JavaMethod): MessageParts[] | null {
     const t = file.tokens
-    if (t[helper.start + 1].value === 'return' && t[helper.start + 2].value === 'switch') {
+    if (isWord(t[helper.start + 1], 'return') && isWord(t[helper.start + 2], 'switch')) {
       const block = matchClose(t, helper.start + 3) + 1
       const arms: MessageParts[] = []
       const end = matchClose(t, block)
@@ -418,7 +436,7 @@ export class BackendMessageExtractor {
       }
       return arms.length ? arms : null
     }
-    if (t[helper.start + 1].value === 'return' && expressionEnd(t, helper.start + 2) === helper.end - 1) {
+    if (isWord(t[helper.start + 1], 'return') && expressionEnd(t, helper.start + 2) === helper.end - 1) {
       return this.evaluate(file, helper.start + 2, helper.end - 1, helper)
         .filter((alt) => !isNullHole(alt))
         .map((alt) => alt.map((p) => ('param' in p ? { hole: p.text } : p)))
@@ -442,9 +460,10 @@ export class BackendMessageExtractor {
   private evaluateStatus(file: JavaFile, from: number, to: number, method: JavaMethod | null): StatusExpression {
     const t = file.tokens
     const last = t[to - 1]
-    if (last && HTTP_STATUS[last.value] !== undefined) return { code: HTTP_STATUS[last.value] }
-    if (to - from === 1 && method?.params.includes(t[from].value))
-      return { param: method.params.indexOf(t[from].value) }
+    if (!last) return { code: 400 }
+    const code = HTTP_STATUS[last.value]
+    if (code !== undefined) return { code }
+    if (to - from === 1 && method?.params.includes(last.value)) return { param: method.params.indexOf(last.value) }
     return { code: 400 }
   }
 
@@ -462,7 +481,7 @@ export class BackendMessageExtractor {
       while (isMark(t[q], '.') && t[q - 1]?.kind === 'word') q -= 2
       return isWord(t[q], 'new')
     }
-    if (prev.kind === 'mark' && ['>', ']', '::'].includes(prev.value)) return false
+    if (prev?.kind === 'mark' && ['>', ']', '::'].includes(prev.value)) return false
     const qualifier = isMark(prev, '.') ? t[k - 2] : null
     if (qualifier) {
       if (qualifier.kind !== 'word') return true
@@ -474,7 +493,7 @@ export class BackendMessageExtractor {
       }
       return true
     }
-    if (prev.kind === 'word' && !['return', 'throw', 'else'].includes(prev.value)) return false
+    if (prev?.kind === 'word' && !['return', 'throw', 'else'].includes(prev.value)) return false
     return file.cls === sink.cls
   }
 
@@ -489,12 +508,12 @@ export class BackendMessageExtractor {
   }
 
   private addCallSink(
-    sinks: Map<string, MessageSink>,
+    sinks: ForwardingQueue<MessageSink>,
     file: JavaFile,
     method: JavaMethod,
     sink: Pick<MessageSink, 'status' | 'template' | 'embedded' | 'example'>,
   ): void {
-    collectDistinct(sinks, {
+    sinks.add({
       kind: 'call',
       cls: file.cls,
       name: method.name,
@@ -511,7 +530,7 @@ export class BackendMessageExtractor {
    * content label, a title): the text is a template, and each caller that passes a fixed value adds an example.
    */
   private recordThrown(
-    state: { found: Map<string, ExtractedMessage>; sinks: Map<string, MessageSink> },
+    state: { found: Map<string, ExtractedMessage>; sinks: ForwardingQueue<MessageSink> },
     file: JavaFile,
     method: JavaMethod | null,
     status: StatusExpression,
@@ -521,7 +540,7 @@ export class BackendMessageExtractor {
     for (const alt of alternatives) {
       const only = alt.length === 1 ? alt[0] : null
       if (only && 'record' in only && 'code' in status) {
-        collectDistinct(state.sinks, {
+        state.sinks.add({
           kind: 'new',
           cls: '',
           name: only.record,
@@ -563,7 +582,7 @@ export class BackendMessageExtractor {
   }
 
   private expandEmbeddedSink(
-    state: { found: Map<string, ExtractedMessage>; sinks: Map<string, MessageSink> },
+    state: { found: Map<string, ExtractedMessage>; sinks: ForwardingQueue<MessageSink> },
     sink: MessageSink,
     slots: readonly number[],
     call: { file: JavaFile; args: Array<[number, number]>; method: JavaMethod | null },
@@ -586,7 +605,7 @@ export class BackendMessageExtractor {
         this.addCallSink(state.sinks, file, method, { status, template, embedded: true, example })
       }
     }
-    const choices = slots.map((slot) => this.evaluate(file, ...args[slot], method))
+    const choices = slots.map((slot) => this.evaluate(file, ...itemAt(args, slot), method))
     for (const { parts, substitutedLiteral } of substituteSlots(sink.template, slots, choices)) {
       const nextExample = sink.example || substitutedLiteral
       if (paramSlots(parts).length > 0) {
@@ -608,14 +627,14 @@ export class BackendMessageExtractor {
   extract(): ExtractedMessage[] {
     const state = {
       found: new Map<string, ExtractedMessage>(),
-      sinks: new Map<string, MessageSink>(),
+      sinks: new ForwardingQueue<MessageSink>(),
     }
 
     for (const file of this.files) {
       const t = file.tokens
       for (let k = 0; k < t.length - 2; k++) {
-        if (t[k].value !== 'new' || t[k + 2].value !== '(') continue
-        const exceptionType = t[k + 1].value
+        if (!isWord(t[k], 'new') || !isMark(t[k + 2], '(')) continue
+        const exceptionType = t[k + 1]?.value
         if (exceptionType !== 'ResponseStatusException' && exceptionType !== 'RetryLaterException') continue
         const args = splitTopLevel(t, k + 3, matchClose(t, k + 2), ',')
         const isRetryLater = exceptionType === 'RetryLaterException'
@@ -624,23 +643,23 @@ export class BackendMessageExtractor {
         const method = enclosingMethod(file.methods, k)
         const status: StatusExpression = isRetryLater
           ? { code: 429 }
-          : this.evaluateStatus(file, args[0][0], args[0][1], method)
+          : this.evaluateStatus(file, ...itemAt(args, 0), method)
         this.recordThrown(state, file, method, status, this.evaluate(file, messageArg[0], messageArg[1], method))
       }
     }
 
     // Follow each forwarded parameter or record component to the places that supply it, until nothing new is found.
-    for (const sink of state.sinks.values()) {
+    state.sinks.follow((sink) => {
       const slots = paramSlots(sink.template)
       let called = false
       for (const call of this.callsOf(sink)) {
         called = true
         const { file, args, method } = call
         const status: StatusExpression =
-          'param' in sink.status ? this.evaluateStatus(file, ...args[sink.status.param], method) : sink.status
+          'param' in sink.status ? this.evaluateStatus(file, ...itemAt(args, sink.status.param), method) : sink.status
         if (!sink.embedded) {
-          const argIndex = sink.kind === 'new' ? sink.fieldIndex! : slots[0]
-          this.recordThrown(state, file, method, status, this.evaluate(file, ...args[argIndex], method))
+          const argIndex = sink.kind === 'new' ? sink.fieldIndex! : itemAt(slots, 0)
+          this.recordThrown(state, file, method, status, this.evaluate(file, ...itemAt(args, argIndex), method))
           continue
         }
         this.expandEmbeddedSink(state, sink, slots, call, status)
@@ -653,7 +672,7 @@ export class BackendMessageExtractor {
           example: sink.example && isAllLiterals(sink.template),
         })
       }
-    }
+    })
     return [...state.found.values()]
   }
 
@@ -669,7 +688,7 @@ export class BackendMessageExtractor {
       origin?: string
     }
     const found = new Map<string, NotificationText>()
-    const sinks = new Map<string, TextSink>()
+    const sinks = new ForwardingQueue<TextSink>()
     /**
      * A text with a parameter of its method in it is followed to the callers; any other is one the backend writes. The
      * text belongs to the file that wrote its first fixed words, not to the one that passes a value such as a reason.
@@ -682,7 +701,7 @@ export class BackendMessageExtractor {
       origin = parts.some((p) => 'lit' in p) ? file.path : undefined,
     ) => {
       if (method && parts.some((p) => 'param' in p)) {
-        collectDistinct(sinks, {
+        sinks.add({
           kind: 'call',
           cls: file.cls,
           name: method.name,
@@ -704,20 +723,22 @@ export class BackendMessageExtractor {
     for (const file of this.files) {
       const t = file.tokens
       for (let k = 0; k < t.length - 3; k++) {
-        const field = NOTIFICATION_SETTERS.get(t[k + 2].value)
-        if (!field || t[k].kind !== 'word' || t[k + 1].value !== '.' || t[k + 3].value !== '(') continue
+        const receiver = t[k]
+        if (receiver?.kind !== 'word' || !isMark(t[k + 1], '.') || !isMark(t[k + 3], '(')) continue
+        const field = NOTIFICATION_SETTERS.get(itemAt(t, k + 2).value)
+        if (!field) continue
         const method = enclosingMethod(file.methods, k)
-        if (declaredType(file, method, t[k].value, k) !== 'Notification') continue
+        if (declaredType(file, method, receiver.value, k) !== 'Notification') continue
         for (const alt of this.evaluate(file, k + 4, matchClose(t, k + 3), method)) resolve(file, method, field, alt)
       }
     }
 
-    for (const sink of sinks.values()) {
+    sinks.follow((sink) => {
       const slots = paramSlots(sink.template)
       let called = false
       for (const { file, args, method } of this.callsOf(sink)) {
         called = true
-        const choices = slots.map((slot) => this.evaluate(file, ...args[slot], method))
+        const choices = slots.map((slot) => this.evaluate(file, ...itemAt(args, slot), method))
         for (const { parts } of substituteSlots(sink.template, slots, choices)) {
           resolve(file, method, sink.field, parts, sink.origin)
         }
@@ -725,7 +746,7 @@ export class BackendMessageExtractor {
       // A method no Java code calls (a request handler, a scheduled job) gets its parameters from outside: values.
       const owner = this.classes.get(sink.cls)
       if (!called && owner) resolve(owner, null, sink.field, sink.template, sink.origin)
-    }
+    })
     return [...found.values()]
   }
 }
@@ -753,10 +774,11 @@ export function javaStringLiterals(files: readonly JavaFile[]): Set<string> {
   const keys = new Set<string>()
   for (const { tokens } of files) {
     for (let i = 0; i < tokens.length; i++) {
-      if (tokens[i].kind !== 'text') continue
-      let text = tokens[i].value
+      const token = tokens[i]
+      if (token?.kind !== 'text') continue
+      let text = token.value
       while (isMark(tokens[i + 1], '+') && tokens[i + 2]?.kind === 'text') {
-        text += tokens[i + 2].value
+        text += itemAt(tokens, i + 2).value
         i += 2
       }
       keys.add(messageKey(text))

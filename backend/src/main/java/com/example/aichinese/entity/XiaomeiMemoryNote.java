@@ -43,7 +43,8 @@ public class XiaomeiMemoryNote extends BaseEntity {
     private String text;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "plan_reason", updatable = false, length = 20)
+    // An existing chat fact can become the plan goal without losing its id or forgotten state.
+    @Column(name = "plan_reason", length = 20)
     private PlanReason planReason;
 
     @Column(name = "forgotten_at")

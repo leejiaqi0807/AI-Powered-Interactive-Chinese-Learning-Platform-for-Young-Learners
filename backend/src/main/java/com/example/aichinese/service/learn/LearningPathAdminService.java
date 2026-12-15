@@ -40,11 +40,8 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
-import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -69,7 +66,6 @@ public class LearningPathAdminService {
     private final LevelCheckOptionRepository levelCheckOptionRepository;
     private final AuditLogService auditLogService;
     private final OperationReceipts receipts;
-    private final ObjectMapper json;
 
     // Units
 
@@ -94,7 +90,7 @@ public class LearningPathAdminService {
         }
         List<AdminLearningPathResponse.Level> levels = new ArrayList<>();
         byLevel.forEach((level, rows) ->
-                levels.add(new AdminLearningPathResponse.Level(level, rows.get(0).hskLevel(), rows)));
+                levels.add(new AdminLearningPathResponse.Level(level, rows.getFirst().hskLevel(), rows)));
         return new AdminLearningPathResponse(units.size(), levels);
     }
 
@@ -162,7 +158,7 @@ public class LearningPathAdminService {
         if (current.equals(request)) {
             return toQuestionDetail(question, current);
         }
-        if (expectedRevision != null && !revision(current).equals(expectedRevision)) {
+        if (expectedRevision != null && !receipts.fingerprint(current).equals(expectedRevision)) {
             throw new ResponseStatusException(CONFLICT, "This question changed. Reopen it before saving your edits.");
         }
         PublishStatus before = question.getPublishStatus();
@@ -237,8 +233,8 @@ public class LearningPathAdminService {
         }
         Set<String> labels = new HashSet<>();
         for (LevelCheckQuestionDto.Option option : options) {
-            String label = option.text();
-            if (label == null || label.isEmpty()) {
+            String label = TextUtils.optionLabelKey(option.text());
+            if (label.isEmpty()) {
                 throw new ResponseStatusException(BAD_REQUEST, "Every answer needs text.");
             }
             if (!labels.add(label)) {
@@ -316,15 +312,11 @@ public class LearningPathAdminService {
                 question.getPublishStatus(), options);
     }
 
-    private String revision(LevelCheckQuestionDto.Request fields) {
-        return SecureTokens.sha256Hex(json.valueToTree(fields).toString());
-    }
-
     private LevelCheckQuestionDto.Detail toQuestionDetail(LevelCheckQuestion question, LevelCheckQuestionDto.Request fields) {
         int answered = question.getAnsweredCount();
         return new LevelCheckQuestionDto.Detail(question.getId(), fields.prompt(), fields.hanzi(), fields.pinyin(),
                 fields.audioText(), fields.skill(), fields.difficulty(), fields.level(), fields.status(), answered,
                 answered == 0 ? null : RewardRules.accuracyPercent(question.getCorrectCount(), answered),
-                fields.options(), revision(fields));
+                fields.options(), receipts.fingerprint(fields));
     }
 }

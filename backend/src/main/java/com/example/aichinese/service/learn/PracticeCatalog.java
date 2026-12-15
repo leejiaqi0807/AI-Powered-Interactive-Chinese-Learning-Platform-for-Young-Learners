@@ -12,8 +12,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Random;
 import java.util.Set;
+import java.util.SplittableRandom;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -390,11 +390,11 @@ public class PracticeCatalog {
     }
 
     private static GradableItem sentenceQuestion(DragDropItem sentence) {
-        List<String> tiles = new ArrayList<>(LearnAnswers.tiles(sentence.getDragText()));
-        tiles.addAll(LearnAnswers.tiles(sentence.getDistractors()));
+        List<String> tiles = LearnAnswers.mixedTiles(LearnAnswers.tiles(sentence.getDragText()),
+                LearnAnswers.tiles(sentence.getDistractors()), sentence.getId());
         return new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD,
                 null, LearnAnswers.joinTiles(sentence.getDragText()), sentence.getPinyin(),
-                sentence.getTargetZone(), null, List.of(), shuffled(tiles, sentence.getId()), sentence.getDragText(), null);
+                sentence.getTargetZone(), null, List.of(), tiles, sentence.getDragText(), null);
     }
 
     private void writeDragDrop(DragDropActivity saved, PracticeSetRequest request) {
@@ -527,13 +527,10 @@ public class PracticeCatalog {
         save(PracticeType.TYPING, entity, request);
     }
 
-    /** The tiles in a stable mixed order (the same each time, so a reload does not reshuffle a sentence). */
-    static List<String> shuffled(List<String> tiles, long seed) {
-        List<String> mixed = new ArrayList<>(tiles);
-        Collections.shuffle(mixed, new Random(seed));
-        if (mixed.size() > 1 && mixed.equals(tiles)) {
-            Collections.rotate(mixed, 1);
-        }
+    /** Unlike sentence tiles, choices may keep their order. Forcing a swap fixes every two-choice answer in place. */
+    static List<String> shuffled(List<String> choices, long seed) {
+        List<String> mixed = new ArrayList<>(choices);
+        Collections.shuffle(mixed, new SplittableRandom(seed));
         return List.copyOf(mixed);
     }
 }

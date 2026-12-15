@@ -56,7 +56,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Each account counts once in the total and once in each of its current roles. */
     @Query("""
             select new com.example.aichinese.dto.admin.AdminAnalyticsResponse$UserCounts(
-                count(distinct u.id), count(case when r.name = STUDENT then 1 end), count(case when r.name = ADMIN then 1 end))
+                count(distinct u.id),
+                count(r.id) filter (where r.name = STUDENT),
+                count(r.id) filter (where r.name = ADMIN))
             from User u join u.roles r where u.deletedAt is null
             """)
     UserCounts countCurrentAccounts();

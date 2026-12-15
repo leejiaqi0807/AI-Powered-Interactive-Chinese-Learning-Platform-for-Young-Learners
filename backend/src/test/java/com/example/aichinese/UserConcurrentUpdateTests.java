@@ -10,12 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -97,6 +100,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     @Autowired
     private NotificationService notificationService;
 
+    private final List<Long> testAdmins = new ArrayList<>();
     private User student;
     private SecurityUserDetails principal;
 
@@ -106,6 +110,12 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         student = user(email);
         principal = signedIn(student);
+    }
+
+    @AfterEach
+    void retireTestAdmins() {
+        // These transactions commit, so active admins would receive later tests' notifications.
+        testAdmins.forEach(id -> jdbc.update("update users set active = false where id = ?", id));
     }
 
     @ParameterizedTest
@@ -415,7 +425,9 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         admin.setDisplayName("Concurrency test admin");
         admin.setPasswordHash(seededAdmin.getPasswordHash());
         admin.setRoles(new HashSet<>(seededAdmin.getRoles()));
-        return signedIn(userRepository.save(admin));
+        User saved = userRepository.save(admin);
+        testAdmins.add(saved.getId());
+        return signedIn(saved);
     }
 
     private void setStudentActive(boolean active) {
@@ -475,6 +487,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     private void makeAdmin() {
         jdbc.update("update user_roles set role_id = (select id from roles where name = 'ADMIN') where user_id = ?",
                 student.getId());
+        testAdmins.add(student.getId());
         student = user(student.getEmail());
         principal = signedIn(student);
     }

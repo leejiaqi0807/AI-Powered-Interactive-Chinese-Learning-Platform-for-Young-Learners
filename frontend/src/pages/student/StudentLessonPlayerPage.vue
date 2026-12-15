@@ -139,7 +139,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import { learnApi } from '@/api/learn'
 import AppToast from '@/components/common/AppToast.vue'
@@ -156,8 +156,8 @@ import SayStep from '@/components/learn/SayStep.vue'
 import { useQuestionRun } from '@/components/learn/useQuestionRun'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { usePageNavigation } from '@/composables/usePageNavigation'
 import { useRecordById } from '@/composables/useResource'
-import { useToast } from '@/composables/useToast'
 import { learnBundle } from '@/plugins/learnMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
 import { hasServerMessage } from '@/utils/apiError'
@@ -178,9 +178,8 @@ import { finishedLessonState } from './finishedLesson'
  * unlocked and any new badge. Continue goes back to the map, through the rank-up dialog when the lesson passed a rank.
  */
 const route = useRoute()
-const router = useRouter()
 const { t } = useLocalMessages({ learn: learnBundle })
-const { toast, showToast } = useToast()
+const { toast, showToast, openPage } = usePageNavigation()
 
 const lessonId = computed(() => parseRecordId(route.params.lessonId))
 const lesson = useRecordById(lessonId, learnApi.lesson)
@@ -304,7 +303,7 @@ function finish(): void {
 
 function goToPath(): void {
   rankingUp.value = false
-  void router.push({ name: 'student-learn', state: finishedLessonState(result.value) })
+  openPage({ name: 'student-learn', state: finishedLessonState(result.value) })
 }
 
 // Leaving
@@ -319,6 +318,6 @@ function requestLeave(): void {
 
 function leave(): void {
   leaving.value = false
-  void router.push({ name: 'student-learn' })
+  openPage({ name: 'student-learn' })
 }
 </script>

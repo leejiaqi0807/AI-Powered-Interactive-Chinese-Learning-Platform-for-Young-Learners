@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { draftLesson, editorActivity } from '@/test/lessonEditorFixtures'
 import type { LessonEditor } from '@/types/adminClasses'
@@ -84,10 +85,11 @@ describe('LessonActivitiesPanel', () => {
   it('edits an added activity in its own slot', async () => {
     const activities = [
       editorActivity('FLASHCARDS', 1, 'University Life Phrases'),
-      editorActivity('TRACING', 2, 'Trace 学 and 生'),
+      editorActivity('TRACING', 2, 'Trace 学 and 生', {
+        characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],
+      }),
       editorActivity('MATCHING', 3, 'Campus Places'),
     ]
-    activities[1]!.characters = [{ character: '学', pinyin: 'xué', meaning: 'study' }]
     api.updateActivity.mockResolvedValue(draftLesson({ activities }))
     const wrapper = mountPanel(draftLesson({ activities }))
 
@@ -119,6 +121,20 @@ describe('LessonActivitiesPanel', () => {
       'A matching activity needs at least 2 pairs.',
     )
     expect(wrapper.emitted('updated')).toBeUndefined()
+  })
+
+  it('keeps the activity draft and translates a failed save', async () => {
+    api.addActivity.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = mountPanel(draftLesson())
+    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
+    await wrapper.get('[data-testid="activity-title"]').setValue('Cards')
+    await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
+    await flushPromises()
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('Aktiviti tidak dapat disimpan.')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="activity-title"]').element.value).toBe('Cards')
+    expect(api.addActivity).toHaveBeenCalledOnce()
   })
 
   it('shows the slots of a read-only lesson without Add or Edit', () => {

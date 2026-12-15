@@ -1,5 +1,6 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -11,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
-import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -22,7 +22,6 @@ import org.springframework.data.domain.Sort;
 import com.example.aichinese.config.PlatformProperties;
 import com.example.aichinese.dto.ai.AdminAiUsageSummaryResponse;
 import com.example.aichinese.entity.AiUsageLog;
-import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
@@ -52,7 +51,7 @@ class AiLogServiceTests {
     @Test
     void usageLogWritesLengthsInTheExistingMetadataFormat() {
         when(aiUsageLogRepository.save(any(AiUsageLog.class))).thenAnswer(returnsFirstArg());
-        User student = user(10L, RoleName.STUDENT);
+        User student = userWithRoles(10L, RoleName.STUDENT);
         when(currentAccount.lock(student.getId(), student.getSessionVersion(), SESSION_ID)).thenReturn(student);
 
         AiUsageLog saved = aiLogService.logUsage(new AiLogService.UsageEntry(
@@ -112,7 +111,7 @@ class AiLogServiceTests {
 
         AiLogService.UsageFilter all = AiLogService.UsageFilter.parse(null, null, null);
         aiLogService.getUsageLogs(all, 1, 20);
-        var admin = new SecurityUserDetails(user(1L, RoleName.ADMIN)).withSession(true, SESSION_ID);
+        var admin = new SecurityUserDetails(userWithRoles(1L, RoleName.ADMIN)).withSession(true, SESSION_ID);
         aiLogService.exportUsageLogsCsv(admin, all);
 
         ArgumentCaptor<Pageable> pages = ArgumentCaptor.forClass(Pageable.class);
@@ -122,14 +121,5 @@ class AiLogServiceTests {
                 .containsOnly(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         assertThat(pages.getAllValues()).extracting(Pageable::getPageNumber, Pageable::getPageSize)
                 .containsExactly(tuple(1, 20), tuple(0, AiLogService.MAX_EXPORT_ROWS));
-    }
-
-    private static User user(long id, RoleName roleName) {
-        Role role = new Role();
-        role.setName(roleName);
-        User user = new User();
-        user.setId(id);
-        user.setRoles(Set.of(role));
-        return user;
     }
 }

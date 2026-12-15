@@ -125,7 +125,7 @@ describe('useMandarinSpeech', () => {
 
     expect(speech.canListen).toBe(true)
     expect(speech.listen()).toBe(true)
-    const recognition = FakeRecognition.last!
+    const recognition = FakeRecognition.started()
     expect(recognition.lang).toBe('zh-CN')
     expect(speech.listening.value).toBe(true)
 
@@ -148,14 +148,14 @@ describe('useMandarinSpeech', () => {
 
     const finished = vi.fn()
     expect(speech.listen(finished)).toBe(true)
-    const recognition = FakeRecognition.last!
+    const recognition = FakeRecognition.started()
     recognition.onerror?.({ error: 'not-allowed' })
     expect(finished).toHaveBeenCalledExactlyOnceWith('denied')
     expect(speech.listening.value).toBe(false)
 
     expect(speech.listen()).toBe(true)
     expect(FakeRecognition.last).not.toBe(recognition)
-    FakeRecognition.last!.hear('你好')
+    FakeRecognition.started().hear('你好')
     speech.cancelListening()
     expect(speech.heard.value).toBe('')
     expect(speech.listening.value).toBe(false)
@@ -170,7 +170,7 @@ describe('useMandarinSpeech', () => {
     const { result: speech } = withSetup(useMandarinSpeech)
     const finished = vi.fn()
     speech.listen(finished)
-    FakeRecognition.last!.onerror?.({ error })
+    FakeRecognition.started().onerror?.({ error })
     expect(finished).toHaveBeenCalledExactlyOnceWith(reported)
   })
 
@@ -185,7 +185,7 @@ describe('useMandarinSpeech', () => {
   it('keeps unchanged interim results when a later result changes or disappears', () => {
     const { result: speech } = withSetup(useMandarinSpeech)
     speech.listen()
-    const recognition = FakeRecognition.last!
+    const recognition = FakeRecognition.started()
     const first = { isFinal: false, 0: { transcript: '我想' } }
     recognition.onresult?.({
       resultIndex: 0,
@@ -205,13 +205,13 @@ describe('useMandarinSpeech', () => {
     const { result: speech } = withSetup(useMandarinSpeech)
     const finished = vi.fn()
     speech.listen(finished)
-    const old = FakeRecognition.last!
+    const old = FakeRecognition.started()
     speech.cancelListening()
     old.hear('旧的')
     expect(speech.heard.value).toBe('')
 
     speech.listen(finished)
-    const current = FakeRecognition.last!
+    const current = FakeRecognition.started()
     current.onresult?.({ resultIndex: 0, results: [{ isFinal: false, 0: { transcript: '新的' } }] })
     old.onerror?.({ error: 'not-allowed' })
     old.onend?.()
@@ -242,7 +242,7 @@ describe('useMandarinSpeech', () => {
   it('ignores recognition events after unmounting', () => {
     const { result: speech, wrapper } = withSetup(useMandarinSpeech)
     speech.listen()
-    const recognition = FakeRecognition.last!
+    const recognition = FakeRecognition.started()
     wrapper.unmount()
     recognition.hear('迟到')
     expect(recognition.aborted).toBe(true)

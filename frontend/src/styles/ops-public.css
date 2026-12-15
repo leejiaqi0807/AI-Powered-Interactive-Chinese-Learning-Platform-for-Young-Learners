@@ -1230,7 +1230,6 @@ body:has(.public-nav) .toast-region {
   min-width: 0;
   font-size: var(--type-body-size);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 .help-card {
@@ -1620,7 +1619,6 @@ body:has(.public-nav) .toast-region {
   display: flex;
   align-items: baseline;
   gap: var(--space-1);
-  overflow-wrap: anywhere;
 }
 
 .auth-passwords {
@@ -1726,7 +1724,6 @@ body:has(.public-nav) .toast-region {
   color: var(--text-secondary);
   font-size: var(--type-body-size);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 /* The shared state square, coloured by the outcome. */
@@ -1777,7 +1774,6 @@ body:has(.public-nav) .toast-region {
   font-size: clamp(1.75rem, 6vw, var(--type-h1-public-size));
   line-height: 1.2;
   letter-spacing: var(--letter-spacing-display);
-  overflow-wrap: anywhere;
 }
 
 .pub-class-about {

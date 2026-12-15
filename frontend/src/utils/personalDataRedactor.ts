@@ -1,23 +1,24 @@
+import { truncateText } from './truncateText'
+
 /**
- * Mirrors `PersonalDataRedactor.java` for Xiaomei conversations. Call before shortening turns for the text or
- * live-video provider so a length limit cannot split an identifier before it is recognized.
+ * Mirrors `PersonalDataRedactor.java` for AI conversations and report attachments.
  */
 const EMAIL_PLACEHOLDER = '[EMAIL]'
 const PHONE_PLACEHOLDER = '[PHONE]'
 const ID_NUMBER_PLACEHOLDER = '[ID_NUMBER]'
 
 // Keep adjoining Chinese prose. A Han run ending at @ can itself be a mailbox.
-const MAILBOX_CHAR = "(?:(?!\\p{Script=Han})[\\p{L}\\p{M}\\p{Nd}.!#$%&'*+/=?^_`{|}~-])"
-const DOMAIN_CHAR = '[\\p{L}\\p{M}\\p{Nd}-]'
+const MAILBOX_CHAR = "(?:(?!\\p{Script=Han})[\\p{L}\\p{M}\\p{Nd}.．＋＿－!#$%&'*+/=?^_`{|}~-])"
+const DOMAIN_CHAR = '[\\p{L}\\p{M}\\p{Nd}－-]'
 const QUOTED_MAILBOX = /"(?:[^"\\\r\n]|\\[^\r\n]){1,64}"/.source
 const DOTTED_DOMAIN =
-  `${DOMAIN_CHAR}+(?:\\.${DOMAIN_CHAR}+){0,63}\\.` +
+  `${DOMAIN_CHAR}+(?:[.．]${DOMAIN_CHAR}+){0,63}[.．]` +
   '(?:[xX][nN]--[a-zA-Z0-9-]+|[\\p{Script=Latin}\\p{M}]{2,}|[\\p{L}\\p{M}]{2,})'
 const ADDRESS_LITERAL = '\\[(?:[0-9]{1,3}(?:\\.[0-9]{1,3}){3}|[iI][pP][vV]6:[0-9a-fA-F:.]{2,45})\\]'
 // A local mail domain is one label. Keep adjoining Chinese prose and avoid matching the start of a dotted domain.
-const LOCAL_DOMAIN = `(?:[\\p{Script=Latin}\\p{M}\\p{Nd}-]{1,63}(?=\\p{Script=Han})|${DOMAIN_CHAR}{1,63}(?!${DOMAIN_CHAR}|\\.${DOMAIN_CHAR}))`
+const LOCAL_DOMAIN = `(?:[\\p{Script=Latin}\\p{M}\\p{Nd}－-]{1,63}(?=\\p{Script=Han})|${DOMAIN_CHAR}{1,63}(?!${DOMAIN_CHAR}|[.．]${DOMAIN_CHAR}))`
 const EMAIL_PATTERN = new RegExp(
-  `(?:${QUOTED_MAILBOX}|(?<!${MAILBOX_CHAR})${MAILBOX_CHAR}+|(?<!\\p{Script=Han})\\p{Script=Han}+)@` +
+  `(?:${QUOTED_MAILBOX}|(?<!${MAILBOX_CHAR})${MAILBOX_CHAR}+|(?<!\\p{Script=Han})\\p{Script=Han}+)[@＠]` +
     `(?:${ADDRESS_LITERAL}|${DOTTED_DOMAIN}|${LOCAL_DOMAIN})`,
   'gu',
 )
@@ -40,8 +41,13 @@ const PHONE_PATTERN = new RegExp(
 export function redactPersonalData(text: string): string {
   if (!text) return text
   // Match the plain text used by the server, including addresses and numbers pasted from formatted documents.
-  let clean = text.replace(/(?![\t\n\r])[\p{Cc}\p{Cf}]/gu, '')
-  if (clean.includes('@')) clean = clean.replace(EMAIL_PATTERN, EMAIL_PLACEHOLDER)
+  let clean = text.replace(/(?![\t\n\r])[\p{Cc}\p{Cf}\p{Cs}]/gu, '')
+  if (clean.includes('@') || clean.includes('＠')) clean = clean.replace(EMAIL_PATTERN, EMAIL_PLACEHOLDER)
   if (!/\p{Nd}/u.test(clean)) return clean
   return clean.replace(NRIC_PATTERN, ID_NUMBER_PLACEHOLDER).replace(PHONE_PATTERN, PHONE_PLACEHOLDER)
+}
+
+/** Recognize complete identifiers before applying the transport limit. */
+export function redactAndTruncate(text: string, limit: number): string {
+  return truncateText(redactPersonalData(text), limit)
 }

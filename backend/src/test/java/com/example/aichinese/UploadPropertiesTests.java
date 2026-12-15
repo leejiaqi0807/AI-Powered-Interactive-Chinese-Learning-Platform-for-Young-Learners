@@ -5,16 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.util.unit.DataSize;
 
 import com.example.aichinese.config.UploadProperties;
 
-/**
- * Unit coverage for {@code UploadProperties}. It pins the configured
- * directory trimming and the positive-size guard on file-size limits
- * so a malformed configuration cannot accept zero / negative byte
- * caps that would defeat the upload defence-in-depth pipeline.
- */
 class UploadPropertiesTests {
 
     private static final String UPLOAD_DIRECTORY = "./target/uploads";
@@ -49,24 +46,26 @@ class UploadPropertiesTests {
     }
 
     @Test
-    void rejectsBlankDirectoriesAndNonPositiveUploadSizes() {
+    void rejectsBlankDirectories() {
         UploadProperties properties = new UploadProperties();
-        DataSize overLimit = DataSize.ofBytes(DataSize.ofGigabytes(10).toBytes() + 1);
 
         assertRejects(() -> properties.setDirectory(null), DIRECTORY_MESSAGE);
         assertRejects(() -> properties.setDirectory(BLANK_DIRECTORY), DIRECTORY_MESSAGE);
         assertRejects(() -> properties.setRecordedVideoDirectory(null), DIRECTORY_MESSAGE);
         assertRejects(() -> properties.setRecordedVideoDirectory(BLANK_DIRECTORY), DIRECTORY_MESSAGE);
-        assertRejects(() -> properties.setSupportScreenshotMaxFileSize(null), FILE_SIZE_MESSAGE);
-        assertRejects(() -> properties.setSupportScreenshotMaxFileSize(DataSize.ofBytes(0)), FILE_SIZE_MESSAGE);
-        assertRejects(() -> properties.setSupportScreenshotMaxFileSize(overLimit), FILE_SIZE_MESSAGE);
-        assertRejects(() -> properties.setAiAudioMaxFileSize(null), FILE_SIZE_MESSAGE);
-        assertRejects(() -> properties.setAiAudioMaxFileSize(DataSize.ofBytes(0)), FILE_SIZE_MESSAGE);
-        assertRejects(() -> properties.setAiImageMaxFileSize(null), FILE_SIZE_MESSAGE);
-        assertRejects(() -> properties.setAiImageMaxFileSize(DataSize.ofBytes(0)), FILE_SIZE_MESSAGE);
-        assertRejects(() -> properties.setMaxVideoFileSize(null), FILE_SIZE_MESSAGE);
-        assertRejects(() -> properties.setMaxVideoFileSize(DataSize.ofBytes(-1)), FILE_SIZE_MESSAGE);
-        assertRejects(() -> properties.setMaxVideoFileSize(overLimit), FILE_SIZE_MESSAGE);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = {-1, 0, 10L * 1024 * MEGABYTE + 1})
+    void rejectsMissingOrOutOfRangeUploadSizes(Long bytes) {
+        UploadProperties properties = new UploadProperties();
+        DataSize size = bytes == null ? null : DataSize.ofBytes(bytes);
+
+        assertRejects(() -> properties.setSupportScreenshotMaxFileSize(size), FILE_SIZE_MESSAGE);
+        assertRejects(() -> properties.setAiAudioMaxFileSize(size), FILE_SIZE_MESSAGE);
+        assertRejects(() -> properties.setAiImageMaxFileSize(size), FILE_SIZE_MESSAGE);
+        assertRejects(() -> properties.setMaxVideoFileSize(size), FILE_SIZE_MESSAGE);
     }
 
     private static void assertRejects(ThrowingCallable action, String message) {

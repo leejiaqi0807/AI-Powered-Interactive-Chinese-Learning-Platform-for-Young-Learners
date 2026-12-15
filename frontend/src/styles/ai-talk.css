@@ -306,7 +306,6 @@
   color: var(--text-primary);
   font-size: clamp(1.375rem, 2.5vw, var(--type-h1-size));
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
@@ -343,7 +342,6 @@
   color: var(--text-primary);
   font-size: var(--type-question-size);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .ai-talk-wave {
@@ -573,7 +571,6 @@
   color: var(--color-primary-700);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-strong);
-  overflow-wrap: anywhere;
 }
 
 .ai-talk-history {

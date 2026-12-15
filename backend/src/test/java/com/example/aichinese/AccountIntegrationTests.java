@@ -41,8 +41,8 @@ import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.example.aichinese.support.WithEmailDelivery;
 import com.example.aichinese.support.LearningApiTestClient;
+import com.example.aichinese.support.WithEmailDelivery;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
@@ -277,7 +277,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", "someone@example.com")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("The email address you typed doesn't match your account."));
-        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email.toUpperCase())))
+        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email.toUpperCase(Locale.ROOT))))
                 .andExpect(status().isOk())
                 .andExpect(header().stringValues("Set-Cookie", hasItem(containsString("Max-Age=0"))));
 

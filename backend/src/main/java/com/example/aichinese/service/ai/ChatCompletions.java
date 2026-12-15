@@ -47,11 +47,7 @@ final class ChatCompletions extends AiProtocol {
     }
 
     @Override
-    AiProviderResult parse(JsonNode response, boolean expectJson) {
-        if (!response.isObject()) {
-            return AiProviderResult.failure(response.isNull() ? "Provider returned an empty response body."
-                    : AiGateway.PROVIDER_FAILED_ERROR);
-        }
+    AiProviderResult parseReply(JsonNode response, boolean expectJson) {
         Integer tokens = tokenCount(response.path("usage").path("total_tokens"));
         JsonNode choices = response.path("choices");
         if (!choices.isArray() || choices.isEmpty()) {
@@ -72,7 +68,8 @@ final class ChatCompletions extends AiProtocol {
         if (!message.isObject()) {
             return AiProviderResult.failure("Provider response message format was invalid.", tokens);
         }
-        if (!message.path("refusal").asText("").isBlank() && message.path("refusal").isTextual()) {
+        String refusal = message.path("refusal").textValue();
+        if (refusal != null && !refusal.isBlank()) {
             return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
         return textResult(message.path("content").textValue(), tokens);

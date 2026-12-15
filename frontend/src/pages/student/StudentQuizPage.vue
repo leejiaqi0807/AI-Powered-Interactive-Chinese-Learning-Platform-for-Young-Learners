@@ -26,10 +26,11 @@
     <QuizAttemptStage
       v-else-if="activeSession"
       :key="activeSession.attemptId"
-      v-model:error="actionError"
+      :error="actionError"
       :session="activeSession"
       :leave-open="leaveOpen"
       :leaving="leaving"
+      @failure="actionFailure = $event"
       @progress="attemptProgress = $event"
       @submitting="submitting = $event"
       @submitted="onSubmitted"
@@ -96,13 +97,12 @@ import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
-import { usePageActive, usePageRedirect } from '@/composables/usePageNavigation'
+import { usePageActive, usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useToast } from '@/composables/useToast'
+import { useRequestFailure } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import type { QuizResult, QuizSession, StudentLesson } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
 import { classLessonRoute } from '@/utils/classes'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
@@ -114,7 +114,7 @@ const { t } = useLocalMessages({
 const route = useRoute()
 const router = useRouter()
 const pageActive = usePageActive()
-const { toast, showToast } = useToast()
+const { toast, showToast, openPage } = usePageNavigation()
 
 const quizId = computed(() => parseRecordId(route.params.quizId))
 const requestedAttempt = computed(() => parseRecordId(route.query.attempt))
@@ -129,14 +129,14 @@ const opening = shallowRef<{ id: number; result: boolean } | null>(null)
 const justSubmitted = ref(false)
 const submitting = ref(false)
 const attemptProgress = ref(0)
-const actionError = ref<string | null>(null)
+const { failure: actionFailure, error: actionError } = useRequestFailure()
 const leaveOpen = ref(false)
 const leaving = ref(false)
 const discardedTarget = ref<RouteLocationRaw | null>(null)
 let viewVersion = 0
 
 const lesson = ref<StudentLesson | null>(null)
-const lessonError = ref<string | null>(null)
+const { failure: lessonFailure, error: lessonError } = useRequestFailure()
 const playableLesson = computed(() => (lesson.value?.available && !lesson.value.archived ? lesson.value : null))
 let lessonRequest = 0
 const account = getAuthSessionVersion()
@@ -163,14 +163,14 @@ const leaveMessage = computed(() => {
 async function readLesson(lessonId: number): Promise<void> {
   if (account !== getAuthSessionVersion()) return
   lesson.value = null
-  lessonError.value = null
+  lessonFailure.value = null
   const request = ++lessonRequest
   const stillCurrent = () => request === lessonRequest && account === getAuthSessionVersion()
   try {
     const loaded = await studentClassesApi.lesson(lessonId)
     if (stillCurrent()) lesson.value = loaded
   } catch (reason) {
-    if (stillCurrent()) lessonError.value = resolveApiError(reason)
+    if (stillCurrent()) lessonFailure.value = { reason }
   }
 }
 
@@ -184,7 +184,7 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
     attempt.value = null
     justSubmitted.value = false
     lesson.value = null
-    lessonError.value = null
+    lessonFailure.value = null
   }
   if (opening.value?.id === id && opening.value.result === readResult) return
   const version = ++viewVersion
@@ -193,7 +193,7 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
   leaveOpen.value = false
   leaving.value = false
   discardedTarget.value = null
-  actionError.value = null
+  actionFailure.value = null
   if (id === null) {
     opening.value = null
     return
@@ -206,7 +206,7 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
     justSubmitted.value = false
     void readLesson(next.quiz.lessonId)
   } catch (reason) {
-    if (ownsView(version)) actionError.value = resolveApiError(reason, t('classPlayer.quiz.loadErrorTitle'))
+    if (ownsView(version)) actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.loadErrorTitle') }
   } finally {
     if (ownsView(version)) opening.value = null
   }
@@ -221,14 +221,14 @@ function onSubmitted(next: QuizResult): void {
   viewVersion += 1
   attempt.value = next
   submitting.value = false
-  actionError.value = null
+  actionFailure.value = null
   justSubmitted.value = true
 }
 
 function requestLeave(): void {
   if (submitting.value || leaving.value) return
   if (activeSession.value) leaveOpen.value = true
-  else void router.push(lessonRoute.value)
+  else openPage(lessonRoute.value)
 }
 
 async function leave(): Promise<void> {
@@ -237,12 +237,12 @@ async function leave(): Promise<void> {
   const version = viewVersion
   const target = lessonRoute.value
   leaving.value = true
-  actionError.value = null
+  actionFailure.value = null
   try {
     await studentClassesApi.discardAttempt(current.attemptId)
   } catch (reason) {
     if (ownsView(version)) {
-      actionError.value = resolveApiError(reason, t('classPlayer.quiz.leaveError'))
+      actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.leaveError') }
       leaving.value = false
       leaveOpen.value = false
     }
@@ -259,7 +259,7 @@ async function leave(): Promise<void> {
   try {
     await router.push(target)
   } catch (reason) {
-    if (ownsView(version)) actionError.value = resolveApiError(reason)
+    if (ownsView(version)) actionFailure.value = { reason }
   } finally {
     if (ownsView(version)) leaving.value = false
   }

@@ -225,6 +225,7 @@ import {
 import { apiErrorStatus, apiFieldErrors, resolveApiError } from '@/utils/apiError'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
+import { INVALID_SECRET_ID } from '@/utils/serverMessageRows/ai'
 import { cleanServerMessage, localizeServerMessage } from '@/utils/serverMessages'
 
 /**
@@ -258,9 +259,7 @@ const DEFAULT_BASE_URLS: Readonly<Record<string, string>> = {
 }
 /** The effort a new Anthropic card starts with: the server default's (`AI_EFFORT`, low). */
 const DEFAULT_ANTHROPIC_EFFORT = 'low'
-/** Printable ASCII without spaces, as the server accepts a key. */
-const SECRET_PATTERN = /^[\x21-\x7E]{1,400}$/
-const MODEL_PATTERN = /^[\x21-\x7E]{1,120}$/
+const PRINTABLE_TOKEN = /^[\x21-\x7E]+$/
 const DEPLOYMENT_PATTERN = /^[A-Za-z0-9_-]{1,100}$/
 const APP_ID_PATTERN = /^\d{1,20}$/
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -443,15 +442,15 @@ const dirty = computed(() => differsFrom(props.config))
 watch(dirty, (value) => emit('dirty', props.config.feature, value), { immediate: true })
 
 function isAllowedBaseUrl(value: string): boolean {
+  // URL repairs missing slashes and escapes spaces, but the server expects an absolute URI.
+  if (!/^https?:\/\/[^/]/i.test(value) || /[\s\\?#]/.test(value)) return false
   let url: URL
   try {
     url = new URL(value)
   } catch {
     return false
   }
-  if (url.username || url.password || url.search || url.hash || value.includes('#') || value.includes('?')) {
-    return false
-  }
+  if (url.username || url.password || url.port === '0') return false
   return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))
 }
 
@@ -466,10 +465,14 @@ const issues = computed<Partial<Record<FieldName, string>>>(() => {
     if (url && !isAllowedBaseUrl(url)) found.apiBaseUrl = t('adminAi.providers.baseUrlInvalid')
     else if (!url && baseUrlRequired.value) found.apiBaseUrl = t('adminAi.providers.baseUrlRequired')
     const model = draft.modelName.trim()
-    if (model && !MODEL_PATTERN.test(model)) found.modelName = t('adminAi.providers.modelInvalid')
+    if (model && (model.length > 120 || !PRINTABLE_TOKEN.test(model)))
+      found.modelName = t('adminAi.providers.modelInvalid')
     else if (!model && modelRequired.value) found.modelName = t('adminAi.providers.modelRequired')
   } else if (kind === 'SPEECH') {
-    if (!draft.secretId.trim()) found.secretId = t('adminAi.providers.secretIdRequired')
+    const id = draft.secretId.trim()
+    if (!id) found.secretId = t('adminAi.providers.secretIdRequired')
+    else if (id.length > 200 || !PRINTABLE_TOKEN.test(id))
+      found.secretId = localizeServerMessage(INVALID_SECRET_ID, appLocale.value)
     if (!APP_ID_PATTERN.test(draft.appId.trim())) found.appId = t('adminAi.providers.appIdInvalid')
   } else {
     const deployment = draft.deploymentId.trim()
@@ -479,7 +482,7 @@ const issues = computed<Partial<Record<FieldName, string>>>(() => {
   if (kind !== 'VIDEO') {
     const field = keyField.value
     const key = draft[field].trim()
-    if (key && !SECRET_PATTERN.test(key)) found[field] = t('adminAi.providers.keyInvalid')
+    if (key && (key.length > 400 || !PRINTABLE_TOKEN.test(key))) found[field] = t('adminAi.providers.keyInvalid')
     else if (!key && keyNeeded.value) {
       found[field] = keySaved.value
         ? keyHint.value
@@ -503,8 +506,7 @@ function serverError(field: FieldName): string | null {
   const current = serverErrors.value
   const message = current?.messages[field]
   if (!current || !message || draft[field] !== current.sent[field]) return null
-  void appLocale.value
-  return localizeServerMessage(message)
+  return localizeServerMessage(message, appLocale.value)
 }
 
 function fieldError(field: FieldName): string | null {
@@ -538,10 +540,9 @@ function validateAll(): FieldName | null {
   return FIELD_ORDER.find((field) => issues.value[field]) ?? null
 }
 
-const unplacedError = computed(() => {
-  void appLocale.value
-  return serverErrors.value?.unplaced.map((message) => localizeServerMessage(message)).join(' ')
-})
+const unplacedError = computed(() =>
+  serverErrors.value?.unplaced.map((message) => localizeServerMessage(message, appLocale.value)).join(' '),
+)
 
 const trimmedOrNull = (value: string) => value.trim() || null
 
@@ -685,10 +686,9 @@ const testLine = computed(() => {
   if (testError.value) return testError.value
   const outcome = testOutcome.value
   if (!outcome) return ''
-  void appLocale.value
   // The server's fixed sentence ("The provider answered. …"), or ours when it sent none.
   const message = cleanServerMessage(outcome.message)
-  if (message) return localizeServerMessage(message)
+  if (message) return localizeServerMessage(message, appLocale.value)
   return t(outcome.ok ? 'adminAi.providers.testOk' : 'adminAi.providers.testFailed')
 })
 /** The provider's technical summary of a failed test ("Provider answered with HTTP 401."), shown as sent. */
@@ -699,7 +699,7 @@ const testDetail = computed(() => {
 })
 
 async function runTest(): Promise<void> {
-  if (testing.value) return
+  if (testing.value || locked.value) return
   const isStale = guardRequest()
   const { feature, revision } = props.config
   testing.value = true
@@ -722,5 +722,5 @@ async function runTest(): Promise<void> {
   )
 }
 
-const canApplyAll = computed(() => props.config.source === 'CUSTOM' && !dirty.value && !locked.value)
+const canApplyAll = computed(() => props.config.source === 'CUSTOM' && !dirty.value && !locked.value && !conflict.value)
 </script>

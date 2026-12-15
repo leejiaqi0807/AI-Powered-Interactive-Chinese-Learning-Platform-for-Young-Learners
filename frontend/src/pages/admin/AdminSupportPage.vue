@@ -14,18 +14,12 @@
           @update:model-value="selectTab"
         />
 
-        <StatePanel
-          v-if="queue.loading.value"
-          tone="loading"
-          :title="t('adminSupport.listLoading')"
-          :message="t('adminSupport.listLoadingHint')"
-        />
-        <StatePanel
-          v-else-if="queue.error.value"
-          tone="error"
-          :title="t('adminSupport.listError')"
-          :message="queue.error.value"
-          @retry="queue.reload"
+        <ResourcePanel
+          v-if="queue.loading.value || queue.error.value"
+          :resource="queue"
+          :loading-title="t('adminSupport.listLoading')"
+          :loading-message="t('adminSupport.listLoadingHint')"
+          :error-title="t('adminSupport.listError')"
         />
         <template v-else-if="requests.length">
           <ul class="admin-select-list" :aria-label="t('adminSupport.requestsLabel')">
@@ -244,7 +238,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
+import { RouterLink, useRoute, type LocationQueryRaw } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { adminSupportApi } from '@/api/ops'
@@ -255,8 +249,10 @@ import DataNotice from '@/components/common/DataNotice.vue'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
+import { useQuerySync } from '@/composables/usePageNavigation'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
@@ -303,7 +299,7 @@ const detailRef = ref<HTMLElement | null>(null)
 // The queue: its tab is kept in the address (`?status=ANSWERED`); Open, the default, is left out.
 
 const route = useRoute()
-const router = useRouter()
+const syncQuery = useQuerySync()
 function queryStatus(): SupportStatus {
   return queryOption(route.query.status, SUPPORT_STATUSES) ?? 'OPEN'
 }
@@ -321,7 +317,7 @@ function statusQuery(): LocationQueryRaw {
 }
 
 function writeAddress(): void {
-  void router.replace({ query: { ...route.query, ...statusQuery() } })
+  syncQuery({ query: { ...route.query, ...statusQuery() } })
 }
 
 // A later page emptied by a reply or a solve (its last request moved to another tab) steps back to one with requests,
@@ -526,12 +522,12 @@ async function changeRequest(action: SupportAction, targetId: number, undo = fal
     if (selectedId.value === updated.request.id) {
       detail.replace(updated)
       const { number } = updated.request
-      if (action === 'solve') {
+      if (action === 'solve' && updated.request.closedBy === 'SUPPORT') {
         showToast(t('adminSupport.solvedToast', { number }), {
           label: t('common.undo'),
           run: () => void changeRequest('reopen', targetId, true),
         })
-      } else if (!undo) {
+      } else if (action !== 'solve' && !undo) {
         showToast(t(action === 'reply' ? 'adminSupport.replyRecorded' : 'adminSupport.reopenedToast', { number }))
       }
     }
@@ -592,12 +588,14 @@ const openingAttachments = reactive(new Set<number>())
 async function openAttachment(messageId: number): Promise<void> {
   if (openingAttachments.has(messageId)) return
   openingAttachments.add(messageId)
+  const session = getAuthSessionVersion()
+  const sessionEnded = () => session !== getAuthSessionVersion()
   const version = selectionVersion
   actionFailure.value = null
   try {
-    await openFileDownload(() => adminSupportApi.attachment(messageId), 'screenshot')
+    await openFileDownload(() => adminSupportApi.attachment(messageId), 'screenshot', sessionEnded)
   } catch (failure) {
-    if (!isUnmounted() && version === selectionVersion)
+    if (!sessionEnded() && !isUnmounted() && version === selectionVersion)
       actionFailure.value = { reason: failure, fallback: () => t('adminSupport.attachmentFailed') }
   } finally {
     openingAttachments.delete(messageId)

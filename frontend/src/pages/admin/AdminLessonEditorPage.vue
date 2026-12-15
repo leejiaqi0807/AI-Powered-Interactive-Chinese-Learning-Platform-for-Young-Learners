@@ -256,15 +256,7 @@
       @confirm="confirmAction"
     />
 
-    <ConfirmDialog
-      :open="leaveTarget !== null"
-      :title="t('adminClasses.details.leaveTitle')"
-      :message="t('lessonEditor.leave.message')"
-      :confirm-label="t('adminClasses.details.leaveConfirm')"
-      :cancel-label="t('adminClasses.details.leaveKeep')"
-      @cancel="leaveTarget = null"
-      @confirm="leaveWithoutSaving"
-    />
+    <ConfirmDialog v-bind="leaveDialog" :message="t('lessonEditor.leave.message')" />
   </div>
 </template>
 
@@ -292,8 +284,9 @@ import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useRecordById } from '@/composables/useResource'
+import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { usePageRedirect } from '@/composables/usePageNavigation'
+import { useRecordGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import { classesMessages } from '@/plugins/classesMessages'
@@ -334,7 +327,6 @@ const tab = computed(() => normalizedTab(route.params.tab))
 
 const resource = useRecordById(lessonId, (id) => lessonEditorApi.get(id))
 const editor = resource.data
-let pageVersion = 0
 
 const resolvedClassId = computed(() => editor.value?.classId ?? classId.value)
 const classRoute = computed<RouteLocationRaw>(() =>
@@ -512,15 +504,13 @@ function isCurrentLessonRoute(target: { name?: unknown; params: Record<string, u
 // Block switching to another tab of this lesson while a panel write or video upload is in flight, rather than queueing
 // an invisible deferred jump that would discard inline errors on failure or yank the admin off the tab when a long
 // upload finishes.
-const removeTabGuard = router.beforeEach((to) => {
-  if (panelSaving.value && isCurrentLessonRoute(to) && normalizedTab(to.params.tab) !== tab.value) {
-    return false
-  }
-})
+const removeTabGuard = router.beforeEach(
+  (to) => !panelSaving.value || !isCurrentLessonRoute(to) || normalizedTab(to.params.tab) === tab.value,
+)
 const hasPendingLeaveRisk = computed(
   () => dirty.value || pendingQuizDraft.value || panelSaving.value || pendingAction.value === 'publish',
 )
-const { leaveTarget, leaveWithoutSaving, trackSave } = useEditorLeaveGuard(
+const { leaveDialog, trackSave } = useEditorLeaveGuard(
   (target) => isCurrentLessonRoute(target) && (!pendingQuizDraft.value || normalizedTab(target.params.tab) === 'quiz'),
   hasPendingLeaveRisk,
 )
@@ -530,8 +520,7 @@ async function runPageAction(
   work: (isCurrent: () => boolean) => Promise<void>,
   onError: (reason: unknown) => void,
 ): Promise<boolean> {
-  const version = pageVersion
-  const isCurrent = () => version === pageVersion
+  const isCurrent = guardLesson()
   pendingAction.value = action
   failure.value = null
   try {
@@ -578,7 +567,7 @@ function saveFailureMessage(reason: unknown): string {
 async function saveContent(restoreFocus = false): Promise<void> {
   const id = lessonId.value
   if (id === null || writePending.value || !editor.value?.editable || !validateTitle()) return
-  const version = pageVersion
+  const stillOpen = guardLesson()
   const shouldRestoreFocus = restoreFocus || document.activeElement === saveDraftButton.value
   const movedPublishedUnit = editor.value.status === 'PUBLISHED' && content.value.unitId !== editor.value.unitId
   const hadDraftContentChange = publishableContentDirty.value
@@ -606,7 +595,7 @@ async function saveContent(restoreFocus = false): Promise<void> {
     },
   )
   await trackSave(save, () => formSnapshot.value === submittedSnapshot && !panelSaving.value && !pendingQuizDraft.value)
-  if (shouldRestoreFocus && version === pageVersion) {
+  if (shouldRestoreFocus && stillOpen()) {
     await restoreFocusIfDropped(
       () =>
         saveDraftButton.value && !saveDraftButton.value.disabled
@@ -614,7 +603,7 @@ async function saveContent(restoreFocus = false): Promise<void> {
           : ((publishButton.value && !publishButton.value.disabled ? publishButton.value : null) ??
             archiveLessonButton.value ??
             statusRef.value),
-      () => version === pageVersion,
+      stillOpen,
     )
   }
 }
@@ -622,7 +611,7 @@ async function saveContent(restoreFocus = false): Promise<void> {
 // Publish, archive, restore & discard
 
 const dialog = ref<'publish' | 'discard' | 'archive' | null>(null)
-const dialogError = ref<string | null>(null)
+const { failure: dialogFailure, error: dialogError } = useRequestFailure()
 
 const writePending = computed(() => saving.value || panelSaving.value)
 watch(
@@ -641,6 +630,8 @@ const MISSING_PART_KEYS: Record<LessonMissingPart, string> = {
   quiz: 'lessonEditor.footer.needQuiz',
 }
 
+const lessonRequirements = { activities: CLASS_ACTIVITY_TYPES.length, questions: QUIZ_SIZE }
+
 const publishBlocker = computed<string | null>(() => {
   const current = editor.value
   if (!current) return null
@@ -652,7 +643,7 @@ const publishBlocker = computed<string | null>(() => {
     case 'missingParts':
       return t('lessonEditor.footer.needs', {
         items: formatList(
-          blocker.parts.map((part) => t(MISSING_PART_KEYS[part])),
+          blocker.parts.map((part) => t(MISSING_PART_KEYS[part], lessonRequirements)),
           locale.value,
         ),
       })
@@ -682,6 +673,7 @@ const publishBlocker = computed<string | null>(() => {
 const publishChecklist = computed(() => [
   t('lessonEditor.publish.content'),
   t('lessonEditor.publish.activities', {
+    ...lessonRequirements,
     types: formatList(
       CLASS_ACTIVITY_TYPES.map((type) => t(`practiceType.${type}`)),
       locale.value,
@@ -692,20 +684,20 @@ const publishChecklist = computed(() => [
 ])
 
 watch(dialog, () => {
-  dialogError.value = null
+  dialogFailure.value = null
 })
 
 async function confirmAction(): Promise<void> {
   const id = lessonId.value
   const action = dialog.value
   if (!action || id === null || writePending.value || !editor.value?.editable) return
-  const version = pageVersion
-  dialogError.value = null
+  const stillOpen = guardLesson()
+  dialogFailure.value = null
   const done = await runPageAction(
     action,
     async (isCurrent) => {
       if (action === 'publish') {
-        if (dirty.value && !(await persistContent(id, isCurrent))) return
+        if (dirty.value && (!(await persistContent(id, isCurrent)) || !isCurrent())) return
         if (editor.value?.status === 'PUBLISHED' && !editor.value.hasUnpublishedChanges) {
           dialog.value = null
           showToast(t('lessonEditor.saved'))
@@ -724,12 +716,12 @@ async function confirmAction(): Promise<void> {
       dialog.value = null
     },
     (reason) => {
-      dialogError.value = resolveApiError(reason, t(`lessonEditor.${action}.error`))
+      dialogFailure.value = { reason, fallback: () => t(`lessonEditor.${action}.error`) }
     },
   )
   if (!done || action === 'discard') return
   await nextTick()
-  if (version !== pageVersion) return
+  if (!stillOpen()) return
   if (action === 'archive') (restoreLessonButton.value ?? statusRef.value)?.focus()
   else if (justPublished.value) statusRef.value?.focus()
 }
@@ -743,7 +735,7 @@ async function restoreLesson(): Promise<void> {
     editor.value.classStatus === 'ARCHIVED'
   )
     return
-  const version = pageVersion
+  const stillOpen = guardLesson()
   const hadFocus = document.activeElement === restoreLessonButton.value
   const restored = await runPageAction(
     'restoreLesson',
@@ -764,10 +756,10 @@ async function restoreLesson(): Promise<void> {
       }
     },
   )
-  if (version === pageVersion && (hadFocus || !document.activeElement || document.activeElement === document.body)) {
+  if (stillOpen() && (hadFocus || !document.activeElement || document.activeElement === document.body)) {
     await restoreFocusIfDropped(
       () => (restored ? (archiveLessonButton.value ?? statusRef.value) : restoreLessonButton.value),
-      () => version === pageVersion,
+      stillOpen,
     )
   }
 }
@@ -777,12 +769,12 @@ async function restoreLesson(): Promise<void> {
 function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
   const id = lessonId.value
   if (id === null) return
-  const version = pageVersion
+  const stillOpen = guardLesson()
   const targetQuiz = quiz.value?.id ?? quizId
   const payload = { ...questionPayload(question), position: question.number }
   const submission = retryableSubmission()
   const restore = () => {
-    if (version !== pageVersion || writePending.value) return
+    if (!stillOpen() || writePending.value) return
     void runPageAction(
       'restoreQuestion',
       async (isCurrent) => {
@@ -805,23 +797,15 @@ function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
   })
 }
 
-watch(
-  lessonId,
-  () => {
-    pageVersion++
-    pendingAction.value = null
-    dialog.value = null
-    hideToast()
-    failure.value = null
-    justPublished.value = false
-    pendingQuizDraft.value = false
-    panelSaving.value = false
-  },
-  { flush: 'sync' },
-)
-
-onBeforeUnmount(() => {
-  pageVersion++
-  removeTabGuard()
+const guardLesson = useRecordGuard(lessonId, () => {
+  pendingAction.value = null
+  dialog.value = null
+  hideToast()
+  failure.value = null
+  justPublished.value = false
+  pendingQuizDraft.value = false
+  panelSaving.value = false
 })
+
+onBeforeUnmount(removeTabGuard)
 </script>

@@ -93,16 +93,21 @@ export function hasServerMessage(reason: unknown, message: string): boolean {
 }
 
 /**
- * The server's own message for each field of a rejected form (HTTP 400 `fieldErrors`, English as sent; the first per
- * field). Empty when the failure names no field.
+ * The server's own message for each field of a rejected form (HTTP 400 `fieldErrors`, English as sent; the first readable
+ * message per field). Empty when the failure names no field.
  */
 export function apiFieldErrors(reason: unknown): Record<string, string> {
   const fieldErrors = (reason as ApiErrorPayload | null)?.response?.data?.fieldErrors
   if (!fieldErrors || typeof fieldErrors !== 'object') return {}
   const found: Record<string, string> = {}
   for (const [field, messages] of Object.entries(fieldErrors)) {
-    const first = Array.isArray(messages) ? cleanServerMessage(messages[0]) : null
-    if (first) found[field] = first
+    if (!Array.isArray(messages)) continue
+    for (const message of messages) {
+      const first = cleanServerMessage(message)
+      if (!first) continue
+      found[field] = first
+      break
+    }
   }
   return found
 }

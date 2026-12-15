@@ -1,6 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { deferred, pageOf } from '@/test/helpers'
@@ -337,6 +338,38 @@ describe('AdminLearningPathPage', () => {
     expect(toast(wrapper).get('.toast-action').text()).toBe('Undo')
   })
 
+  it.each([
+    ['DRAFT', 'PUBLISHED', false],
+    ['PUBLISHED', 'DRAFT', true],
+  ] as const)(
+    'offers Undo from the version opened in the drawer when the list says %s but the question is %s',
+    async (rowStatus, openedStatus, undo) => {
+      api.questions.mockResolvedValue(pageOf([{ ...draftQuestion, status: rowStatus }], 0, 1, 8))
+      api.question.mockResolvedValue({ ...storedDraft, status: openedStatus })
+      api.saveQuestion.mockResolvedValue({ ...storedDraft, status: 'PUBLISHED' })
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="question-row"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="question-drawer"] select[id$="-status"]').setValue('PUBLISHED')
+      await wrapper.get('[data-testid="question-drawer"] form').trigger('submit')
+      await flushPromises()
+      expect(toast(wrapper).find('.toast-action').exists()).toBe(undo)
+    },
+  )
+
+  it('drops a delayed publication after sign-out before it refreshes the question list', async () => {
+    const publication = deferred<LevelCheckQuestionDetail>()
+    api.questions.mockResolvedValue(pageOf([draftQuestion], 0, 1, 8))
+    api.setQuestionPublished.mockReturnValueOnce(publication.promise)
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="publish-question"]').trigger('click')
+    setAccessToken(null)
+    publication.resolve({ ...storedDraft, status: 'PUBLISHED' })
+    await flushPromises()
+    expect(api.questions).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
   it('publishes a draft question from its row, without opening it (A4.16)', async () => {
     api.questions.mockResolvedValue(pageOf([question, draftQuestion], 0, 2, 8))
     api.setQuestionPublished.mockResolvedValueOnce({ ...storedDraft, status: 'PUBLISHED' })
@@ -449,6 +482,10 @@ describe('AdminLearningPathPage', () => {
     expect(wrapper.find('.data-notice').exists()).toBe(false)
     expect(wrapper.get('[data-testid="unit-publish"]').attributes('disabled')).toBeUndefined()
 
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(drawer().get('.overlay-footer [role="alert"]').text()).toBe('无法保存你的修改，请重试。')
+    i18n.global.locale.value = 'en'
     api.setUnitPublished.mockResolvedValue(unitDetail('PUBLISHED'))
     await wrapper.get('[data-testid="unit-publish"]').trigger('click')
     await flushPromises()

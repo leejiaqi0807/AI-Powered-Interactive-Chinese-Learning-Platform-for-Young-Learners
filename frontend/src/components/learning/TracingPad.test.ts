@@ -66,7 +66,7 @@ describe('TracingPad input lifecycle', () => {
     await pointer(pad.element, 'pointerdown', { pointerId: 3, clientX: 80, clientY: 90 })
     await pointer(pad.element, 'pointerup', { pointerId: 3 })
     await pointer(pad.element, 'pointermove', { pointerId: 2, clientX: 70, clientY: 80 })
-    await pointer(pad.element, 'pointerup', { pointerId: 2 })
+    await pointer(pad.element, 'pointerup', { pointerId: 2, clientX: 70, clientY: 80 })
     expect(wrapper.emitted('update:strokes')).toEqual([
       [
         [
@@ -77,6 +77,40 @@ describe('TracingPad input lifecycle', () => {
         ],
       ],
     ])
+  })
+
+  it('keeps a short stroke even if the browser only delivers the down and up positions', async () => {
+    const { wrapper, pad } = mountPad()
+    await pointer(pad.element, 'pointerdown', { pointerId: 1, clientX: 10, clientY: 20 })
+    await pointer(pad.element, 'pointerup', { pointerId: 1, clientX: 18, clientY: 26 })
+    expect(wrapper.emitted('update:strokes')).toEqual([
+      [
+        [
+          [
+            { x: 10, y: 20 },
+            { x: 18, y: 26 },
+          ],
+        ],
+      ],
+    ])
+  })
+
+  it('ignores pressure changes without pen movement', async () => {
+    const { wrapper, pad } = mountPad()
+    const point = { pointerId: 2, clientX: 30, clientY: 50 }
+    await pointer(pad.element, 'pointerdown', point)
+    await pointer(pad.element, 'pointermove', { ...point, pressure: 0.9 })
+    await pointer(pad.element, 'pointerup', point)
+    expect(wrapper.emitted('update:strokes')).toBeUndefined()
+  })
+
+  it('does not count a keyboard stroke held against the edge', async () => {
+    const { wrapper, pad } = mountPad()
+    for (let i = 0; i < 4; i++) await pad.trigger('keydown', { key: 'ArrowLeft', shiftKey: true })
+    await pad.trigger('keydown', { key: 'Enter' })
+    await pad.trigger('keydown', { key: 'ArrowLeft' })
+    await pad.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('update:strokes')).toBeUndefined()
   })
 
   it('cancels an unfinished pointer stroke and releases capture when disabled', async () => {
@@ -102,7 +136,7 @@ describe('TracingPad input lifecycle', () => {
     await wrapper.setProps({ disabled: false })
     await pointer(pad.element, 'pointerdown', { pointerId: 4, clientX: 50, clientY: 60 })
     await pointer(pad.element, 'pointermove', { pointerId: 4, clientX: 70, clientY: 80 })
-    await pointer(pad.element, 'pointerup', { pointerId: 4 })
+    await pointer(pad.element, 'pointerup', { pointerId: 4, clientX: 70, clientY: 80 })
     expect(wrapper.emitted('update:strokes')).toEqual([
       [
         [
@@ -198,7 +232,7 @@ describe('TracingPad input lifecycle', () => {
     pad.element.dispatchEvent(
       new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 30, clientY: 30 }),
     )
-    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
+    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 30, clientY: 30 }))
     pad.element.dispatchEvent(
       new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, clientX: 50, clientY: 50 }),
     )
@@ -206,7 +240,7 @@ describe('TracingPad input lifecycle', () => {
     pad.element.dispatchEvent(
       new PointerEvent('pointermove', { bubbles: true, pointerId: 2, clientX: 70, clientY: 70 }),
     )
-    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2 }))
+    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2, clientX: 70, clientY: 70 }))
     await nextTick()
 
     expect(wrapper.findComponent(TracingPad).props('strokes')).toHaveLength(2)
@@ -255,7 +289,9 @@ describe('TracingPad input lifecycle', () => {
     expect(lineTo).toHaveBeenLastCalledWith(140, 145)
     moveTo.mockClear()
     lineTo.mockClear()
-    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
+    pad.element.dispatchEvent(
+      new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 140, clientY: 145 }),
+    )
     await nextTick()
 
     expect(wrapper.findComponent(TracingPad).props('strokes')).toEqual([
@@ -281,7 +317,7 @@ describe('TracingPad input lifecycle', () => {
 
     await pointer(pad.element, 'pointerdown', { pointerId: 2, clientX: 50, clientY: 60 })
     await pointer(pad.element, 'pointermove', { pointerId: 2, clientX: 70, clientY: 80 })
-    await pointer(pad.element, 'pointerup', { pointerId: 2 })
+    await pointer(pad.element, 'pointerup', { pointerId: 2, clientX: 70, clientY: 80 })
     expect(wrapper.emitted('update:strokes')).toHaveLength(1)
   })
 

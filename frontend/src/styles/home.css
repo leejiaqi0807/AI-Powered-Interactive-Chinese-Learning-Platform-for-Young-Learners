@@ -13,7 +13,6 @@
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 .home-notice .field-error {
@@ -42,7 +41,6 @@
   font-size: var(--type-body-size);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 .home-strip-progress {
@@ -94,7 +92,6 @@
   font-size: var(--type-h1-focus-size);
   letter-spacing: var(--letter-spacing-display);
   line-height: 1.25;
-  overflow-wrap: anywhere;
 }
 
 .home-next-meta {

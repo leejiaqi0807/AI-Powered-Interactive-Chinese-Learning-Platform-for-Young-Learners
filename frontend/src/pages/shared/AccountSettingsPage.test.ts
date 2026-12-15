@@ -180,6 +180,13 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeUndefined()
   })
 
+  it('keeps Save off for a blank name even with a changed goal before blur', async () => {
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+    await wrapper.get('#account-name').setValue('   ')
+    expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
+  })
+
   it('keeps working when the daily goal cannot be loaded and lets the learner retry it inline', async () => {
     xpApi.dailyGoal.mockRejectedValueOnce(new Error('not served')).mockResolvedValueOnce({ dailyGoalXp: 30 })
     const wrapper = await mountPage()
@@ -519,6 +526,7 @@ describe('AccountSettingsPage', () => {
     await summary.setValue(true)
     await flushPromises()
     expect(summary.element.checked).toBe(false)
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
     expect(wrapper.get('[role="alert"]').text()).toBe('Could not confirm your notification setting. Please try again.')
   })
 
@@ -889,6 +897,8 @@ describe('AccountSettingsPage', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="account-goal-10"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeUndefined()
     xpApi.setDailyGoal.mockResolvedValue({ dailyGoalXp: 10 })
     await wrapper.get('#account-profile-form').trigger('submit')
     await flushPromises()

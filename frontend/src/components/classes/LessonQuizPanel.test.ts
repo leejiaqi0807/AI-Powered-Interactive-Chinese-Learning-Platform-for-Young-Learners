@@ -2,7 +2,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, shallowRef } from 'vue'
 
+import { setAccessToken } from '@/api/http'
+import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { draftLesson, editorQuestion } from '@/test/lessonEditorFixtures'
 import type { EditorQuestion, EditorQuiz, LessonEditor } from '@/types/adminClasses'
 import type { AiQuizGeneratorResponse } from '@/types/api'
@@ -142,7 +145,8 @@ describe('LessonQuizPanel', () => {
       expect.any(String),
     )
     expect(wrapper.emitted('notice')?.at(-1)).toEqual(['AI questions added. Check each one before publishing.'])
-    await wrapper.setProps({ editor: wrapper.emitted<[LessonEditor]>('updated')!.at(-1)![0] })
+    expect(wrapper.emitted('updated')).toEqual([[after]])
+    await wrapper.setProps({ editor: after })
     const rows = wrapper.findAll('[data-testid="quiz-question"]')
     expect(rows.map((row) => row.find('[data-testid="ai-draft-tag"]').exists())).toEqual([
       false,
@@ -159,7 +163,11 @@ describe('LessonQuizPanel', () => {
       false,
       true,
     ])
-    expect(rows[4]!.findAll('.row-list-actions button').map((button) => button.text())).toEqual(['', 'Keep', 'Edit'])
+    expect(
+      itemAt(rows, 4)
+        .findAll('.row-list-actions button')
+        .map((button) => button.text()),
+    ).toEqual(['', 'Keep', 'Edit'])
   })
 
   it('retries just the unconfirmed AI questions using the same submission for a lost reply', async () => {
@@ -192,11 +200,38 @@ describe('LessonQuizPanel', () => {
     expect(calls.map((call) => call[2].questionText)).toEqual(
       [1, 2, 2, 3].map((index) => `What does word ${index} mean?`),
     )
-    expect(calls[1]![3]).toBe(calls[2]![3])
+    expect(itemAt(calls, 1)[3]).toBe(itemAt(calls, 2)[3])
     expect(new Set(calls.map((call) => call[3])).size).toBe(3)
     expect(wrapper.emitted('updated')).toEqual([[first], [second], [third]])
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(draftPanel(wrapper).props('disabled')).toBe(false)
+  })
+
+  it('stops a partially saved batch before writing to another session', async () => {
+    setAccessToken('admin')
+    const pending = deferred<LessonEditor>()
+    api.addQuestion.mockReturnValueOnce(pending.promise)
+    const wrapper = mountPanel()
+    draftPanel(wrapper).vm.$emit('quiz-draft', draft(3))
+    await flushPromises()
+    expect(api.addQuestion).toHaveBeenCalledOnce()
+    setAccessToken(null)
+    pending.resolve(lesson({ questions: questions(1) }))
+    await flushPromises()
+    expect(api.addQuestion).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('updated')).toBeUndefined()
+    expect(wrapper.emitted('saving')?.at(-1)).toEqual([false])
+  })
+
+  it('keeps the current error translated after a draft fails to save', async () => {
+    api.addQuestion.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = mountPanel()
+    draftPanel(wrapper).vm.$emit('quiz-draft', draft(1))
+    await flushPromises()
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Soalan tidak dapat disimpan.')
+    expect(api.addQuestion).toHaveBeenCalledOnce()
   })
 
   it('keeps an AI draft as it is: the tag and Keep go, and focus moves to its Edit', async () => {
@@ -336,7 +371,7 @@ describe('LessonQuizPanel', () => {
 
     expect(api.deleteQuestion).toHaveBeenCalledWith(11, 104)
     expect(wrapper.emitted('updated')?.[0]).toEqual([after])
-    expect(wrapper.emitted('deleted')?.[0]).toEqual([current.quiz!.questions[4], 3])
+    expect(wrapper.emitted('deleted')?.[0]).toEqual([current.quiz?.questions[4], 3])
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
   })
 

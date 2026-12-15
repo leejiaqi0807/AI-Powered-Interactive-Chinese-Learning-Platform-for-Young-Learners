@@ -2,6 +2,7 @@
 import type { LevelCheckStep } from '@/types/learn'
 import type { HomeView, LearningPlan, PlanOptions, PlanStep, PlanSummary } from '@/types/plan'
 
+import { itemAt } from './itemAt'
 import { today } from './learnFixtures'
 
 export function planOptions(): PlanOptions {
@@ -151,7 +152,7 @@ export function learningPlan(overrides: Partial<LearningPlan> = {}): LearningPla
 
 export function planWithClassChoice(): LearningPlan {
   const plan = learningPlan()
-  const secondClass = { ...plan.steps[3]!, position: 5, refId: 23, title: 'Shopping and Prices' }
+  const secondClass = { ...itemAt(plan.steps, 3), position: 5, refId: 23, title: 'Shopping and Prices' }
   return { ...plan, steps: [...plan.steps, secondClass] }
 }
 

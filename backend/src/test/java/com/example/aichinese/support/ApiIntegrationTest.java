@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -27,6 +28,7 @@ import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.base.PracticeActivityContent;
+import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.LearnLessonRepository;
@@ -127,6 +129,14 @@ public abstract class ApiIntegrationTest {
         return new Learner(studentProfile(email), principalFor(email));
     }
 
+    /** Give a test learner a second role until the enclosing try-with-resources block ends. */
+    protected AutoCloseable temporaryAdminRole(long userId) {
+        assertThat(jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = 'ADMIN'",
+                userId)).isOne();
+        return () -> jdbc.update("delete from user_roles where user_id = ? and role_id = (select id from roles where name = 'ADMIN')",
+                userId);
+    }
+
     /** The learner profile of the account registered with {@code email}. */
     protected StudentProfile studentProfile(String email) {
         return studentProfileRepository.findByUserEmail(email).orElseThrow();
@@ -204,6 +214,19 @@ public abstract class ApiIntegrationTest {
                 .filter(candidate -> title.equals(candidate.getTitle()))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    /** Temporarily hide all published questions, or just one skill. Restore only the status of those same rows. */
+    protected AutoCloseable hidePublishedQuestions(LevelCheckSkill skill) {
+        String query = "select id from level_check_questions where publish_status = 'PUBLISHED'";
+        List<Long> ids = skill == null ? jdbc.queryForList(query, Long.class)
+                : jdbc.queryForList(query + " and skill = ?", Long.class, skill.name());
+        assertThat(ids).isNotEmpty();
+
+        var updates = new NamedParameterJdbcTemplate(jdbc);
+        String sql = "update level_check_questions set publish_status = :status where id in (:ids)";
+        updates.update(sql, Map.of("status", "DRAFT", "ids", ids));
+        return () -> updates.update(sql, Map.of("status", "PUBLISHED", "ids", ids));
     }
 
     /** The id of the right option of a level-check question. */

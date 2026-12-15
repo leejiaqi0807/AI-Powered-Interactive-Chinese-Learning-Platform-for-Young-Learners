@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
-import { deferred } from '@/test/helpers'
+import { deferred, lastActionToast } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 import type { HintSettings } from '@/types/learn'
 
@@ -72,7 +72,7 @@ describe('HintSettingsCard', () => {
     await wrapper.get('[data-testid="hint-mode-off"]').trigger('click')
     await flushPromises()
 
-    const [, undo] = wrapper.emitted<[string, { label: string; run: () => void }]>('saved')![0]!
+    const [, undo] = lastActionToast(wrapper, 'saved')
     undo.run()
     await flushPromises()
 
@@ -85,7 +85,7 @@ describe('HintSettingsCard', () => {
     const wrapper = await mountCard()
     await wrapper.get('[data-testid="hint-mode-off"]').trigger('click')
     await flushPromises()
-    const [, undo] = wrapper.emitted<[string, { label: string; run: () => void }]>('saved')![0]!
+    const [, undo] = lastActionToast(wrapper, 'saved')
     await wrapper.get('[data-testid="hint-mode-on-request"]').trigger('click')
     await flushPromises()
     undo.run()
@@ -148,6 +148,39 @@ describe('HintSettingsCard', () => {
     await wrapper.get('[data-testid="hint-mode-automatic"]').trigger('click')
     await flushPromises()
     expect(hintApi.setMode).toHaveBeenLastCalledWith('AUTOMATIC')
+  })
+
+  it('keeps one save in flight across a return to Account', async () => {
+    const saving = deferred<HintSettings>()
+    hintApi.setMode.mockReturnValueOnce(saving.promise)
+    const first = await mountCard()
+    await first.get('[data-testid="hint-mode-off"]').trigger('click')
+    first.unmount()
+    const next = await mountCard()
+    const button = next.get<HTMLButtonElement>('[data-testid="hint-mode-on-request"]')
+    expect(button.element.disabled).toBe(true)
+    await button.trigger('click')
+    expect(hintApi.setMode).toHaveBeenCalledOnce()
+    saving.resolve(hintSettings({ mode: 'OFF' }))
+    await flushPromises()
+    expect(button.element.disabled).toBe(false)
+    expect(next.get('[data-testid="hint-mode-off"]').attributes('aria-pressed')).toBe('true')
+    expect(next.emitted('saved')).toBeUndefined()
+  })
+
+  it('reconciles a lost save response even when the original card is gone', async () => {
+    const saving = deferred<HintSettings>()
+    hintApi.setMode.mockReturnValueOnce(saving.promise)
+    const first = await mountCard()
+    await first.get('[data-testid="hint-mode-off"]').trigger('click')
+    first.unmount()
+    hintApi.settings.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    saving.reject(new Error('no response'))
+    await flushPromises()
+    const next = await mountCard()
+    expect(hintApi.settings).toHaveBeenCalledTimes(2)
+    expect(next.get('[data-testid="hint-mode-off"]').attributes('aria-pressed')).toBe('true')
+    expect(first.emitted('saved')).toBeUndefined()
   })
 
   it('ignores a saved mode that returns after another learner signs in', async () => {

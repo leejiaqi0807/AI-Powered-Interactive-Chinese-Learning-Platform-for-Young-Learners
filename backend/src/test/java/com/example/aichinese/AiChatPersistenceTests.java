@@ -21,6 +21,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -105,29 +106,33 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         assertThat(sessions.count()).as("failed first turns retain no empty session").isEqualTo(sessionCount);
     }
 
-    /** The stream interrupts its worker when it closes: an answer that arrives then is neither shown nor stored. */
+    /** Both the provider wait and the database writes can outlast the stream. Neither may leave a partial turn. */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void anAnswerArrivingAfterTheStreamClosedIsNotStored(boolean existingSession) throws Exception {
+    @CsvSource({"false,false", "true,false", "false,true", "true,true"})
+    void cancelledStreamDoesNotKeepTheTurn(boolean existingSession, boolean duringSave) throws Exception {
         Long sessionId = existingSession ? newSession().getId() : null;
         long sessionCount = sessions.count();
         long messageCount = messages.count();
-        when(gateway.execute(any())).thenAnswer(invocation -> {
-            Thread.currentThread().interrupt();
-            return AiExecutionResult.success("A late answer");
-        });
-
-        var worker = Executors.newSingleThreadExecutor();
-        try {
-            var turn = worker.submit(() -> completeTurn(
-                    new AiChatRequest("How do I say hello?", "en", sessionId)));
-            assertThatThrownBy(() -> turn.get(5, TimeUnit.SECONDS))
-                    .hasCauseInstanceOf(IllegalStateException.class);
-        } finally {
-            worker.shutdownNow();
-            worker.awaitTermination(5, TimeUnit.SECONDS);
+        if (duringSave) {
+            doAnswer(invocation -> {
+                AiChatMessage message = messages.save(invocation.getArgument(0));
+                if (message.getSenderRole() == AiChatSenderRole.ASSISTANT) {
+                    Thread.currentThread().interrupt();
+                }
+                return message;
+            }).when(messageWrites).save(any(AiChatMessage.class));
+        } else {
+            when(gateway.execute(any())).thenAnswer(invocation -> {
+                Thread.currentThread().interrupt();
+                return AiExecutionResult.success("A late answer");
+            });
         }
 
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var turn = worker.submit(() -> completeTurn(new AiChatRequest("How do I say hello?", "en", sessionId)));
+            assertThatThrownBy(() -> turn.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(IllegalStateException.class);
+        }
         assertThat(messages.count()).isEqualTo(messageCount);
         assertThat(sessions.count()).isEqualTo(sessionCount);
     }
@@ -155,6 +160,29 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         assertQuestionBefore(firstAnswerId.get(), "first question");
         assertQuestionBefore(secondAnswer.chatMessageId(), "second question");
         assertThat(messages.findBySessionIdOrderByCreatedAtDescIdDesc(session.getId(), Pageable.unpaged())).hasSize(4);
+    }
+
+    @Test
+    void contactDetailsAreRedactedBeforeTheChatOrHistoryLengthLimit() {
+        String prefix = "字".repeat(1995) + " ";
+        String contact = "mei\u200B@example.com";
+        when(gateway.execute(any())).thenReturn(AiExecutionResult.success(prefix + contact));
+
+        var reply = completeTurn(new AiChatRequest("Write a long reply", "en", null));
+        assertThat(reply.aiResponse()).isEqualTo(prefix + "[EMAIL]");
+        var saved = messages.findById(reply.chatMessageId()).orElseThrow();
+        assertThat(saved.getMessageText()).isEqualTo(reply.aiResponse());
+
+        // Old replies can still have contact details spanning the history limit.
+        AiChatSession old = newSession();
+        AiChatMessage message = new AiChatMessage();
+        message.setSession(old);
+        message.setSenderRole(AiChatSenderRole.ASSISTANT);
+        message.setMessageText(prefix + contact);
+        messages.save(message);
+        var prepared = service.prepareChat(principal, new AiChatRequest("Continue", "en", old.getId()));
+        assertThat(prepared.history()).singleElement().satisfies(turn ->
+                assertThat(turn.content()).startsWith(prefix).doesNotContain("mei"));
     }
 
     @Test

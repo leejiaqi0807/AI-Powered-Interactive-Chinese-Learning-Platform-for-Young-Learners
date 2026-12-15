@@ -41,10 +41,10 @@ export function probeVideoMetadata(file: File, signal?: AbortSignal): Promise<Vi
     }
     probe.preload = 'metadata'
     probe.onloadedmetadata = () => {
-      const seconds = Number.isFinite(probe.duration) ? Math.round(probe.duration) : null
+      const seconds = probe.duration
       finish({
         hasPicture: probe.videoWidth > 0 && probe.videoHeight > 0,
-        durationSeconds: seconds !== null && seconds >= 0 && seconds <= MAX_DURATION_SECONDS ? seconds : null,
+        durationSeconds: seconds >= 0 && seconds <= MAX_DURATION_SECONDS ? Math.round(seconds) : null,
       })
     }
     probe.onerror = cancel

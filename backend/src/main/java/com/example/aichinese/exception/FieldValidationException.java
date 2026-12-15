@@ -1,9 +1,9 @@
 package com.example.aichinese.exception;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import com.example.aichinese.dto.DtoNormalization;
 
 /**
  * Validation a service does itself (rules that depend on saved state): answered like bean validation, HTTP 400 with
@@ -15,7 +15,7 @@ public class FieldValidationException extends RuntimeException {
 
     public FieldValidationException(Map<String, List<String>> fieldErrors) {
         super("Request failed validation: " + fieldErrors.keySet());
-        this.fieldErrors = Collections.unmodifiableMap(new LinkedHashMap<>(fieldErrors));
+        this.fieldErrors = DtoNormalization.immutableFieldErrors(fieldErrors);
     }
 
     public Map<String, List<String>> fieldErrors() {

@@ -4,20 +4,13 @@
     <AdminAiTabs />
     <DataNotice :error="exportError" />
 
-    <StatePanel
-      v-if="summaryResource.loading.value"
+    <ResourcePanel
+      v-if="summaryResource.loading.value || summaryResource.error.value"
       heading-tag="h2"
-      tone="loading"
-      :title="t('adminAi.usageLoading')"
-      :message="t('adminAi.usageLoadingHint')"
-    />
-    <StatePanel
-      v-else-if="summaryResource.error.value"
-      heading-tag="h2"
-      tone="error"
-      :title="t('adminAi.usageError')"
-      :message="summaryResource.error.value"
-      @retry="summaryResource.reload"
+      :resource="summaryResource"
+      :loading-title="t('adminAi.usageLoading')"
+      :loading-message="t('adminAi.usageLoadingHint')"
+      :error-title="t('adminAi.usageError')"
     />
     <dl v-else-if="summary" class="admin-ai-totals" :aria-label="t('adminAi.totalsLabel')">
       <div v-for="figure in figures" :key="figure.key" class="panel admin-figure">
@@ -73,18 +66,12 @@
           </div>
         </div>
 
-        <StatePanel
-          v-if="logResource.loading.value"
-          tone="loading"
-          :title="t('adminAi.logLoading')"
-          :message="t('adminAi.logLoadingHint')"
-        />
-        <StatePanel
-          v-else-if="logResource.error.value"
-          tone="error"
-          :title="t('adminAi.logError')"
-          :message="logResource.error.value"
-          @retry="logResource.reload"
+        <ResourcePanel
+          v-if="logResource.loading.value || logResource.error.value"
+          :resource="logResource"
+          :loading-title="t('adminAi.logLoading')"
+          :loading-message="t('adminAi.logLoadingHint')"
+          :error-title="t('adminAi.logError')"
         />
         <template v-else-if="rows.length">
           <div class="data-table-wrap admin-table-wrap" role="region" :aria-labelledby="`${baseId}-log`" tabindex="0">
@@ -187,7 +174,7 @@
 
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import { adminAiApi } from '@/api/ai'
 import { aiFeatureLabel } from '@/components/admin/adminDisplay'
@@ -196,8 +183,10 @@ import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
+import { useQuerySync } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageFilters, useResource, useServerPage } from '@/composables/useResource'
 import { useCsvExport } from '@/components/admin/useCsvExport'
@@ -223,7 +212,7 @@ const PAGE_SIZE = 10
 
 const { t } = useLocalMessages({ adminAi: adminAiMessages, opsLabels: opsLabelMessages })
 const route = useRoute()
-const router = useRouter()
+const syncQuery = useQuerySync()
 
 const baseId = useId()
 
@@ -247,7 +236,7 @@ const hasFilters = computed(() => Boolean(featureType.value || status.value || u
 const logResource = useResource(() => adminAiApi.usageLogs(currentFilters.value, page.value, PAGE_SIZE))
 
 function writeAddress(): void {
-  void router.replace({
+  syncQuery({
     query: {
       feature: featureType.value || undefined,
       status: status.value || undefined,

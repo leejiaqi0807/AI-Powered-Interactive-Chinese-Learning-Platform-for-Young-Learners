@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 
@@ -158,7 +159,7 @@ class JwtServiceTests {
     @Test
     void shouldValidateSubjectCaseInsensitivelyAndRejectDifferentEmail() {
         String token = JWT_SERVICE.generateToken(buildUser(VALIDATION_EMAIL), true, "session-1");
-        assertThat(principal(token, buildUser(VALIDATION_EMAIL.toUpperCase()))).isNotNull();
+        assertThat(principal(token, buildUser(VALIDATION_EMAIL.toUpperCase(Locale.ROOT)))).isNotNull();
         assertThat(principal(token, buildUser("other@example.com"))).isNull();
     }
 

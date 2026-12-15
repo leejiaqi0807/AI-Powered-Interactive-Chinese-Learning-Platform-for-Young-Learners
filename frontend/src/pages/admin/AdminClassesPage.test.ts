@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import * as contentCounts from '@/components/admin/adminContentCounts'
+import { i18n } from '@/plugins/i18n'
 import { deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { PageResponse } from '@/types/api'
@@ -335,6 +336,41 @@ describe('AdminClassesPage', () => {
 
     expect(dialog(wrapper).get('[role="alert"]').text()).toBe('Selected learning category does not exist.')
     expect(router.currentRoute.value.path).toBe('/admin/content')
+  })
+
+  async function submitClass() {
+    const page = await mountPage()
+    await page.wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
+    await dialog(page.wrapper).get('[data-testid="class-title"]').setValue('Campus')
+    await dialog(page.wrapper).get('form').trigger('submit')
+    return page
+  }
+
+  it.each(['success', 'failure'])('ignores a late creation %s after switching accounts', async (outcome) => {
+    const pending = deferred<AdminClassPage>()
+    api.create.mockReturnValueOnce(pending.promise)
+    const { wrapper, router } = await submitClass()
+    expect(api.create).toHaveBeenCalledOnce()
+    setAccessToken('new-session')
+    onTestFinished(() => setAccessToken(null))
+    if (outcome === 'success') pending.resolve(created(12, 'Campus'))
+    else pending.reject(new Error('offline'))
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/admin/content')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(api.list).toHaveBeenCalledOnce()
+  })
+
+  it('translates a class creation failure without losing the title or sending again', async () => {
+    api.create.mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = await submitClass()
+    await flushPromises()
+    expect(dialog(wrapper).get('[role="alert"]').text()).toBe('The class could not be created.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(dialog(wrapper).get('[role="alert"]').text()).toBe('Kelas tidak dapat dicipta.')
+    expect(dialog(wrapper).get<HTMLInputElement>('[data-testid="class-title"]').element.value).toBe('Campus')
+    expect(api.create).toHaveBeenCalledOnce()
   })
 
   it('says once that a class was deleted, and takes that out of the address', async () => {

@@ -60,6 +60,21 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(scroller.attributes('aria-label')).toBe('The learning path')
   })
 
+  it.each([false, true])('centres the current lesson only if clipped by the map (clipped: %s)', async (clipped) => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('.learn-path-scroll')) return new DOMRect(0, 100, 500, 400)
+      return new DOMRect(0, clipped ? 480 : 200, 60, 60)
+    })
+    const wrapper = await mountPage()
+    if (clipped) {
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'center' })
+      expect(scroll.mock.contexts[0]).toBe(wrapper.get('[data-testid="level-13"]').element)
+    } else {
+      expect(scroll).not.toHaveBeenCalled()
+    }
+  })
+
   it('draws every lesson as a numbered level that names its place, title and state', async () => {
     const wrapper = await mountPage()
 
@@ -117,6 +132,17 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(checkpoint.text()).toContain('10 questions · +50 XP')
     expect(checkpoint.text()).toContain('Finish Unit 2 to unlock')
     expect(wrapper.find('[data-testid="checkpoint-start"]').exists()).toBe(false)
+  })
+
+  it('uses the singular for a checkpoint with one question', async () => {
+    const path = learnPath()
+    const [first, ...rest] = path.levels
+    api.path.mockResolvedValue({
+      ...path,
+      levels: [{ ...first!, checkpoint: { ...first!.checkpoint!, questionCount: 1 } }, ...rest],
+    })
+    const wrapper = await mountPage()
+    expect(wrapper.get('.learn-checkpoint-meta').text()).toBe('1 question · +50 XP')
   })
 
   it('names the checkpoint in Chinese once when the page is in Chinese', async () => {

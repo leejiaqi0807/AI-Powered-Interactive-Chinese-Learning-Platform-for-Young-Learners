@@ -1,7 +1,5 @@
 package com.example.aichinese.dto;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,13 +13,7 @@ public record ApiResponse<T>(
         String requestId) {
 
     public ApiResponse {
-        if (fieldErrors == null || fieldErrors.isEmpty()) {
-            fieldErrors = Map.of();
-        } else {
-            Map<String, List<String>> copy = new LinkedHashMap<>(fieldErrors.size());
-            fieldErrors.forEach((field, messages) -> copy.put(field, messages == null ? List.of() : List.copyOf(messages)));
-            fieldErrors = Collections.unmodifiableMap(copy);
-        }
+        fieldErrors = DtoNormalization.immutableFieldErrors(fieldErrors);
     }
 
     public static <T> ApiResponse<T> success(String message, T data) {

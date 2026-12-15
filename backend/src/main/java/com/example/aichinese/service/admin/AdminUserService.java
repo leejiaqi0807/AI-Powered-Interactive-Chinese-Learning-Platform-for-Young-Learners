@@ -88,8 +88,7 @@ public class AdminUserService {
         LocalDateTime now = LocalDateTime.now();
         passwordResetTokenRepository.retireOpenTokensForUser(target.getId(), now);
         emailChangeTokenRepository.retireOpenTokensForUser(target.getId(), now);
-        auditLogService.record(admin, ACTION_DEACTIVATE,
-                new AuditTarget(AuditLogService.TARGET_USER, target.getId(), target.getDisplayName()), reason,
+        auditLogService.record(admin, ACTION_DEACTIVATE, AuditTarget.user(target), reason,
                 "Admin deactivated the account: signed out, sign-in blocked.");
         return toDetail(currentUser, target);
     }
@@ -119,8 +118,7 @@ public class AdminUserService {
                         AuditLogService.TARGET_USER,
                         target.getId(),
                         null));
-        auditLogService.record(admin, ACTION_REACTIVATE,
-                new AuditTarget(AuditLogService.TARGET_USER, target.getId(), target.getDisplayName()), reason,
+        auditLogService.record(admin, ACTION_REACTIVATE, AuditTarget.user(target), reason,
                 "Admin reactivated the account; it can sign in again.");
         return toDetail(currentUser, target);
     }

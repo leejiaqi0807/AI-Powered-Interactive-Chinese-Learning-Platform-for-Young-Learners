@@ -2,7 +2,9 @@
   <section class="panel authoring-card" aria-labelledby="lesson-activities-title">
     <div class="authoring-card-head">
       <h2 id="lesson-activities-title" class="card-title">{{ t('lessonEditor.activities.title') }}</h2>
-      <p class="type-caption">{{ t('lessonEditor.activities.subtitle') }}</p>
+      <p class="type-caption">
+        {{ t('lessonEditor.activities.subtitle', { activities: CLASS_ACTIVITY_TYPES.length }) }}
+      </p>
     </div>
     <ol class="row-list">
       <li v-for="slot in slots" :key="slot.type" data-testid="activity-slot">
@@ -62,6 +64,7 @@ import { lessonEditorApi } from '@/api/adminClasses'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { ActivityPayload, EditorActivity, LessonEditor } from '@/types/adminClasses'
 import { CLASS_ACTIVITY_TYPES, type ClassActivityType } from '@/types/classes'
@@ -99,15 +102,17 @@ const creation = retryableSubmission()
 const busy = ref(false)
 /** The open drawer: its slot's type, and the activity it edits (null to add it). */
 const drawer = ref<{ type: ClassActivityType; activity: EditorActivity | null } | null>(null)
-const drawerError = ref<string | null>(null)
+const { failure, error: drawerError } = useRequestFailure((reason) =>
+  resolveApiError(reason, t('lessonEditor.activities.error')),
+)
 
-const panelSignal = useLessonPanelGuard({
+const guardPanel = useLessonPanelGuard({
   lessonId: () => props.editor.lessonId,
   saving: busy,
   onSaving: (saving) => emit('saving', saving),
   onReset: () => {
     drawer.value = null
-    drawerError.value = null
+    failure.value = null
     busy.value = false
   },
 })
@@ -116,26 +121,27 @@ function open(type: ClassActivityType, activity: EditorActivity | null): void {
   if (!props.editor.editable || busy.value) return
   creation.reset()
   drawer.value = { type, activity }
-  drawerError.value = null
+  failure.value = null
 }
 
 async function save(payload: ActivityPayload): Promise<void> {
   if (!props.editor.editable || !drawer.value || busy.value) return
   const { activity } = drawer.value
   const lessonId = props.editor.lessonId
+  const { signal, isCurrent } = guardPanel()
+  if (!isCurrent()) return
   busy.value = true
-  drawerError.value = null
-  const signal = panelSignal()
+  failure.value = null
   try {
     const next = activity
       ? await lessonEditorApi.updateActivity(lessonId, activity.id, payload)
       : await creation.send([lessonId, payload], (key) => lessonEditorApi.addActivity(lessonId, payload, key))
-    if (signal.aborted) return
+    if (!isCurrent()) return
     emit('updated', next)
     emit('notice', t('lessonEditor.activities.saved'))
     drawer.value = null
   } catch (reason) {
-    if (!signal.aborted) drawerError.value = resolveApiError(reason, t('lessonEditor.activities.error'))
+    if (isCurrent()) failure.value = { reason }
   } finally {
     if (!signal.aborted) busy.value = false
   }

@@ -98,7 +98,7 @@
           tone="empty"
           icon="quiz"
           :title="t('lessonEditor.quiz.emptyTitle')"
-          :message="t('lessonEditor.quiz.emptyMessage')"
+          :message="t('lessonEditor.quiz.emptyMessage', { questions: QUIZ_SIZE })"
         >
           <template v-if="canEdit" #actions>
             <button
@@ -201,6 +201,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { classesMessages } from '@/plugins/classesMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { AiQuizGeneratorResponse } from '@/types/api'
@@ -248,7 +249,8 @@ const quizCreation = retryableSubmission()
 const manualQuestion = retryableSubmission()
 const draftQuestion = retryableSubmission()
 const pendingDraft = ref<{ questions: QuestionPayload[]; quizId: number | null } | null>(null)
-const draftError = ref<string | null>(null)
+const questionError = (reason: unknown) => resolveApiError(reason, t('lessonEditor.question.error'))
+const { failure: draftFailure, error: draftError } = useRequestFailure(questionError)
 const retryDraftButton = ref<HTMLButtonElement | null>(null)
 watch(
   () => pendingDraft.value !== null,
@@ -258,7 +260,7 @@ watch(
 
 function resetDraft(): void {
   pendingDraft.value = null
-  draftError.value = null
+  draftFailure.value = null
   draftQuestion.reset()
 }
 
@@ -275,7 +277,7 @@ const generating = ref(false)
 const working = computed(() => busy.value || generating.value)
 /** Undefined closes the drawer; null opens it for a new question. */
 const editingQuestion = ref<EditorQuestion | null>()
-const drawerError = ref<string | null>(null)
+const { failure: drawerFailure, error: drawerError } = useRequestFailure(questionError)
 const addQuestionButton = ref<HTMLButtonElement | null>(null)
 const draftPanel = ref<InstanceType<typeof AdminQuizDraftPanel> | null>(null)
 const hintsSwitch = ref<HTMLInputElement | null>(null)
@@ -289,7 +291,7 @@ onBeforeUnmount(() => {
   if (pendingDraft.value) emit('draftPending', false)
 })
 
-const panelSignal = useLessonPanelGuard({
+const guardPanel = useLessonPanelGuard({
   lessonId: () => props.editor.lessonId,
   saving: working,
   onSaving: (saving) => emit('saving', saving),
@@ -297,7 +299,7 @@ const panelSignal = useLessonPanelGuard({
     resetDraft()
     quizCreation.reset()
     editingQuestion.value = undefined
-    drawerError.value = null
+    drawerFailure.value = null
     savingHints.value = null
     busy.value = false
     generating.value = false
@@ -307,24 +309,24 @@ const panelSignal = useLessonPanelGuard({
 async function runBusyAction(
   work: (isCurrent: () => boolean) => Promise<void>,
   options: {
-    error?: Ref<string | null>
+    failure?: Ref<{ reason: unknown } | null>
     afterSuccess?: () => void
     focus?: () => HTMLElement | null | undefined
     preventScroll?: boolean
   },
 ): Promise<void> {
-  const signal = panelSignal()
-  const isCurrent = () => !signal.aborted
+  const { signal, isCurrent } = guardPanel()
+  if (!isCurrent()) return
   busy.value = true
   try {
     await work(isCurrent)
   } catch (reason) {
-    if (signal.aborted) return
-    if (options.error) options.error.value = resolveApiError(reason, t('lessonEditor.question.error'))
+    if (!isCurrent()) return
+    if (options.failure) options.failure.value = { reason }
     else emit('error', reason, 'lessonEditor.quiz.error')
     return
   } finally {
-    if (isCurrent()) {
+    if (!signal.aborted) {
       savingHints.value = null
       busy.value = false
       if (options.focus) void restoreFocusIfDropped(options.focus, isCurrent, { preventScroll: options.preventScroll })
@@ -371,8 +373,9 @@ async function ensureQuiz(current: LessonEditor, isCurrent: () => boolean): Prom
   if (existing) return existing.id
   const next = await addQuiz(current, false, isCurrent)
   if (!isCurrent()) return null
+  if (!next.quiz) throw new Error('Missing quiz in lesson creation response')
   emit('updated', next)
-  return next.quiz!.id
+  return next.quiz.id
 }
 
 /**
@@ -418,7 +421,7 @@ function openQuestion(question: EditorQuestion | null): void {
   if (working.value || !canEdit.value || (!question && full.value)) return
   manualQuestion.reset()
   editingQuestion.value = question
-  drawerError.value = null
+  drawerFailure.value = null
 }
 
 async function saveQuestion(payload: QuestionPayload): Promise<void> {
@@ -426,7 +429,7 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
   if (question === undefined || busy.value || !canEdit.value) return
   const current = props.editor
   const targetNumber = question ? question.number : questions.value.length + 1
-  drawerError.value = null
+  drawerFailure.value = null
   await runBusyAction(
     async (isCurrent) => {
       let next: LessonEditor
@@ -447,7 +450,7 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
       editingQuestion.value = undefined
     },
     {
-      error: drawerError,
+      failure: drawerFailure,
       // Re-focuses the saved question's Edit button even if the 1st edit cloned ids or adding the 5th disabled Add.
       afterSuccess: () => {
         const focusNumber = Math.min(targetNumber, questions.value.length)
@@ -516,7 +519,7 @@ async function saveDraftQuestions(): Promise<void> {
       emit('notice', t('lessonEditor.quiz.aiAdded'))
     },
     {
-      error: draftError,
+      failure: draftFailure,
       preventScroll: true,
       focus: () =>
         retryDraftButton.value ??

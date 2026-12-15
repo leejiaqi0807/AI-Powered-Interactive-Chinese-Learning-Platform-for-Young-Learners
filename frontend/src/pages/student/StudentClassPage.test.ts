@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard, StudentClass } from '@/types/classes'
@@ -328,6 +329,37 @@ describe('StudentClassPage', () => {
       targetRoute: 'student-classes',
     })
     expect(router.currentRoute.value.name).toBe('student-classes')
+  })
+
+  it('closes the leave dialog if the class was archived while it was open', async () => {
+    api.classPage.mockResolvedValueOnce(joined()).mockResolvedValueOnce({ ...joined(), archived: true })
+    api.leave.mockRejectedValueOnce({ response: { status: 409 } })
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="leave-class"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="class-archived"]').text()).toContain('archived')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(false)
+    expect(queueClassNotice).not.toHaveBeenCalled()
+  })
+
+  it('ignores an old join and releases its button when the session changes during readback', async () => {
+    const verifying = deferred<StudentClass>()
+    api.classPage.mockResolvedValueOnce(preview()).mockReturnValueOnce(verifying.promise)
+    api.join.mockRejectedValueOnce(new Error('Response lost'))
+    const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="join-class"]').trigger('click')
+    await flushPromises()
+    setAccessToken('different-class-session')
+    verifying.resolve(preview())
+    await flushPromises()
+
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="join-class"]').element.disabled).toBe(false)
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(router.currentRoute.value.name).toBe('student-class')
+    expect(queueClassNotice).not.toHaveBeenCalled()
   })
 
   it('keeps the dialog open with the reason when leaving fails', async () => {

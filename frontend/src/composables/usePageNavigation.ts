@@ -1,7 +1,16 @@
 import { computed, shallowRef, watch, type Ref, type ShallowRef, type WatchHandle } from 'vue'
-import { useRouter, type RouteLocationNormalized, type RouteLocationRaw, type Router } from 'vue-router'
+import {
+  useRouter,
+  type LocationQuery,
+  type RouteLocationNormalized,
+  type RouteLocationRaw,
+  type Router,
+} from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
+import { useToast } from '@/composables/useToast'
+import { i18n } from '@/plugins/i18n'
+import { withoutQueryKeys } from '@/utils/routeQuery'
 
 /**
  * Normalises a route transition to its initial navigation target so multi-hop redirects, redirect-to-duplicate
@@ -38,6 +47,46 @@ export function usePageActive() {
   return computed(() => !pending.value && router.currentRoute.value.name === pageName)
 }
 
+/** For buttons that only navigate. Keep the current page usable if the destination fails to load. */
+export function usePageNavigation() {
+  const router = useRouter()
+  const { toast, showToast } = useToast()
+
+  function openPage(target: RouteLocationRaw): void {
+    const from = router.currentRoute.value
+    const session = getAuthSessionVersion()
+    void router.push(target).catch(() => {
+      if (from === router.currentRoute.value && session === getAuthSessionVersion()) {
+        showToast({ text: i18n.global.t('common.openPageError'), tone: 'error' })
+      }
+    })
+  }
+
+  return { toast, showToast, openPage }
+}
+
+/** Filters and tabs already apply locally, even if the router fails to mirror them in the address. */
+export function useQuerySync() {
+  const router = useRouter()
+  return (target: RouteLocationRaw): void => {
+    void router.replace(target).catch(() => undefined)
+  }
+}
+
+/** Remove consumed link tokens, even when a router guard interrupts the address change. */
+export async function clearLinkTokens(router: Router, name: string, query: LocationQuery): Promise<void> {
+  if (!('invite' in query || 'token' in query)) return
+  const original = window.location.href
+  const failed = await router.replace({ name, query: withoutQueryKeys(query, 'invite', 'token') }).catch(() => true)
+  if (!failed || window.location.href !== original) return
+
+  const clean = new URL(original)
+  clean.searchParams.delete('invite')
+  clean.searchParams.delete('token')
+  const current = clean.pathname + clean.search + clean.hash
+  window.history.replaceState({ ...window.history.state, current }, '', clean)
+}
+
 /** Defer a watcher's automatic URL update until the visitor stays on this page. */
 export function pauseDuringNavigation(
   watcher: WatchHandle,
@@ -50,15 +99,33 @@ export function pauseDuringNavigation(
 export function usePageRedirect(
   destination: () => RouteLocationRaw | null,
   pageActive: Readonly<Ref<boolean>> = usePageActive(),
-): void {
+) {
   const router = useRouter()
+  const target = computed(destination)
+  const redirectFailed = shallowRef(false)
+  let attempted: RouteLocationRaw | null = null
+
+  async function redirect(): Promise<void> {
+    const next = target.value
+    if (!pageActive.value || !next) return
+    attempted = next
+    redirectFailed.value = false
+    const failure = await router.replace(next).catch(() => true)
+    if (failure && attempted === next) redirectFailed.value = true
+  }
+
+  // An aborted redirect itself reactivates the page. Wait for new data or an explicit retry.
   watch(
-    [pageActive, destination],
-    ([active, target]) => {
-      if (active && target) void router.replace(target).catch(() => undefined)
+    [pageActive, target],
+    ([active, next]) => {
+      if (next === attempted) return
+      attempted = null
+      redirectFailed.value = false
+      if (active && next) void redirect()
     },
     { immediate: true },
   )
+  return { redirectFailed, retryRedirect: redirect }
 }
 
 // Vite forwards the same exception to the router when a lazy import or its CSS fails to load.

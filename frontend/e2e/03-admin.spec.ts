@@ -1,7 +1,18 @@
 import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
-import { CONFLICT, API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, sidebar, signIn, test, toast } from './support'
+import {
+  CONFLICT,
+  API_BASE_URL,
+  apiAuthHeaders,
+  bestEffortApi,
+  expect,
+  numberIn,
+  sidebar,
+  signIn,
+  test,
+  toast,
+} from './support'
 
 // Admins are the MandarinSpark team: they answer support, review AI reports and make the classes learners join.
 // The demo profile seeds two class drafts and the eight published catalogue classes.
@@ -23,6 +34,7 @@ test('a stale question editor keeps its draft and preserves the answer saved in 
   const firstRow = page.getByTestId('question-row').first()
   await expect(firstRow).toBeVisible()
   const id = await firstRow.getAttribute('data-question-id')
+  expect(id).toMatch(/^\d+$/)
   const openEditor = async (tab: Page) => {
     await tab.locator(`tr[data-question-id="${id}"]`).getByRole('button', { name: /^Open/ }).click()
     await expect(tab.getByTestId('question-prompt')).toBeVisible()
@@ -187,7 +199,7 @@ test('an admin creates, edits and deletes a draft class with an audit trail', as
       await title.fill(classTitle)
       await dialog.getByRole('button', { name: 'Create class' }).click()
       await expect(page).toHaveURL(/\/admin\/content\/classes\/\d+$/)
-      createdClassId = Number(/\/admin\/content\/classes\/(\d+)$/.exec(page.url())![1])
+      createdClassId = await numberIn(page.url(), /\/admin\/content\/classes\/(\d+)$/)
       await expect(page.getByRole('heading', { name: classTitle, level: 1 })).toBeVisible()
       await expect(page.getByTestId('class-notice')).toContainText('Learners can’t see this class yet.')
       await expect(page.getByRole('button', { name: 'Publish class' })).toBeDisabled()
@@ -261,7 +273,7 @@ test('Support opens a request, marks it solved with Undo, and switches queue tab
   const detail = page.getByTestId('admin-support-detail')
   await expect(detail.getByRole('heading', { name: '#1042 · Lesson video won’t play', level: 2 })).toBeVisible()
   await expect(page).toHaveURL(/[?&]request=\d+/)
-  const requestId = Number(/[?&]request=(\d+)/.exec(page.url())![1])
+  const requestId = await numberIn(page.url(), /[?&]request=(\d+)/)
   await expect(detail).toContainText('Amira Hassan')
   await expect(detail).toContainText('The video “Meeting a classmate”')
   await expect(detail.getByRole('link', { name: 'View user: Amira Hassan' })).toHaveAttribute(

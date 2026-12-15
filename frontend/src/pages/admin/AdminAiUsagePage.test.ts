@@ -218,6 +218,7 @@ describe('AdminAiUsagePage', () => {
     await exportButton.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Export failed')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
   it('translates the CSV failure after a language change without requesting another download', async () => {

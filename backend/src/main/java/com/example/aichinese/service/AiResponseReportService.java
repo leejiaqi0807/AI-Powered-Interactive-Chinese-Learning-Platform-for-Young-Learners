@@ -1,5 +1,6 @@
 package com.example.aichinese.service;
 
+import static com.example.aichinese.util.PersonalDataRedactor.sanitizeAndRedact;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
@@ -36,8 +37,6 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.PaginationUtils;
-import com.example.aichinese.util.PersonalDataRedactor;
-import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -223,20 +222,7 @@ public class AiResponseReportService {
         return sanitizeAndRedact(value, MAX_REPORT_SNAPSHOT_LENGTH);
     }
 
-    /**
-     * Strips invisible controls and chat tokens before redacting so zero-width characters cannot split an email,
-     * NRIC or phone number past {@link PersonalDataRedactor}, then caps to the column length after redaction.
-     */
-    private static String sanitizeAndRedact(String value, int maxLength) {
-        String clean = AiInputSanitizer.sanitizeUnbounded(value);
-        if (clean == null) {
-            return null;
-        }
-        String limited = TextUtils.stripFormSpaces(TextUtils.safeTruncate(PersonalDataRedactor.redact(clean), maxLength));
-        return limited.isEmpty() ? null : limited;
-    }
-
-    /** The description and snapshots were redacted when the report was saved ({@link #sanitizeAndRedact}). */
+    /** The description and snapshots were redacted when the report was saved. */
     private static AdminAiResponseReportResponse toAdminResponse(AiResponseReport report) {
         User student = report.getStudentUser();
         User reviewer = report.getReviewerUser();

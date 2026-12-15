@@ -124,8 +124,14 @@ export function requireCurrentSession(version: number): void {
   if (version !== authSessionVersion) throw new CanceledError('The request session has ended.')
 }
 
-export function invalidateAuthSession(expectedVersion: number): void {
+function tokenRotatedSince(authorization?: string | null): boolean {
+  return authorization !== undefined && !!accessToken && authorization !== bearer(accessToken)
+}
+
+export function invalidateAuthSession(expectedVersion: number, rejectedAuthorization?: string | null): void {
   if (expectedVersion !== authSessionVersion) return
+  // Even a retried request can return after another refresh in the same session.
+  if (tokenRotatedSince(rejectedAuthorization) && sessionOwner() !== null) return
   setAccessToken(null)
   window.dispatchEvent(new CustomEvent(AUTH_INVALIDATED_EVENT))
 }
@@ -210,12 +216,7 @@ export async function refreshAccessToken(
   if (refreshPromise) {
     return refreshPromise
   }
-  if (
-    !options?.fresh &&
-    rejectedAuthorization !== undefined &&
-    accessToken &&
-    rejectedAuthorization !== bearer(accessToken)
-  ) {
+  if (!options?.fresh && tokenRotatedSince(rejectedAuthorization)) {
     return sessionOwner() === null ? null : accessToken
   }
   const pending = renewAccessToken(version).finally(() => {
@@ -304,8 +305,8 @@ http.interceptors.response.use(
     const version = request._authSessionVersion
     if (version !== authSessionVersion) throw error
 
+    const authorization = request.headers.get(AUTHORIZATION_HEADER)?.toString() ?? null
     if (!request._refreshRetried) {
-      const authorization = request.headers.get(AUTHORIZATION_HEADER)?.toString() ?? null
       const refreshedToken = await refreshAccessToken(authorization)
       if (version !== authSessionVersion) throw error
       if (refreshedToken) {
@@ -314,7 +315,7 @@ http.interceptors.response.use(
       }
     }
 
-    invalidateAuthSession(version)
+    invalidateAuthSession(version, authorization)
     throw error
   },
 )

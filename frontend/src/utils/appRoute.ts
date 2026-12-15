@@ -31,7 +31,7 @@ function resolveAppRoute(path: string | null) {
   // eslint-disable-next-line no-control-regex
   if (trimmed.includes('\\') || /[\u0000-\u001f\u007f]/u.test(trimmed)) return null
 
-  const basePath = trimmed.split(/[?#]/, 1)[0]
+  const [basePath = ''] = trimmed.split(/[?#]/, 1)
   if (containsUnsafePathSegment(basePath)) return null
   // A path that is none of the router's pages lands on its catch-all.
   const resolved = router.resolve(trimmed)

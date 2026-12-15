@@ -1,6 +1,7 @@
 package com.example.aichinese.dto.ai;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 
 import java.util.List;
 
@@ -51,9 +52,9 @@ public final class XiaomeiResponses {
                     + ", message=" + message
                     + ", goodbye=" + (goodbye == null ? "null" : "<present>")
                     + ", feedback=" + redactLength(feedback)
-                    + ", newExpressions=" + (newExpressions == null ? 0 : newExpressions.size())
-                    + ", wordsUsed=" + (wordsUsed == null ? 0 : wordsUsed.size())
-                    + ", memory=" + (memory == null ? 0 : memory.size())
+                    + ", newExpressions=" + sizeOrZero(newExpressions)
+                    + ", wordsUsed=" + sizeOrZero(wordsUsed)
+                    + ", memory=" + sizeOrZero(memory)
                     + "]";
         }
     }

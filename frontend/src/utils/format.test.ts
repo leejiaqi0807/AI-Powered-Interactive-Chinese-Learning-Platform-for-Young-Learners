@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  calendarWeeks,
   clampPercent,
   daysBetween,
   formatClock,
@@ -162,6 +163,8 @@ describe('parseDate', () => {
     expect(parseDate('')).toBeNull()
     expect(parseDate('not-a-date')).toBeNull()
     expect(parseDate('2026-02-30')).toBeNull()
+    expect(parseDate('2026-02-30T12:30:00+08:00')).toBeNull()
+    expect(parseDate('2024-02-29T23:30:00-08:00')?.toISOString()).toBe('2024-03-01T07:30:00.000Z')
   })
 })
 
@@ -227,9 +230,17 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime('2026-05-20T14:00:00.000Z', now)).toBe('in 2 hr')
   })
 
+  it('does not call a message from earlier today yesterday or round a previous evening to two days ago', () => {
+    const late = new Date(2026, 4, 20, 23, 59)
+    expect(formatRelativeTime(new Date(2026, 4, 20), late)).toBe('23 hr ago')
+    expect(formatRelativeTime(new Date(2026, 4, 19, 9), late)).toBe('yesterday')
+    expect(formatRelativeTime(new Date(2026, 4, 20, 23, 57, 20), late)).toBe('1 min ago')
+  })
+
   it('returns a placeholder for a missing or invalid time', () => {
     expect(formatRelativeTime(null, now)).toBe('--')
     expect(formatRelativeTime('soon', now)).toBe('--')
+    expect(formatRelativeTime(now, new Date(Number.NaN))).toBe('--')
   })
 
   it('uses the interface language', () => {
@@ -248,6 +259,14 @@ describe('calendar days', () => {
     expect(daysBetween('2026-05-18', '2026-06-01')).toBe(14)
     expect(daysBetween('2026-05-18', '2026-11-18')).toBe(184)
     expect(daysBetween('2026-07-18', '2026-05-18')).toBe(-61)
+  })
+
+  it('keeps the year in the Monday-first calendar grid, even for years below 100', () => {
+    const weeks = calendarWeeks(parseDate('0024-02-10')!, isoDay)
+    const days = weeks.flat().filter(Boolean)
+    expect(days).toHaveLength(29)
+    expect(days[0]).toBe('0024-02-01')
+    expect(days.at(-1)).toBe('0024-02-29')
   })
 
   it('moves a calendar day across months', () => {

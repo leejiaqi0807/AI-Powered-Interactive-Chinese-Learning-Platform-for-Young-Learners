@@ -395,6 +395,7 @@ class MySqlMigrationSmokeTests {
                 values (2, 1, 'CHAT_TUTOR', 'pending_review', 'OTHER', 'resp', null, ?, ?)
                 """, at, at))
                 .isInstanceOf(DataAccessException.class)
+                .rootCause()
                 .hasMessageMatching("(?s).*chk_ai_response_reports_(status|review_consistency).*");
         assertRejected(jdbc, "chk_ai_response_reports_reason_category", """
                 insert into ai_response_reports
@@ -468,6 +469,7 @@ class MySqlMigrationSmokeTests {
     private static void assertRejected(JdbcTemplate jdbc, String expectedMessage, String sql, Object... args) {
         assertThatThrownBy(() -> jdbc.update(sql, args))
                 .isInstanceOf(DataAccessException.class)
+                .rootCause()
                 .hasMessageContaining(expectedMessage);
     }
 

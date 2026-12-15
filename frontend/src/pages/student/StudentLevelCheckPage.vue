@@ -1,5 +1,6 @@
 <template>
   <div ref="stageRef" class="plan-setup">
+    <AppToast :message="toast" />
     <FocusTopBar
       :label="t('plan.check.label')"
       :close-label="t('plan.retake.leaveLabel')"
@@ -11,22 +12,14 @@
     <h1 class="sr-only">{{ t('plan.retake.title') }}</h1>
     <p class="sr-only" role="status">{{ statusAnnouncement }}</p>
 
-    <StatePanel
-      v-if="overview.loading.value"
+    <ResourcePanel
+      v-if="overview.loading.value || overview.error.value"
       heading-tag="h2"
-      tone="loading"
-      :title="t('plan.page.loading')"
-      :message="t('plan.check.loadingHint')"
       spacious
-    />
-    <StatePanel
-      v-else-if="overview.error.value"
-      heading-tag="h2"
-      tone="error"
-      :title="t('plan.page.loadError')"
-      :message="overview.error.value"
-      spacious
-      @retry="overview.reload"
+      :resource="overview"
+      :loading-title="t('plan.page.loading')"
+      :loading-message="t('plan.check.loadingHint')"
+      :error-title="t('plan.page.loadError')"
     />
     <StatePanel
       v-else-if="!planSummary"
@@ -122,11 +115,13 @@ import '@/styles/learn-shared.css'
 import '@/styles/plan-setup.css'
 
 import { computed, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRouter, type RouteLocationRaw } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
+import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
@@ -135,6 +130,7 @@ import { ladderRung, LEVEL_KEYS } from '@/components/plan/planLabels'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { usePageNavigation } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
 import { planSetupBundle } from '@/plugins/planSetupMessages'
 import type { LevelCheckAnswer } from '@/types/learn'
@@ -149,7 +145,7 @@ import { ratioPercent } from '@/utils/format'
  * asks first: the answers of this try are not saved and the level stays. The result leads with the level reached and
  * what it means for the plan; back on the plan a changed level is confirmed.
  */
-const router = useRouter()
+const { toast, openPage } = usePageNavigation()
 const { t, locale } = useLocalMessages({ plan: planSetupBundle })
 const overview = useResource(planApi.overview)
 
@@ -282,13 +278,13 @@ function close(): void {
     (current.kind === 'error' && current.unconfirmed) ||
     mustRestartCheck.value ||
     !planSummary.value
-  if (nothingToLose) void router.push(planRoute.value)
+  if (nothingToLose) openPage(planRoute.value)
   else leaving.value = true
 }
 
 function leave(): void {
   if (phase.value.kind === 'saving') return
   leaving.value = false
-  void router.push({ name: 'student-plan' })
+  openPage({ name: 'student-plan' })
 }
 </script>

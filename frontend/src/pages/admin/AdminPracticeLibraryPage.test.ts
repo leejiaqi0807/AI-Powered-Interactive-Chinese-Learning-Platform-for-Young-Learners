@@ -1,6 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { deferred, pageOf } from '@/test/helpers'
@@ -683,6 +684,43 @@ describe('AdminPracticeLibraryPage', () => {
       }
     },
   )
+
+  it.each(['publish', 'save'] as const)('ignores a %s response from an earlier sign-in', async (action) => {
+    const pending = deferred<AdminPracticeSetDetail>()
+    api.practiceSet.mockResolvedValue(draft())
+    api.changePracticeSet.mockReturnValue(pending.promise)
+    api.savePracticeSet.mockReturnValue(pending.promise)
+    const wrapper = await openFirstSet()
+    if (action === 'publish') {
+      await wrapper.get('[data-testid="set-publish"]').trigger('click')
+    } else {
+      await wrapper.get('[data-testid="set-edit"]').trigger('click')
+      await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+    }
+    expect(action === 'publish' ? api.changePracticeSet : api.savePracticeSet).toHaveBeenCalledOnce()
+    const before = listLoads()
+    setAccessToken('newer-session')
+    try {
+      pending.resolve(detail())
+      await flushPromises()
+      expect(listLoads()).toBe(before)
+      expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    } finally {
+      setAccessToken(null)
+    }
+  })
+
+  it('drops a failed status change from an earlier session', async () => {
+    const { wrapper, restoration } = await restoreThenOpen(4)
+    setAccessToken('newer-session')
+    try {
+      restoration.reject(new Error('offline'))
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    } finally {
+      setAccessToken(null)
+    }
+  })
 
   it('submits a pending editor form only once', async () => {
     const save = deferred<AdminPracticeSetDetail>()

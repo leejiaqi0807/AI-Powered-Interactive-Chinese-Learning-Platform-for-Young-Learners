@@ -9,6 +9,7 @@ import { stopSpeaking } from '@/utils/speech'
 // jsdom has no layout, so its window.scrollTo only reports "Not implemented" (the router's scrollBehavior calls it on
 // every navigation). A no-op keeps test output clean; a test can still vi.spyOn(window, 'scrollTo') to assert a scroll.
 window.scrollTo = () => undefined
+Element.prototype.scrollIntoView = () => undefined
 
 // Every mounted component gets the app's i18n plugin (as in main.ts).
 config.global.plugins = [i18n]

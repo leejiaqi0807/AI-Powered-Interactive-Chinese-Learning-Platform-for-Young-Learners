@@ -4,6 +4,10 @@ import { redactPersonalData } from './personalDataRedactor'
 
 /** Parity coverage with backend PersonalDataRedactorTests.java (NFRSEC06). */
 describe('redactPersonalData', () => {
+  it('drops isolated surrogates while keeping paired characters intact', () => {
+    expect(redactPersonalData('𠀀\uD800🙂 mei\uDC00@example.org')).toBe('𠀀🙂 [EMAIL]')
+  })
+
   it('redacts email addresses including CJK-adjacent and digit-adjacent addresses', () => {
     expect(redactPersonalData('Email me at amy.tan+fyp@student.upm.edu.my please')).toBe('Email me at [EMAIL] please')
     expect(redactPersonalData('我的邮箱是abc_1@example.com。')).toBe('我的邮箱是[EMAIL]。')
@@ -19,6 +23,8 @@ describe('redactPersonalData', () => {
     expect(redactPersonalData('电邮：小明@学校.中国。')).toBe('电邮：[EMAIL]。')
     expect(redactPersonalData('联系amélie@café.example即可')).toBe('联系[EMAIL]即可')
     expect(redactPersonalData('Use lin@xn--caf-dma.xn--fiqs8s.')).toBe('Use [EMAIL].')
+    expect(redactPersonalData('联系ｍｅｉ．ｌｉ＋１＠ｓｃｈｏｏｌ．ｅｄｕ即可')).toBe('联系[EMAIL]即可')
+    expect(redactPersonalData('写作＠，或联系mei@school．example。')).toBe('写作＠，或联系[EMAIL]。')
   })
 
   it('redacts quoted and single-label addresses without removing surrounding text', () => {

@@ -76,16 +76,11 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         Long userId = user(email).getId();
         assertThat(userRepository.findActiveIdsByRoleName(RoleName.ADMIN)).doesNotContain(userId);
 
-        try {
-            jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = 'ADMIN'", userId);
+        try (var ignored = temporaryAdminRole(userId)) {
             assertThat(userRepository.findActiveIdsByRoleName(RoleName.ADMIN)).containsOnlyOnce(userId);
 
             jdbc.update("update users set active = false where id = ?", userId);
             assertThat(userRepository.findActiveIdsByRoleName(RoleName.ADMIN)).doesNotContain(userId);
-        } finally {
-            jdbc.update("delete from user_roles where user_id = ? and role_id = (select id from roles where name = 'ADMIN')",
-                    userId);
-            jdbc.update("update users set active = false where id = ?", userId);
         }
     }
 
@@ -280,7 +275,7 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
             notificationService.markAllAsRead(admin);
         }
 
-        List<List<Long>> deletionLockBatches = new ArrayList<>();
+        List<Long> deletionLockOrder = new ArrayList<>();
         // Thread 1 holds only the lower-ID lock first; once account deletion blocks on notifications, Thread 1 acquires
         // the higher-ID lock via admin bulk marks. An AB-BA lock-order inversion in deletion would deadlock InnoDB here.
         withRowLock(jdbc, "notifications",
@@ -297,16 +292,13 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
                     withAfterMethod(notificationRepository, "lockIdsInOrder", args -> {
                         @SuppressWarnings("unchecked")
                         Collection<Long> lockedIds = (Collection<Long>) args[0];
-                        deletionLockBatches.add(List.copyOf(lockedIds));
+                        deletionLockOrder.addAll(lockedIds);
                     }, () -> accountDeletionService.delete(learner, email));
                     return null;
                 });
 
-        assertThat(deletionLockBatches).anySatisfy(batch -> {
-            assertThat(batch).contains(adminReportNoticeId, adminSupportNoticeId);
-            assertThat(batch.indexOf(adminReportNoticeId)).isLessThan(batch.indexOf(adminSupportNoticeId));
-            assertThat(batch).isSorted();
-        });
+        assertThat(deletionLockOrder).isSorted().doesNotHaveDuplicates()
+                .containsSubsequence(adminReportNoticeId, adminSupportNoticeId);
         assertThat(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, List.of(reportId)))
                 .isEmpty();
         assertThat(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, List.of(requestId)))

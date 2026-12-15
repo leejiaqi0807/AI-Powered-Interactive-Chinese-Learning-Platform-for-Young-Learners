@@ -142,7 +142,8 @@ import HintPanel from '@/components/learning/HintPanel.vue'
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { ActivityOutcome, MatchWord } from '@/types/classes'
@@ -190,7 +191,12 @@ function onHintReported(): void {
   showToast(t('aiSafety.reportSent'))
 }
 /** The last check of a full board did not reach the server: the same pairs can be sent again. */
-const checkFailed = ref(false)
+const { failure: checkFailed, error: checkError } = useRequestFailure((reason) =>
+  resolveApiError(reason, t('classPlayer.matching.checkError')),
+)
+watch(checkError, (message) => {
+  if (message) emit('error', message)
+})
 const hintRequest = useResource(async () => {
   const wordId = selectedWord.value ?? props.words.find((word) => !pairs.value[word.id])?.id
   return wordId === undefined ? null : studentClassesApi.matchingHint(props.activityId, wordId)
@@ -199,14 +205,14 @@ const { data: hint, loading: hintLoading } = hintRequest
 const hintError = computed(() =>
   hintRequest.error.value ? resolveApiError(hintRequest.errorReason.value, t('classPlayer.hint.error')) : null,
 )
-let active = true
+const { guardRequest } = useStaleGuard()
+const isStale = guardRequest()
 const wordButtons = new Map<number, HTMLButtonElement>()
 function setWordButton(wordId: number, element: HTMLButtonElement | null): void {
   if (element) wordButtons.set(wordId, element)
   else wordButtons.delete(wordId)
 }
 onBeforeUnmount(() => {
-  active = false
   if (busy.value) emit('busy', false)
 })
 
@@ -238,7 +244,7 @@ const meaningRows = computed(() => props.meanings.map((text) => ({ text, word: w
 // checking the same pairs again would only mark them again.
 watch(pairedCount, (count) => {
   if (checkFailed.value) {
-    checkFailed.value = false
+    checkFailed.value = null
     emit('error', null)
   }
   // The hint offer waits again for the new board, so an earlier hint request or error no longer applies.
@@ -292,7 +298,7 @@ function pickMeaning(meaning: string): void {
     pickWord(pairedWord.id)
     // Unpairing disables the meaning button when no word is selected; move keyboard focus to the unpaired word.
     void nextTick(() => {
-      if (active) wordButtons.get(pairedWord.id)?.focus({ preventScroll: true })
+      if (!isStale()) wordButtons.get(pairedWord.id)?.focus({ preventScroll: true })
     })
     return
   }
@@ -322,31 +328,30 @@ function tryAgain(): void {
 }
 
 async function check(): Promise<void> {
-  if (busy.value) return
+  if (busy.value || isStale()) return
   const focused = document.activeElement
   const hadBoardFocus = board.value?.contains(focused) || focused === checkAgainButton.value
   busy.value = true
-  checkFailed.value = false
+  checkFailed.value = null
   emit('error', null)
   try {
     const outcome = await studentClassesApi.checkMatching(
       props.activityId,
       Object.entries(pairs.value).map(([wordId, meaning]) => ({ wordId: Number(wordId), meaning })),
     )
-    if (!active) return
+    if (isStale()) return
     results.value = Object.fromEntries(outcome.pairs.map((pair) => [pair.wordId, pair.correct]))
     hint.value = null
     if (outcome.done) emit('outcome', outcome)
   } catch (reason) {
-    if (!active) return
-    checkFailed.value = true
-    emit('error', resolveApiError(reason, t('classPlayer.matching.checkError')))
+    if (isStale()) return
+    checkFailed.value = { reason }
   } finally {
-    if (active) busy.value = false
+    busy.value = false
   }
-  if (!hadBoardFocus || !active) return
+  if (!hadBoardFocus || isStale()) return
   await nextTick()
-  if (!active || props.done || !focusStayedOrDropped(focused)) return
+  if (isStale() || props.done || !focusStayedOrDropped(focused)) return
   const firstWrong = props.words.find((word) => results.value[word.id] === false)
   const target = firstWrong ? wordButtons.get(firstWrong.id) : checkAgainButton.value
   target?.focus({ preventScroll: true })

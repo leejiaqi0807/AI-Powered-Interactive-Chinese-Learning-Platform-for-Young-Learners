@@ -28,6 +28,7 @@
     </span>
     <input
       v-model="item.audioText"
+      v-bind="errorAttributes('audio')"
       class="input cjk-text"
       lang="zh-CN"
       required
@@ -50,11 +51,19 @@
     </div>
     <div v-for="(option, optionIndex) in item.options" :key="optionIndex" class="admin-learning-option" data-row-item>
       <label class="choice">
-        <input v-model="item.correctIndex" type="radio" :name="`${formId}-right-${index}`" :value="optionIndex" />
+        <input
+          v-model="item.correctIndex"
+          v-bind="errorAttributes(`correct-${optionIndex}`)"
+          type="radio"
+          :name="`${formId}-right-${index}`"
+          :value="optionIndex"
+        />
         <span class="sr-only">{{ t('adminLearning.rightAnswerFor', { number: optionIndex + 1 }) }}</span>
       </label>
       <input
         v-model="option.text"
+        v-bind="errorAttributes(`answer-${optionIndex}`)"
+        required
         class="input"
         maxlength="200"
         :aria-label="t('adminLearning.answerNumber', { number: optionIndex + 1 })"
@@ -111,12 +120,17 @@ import type { PracticeItemData } from '@/types/learn'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 
 const item = defineModel<PracticeItemData>('item', { required: true })
-defineProps<{
+const props = defineProps<{
   index: number
   formId: string
   canRemove: boolean
+  invalidField?: string
 }>()
-const emit = defineEmits<{ remove: [] }>()
+const emit = defineEmits<{ remove: []; edit: [] }>()
+
+function errorAttributes(field: string) {
+  return props.invalidField === field ? { 'aria-invalid': true, 'aria-errormessage': `${props.formId}-error` } : {}
+}
 
 /** A question has 2 to 6 answers (the server's rule): Remove and Add answer stop at these. */
 const MIN_ANSWERS = 2
@@ -127,12 +141,14 @@ const optionsContainer = ref<HTMLElement | null>(null)
 const addOptionButton = ref<HTMLButtonElement | null>(null)
 
 function addOption(): void {
+  emit('edit')
   item.value.options.push({ text: '', pinyin: null })
   focusAfterRowEdit(optionsContainer, addOptionButton)
 }
 
 /** Deleting an option preserves the selected answer, or clears it so the admin picks an explicit replacement. */
 function removeOption(optionIndex: number): void {
+  emit('edit')
   const { options, correctIndex } = item.value
   options.splice(optionIndex, 1)
   if (correctIndex === optionIndex) item.value.correctIndex = null

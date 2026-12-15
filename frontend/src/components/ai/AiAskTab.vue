@@ -107,7 +107,7 @@
             v-model="question"
             class="textarea"
             rows="1"
-            :maxlength="MAX_QUESTION"
+            :maxlength="AI_QUESTION_LIMIT"
             :disabled="Boolean(blocked) || asking"
             :placeholder="placeholder"
             @keydown.enter.exact="sendOnEnter"
@@ -164,11 +164,12 @@ import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { aiAskBundle } from '@/plugins/aiAskMessages'
 import { appLocale } from '@/plugins/i18n'
+import { AI_QUESTION_LIMIT } from '@/types/ai'
 import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { redactAndTruncate } from '@/utils/personalDataRedactor'
 import { isImeComposing } from '@/utils/questionShortcut'
 import { serverMessageOr } from '@/utils/serverMessages'
-import { truncateText } from '@/utils/truncateText'
 
 import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
@@ -199,7 +200,6 @@ interface Exchange {
   reported: boolean
 }
 
-const MAX_QUESTION = 2000
 const SAMPLE_KEYS = ['aiHelper.sampleHello', 'aiHelper.sampleThanks', 'aiHelper.sampleNumbers'] as const
 /** Quick start: the start of a question for the student to finish. */
 const STARTERS = [
@@ -212,7 +212,7 @@ const { t } = useLocalMessages({ aiHelper: aiAskBundle })
 const baseId = useId()
 const { isUnmounted, guardRequest } = useStaleGuard()
 
-const question = ref(truncateText(props.initialQuestion ?? '', MAX_QUESTION))
+const question = ref(redactAndTruncate(props.initialQuestion ?? '', AI_QUESTION_LIMIT))
 const input = ref<HTMLTextAreaElement | null>(null)
 const composer = ref<HTMLDivElement | null>(null)
 const thread = ref<HTMLDivElement | null>(null)
@@ -247,7 +247,7 @@ watch(
   () => props.initialQuestion,
   (next) => {
     if (!next) return
-    question.value = truncateText(next, MAX_QUESTION)
+    question.value = redactAndTruncate(next, AI_QUESTION_LIMIT)
     void nextTick(() => input.value?.focus())
   },
 )
@@ -282,7 +282,8 @@ async function ask(text: string): Promise<void> {
   )
   const isStale = guardRequest()
   failure.value = null
-  question.value = ''
+  // A sample sends its own question. Keep any different draft in the composer.
+  if (text === question.value) question.value = ''
   const current = reactive<Exchange>({
     question: message,
     answer: '',

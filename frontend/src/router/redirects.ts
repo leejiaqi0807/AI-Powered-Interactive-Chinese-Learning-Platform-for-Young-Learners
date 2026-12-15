@@ -28,19 +28,23 @@ export function createMaintenanceCheck(
   health: () => Promise<HealthStatusResponse>,
 ): () => Promise<void> {
   let pending: Promise<void> | null = null
-  const onMaintenancePage = () => router.currentRoute.value.name === 'maintenance'
+  let affectedRoute: RouteLocationNormalizedLoaded | undefined
 
   async function check(): Promise<void> {
     const answer = await health().catch(() => null)
-    if (answer?.status === 'UP' || onMaintenancePage()) return
+    if (answer?.status === 'UP' || router.currentRoute.value !== affectedRoute) return
     // A failed navigation (the page's chunk could not be loaded either) leaves the user where they are.
     await router.replace({ name: 'maintenance' }).catch(() => undefined)
   }
 
   return () => {
-    if (onMaintenancePage()) return Promise.resolve()
+    const current = router.currentRoute.value
+    if (current.name === 'maintenance') return Promise.resolve()
+    // A page reached during the check should stay open unless it reports a failure of its own.
+    affectedRoute = current
     pending ??= check().finally(() => {
       pending = null
+      affectedRoute = undefined
     })
     return pending
   }

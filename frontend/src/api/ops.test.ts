@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { axiosResponse, expectRequests, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
+import { itemAt } from '@/test/itemAt'
 
 import { accountOpsApi, adminOverviewApi, adminSupportApi, adminUsersApi, supportApi } from './ops'
 
@@ -60,14 +61,14 @@ describe('ops API', () => {
 
     await supportApi.create({ topic: 'CLASSES', subject: 'Video', message: 'It stops', screenshot })
 
-    const support = calls[0].data as FormData
+    const support = itemAt(calls, 0).data as FormData
     expect(support.get('topic')).toBe('CLASSES')
     expect(support.get('subject')).toBe('Video')
     expect(support.get('message')).toBe('It stops')
     expect(support.get('screenshot')).toBe(screenshot)
 
     await supportApi.create({ topic: 'ACCOUNT', subject: 'Login', message: 'Cannot sign in' })
-    const withoutScreenshot = calls[1].data as FormData
+    const withoutScreenshot = itemAt(calls, 1).data as FormData
     expect(withoutScreenshot.has('screenshot')).toBe(false)
   })
 

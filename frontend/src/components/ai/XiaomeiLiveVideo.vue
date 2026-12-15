@@ -44,13 +44,15 @@ const loaded = ref(false)
 const ready = ref(false)
 let active = true
 
-function startConversation(): void {
+async function startConversation(): Promise<void> {
   if (!active || ready.value) return
+  if (!embed.value?.startConversation) return emit('failed')
   ready.value = true
-  // The Talk tab's own microphone button mounted this element: the call starts once Tavus has its session methods.
-  void embed.value?.startConversation?.().catch(() => {
+  try {
+    await embed.value.startConversation()
+  } catch {
     if (active) emit('failed')
-  })
+  }
 }
 
 function onConnected(): void {
@@ -102,10 +104,13 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => {
+onBeforeUnmount(async () => {
   active = false
-  // Cancel any pending join as well as a connected call.
-  void embed.value?.endConversation?.().catch(() => {})
+  try {
+    await embed.value?.endConversation?.()
+  } catch {
+    // The embed may have already ended the call and removed its session.
+  }
 })
 </script>
 

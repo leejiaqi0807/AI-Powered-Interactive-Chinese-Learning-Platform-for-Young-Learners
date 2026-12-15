@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -43,7 +42,7 @@ class ReviewQueueDigestServiceTests {
 
     private static final String KEY = ReviewQueueDigestService.LAST_RUN_DAY_KEY;
     /** 08:05 on 10 March 2031 in Asia/Singapore (UTC+8). */
-    private static final Instant MORNING = LocalDateTime.of(2031, 3, 10, 0, 5).toInstant(ZoneOffset.UTC);
+    private static final Clock MORNING = Clock.fixed(Instant.parse("2031-03-10T00:05:00Z"), ZoneOffset.UTC);
 
     private final NavCountService navCountService = mock(NavCountService.class);
     private final UserRepository userRepository = mock(UserRepository.class);
@@ -60,7 +59,8 @@ class ReviewQueueDigestServiceTests {
     @Test
     void nothingRunsBeforeEightInThePlatformZone() {
         // 07:59 in Singapore is 23:59 UTC the day before.
-        assertThat(service.sendIfDue(clockAt(LocalDateTime.of(2031, 3, 9, 23, 59)))).isZero();
+        Clock beforeEight = Clock.fixed(Instant.parse("2031-03-09T23:59:00Z"), ZoneOffset.UTC);
+        assertThat(service.sendIfDue(beforeEight)).isZero();
 
         verifyNoInteractions(settingRepository, navCountService, emailDispatcher);
     }
@@ -68,12 +68,12 @@ class ReviewQueueDigestServiceTests {
     @Test
     void eachWaitingQueueIsSentWithItsBadgeNumberAndAnAbsoluteLink() {
         lastRunDay("2031-03-09");
-        claims("2031-03-10");
+        claimToday();
         when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(3L, 2L));
         User admin = admin("admin@example.com");
         when(userRepository.findActiveDigestAdmins()).thenReturn(List.of(admin));
 
-        assertThat(service.sendIfDue(Clock.fixed(MORNING, ZoneOffset.UTC))).isEqualTo(1);
+        assertThat(service.sendIfDue(MORNING)).isEqualTo(1);
 
         verify(emailDispatcher).enqueueReviewQueueDigest(admin, List.of(
                 new WaitingQueue(ReviewQueue.AI_REPORTS, 3, "https://app.example.com/admin/ai"),
@@ -83,12 +83,12 @@ class ReviewQueueDigestServiceTests {
     @Test
     void emptyQueuesAreOmittedFromTheDigest() {
         lastRunDay("2031-03-09");
-        claims("2031-03-10");
+        claimToday();
         when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(0L, 1L));
         User recipient = admin("on@example.com");
         when(userRepository.findActiveDigestAdmins()).thenReturn(List.of(recipient));
 
-        assertThat(service.sendIfDue(Clock.fixed(MORNING, ZoneOffset.UTC))).isEqualTo(1);
+        assertThat(service.sendIfDue(MORNING)).isEqualTo(1);
 
         verify(emailDispatcher).enqueueReviewQueueDigest(recipient, List.of(
                 new WaitingQueue(ReviewQueue.SUPPORT_REQUESTS, 1, "https://app.example.com/admin/support")));
@@ -98,10 +98,10 @@ class ReviewQueueDigestServiceTests {
     @Test
     void nothingWaitingSendsNothingAndUsesUpTheDay() {
         lastRunDay("2031-03-09");
-        claims("2031-03-10");
+        claimToday();
         when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(0L, 0L));
 
-        assertThat(service.sendIfDue(Clock.fixed(MORNING, ZoneOffset.UTC))).isZero();
+        assertThat(service.sendIfDue(MORNING)).isZero();
 
         verify(settingRepository).advanceValue(eq(KEY), eq("2031-03-10"), any());
         verify(emailDispatcher, never()).enqueueReviewQueueDigest(any(), anyList());
@@ -112,7 +112,7 @@ class ReviewQueueDigestServiceTests {
     void aDayThatRanAlreadySendsNothing() {
         lastRunDay("2031-03-10");
 
-        assertThat(service.sendIfDue(Clock.fixed(MORNING.plusSeconds(3600), ZoneOffset.UTC))).isZero();
+        assertThat(service.sendIfDue(MORNING)).isZero();
 
         verify(settingRepository, never()).advanceValue(any(), any(), any());
         verifyNoInteractions(navCountService, emailDispatcher);
@@ -124,7 +124,7 @@ class ReviewQueueDigestServiceTests {
         lastRunDay("2031-03-09");
         when(settingRepository.advanceValue(eq(KEY), eq("2031-03-10"), any())).thenReturn(0);
 
-        assertThat(service.sendIfDue(Clock.fixed(MORNING, ZoneOffset.UTC))).isZero();
+        assertThat(service.sendIfDue(MORNING)).isZero();
 
         verifyNoInteractions(navCountService, emailDispatcher);
     }
@@ -132,11 +132,11 @@ class ReviewQueueDigestServiceTests {
     @Test
     void theFirstRunEverCreatesTheDayRow() {
         when(settingRepository.findValueByKey(KEY)).thenReturn(Optional.empty());
-        claims("2031-03-10");
+        claimToday();
         when(navCountService.adminQueueCounts()).thenReturn(new AdminQueueCounts(1L, 0L));
         when(userRepository.findActiveDigestAdmins()).thenReturn(List.of(admin("admin@example.com")));
 
-        assertThat(service.sendIfDue(Clock.fixed(MORNING, ZoneOffset.UTC))).isEqualTo(1);
+        assertThat(service.sendIfDue(MORNING)).isEqualTo(1);
 
         verify(settingRepository).lockOrCreateEmpty(eq(KEY), any());
     }
@@ -145,12 +145,8 @@ class ReviewQueueDigestServiceTests {
         when(settingRepository.findValueByKey(KEY)).thenReturn(Optional.of(day));
     }
 
-    private void claims(String day) {
-        when(settingRepository.advanceValue(eq(KEY), eq(day), any())).thenReturn(1);
-    }
-
-    private static Clock clockAt(LocalDateTime utc) {
-        return Clock.fixed(utc.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
+    private void claimToday() {
+        when(settingRepository.advanceValue(eq(KEY), eq("2031-03-10"), any())).thenReturn(1);
     }
 
     private static User admin(String email) {

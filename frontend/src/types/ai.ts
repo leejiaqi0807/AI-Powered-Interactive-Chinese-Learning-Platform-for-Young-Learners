@@ -9,6 +9,8 @@ import type {
 } from './api'
 import type { PlanReason } from './plan'
 
+export const AI_QUESTION_LIMIT = 2000
+
 export interface AiChatResponse {
   sessionId?: number | null
   /** The stored answer, named when the student reports it; null when SparkBot did not answer. */

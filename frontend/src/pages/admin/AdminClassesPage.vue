@@ -45,18 +45,12 @@
         </div>
       </form>
 
-      <StatePanel
-        v-if="resource.loading.value"
-        tone="loading"
-        :title="t('adminClasses.list.loadingTitle')"
-        :message="t('adminClasses.list.loadingHint')"
-      />
-      <StatePanel
-        v-else-if="resource.error.value"
-        tone="error"
-        :title="t('adminClasses.list.loadErrorTitle')"
-        :message="resource.error.value"
-        @retry="resource.reload"
+      <ResourcePanel
+        v-if="resource.loading.value || resource.error.value"
+        :resource="resource"
+        :loading-title="t('adminClasses.list.loadingTitle')"
+        :loading-message="t('adminClasses.list.loadingHint')"
+        :error-title="t('adminClasses.list.loadErrorTitle')"
       />
       <template v-else-if="items.length">
         <div
@@ -222,15 +216,16 @@ import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useToast } from '@/composables/useToast'
+import { usePageNavigation, useQuerySync } from '@/composables/usePageNavigation'
+import { useRequestFailure } from '@/composables/useResource'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminContentRow, AdminContentType } from '@/types/adminClasses'
 import { CONTENT_STATUSES } from '@/types/api'
-import { resolveApiError } from '@/utils/apiError'
 import { formatShortDate } from '@/utils/format'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
@@ -240,7 +235,8 @@ const TYPES: readonly AdminContentType[] = ['CLASS', 'LESSON']
 const { t } = useLocalMessages({ adminClasses: adminClassesMessages })
 const route = useRoute()
 const router = useRouter()
-const { toast, showToast } = useToast()
+const syncQuery = useQuerySync()
+const { toast, showToast, openPage } = usePageNavigation()
 const isUnmounted = useIsUnmounted()
 
 // The list, kept in the address (q, type, status and page) so that Back from a class or a reload keeps it.
@@ -265,7 +261,7 @@ const {
 
 function openRow(row: AdminContentRow): void {
   if (window.getSelection()?.toString()) return
-  void router.push(rowRoute(row))
+  openPage(rowRoute(row))
 }
 
 /** A class row opens its class page; a lesson row opens the lesson in its editor. Drafts open the same pages. */
@@ -280,7 +276,7 @@ onMounted(() => {
   const deleted = route.query.deleted
   if (typeof deleted !== 'string' || !deleted) return
   showToast(t('adminClasses.list.deleted', { title: deleted }))
-  void router.replace({ query: { ...route.query, deleted: undefined } })
+  syncQuery({ query: { ...route.query, deleted: undefined } })
 })
 
 // New class: a draft with its details, then its page.
@@ -290,8 +286,8 @@ const newClassFormId = useId()
 const newClassFields = ref<InstanceType<typeof ClassDetailsFields> | null>(null)
 const newClassOpen = ref(false)
 const creating = ref(false)
-const createError = ref<string | null>(null)
-const pageError = ref<string | null>(null)
+const { failure: createFailure, error: createError } = useRequestFailure()
+const { failure: pageFailure, error: pageError } = useRequestFailure()
 const {
   form,
   payload: detailsPayload,
@@ -305,14 +301,14 @@ const {
   load: loadFormOptions,
 } = useClassForm(() => t('adminClasses.form.titleMissing'))
 watch(form, () => {
-  createError.value = null
+  createFailure.value = null
 })
 
 function openNewClass(): void {
   submission.reset()
   resetForm()
-  createError.value = null
-  pageError.value = null
+  createFailure.value = null
+  pageFailure.value = null
   loadFormOptions()
   newClassOpen.value = true
 }
@@ -325,20 +321,24 @@ async function createClass(): Promise<void> {
   }
   const payload = detailsPayload.value
   const authSession = getAuthSessionVersion()
+  const sameSession = () => authSession === getAuthSessionVersion()
   creating.value = true
-  createError.value = null
-  pageError.value = null
+  createFailure.value = null
+  pageFailure.value = null
   let created
   try {
     created = await submission.send(payload, (id) => adminClassesApi.create(payload, id))
   } catch (reason) {
-    if (!isUnmounted()) createError.value = resolveApiError(reason, t('adminClasses.newClass.error'))
+    if (!isUnmounted() && sameSession()) {
+      createFailure.value = { reason, fallback: () => t('adminClasses.newClass.error') }
+    }
     return
   } finally {
     if (!isUnmounted()) creating.value = false
   }
+  if (!sameSession()) return
   if (isUnmounted()) {
-    if (authSession === getAuthSessionVersion()) void reloadContentCounts({ only: 'classes' })
+    void reloadContentCounts({ only: 'classes' })
     return
   }
   newClassOpen.value = false
@@ -346,13 +346,10 @@ async function createClass(): Promise<void> {
     const failure = await router.push({ name: 'admin-class', params: { classId: created.id } })
     if (!failure) return
   } catch (reason) {
-    if (!isUnmounted()) pageError.value = resolveApiError(reason)
+    if (!isUnmounted() && sameSession()) pageFailure.value = { reason }
   }
-  if (!isUnmounted()) {
-    if (filtered.value && authSession === getAuthSessionVersion()) {
-      void reloadContentCounts({ only: 'classes' })
-    }
-    await resource.reload()
-  }
+  if (isUnmounted() || !sameSession()) return
+  if (filtered.value) void reloadContentCounts({ only: 'classes' })
+  await resource.reload()
 }
 </script>

@@ -1,5 +1,7 @@
 import { nextTick, type Ref } from 'vue'
 
+import { focusStayedOrDropped } from './focus'
+
 function ownFirst<T extends HTMLElement>(row: HTMLElement, selector: string): T | null {
   return Array.from(row.querySelectorAll<T>(selector)).find((el) => el.closest('[data-row-item]') === row) ?? null
 }
@@ -23,6 +25,7 @@ export function focusAfterRowEdit(
   const active = document.activeElement
   if (removedIndex === undefined ? active !== addButton.value : !container.value?.contains(active)) return
   void nextTick(() => {
+    if (!focusStayedOrDropped(active)) return
     const rows = container.value?.querySelectorAll<HTMLElement>(':scope > [data-row-item]')
     if (removedIndex === undefined) {
       // Adding at the limit hides or disables the Add button.

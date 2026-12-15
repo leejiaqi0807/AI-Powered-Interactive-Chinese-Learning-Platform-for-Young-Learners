@@ -173,10 +173,10 @@ import { computed, ref } from 'vue'
 import { lessonEditorApi } from '@/api/adminClasses'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { LessonEditor } from '@/types/adminClasses'
 import type { KeyPhrase } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { formatClock, formatFileSize } from '@/utils/format'
@@ -228,19 +228,19 @@ const videoOperation = ref<'upload' | 'remove' | null>(null)
 const videoBusy = computed(() => props.writePending || videoOperation.value !== null)
 const uploadingVideo = computed(() => videoOperation.value === 'upload')
 const removingVideo = computed(() => videoOperation.value === 'remove')
-const videoError = ref<string | null>(null)
+const { failure, error: videoError } = useRequestFailure()
 const pendingVideo = ref<{ file: File; durationSeconds: number | null } | null>(null)
 const videoFileHint = computed(() =>
   t('lessonEditor.video.fileHint', { max: formatFileSize(props.editor.videoUploadMaxBytes) }),
 )
 
-const panelSignal = useLessonPanelGuard({
+const guardPanel = useLessonPanelGuard({
   lessonId: () => props.editor.lessonId,
   saving: () => videoOperation.value !== null,
   onSaving: (saving) => emit('saving', saving),
   onReset: () => {
     videoOperation.value = null
-    videoError.value = null
+    failure.value = null
     pendingVideo.value = null
   },
 })
@@ -257,20 +257,21 @@ function removePhrase(index: number): void {
 
 async function writeVideo(file?: File, confirmedDuration?: number | null): Promise<void> {
   if (videoBusy.value || !props.editor.editable) return
-  const signal = panelSignal()
+  const { signal, isCurrent } = guardPanel()
+  if (!isCurrent()) return
   const id = props.editor.lessonId
   const hadControlFocus =
     document.activeElement === removeVideoButton.value ||
     document.activeElement === videoFileInput.value ||
     document.activeElement === confirmVideoButton.value
   videoOperation.value = file ? 'upload' : 'remove'
-  videoError.value = null
+  failure.value = null
   if (!file) pendingVideo.value = null
   try {
     let next: LessonEditor
     if (file) {
       const metadata = confirmedDuration === undefined ? await probeVideoMetadata(file, signal) : null
-      if (signal.aborted) return
+      if (!isCurrent()) return
       const durationSeconds = metadata?.durationSeconds ?? confirmedDuration ?? null
       if (metadata && !metadata.hasPicture) {
         pendingVideo.value = { file, durationSeconds }
@@ -279,16 +280,14 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
       const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
       next = await lessonEditorApi.saveVideo(id, { title, file, durationSeconds }, signal)
     } else next = await lessonEditorApi.removeVideo(id)
-    if (signal.aborted) return
+    if (!isCurrent()) return
     pendingVideo.value = null
     emit('updated', next)
     emit('notice', t(file ? 'lessonEditor.video.saved' : 'lessonEditor.video.removed'))
   } catch (reason) {
-    if (!signal.aborted) {
-      videoError.value = resolveApiError(
-        reason,
-        t(file ? 'lessonEditor.video.error' : 'lessonEditor.video.removeError'),
-      )
+    if (isCurrent()) {
+      const key = file ? 'lessonEditor.video.error' : 'lessonEditor.video.removeError'
+      failure.value = { reason, fallback: () => t(key) }
     }
   } finally {
     if (!signal.aborted) {
@@ -296,7 +295,7 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
       if (hadControlFocus) {
         void restoreFocusIfDropped(
           () => (!file && props.editor.video ? removeVideoButton.value : videoFileInput.value),
-          () => !signal.aborted,
+          isCurrent,
         )
       }
     }
@@ -311,12 +310,14 @@ async function pickVideo(event: Event): Promise<void> {
   pendingVideo.value = null
   const issue = uploadFileIssue(file, 'video', props.editor.videoUploadMaxBytes)
   if (issue) {
-    videoError.value =
-      issue === 'fileType'
-        ? t('lessonEditor.video.wrongType')
-        : issue === 'fileEmpty'
-          ? t('lessonEditor.video.emptyFile')
-          : t('lessonEditor.video.tooLarge', { max: formatFileSize(props.editor.videoUploadMaxBytes) })
+    failure.value = {
+      reason: null,
+      fallback: () => {
+        if (issue === 'fileType') return t('lessonEditor.video.wrongType')
+        if (issue === 'fileEmpty') return t('lessonEditor.video.emptyFile')
+        return t('lessonEditor.video.tooLarge', { max: formatFileSize(props.editor.videoUploadMaxBytes) })
+      },
+    }
     return
   }
   await writeVideo(file)

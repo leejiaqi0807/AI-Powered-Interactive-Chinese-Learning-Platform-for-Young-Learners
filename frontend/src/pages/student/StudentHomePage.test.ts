@@ -133,6 +133,21 @@ describe('StudentHomePage', () => {
     expect(wrapper.get('.home-steps li.is-current').attributes('aria-current')).toBe('step')
   })
 
+  it('distinguishes another available lesson from a locked lesson after a path edit', async () => {
+    const next = homeView().next!
+    const stops = next.stops.map((stop) =>
+      stop.position === 1 ? { ...stop, state: 'AVAILABLE' as const, current: true } : { ...stop, current: false },
+    )
+    api.home.mockResolvedValue(homeView({ next: { ...next, lessonId: stops[0]!.id, stops } }))
+    const { wrapper } = await mountPage()
+    expect(wrapper.findAll('.home-steps li .sr-only').map((stop) => stop.text())).toEqual([
+      'Lesson 1: next',
+      'Lesson 2: done',
+      'Lesson 3: available',
+      'Lesson 4: not open yet',
+    ])
+  })
+
   it('says a plan behind its week once, in the banner, with the way to adjust it', async () => {
     api.home.mockResolvedValue(homeView({ plan: planSummary({ week: 3, status: 'BEHIND', daysBehind: 2 }) }))
     const { wrapper } = await mountPage()
@@ -386,6 +401,60 @@ describe('StudentHomePage', () => {
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
+  it('keeps a refreshed confirmation when the older resend reply arrives late', async () => {
+    const email = { email: 'student@example.com', confirmed: false, deliveryAvailable: true }
+    const sent = deferred<typeof email>()
+    api.home
+      .mockResolvedValueOnce(homeView({ email }))
+      .mockResolvedValueOnce(homeView({ email: { ...email, confirmed: true } }))
+    api.resend.mockReturnValueOnce(sent.promise)
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="send-again"]').trigger('click')
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="home-email"]').exists()).toBe(false)
+    sent.resolve(email)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="home-email"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(email.email)
+  })
+
+  it('keeps an in-flight home refresh when the resend completes first', async () => {
+    const email = { email: 'student@example.com', confirmed: false, deliveryAvailable: true }
+    const sent = deferred<typeof email>()
+    const refresh = deferred<HomeView>()
+    api.home.mockResolvedValueOnce(homeView({ email })).mockReturnValueOnce(refresh.promise)
+    api.resend.mockReturnValueOnce(sent.promise)
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="send-again"]').trigger('click')
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+    sent.resolve(email)
+    await flushPromises()
+    refresh.resolve(homeView({ firstName: 'Sue', email: { ...email, confirmed: true } }))
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toContain('Sue')
+    expect(wrapper.find('[data-testid="home-email"]').exists()).toBe(false)
+  })
+
+  it('does not announce recovery while a newer reconnect request is still pending', async () => {
+    const earlier = deferred<HomeView>()
+    const latest = deferred<HomeView>()
+    const { wrapper } = await mountPage()
+    api.home.mockReturnValueOnce(earlier.promise).mockReturnValueOnce(latest.promise)
+    for (let i = 0; i < 2; i++) {
+      window.dispatchEvent(new Event('offline'))
+      window.dispatchEvent(new Event('online'))
+    }
+    earlier.resolve(homeView())
+    await flushPromises()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    latest.reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
   it('allows a learner to restore the displayed goal after an unconfirmed save', async () => {
     api.home.mockResolvedValue(homeView({ firstTime: true, plan: null, setupState: 'SKIPPED', today: FIRST_DAY }))
     api.setDailyGoal.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValueOnce({ dailyGoalXp: 20 })
@@ -489,6 +558,13 @@ describe('StudentHomePage', () => {
     expect(api.resend).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['LESSON', 'CHECKPOINT'] as const)('uses the singular for a one-minute %s', async (kind) => {
+    const base = homeView()
+    api.home.mockResolvedValue({ ...base, next: { ...base.next!, kind, minutes: 1 } })
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('.home-next-meta').text()).toContain('1 minute · +10 XP')
+  })
+
   it('makes an open level checkpoint the next step once every lesson of the level is done', async () => {
     const base = homeView()
     api.home.mockResolvedValue({
@@ -551,6 +627,22 @@ describe('StudentHomePage', () => {
     const { router } = await mountPage()
 
     expect(router.currentRoute.value.name).toBe('student-setup')
+  })
+
+  it('lets the learner retry a blocked setup redirect without reloading Home', async () => {
+    const home = deferred<HomeView>()
+    api.home.mockReturnValueOnce(home.promise)
+    const { wrapper, router } = await mountPage()
+    const guard = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+    router.beforeEach(guard)
+    home.resolve(homeView({ setupState: 'NOT_STARTED', plan: null, firstTime: true }))
+    await flushPromises()
+    expect(guard).toHaveBeenCalledOnce()
+    expect(wrapper.get('.state-panel').text()).toContain('couldn’t open that page')
+    await wrapper.get('.state-panel button').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-setup')
+    expect(api.home).toHaveBeenCalledOnce()
   })
 
   it('shows a retry when Home cannot load', async () => {

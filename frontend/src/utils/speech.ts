@@ -37,7 +37,13 @@ export function mandarinVoice(): SpeechSynthesisVoice | 'default' | null {
   if (!supportsSpeechSynthesis()) return null
   let fallback: SpeechSynthesisVoice | null = null
   let otherChinese = false
-  for (const voice of window.speechSynthesis.getVoices()) {
+  let voices: SpeechSynthesisVoice[]
+  try {
+    voices = window.speechSynthesis.getVoices()
+  } catch {
+    return null
+  }
+  for (const voice of voices) {
     const tag = voice.lang.toLowerCase().replaceAll('_', '-')
     const explicitMandarin = /^(?:zh-)?cmn(?:-|$)/.test(tag)
     const regionalMandarin = /^zh(?:-han[st])?(?:-(?:cn|my|sg|tw)(?:-|$)|$)/.test(tag)
@@ -59,13 +65,18 @@ export function speakChinese(text: string, slow = false, onSpeaking?: SpeechStat
   if (!text.trim()) return false
   const voice = mandarinVoice()
   if (!voice) return false
+  let utterance: SpeechSynthesisUtterance
+  try {
+    utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = 'zh-CN'
+    utterance.rate = slow ? SLOW_RATE : NORMAL_RATE
+    if (voice !== 'default') utterance.voice = voice
+  } catch {
+    return false
+  }
   const speechId = ++activeSpeechId
   clearActiveSpeech('cancelled')
   if (activeSpeechId !== speechId) return false
-  const utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = 'zh-CN'
-  utterance.rate = slow ? SLOW_RATE : NORMAL_RATE
-  if (voice !== 'default') utterance.voice = voice
   activeSpeech = { id: speechId, utterance, onSpeaking }
   utterance.onstart = () => {
     if (activeSpeech?.id === speechId) activeSpeech.onSpeaking?.(true, 'started')
@@ -90,5 +101,10 @@ export function speakChinese(text: string, slow = false, onSpeaking?: SpeechStat
 export function stopSpeaking(): void {
   const stopped = ++activeSpeechId
   clearActiveSpeech('cancelled')
-  if (activeSpeechId === stopped && supportsSpeechSynthesis()) window.speechSynthesis.cancel()
+  if (activeSpeechId !== stopped) return
+  try {
+    window.speechSynthesis?.cancel()
+  } catch {
+    // The browser's speech service can disappear before teardown.
+  }
 }

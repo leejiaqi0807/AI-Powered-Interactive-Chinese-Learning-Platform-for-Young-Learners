@@ -175,7 +175,7 @@ describe('request messages and catalogue consistency (FRLANG02)', () => {
       'Kategori pembelajaran yang dipilih tidak wujud.',
     )
     document.documentElement.lang = 'zh-CN'
-    expect(resolveApiError(apiError(404, 'Practice check was not found.'))).toBe('找不到该练习检查。')
+    expect(resolveApiError(apiError(404, 'Practice check was not found.'))).toBe('找不到这次练习的评分记录。')
   })
 
   it('translates the link rule that the backend builds with the word Audio or Image', () => {
@@ -264,7 +264,7 @@ function scanBackend() {
   const extracted = extractor.extract()
   const shown = extracted.filter((message) => {
     // An unrecognized expression has no text to translate. The source coverage assertion below rejects it.
-    if (message.parts.length === 1 && 'hole' in message.parts[0]) return false
+    if (message.parts.length === 1 && message.parts[0] && 'hole' in message.parts[0]) return false
     return shownAsSent(message.status, messageText(message.parts), passthroughHints, badCredentialsHint)
   })
   scanned = { extractor, passthroughHints, badCredentialsHint, extracted, shown }
@@ -311,7 +311,7 @@ describe.runIf(hasBackendSources)('every backend message a user can see is trans
     const opaque = new Set<string>()
     for (const { parts } of scanBackend().extracted) {
       const [only] = parts
-      if (parts.length === 1 && 'hole' in only) opaque.add(only.hole)
+      if (parts.length === 1 && only && 'hole' in only) opaque.add(only.hole)
     }
     expect([...opaque].sort()).toEqual([])
   })

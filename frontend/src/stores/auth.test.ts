@@ -250,7 +250,7 @@ describe('the language chosen with the switch is kept on the account (its sign-i
     expect(auth.unconfirmedLanguage).toBeNull()
   })
 
-  it('processes the new account’s choice when a save from the previous session finishes', async () => {
+  it('saves the new account’s choice without waiting for a previous session', async () => {
     const first = deferred<CurrentUserResponse>()
     const otherUser = { ...studentUser, id: 2, email: 'other@example.com', preferredLanguage: 'en' }
     mocks.login.mockResolvedValueOnce({ token: 'other-token' })
@@ -263,6 +263,8 @@ describe('the language chosen with the switch is kept on the account (its sign-i
     const oldChoice = auth.savePreferredLanguage('ms')
     await auth.login(otherUser.email, 'password', false)
     const newChoice = auth.savePreferredLanguage('zh-CN')
+    await flushPromises()
+    expect(auth.currentUser?.preferredLanguage).toBe('zh-CN')
     first.resolve({ ...studentUser, preferredLanguage: 'ms' })
     await Promise.all([oldChoice, newChoice])
 
@@ -651,6 +653,40 @@ describe('auth operation ownership', () => {
     expect(announcedUserId()).toBeNull()
     expect(auth.isAuthenticated).toBe(false)
     expect(getAccessToken()).toBeNull()
+  })
+
+  it.each([null, 2])('discards a late profile after another tab announces owner %s', async (userId) => {
+    const auth = useAuthStore()
+    const profile = deferred<CurrentUserResponse>()
+    mocks.me.mockReturnValueOnce(profile.promise)
+    const signingIn = auth.login(studentUser.email, 'correct', true)
+    await flushPromises()
+    const announcement = JSON.stringify({ userId, at: 2 })
+    window.localStorage.setItem(storageKeys.sessionOwner, announcement)
+    profile.resolve(studentUser)
+
+    await expect(signingIn).rejects.toThrow('session changed')
+    expect(auth.currentUser).toBeNull()
+    expect(auth.loading).toBe(false)
+    expect(getAccessToken()).toBeNull()
+    expect(window.localStorage.getItem(storageKeys.sessionOwner)).toBe(announcement)
+    expect(mocks.logout).not.toHaveBeenCalled()
+  })
+
+  it('allows an explicit sign-in after a previous sign-out and alongside the same account', async () => {
+    const auth = useAuthStore()
+    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: null, at: 1 }))
+    await auth.login(studentUser.email, 'correct', true)
+    expect(auth.currentUser).toEqual(studentUser)
+
+    const profile = deferred<CurrentUserResponse>()
+    mocks.me.mockReturnValueOnce(profile.promise)
+    const signingIn = auth.login(studentUser.email, 'correct', true)
+    await flushPromises()
+    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 3 }))
+    profile.resolve(studentUser)
+    await signingIn
+    expect(auth.currentUser).toEqual(studentUser)
   })
 
   it('preserves a newer sign-in announcement when an earlier sign-in fails to load its profile', async () => {

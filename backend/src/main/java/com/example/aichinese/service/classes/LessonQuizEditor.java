@@ -28,6 +28,7 @@ import com.example.aichinese.repository.QuizOptionRepository;
 import com.example.aichinese.repository.QuizQuestionRepository;
 import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.service.ContentSafetyService;
+import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -183,7 +184,7 @@ class LessonQuizEditor {
             for (QuizOptionRequest input : request.options()) {
                 String label = safety.requireSafeText(input.optionText(), 1000, input.correctOption()
                         ? "Correct answer option text is required." : "Option text is required.");
-                if (!labels.add(label)) {
+                if (!labels.add(TextUtils.optionLabelKey(label))) {
                     throw new ResponseStatusException(BAD_REQUEST, "The answers of a question must all be different.");
                 }
                 options.add(new LessonRevisionDiff.OptionContent(

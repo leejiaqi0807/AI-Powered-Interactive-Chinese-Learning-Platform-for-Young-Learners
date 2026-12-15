@@ -121,6 +121,7 @@
               </span>
             </div>
             <audio
+              :key="recorder.previewUrl.value"
               ref="previewAudio"
               :src="recorder.previewUrl.value"
               preload="metadata"
@@ -244,17 +245,16 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/common/SegmentedControl.vue'
-import { useAudioRecorder } from '@/composables/useAudioRecorder'
+import { useAudioRecorder, useRecordingPreview } from '@/composables/useAudioRecorder'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { useObjectUrl } from '@/composables/useObjectUrl'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
-import type { ToastMessage } from '@/composables/useToast'
+import type { ToastEvent } from '@/composables/useToast'
 import { aiVoiceBundle } from '@/plugins/aiVoiceMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiHelperStatus, PracticeCheck, PracticeCheckLesson, PracticeCheckType } from '@/types/ai'
-import { resolveApiError } from '@/utils/apiError'
 import { formatClock, formatFileSize } from '@/utils/format'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { serverMessageOr } from '@/utils/serverMessages'
@@ -275,7 +275,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   used: []
   reported: []
-  toast: [message: ToastMessage, action?: { label: string; run: () => void }]
+  toast: ToastEvent
 }>()
 
 const { t } = useLocalMessages({ aiHelper: aiVoiceBundle })
@@ -323,9 +323,14 @@ const targetInput = ref<HTMLInputElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
 const chosenFile = shallowRef<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
-const previewAudio = ref<HTMLAudioElement | null>(null)
-const previewPlaying = ref(false)
-const error = ref<string | null>(null)
+const { failure, error } = useRequestFailure()
+const {
+  playing: previewPlaying,
+  play: playPreview,
+  pause: pausePreview,
+} = useRecordingPreview(() => {
+  failure.value = { reason: null, fallback: () => t('aiHelper.previewFailed') }
+})
 const checking = ref(false)
 const result = shallowRef<{ check: PracticeCheck; fileName: string | null; photo: File | null } | null>(null)
 const reportingCheckId = ref<number | null>(null)
@@ -396,9 +401,6 @@ const canCheck = computed(
     !fileError.value,
 )
 
-watch(recorder.previewUrl, () => {
-  previewPlaying.value = false
-})
 watch(recorder.recording, (file) => {
   if (file) clearFile()
 })
@@ -432,7 +434,7 @@ function setType(next: PracticeCheckType): void {
 function clearFile(): void {
   chosenFile.value = null
   if (fileInput.value) fileInput.value.value = ''
-  error.value = null
+  failure.value = null
 }
 
 function clearChosenFile(): void {
@@ -442,7 +444,7 @@ function clearChosenFile(): void {
 
 function removeRecording(): void {
   recorder.reset()
-  error.value = null
+  failure.value = null
   void nextTick(() => recordButton.value?.focus({ preventScroll: true }))
 }
 
@@ -458,29 +460,17 @@ function chooseFile(event: Event): void {
 async function startRecording(): Promise<void> {
   if (result.value || type.value !== 'RECORDING' || !typeAvailable.value || props.blocked || locked.value) return
   pausePreview()
-  error.value = null
+  failure.value = null
   await recorder.start()
 }
 
-function pausePreview(): void {
-  if (previewAudio.value && !previewAudio.value.paused) previewAudio.value.pause()
-}
-
-async function togglePreview(): Promise<void> {
-  const audio = previewAudio.value
-  if (!audio) return
-  if (!audio.paused) {
-    audio.pause()
+function togglePreview(): void {
+  if (previewPlaying.value) {
+    pausePreview()
     return
   }
-  error.value = null
-  try {
-    await audio.play()
-  } catch (reason) {
-    if (audio === previewAudio.value && !(reason instanceof DOMException && reason.name === 'AbortError')) {
-      error.value = t('aiHelper.previewFailed')
-    }
-  }
+  failure.value = null
+  void playPreview()
 }
 
 async function submit(): Promise<void> {
@@ -491,7 +481,7 @@ async function submit(): Promise<void> {
   mic.cancel()
   pausePreview()
   const fileName = chosenFile.value?.name ?? null
-  error.value = null
+  failure.value = null
   checking.value = true
   try {
     const fields = {
@@ -505,7 +495,8 @@ async function submit(): Promise<void> {
     )
     if (isStale()) return
     if (outcome.status !== 'SUCCESS' || !outcome.check) {
-      error.value = serverMessageOr(outcome.message, t('aiHelper.checkError'))
+      const { message } = outcome
+      failure.value = { reason: null, fallback: () => serverMessageOr(message, t('aiHelper.checkError')) }
       return
     }
     result.value = { check: outcome.check, fileName, photo: kind === 'HANDWRITING' ? chosen : null }
@@ -514,7 +505,7 @@ async function submit(): Promise<void> {
     historyRef.value?.showNewest()
   } catch (reason) {
     if (!isStale()) {
-      error.value = resolveApiError(reason, t('aiHelper.checkError'))
+      failure.value = { reason, fallback: () => t('aiHelper.checkError') }
       historyRef.value?.showNewest()
     }
   } finally {

@@ -17,9 +17,9 @@ import type { AppLanguage, CurrentUserResponse, UserRole } from '@/types/api'
 import { apiErrorStatus } from '@/utils/apiError'
 import { announceSessionOwner, safeGetItem, sessionOwner, storageKeys } from '@/utils/storage'
 
-interface LanguageChoice {
-  locale: AppLanguage
-  sessionVersion: number
+interface LanguageQueue {
+  next: AppLanguage | null
+  saving: Promise<void> | null
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -36,8 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
   // Scoped to the Pinia store instance so separate apps or test runs never share in-flight promises.
   let bootstrapped = false
   let restoreInFlight: Promise<void> | null = null
-  let queuedLanguage: LanguageChoice | null = null
-  let languageSave: Promise<void> | null = null
+  let languageQueue: LanguageQueue = { next: null, saving: null }
   const unconfirmedLanguage = ref<AppLanguage | null>(null)
   // Increments only on actual session boundaries (clear/login/restore), never on in-place token rotation.
   let sessionGeneration = 0
@@ -52,7 +51,8 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = false
     bootstrapped = true
     restoreInFlight = null
-    queuedLanguage = null
+    // A pending save from this session must neither delay nor consume the next account's choices.
+    languageQueue = { next: null, saving: null }
     unconfirmedLanguage.value = null
     setAccessToken(null)
   }
@@ -90,7 +90,7 @@ export const useAuthStore = defineStore('auth', () => {
       return
     }
     const owner = sessionOwner()
-    if (owner === null || (typeof owner === 'number' && owner !== user.id)) {
+    if (owner !== undefined && owner !== user.id) {
       clearSession()
       if (owner === null) endedSessionEmail.value = null
       return
@@ -132,6 +132,12 @@ export const useAuthStore = defineStore('auth', () => {
 
       const user = await authApi.me()
       requireCurrentSession(version)
+      // The shared cookie can change while the profile loads, before the storage event reaches this tab.
+      const announcement = safeGetItem(storageKeys.sessionOwner)
+      const owner = sessionOwner(announcement)
+      if (announcement !== previousAnnouncement && owner !== undefined && owner !== user.id) {
+        throw new Error('The session changed in another tab.')
+      }
       currentUser.value = user
       endedSessionEmail.value = null
       announceSessionOwner(user.id)
@@ -161,40 +167,34 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function persistLanguageChoice({ locale, sessionVersion }: LanguageChoice): Promise<void> {
-    const user = currentUser.value
-    if (!user || sessionVersion !== getAuthSessionVersion()) return
-
-    // Another tab or a write whose response was lost may have changed the stored preference.
-    const saved = await accountOpsApi.updateProfile({ preferredLanguage: locale }).catch(() => null)
-    if (sessionVersion !== getAuthSessionVersion() || currentUser.value?.id !== user.id) return
-    if (!saved || saved.id !== user.id || saved.preferredLanguage !== locale) {
-      if (!queuedLanguage) unconfirmedLanguage.value = locale
-      return
-    }
-
-    // A name saved meanwhile on the Account page stays.
-    unconfirmedLanguage.value = null
-    currentUser.value = { ...currentUser.value, preferredLanguage: saved.preferredLanguage }
-  }
-
   /** Serialize language saves and coalesce pending choices to the last selection in the current session. */
   async function savePreferredLanguage(locale: AppLanguage): Promise<void> {
     if (!isAuthenticated.value) return
-    queuedLanguage = { locale, sessionVersion: getAuthSessionVersion() }
-    languageSave ??= saveQueuedChoices()
-    return languageSave
+    const queue = languageQueue
+    queue.next = locale
+    queue.saving ??= saveQueuedChoices(queue)
+    return queue.saving
   }
 
-  async function saveQueuedChoices(): Promise<void> {
+  async function saveQueuedChoices(queue: LanguageQueue): Promise<void> {
     try {
-      while (queuedLanguage) {
-        const choice = queuedLanguage
-        queuedLanguage = null
-        await persistLanguageChoice(choice)
+      while (queue === languageQueue && queue.next && currentUser.value) {
+        const preferredLanguage = queue.next
+        queue.next = null
+        const id = currentUser.value.id
+        const version = getAuthSessionVersion()
+        const saved = await accountOpsApi.updateProfile({ preferredLanguage }).catch(() => null)
+        if (version !== getAuthSessionVersion() || currentUser.value?.id !== id) continue
+        if (saved?.id === id && saved.preferredLanguage === preferredLanguage) {
+          // Keep any name saved meanwhile on the Account page.
+          unconfirmedLanguage.value = null
+          currentUser.value = { ...currentUser.value, preferredLanguage }
+        } else if (!queue.next) {
+          unconfirmedLanguage.value = preferredLanguage
+        }
       }
     } finally {
-      languageSave = null
+      queue.saving = null
     }
   }
 

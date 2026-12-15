@@ -5,10 +5,7 @@ import { i18n } from '@/plugins/i18n'
 
 const mocks = vi.hoisted(() => ({ platformSettings: vi.fn() }))
 
-vi.mock('vue-router', async () => ({
-  RouterLink: (await import('@/test/helpers')).routerLinkStub,
-  useRoute: () => ({ hash: '' }),
-}))
+vi.mock('vue-router', async () => (await import('@/test/helpers')).staticPageRouter)
 vi.mock('@/api/services', () => ({ publicApi: { platformSettings: mocks.platformSettings } }))
 
 import PrivacyPage from './PrivacyPage.vue'
@@ -32,7 +29,7 @@ describe('PrivacyPage', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.findAll('.public-rail-link')).toHaveLength(9)
-    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 14 December 2026')
+    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 15 December 2026')
     expect(wrapper.text()).not.toMatch(/teacher|verification|Help & support/i)
   })
 
@@ -121,12 +118,12 @@ describe('PrivacyPage AI provider paragraph', () => {
       const wrapper = await mountPage()
 
       const paragraphs = wrapper.findAll('#ai-provider p').map((paragraph) => paragraph.text())
-      expect(paragraphs.at(-1)).toBe(
-        'Talk with Xiaomei also sends your plan goal and the short notes she remembers from earlier chats; you can forget them in any chat summary.',
+      expect(paragraphs).toContain(
+        'For Xiaomei’s text replies, our server also sends your plan goal and any notes she remembers from earlier chats. You can ask her to forget these in any chat summary.',
       )
       i18n.global.locale.value = 'zh-CN'
       await flushPromises()
-      expect(text(wrapper)).toContain('“和小美聊天”还会发送你的计划目标')
+      expect(text(wrapper)).toContain('生成小美的文字回复时，服务器还会发送你的计划目标')
     },
   )
 

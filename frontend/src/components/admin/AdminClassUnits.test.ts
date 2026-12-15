@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
+import { itemAt } from '@/test/itemAt'
 import { testRouter } from '@/test/routes'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 
@@ -55,13 +57,14 @@ describe('AdminClassUnits', () => {
     const units = wrapper.findAll('[data-testid="class-unit"]')
     expect(units.map((unit) => unit.get('.authoring-tile').text())).toEqual(['1', '2'])
     expect(units.map((unit) => unit.get('h3').text())).toEqual(['First Conversations', 'Campus Life'])
-    expect(units[1]!.text()).toContain('No lessons yet')
-    const lessons = units[0]!.findAll('[data-testid="class-lesson"]')
-    expect(lessons[0]!.text()).toContain('Meeting Classmates')
-    expect(lessons[0]!.text()).toContain('Published')
-    expect(lessons[1]!.text()).toContain('Unpublished changes')
-    expect(lessons[0]!.get('a').attributes('href')).toBe('/admin/content/classes/5/lessons/11')
-    expect(lessons[0]!.get('a').text()).toBe('Edit')
+    expect(itemAt(units, 1).text()).toContain('No lessons yet')
+    const lessons = itemAt(units, 0).findAll('[data-testid="class-lesson"]')
+    const firstLesson = itemAt(lessons, 0)
+    expect(firstLesson.text()).toContain('Meeting Classmates')
+    expect(firstLesson.text()).toContain('Published')
+    expect(itemAt(lessons, 1).text()).toContain('Unpublished changes')
+    expect(firstLesson.get('a').attributes('href')).toBe('/admin/content/classes/5/lessons/11')
+    expect(firstLesson.get('a').text()).toBe('Edit')
   })
 
   it('starts a class without units with a primary Add unit', async () => {
@@ -149,6 +152,11 @@ describe('AdminClassUnits', () => {
 
     expect(wrapper.get('[data-testid="unit-dialog"] [role="alert"]').text()).toBe('A class has 2 units.')
     expect(wrapper.emitted('updated')).toBeUndefined()
+    i18n.global.locale.value = 'zh-CN'
+    document.documentElement.lang = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="unit-dialog"] [role="alert"]').text()).toBe('一个课堂有 2 个单元。')
+    expect(api.addUnit).toHaveBeenCalledOnce()
   })
 
   it('adds a lesson inside a unit and emits lessonCreated with its id', async () => {

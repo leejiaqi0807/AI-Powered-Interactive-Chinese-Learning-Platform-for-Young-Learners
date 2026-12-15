@@ -1,3 +1,5 @@
+import { watch, type WatchSource } from 'vue'
+
 import { getAuthSessionVersion } from '@/api/http'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 
@@ -11,4 +13,24 @@ export function useStaleGuard() {
   }
 
   return { isUnmounted, guardRequest }
+}
+
+/** Invalidate editor actions even when navigation returns to the original record before the reply. */
+export function useRecordGuard(id: WatchSource, reset: () => void) {
+  const { guardRequest } = useStaleGuard()
+  let version = 0
+  watch(
+    id,
+    () => {
+      version++
+      reset()
+    },
+    { flush: 'sync' },
+  )
+
+  return function guardRecord() {
+    const started = version
+    const isStale = guardRequest()
+    return () => started === version && !isStale()
+  }
 }

@@ -17,20 +17,13 @@
       </template>
     </PageHeaderBlock>
 
-    <StatePanel
-      v-if="resource.loading.value"
+    <ResourcePanel
+      v-if="resource.loading.value || (resource.error.value && !data)"
       heading-tag="h2"
-      tone="loading"
-      :title="t('plan.page.loading')"
-      :message="t('plan.page.loadingHint')"
-    />
-    <StatePanel
-      v-else-if="resource.error.value && !data"
-      heading-tag="h2"
-      tone="error"
-      :title="t('plan.page.loadError')"
-      :message="resource.error.value"
-      @retry="resource.reload"
+      :resource="resource"
+      :loading-title="t('plan.page.loading')"
+      :loading-message="t('plan.page.loadingHint')"
+      :error-title="t('plan.page.loadError')"
     />
     <StatePanel
       v-else-if="!data"
@@ -198,7 +191,7 @@
       :title="t(unconfirmed ? 'plan.page.checkSavedTitle' : 'plan.page.discardTitle')"
       :message="t(unconfirmed ? 'plan.page.updateUnconfirmed' : 'plan.page.discardMessage')"
       :confirm-label="t(unconfirmed ? 'plan.page.closeAndReload' : 'plan.page.discardChanges')"
-      :cancel-label="t('plan.page.keepEditing')"
+      :cancel-label="t('common.keepEditing')"
       @confirm="discardChanges"
       @cancel="discarding = false"
     />
@@ -210,7 +203,7 @@
 import '@/styles/plan.css'
 
 import { computed, nextTick, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { RouterLink, useRoute, type RouteLocationRaw } from 'vue-router'
 
 import { planApi } from '@/api/plan'
 import AppOverlay from '@/components/common/AppOverlay.vue'
@@ -218,6 +211,7 @@ import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import GoalForm from '@/components/plan/GoalForm.vue'
 import {
@@ -247,7 +241,7 @@ import { usePlanPick } from '@/components/plan/usePlanPick'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { practiceSetRoute } from '@/config/practiceActivities'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { pauseDuringNavigation } from '@/composables/usePageNavigation'
+import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
@@ -266,7 +260,7 @@ import { formatDate } from '@/utils/format'
 const DAYS_A_WEEK = 7
 
 const route = useRoute()
-const router = useRouter()
+const syncQuery = useQuerySync()
 const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const { toast, showToast } = useToast()
 // Xiaomei is offered when she can reply in text or the server names a live video deployment.
@@ -474,7 +468,7 @@ const openFromQuery = watch(
     if (edit === undefined && updated === undefined) return
     if (edit === 'goal' && !updating.value) openUpdate()
     if (updated === 'level') showToast(t('plan.page.levelUpdated', { level: t(LEVEL_KEYS[plan.level.placed]) }))
-    void router.replace({ query, hash: route.hash })
+    syncQuery({ query, hash: route.hash })
   },
   { immediate: true },
 )

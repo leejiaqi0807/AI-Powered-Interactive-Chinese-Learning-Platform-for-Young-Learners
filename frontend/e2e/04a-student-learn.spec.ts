@@ -1,6 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
-import { AMIRA, GOAL_BONUS_XP, numberIn, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
+import { AMIRA, GOAL_BONUS_XP, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
 import {
   CONFLICT,
   API_BASE_URL,
@@ -8,6 +8,7 @@ import {
   expect,
   expectFocusMode,
   expectLeaveStep,
+  numberIn,
   sidebar,
   test,
   toast,
@@ -33,8 +34,8 @@ async function learnLessonId(request: APIRequestContext, title: string): Promise
     level.units.flatMap((unit) => unit.lessons),
   )
   const lesson = lessons.find((candidate) => candidate.title === title)
-  expect(lesson, `"${title}" on the Learn path`).toBeDefined()
-  return lesson!.id
+  if (!lesson) throw new Error(`Missing lesson "${title}" on the Learn path`)
+  return lesson.id
 }
 
 /** Checks the chosen answer of the question on screen, expects it right and moves on. */

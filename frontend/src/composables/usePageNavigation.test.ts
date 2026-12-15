@@ -152,6 +152,19 @@ describe('usePageActive', () => {
     expect(fired).toHaveBeenCalledTimes(1)
   })
 
+  it('does not repeat a blocked automatic redirect every time its own navigation ends', async () => {
+    const router = await createTestRouter()
+    const guard = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+    withSetup(() => {
+      const active = usePageActive()
+      router.beforeEach(guard)
+      return usePageRedirect(() => ({ name: 'page-b' }), active)
+    }, [router])
+    await flushPromises()
+    expect(guard).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.name).toBe('page-a')
+  })
+
   it('usePageRedirect defers redirect while navigating away and fires only if the page stays active', async () => {
     let releaseGuard!: (allow: boolean) => void
     const router = await createTestRouter([{ path: '/target', name: 'target', component: Dummy }])

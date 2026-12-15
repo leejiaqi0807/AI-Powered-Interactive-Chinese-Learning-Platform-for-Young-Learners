@@ -63,11 +63,7 @@ final class OpenAiResponses extends AiProtocol {
     }
 
     @Override
-    AiProviderResult parse(JsonNode response, boolean expectJson) {
-        if (!response.isObject()) {
-            return AiProviderResult.failure(response.isNull() ? "Provider returned an empty response body."
-                    : AiGateway.PROVIDER_FAILED_ERROR);
-        }
+    AiProviderResult parseReply(JsonNode response, boolean expectJson) {
         Integer tokens = tokenCount(response.path("usage").path("total_tokens"));
         if (response.hasNonNull("status")) {
             String status = response.path("status").textValue();
@@ -84,19 +80,35 @@ final class OpenAiResponses extends AiProtocol {
         }
         StringBuilder text = new StringBuilder();
         JsonNode output = response.path("output");
-        if (output.isArray()) {
-            for (JsonNode item : output) {
-                if (!"message".equals(item.path("type").textValue()) || !item.path("content").isArray()) {
-                    continue;
+        if (!output.isArray()) {
+            return AiProviderResult.failure(AiGateway.EMPTY_REPLY_ERROR, tokens);
+        }
+        for (JsonNode item : output) {
+            String itemType = item.path("type").textValue();
+            if (itemType == null || itemType.isBlank()) {
+                return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
+            }
+            if (!"message".equals(itemType)) {
+                continue;
+            }
+            JsonNode content = item.path("content");
+            if (!content.isArray()) {
+                return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
+            }
+            for (JsonNode part : content) {
+                String type = part.path("type").textValue();
+                if (type == null || type.isBlank()) {
+                    return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
                 }
-                for (JsonNode part : item.path("content")) {
-                    String type = part.path("type").textValue();
-                    if ("refusal".equals(type)) {
-                        return AiProviderResult.failure(FILTERED_ERROR, tokens);
+                if ("refusal".equals(type)) {
+                    return AiProviderResult.failure(FILTERED_ERROR, tokens);
+                }
+                if ("output_text".equals(type)) {
+                    String fragment = part.path("text").textValue();
+                    if (fragment == null) {
+                        return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
                     }
-                    if ("output_text".equals(type) && part.path("text").isTextual()) {
-                        text.append(part.path("text").textValue());
-                    }
+                    text.append(fragment);
                 }
             }
         }

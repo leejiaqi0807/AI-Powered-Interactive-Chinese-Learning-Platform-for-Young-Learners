@@ -78,6 +78,13 @@ class HomeAndDashboardIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(home, token))
                 .andExpect(jsonPath("$.data.next.phrase.hanzi").value("好！"))
                 .andExpect(jsonPath("$.data.next.phrase.meaning").value("Great!"));
+
+        earlier.setHanzi("你好！");
+        later.setHanzi("𠀀？");
+        learnQuestionRepository.flush();
+        mockMvc.perform(api.authGet(home, token))
+                .andExpect(jsonPath("$.data.next.phrase.hanzi").value("𠀀？"))
+                .andExpect(jsonPath("$.data.next.character").value("𠀀"));
     }
 
     @Test

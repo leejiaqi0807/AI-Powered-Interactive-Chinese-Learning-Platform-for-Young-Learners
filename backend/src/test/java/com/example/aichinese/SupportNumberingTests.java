@@ -112,14 +112,14 @@ class SupportNumberingTests extends ApiIntegrationTest {
 
     @Test
     void rolledBackCreationRollsBackItsNumberAndMessage() {
-        AtomicInteger rolledBackNumber = new AtomicInteger();
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            rolledBackNumber.set(visitor());
+        int number = new TransactionTemplate(transactionManager).execute(status -> {
+            int issued = visitor();
             status.setRollbackOnly();
+            return issued;
         });
         assertThat(jdbc.queryForObject("select count(*) from support_requests where request_number = ?",
-                Long.class, rolledBackNumber.get())).isZero();
-        assertThat(visitor()).isEqualTo(rolledBackNumber.get());
+                Long.class, number)).isZero();
+        assertThat(visitor()).isEqualTo(number);
     }
 
     @Test

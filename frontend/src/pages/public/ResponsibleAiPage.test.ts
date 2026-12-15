@@ -8,10 +8,7 @@ const mocks = vi.hoisted(() => ({
   platformSettings: vi.fn(),
 }))
 
-vi.mock('vue-router', async () => ({
-  RouterLink: (await import('@/test/helpers')).routerLinkStub,
-  useRoute: () => ({ hash: '' }),
-}))
+vi.mock('vue-router', async () => (await import('@/test/helpers')).staticPageRouter)
 
 vi.mock('@/api/services', () => ({
   publicApi: {
@@ -69,13 +66,13 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
     const wrapper = await mountPage()
 
     const updated = () => wrapper.get('.page-title-copy h1 + p').text()
-    expect(updated()).toBe('Last updated 14 December 2026')
+    expect(updated()).toBe('Last updated 15 December 2026')
     i18n.global.locale.value = 'ms'
     await flushPromises()
-    expect(updated()).toBe('Kemas kini terakhir: 14 Disember 2026')
+    expect(updated()).toBe('Kemas kini terakhir: 15 Disember 2026')
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
-    expect(updated()).toBe('最后更新：2026年12月14日')
+    expect(updated()).toBe('最后更新：2026年12月15日')
   })
 
   it('follows the language switch in every section', async () => {
@@ -87,6 +84,20 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
     expect(wrapper.get('h1').text()).toBe('负责任 AI 指南')
     expect(wrapper.get('#responsible-ai-limits').text()).toContain('小美（AI 助手里的口语伙伴）')
   })
+
+  it.each([['openai'], [null]])(
+    'separates browser calls from server requests with text provider %s',
+    async (provider) => {
+      mocks.platformSettings.mockResolvedValue({
+        aiProviders: provider ? [provider] : undefined,
+        liveVideoDeploymentId: 'example',
+      })
+      const text = dataSectionText(await mountPage())
+      expect(text).toContain('our server')
+      expect(text).toContain('your browser connects directly to Tavus')
+      expect(text).not.toContain('your browser never contacts')
+    },
+  )
 
   it('describes live call data in the public guidance when the server names a live video deployment', async () => {
     mocks.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'example' })
@@ -133,7 +144,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
     expect(dataSectionText(wrapper)).toContain(
       'The request uses the text or handwriting photo you submit, plus relevant context such as your level and the lesson topic.',
     )
-    expect(dataSectionText(wrapper)).toContain('Requests go from our server to the OpenAI Responses API;')
+    expect(dataSectionText(wrapper)).toContain('Requests go from our server to the OpenAI Responses API.')
     expect(dataSectionText(wrapper)).toContain('store=false')
     expect(dataSectionText(wrapper)).toContain('sends the recording and the target text to Tencent Cloud')
     expect(dataSectionText(wrapper)).not.toContain('Tavus')
@@ -148,11 +159,13 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
       const wrapper = await mountPage()
 
       expect(dataSectionText(wrapper)).toContain(
-        'In Talk with Xiaomei, also your plan goal and the short notes she remembers (forget them in any chat summary).',
+        'For Xiaomei’s text replies, our server also sends your plan goal and any notes she remembers from earlier chats. You can ask her to forget these in any chat summary.',
       )
       i18n.global.locale.value = 'ms'
       await flushPromises()
-      expect(dataSectionText(wrapper)).toContain('Dalam Berbual dengan Xiaomei, juga matlamat pelan anda')
+      expect(dataSectionText(wrapper)).toContain(
+        'Untuk balasan teks Xiaomei, pelayan kami turut menghantar matlamat pelan anda',
+      )
     },
   )
 
@@ -163,7 +176,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
 
     const text = dataSectionText(wrapper)
     expect(text).toContain('The request uses the text or handwriting photo you submit')
-    expect(text).toContain('Requests go from our server to the Claude API of Anthropic;')
+    expect(text).toContain('Requests go from our server to the Claude API of Anthropic.')
     expect(text).not.toContain('Handwriting photos go to')
     expect(text).toContain('How long Anthropic keeps')
     expect(text).not.toMatch(OPENAI_ONLY)
@@ -189,7 +202,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
     expect(text).toContain('The request uses the text or handwriting photo you submit')
     // Each feature uses one provider: never "to A and B", which would read as every request going to both.
     expect(text).toContain(
-      'Depending on the feature, requests go from our server to the Claude API of Anthropic or the Chat Completions API of DeepSeek;',
+      'Depending on the feature, requests go from our server to the Claude API of Anthropic or the Chat Completions API of DeepSeek.',
     )
     expect(text).toContain('Handwriting photos go to the Claude API of Anthropic only.')
     expect(text).toContain('How long Anthropic keeps')
@@ -199,7 +212,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
     i18n.global.locale.value = 'ms'
     await flushPromises()
     expect(dataSectionText(wrapper)).toContain(
-      'Bergantung pada ciri, permintaan dihantar daripada pelayan kami kepada API Claude oleh Anthropic atau API Chat Completions DeepSeek;',
+      'Bergantung pada ciri, permintaan dihantar daripada pelayan kami kepada API Claude oleh Anthropic atau API Chat Completions DeepSeek.',
     )
     expect(dataSectionText(wrapper)).toContain('Foto tulisan tangan dihantar kepada API Claude oleh Anthropic sahaja.')
     i18n.global.locale.value = 'zh-CN'
@@ -226,7 +239,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
     expect(text).toContain(
       'The request uses the text you submit, plus relevant context such as your level and the lesson topic.',
     )
-    expect(text).toContain(`Requests go from our server to ${target};`)
+    expect(text).toContain(`Requests go from our server to ${target}.`)
     expect(text).toContain('sends the recording and the target text to Tencent Cloud')
     expect(text).toContain(terms)
     expect(text.replaceAll('OpenAI-compatible', '')).not.toMatch(OPENAI_ONLY)

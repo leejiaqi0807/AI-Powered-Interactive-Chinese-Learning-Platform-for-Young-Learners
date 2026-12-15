@@ -25,12 +25,12 @@ export function toCanvasPoint(
   }
 }
 
-const ARROW_STEPS: Readonly<Record<string, StrokePoint>> = {
-  ArrowUp: { x: 0, y: -1 },
-  ArrowDown: { x: 0, y: 1 },
-  ArrowLeft: { x: -1, y: 0 },
-  ArrowRight: { x: 1, y: 0 },
-}
+const ARROW_STEPS = new Map<string, StrokePoint>([
+  ['ArrowUp', { x: 0, y: -1 }],
+  ['ArrowDown', { x: 0, y: 1 }],
+  ['ArrowLeft', { x: -1, y: 0 }],
+  ['ArrowRight', { x: 1, y: 0 }],
+])
 
 /**
  * Keyboard drawing: moves the pen cursor for an arrow key (clamped to the pad), or returns null for other keys.
@@ -42,8 +42,8 @@ export function moveCursor(
   width: number,
   height: number,
 ): StrokePoint | null {
-  if (!Object.hasOwn(ARROW_STEPS, key)) return null
-  const direction = ARROW_STEPS[key]
+  const direction = ARROW_STEPS.get(key)
+  if (!direction) return null
   const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max)
   return { x: clamp(point.x + direction.x * step, width), y: clamp(point.y + direction.y * step, height) }
 }

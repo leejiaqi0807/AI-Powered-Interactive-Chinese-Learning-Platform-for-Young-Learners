@@ -26,14 +26,13 @@ import org.springframework.web.client.RestTemplate;
 
 import com.example.aichinese.config.AiProperties;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.NullNode;
 
 import lombok.extern.slf4j.Slf4j;
 
 /** One HTTP client for every text and image protocol. Targets and credentials belong to the current call only. */
 @Slf4j
 @Component
-public class AiProviderClient {
+public class AiProviderClient implements AutoCloseable {
 
     private final int maxOutputTokens;
     /**
@@ -65,8 +64,9 @@ public class AiProviderClient {
                 .build();
     }
 
+    @Override
     @PreDestroy
-    void close() {
+    public void close() {
         callExecutor.shutdownNow();
     }
 
@@ -84,8 +84,7 @@ public class AiProviderClient {
             var request = new HttpEntity<>(body, headers);
             JsonNode response = within(callExecutor, deadline,
                     () -> restTemplate.postForObject(url, request, JsonNode.class));
-            return protocol.parse(response == null ? NullNode.instance : response,
-                    prompt.expectJson());
+            return protocol.parse(response, prompt.expectJson());
         } catch (RuntimeException failure) {
             // Provider bodies and exception messages can echo the key or the learner's prompt.
             String summary = failure instanceof RestClientResponseException response

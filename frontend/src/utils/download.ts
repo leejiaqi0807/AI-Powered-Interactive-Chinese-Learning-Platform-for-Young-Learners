@@ -1,4 +1,5 @@
 import { truncateText } from '@/utils/truncateText'
+import { fileMediaType } from '@/utils/uploadFormat'
 
 interface BlobDownloadPayload {
   blob: Blob
@@ -16,21 +17,25 @@ const WINDOWS_RESERVED_DEVICE_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.
 
 /** PDFs, PNGs and JPEGs can open in a preview tab. */
 export function canPreviewFile(blob: Blob): boolean {
-  const [mimeType] = blob.type.split(';', 1)
-  return ['application/pdf', 'image/png', 'image/jpeg'].includes(mimeType.trim().toLowerCase())
+  return ['application/pdf', 'image/png', 'image/jpeg'].includes(fileMediaType(blob))
 }
 
 /**
  * Opens an authorised file (a support screenshot) in a new tab when the browser can show it (PDF, PNG, JPG) and saves
  * it otherwise. The tab is opened before the download starts, inside the click, so pop-up blockers allow it.
  */
-export async function openFileDownload(load: () => Promise<BlobDownloadPayload>, fallbackName: string): Promise<void> {
+export async function openFileDownload(
+  load: () => Promise<BlobDownloadPayload>,
+  fallbackName: string,
+  cancelled?: () => boolean,
+): Promise<void> {
   const tab = window.open('', '_blank')
   if (tab) tab.opener = null
   let previewed = false
   let download: BlobDownloadPayload
   try {
     download = await load()
+    if (cancelled?.()) return
     if (tab && canPreviewFile(download.blob)) {
       // User closed the preview tab before the download finished: cancel instead of forcing a file download.
       if (tab.closed) return

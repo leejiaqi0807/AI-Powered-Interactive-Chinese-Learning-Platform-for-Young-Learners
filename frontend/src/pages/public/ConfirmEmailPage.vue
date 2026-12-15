@@ -117,13 +117,13 @@ import { authApi } from '@/api/services'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
+import { clearLinkTokens, finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
 import { useAuthStore } from '@/stores/auth'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { defaultRouteForRole, workspacePathForRole } from '@/utils/role'
-import { firstQueryText, withoutQueryKeys } from '@/utils/routeQuery'
+import { firstQueryText } from '@/utils/routeQuery'
 
 /**
  * Opens an e-mailed confirmation link: a changed address (Account; the server signs the account out everywhere) or,
@@ -141,10 +141,7 @@ const { t } = useLocalMessages({ recovery: recoveryMessages })
 const token = firstQueryText(route.query.token)
 const signup = firstQueryText(route.query.kind) === 'signup'
 
-// The link token leaves the address bar and history once it has been read.
-if (route.query.token) {
-  void router.replace({ name: 'confirm-email', query: withoutQueryKeys(route.query, 'token') })
-}
+void clearLinkTokens(router, 'confirm-email', route.query)
 
 const state = ref<'checking' | 'done' | 'failed' | 'retryable'>()
 const newEmail = ref('')

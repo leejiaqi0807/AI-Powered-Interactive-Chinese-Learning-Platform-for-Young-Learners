@@ -25,6 +25,7 @@ import com.example.aichinese.repository.UploadedFileRepository;
 import com.example.aichinese.service.UploadStorageSupport.FileSignature;
 import com.example.aichinese.service.UploadStorageSupport.UploadPolicy;
 import com.example.aichinese.util.AfterCommit;
+import com.example.aichinese.util.PaginationUtils;
 
 import jakarta.persistence.EntityManager;
 import lombok.AccessLevel;
@@ -166,10 +167,7 @@ public class FileStorageService {
                 .map(UploadStorageSupport.ManagedFileRef::of)
                 .toList();
         List<Long> ids = refs.stream().map(UploadStorageSupport.ManagedFileRef::id).toList();
-        for (int from = 0; from < ids.size(); from += DELETE_BATCH_SIZE) {
-            uploadedFileRepository.deleteAllByIdInBatch(
-                    ids.subList(from, Math.min(from + DELETE_BATCH_SIZE, ids.size())));
-        }
+        PaginationUtils.forEachBatch(ids, DELETE_BATCH_SIZE, uploadedFileRepository::deleteAllByIdInBatch);
         files.forEach(entityManager::detach);
         UploadStorageSupport.deleteManagedFileRefs(supportDirectory(), refs);
     }

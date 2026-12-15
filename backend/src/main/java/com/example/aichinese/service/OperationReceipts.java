@@ -31,7 +31,8 @@ public class OperationReceipts {
     private final OperationReceiptRepository repository;
     private final ObjectMapper json;
 
-    private String fingerprint(Object input) {
+    /** Hashes the same ordered JSON fields for retries and editor revisions. Keep the tree representation stable. */
+    public String fingerprint(Object input) {
         return SecureTokens.sha256Hex(json.valueToTree(input).toString());
     }
 

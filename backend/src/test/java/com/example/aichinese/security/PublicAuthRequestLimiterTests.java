@@ -6,6 +6,7 @@ import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 import java.time.Duration;
 import java.time.InstantSource;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -95,7 +96,8 @@ class PublicAuthRequestLimiterTests {
         PublicAuthRequestLimiter recipientLimiter =
                 limiter(REGISTER_THRESHOLD, FORGOT_PASSWORD_THRESHOLD, DEFAULT_CAPACITY);
         recipientLimiter.checkEmailChangeAllowed(TARGET_EMAIL, TARGET_IP_1);
-        recipientLimiter.checkEmailChangeAllowed(TARGET_EMAIL.toUpperCase(), TARGET_IP_2);
+        String sameRecipient = "\u00a0" + TARGET_EMAIL.toUpperCase(Locale.ROOT) + "\ufeff";
+        recipientLimiter.checkEmailChangeAllowed(sameRecipient, TARGET_IP_2);
         assertTooManyRequests(() -> recipientLimiter.checkEmailChangeAllowed(TARGET_EMAIL, TARGET_IP_3));
         // The forgot-password budget of the address is its own.
         recipientLimiter.checkForgotPasswordAllowed(TARGET_EMAIL, TARGET_IP_3);

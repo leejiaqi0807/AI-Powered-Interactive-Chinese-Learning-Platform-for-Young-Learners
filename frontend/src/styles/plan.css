@@ -596,7 +596,6 @@
   font-size: var(--type-card-title-size);
   font-weight: var(--font-weight-heading);
   line-height: 1.375;
-  overflow-wrap: anywhere;
 }
 
 .plan-road-class {
@@ -604,7 +603,6 @@
   font-size: var(--type-body-size);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 .plan-road-meta {

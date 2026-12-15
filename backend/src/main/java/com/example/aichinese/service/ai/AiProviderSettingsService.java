@@ -28,10 +28,10 @@ import com.example.aichinese.entity.enums.AiFeatureSource;
 import com.example.aichinese.exception.FieldValidationException;
 import com.example.aichinese.repository.AiFeatureConfigRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
-import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -51,8 +51,11 @@ public class AiProviderSettingsService {
     public static final String UPDATE_ACTION = "ADMIN_AI_PROVIDER_UPDATE";
     public static final String APPLY_ALL_ACTION = "ADMIN_AI_PROVIDER_APPLY_ALL";
     public static final String TARGET_TYPE = "AI_FEATURE";
-    /** The system_settings row every AI provider save locks first, so concurrent saves (and first inserts) queue. */
+    /** The system_settings row every AI provider save locks, so concurrent saves (and first inserts) queue. */
     private static final String WRITE_LOCK_KEY = "ai_provider_settings_lock";
+    private static final List<AiFeature> TEXT_FEATURES = Arrays.stream(AiFeature.values())
+            .filter(feature -> feature.kind().textProvider())
+            .toList();
     private static final String TEST_PROMPT = "Reply with OK.";
     private static final String STALE_REVISION_MESSAGE =
             "These AI provider settings changed while you were editing. Reload the page to see the saved values.";
@@ -73,7 +76,7 @@ public class AiProviderSettingsService {
     private final AiCredentialCipher cipher;
     private final AiProviderClient providerClient;
     private final AuditLogService auditLogService;
-    private final UserRepository userRepository;
+    private final CurrentAccount currentAccount;
     private final SystemSettingRepository systemSettings;
     private final PublicAuthRequestLimiter limiter;
 
@@ -132,7 +135,7 @@ public class AiProviderSettingsService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminAiProvidersDto.Response update(SecurityUserDetails admin, AiFeature feature,
             AdminAiProvidersDto.UpdateRequest request, Long expectedRevision) {
-        lockWrites();
+        User editor = lockWrites(admin);
         AiFeatureConfig row = configs.findLocked(feature).orElseGet(() -> newRow(feature));
         Errors errors = new Errors();
         Wanted wanted = validate(feature, request, row, errors);
@@ -151,7 +154,7 @@ public class AiProviderSettingsService {
         }
         errors.throwIfAny();
         wanted.applyTo(row, cipher);
-        row.setUpdatedByUser(userRepository.getReferenceById(admin.getUserId()));
+        row.setUpdatedByUser(editor);
         configs.saveAndFlush(row);
         auditLogService.record(admin, UPDATE_ACTION,
                 new AuditLogService.AuditTarget(TARGET_TYPE, null, feature.name()), describe(feature, wanted));
@@ -169,11 +172,8 @@ public class AiProviderSettingsService {
             throw new ResponseStatusException(BAD_REQUEST,
                     "Only the settings of a text or handwriting feature can be used for all text features.");
         }
-        lockWrites();
-        List<AiFeature> textFeatures = Arrays.stream(AiFeature.values())
-                .filter(feature -> feature.kind().textProvider())
-                .toList();
-        var rows = AiAvailabilityService.byFeature(configs.findLockedIn(textFeatures));
+        User editor = lockWrites(admin);
+        var rows = AiAvailabilityService.byFeature(configs.findLockedIn(TEXT_FEATURES));
         AiFeatureConfig source = rows.get(from);
         if (!isCurrent(expectedRevision, source)) {
             throw new ResponseStatusException(CONFLICT, STALE_REVISION_MESSAGE);
@@ -187,9 +187,8 @@ public class AiProviderSettingsService {
                     "The saved key of this feature can no longer be read. Enter it again and save first.");
         }
         boolean readsImages = AiProperties.IMAGE_PROVIDERS.contains(source.getProvider());
-        User editor = userRepository.getReferenceById(admin.getUserId());
         List<AiFeatureConfig> changed = new ArrayList<>();
-        for (AiFeature target : textFeatures) {
+        for (AiFeature target : TEXT_FEATURES) {
             if (target == from || (target.kind() == AiFeature.Kind.IMAGE && !readsImages)) {
                 continue;
             }
@@ -282,8 +281,11 @@ public class AiProviderSettingsService {
         return expectedRevision != null && expectedRevision == revision(row);
     }
 
-    private void lockWrites() {
+    /** As for other platform settings, lock and revalidate the editor before taking the settings lock. */
+    private User lockWrites(SecurityUserDetails admin) {
+        User editor = currentAccount.lock(admin);
         systemSettings.lockOrCreateEmpty(WRITE_LOCK_KEY, LocalDateTime.now());
+        return editor;
     }
 
     private static AiFeatureConfig newRow(AiFeature feature) {

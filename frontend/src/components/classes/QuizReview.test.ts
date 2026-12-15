@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
+import { itemAt } from '@/test/itemAt'
 import { testRouter } from '@/test/routes'
 import type { QuizResult } from '@/types/classes'
 
@@ -75,20 +76,37 @@ describe('QuizReview', () => {
 
     const items = wrapper.findAll('.quiz-review-item')
     expect(items).toHaveLength(2)
-    expect(items[0]!.text()).toContain('4. Question text 4')
-    expect(items[0]!.text()).toContain('Incorrect')
-    expect(items[0]!.text().replace(/\s+/g, ' ')).toContain('Your answer: Student · Correct answer: Name')
-    expect(items[0]!.text()).toContain('名字 (míngzi) means “name”.')
-    expect(items[0]!.get('a').attributes('href')).toContain('/student/ai/ask?q=')
+    const first = itemAt(items, 0)
+    expect(first.text()).toContain('4. Question text 4')
+    expect(first.text()).toContain('Incorrect')
+    expect(first.text().replace(/\s+/g, ' ')).toContain('Your answer: Student · Correct answer: Name')
+    expect(first.text()).toContain('名字 (míngzi) means “name”.')
+    expect(first.get('a').attributes('href')).toContain('/student/ai/ask?q=')
     expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+  })
+
+  it('keeps the original answer in the review and masks identifiers before building the AI link', () => {
+    const result = attempt([])
+    const original = 'me@example.org 012-345-6789'
+    result.questions = result.questions.map((question) => ({ ...question, yourAnswer: original }))
+    const wrapper = mount(QuizReview, { props: { result, title: 'Review' }, global: { plugins: [router] } })
+    expect(wrapper.get('.quiz-review-line').text()).toContain(original)
+    const href = wrapper.get('a').attributes('href')
+    if (!href) throw new Error('Expected a link to the AI tutor.')
+    const prompt = router.resolve(href).query.q
+    expect(prompt).toContain('[EMAIL] [PHONE]')
+    expect(prompt).not.toContain('example.org')
+    expect(prompt).not.toContain('012-345-6789')
   })
 
   it('says why a wrong pick was wrong when the admin wrote feedback for it, before the explanation', () => {
     const wrapper = mountReview([1, 2, 3], '2 answers to review')
 
-    const [withFeedback, without] = wrapper.findAll('.quiz-review-item')
-    const lines = withFeedback!.findAll('.quiz-review-line').map((line) => line.text())
+    const items = wrapper.findAll('.quiz-review-item')
+    const lines = itemAt(items, 0)
+      .findAll('.quiz-review-line')
+      .map((line) => line.text())
     expect(lines.slice(1)).toEqual(['学生 (xuésheng) means “student”.', '名字 (míngzi) means “name”.'])
-    expect(without!.find('[data-testid="quiz-review-feedback"]').exists()).toBe(false)
+    expect(itemAt(items, 1).find('[data-testid="quiz-review-feedback"]').exists()).toBe(false)
   })
 })

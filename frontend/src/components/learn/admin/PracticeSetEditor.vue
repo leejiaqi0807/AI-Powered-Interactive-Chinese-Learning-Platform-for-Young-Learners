@@ -192,6 +192,8 @@
             :index="index"
             :form-id="formId"
             :can-remove="form.items.length > 1"
+            :invalid-field="formError?.item === index ? formError.field : undefined"
+            @edit="formError = null"
             @remove="removeItem(index)"
           />
         </div>
@@ -223,7 +225,7 @@
           {{ t('adminLearning.inspectSaved') }}
         </button>
       </template>
-      <p v-else-if="formError" class="field-error" role="alert">{{ formError }}</p>
+      <p v-else-if="formError" :id="`${formId}-error`" class="field-error" role="alert">{{ formError.message() }}</p>
       <button class="btn btn-secondary" type="button" @click="emit('close')">
         {{ t('common.cancel') }}
       </button>
@@ -249,11 +251,12 @@ import type { adminLearningApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import type { AdminPracticeSetDetail, PracticeItemData, PracticeType } from '@/types/learn'
+import { practiceChoiceProblem } from '@/utils/answerText'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { formatNumber } from '@/utils/format'
@@ -274,7 +277,7 @@ const MAX_ITEMS = 30
 const { t, locale } = useLocalMessages({ adminLearning: adminPracticeLibraryBundle })
 const serverRule = (message: string) => localizeServerMessage(message, locale.value)
 const formId = `set-${useId()}`
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, guardRequest } = useStaleGuard()
 const conflict = ref(false)
 
 const type = ref<PracticeType>(props.existing?.type ?? 'FLASHCARDS')
@@ -290,7 +293,12 @@ const form = reactive<{
     : [emptyItem(type.value)],
 })
 const saving = ref(false)
-const formError = ref<string | null>(null)
+interface FormError {
+  message: () => string
+  item?: number
+  field?: string
+}
+const formError = ref<FormError | null>(null)
 const formElement = ref<HTMLFormElement | null>(null)
 const itemsFieldset = ref<HTMLFieldSetElement | null>(null)
 const addItemButton = ref<HTMLButtonElement | null>(null)
@@ -369,6 +377,19 @@ function changeType(): void {
   formError.value = null
 }
 
+function listeningProblem(): FormError | null {
+  for (const [item, question] of form.items.entries()) {
+    const problem = (field: string, message: string) => ({ item, field, message: () => serverRule(message) })
+    if (question.correctIndex === null || !question.options[question.correctIndex])
+      return problem('correct-0', 'Tick exactly one right answer.')
+    if (!question.audioText?.trim())
+      return problem('audio', 'Every listening question needs the Chinese that is read aloud.')
+    const issue = practiceChoiceProblem(question.options)
+    if (issue) return problem(`answer-${issue.index}`, issue.message)
+  }
+  return null
+}
+
 async function save(): Promise<void> {
   if (saving.value || conflict.value) return
   formError.value = null
@@ -376,16 +397,14 @@ async function save(): Promise<void> {
     titleField.value?.focus()
     return
   }
-  if (type.value === 'LISTENING' && form.items.some((item) => item.correctIndex === null)) {
-    formError.value = serverRule('Tick exactly one right answer.')
-    return
-  }
+  if (type.value === 'LISTENING') formError.value = listeningProblem()
   const tracingData = tracing.validate()
-  if (!tracingData) {
+  if (formError.value || !tracingData) {
     await nextTick()
     formElement.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
     return
   }
+  const isStale = guardRequest()
   saving.value = true
   try {
     const saved = await props.saveSet(type.value, props.existing?.id ?? null, {
@@ -395,11 +414,11 @@ async function save(): Promise<void> {
       ...tracingData,
       items: form.items,
     })
-    if (!isUnmounted()) emit('saved', saved)
+    if (!isStale()) emit('saved', saved)
   } catch (reason) {
-    if (!isUnmounted()) {
+    if (!isStale()) {
       conflict.value = Boolean(props.existing && apiErrorStatus(reason) === 409)
-      formError.value = resolveApiError(reason, t('adminLearning.saveFailed'))
+      formError.value = { message: () => resolveApiError(reason, t('adminLearning.saveFailed')) }
     }
   } finally {
     if (!isUnmounted()) saving.value = false

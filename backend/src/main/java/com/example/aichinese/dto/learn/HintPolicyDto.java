@@ -49,9 +49,11 @@ public final class HintPolicyDto {
         }
     }
 
+    @Schema(name = "HintPolicyResponse")
     public record Response(List<Level> levels, String revision) {
     }
 
+    @Schema(name = "HintPolicyUpdateRequest")
     public record UpdateRequest(
             @NotNull(message = "Add a rule for each level.")
             @Size(min = 3, max = 3, message = "Add a rule for each level.")

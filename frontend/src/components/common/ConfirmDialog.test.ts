@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { byTestId, pressEscape, visibleElementRects } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 
 import ConfirmDialog from './ConfirmDialog.vue'
 
@@ -22,9 +23,9 @@ describe('ConfirmDialog', () => {
     })
     await flushPromises()
 
-    const [cancel, confirm] = Array.from(
-      byTestId('confirm-dialog').querySelectorAll<HTMLButtonElement>('.overlay-footer button'),
-    )
+    const buttons = Array.from(byTestId('confirm-dialog').querySelectorAll<HTMLButtonElement>('.overlay-footer button'))
+    const cancel = itemAt(buttons, 0)
+    const confirm = itemAt(buttons, 1)
     expect(cancel.textContent?.trim()).toBe('Cancel')
     expect(confirm.textContent?.trim()).toBe('Archive')
     expect(confirm.classList).toContain('btn-danger')

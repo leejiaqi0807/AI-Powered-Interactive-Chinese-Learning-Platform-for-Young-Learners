@@ -7,18 +7,12 @@
     test-id="guidebook"
     @close="emit('close')"
   >
-    <StatePanel
-      v-if="guide.loading.value"
-      tone="loading"
-      :title="t('learn.guidebookLoading')"
-      :message="t('learn.guidebookLoadingHint')"
-    />
-    <StatePanel
-      v-else-if="guide.error.value"
-      tone="error"
-      :title="t('learn.guidebookError')"
-      :message="guide.error.value"
-      @retry="guide.reload"
+    <ResourcePanel
+      v-if="guide.loading.value || guide.error.value"
+      :resource="guide"
+      :loading-title="t('learn.guidebookLoading')"
+      :loading-message="t('learn.guidebookLoadingHint')"
+      :error-title="t('learn.guidebookError')"
     />
     <template v-else-if="guide.data.value">
       <template v-if="guide.data.value.phrases.length">
@@ -59,6 +53,7 @@
 <script setup lang="ts">
 import { learnApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'

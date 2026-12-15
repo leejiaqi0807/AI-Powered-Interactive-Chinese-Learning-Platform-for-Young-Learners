@@ -29,7 +29,7 @@ public interface QuizAttemptAnswerRepository extends JpaRepository<QuizAttemptAn
     }
 
     @Query("""
-            select count(case when a.correct = true then 1 end) as correct, count(a) as total
+            select count(a.id) filter (where a.correct) as correct, count(a) as total
             from QuizAttemptAnswer a where a.quizAttempt.id = :attemptId
             """)
     AnswerCounts countAnswers(@Param("attemptId") Long attemptId);

@@ -32,7 +32,7 @@ import jakarta.annotation.PreDestroy;
  * that read shares the cache, the coalescing and the time limit; any failure there only makes AI unavailable.
  */
 @Component
-public class DatabaseHealthProbe {
+public class DatabaseHealthProbe implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(DatabaseHealthProbe.class);
     private static final int DATABASE_CHECK_TIMEOUT_SECONDS = 2;
@@ -73,8 +73,9 @@ public class DatabaseHealthProbe {
         this.probeWaitTimeoutMillis = probeWaitTimeoutMillis;
     }
 
+    @Override
     @PreDestroy
-    void shutdown() {
+    public void close() {
         probeExecutor.shutdownNow();
     }
 

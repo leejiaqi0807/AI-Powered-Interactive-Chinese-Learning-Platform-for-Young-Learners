@@ -1,6 +1,7 @@
 package com.example.aichinese.dto.learn;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -39,7 +40,7 @@ public record PracticeSetResponse(
                 + ", stage=" + stage
                 + ", xpReward=" + xpReward
                 + ", done=" + done
-                + ", items=" + (items == null ? 0 : items.size())
+                + ", items=" + sizeOrZero(items)
                 + ", runStartedAt=" + runStartedAt
                 + ", runSignature=" + redactValue(runSignature) + "]";
     }

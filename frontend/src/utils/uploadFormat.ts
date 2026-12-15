@@ -30,8 +30,13 @@ export function uploadAccept(kind: UploadKind): string {
   return formats[kind].flatMap(({ extensions, mediaTypes }) => [...extensions, ...mediaTypes]).join(',')
 }
 
+export function fileMediaType(file: Pick<Blob, 'type'>): string {
+  const [type = ''] = file.type.split(';', 1)
+  return type.trim().toLowerCase()
+}
+
 function matchesUploadFormat(file: Pick<File, 'name' | 'type'>, kind: UploadKind): boolean {
-  const mediaType = file.type.split(';', 1)[0].trim().toLowerCase()
+  const mediaType = fileMediaType(file)
   const dotIndex = file.name.lastIndexOf('.')
   if (dotIndex <= 0) return false
   // Match backend FileNames.sanitize: reject stems made solely of dots and whitespace such as "..mp4" or ". ..mp4".

@@ -1,18 +1,21 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { adminLearningApi } from '@/api/learn'
+import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { adminPracticeItem, tracingSet } from '@/test/learnFixtures'
 import type { AdminPracticeSetDetail } from '@/types/learn'
+
+import { localizeServerMessage } from '@/utils/serverMessages'
 
 import PracticeSetEditor from './PracticeSetEditor.vue'
 
 const saveSet = vi.fn<typeof adminLearningApi.savePracticeSet>()
 const MISMATCH = 'Give the strokes of each character, adding up to the total.'
 
-function mountEditor(existing: AdminPracticeSetDetail | null = null, attachTo?: HTMLElement) {
-  return mount(PracticeSetEditor, { props: { existing, saveSet }, attachTo, global: { stubs: { teleport: true } } })
+function mountEditor(existing: AdminPracticeSetDetail | null = null) {
+  return mount(PracticeSetEditor, { props: { existing, saveSet }, global: { stubs: { teleport: true } } })
 }
 
 /** A new tracing set: its title, the characters to write and their strokes in all. */
@@ -214,6 +217,7 @@ describe('PracticeSetEditor', () => {
 
   it('edits a private copy of listening choices and shifts the right answer after deletion', async () => {
     const item = adminPracticeItem({
+      audioText: '四',
       correctIndex: 2,
       options: ['一', '二', '三'].map((text) => ({ text, pinyin: null })),
     })
@@ -224,6 +228,37 @@ describe('PracticeSetEditor', () => {
     expect(payload().items[0]).toMatchObject({ correctIndex: 1, options: [{ text: '二' }, { text: '四' }] })
     expect(item.options.map((option) => option.text)).toEqual(['一', '二', '三'])
     expect(item.correctIndex).toBe(2)
+  })
+
+  it('flags a listening choice that would grade the same, keeps tones and rewords the error without saving', async () => {
+    mount(PracticeSetEditor, { props: { existing: null, saveSet } })
+    const wrapper = new DOMWrapper(document.body)
+    await wrapper.get('[data-testid="editor-type"]').setValue('LISTENING')
+    await wrapper.get('[data-testid="editor-title"]').setValue('Tones')
+    const form = wrapper.get('form')
+    await form.trigger('submit')
+    expect(saveSet).not.toHaveBeenCalled()
+    expect(wrapper.get('input.cjk-text').attributes('aria-invalid')).toBe('true')
+    await wrapper.get('input.cjk-text').setValue('马')
+    await wrapper.get('[aria-label="Answer 1"]').setValue('mǎ')
+    const other = wrapper.get('[aria-label="Answer 2"]')
+    await other.setValue('Ｍ Ǎ！')
+    await form.trigger('submit')
+    const duplicate = 'The answers of a question must all be different.'
+    expect(wrapper.get('[role="alert"]').text()).toBe(duplicate)
+    await flushPromises()
+    expect(document.activeElement).toBe(other.element)
+    expect(other.attributes('aria-invalid')).toBe('true')
+    expect(other.attributes('aria-errormessage')).toBe(wrapper.get('[role="alert"]').attributes('id'))
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe(localizeServerMessage(duplicate, 'zh-CN'))
+    await other.setValue('！')
+    await form.trigger('submit')
+    expect(saveSet).not.toHaveBeenCalled()
+    await other.setValue('mā')
+    await form.trigger('submit')
+    expect(saveSet).toHaveBeenCalledOnce()
   })
 
   it('requires an explicit replacement for a deleted correct answer and prevents duplicate saves', async () => {
@@ -238,6 +273,9 @@ describe('PracticeSetEditor', () => {
     await wrapper.get('form').trigger('submit')
     expect(saveSet).not.toHaveBeenCalled()
     expect(wrapper.get('[role="alert"]').text()).toBe('Tick exactly one right answer.')
+    await wrapper.get('input.cjk-text').setValue('二')
+    await wrapper.get('[aria-label="Answer 1"]').setValue('一')
+    await wrapper.get('[aria-label="Answer 2"]').setValue('二')
     await wrapper.findAll('input[type="radio"]')[1]!.setValue()
     await wrapper.get('form').trigger('submit')
     expect(saveSet).toHaveBeenCalledWith(
@@ -260,10 +298,31 @@ describe('PracticeSetEditor', () => {
     expect(wrapper.emitted('saved')).toBeUndefined()
   })
 
+  // A stubbed Teleport can drop focus on re-render even when the focused control survives.
+  async function listeningPanelWithTwoQuestions() {
+    mount(PracticeSetEditor, { props: { existing: null, saveSet }, attachTo: document.body })
+    await flushPromises()
+    const panel = new DOMWrapper(document.querySelector<HTMLElement>('.overlay-panel')!)
+    await panel.get('[data-testid="editor-type"]').setValue('LISTENING')
+    await buttonNamed(panel, 'Add question').trigger('click')
+    return panel
+  }
+
+  it('respects focus moved elsewhere before a row removal finishes rendering', async () => {
+    const panel = await listeningPanelWithTwoQuestions()
+    const remove = panel.get<HTMLButtonElement>('[aria-label="Remove item 2"]').element
+    const title = panel.get<HTMLInputElement>('[data-testid="editor-title"]').element
+    remove.focus()
+    remove.click()
+    title.focus()
+    expect(document.activeElement).toBe(title)
+    await flushPromises()
+    expect(panel.find('[aria-label="Remove item 2"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(title)
+  })
+
   it('restores focus to the surviving listening question instead of nested option controls when removing a question', async () => {
-    const wrapper = mountEditor(null, document.body)
-    await wrapper.get('[data-testid="editor-type"]').setValue('LISTENING')
-    await buttonNamed(wrapper, 'Add question').trigger('click')
+    const wrapper = await listeningPanelWithTwoQuestions()
     await buttonNamed(wrapper, 'Add question').trigger('click')
 
     // Removing question 2 with 3 questions keeps remove buttons enabled and focuses surviving question 2's remove button.

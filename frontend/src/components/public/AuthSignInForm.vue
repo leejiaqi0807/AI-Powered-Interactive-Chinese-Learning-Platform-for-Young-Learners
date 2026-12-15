@@ -164,6 +164,7 @@ const {
   failure: loginFailure,
   isShown,
   isUnmounted,
+  sameSession,
   enter,
   finishSubmit,
 } = useAuthForm<'fields' | 'credentials'>()
@@ -172,7 +173,7 @@ const loginError = computed(() => {
   if (!failure) return null
   if (failure === 'credentials') return t('auth.wrongCredentials')
   if (failure === 'fields') {
-    if (!addressValid.value) return t('auth.emailInvalid')
+    if (!addressValid.value) return t('common.emailInvalid')
     return isBlankPassword(form.password) ? t('auth.passwordRequired') : null
   }
   return resolveApiError(failure.reason, failure.navigation ? t('common.errorTitle') : t('auth.signInFailed'))
@@ -280,7 +281,10 @@ async function submit(): Promise<void> {
   submitting.value = true
   try {
     const alreadySignedIn =
-      auth.isAuthenticated && signedIn?.email === currentAddress && signedIn.keepSignedIn === keepSignedIn
+      auth.isAuthenticated &&
+      sameSession() &&
+      signedIn?.email === currentAddress &&
+      signedIn.keepSignedIn === keepSignedIn
     if (!alreadySignedIn) {
       try {
         await auth.login(currentAddress, password, keepSignedIn)

@@ -118,7 +118,7 @@ describe('apiFieldErrors', () => {
           message: 'The information you entered is incomplete or invalid. Please check it and try again.',
           fieldErrors: {
             apiKey: ['Enter the API key.', 'Second'],
-            modelName: ['  Enter the model name  for this provider. '],
+            modelName: [null, '  ', 'Network Error', '  Enter the model name  for this provider. '],
             x: [],
           },
         },

@@ -5,6 +5,12 @@ type Handler<T> = ((event: T) => void) | null
 /** Web Speech recognition stand-in: keeps the last instance so a test can play what the browser hears. */
 export class FakeRecognition {
   static last: FakeRecognition | null = null
+
+  static started(): FakeRecognition {
+    if (!this.last) throw new Error('Expected speech recognition to have started.')
+    return this.last
+  }
+
   lang = ''
   interimResults = false
   continuous = false
@@ -61,7 +67,11 @@ export function stubSpeech(voices: { lang: string; name?: string }[] = []) {
   vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
   return {
     ...synthesis,
-    utterance: (index = -1) => synthesis.speak.mock.calls.at(index)![0],
+    utterance(index = -1) {
+      const call = synthesis.speak.mock.calls.at(index)
+      if (!call) throw new Error(`Expected speech synthesis call at index ${index}.`)
+      return call[0]
+    },
     setVoices(next: typeof voices) {
       synthesis.getVoices.mockReturnValue(next)
       events.dispatchEvent(new Event('voiceschanged'))

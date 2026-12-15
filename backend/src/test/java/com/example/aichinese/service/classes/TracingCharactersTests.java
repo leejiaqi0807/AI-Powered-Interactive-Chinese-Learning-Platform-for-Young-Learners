@@ -26,6 +26,20 @@ class TracingCharactersTests {
     }
 
     @Test
+    void revisionComparisonMatchesStorageForSupplementaryCharactersAndTrailingBlanks() {
+        var rows = List.of(
+                new ClassRequests.TraceCharacter("𠀀", "hē|hè", "first"),
+                new ClassRequests.TraceCharacter("好", "hǎo", null));
+        TracingExercise exercise = new TracingExercise();
+        TracingCharacters.write(exercise, rows);
+
+        assertThat(exercise.getTargetCharacter()).isEqualTo("𠀀好");
+        assertThat(exercise.getPinyin()).isEqualTo("hē/hè|hǎo");
+        assertThat(exercise.getMeaning()).isEqualTo("first|");
+        assertThat(TracingCharacters.read(exercise)).isEqualTo(TracingCharacters.normalize(rows));
+    }
+
+    @Test
     void anEmptyValueKeepsItsPlace() {
         TracingExercise exercise = new TracingExercise();
 

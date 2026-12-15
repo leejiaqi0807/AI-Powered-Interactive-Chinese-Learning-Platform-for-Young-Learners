@@ -1,6 +1,7 @@
 package com.example.aichinese.dto.ai;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 
 import java.util.List;
 
@@ -20,9 +21,9 @@ public record AiStoryGeneratorResponse(
     public String toString() {
         return "AiStoryGeneratorResponse[title=" + redactLength(title)
                 + ", titleTranslation=" + redactLength(titleTranslation)
-                + ", lines=" + (lines == null ? 0 : lines.size())
-                + ", vocabularyList=" + (vocabularyList == null ? 0 : vocabularyList.size())
-                + ", comprehensionQuestions=" + (comprehensionQuestions == null ? 0 : comprehensionQuestions.size())
+                + ", lines=" + sizeOrZero(lines)
+                + ", vocabularyList=" + sizeOrZero(vocabularyList)
+                + ", comprehensionQuestions=" + sizeOrZero(comprehensionQuestions)
                 + ", status=" + status
                 + ", message=" + redactLength(message) + "]";
     }
@@ -47,7 +48,7 @@ public record AiStoryGeneratorResponse(
         @Override
         public String toString() {
             return "ComprehensionQuestion[question=" + redactLength(question)
-                    + ", options=" + (options == null ? 0 : options.size())
+                    + ", options=" + sizeOrZero(options)
                     + ", answer=" + redactLength(answer) + "]";
         }
     }

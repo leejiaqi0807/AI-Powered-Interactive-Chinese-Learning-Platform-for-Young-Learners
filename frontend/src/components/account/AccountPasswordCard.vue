@@ -21,7 +21,7 @@
           :aria-describedby="describedBy(field.key)"
         />
         <p v-if="field.key === 'newPassword'" id="account-newPassword-hint" class="field-hint">
-          {{ t('account.newPasswordHint') }}
+          {{ t('common.passwordHint') }}
         </p>
         <p v-if="passwordErrors[field.key]" :id="`account-${field.key}-error`" class="field-error" role="alert">
           {{ t(passwordErrors[field.key]!) }}

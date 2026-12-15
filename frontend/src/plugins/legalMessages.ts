@@ -44,10 +44,7 @@ export const legalMessages = {
         'When you use the AI Helper, the text you submit, plus your level and the lesson topic, is sent, depending on the feature, to {target} through our server, never straight from your browser.',
       aiSentPhoto: 'A handwriting photo you submit for a check goes the same way to {target} only.',
       aiUnknown:
-        'When the AI Helper is connected to an AI provider, what you submit, plus your level and the lesson topic, is sent to that provider through our server, never straight from your browser.',
-      // After the provider's paragraph whenever requests can leave the server (S7.14).
-      aiXiaomei:
-        'Talk with Xiaomei also sends your plan goal and the short notes she remembers from earlier chats; you can forget them in any chat summary.',
+        'When the AI Helper is connected to an AI provider, the text or handwriting photo you submit, plus your level and the lesson topic, is sent to that provider through our server, never straight from your browser.',
       minimisationTitle: 'Data minimisation',
       minimisationCopy:
         'We ask only for what a feature needs, and we never attach your name, email address or account profile to AI requests. ' +
@@ -109,9 +106,7 @@ export const legalMessages = {
       aiSentPhoto:
         'Foto tulisan tangan yang anda hantar untuk semakan dihantar dengan cara yang sama kepada {target} sahaja.',
       aiUnknown:
-        'Apabila Pembantu AI disambungkan kepada penyedia AI, apa yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada penyedia itu melalui pelayan kami, tidak terus daripada pelayar anda.',
-      aiXiaomei:
-        'Berbual dengan Xiaomei juga menghantar matlamat pelan anda dan nota ringkas yang diingatinya daripada perbualan terdahulu; anda boleh melupakannya dalam mana-mana ringkasan perbualan.',
+        'Apabila Pembantu AI disambungkan kepada penyedia AI, teks atau foto tulisan tangan yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada penyedia itu melalui pelayan kami, tidak terus daripada pelayar anda.',
       minimisationTitle: 'Peminimuman data',
       minimisationCopy:
         'Kami hanya meminta apa yang diperlukan oleh sesuatu ciri, dan kami tidak sekali-kali melampirkan nama, alamat e-mel atau profil akaun anda pada permintaan AI. ' +
@@ -172,9 +167,7 @@ export const legalMessages = {
         '当你使用 AI 助手时，你提交的文字，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}，具体取决于所用的功能。',
       aiSentPhoto: '你为书写评测提交的照片也会以同样的方式发送，但只发送到 {target}。',
       aiUnknown:
-        '当 AI 助手连接到 AI 提供方时，你提交的内容，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送给该提供方。',
-      aiXiaomei:
-        '“和小美聊天”还会发送你的计划目标和她从之前的聊天中记住的简短内容；你可以在任何一次聊天总结中让她忘记。',
+        '当 AI 助手连接到 AI 提供方时，你提交的文字或手写照片，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送给该提供方。',
       minimisationTitle: '数据最小化',
       minimisationCopy:
         '我们只收集功能所需的数据，绝不会把你的姓名、邮箱地址或账号资料附加到 AI 请求中。' +

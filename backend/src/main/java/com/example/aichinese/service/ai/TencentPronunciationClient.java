@@ -32,6 +32,7 @@ import com.example.aichinese.entity.value.PronunciationFeedback.Issue;
 import com.example.aichinese.entity.value.PronunciationFeedback.IssueKind;
 import com.example.aichinese.entity.value.PronunciationFeedback.ToneComparison;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
+import com.example.aichinese.util.TextUtils;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -122,7 +123,7 @@ public class TencentPronunciationClient {
     public static boolean acceptsTarget(String target) {
         return target != null
                 && HANZI.matcher(target).find()
-                && target.codePoints().noneMatch(TencentPronunciationClient::nonChineseWord);
+                && target.codePoints().noneMatch(TextUtils::isNonHanLetterOrDigit);
     }
 
     /** Assesses {@code upload} with the account the pronunciation check resolved to ({@link AiAvailabilityService}). */
@@ -328,10 +329,6 @@ public class TencentPronunciationClient {
             return nextRef == 4 ? detected == 2 : recognizedTone(nextRef) && detected == 4;
         }
         return expected == 3 && detected == 2 && nextRef != null && nextRef == 3;
-    }
-
-    private static boolean nonChineseWord(int codePoint) {
-        return Character.isLetterOrDigit(codePoint) && Character.UnicodeScript.of(codePoint) != Character.UnicodeScript.HAN;
     }
 
     private static boolean recognizedTone(Integer tone) {

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ClassMatching from '@/components/classes/ClassMatching.vue'
 import ClassTracing from '@/components/classes/ClassTracing.vue'
+import { i18n } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
@@ -102,8 +103,8 @@ describe('StudentClassActivityPage', () => {
     expect(
       wrapper
         .findAll('a')
-        .find((link) => link.text() === 'Next activity')!
-        .attributes('href'),
+        .find((link) => link.text() === 'Next activity')
+        ?.attributes('href'),
     ).toBe('/student/classes/1/lessons/1/activities/tracing/6')
 
     await buttonNamed(wrapper, 'Practise again').trigger('click')
@@ -184,6 +185,10 @@ describe('StudentClassActivityPage', () => {
     await reviewEveryCard(wrapper)
 
     expect(wrapper.text()).toContain('Your progress could not be saved.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.text()).toContain('Kemajuan anda tidak dapat disimpan.')
+    expect(api.completeActivity).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="activity-done"]').exists()).toBe(false)
   })
 
@@ -296,6 +301,7 @@ describe('StudentClassActivityPage', () => {
     matching.vm.$emit('outcome', { done: true, pairs: [], lessonCompletedNow: true })
     await flushPromises()
     expect(wrapper.get('[data-testid="activity-done"]').text()).toContain('1 pair is correct.')
+    expect(wrapper.text()).not.toContain('Could not check your match.')
   })
 
   it('retries loading when the activity request fails', async () => {

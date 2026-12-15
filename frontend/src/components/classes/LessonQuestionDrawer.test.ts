@@ -1,6 +1,8 @@
-import { mount } from '@vue/test-utils'
+import { DOMWrapper, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
+import { itemAt } from '@/test/itemAt'
 import { editorQuestion } from '@/test/lessonEditorFixtures'
 import type { EditorQuestion } from '@/types/adminClasses'
 
@@ -31,7 +33,7 @@ async function removeFirstOptionAndSave(correctText: string) {
   const wrapper = mountDrawer(question(correctText))
   await wrapper.get('button[aria-label="Remove answer 1"]').trigger('click')
   await wrapper.get('form').trigger('submit')
-  return wrapper.emitted('save')![0]![0]
+  return wrapper.emitted('save')?.[0]?.[0]
 }
 
 describe('LessonQuestionDrawer', () => {
@@ -54,8 +56,10 @@ describe('LessonQuestionDrawer', () => {
       ['Noodles', 'That’s 面'],
       ['Rice', ' '],
     ].entries()) {
-      await rows[index]!.get('input[aria-label^="Answer"]').setValue(answer)
-      await rows[index]!.get(`input[aria-label="Feedback for answer ${index + 1}"]`).setValue(feedback)
+      await itemAt(rows, index).get('input[aria-label^="Answer"]').setValue(answer)
+      await itemAt(rows, index)
+        .get(`input[aria-label="Feedback for answer ${index + 1}"]`)
+        .setValue(feedback)
     }
 
     // The first answer is ticked to start with: it reads Right answer, the others Wrong.
@@ -65,11 +69,11 @@ describe('LessonQuestionDrawer', () => {
       'Wrong',
       'Wrong',
     ])
-    expect(rows[1]!.get('input[type="radio"]').attributes('aria-label')).toBeUndefined()
-    expect(rows[1]!.get('.choice').text()).toContain('Answer 2 is the right answer')
+    expect(itemAt(rows, 1).get('input[type="radio"]').attributes('aria-label')).toBeUndefined()
+    expect(itemAt(rows, 1).get('.choice').text()).toContain('Answer 2 is the right answer')
     await wrapper.get('form').trigger('submit')
 
-    expect(wrapper.emitted('save')![0]![0]).toMatchObject({
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
       options: [
         { optionText: 'Tea', correctOption: true, feedback: 'chá = tea' },
         { optionText: 'Noodles', correctOption: false, feedback: 'That’s 面' },
@@ -110,7 +114,7 @@ describe('LessonQuestionDrawer', () => {
 
     await wrapper.get('input[aria-label="Answer 3"]').setValue('Another option')
     await form.trigger('submit')
-    expect(wrapper.emitted('save')![0]![0]).toMatchObject({
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
       options: [
         { optionText: 'Correct', correctOption: true },
         { optionText: 'Distractor', correctOption: false },
@@ -119,12 +123,39 @@ describe('LessonQuestionDrawer', () => {
     })
   })
 
+  it('marks duplicate or invisible labels without counting the unused rows, and preserves distinct tones', async () => {
+    const instance = mount(LessonQuestionDrawer, { props: { question: null, busy: false, error: null } })
+    const wrapper = new DOMWrapper(document.body)
+    await wrapper.get('textarea').setValue('Which one?')
+    await wrapper.get('input[aria-label="Answer 1"]').setValue('ma\u0304')
+    const duplicate = wrapper.get<HTMLInputElement>('input[aria-label="Answer 3"]')
+    duplicate.element.focus()
+    await duplicate.setValue(' mā ')
+    expect(document.activeElement).toBe(duplicate.element)
+    await wrapper.get('form').trigger('submit')
+    expect(instance.emitted('save')).toBeUndefined()
+    const alert = wrapper.get('[role="alert"]')
+    expect(alert.text()).toBe('The answers of a question must all be different.')
+    expect(duplicate.attributes('aria-invalid')).toBe('true')
+    expect(duplicate.attributes('aria-describedby')).toBe(alert.attributes('id'))
+    i18n.global.locale.value = 'zh-CN'
+    await instance.vm.$nextTick()
+    expect(alert.text()).toBe('同一道题的答案不能重复。')
+    await duplicate.setValue('\u200b')
+    expect(wrapper.get('[role="alert"]').text()).toBe('每个答案都需要文字。')
+    await duplicate.setValue('mǎ')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(duplicate.attributes('aria-invalid')).toBeUndefined()
+    await wrapper.get('form').trigger('submit')
+    expect(instance.emitted('save')).toHaveLength(1)
+  })
+
   it('keeps the hint a question carries, which the form does not show', async () => {
     const wrapper = mountDrawer(question('A', { hint: 'Think of the canteen.', explanation: '食堂 is the canteen.' }))
 
     expect(wrapper.get('h2').text()).toBe('Edit question')
     await wrapper.get('form').trigger('submit')
-    expect(wrapper.emitted('save')![0]![0]).toMatchObject({
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
       hint: 'Think of the canteen.',
       explanation: '食堂 is the canteen.',
     })
@@ -137,9 +168,9 @@ describe('LessonQuestionDrawer', () => {
     await wrapper.get('form').trigger('submit')
     expect(wrapper.emitted('save')).toBeUndefined()
 
-    await wrapper.findAll('input[type="radio"]')[1]!.setValue()
+    await itemAt(wrapper.findAll('input[type="radio"]'), 1).setValue()
     await wrapper.get('form').trigger('submit')
-    expect(wrapper.emitted('save')![0]![0]).toMatchObject({
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
       options: [
         { optionText: 'A', correctOption: false },
         { optionText: 'C', correctOption: true },
@@ -158,7 +189,8 @@ describe('LessonQuestionDrawer', () => {
     await wrapper.get('input[aria-label="Answer 2"]').setValue('Water')
     const save = () => wrapper.get('[data-testid="question-save"]')
 
-    const field = wrapper.findAll('.field').find((candidate) => candidate.text().startsWith(label))!
+    const field = wrapper.findAll('.field').find((candidate) => candidate.text().startsWith(label))
+    if (!field) throw new Error(`No field labelled ${label}`)
     expect(field.find('.required-mark').exists()).toBe(true)
     expect(field.get('input').attributes('required')).toBeDefined()
     expect(save().attributes('disabled')).toBeDefined()
@@ -179,14 +211,14 @@ describe('LessonQuestionDrawer', () => {
     expect(picture.element.value).toBe('')
     await picture.setValue('https://example.com/picture')
     await wrapper.get('form').trigger('submit')
-    const imagePayload = wrapper.emitted('save')![0]![0]
+    const imagePayload = wrapper.emitted('save')?.[0]?.[0]
     expect(imagePayload).toMatchObject({ imageUrl: 'https://example.com/picture' })
     expect(imagePayload).not.toHaveProperty('audioUrl')
 
     await type.setValue('LISTEN_CHOOSE')
     expect(wrapper.get<HTMLInputElement>('input[type="url"]').element.value).toBe('https://example.com/recording')
     await wrapper.get('form').trigger('submit')
-    const audioPayload = wrapper.emitted('save')![1]![0]
+    const audioPayload = wrapper.emitted('save')?.[1]?.[0]
     expect(audioPayload).toMatchObject({ audioUrl: 'https://example.com/recording' })
     expect(audioPayload).not.toHaveProperty('imageUrl')
   })
@@ -200,7 +232,7 @@ describe('LessonQuestionDrawer', () => {
     await wrapper.get('input.input').setValue('是')
     expect(wrapper.get('[data-testid="question-save"]').attributes('disabled')).toBeUndefined()
     await wrapper.get('form').trigger('submit')
-    expect(wrapper.emitted('save')![0]![0]).toMatchObject({
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
       questionType: 'FILL_BLANK',
       questionText: '我___学生。',
       correctAnswerText: '是',

@@ -2,6 +2,7 @@ package com.example.aichinese.dto.learn;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -20,8 +21,8 @@ public record MistakeReviewResponse(
 
     @Override
     public String toString() {
-        return "MistakeReviewResponse[questions=" + (questions == null ? 0 : questions.size())
-                + ", context=" + (context == null ? 0 : context.size())
+        return "MistakeReviewResponse[questions=" + sizeOrZero(questions)
+                + ", context=" + sizeOrZero(context)
                 + ", runStartedAt=" + runStartedAt
                 + ", runSignature=" + redactValue(runSignature) + "]";
     }

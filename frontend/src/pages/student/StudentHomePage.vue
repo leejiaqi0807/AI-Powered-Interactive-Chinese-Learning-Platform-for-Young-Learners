@@ -22,7 +22,16 @@
     <DataNotice v-if="home" :error="resource.error.value" @retry="retryLoad" />
 
     <StatePanel
-      v-if="(resource.loading.value && !home) || redirectingToSetup"
+      v-if="redirectFailed"
+      heading-tag="h2"
+      tone="error"
+      :title="t('common.errorTitle')"
+      :message="t('common.openPageError')"
+      spacious
+      @retry="retryRedirect"
+    />
+    <StatePanel
+      v-else-if="(resource.loading.value && !home) || redirectingToSetup"
       heading-tag="h2"
       tone="loading"
       :title="t('studentHome.loading')"
@@ -160,7 +169,7 @@
 <script setup lang="ts">
 import '@/styles/home.css'
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import { accountOpsApi } from '@/api/ops'
@@ -208,9 +217,14 @@ const { toast, showToast } = useToast()
 // Xiaomei is offered when she can reply in text or the server names a live video deployment.
 const { liveVideoDeploymentId } = usePublicPlatformSettings()
 // Offline is said on the page; when the connection returns, Home reads today again before confirming recovery.
+let reconnect = 0
 const { online } = useOnlineStatus(async () => {
+  const request = ++reconnect
+  const isStale = guardRequest()
   await resource.reload()
-  if (!isUnmounted() && online.value && !resource.error.value) showToast(t('studentHome.backOnline'))
+  if (request === reconnect && !isStale() && online.value && !resource.pending.value && !resource.error.value) {
+    showToast(t('studentHome.backOnline'))
+  }
 })
 
 const home = resource.data
@@ -238,7 +252,9 @@ async function retryLoad(): Promise<void> {
   )
 }
 
-usePageRedirect(() => (redirectingToSetup.value ? { name: 'student-setup' } : null))
+const { redirectFailed, retryRedirect } = usePageRedirect(() =>
+  redirectingToSetup.value ? { name: 'student-setup' } : null,
+)
 
 /** The goal date has passed on an unfinished plan: the plan has ended until the learner picks a new date or goal. */
 const ended = computed(() => {
@@ -395,19 +411,29 @@ const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
   ...(xiaomeiAvailable.value ? [xiaomeiItem(true)] : []),
 ])
 
+const resendAddress = computed(() => {
+  const email = home.value?.email
+  return email?.deliveryAvailable && !email.confirmed ? email.email : null
+})
+
+watch(resendAddress, () => {
+  sendFailure.value = null
+})
+
 async function sendAgain(): Promise<void> {
-  if (sending.value) return
+  const address = resendAddress.value
+  if (sending.value || !address) return
   const isStale = guardRequest()
   sending.value = true
   sendFailure.value = null
   try {
     const sent = await accountOpsApi.resendEmailConfirmation()
-    if (!isStale() && home.value) {
-      resource.replace({ ...home.value, email: sent })
-      if (sent.deliveryAvailable) showToast(t('studentHome.linkSent', { email: sent.email }))
-    }
+    if (isStale() || address !== resendAddress.value || !home.value) return
+    // Update the banner without cancelling a concurrent refresh of the rest of Home.
+    home.value = { ...home.value, email: sent }
+    if (sent.deliveryAvailable && !sent.confirmed) showToast(t('studentHome.linkSent', { email: sent.email }))
   } catch (reason) {
-    if (isStale()) return
+    if (isStale() || address !== resendAddress.value) return
     if (home.value && hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED)) {
       resource.replace({ ...home.value, email: { ...home.value.email, confirmed: true } })
     } else {

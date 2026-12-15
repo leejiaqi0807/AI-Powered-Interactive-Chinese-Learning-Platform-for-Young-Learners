@@ -110,32 +110,19 @@ describe('shared admin content counts', () => {
     expect(contentCounts.value).toEqual({ classes: 10, units: 12, practice: 4 })
   })
 
-  it('skips fetching classes when skip="classes" is set and preserves synced class counts', async () => {
-    setAccessToken('classes-session')
-    api.path.mockResolvedValue({ unitCount: 5 })
-    api.practice.mockResolvedValue({ totalItems: 4 })
+  it.each([
+    ['classes', 14],
+    ['practice', 18],
+  ] as const)('skips fetching %s when its own page supplies the count', async (key, total) => {
+    setAccessToken(`${key}-session`)
     vi.clearAllMocks()
 
-    mountTabs({ skip: 'classes' })
-    syncContentCount('classes', 14)
+    mountTabs({ skip: key })
+    syncContentCount(key, total)
     await flushPromises()
 
-    expect(api.classes).not.toHaveBeenCalled()
-    expect(contentCounts.value).toEqual({ classes: 14, units: 5, practice: 4 })
-  })
-
-  it('skips fetching practice sets when skip="practice" is set and preserves synced practice counts', async () => {
-    setAccessToken('practice-session')
-    api.classes.mockResolvedValue({ totalItems: 6 })
-    api.path.mockResolvedValue({ unitCount: 5 })
-    vi.clearAllMocks()
-
-    mountTabs({ skip: 'practice' })
-    syncContentCount('practice', 18)
-    await flushPromises()
-
-    expect(api.practice).not.toHaveBeenCalled()
-    expect(contentCounts.value).toEqual({ classes: 6, units: 5, practice: 18 })
+    expect(api[key]).not.toHaveBeenCalled()
+    expect(contentCounts.value).toEqual({ classes: 6, units: 5, practice: 4, [key]: total })
   })
 
   it('keeps a count synced while a full reload (including units) is in flight', async () => {

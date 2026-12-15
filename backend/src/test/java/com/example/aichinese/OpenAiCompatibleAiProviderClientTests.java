@@ -1,5 +1,6 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.service.ai.AiTestSupport.generate;
 import static com.example.aichinese.support.StubHttpServer.requestBody;
 import static com.example.aichinese.support.StubHttpServer.respondJson;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,7 +19,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.entity.enums.AiFeature;
@@ -28,7 +28,6 @@ import com.example.aichinese.service.ai.AiRoute;
 import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.service.ai.AiProviderPrompt;
 import com.example.aichinese.service.ai.AiProviderResult;
-import com.example.aichinese.service.ai.AiProviderClient;
 import com.example.aichinese.support.StubHttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,8 +49,6 @@ class OpenAiCompatibleAiProviderClientTests {
     private static final String API_KEY = "test-api-key";
     private static final String MODEL_NAME = "deepseek-chat";
     private static final String CHAT_COMPLETIONS_PATH = "/chat/completions";
-
-    private final RestTemplateBuilder restTemplateBuilder = new RestTemplateBuilder();
 
     static Stream<Arguments> misconfiguredProviders() {
         return Stream.of(
@@ -215,10 +212,6 @@ class OpenAiCompatibleAiProviderClientTests {
         properties.setModelName(MODEL_NAME);
         properties.setTimeoutSeconds(1);
         return properties;
-    }
-
-    private AiProviderResult generate(AiProperties properties, AiProviderPrompt prompt) {
-        return new AiProviderClient(properties, restTemplateBuilder).generateText(AiTestSupport.target(properties), prompt);
     }
 
     private static void assertProviderFailure(AiProviderResult result, String errorSummary) {

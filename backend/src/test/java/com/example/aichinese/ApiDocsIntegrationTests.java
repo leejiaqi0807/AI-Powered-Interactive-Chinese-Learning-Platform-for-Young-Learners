@@ -46,6 +46,11 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         JsonNode document = apiDocument();
         JsonNode paths = document.required("paths");
 
+        JsonNode login = document.requiredAt("/components/schemas/LoginRequest");
+        assertTrue(login.required("required").valueStream().anyMatch(field -> "email".equals(field.textValue())));
+        assertEquals("email", login.requiredAt("/properties/email/format").textValue());
+        assertEquals(150, login.requiredAt("/properties/email/maxLength").intValue());
+
         JsonNode check = responseData(document, paths.required("/api/v1/ai/practice-checks").required("post"));
         assertTrue(check.required("properties").has("check"));
         assertEquals(objectMapper.valueToTree(AiRequestStatus.values()), check.requiredAt("/properties/status/enum"));
@@ -56,8 +61,7 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         assertTrue(row.required("properties").has("difficulty"));
 
         JsonNode activity = paths.required("/api/v1/admin/lessons/{lessonId}/activities").required("post");
-        JsonNode input = component(document, activity.required("requestBody").required("content")
-                .required("application/json").required("schema"));
+        JsonNode input = jsonRequest(document, activity);
         assertEquals(20, input.requiredAt("/properties/cards/maxItems").intValue());
 
         for (String path : List.of("/api/v1/admin/lessons/{lessonId}", "/api/v1/students/classes/lessons/{lessonId}")) {
@@ -66,7 +70,7 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
             assertTrue(quiz.required("properties").has("id"));
         }
         JsonNode watch = paths.required("/api/v1/students/classes/lessons/{lessonId}/video/watched");
-        assertTrue(java.util.stream.StreamSupport.stream(watch.requiredAt("/post/parameters").spliterator(), false)
+        assertTrue(watch.requiredAt("/post/parameters").valueStream()
                 .anyMatch(param -> "videoId".equals(param.path("name").textValue()) && param.path("required").asBoolean()));
 
         JsonNode weekTask = document.requiredAt("/components/schemas/WeekTask");
@@ -98,6 +102,30 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         assertTrue(supportBody.has("message"));
         assertTrue(supportBody.has("screenshot"));
         assertEquals("binary", supportBody.requiredAt("/screenshot/format").textValue());
+    }
+
+    @Test
+    void distinguishesNestedAdminRecordsWithTheSameJavaName() throws Exception {
+        JsonNode document = apiDocument();
+        JsonNode paths = document.required("paths");
+        JsonNode providers = paths.required("/api/v1/admin/ai/providers");
+        JsonNode feature = paths.required("/api/v1/admin/ai/providers/{feature}");
+        JsonNode hints = paths.required("/api/v1/admin/ai/hints");
+        JsonNode invite = paths.required("/api/v1/admin/admin-invites/{id}");
+
+        JsonNode settings = responseData(document, providers.required("get"));
+        JsonNode row = component(document, settings.requiredAt("/properties/features/items"));
+        JsonNode status = component(document, row.requiredAt("/properties/status"));
+        assertTrue(status.required("properties").has("available"));
+        assertTrue(responseData(document, invite.required("get")).required("properties").has("state"));
+        assertTrue(responseData(document, hints.required("get")).required("properties").has("levels"));
+        assertTrue(jsonRequest(document, feature.required("put")).required("properties").has("apiKey"));
+        assertEquals(3, jsonRequest(document, hints.required("put")).requiredAt("/properties/levels/maxItems").intValue());
+    }
+
+    private static JsonNode jsonRequest(JsonNode document, JsonNode operation) {
+        return component(document, operation.required("requestBody").required("content")
+                .required(MediaType.APPLICATION_JSON_VALUE).required("schema"));
     }
 
     private static JsonNode multipartProperties(JsonNode document, JsonNode operation) {

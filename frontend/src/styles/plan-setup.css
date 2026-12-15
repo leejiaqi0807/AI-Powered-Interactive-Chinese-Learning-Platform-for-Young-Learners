@@ -265,7 +265,6 @@
   font-size: var(--type-h2-size);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .plan-result-quote {

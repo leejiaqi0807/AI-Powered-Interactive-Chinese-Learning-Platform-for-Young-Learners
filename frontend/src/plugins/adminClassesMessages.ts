@@ -107,10 +107,7 @@ export const adminClassesMessages = {
       saveFirst: 'Your unsaved class details will be saved first.',
       saveFirstThen: '{saveFirst} {message}',
       error: 'The changes could not be saved.',
-      leaveTitle: 'Leave without saving?',
       leaveMessage: 'This class has changes you haven’t saved. Keep editing to save them, or leave and lose them.',
-      leaveConfirm: 'Leave without saving',
-      leaveKeep: 'Keep editing',
     },
     publish: {
       title: 'Publish “{title}”?',
@@ -255,11 +252,8 @@ export const adminClassesMessages = {
       saveFirst: 'Butiran kelas anda yang belum disimpan akan disimpan dahulu.',
       saveFirstThen: '{saveFirst} {message}',
       error: 'Perubahan tidak dapat disimpan.',
-      leaveTitle: 'Keluar tanpa menyimpan?',
       leaveMessage:
         'Kelas ini mempunyai perubahan yang belum disimpan. Teruskan menyunting untuk menyimpannya, atau keluar dan perubahan itu hilang.',
-      leaveConfirm: 'Keluar tanpa menyimpan',
-      leaveKeep: 'Teruskan menyunting',
     },
     publish: {
       title: 'Terbitkan “{title}”?',
@@ -399,10 +393,7 @@ export const adminClassesMessages = {
       saveFirst: '你尚未保存的课堂详情会先保存。',
       saveFirstThen: '{saveFirst}{message}',
       error: '无法保存修改。',
-      leaveTitle: '不保存就离开？',
       leaveMessage: '这个课堂有尚未保存的修改。继续编辑以保存修改，或者离开并放弃这些修改。',
-      leaveConfirm: '不保存就离开',
-      leaveKeep: '继续编辑',
     },
     publish: {
       title: '发布“{title}”？',

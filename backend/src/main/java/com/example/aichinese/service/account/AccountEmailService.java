@@ -130,8 +130,7 @@ public class AccountEmailService {
     }
 
     private void audit(User user, String action, String description) {
-        auditLogService.record(user, action,
-                new AuditTarget(AuditLogService.TARGET_USER, user.getId(), user.getDisplayName()), null, description);
+        auditLogService.record(user, action, AuditTarget.user(user), null, description);
     }
 
     /** Opens the link: the new address replaces the old one and every session is signed out. */

@@ -60,13 +60,14 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         Long userId = user(email).getId();
         String adminToken = api.adminToken();
+        LocalDate from = learnClock.today();
         mockMvc.perform(api.jsonPost("/api/v1/admin/users/" + userId + "/deactivate", adminToken,
                         Map.of("reason", "Shared the account with another person.")))
                 .andExpect(status().isOk());
         LocalDate today = learnClock.today();
 
         JsonNode page = api.data(mockMvc.perform(api.authGet(AUDIT + "?actionType=ADMIN_USER_DEACTIVATE&actor="
-                                + ADMIN_EMAIL + "&from=" + today + "&to=" + today + "&keyword=Student", adminToken))
+                                + ADMIN_EMAIL + "&from=" + from + "&to=" + today + "&keyword=" + email, adminToken))
                 .andExpect(status().isOk())
                 .andReturn());
         String localized = "?actionType=ADMIN_USER_DEACTIVATE&matchedActions=ADMIN_USER_DEACTIVATE&keyword=Akaun";
@@ -265,9 +266,8 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                         Map.of("reason", "Another account.")))
                 .andExpect(status().isOk());
 
-        List<AuditLog> all = auditLogRepository.findAll();
-        List<String> expected = auditIdsByOrAbout(all, userId);
-        List<String> otherAccounts = auditIdsByOrAbout(all, otherId);
+        List<String> expected = auditIdsByOrAbout(userId);
+        List<String> otherAccounts = auditIdsByOrAbout(otherId);
         assertThat(otherAccounts).isNotEmpty();
 
         JsonNode items = api.data(mockMvc.perform(api.authGet(AUDIT + "?userId=" + userId + "&size=50", adminToken))
@@ -310,12 +310,11 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .doesNotContain("Another account.");
     }
 
-    private static List<String> auditIdsByOrAbout(List<AuditLog> all, Long userId) {
-        return all.stream()
-                .filter(entry -> (entry.getActorUser() != null && userId.equals(entry.getActorUser().getId()))
-                        || ("User".equals(entry.getTargetType()) && userId.equals(entry.getTargetId())))
-                .map(entry -> entry.getId().toString())
-                .toList();
+    private List<String> auditIdsByOrAbout(long userId) {
+        return jdbc.queryForList("""
+                select id from audit_logs
+                where actor_user_id = ? or (target_type = 'User' and target_id = ?)
+                """, String.class, userId, userId);
     }
 
     private void rename(Long userId, String name) {

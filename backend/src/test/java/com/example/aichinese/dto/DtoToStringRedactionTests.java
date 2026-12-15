@@ -7,6 +7,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.example.aichinese.dto.ai.AdminAiProvidersDto;
 import com.example.aichinese.dto.ai.AiQuizGeneratorRequest;
 import com.example.aichinese.dto.ai.AiQuizGeneratorResponse;
 import com.example.aichinese.dto.ai.AiStoryGeneratorRequest;
@@ -17,6 +18,7 @@ import com.example.aichinese.dto.ai.CreatePracticeCheckRequest;
 import com.example.aichinese.dto.ai.QuizDraftRequest;
 import com.example.aichinese.dto.ai.ReviewAiResponseReportRequest;
 import com.example.aichinese.dto.ai.XiaomeiResponses;
+import com.example.aichinese.dto.audit.AuditQueryParams;
 import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
 import com.example.aichinese.dto.auth.AuthResponse;
 import com.example.aichinese.dto.auth.ChangePasswordRequest;
@@ -139,9 +141,15 @@ class DtoToStringRedactionTests {
         var report = new CreateAiResponseReportRequest(null, null, privateText, privateText, null, null, null);
         var decision = new ReviewAiResponseReportRequest(privateText, "Reviewed");
         var practice = new CreatePracticeCheckRequest(privateText, "你好", null, privateText);
+        var audit = new AuditQueryParams(privateText, List.of(privateText), privateText, privateText, null, null, 5L);
+        var provider = new AdminAiProvidersDto.UpdateRequest(null, privateText, null, privateText, null,
+                privateText, null, privateText, null, null);
 
-        assertThat(List.of(chatQuiz, invite, report, decision, practice))
+        assertThat(List.of(chatQuiz, invite, report, decision, practice, audit, provider))
                 .allSatisfy(value -> assertThat(value.toString()).doesNotContain(privateText));
+        assertThat(audit.toString()).contains("matchedActions=1", "userId=5");
+        assertThat(new AuditQueryParams(null, null, null, null, null, null, null).toString())
+                .contains("matchedActions=0");
         var resolved = new ReviewAiResponseReportRequest("resolved", "Reviewed");
         assertThat(resolved.toString()).contains("status=RESOLVED");
     }

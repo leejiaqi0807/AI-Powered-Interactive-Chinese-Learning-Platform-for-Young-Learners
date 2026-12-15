@@ -98,7 +98,7 @@ const form = reactive({ newEmail: '', password: '' })
 const normalizedEmail = computed(() => form.newEmail.trim().toLowerCase())
 
 function newEmailIssue(address: string): string | null {
-  if (!isValidEmail(address)) return 'account.newEmailInvalid'
+  if (!isValidEmail(address)) return 'common.emailInvalid'
   return address === props.currentEmail.toLowerCase() ? 'account.newEmailSame' : null
 }
 

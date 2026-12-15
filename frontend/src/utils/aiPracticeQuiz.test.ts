@@ -45,13 +45,13 @@ describe('AI practice answer matching', () => {
   })
 
   it('picks vocabulary meanings by interface language', () => {
-    expect(storyVocabularyRows(story, 'ms')[0].meaning).toBe('hujung minggu')
-    expect(storyVocabularyRows(story, 'en')[0].meaning).toBe('weekend')
-    expect(storyVocabularyRows(story, 'zh-CN')[0].meaning).toBe('weekend')
+    expect(storyVocabularyRows(story, 'ms')[0]?.meaning).toBe('hujung minggu')
+    expect(storyVocabularyRows(story, 'en')[0]?.meaning).toBe('weekend')
+    expect(storyVocabularyRows(story, 'zh-CN')[0]?.meaning).toBe('weekend')
     const teaOnly = {
       ...story,
       vocabularyList: [{ chineseWord: '茶', englishMeaning: null, bahasaMelayuMeaning: 'teh' }],
     }
-    expect(storyVocabularyRows(teaOnly, 'en')[0].meaning).toBe('teh')
+    expect(storyVocabularyRows(teaOnly, 'en')[0]?.meaning).toBe('teh')
   })
 })

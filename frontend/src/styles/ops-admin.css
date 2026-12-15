@@ -89,7 +89,6 @@
 .admin-detail-title {
   font-size: var(--type-h2-size);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 /* A person: avatar beside their name and details, vertically centred. */
@@ -752,7 +751,6 @@
   margin: 0;
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 75rem) {

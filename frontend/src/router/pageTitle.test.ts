@@ -33,9 +33,23 @@ describe('localised browser tab titles (FRLANG02)', () => {
     expect(titleIn('zh-CN', 'landing')).toBe('MandarinSpark')
   })
 
+  it('names the selected account tab in the active language', () => {
+    const registration = { name: 'auth', query: { tab: 'register' } }
+    i18n.global.locale.value = 'en'
+    applyDocumentTitle(registration)
+    expect(document.title).toBe('Create account | MandarinSpark')
+    i18n.global.locale.value = 'zh-CN'
+    applyDocumentTitle(registration)
+    expect(document.title).toBe('创建账号 | MandarinSpark')
+    applyDocumentTitle({ name: 'auth' })
+    expect(document.title).toBe('登录 | MandarinSpark')
+  })
+
   it('falls back to the brand name for a route without a title', () => {
     i18n.global.locale.value = 'ms'
     applyDocumentTitle({ name: 'unknown-route' })
+    expect(document.title).toBe('MandarinSpark')
+    applyDocumentTitle({ name: 'constructor' })
     expect(document.title).toBe('MandarinSpark')
     applyDocumentTitle({ name: undefined })
     expect(document.title).toBe('MandarinSpark')

@@ -34,7 +34,7 @@ describe('createMaintenanceCheck', () => {
       currentRoute.value = { name: to.name }
     })
     const router = { currentRoute, replace } as unknown as Pick<Router, 'currentRoute' | 'replace'>
-    return { check: createMaintenanceCheck(router, health), replace }
+    return { check: createMaintenanceCheck(router, health), replace, currentRoute }
   }
 
   it('stays on the page when the health check answers UP (the 503 was about one feature)', async () => {
@@ -72,6 +72,19 @@ describe('createMaintenanceCheck', () => {
     await check()
     expect(health).toHaveBeenCalledTimes(2)
     expect(replace).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])('only redirects if the new page also reported a failure (%s)', async (alsoDown) => {
+    const response = deferred<HealthStatusResponse>()
+    const health = vi.fn().mockReturnValue(response.promise)
+    const { check, replace, currentRoute } = setup(health)
+    const first = check()
+    currentRoute.value = { name: 'student-practice' }
+    if (alsoDown) void check()
+    response.resolve({ status: 'DOWN', ai: 'AVAILABLE' })
+    await first
+    expect(health).toHaveBeenCalledOnce()
+    expect(replace).toHaveBeenCalledTimes(alsoDown ? 1 : 0)
   })
 
   it('does nothing on the maintenance page itself, so it cannot loop', async () => {

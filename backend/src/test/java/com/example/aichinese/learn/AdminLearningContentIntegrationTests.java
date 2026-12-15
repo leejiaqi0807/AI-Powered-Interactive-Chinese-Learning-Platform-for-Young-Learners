@@ -25,8 +25,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fasterxml.jackson.databind.JsonNode;
-
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.LevelCheckOption;
@@ -40,6 +38,7 @@ import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.LearningPathAdminService;
 import com.example.aichinese.service.learn.PracticeLibraryService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.fasterxml.jackson.databind.JsonNode;
 
 /** The admin Learning path (units, level check bank) and the admin Practice library. */
 class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
@@ -116,7 +115,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 assertThat(entry.getTargetId()).isEqualTo(unitThree.getId());
             });
         } finally {
-            mockMvc.perform(api.authPost(unitThreePath + "/publish", admin));
+            mockMvc.perform(api.authPost(unitThreePath + "/publish", admin)).andExpect(status().isOk());
         }
     }
 
@@ -183,12 +182,20 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.message").value("Tick exactly one right answer."));
 
             Map<String, Object> duplicates = new HashMap<>(question);
+            for (String duplicate : List.of("\u00a0mā　", "m\u200Bā", "ma\u0304")) {
+                duplicates.put("options", List.of(
+                        Map.of("text", "mā", "correct", false),
+                        Map.of("text", duplicate, "correct", true)));
+                mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, duplicates))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("The answers of a question must all be different."));
+            }
             duplicates.put("options", List.of(
                     Map.of("text", "Hello", "correct", false),
-                    Map.of("text", "\u00a0Hello　", "correct", true)));
+                    Map.of("text", "\u200B", "correct", true)));
             mockMvc.perform(api.jsonPost(BANK, admin, duplicates))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("The answers of a question must all be different."));
+                    .andExpect(jsonPath("$.message").value("Every answer needs text."));
             assertThat(questionAudit(id)).isEmpty();
 
             Map<String, Object> published = new HashMap<>(question);
@@ -218,9 +225,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     void staleQuestionEditorCannotRestoreAnOldAnswerOrAuditAReplayedSave() throws Exception {
         String admin = api.adminToken();
         String prompt = "Editorial review " + uniqueSuffix();
-        var original = Map.<String, Object>of("prompt", prompt, "skill", "VOCABULARY", "difficulty", "EASY",
-                "level", "BEGINNER_1", "status", "PUBLISHED", "options",
-                List.of(Map.of("text", "Yes", "correct", true), Map.of("text", "No", "correct", false)));
+        var original = publishedQuestion(prompt);
         long id = api.id(mockMvc.perform(api.jsonPost(BANK, admin, original)).andExpect(status().isOk()).andReturn());
         String path = BANK + "/" + id;
         try {
@@ -253,9 +258,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         String admin = api.adminToken();
         String key = UUID.randomUUID().toString();
         String prompt = "Retry question " + uniqueSuffix();
-        var body = Map.of("prompt", prompt, "skill", "VOCABULARY", "difficulty", "EASY", "level", "BEGINNER_1",
-                "status", "PUBLISHED", "options", List.of(Map.of("text", "Yes", "correct", true),
-                        Map.of("text", "No", "correct", false)));
+        var body = publishedQuestion(prompt);
         try {
             long id = api.id(mockMvc.perform(api.jsonPost(BANK, admin, body).param("operationId", key))
                     .andExpect(status().isOk()).andReturn());
@@ -327,6 +330,12 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         }
     }
 
+    private static Map<String, Object> publishedQuestion(String prompt) {
+        return Map.of("prompt", prompt, "skill", "VOCABULARY", "difficulty", "EASY", "level", "BEGINNER_1",
+                "status", "PUBLISHED", "options", List.of(Map.of("text", "Yes", "correct", true),
+                        Map.of("text", "No", "correct", false)));
+    }
+
     private List<String> questionAudit(Long questionId) {
         return auditEntriesAbout("LEVEL_CHECK_QUESTION", questionId).stream()
                 .map(AuditLog::getActionType)
@@ -364,7 +373,8 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         // The seeded bank has every step, so an alphabetical order (hard before medium) would show here.
         List<String> order = List.of("BEGINNER_1 EASY", "BEGINNER_1 MEDIUM", "BEGINNER_1 HARD",
                 "BEGINNER_2 EASY", "BEGINNER_2 MEDIUM", "BEGINNER_2 HARD");
-        assertThat(shown).containsAll(order).isSortedAccordingTo(Comparator.comparingInt(order::indexOf));
+        assertThat(shown.stream().distinct()).containsExactlyElementsOf(order);
+        assertThat(shown).isSortedAccordingTo(Comparator.comparingInt(order::indexOf));
     }
 
     @Test
@@ -524,6 +534,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.createdBy").isNotEmpty())
                 .andReturn());
         try {
+            String setPath = LISTENING + "/" + id;
             // The library lists the newly created draft set.
             mockMvc.perform(api.authGet(LIBRARY, admin).param("q", title))
                     .andExpect(jsonPath("$.data.items[0].id").value(id))
@@ -534,34 +545,34 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             api.registerStudentAccount(learnerEmail);
             earnXp(learnerEmail, LocalDateTime.now());
 
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/archive", admin))
+            mockMvc.perform(api.authPost(setPath + "/archive", admin))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Only a published set can be archived."));
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/publish", admin))
+            mockMvc.perform(api.authPost(setPath + "/publish", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isOk());
 
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/unpublish", admin))
+            mockMvc.perform(api.authPost(setPath + "/unpublish", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"));
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/archive", admin))
+            mockMvc.perform(api.authPost(setPath + "/archive", admin))
                     .andExpect(status().isBadRequest());
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isNotFound());
 
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/publish", admin))
+            mockMvc.perform(api.authPost(setPath + "/publish", admin))
                     .andExpect(status().isOk());
             assertThat(notificationsOf(learnerEmail)).singleElement().satisfies(notification -> {
                 assertThat(notification.getTitle()).isEqualTo("New in Practice");
                 assertThat(notification.getMessage()).isEqualTo("A new listening set is ready: “" + title + "”.");
                 assertThat(notification.getTargetPath()).isEqualTo("/student/practice/listening?set=" + id);
             });
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/archive", admin))
+            mockMvc.perform(api.authPost(setPath + "/archive", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("ARCHIVED"));
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isNotFound());
             // A restored set is a draft again (A4.19): an admin publishes it once it is checked.
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/restore", admin))
+            mockMvc.perform(api.authPost(setPath + "/restore", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.history[0].action").value("RESTORED"))
@@ -571,7 +582,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             // An edit of the draft is not audited: its History stays as it was.
             Map<String, Object> edited = new HashMap<>(body);
             edited.put("title", title + " (edited)");
-            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, edited))
+            mockMvc.perform(api.jsonPut(setPath, admin, edited))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.title").value(title + " (edited)"))
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
@@ -579,17 +590,17 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.history.length()").value(6));
 
             // Undo of Restore returns it to the archive, keeping any edits made after the restore.
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/archive", admin))
+            mockMvc.perform(api.authPost(setPath + "/archive", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("ARCHIVED"))
                     .andExpect(jsonPath("$.data.title").value(title + " (edited)"))
                     .andExpect(jsonPath("$.data.history[0].action").value("ARCHIVED"));
             // The Undo of that archiving puts back the restored draft it was, unlike Restore from a published set.
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/unarchive", admin))
+            mockMvc.perform(api.authPost(setPath + "/unarchive", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.history[0].action").value("RESTORED"));
-            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/unarchive", admin))
+            mockMvc.perform(api.authPost(setPath + "/unarchive", admin))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Only an archived set can be restored."));
         } finally {

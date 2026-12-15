@@ -1,6 +1,9 @@
 package com.example.aichinese.dto;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.TextUtils;
@@ -11,8 +14,6 @@ public final class DtoNormalization {
     private static final String REDACTED = "<redacted>";
     /** Rejects ASCII/Unicode control and format characters while allowing empty values to be handled by {@code @NotBlank}. */
     public static final String NO_CONTROL_CHARS_PATTERN = "^[^\\p{Cc}\\p{Cf}]*$";
-    /** Rejects control, format/BiDi and embedded whitespace characters in email addresses alongside {@code @Email}. */
-    public static final String SAFE_EMAIL_CHARS_PATTERN = "^[^\\p{Cc}\\p{Cf}\\s\\p{Z}]*$";
     /** Requires at least one non-space character (matching {@link TextUtils#isSpace(int)}) when a nullable field is present. */
     public static final String NON_BLANK_PATTERN = "(?sU).*[^\\s\\p{javaWhitespace}\\x{FEFF}].*";
 
@@ -45,6 +46,21 @@ public final class DtoNormalization {
     /** Preserves {@code null} so {@code @NotNull} rejects missing lists, while copying non-null lists immutably. */
     public static <T> List<T> immutableListOrNull(List<T> values) {
         return values == null ? null : values.stream().toList();
+    }
+
+    /** Snapshot both the fields and their messages, preserving the order shown on the form. */
+    public static Map<String, List<String>> immutableFieldErrors(Map<String, List<String>> errors) {
+        if (errors == null || errors.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<String>> copy = LinkedHashMap.newLinkedHashMap(errors.size());
+        errors.forEach((field, messages) -> copy.put(field, messages == null ? List.of() : List.copyOf(messages)));
+        return Collections.unmodifiableMap(copy);
+    }
+
+    /** For diagnostics, count entries without including their contents. */
+    public static int sizeOrZero(List<?> values) {
+        return values == null ? 0 : values.size();
     }
 
     /** For toString(): hides a personal value but shows whether it is present. */

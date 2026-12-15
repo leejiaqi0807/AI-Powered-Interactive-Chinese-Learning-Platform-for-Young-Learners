@@ -137,7 +137,7 @@ describe('openFileDownload', () => {
     await openFileDownload(load, 'screenshot')
 
     expect(window.open).toHaveBeenCalledWith('', '_blank')
-    expect(vi.mocked(window.open).mock.invocationCallOrder[0]).toBeLessThan(load.mock.invocationCallOrder[0])
+    expect(vi.mocked(window.open)).toHaveBeenCalledBefore(load)
     expect(tab.opener).toBeNull()
     expect(tab.location.href).toBe('blob:test-download-url')
     expect(click).not.toHaveBeenCalled()

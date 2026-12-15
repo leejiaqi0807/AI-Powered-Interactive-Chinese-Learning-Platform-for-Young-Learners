@@ -48,18 +48,12 @@
         </div>
       </form>
 
-      <StatePanel
-        v-if="library.loading.value"
-        tone="loading"
-        :title="t('adminLearning.libraryLoading')"
-        :message="t('adminLearning.libraryLoadingHint')"
-      />
-      <StatePanel
-        v-else-if="library.error.value"
-        tone="error"
-        :title="t('adminLearning.libraryError')"
-        :message="library.error.value"
-        @retry="library.reload"
+      <ResourcePanel
+        v-if="library.loading.value || library.error.value"
+        :resource="library"
+        :loading-title="t('adminLearning.libraryLoading')"
+        :loading-message="t('adminLearning.libraryLoadingHint')"
+        :error-title="t('adminLearning.libraryError')"
       />
       <template v-else-if="rows.length">
         <div
@@ -216,13 +210,14 @@ import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import PracticeSetDetails from '@/components/learn/admin/PracticeSetDetails.vue'
 import PracticeSetEditor from '@/components/learn/admin/PracticeSetEditor.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { retryableSubmission } from '@/utils/retryableSubmission'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
@@ -313,7 +308,7 @@ function openDetails(set: SetKey, loaded: AdminPracticeSetDetail | null = null):
 
 // The editor
 
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, guardRequest } = useStaleGuard()
 const editor = shallowRef<{
   existing: AdminPracticeSetDetail | null
   creation: ReturnType<typeof retryableSubmission>
@@ -345,7 +340,8 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
             adminLearningApi.savePracticeSet(type, null, payload, { operationId }),
           )
         : await adminLearningApi.savePracticeSet(type, id, payload, { expectedRevision: session.existing?.revision })
-    if (id === null && authSession === getAuthSessionVersion() && (isUnmounted() || hasFilters.value)) {
+    if (authSession !== getAuthSessionVersion()) return set
+    if (id === null && (isUnmounted() || hasFilters.value)) {
       void reloadContentCounts({ only: 'practice' })
     }
     if (isUnmounted()) return set
@@ -357,7 +353,7 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
     }
     return set
   } catch (reason) {
-    if (!isUnmounted() && session !== editor.value) {
+    if (!isUnmounted() && authSession === getAuthSessionVersion() && session !== editor.value) {
       showActionFailure(id === null ? null : { type, id }, reason)
     }
     throw reason
@@ -415,6 +411,7 @@ async function runAction(
 ): Promise<void> {
   const key = setKeyString(target)
   if (busyKeys.has(key)) return
+  const isStale = guardRequest()
   const active = document.activeElement
   const hadRowFocus = !fromDrawer && Boolean(active && tableWrapRef.value?.contains(active))
   hideToast()
@@ -425,7 +422,7 @@ async function runAction(
   if (fromDrawer) detailsActionFailure.value = null
   try {
     const updated = await adminLearningApi.changePracticeSet(target.type, target.id, action)
-    if (isUnmounted()) return
+    if (isStale()) return
     if (inDrawer(target)) {
       if (fromDrawer && drawer === openRow.value) closeDetails()
       else {
@@ -434,26 +431,26 @@ async function runAction(
       }
     }
     await library.reload()
-    if (isUnmounted()) return
+    if (isStale()) return
     showToast(
       outcome(action, updated),
       undo ? { label: t('common.undo'), run: () => void runAction(undo, updated, { undoable: false }) } : undefined,
     )
   } catch (reason) {
-    if (!isUnmounted()) {
+    if (!isStale()) {
       showActionFailure(target, reason)
     }
   } finally {
     busyKeys.delete(key)
   }
-  if (isUnmounted()) return
+  if (isStale()) return
   if (hadRowFocus) {
     await restoreFocusIfDropped(
       () =>
         tableWrapRef.value?.querySelector<HTMLButtonElement>(
           `tr[data-set-key="${key}"] .col-actions button:not(:disabled)`,
         ) ?? tableWrapRef.value,
-      () => !isUnmounted(),
+      () => !isStale(),
     )
   }
 }

@@ -1,6 +1,7 @@
 package com.example.aichinese.util;
 
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.springframework.data.domain.Page;
@@ -30,6 +31,19 @@ public final class PaginationUtils {
     /** {@link #pageRequest}, sorted {@link #NEWEST_FIRST}. */
     public static PageRequest newestFirst(int page, int size) {
         return pageRequest(page, size).withSort(NEWEST_FIRST);
+    }
+
+    /** Visits nonempty views in input order, keeping SQL parameter lists bounded and lock order stable. */
+    public static <T> void forEachBatch(List<T> items, int batchSize, Consumer<List<T>> action) {
+        if (batchSize < 1) {
+            throw new IllegalArgumentException("Batch size must be positive.");
+        }
+        int from = 0;
+        while (from < items.size()) {
+            int end = from + Math.min(batchSize, items.size() - from);
+            action.accept(items.subList(from, end));
+            from = end;
+        }
     }
 
     /** JPA accepts a signed int offset. Out-of-range pages still report their requested number and filtered total. */
