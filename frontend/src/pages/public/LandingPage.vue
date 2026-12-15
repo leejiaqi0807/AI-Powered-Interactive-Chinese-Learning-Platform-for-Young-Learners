@@ -85,12 +85,13 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { I18nT } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { RouterLink, useRoute, type RouteLocationRaw } from 'vue-router'
 
 import AppToast from '@/components/common/AppToast.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import LandingPostcard from '@/components/public/LandingPostcard.vue'
 import LandingSpecimen from '@/components/public/LandingSpecimen.vue'
+import { useQuerySync } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useToast } from '@/composables/useToast'
 import { landingMessages } from '@/plugins/landingMessages'
@@ -130,7 +131,7 @@ const PLAN_STEPS = [
 const ACCOUNT_DELETED_NOTICE = 'account-deleted'
 
 const route = useRoute()
-const router = useRouter()
+const syncQuery = useQuerySync()
 const auth = useAuthStore()
 const { t } = useLocalMessages({ landing: landingMessages })
 const { toast, showToast } = useToast()
@@ -145,6 +146,6 @@ const startLabel = computed(() => (auth.isAuthenticated ? t('shell.openMyHome') 
 onMounted(() => {
   if (route.query.notice !== ACCOUNT_DELETED_NOTICE) return
   showToast(t('landing.accountDeleted'))
-  void router.replace({ path: route.path, query: withoutQueryKeys(route.query, 'notice') })
+  syncQuery({ path: route.path, query: withoutQueryKeys(route.query, 'notice') })
 })
 </script>

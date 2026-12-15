@@ -1,5 +1,6 @@
 package com.example.aichinese.service.learn;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,6 +13,7 @@ import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.HintDto.Step;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
+import com.example.aichinese.util.TextUtils;
 
 /**
  * Hints written from an item's own answer key, so a hint is never wrong and never gives the whole answer before the
@@ -215,7 +217,9 @@ final class HintBuilder {
         if (explanation == null || explanation.isBlank() || answer.text() == null || answer.text().isBlank()) {
             return null;
         }
-        Matcher answerInExplanation = anyCase(answer.text()).matcher(explanation);
+        // A pasted tone mark may be a separate code point, even within the same explanation.
+        String normalized = Normalizer.normalize(explanation, Normalizer.Form.NFC);
+        Matcher answerInExplanation = anyCase(answer.text()).matcher(normalized);
         if (!answerInExplanation.find()) {
             return null;
         }
@@ -245,21 +249,17 @@ final class HintBuilder {
 
     /** The text, stripped, as a case-insensitive literal with word boundaries on non-Han letter/digit edges. */
     private static Pattern anyCase(String text) {
-        String stripped = text.strip();
+        String stripped = Normalizer.normalize(text.strip(), Normalizer.Form.NFC);
         String pattern = Pattern.quote(stripped);
         if (!stripped.isEmpty()) {
-            if (isWordEdge(stripped.codePointAt(0))) {
+            if (TextUtils.isNonHanLetterOrDigit(stripped.codePointAt(0))) {
                 pattern = "(?<![\\p{L}\\p{N}])" + pattern;
             }
-            if (isWordEdge(stripped.codePointBefore(stripped.length()))) {
+            if (TextUtils.isNonHanLetterOrDigit(stripped.codePointBefore(stripped.length()))) {
                 pattern = pattern + "(?![\\p{L}\\p{N}])";
             }
         }
         return Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    }
-
-    private static boolean isWordEdge(int codePoint) {
-        return Character.isLetterOrDigit(codePoint) && Character.UnicodeScript.of(codePoint) != Character.UnicodeScript.HAN;
     }
 
     private static List<Step> sentenceLadder(GradableItem item) {

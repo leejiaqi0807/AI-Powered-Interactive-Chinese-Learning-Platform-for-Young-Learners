@@ -11,6 +11,8 @@ export const aiDisclosureMessages = {
       'Responses API requests use store=false to disable storage for later response retrieval. This does not guarantee zero retention: provider safety logs may still retain content. OpenAI does not use API data for training by default; an account can opt in.',
     other: 'How long {provider} keeps requests, and whether it uses them for training, is set by its own terms.',
     off: 'The AI text and photo service is currently unavailable.',
+    textConversation:
+      'For Xiaomei’s text replies, our server also sends your plan goal and any notes she remembers from earlier chats. You can ask her to forget these in any chat summary.',
     pronunciation:
       'When you submit a pronunciation check, our server sends the recording and the target text to Tencent Cloud for assessment. MandarinSpark saves the result.',
     liveVideo:
@@ -31,6 +33,8 @@ export const aiDisclosureMessages = {
     other:
       'Tempoh {provider} menyimpan permintaan, dan sama ada ia menggunakannya untuk latihan, ditentukan oleh termanya sendiri.',
     off: 'Perkhidmatan AI untuk teks dan foto tidak tersedia buat masa ini.',
+    textConversation:
+      'Untuk balasan teks Xiaomei, pelayan kami turut menghantar matlamat pelan anda dan nota yang diingatinya daripada perbualan terdahulu. Anda boleh meminta Xiaomei melupakannya dalam mana-mana ringkasan perbualan.',
     pronunciation:
       'Apabila anda menghantar semakan sebutan, pelayan kami menghantar rakaman dan teks sasaran kepada Tencent Cloud untuk dinilai. MandarinSpark menyimpan hasil penilaian.',
     liveVideo:
@@ -49,6 +53,8 @@ export const aiDisclosureMessages = {
       'Responses API 请求带有 store=false，以关闭供后续获取的响应存储。这不保证零保留：提供方的安全日志仍可能保留内容。OpenAI 默认不将 API 数据用于训练；账号持有人可以选择加入数据共享。',
     other: '{provider} 保存请求的时长以及是否将其用于训练，由其自身条款决定。',
     off: 'AI 文字和照片服务暂不可用。',
+    textConversation:
+      '生成小美的文字回复时，服务器还会发送你的计划目标和她从之前聊天中记住的笔记。你可以在任意一次聊天总结中让她忘记这些内容。',
     pronunciation: '提交发音评测时，我们的服务器会将录音和目标文字发送给腾讯云进行评测。MandarinSpark 会保存评测结果。',
     liveVideo:
       '开始和小美实时通话时，你的浏览器会直接连接 Tavus，Tavus 会收到通话语音和当前聊天的近期消息。通话开始时，你的摄像头默认关闭。',
@@ -122,9 +128,9 @@ export function aiDisclosureParagraphs(
     }
     for (const provider of providers) lines.push(aiProviderPolicy(provider, t))
   }
+  if (providers?.length !== 0) lines.push(t('aiDisclosure.textConversation'))
   // Pronunciation and live calls operate independently of text and photo features.
   if (settings?.pronunciationAvailable !== false) lines.push(t('aiDisclosure.pronunciation'))
   if (liveVideo) lines.push(t('aiDisclosure.liveVideo'))
-  if (page === 'privacy' && providers?.length !== 0) lines.push(t('legal.privacy.aiXiaomei'))
   return lines
 }

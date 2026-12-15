@@ -111,6 +111,23 @@ class XiaomeiMemoryServiceTests {
     }
 
     @Test
+    void aCosmeticTitleChangeDoesNotBringBackAForgottenGoal() {
+        activePlan("Ｔravel to   Shanghai!", PlanReason.TRAVEL);
+        storedNotes(note("Travel to shanghai.", PlanReason.TRAVEL, LocalDateTime.now()));
+        assertThat(service.chatContext(learner)).isEmpty();
+
+        activePlan("Travel to Beijing", PlanReason.TRAVEL);
+        assertThat(service.chatContext(learner)).contains("Travel to Beijing");
+    }
+
+    @Test
+    void aNewPlanDoesNotRepeatAnExistingFactInThePrompt() {
+        activePlan("Travel to Shanghai", PlanReason.TRAVEL);
+        storedNotes(note("Travel to Shanghai!", null, null), note("Likes tea", null, null));
+        assertThat(service.chatContext(learner)).containsOnlyOnce("Travel to Shanghai").contains("Likes tea");
+    }
+
+    @Test
     void aNewPlanDisplacesTheOldestFactEvenBeforeItsGoalIsStored() {
         activePlan("Travel to Shanghai", PlanReason.TRAVEL);
         storedNotes(note("Oldest fact", null, null), note("Second fact", null, null),

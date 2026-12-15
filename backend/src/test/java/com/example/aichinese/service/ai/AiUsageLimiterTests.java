@@ -4,7 +4,6 @@ import static com.example.aichinese.support.ConcurrentTransactions.withAfterMeth
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,8 +14,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -56,13 +53,20 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     @Autowired
     private AiUsageLimiter springManagedLimiter;
 
-    /** The signed-in browser session of each user {@link #createUser} made: every AI request belongs to one. */
-    private final Map<Long, String> sessions = new HashMap<>();
+    private record SignedInUser(User account, String sessionId) {
+        Long id() {
+            return account.getId();
+        }
+
+        void request(AiUsageLimiter limiter) {
+            limiter.checkProviderCallAllowed(account, sessionId);
+        }
+    }
 
     @Test
     void rejectsRequestsPastMinuteQuotaAndPersistsCounter() {
         AiUsageLimiter limiter = limiterAtFixedInstant(MINUTE_QUOTA, GENEROUS_QUOTA);
-        User user = createUser("minute-quota");
+        var user = createUser("minute-quota");
 
         allow(limiter, user);
         allow(limiter, user);
@@ -70,7 +74,7 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
         assertHttpError(() -> allow(limiter, user), 429,
                 "AI request limit reached. Please wait a minute before trying again.");
 
-        AiUsageQuotaCounter counter = persistedCounter(user.getId());
+        AiUsageQuotaCounter counter = persistedCounter(user.id());
         assertThat(counter.getMinuteCount()).isEqualTo(MINUTE_QUOTA);
         assertThat(counter.getDayCount()).isEqualTo(MINUTE_QUOTA);
     }
@@ -78,18 +82,20 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     @Test
     void maintainsIndependentQuotasPerStudentInSharedStore() {
         AiUsageLimiter limiter = limiterAtFixedInstant(DAILY_QUOTA, DAILY_QUOTA);
-        User first = createUser("first-quota");
-        User second = createUser("second-quota");
+        var first = createUser("first-quota");
+        var second = createUser("second-quota");
 
         allow(limiter, first);
+        allow(limiter, second);
 
-        assertThatCode(() -> allow(limiter, second)).doesNotThrowAnyException();
+        assertThat(persistedCounter(first.id()).getDayCount()).isEqualTo(1);
+        assertThat(persistedCounter(second.id()).getDayCount()).isEqualTo(1);
     }
 
     @Test
     void rejectsRequestsPastDailyQuota() {
         AiUsageLimiter limiter = limiterAtFixedInstant(GENEROUS_QUOTA, DAILY_QUOTA);
-        User user = createUser("daily-quota");
+        var user = createUser("daily-quota");
 
         allow(limiter, user);
 
@@ -99,10 +105,10 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
 
     @Test
     void springManagedLimiterOpensItsOwnTransaction() {
-        User user = createUser("spring-managed-quota");
+        var user = createUser("spring-managed-quota");
 
-        assertThatCode(() -> springManagedLimiter.checkProviderCallAllowed(user, sessionOf(user)))
-                .doesNotThrowAnyException();
+        user.request(springManagedLimiter);
+        assertThat(persistedCounter(user.id()).getDayCount()).isEqualTo(1);
     }
 
     /** SDD 5.6: per-user limits of 10 AI requests per minute and 100 per day. */
@@ -138,20 +144,20 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
     void theDailyQuotaFollowsThePlatformDayNotTheServerZone() {
         // 20:00 UTC is already 04:00 on the 26th in Singapore.
         var lateEveningInUtc = platformClock(Instant.parse("2026-05-25T20:00:00Z"));
-        User user = createUser("platform-day");
+        var user = createUser("platform-day");
         // Use the 25th's quota before Singapore reaches midnight.
         allow(limiterAtFixedInstant(GENEROUS_QUOTA, DAILY_QUOTA), user);
         AiUsageLimiter limiter = new AiUsageLimiter(lateEveningInUtc, GENEROUS_QUOTA, DAILY_QUOTA,
                 currentAccount, quotaCounterRepository);
 
-        var usage = limiter.dailyUsage(user.getId());
+        var usage = limiter.dailyUsage(user.id());
         assertThat(usage.used()).isZero();
         assertThat(usage.resetsAt()).isEqualTo(Instant.parse("2026-05-26T16:00:00Z"));
-        assertThatCode(() -> allow(limiter, user)).doesNotThrowAnyException();
-        AiUsageQuotaCounter counter = persistedCounter(user.getId());
+        allow(limiter, user);
+        AiUsageQuotaCounter counter = persistedCounter(user.id());
         assertThat(counter.getUsageDay()).isEqualTo(LocalDate.of(2026, 5, 26));
         assertThat(counter.getDayCount()).isEqualTo(1);
-        assertThat(limiter.dailyUsage(user.getId()).used()).isEqualTo(1);
+        assertThat(limiter.dailyUsage(user.id()).used()).isEqualTo(1);
     }
 
     @Test
@@ -171,16 +177,16 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
      */
     @Test
     void twoUsersFirstRequestsAtOnceAreBothCounted() throws Exception {
-        User first = createUser("first-request");
-        User second = createUser("first-request");
+        var first = createUser("first-request");
+        var second = createUser("first-request");
 
         withPausedOperation(
                 pause -> withAfterMethod(quotaCounterRepository, "findLockedByUserId", pause, () ->
-                        springManagedLimiter.checkProviderCallAllowed(first, sessionOf(first))),
-                () -> springManagedLimiter.checkProviderCallAllowed(second, sessionOf(second)));
+                        first.request(springManagedLimiter)),
+                () -> second.request(springManagedLimiter));
 
-        assertThat(persistedCounter(first.getId()).getDayCount()).isEqualTo(1);
-        assertThat(persistedCounter(second.getId()).getDayCount()).isEqualTo(1);
+        assertThat(persistedCounter(first.id()).getDayCount()).isEqualTo(1);
+        assertThat(persistedCounter(second.id()).getDayCount()).isEqualTo(1);
     }
 
     private AiUsageLimiter limiterAtFixedInstant(int requestsPerMinute, int requestsPerDay) {
@@ -201,19 +207,14 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
                 .orElseThrow());
     }
 
-    private User createUser(String prefix) {
+    private SignedInUser createUser(String prefix) {
         User created = transactionTemplate.execute(status -> {
             User user = testUser(null);
             user.setEmail(prefix + "-" + UUID.randomUUID() + "@example.com");
             user.setDisplayName(prefix);
             return userRepository.saveAndFlush(user);
         });
-        sessions.put(created.getId(), refreshTokenService.issue(created, false).sessionId());
-        return created;
-    }
-
-    private String sessionOf(User user) {
-        return sessions.get(user.getId());
+        return new SignedInUser(created, refreshTokenService.issue(created, false).sessionId());
     }
 
     private static User testUser(Long id) {
@@ -236,7 +237,7 @@ class AiUsageLimiterTests extends ApiIntegrationTest {
         return counter;
     }
 
-    private void allow(AiUsageLimiter limiter, User user) {
-        transactionTemplate.executeWithoutResult(status -> limiter.checkProviderCallAllowed(user, sessionOf(user)));
+    private void allow(AiUsageLimiter limiter, SignedInUser user) {
+        transactionTemplate.executeWithoutResult(status -> user.request(limiter));
     }
 }

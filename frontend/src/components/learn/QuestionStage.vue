@@ -129,7 +129,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
-import { normalizeAnswerText } from '@/utils/answerText'
+import { learnAnswerKey } from '@/utils/answerText'
 import { hasHan } from '@/utils/cjkText'
 import { focusStayedOrDropped } from '@/utils/focus'
 
@@ -217,11 +217,6 @@ watch(() => props.question, focusHeadingIfDropped, { flush: 'post' })
 
 // Choices
 
-/** LearnAnswers also ignores punctuation when grading a Learn question. */
-function learnAnswerKey(value: string): string {
-  return normalizeAnswerText(value).replace(/\p{P}/gu, '')
-}
-
 /** Level checks return the exact option. Learn can return an answer key whose spelling differs from the option. */
 const correctChoice = computed(() => {
   const answer = props.check?.correctAnswer
@@ -277,7 +272,10 @@ watch(
       if (answer.value !== null && ruledOut.includes(answer.value)) answer.value = null
       return
     }
-    const kept = placed.value.filter((index) => !ruledOut.includes(props.question.tiles[index]))
+    const kept = placed.value.filter((index) => {
+      const tile = props.question.tiles[index]
+      return tile !== undefined && !ruledOut.includes(tile)
+    })
     if (kept.length === placed.value.length) return
     placed.value = kept
     sync()

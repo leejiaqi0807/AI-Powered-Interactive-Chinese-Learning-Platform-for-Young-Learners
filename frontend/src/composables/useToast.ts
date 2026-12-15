@@ -1,7 +1,11 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue'
 
+import { getAuthSessionVersion } from '@/api/http'
+
 /** Existing success confirmations use their text directly. Other notices also name their visual meaning. */
 export type ToastMessage = string | { readonly text: string; readonly tone: 'info' | 'error' }
+
+export type ToastEvent = [message: ToastMessage, action?: Pick<ToastAction, 'label' | 'run'>]
 
 /** How long a toast stays on screen. */
 const TOAST_DURATION_MS = 4000
@@ -38,21 +42,31 @@ export function useToast() {
     if (toast.value !== null) timer = setTimeout(hideToast, TOAST_DURATION_MS)
   }
 
-  function showToast(message: ToastMessage, action?: { readonly label: string; readonly run: () => void }): void {
+  function showToast(...[message, action]: ToastEvent): void {
     if (disposed) return
     toast.value = message
-    toastAction.value = action
-      ? {
-          label: action.label,
-          run: () => {
-            hideToast()
-            action.run()
-          },
-          hold: () => clearTimeout(timer),
-          release: startCountdown,
-        }
-      : null
+    toastAction.value = action ? bindAction(action) : null
     startCountdown()
+  }
+
+  // During a transition the previous button may still dispatch events.
+  function bindAction(action: Pick<ToastAction, 'label' | 'run'>): ToastAction {
+    const session = getAuthSessionVersion()
+    const current: ToastAction = {
+      label: action.label,
+      run() {
+        if (toastAction.value !== current) return
+        hideToast()
+        if (session === getAuthSessionVersion()) action.run()
+      },
+      hold() {
+        if (toastAction.value === current) clearTimeout(timer)
+      },
+      release() {
+        if (toastAction.value === current) startCountdown()
+      },
+    }
+    return current
   }
 
   onBeforeUnmount(() => {

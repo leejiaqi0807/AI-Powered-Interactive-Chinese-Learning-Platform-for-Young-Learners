@@ -109,7 +109,9 @@ public final class AiInputSanitizer {
         if (codePoint == '\t' || codePoint == '\n' || codePoint == '\r') {
             return false;
         }
-        return Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT;
+        // codePointAt combines every valid pair, so a remaining surrogate is malformed input.
+        int type = Character.getType(codePoint);
+        return type == Character.CONTROL || type == Character.FORMAT || type == Character.SURROGATE;
     }
 
     private static int trailingChatControlTokenLength(StringBuilder out) {

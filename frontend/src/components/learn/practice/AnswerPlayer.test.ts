@@ -567,6 +567,27 @@ describe('AnswerPlayer', () => {
       expect(api.candidates).toHaveBeenCalledTimes(2)
     })
 
+    it('does not send a queued spelling to a new login', async () => {
+      api.candidates.mockResolvedValue(['谢'])
+      const wrapper = await mountPlayer(AnswerPlayer, typingSet)
+      await wrapper.get('[data-testid="typing-input"]').setValue('xie')
+      setAccessToken('next')
+      vi.advanceTimersByTime(300)
+      await flushPromises()
+      expect(api.candidates).not.toHaveBeenCalled()
+    })
+
+    it('keeps a late list of candidates out of the next login', async () => {
+      const words = deferred<string[]>()
+      api.candidates.mockReturnValueOnce(words.promise)
+      const wrapper = await mountPlayer(AnswerPlayer, typingSet)
+      await enterSpelling(wrapper, 'xie')
+      setAccessToken('next')
+      words.resolve(['谢'])
+      await flushPromises()
+      expect(wrapper.find('[data-testid="candidates"]').exists()).toBe(false)
+    })
+
     it('explains when the spelling has no match for the prompt', async () => {
       api.candidates.mockResolvedValue([])
       const wrapper = await mountPlayer(AnswerPlayer, typingSet)
@@ -597,6 +618,8 @@ describe('AnswerPlayer', () => {
       expect(api.candidates).toHaveBeenLastCalledWith(15, '0', 'xie')
       const input = wrapper.get('[data-testid="typing-input"]')
       await input.trigger('keydown', { key: '2', isComposing: true })
+      await input.trigger('keydown', { key: '2', shiftKey: true })
+      await input.trigger('keydown', { key: '2', repeat: true })
       expect(wrapper.get('[data-testid="candidate-1"]').attributes('aria-pressed')).toBe('false')
       await input.trigger('keydown', { key: '2' })
       expect(wrapper.get('[data-testid="candidate-1"]').attributes('aria-pressed')).toBe('true')
@@ -820,6 +843,17 @@ describe('AnswerPlayer', () => {
       late.resolve(hintStep())
       await flushPromises()
       expect(wrapper.find('[data-testid="hint-card"]').exists()).toBe(false)
+    })
+
+    it('drops a hint received after sign-out and prevents requests under the new login', async () => {
+      const { wrapper, late } = await startWithPendingHint(2)
+      setAccessToken('next')
+      late.resolve(hintStep())
+      await flushPromises()
+      expect(wrapper.find('[data-testid="hint-card"]').exists()).toBe(false)
+      const offer = wrapper.find('[data-testid="hint-show"]')
+      if (offer.exists()) await offer.trigger('click')
+      expect(api.hint).toHaveBeenCalledOnce()
     })
 
     it('stops scheduling hints when the player closes during a request', async () => {

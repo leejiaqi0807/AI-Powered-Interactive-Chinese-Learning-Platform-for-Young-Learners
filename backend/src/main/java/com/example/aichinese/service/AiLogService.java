@@ -3,7 +3,6 @@ package com.example.aichinese.service;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.util.Arrays;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -97,12 +96,8 @@ public class AiLogService {
      */
     @Transactional(readOnly = true)
     public AdminAiUsageSummaryResponse getUsageSummary() {
-        Map<AiFeatureKey, Long> byFeature = new EnumMap<>(AiFeatureKey.class);
-        for (AiFeatureKey feature : AiFeatureKey.values()) {
-            if (feature != AiFeatureKey.HINT) {
-                byFeature.put(feature, 0L);
-            }
-        }
+        Map<AiFeatureKey, Long> byFeature = EnumLookups.zeroCounts(AiFeatureKey.class);
+        byFeature.remove(AiFeatureKey.HINT);
         long successful = 0;
         long unavailable = 0;
         long failed = 0;

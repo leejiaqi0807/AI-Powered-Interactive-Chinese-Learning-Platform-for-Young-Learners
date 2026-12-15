@@ -1,11 +1,13 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -17,7 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 
@@ -37,7 +38,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 
 import com.example.aichinese.entity.Notification;
-import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.NotificationStatus;
 import com.example.aichinese.entity.enums.NotificationType;
@@ -45,7 +45,9 @@ import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.NotificationService;
+import com.example.aichinese.service.support.SupportService;
 
 /**
  * Unit coverage for {@code NotificationService}: the fail-safe {@code safeCreateNotification} path (independent
@@ -314,6 +316,27 @@ class NotificationServiceTests {
                 .doesNotContain("secret-chunk");
     }
 
+    @Test
+    void deletionLooksUpTargetsInBatchesThenLocksTheirNoticesInGlobalOrder() {
+        List<Long> requests = LongStream.rangeClosed(1, BATCH + 1).boxed().toList();
+        List<Long> first = requests.subList(0, BATCH);
+        List<Long> last = List.of(BATCH + 1L);
+        when(notificationRepository.findIdsByUserIdAfter(eq(USER_ID), eq(null), eq(0L), any())).thenReturn(List.of());
+        when(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, first)).thenReturn(last);
+        when(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, last)).thenReturn(List.of(1L));
+        when(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, List.of(42L))).thenReturn(first);
+        when(notificationRepository.lockIdsInOrder(first, null)).thenReturn(first);
+        when(notificationRepository.lockIdsInOrder(last, null)).thenReturn(last);
+
+        service.deleteForAccount(USER_ID, requests, List.of(42L));
+
+        var order = inOrder(notificationRepository);
+        order.verify(notificationRepository).lockIdsInOrder(first, null);
+        order.verify(notificationRepository).deleteByIdIn(first);
+        order.verify(notificationRepository).lockIdsInOrder(last, null);
+        order.verify(notificationRepository).deleteByIdIn(last);
+    }
+
     /** Every unread notification is marked read, batch after batch, and their ids come back for the Undo. */
     @Test
     void markAllAsReadMarksEveryBatchAndReturnsTheIds() {
@@ -400,15 +423,11 @@ class NotificationServiceTests {
     }
 
     private static User user(long id, RoleName roleName, boolean active) {
-        Role role = new Role();
-        role.setName(roleName);
-        User user = new User();
-        user.setId(id);
+        User user = userWithRoles(id, roleName);
         user.setEmail("user" + id + "@example.com");
         user.setPasswordHash("hash");
         user.setDisplayName("User " + id);
         user.setActive(active);
-        user.setRoles(Set.of(role));
         return user;
     }
 }

@@ -2,7 +2,17 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
 import { AMIRA, MY_CLASS, signInAmira } from './studentSupport'
-import { API_BASE_URL, bestEffortApi, expect, expectFocusMode, expectLeaveStep, sidebar, test, toast } from './support'
+import {
+  API_BASE_URL,
+  bestEffortApi,
+  expect,
+  expectFocusMode,
+  expectLeaveStep,
+  numberIn,
+  sidebar,
+  test,
+  toast,
+} from './support'
 
 const CLASS_TO_JOIN = 'Serving Customers'
 
@@ -24,7 +34,7 @@ test.describe('Classes', () => {
     await page.getByRole('link', { name: `View class ${title}` }).click()
     await expect(page).toHaveURL(/\/student\/classes\/\d+$/)
     await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
-    return Number(/\/student\/classes\/(\d+)$/.exec(page.url())![1])
+    return numberIn(page.url(), /\/student\/classes\/(\d+)$/)
   }
 
   /** Teardown: takes Amira out of a class a failed test left her in. */
@@ -81,6 +91,21 @@ test.describe('Classes', () => {
       const card = page.getByRole('article').filter({ has: page.getByRole('link', { name: `View class ${title}` }) })
       await expect(card).toContainText('In your plan')
     }
+  })
+
+  test('A long unbroken class description wraps within the desktop preview', async ({ page }) => {
+    const description = 'W'.repeat(120)
+    await signInAmira(page, '/student/classes/find')
+    await page.route(/\/students\/classes\/\d+$/, async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      body.data.summary.description = description
+      await route.fulfill({ response, json: body })
+    })
+    await viewFromFind(page, CLASS_TO_JOIN)
+    await expect(page.getByText(description)).toBeVisible()
+    const overflow = await page.locator('html').evaluate((root) => root.scrollWidth - root.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(1)
   })
 
   test('Join class puts a free class in My classes at once, and Undo takes it out again', async ({ page, request }) => {
@@ -277,16 +302,16 @@ test.describe('Classes', () => {
     const nextQuestion = page.getByRole('button', { name: 'Next', exact: true })
     for (const [index, answer] of answers.entries()) {
       await expect(page.getByText(`Question ${index + 1} of 5`, { exact: true })).toBeVisible()
-      // Submitting is only offered on the last question.
-      await expect(page.getByTestId('quiz-submit')).toHaveCount(index === 4 ? 1 : 0)
-      if (index < 4) await expect(nextQuestion).toBeDisabled()
+      const last = index === answers.length - 1
+      await expect(page.getByTestId('quiz-submit')).toHaveCount(last ? 1 : 0)
+      if (!last) await expect(nextQuestion).toBeDisabled()
       await page.getByRole('radiogroup').getByRole('radio', { name: answer }).click()
       await expect(page.getByRole('radio', { name: answer })).toBeChecked()
       await expect(page.getByRole('progressbar', { name: 'Lesson quiz' })).toHaveAttribute(
         'aria-valuenow',
         String((index + 1) * 20),
       )
-      if (index < 4) await nextQuestion.click()
+      if (!last) await nextQuestion.click()
     }
     await expect(page.getByRole('status').filter({ hasText: 'All answered' })).toBeVisible()
     const submission = page.waitForResponse(

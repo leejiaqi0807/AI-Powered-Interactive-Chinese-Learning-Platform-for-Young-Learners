@@ -1,5 +1,6 @@
 <template>
   <div class="class-focus-page class-activity-page">
+    <AppToast :message="toast" />
     <FocusTopBar
       :label="play ? play.lessonTitle : t('classes.loading')"
       :close-label="t('classPlayer.activity.leaveLabel')"
@@ -44,7 +45,7 @@
           :done="done"
           @outcome="finished"
           @busy="saving = $event"
-          @error="actionError = $event"
+          @error="matchingError = $event"
         />
 
         <FocusFooter v-if="done" tone="done">
@@ -108,7 +109,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'
@@ -116,6 +117,7 @@ import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import ClassFlashcards from '@/components/classes/ClassFlashcards.vue'
 import ClassMatching from '@/components/classes/ClassMatching.vue'
 import ClassTracing from '@/components/classes/ClassTracing.vue'
+import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -124,8 +126,8 @@ import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { queueClassNoticeOnPlainClick } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useRecordById } from '@/composables/useResource'
-import { usePageRedirect } from '@/composables/usePageNavigation'
+import { useRecordById, useRequestFailure } from '@/composables/useResource'
+import { usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay } from '@/types/classes'
@@ -142,8 +144,12 @@ const { t, locale } = useLocalMessages({
   classes: classesMessages,
 })
 const route = useRoute()
-const router = useRouter()
-const actionError = ref<string | null>(null)
+const { toast, openPage } = usePageNavigation()
+const matchingError = ref<string | null>(null)
+const { failure, error: saveError } = useRequestFailure((reason) =>
+  resolveApiError(reason, t('classPlayer.activity.saveError')),
+)
+const actionError = computed(() => matchingError.value ?? saveError.value)
 
 const routeClassId = computed(() => parseRecordId(route.params.classId))
 const routeLessonId = computed(() => parseRecordId(route.params.lessonId))
@@ -173,10 +179,10 @@ const needsEnrollment = computed(
     hasServerMessage(resource.errorReason.value, SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS),
 )
 const isArchivedConflict = computed(() => resource.errorStatus.value === 409 && !needsEnrollment.value)
-const loadError = computed(() => (needsEnrollment.value ? null : resource.error.value))
-const loading = computed(() => resource.loading.value || needsEnrollment.value)
+const loadError = resource.error
+const loading = computed(() => resource.loading.value || (needsEnrollment.value && !redirectFailed.value))
 
-usePageRedirect(() => {
+const { redirectFailed } = usePageRedirect(() => {
   if (needsEnrollment.value) return { name: 'unauthorized', query: { redirect: route.fullPath } }
   const current = play.value
   if (!current || current.type !== activityType.value || current.id !== activityId.value) return null
@@ -205,7 +211,8 @@ watch(activity, () => {
   phase.value = 'playing'
   completionNeedsCheck.value = false
   saving.value = false
-  actionError.value = null
+  matchingError.value = null
+  failure.value = null
 })
 
 /** The activities of the lesson done so far: half an activity while on it, the whole one once finished. */
@@ -229,6 +236,7 @@ const doneText = computed(() => {
 })
 
 function finished({ lessonCompletedNow }: ActivityOutcome): void {
+  matchingError.value = null
   phase.value = lessonCompletedNow ? 'lesson-completed' : 'done'
 }
 
@@ -242,7 +250,7 @@ async function checkCompletion(current: ActivityPlay, isCurrent: () => boolean):
     // The stored result confirms this activity. Only the write response can say this visit completed the lesson.
     phase.value = 'done'
   } else {
-    actionError.value = t('classPlayer.activity.saveError')
+    failure.value = { reason: null }
   }
 }
 
@@ -253,7 +261,7 @@ async function complete(): Promise<void> {
   const session = getAuthSessionVersion()
   const isCurrent = () => version === run.value && session === getAuthSessionVersion()
   saving.value = true
-  actionError.value = null
+  failure.value = null
   try {
     if (completionNeedsCheck.value) {
       await checkCompletion(current, isCurrent)
@@ -267,7 +275,7 @@ async function complete(): Promise<void> {
       completionNeedsCheck.value = true
       await checkCompletion(current, isCurrent)
     } else {
-      actionError.value = resolveApiError(reason, t('classPlayer.activity.saveError'))
+      failure.value = { reason }
     }
   } finally {
     if (version === run.value) saving.value = false
@@ -316,6 +324,6 @@ function finishLesson(event: MouseEvent): void {
 /** Each finished activity is saved, so leaving one midway loses nothing worth a question. */
 function leave(): void {
   if (saving.value) return
-  void router.push(lessonRoute.value)
+  openPage(lessonRoute.value)
 }
 </script>

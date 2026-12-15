@@ -1,21 +1,13 @@
 <template>
   <section class="panel practice-stage" :aria-labelledby="counts.all > 0 ? titleId : undefined">
-    <StatePanel
-      v-if="mistakes.loading.value && !mistakes.data.value"
+    <ResourcePanel
+      v-if="(mistakes.loading.value || mistakes.error.value) && !mistakes.data.value"
       class="practice-stage-state"
       heading-tag="h2"
-      tone="loading"
-      :title="t('practice.mistakesLoading')"
-      :message="t('practice.mistakesLoadingHint')"
-    />
-    <StatePanel
-      v-else-if="mistakes.error.value && !mistakes.data.value"
-      class="practice-stage-state"
-      heading-tag="h2"
-      tone="error"
-      :title="t('practice.mistakesError')"
-      :message="mistakes.error.value"
-      @retry="mistakes.reload"
+      :resource="mistakes"
+      :loading-title="t('practice.mistakesLoading')"
+      :loading-message="t('practice.mistakesLoadingHint')"
+      :error-title="t('practice.mistakesError')"
     />
 
     <template v-else-if="counts.all === 0">
@@ -98,12 +90,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { mistakesApi } from '@/api/learn'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -121,11 +114,16 @@ const VISIBLE_ROWS = 6
 
 const { t } = useLocalMessages({ practice: practiceMessages })
 const titleId = useId()
+const emit = defineEmits<{ total: [count: number] }>()
 
 const source = ref<MistakeSource | null>(null)
 const mistakes = useResource(async () => {
   const requestedSource = source.value
   return { ...(await mistakesApi.list(requestedSource, VISIBLE_ROWS)), source: requestedSource }
+})
+
+watch(mistakes.data, (list) => {
+  if (list) emit('total', list.all)
 })
 
 const changingSource = computed(() => mistakes.data.value?.source !== source.value)

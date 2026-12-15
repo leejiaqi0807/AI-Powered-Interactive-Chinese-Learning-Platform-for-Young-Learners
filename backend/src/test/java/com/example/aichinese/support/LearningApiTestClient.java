@@ -147,7 +147,7 @@ public final class LearningApiTestClient {
     public String login(String email, String password) throws Exception {
         return data(mockMvc.perform(loginRequest(email, password))
                 .andExpect(status().isOk())
-                .andReturn()).path("token").asText();
+                .andReturn()).required("token").asText();
     }
 
     public MockHttpServletRequestBuilder loginRequest(String email, String password) throws Exception {
@@ -176,7 +176,7 @@ public final class LearningApiTestClient {
                         "categoryId", CATEGORY_ID)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DRAFT"))
-                .andReturn()).path("id").asLong();
+                .andReturn()).required("id").asLong();
     }
 
     /** Adds a unit to the class and returns its id. */
@@ -185,12 +185,14 @@ public final class LearningApiTestClient {
                         Map.of("title", title)))
                 .andExpect(status().isOk())
                 .andReturn()).path("units");
-        return units.get(units.size() - 1).path("id").asLong();
+        JsonNode created = units.required(units.size() - 1);
+        assertThat(created.required("title").asText()).isEqualTo(title);
+        return created.required("id").asLong();
     }
 
     /** A draft lesson in the unit; returns its id. */
     public Long draftLesson(String adminToken, Long unitId, String title) throws Exception {
-        return createLesson(adminToken, unitId, title).path("lessonId").asLong();
+        return createLesson(adminToken, unitId, title).required("lessonId").asLong();
     }
 
     private JsonNode createLesson(String adminToken, Long unitId, String title) throws Exception {
@@ -237,7 +239,7 @@ public final class LearningApiTestClient {
                         Map.of("title", "Lesson quiz", "hintsAllowed", hintsAllowed)))
                 .andExpect(status().isOk())
                 .andReturn());
-        long quizId = editor.required("quiz").path("id").asLong();
+        long quizId = editor.required("quiz").required("id").asLong();
         for (Map<String, ?> question : quizQuestions(hint)) {
             editor = data(mockMvc.perform(jsonPost(base + "/quizzes/" + quizId + "/questions", adminToken, question))
                     .andExpect(status().isOk())
@@ -286,7 +288,7 @@ public final class LearningApiTestClient {
     private JsonNode publishedLesson(String adminToken, Long unitId, String title, boolean hintsAllowed,
             String hint) throws Exception {
         JsonNode draft = createLesson(adminToken, unitId, title);
-        long lessonId = draft.path("lessonId").asLong();
+        long lessonId = draft.required("lessonId").asLong();
         fillLesson(adminToken, lessonId, draft.path("title").asText(), hintsAllowed, hint);
         return publishLesson(adminToken, lessonId);
     }
@@ -321,9 +323,9 @@ public final class LearningApiTestClient {
         publishedLesson(adminToken, secondUnitId, lessonTitle + " 3");
         publishedLesson(adminToken, secondUnitId, lessonTitle + " 4");
         publishClass(adminToken, classId);
-        Long quizId = first.required("quiz").path("id").asLong();
+        Long quizId = first.required("quiz").required("id").asLong();
         classOfQuiz.put(quizId, classId);
-        return new PublishedClass(classId, unitId, first.path("lessonId").asLong(), quizId);
+        return new PublishedClass(classId, unitId, first.required("lessonId").asLong(), quizId);
     }
 
     /** Publishes the class (it must have its shape: 2 units holding 4 to 6 published lessons). */
@@ -398,16 +400,18 @@ public final class LearningApiTestClient {
      */
     public long answerQuiz(String studentToken, Long quizId, boolean optionCorrect, String fillBlank) throws Exception {
         JsonNode session = startQuiz(studentToken, quizId);
-        long attemptId = session.path("attemptId").asLong();
-        JsonNode questions = session.path("questions");
+        long attemptId = session.required("attemptId").asLong();
+        JsonNode questions = session.required("questions");
+        assertThat(questions.size()).as("published quiz question count").isEqualTo(5);
         for (int index = 0; index < questions.size(); index++) {
             JsonNode question = questions.get(index);
-            Map<String, Object> answer = new HashMap<>(Map.of("questionId", question.path("id").asLong()));
-            if (question.path("type").asText().equals("FILL_BLANK")) {
+            Map<String, Object> answer = new HashMap<>(Map.of("questionId", question.required("id").asLong()));
+            if (question.required("type").asText().equals("FILL_BLANK")) {
                 answer.put("answerText", fillBlank);
             } else {
-                boolean first = index == 0;
-                answer.put("optionId", question.path("options").get(first && !optionCorrect ? 1 : 0).path("id").asLong());
+                int optionIndex = index == 0 && !optionCorrect ? 1 : 0;
+                JsonNode option = question.required("options").required(optionIndex);
+                answer.put("optionId", option.required("id").asLong());
             }
             mockMvc.perform(saveAnswer(studentToken, attemptId, answer)).andExpect(status().isOk());
         }
@@ -513,7 +517,7 @@ public final class LearningApiTestClient {
     }
 
     public Long id(MvcResult result) throws Exception {
-        return data(result).path("id").asLong();
+        return data(result).required("id").asLong();
     }
 
     private static String bearer(String token) {

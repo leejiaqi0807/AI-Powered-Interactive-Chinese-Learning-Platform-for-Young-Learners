@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
 import { useHintSettings } from '@/composables/useHintSettings'
+import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { hintSettings } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { QuizIntro, QuizResult, QuizSession, SavedAnswer, StudentLesson } from '@/types/classes'
@@ -74,6 +76,10 @@ const session: QuizSession = {
   answers: [],
 }
 
+const choiceQuestion = itemAt(session.questions, 0)
+const listeningQuestion = itemAt(session.questions, 1)
+const correctOption = itemAt(choiceQuestion.options, 1)
+
 const result: QuizResult = {
   attemptId: 40,
   quiz: intro,
@@ -88,9 +94,9 @@ const result: QuizResult = {
     {
       questionId: 1,
       number: 1,
-      text: session.questions[0]!.text,
-      yourAnswer: session.questions[0]!.options[1]!.text,
-      correctAnswer: session.questions[0]!.options[1]!.text,
+      text: choiceQuestion.text,
+      yourAnswer: correctOption.text,
+      correctAnswer: correctOption.text,
       correct: true,
       explanation: null,
       optionFeedback: null,
@@ -143,7 +149,7 @@ function mountQuiz(path = '/student/quiz/9') {
 }
 
 function typedSession(): QuizSession {
-  return { ...session, questions: [{ ...session.questions[0]!, type: 'FILL_BLANK', hasHint: false, options: [] }] }
+  return { ...session, questions: [{ ...choiceQuestion, type: 'FILL_BLANK', hasHint: false, options: [] }] }
 }
 
 /** One question, answered already. */
@@ -314,7 +320,7 @@ describe('StudentQuizPage', () => {
   it('keeps a question’s gloss when its own instruction already says what to do', async () => {
     api.startQuiz.mockResolvedValue({
       ...session,
-      questions: [{ ...session.questions[0], text: 'Choose the right answer (你好 means hello)' }],
+      questions: [{ ...choiceQuestion, text: 'Choose the right answer (你好 means hello)' }],
     })
     const { wrapper } = await mountQuiz()
     expect(wrapper.get('h2').text()).toBe('Choose the right answer')
@@ -373,6 +379,12 @@ describe('StudentQuizPage', () => {
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-quiz')
     expect(wrapper.text()).toContain('Couldn’t discard this attempt. Try again.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.text()).toContain('未能丢弃本次作答，请重试。')
+    expect(api.discardAttempt).toHaveBeenCalledOnce()
+    i18n.global.locale.value = 'en'
+    await flushPromises()
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
@@ -457,6 +469,12 @@ describe('StudentQuizPage', () => {
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('The hint could not be loaded. Try again.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.text()).toContain('提示没有加载出来，请重试。')
+    expect(api.hint).toHaveBeenCalledOnce()
+    i18n.global.locale.value = 'en'
+    await flushPromises()
     expect(wrapper.text()).not.toContain('This answer could not be saved')
 
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
@@ -617,7 +635,7 @@ describe('StudentQuizPage', () => {
   it('keeps a typed question open when saving before Next fails and allows the same text to be retried', async () => {
     api.startQuiz.mockResolvedValue({
       ...typedSession(),
-      questions: [...typedSession().questions, session.questions[1]],
+      questions: [...typedSession().questions, listeningQuestion],
     })
     const { wrapper } = await mountQuiz()
     await wrapper.get('#answer-1').setValue('first answer')
@@ -635,7 +653,7 @@ describe('StudentQuizPage', () => {
     const typed = typedSession().questions[0]!
     api.startQuiz.mockResolvedValue({
       ...session,
-      questions: [{ ...typed, id: 8 }, session.questions[1]!, { ...typed, id: 3 }],
+      questions: [{ ...typed, id: 8 }, listeningQuestion, { ...typed, id: 3 }],
       answers: [
         { questionId: 8, optionId: null, answerText: '  first  ' },
         { questionId: 2, optionId: 201, answerText: 'old option label' },
@@ -697,7 +715,7 @@ describe('StudentQuizPage', () => {
   it('advances on the first click of Next even when blurring the typed box starts saving it', async () => {
     api.startQuiz.mockResolvedValue({
       ...typedSession(),
-      questions: [...typedSession().questions, session.questions[1]!],
+      questions: [...typedSession().questions, listeningQuestion],
     })
     const pending = deferred<SavedAnswer>()
     api.saveAnswer.mockReturnValueOnce(pending.promise)
@@ -769,6 +787,12 @@ describe('StudentQuizPage', () => {
     expect(wrapper.get('.focus-footer [data-testid="quiz-submit-error"]').text()).toBe(
       'Couldn’t submit. Your answers are kept. Try again.',
     )
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.text()).toContain('提交失败。你的答案已保留，请再试一次。')
+    expect(api.submitQuiz).toHaveBeenCalledOnce()
+    i18n.global.locale.value = 'en'
+    await flushPromises()
     expect(wrapper.find('.data-notice').exists()).toBe(false)
     expect(wrapper.get('[data-testid="quiz-option-101"]').attributes('aria-checked')).toBe('true')
     expect(wrapper.get('[data-testid="quiz-submit"]').attributes('disabled')).toBeUndefined()
@@ -882,7 +906,7 @@ describe('StudentQuizPage', () => {
     )
     api.startQuiz.mockResolvedValue({
       ...session,
-      questions: [{ ...session.questions[1]!, audioUrl: 'https://example.com/hello.mp3' }],
+      questions: [{ ...listeningQuestion, audioUrl: 'https://example.com/hello.mp3' }],
     })
     const { wrapper } = await mountQuiz()
 
@@ -898,6 +922,37 @@ describe('StudentQuizPage', () => {
     expect(wrapper.text()).toContain('The audio could not be played.')
   })
 
+  it('can retry audio after the browser refuses playback synchronously', async () => {
+    const play = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new DOMException('Not supported', 'NotSupportedError')
+      })
+      .mockResolvedValue(undefined)
+    vi.stubGlobal(
+      'Audio',
+      class {
+        play = play
+        pause() {}
+      },
+    )
+    api.startQuiz.mockResolvedValue({
+      ...session,
+      questions: [{ ...listeningQuestion, audioUrl: 'https://example.com/hello.mp3' }],
+    })
+    const { wrapper } = await mountQuiz()
+    const button = buttonNamed(wrapper, 'Play audio')
+    await button.trigger('click')
+    expect(wrapper.text()).toContain('The audio could not be played.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.text()).toContain('Audio tidak dapat dimainkan.')
+    await button.trigger('click')
+    await flushPromises()
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('Audio tidak dapat dimainkan.')
+  })
+
   it('stops the recording on the next question and ignores its delayed playback failure', async () => {
     const playback = deferred<void>()
     const pause = vi.fn()
@@ -910,7 +965,7 @@ describe('StudentQuizPage', () => {
     )
     api.startQuiz.mockResolvedValue({
       ...session,
-      questions: [{ ...session.questions[0]!, audioUrl: 'https://example.com/hello.mp3' }, session.questions[1]!],
+      questions: [{ ...choiceQuestion, audioUrl: 'https://example.com/hello.mp3' }, listeningQuestion],
     })
     const { wrapper } = await mountQuiz()
     await buttonNamed(wrapper, 'Play audio').trigger('click')
@@ -927,7 +982,7 @@ describe('StudentQuizPage', () => {
   it('names the picture of a word-and-image question for screen readers', async () => {
     api.startQuiz.mockResolvedValue({
       ...session,
-      questions: [{ ...session.questions[0]!, type: 'MATCH_WORD_IMAGE', imageUrl: '/files/apple.png' }],
+      questions: [{ ...choiceQuestion, type: 'MATCH_WORD_IMAGE', imageUrl: '/files/apple.png' }],
     })
     const { wrapper } = await mountQuiz()
 
@@ -938,8 +993,8 @@ describe('StudentQuizPage', () => {
     api.startQuiz.mockResolvedValue({
       ...session,
       questions: [
-        { ...session.questions[0]!, type: 'MATCH_WORD_IMAGE', imageUrl: '/files/first.png' },
-        { ...session.questions[1]!, type: 'MATCH_WORD_IMAGE', imageUrl: '/files/second.png' },
+        { ...choiceQuestion, type: 'MATCH_WORD_IMAGE', imageUrl: '/files/first.png' },
+        { ...listeningQuestion, type: 'MATCH_WORD_IMAGE', imageUrl: '/files/second.png' },
       ],
     })
     const { wrapper } = await mountQuiz()
@@ -999,6 +1054,12 @@ describe('StudentQuizPage', () => {
     await submit.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('This answer could not be saved. Try again.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.text()).toContain('无法保存这个答案，请重试。')
+    expect(api.saveAnswer).toHaveBeenCalledTimes(2)
+    i18n.global.locale.value = 'en'
+    await flushPromises()
     expect(api.submitQuiz).not.toHaveBeenCalled()
   })
 

@@ -53,7 +53,7 @@
             data-testid="system-join"
             @click="joinClass"
           >
-            {{ busy ? t('system.joining') : t('system.joinClass') }}
+            {{ joinLabel }}
           </button>
         </template>
         <!-- A page of the other role (a link opened where another account is signed in). -->
@@ -114,6 +114,7 @@ import { useRequestFailure } from '@/composables/useResource'
 import { systemMessages } from '@/plugins/systemMessages'
 import { useAuthStore } from '@/stores/auth'
 import { normalizeAppRoute, signedInDestination } from '@/utils/appRoute'
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { firstQueryText } from '@/utils/routeQuery'
 import { defaultRouteForRole } from '@/utils/role'
@@ -184,6 +185,11 @@ const signInRoute = computed<RouteLocationRaw>(() =>
 const busy = ref(false)
 const actionsRef = ref<HTMLElement | null>(null)
 const { failure: actionFailure, error: actionError } = useRequestFailure()
+const checkingMembership = ref(false)
+const joinLabel = computed(() => {
+  if (checkingMembership.value) return t(busy.value ? 'system.checking' : 'common.retry')
+  return t(busy.value ? 'system.joining' : 'system.joinClass')
+})
 const stillDown = ref(false)
 let visit = 0
 
@@ -200,6 +206,7 @@ function restoreActionFocus(started: number): Promise<void> {
 // Vue Router reuses this component between status pages and between different refused lessons.
 watch([() => props.kind, refusedPath, lockedClassId], () => {
   joinedLessonHref.value = null
+  checkingMembership.value = false
   visit++
   busy.value = false
   actionFailure.value = null
@@ -209,6 +216,8 @@ watch(
   () => auth.currentUser?.id,
   () => {
     joinedLessonHref.value = null
+    checkingMembership.value = false
+    actionFailure.value = null
   },
 )
 onBeforeUnmount(() => {
@@ -244,13 +253,35 @@ async function joinClass(): Promise<void> {
   busy.value = true
   actionFailure.value = null
   try {
-    await studentClassesApi.join(Number(classId))
+    if (!checkingMembership.value) {
+      try {
+        await studentClassesApi.join(Number(classId))
+      } catch (reason) {
+        if (!stillHere()) return
+        if (!isWriteOutcomeUnknown(reason)) throw reason
+        checkingMembership.value = true
+      }
+    }
     if (!stillHere()) return
+    if (checkingMembership.value) {
+      // Retrying an uncertain join reads membership again, without issuing a second write.
+      const membership = await studentClassesApi.classPage(Number(classId))
+      if (!stillHere()) return
+      checkingMembership.value = false
+      if (!membership.joined) {
+        actionFailure.value = { reason: null, fallback: () => t('system.joinError') }
+        return
+      }
+    }
     // A full-page link can retry a failed page download without another enrolment request.
     await router.replace(target).catch(() => undefined)
     if (stillHere()) joinedLessonHref.value = router.resolve(target).href
   } catch (reason) {
-    if (stillHere()) actionFailure.value = { reason, fallback: () => t('system.joinError') }
+    if (stillHere()) {
+      actionFailure.value = checkingMembership.value
+        ? { reason: null, fallback: () => t('common.membershipUnconfirmed') }
+        : { reason, fallback: () => t('system.joinError') }
+    }
   } finally {
     if (started === visit) busy.value = false
   }
@@ -263,11 +294,12 @@ async function joinClass(): Promise<void> {
 async function tryAgain(): Promise<void> {
   if (busy.value) return
   const started = visit
+  const session = getAuthSessionVersion()
   busy.value = true
   stillDown.value = false
   try {
     const health = await systemApi.health()
-    if (started !== visit) return
+    if (started !== visit || session !== getAuthSessionVersion()) return
     if (health?.status !== 'UP') {
       stillDown.value = true
     } else {
@@ -280,7 +312,8 @@ async function tryAgain(): Promise<void> {
         refusedPath.value && !auth.isAuthenticated
           ? signInRoute.value
           : signedInDestination(refusedPath.value, auth.roles)
-      await router.replace(destination)
+      const failure = await router.replace(destination)
+      if (started === visit && failure) stillDown.value = true
     }
   } catch {
     // Health check, session restore, or lazy route chunk load failed; announce unavailability rather than rejecting.

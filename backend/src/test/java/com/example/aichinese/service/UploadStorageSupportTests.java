@@ -95,7 +95,7 @@ class UploadStorageSupportTests {
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
             deleteSingleManagedFile(STORED_FILE_NAME);
             throw new IllegalStateException("Later database operation failed");
-        })).isInstanceOf(IllegalStateException.class);
+        })).isInstanceOf(IllegalStateException.class).hasMessage("Later database operation failed");
         assertThat(existing).hasContent(CONTENT);
     }
 
@@ -132,7 +132,7 @@ class UploadStorageSupportTests {
                 STORED_FILE_NAME,
                 STORAGE_FAILED_MESSAGE, null);
 
-        assertThat(Files.readString(storedPath, StandardCharsets.UTF_8)).isEqualTo(CONTENT);
+        assertThat(storedPath).hasBinaryContent(CONTENT.getBytes(StandardCharsets.UTF_8));
         assertThat(multipartFile.openedStreams).hasSize(1);
         assertThat(multipartFile.openedStreams.getFirst().closed).isTrue();
     }

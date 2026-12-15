@@ -1,5 +1,6 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -10,7 +11,6 @@ import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.dto.account.NavCountsResponse;
-import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.LearningMistakeRepository;
@@ -62,16 +62,10 @@ class NavCountServiceTests {
     }
 
     private static SecurityUserDetails user(RoleName... roles) {
-        User user = new User();
-        user.setId(USER_ID);
+        User user = userWithRoles(USER_ID, roles);
         user.setEmail("someone@example.com");
         user.setPasswordHash("hash");
         user.setDisplayName("Someone");
-        for (RoleName name : roles) {
-            Role role = new Role();
-            role.setName(name);
-            user.getRoles().add(role);
-        }
         return new SecurityUserDetails(user).withSession(true, "session-1");
     }
 }

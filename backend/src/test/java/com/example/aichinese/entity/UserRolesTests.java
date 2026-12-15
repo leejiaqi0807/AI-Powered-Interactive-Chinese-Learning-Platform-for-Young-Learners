@@ -1,10 +1,8 @@
 package com.example.aichinese.entity;
 
+import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-import java.util.LinkedHashSet;
-import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,22 +13,14 @@ class UserRolesTests {
 
     @Test
     void anAccountWithARoleHasIt() {
-        User user = new User();
-        Role learner = new Role();
-        learner.setName(RoleName.STUDENT);
-        user.getRoles().add(learner);
+        User user = userWithRoles(7L, RoleName.STUDENT);
 
         assertThat(user.requirePrimaryRole()).isEqualTo(RoleName.STUDENT);
     }
 
     @Test
     void anAccountWithBothRolesUsesTheSamePrimaryRoleAsTheSignInResponse() {
-        Role learner = new Role();
-        learner.setName(RoleName.STUDENT);
-        Role admin = new Role();
-        admin.setName(RoleName.ADMIN);
-        User user = new User();
-        user.setRoles(new LinkedHashSet<>(List.of(learner, admin)));
+        User user = userWithRoles(7L, RoleName.STUDENT, RoleName.ADMIN);
 
         assertThat(user.orderedRoleNames()).containsExactly(RoleName.ADMIN, RoleName.STUDENT);
         assertThat(user.requirePrimaryRole()).isEqualTo(RoleName.ADMIN);
@@ -38,8 +28,7 @@ class UserRolesTests {
 
     @Test
     void anAccountWithoutARoleFailsWithAClearMessage() {
-        User user = new User();
-        user.setId(7L);
+        User user = userWithRoles(7L);
 
         assertThatThrownBy(user::requirePrimaryRole)
                 .isInstanceOf(IllegalStateException.class)

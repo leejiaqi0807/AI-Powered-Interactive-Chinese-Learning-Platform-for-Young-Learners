@@ -107,50 +107,59 @@ function reloadAfterInvite(): void {
 
 defineExpose({ reloadAfterInvite })
 
+async function submitInviteChange(
+  { id, email, sentAt }: AdminInvite,
+  action: InviteAction,
+  stale: () => boolean,
+): Promise<boolean> {
+  try {
+    if (action === 'resend') await resend.send([id, sentAt], (key) => adminUsersApi.invite(email, key))
+    else if (action === 'cancel') await adminUsersApi.cancelInvite(id)
+    else await adminUsersApi.restoreInvite(id)
+  } catch (failure) {
+    if (stale()) return false
+    if (!isWriteOutcomeUnknown(failure)) {
+      actionFailure.value = { reason: failure, fallback: () => t(`adminUsers.${action}InviteFailed`) }
+      const status = apiErrorStatus(failure)
+      const registered = status === 400 && hasServerMessage(failure, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
+      const accepted = status === 409 && hasServerMessage(failure, SERVER_MESSAGE.INVITE_ACCEPTED)
+      if (status === 404 || status === 409 || registered) await invites.reload()
+      if (!stale() && (accepted || registered)) emit('accepted')
+      return false
+    }
+
+    // A cancellation or undo must affect the original link. A resend must issue a different one.
+    const actual = await adminUsersApi.inviteStatus(id).catch(() => null)
+    if (stale()) return false
+    const expectedState = action === 'cancel' ? 'CANCELLED' : 'PENDING'
+    const expectedLink = action === 'resend' ? actual?.sentAt !== sentAt : actual?.sentAt === sentAt
+    if (actual?.state !== expectedState || !actual.sentAt || !expectedLink) {
+      await invites.reload()
+      if (stale()) return false
+      actionFailure.value = { reason: null, fallback: () => t('adminUsers.inviteUnconfirmed') }
+      if (actual?.state === 'REGISTERED') emit('accepted')
+      return false
+    }
+  }
+  return true
+}
+
 async function changeInvite(invite: AdminInvite, action: InviteAction): Promise<void> {
   if (busy.value !== null) return
-  const { id, email, sentAt } = invite
   const stale = guardRequest()
   emit('hideToast')
-  busy.value = { id, action }
+  busy.value = { id: invite.id, action }
   actionFailure.value = null
   try {
-    try {
-      if (action === 'resend') await resend.send(id, (key) => adminUsersApi.invite(email, key))
-      else if (action === 'cancel') await adminUsersApi.cancelInvite(id)
-      else await adminUsersApi.restoreInvite(id)
-    } catch (failure) {
-      if (stale()) return
-      if (!isWriteOutcomeUnknown(failure)) {
-        actionFailure.value = { reason: failure, fallback: () => t(`adminUsers.${action}InviteFailed`) }
-        const status = apiErrorStatus(failure)
-        const registered = status === 400 && hasServerMessage(failure, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
-        const accepted = status === 409 && hasServerMessage(failure, SERVER_MESSAGE.INVITE_ACCEPTED)
-        if (status === 404 || status === 409 || registered) await invites.reload()
-        if (!stale() && (accepted || registered)) emit('accepted')
-        return
-      }
-
-      // A cancellation or undo must affect the original link. A resend must issue a different one.
-      const actual = await adminUsersApi.inviteStatus(id).catch(() => null)
-      if (stale()) return
-      const expectedState = action === 'cancel' ? 'CANCELLED' : 'PENDING'
-      const expectedLink = action === 'resend' ? actual?.sentAt !== sentAt : actual?.sentAt === sentAt
-      if (actual?.state !== expectedState || !expectedLink) {
-        await invites.reload()
-        if (stale()) return
-        actionFailure.value = { reason: null, fallback: () => t('adminUsers.inviteUnconfirmed') }
-        if (actual?.state === 'REGISTERED') emit('accepted')
-        return
-      }
-    }
-    if (stale()) return
+    if (!(await submitInviteChange(invite, action, stale)) || stale()) return
     await invites.reload()
     if (stale()) return
     if (action === 'cancel') {
       emit('toast', t('adminUsers.inviteCancelled'), {
         label: t('common.undo'),
-        run: () => void changeInvite(invite, 'restore'),
+        run: () => {
+          if (!stale()) void changeInvite(invite, 'restore')
+        },
       })
     } else if (action === 'resend') {
       resend.reset()

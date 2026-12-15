@@ -206,7 +206,6 @@
   font-size: var(--type-body-size);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 .practice-set-empty .btn {
@@ -334,7 +333,6 @@
   font-size: var(--type-question-size);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .practice-typing-input.input {
@@ -463,7 +461,6 @@
 .practice-card-hanzi {
   font-size: var(--font-size-6xl);
   line-height: var(--line-height-tight);
-  overflow-wrap: anywhere;
 }
 
 .practice-card-pinyin {
@@ -477,7 +474,6 @@
   font-size: var(--font-size-4xl);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .practice-card-word {
@@ -913,7 +909,6 @@
 
 .practice-mistake-copy p {
   margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .practice-mistake-question {

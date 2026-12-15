@@ -82,11 +82,10 @@ import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiQuizGeneratorResponse } from '@/types/api'
-import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { QUIZ_SIZE } from '@/utils/lessonEditor'
 import { serverMessageOr } from '@/utils/serverMessages'
@@ -118,18 +117,17 @@ const topicField = ref<HTMLInputElement | null>(null)
 const generateButton = ref<HTMLButtonElement | null>(null)
 const questionCount = ref(Math.max(1, props.remaining))
 const generating = ref(false)
-const errorMessage = ref<string | null>(null)
+const { failure, error: errorMessage } = useRequestFailure()
 watch([topic, questionCount], () => {
-  errorMessage.value = null
+  failure.value = null
 })
 
 // The count follows the room left: all of it by default, never more.
-watch(
-  () => props.remaining,
-  (remaining, previous) => {
-    if (remaining > 0 && (questionCount.value > remaining || previous === 0)) questionCount.value = remaining
-  },
-)
+watch([() => props.lessonId, () => props.remaining], ([lesson, remaining], [previousLesson, previous]) => {
+  if (lesson !== previousLesson || previous === 0 || questionCount.value > remaining) {
+    questionCount.value = Math.max(1, remaining)
+  }
+})
 
 const {
   error: topicError,
@@ -137,15 +135,14 @@ const {
   reset: resetTopicError,
 } = useFieldCheck(topic, (value) => (value.trim() ? null : t('lessonEditor.aiDraft.topicMissing')))
 
-const panelSignal = useLessonPanelGuard({
+const guardPanel = useLessonPanelGuard({
   lessonId: () => props.lessonId,
   saving: generating,
   onSaving: (busy) => emit('generating', busy),
   onReset: () => {
     topic.value = ''
-    questionCount.value = Math.max(1, props.remaining)
     resetTopicError()
-    errorMessage.value = null
+    failure.value = null
     generating.value = false
   },
 })
@@ -163,7 +160,7 @@ function focusTarget(): HTMLElement | null {
 defineExpose({ focusTarget })
 
 function retryAvailability(): void {
-  errorMessage.value = null
+  failure.value = null
   void availability.reload()
 }
 
@@ -177,9 +174,10 @@ async function generate(): Promise<void> {
   const requestedCount = Number.isFinite(parsedCount) ? Math.round(parsedCount) : 1
   const clampedCount = Math.min(Math.max(requestedCount, 1), props.remaining)
   const hadFocus = Boolean(formRef.value?.contains(document.activeElement))
-  const signal = panelSignal()
+  const { signal, isCurrent } = guardPanel()
+  if (!isCurrent()) return
   questionCount.value = clampedCount
-  errorMessage.value = null
+  failure.value = null
   generating.value = true
   try {
     const draft = await adminQuizDraftApi.draft({
@@ -189,7 +187,7 @@ async function generate(): Promise<void> {
       numberOfQuestions: clampedCount,
       languagePreference: appLocale.value,
     })
-    if (signal.aborted) return
+    if (!isCurrent()) return
     if (draft.status === 'SUCCESS' && draft.questions.length) {
       emit('quiz-draft', draft)
       return
@@ -198,15 +196,17 @@ async function generate(): Promise<void> {
       // The provider may have been disabled since this panel opened.
       availability.data.value = null
       await availability.reload()
-      if (signal.aborted || !available.value) return
-      errorMessage.value = serverMessageOr(draft.message, t('lessonEditor.aiDraft.unavailable'))
-    } else errorMessage.value = serverMessageOr(draft.message, t('lessonEditor.aiDraft.error'))
+      if (!isCurrent() || !available.value) return
+    }
+    const { status, message } = draft
+    const key = status === 'UNAVAILABLE' ? 'lessonEditor.aiDraft.unavailable' : 'lessonEditor.aiDraft.error'
+    failure.value = { reason: null, fallback: () => serverMessageOr(message, t(key)) }
   } catch (reason) {
-    if (signal.aborted) return
-    errorMessage.value = resolveApiError(reason, t('lessonEditor.aiDraft.error'))
+    if (!isCurrent()) return
+    failure.value = { reason, fallback: () => t('lessonEditor.aiDraft.error') }
   } finally {
     if (!signal.aborted) generating.value = false
   }
-  if (hadFocus) await restoreFocusIfDropped(focusTarget, () => !signal.aborted && !controlsDisabled.value)
+  if (hadFocus) await restoreFocusIfDropped(focusTarget, () => isCurrent() && !controlsDisabled.value)
 }
 </script>

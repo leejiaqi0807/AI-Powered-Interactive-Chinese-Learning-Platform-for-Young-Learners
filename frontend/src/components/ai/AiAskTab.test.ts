@@ -52,10 +52,34 @@ describe('AiAskTab (Ask SparkBot)', () => {
     setAccessToken(null)
   })
 
+  it('masks personal details before the linked question is shortened', async () => {
+    const prefix = '你'.repeat(1992) + ' '
+    const wrapper = mountAsk(prefix + 'person@example.org')
+    const input = wrapper.get<HTMLTextAreaElement>('textarea')
+    expect(input.element.value).toBe(prefix + '[EMAIL]')
+    await wrapper.setProps({ initialQuestion: prefix + '012-345-6789' })
+    expect(input.element.value).toBe(prefix + '[PHONE]')
+  })
+
   it('fills the question box from a link', () => {
     const wrapper = mountAsk('What does 加油 mean?')
 
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('What does 加油 mean?')
+  })
+
+  it.each([true, false])('keeps an unsent draft when trying a sample question (success=%s)', async (success) => {
+    if (success) api.chatStream.mockResolvedValue({ aiResponse: 'Sample answer', status: 'SUCCESS' })
+    else api.chatStream.mockRejectedValue(new Error('offline'))
+    const wrapper = mountAsk()
+    const field = wrapper.get<HTMLTextAreaElement>('textarea')
+    await field.setValue('My unfinished question')
+    const sample = wrapper.get('.ai-thread-empty button')
+    const prompt = sample.text()
+    await sample.trigger('click')
+    await flushPromises()
+
+    expect(api.chatStream).toHaveBeenCalledWith(expect.objectContaining({ message: prompt }), expect.anything())
+    expect(field.element.value).toBe('My unfinished question')
   })
 
   it('does not start a request when the tab closes before its first render finishes', async () => {
@@ -119,13 +143,13 @@ describe('AiAskTab (Ask SparkBot)', () => {
     await flushPromises()
     await askQuestion(wrapper, 'And a reply?')
 
-    expect(api.chatStream.mock.calls[0]![0]).toEqual({
+    expect(api.chatStream.mock.calls[0]?.[0]).toEqual({
       message: 'How do I say thank you?',
       languagePreference: 'en',
       sessionId: undefined,
     })
-    expect(api.chatStream.mock.calls[1]![0]).toMatchObject({ message: 'And a reply?', sessionId: 9 })
-    expect(wrapper.findAll('.ai-message.is-bot .ai-answer')[0]!.text()).toBe('谢谢 (xièxie) means thank you.')
+    expect(api.chatStream.mock.calls[1]?.[0]).toMatchObject({ message: 'And a reply?', sessionId: 9 })
+    expect(wrapper.get('.ai-message.is-bot .ai-answer').text()).toBe('谢谢 (xièxie) means thank you.')
     expect(wrapper.findAll('[data-testid="ai-result-label"]')).toHaveLength(2)
     expect(wrapper.emitted('used')).toHaveLength(2)
   })
@@ -286,7 +310,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(wrapper.findAll('.ai-message')).toHaveLength(0)
 
     await askQuestion(wrapper, 'Second question')
-    expect(api.chatStream.mock.calls[1]![0]).toEqual({
+    expect(api.chatStream.mock.calls[1]?.[0]).toEqual({
       message: 'Second question',
       languagePreference: 'en',
       sessionId: undefined,

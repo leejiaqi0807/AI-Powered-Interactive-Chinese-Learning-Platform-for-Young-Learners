@@ -139,7 +139,7 @@ type AiTab = keyof typeof TABS
 // The route only matches these five tabs; /student/ai redirects to Talk with Xiaomei.
 const tab = computed<AiTab>(() => {
   const value = route.params.tab
-  return typeof value === 'string' && value in TABS ? (value as AiTab) : 'talk'
+  return typeof value === 'string' && Object.hasOwn(TABS, value) ? (value as AiTab) : 'talk'
 })
 
 const quotaReset = computed(() => parseDate(status.value?.dailyQuotaResetsAt))

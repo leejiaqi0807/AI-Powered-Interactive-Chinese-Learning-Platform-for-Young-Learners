@@ -232,6 +232,33 @@ describe('StudentProgressPage', () => {
     expect(detail.text()).toContain('How to earn it')
   })
 
+  it('keeps an open badge in sync when a calendar request refreshes progress', async () => {
+    const base = progressOverview()
+    const april = deferred<typeof base>()
+    api.progress
+      .mockResolvedValueOnce({ ...base, calendar: { ...base.calendar, previousMonth: '2026-04' } })
+      .mockReturnValueOnce(april.promise)
+    const wrapper = await mountPage()
+    await wrapper.get('button[aria-label="Previous month"]').trigger('click')
+    await wrapper.get('[data-testid="badge-XP_STARTER"]').trigger('click')
+    const detail = wrapper.get('[data-testid="badge-detail"]')
+    expect(detail.text()).toContain('Not earned yet')
+
+    april.resolve({
+      ...base,
+      calendar: { ...base.calendar, month: '2026-04' },
+      badges: base.badges.map((badge) =>
+        badge.key === 'XP_STARTER' ? { ...badge, earned: true, earnedAt: '2026-05-18T12:00:00' } : badge,
+      ),
+    })
+    await flushPromises()
+    expect(api.progress.mock.calls).toEqual([[null], ['2026-04']])
+    expect(wrapper.get('[data-testid="badge-XP_STARTER"]').classes()).toContain('is-earned')
+    const refreshed = wrapper.get('[data-testid="badge-detail"]')
+    expect(refreshed.text()).toContain('Earned 18 May 2026')
+    expect(refreshed.text()).not.toContain('Not earned yet')
+  })
+
   it('says when an earned badge was earned', async () => {
     const base = progressOverview()
     api.progress.mockResolvedValue({

@@ -8,7 +8,10 @@ import { auditActionLabel, auditCategoryLabel } from './auditActions'
 function message(key: string): string {
   const [namespace, group, name] = key.split('.')
   expect(namespace).toBe('auditActions')
-  return (auditActionMessages.en as Record<string, Record<string, string>>)[group][name]
+  const messages: Record<string, Record<string, string>> = auditActionMessages.en
+  const value = group && name && messages[group]?.[name]
+  if (!value) throw new Error(`Missing audit message for ${key}`)
+  return value
 }
 
 function knownActionLabel(action: string): string {

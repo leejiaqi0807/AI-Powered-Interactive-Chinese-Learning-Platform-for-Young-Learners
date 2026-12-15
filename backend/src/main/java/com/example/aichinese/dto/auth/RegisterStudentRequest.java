@@ -6,9 +6,9 @@ import static com.example.aichinese.util.TextUtils.normalizeEmail;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import com.example.aichinese.dto.DtoNormalization;
+import com.example.aichinese.dto.RequiredEmail;
 import com.example.aichinese.util.LanguageCodes;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -18,10 +18,7 @@ public record RegisterStudentRequest(
         @Pattern(regexp = DtoNormalization.NO_CONTROL_CHARS_PATTERN, message = "Full name contains unsupported control characters")
         @Size(max = 120, message = "Full name must be at most 120 characters")
         String fullName,
-        @NotBlank(message = "Email is required")
-        @Email(regexp = DtoNormalization.SAFE_EMAIL_CHARS_PATTERN, message = "Email format is invalid")
-        @Size(max = 150, message = "Email must be at most 150 characters")
-        String email,
+        @RequiredEmail String email,
         @NotBlank(message = "Password is required")
         @Size(min = 8, message = "Password must be at least 8 characters")
         @MaxUtf8Bytes

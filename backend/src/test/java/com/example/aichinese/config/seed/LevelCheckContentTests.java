@@ -15,6 +15,7 @@ import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.service.learn.LearnAnswers;
+import com.example.aichinese.util.TextUtils;
 
 /** Pins structural integrity, skill-tier coverage, and zero cross-skill answer leakage in {@link LevelCheckContent}. */
 class LevelCheckContentTests {
@@ -89,7 +90,7 @@ class LevelCheckContentTests {
             if (question.skill().compareTo(LevelCheckSkill.PINYIN) < 0
                     && question.hanzi() != null && !question.hanzi().isBlank()
                     && question.pinyin() != null && !question.pinyin().isBlank()) {
-                exposedHanziWithPinyin.add(question.hanzi().strip());
+                exposedHanziWithPinyin.add(TextUtils.normalizeAnswerText(question.hanzi()));
             }
         }
 
@@ -97,7 +98,7 @@ class LevelCheckContentTests {
             if (question.status() == PublishStatus.PUBLISHED && question.skill() == LevelCheckSkill.PINYIN) {
                 assertThat(exposedHanziWithPinyin)
                         .as("PINYIN question for %s must not have its pinyin revealed by an earlier skill", question.hanzi())
-                        .doesNotContain(question.hanzi().strip());
+                        .doesNotContain(TextUtils.normalizeAnswerText(question.hanzi()));
             }
         }
     }

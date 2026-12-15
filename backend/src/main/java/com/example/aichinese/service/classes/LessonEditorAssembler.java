@@ -225,19 +225,20 @@ class LessonEditorAssembler {
         if (!type.isOptionBased()) {
             return notBlank(question.correctAnswerText());
         }
-        // The editor keeps every answer of a question different and non-blank (LessonQuizEditor#validateQuestion).
+        // Recheck older drafts that may predate the current editor validation.
         List<AdminClassResponses.QuestionOption> options = question.options();
         if (type == QuizQuestionType.TRUE_FALSE ? options.size() != 2 : options.size() < 2) {
             return false;
         }
-        return options.stream().filter(AdminClassResponses.QuestionOption::correct).count() == 1;
+        return options.stream().filter(AdminClassResponses.QuestionOption::correct).count() == 1
+                && TextUtils.hasDistinctOptionLabels(options.stream().map(AdminClassResponses.QuestionOption::text).toList());
     }
 
     private static boolean activityHasMaterial(AdminClassResponses.Activity activity, boolean keyPhrasesAdded) {
         return switch (activity.type()) {
             case FLASHCARDS -> !activity.cards().isEmpty() || keyPhrasesAdded;
             case TRACING -> !activity.characters().isEmpty();
-            case MATCHING -> !activity.pairs().isEmpty();
+            case MATCHING -> LessonActivityEditor.matchingChoiceProblem(activity.pairs()) == null;
         };
     }
 

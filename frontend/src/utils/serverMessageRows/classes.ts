@@ -59,11 +59,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     'Pelajaran ini tiada perubahan untuk dibuang.',
     '该课时没有可放弃的更改。',
   ],
-  [
-    'There are no unpublished changes to publish.',
-    'Tiada perubahan yang belum diterbitkan untuk diterbitkan.',
-    '没有尚未发布的更改可以发布。',
-  ],
+  ['There are no unpublished changes to publish.', 'Tiada perubahan baharu untuk diterbitkan.', '没有可发布的新更改。'],
   ['Lesson title is required.', 'Tajuk pelajaran diperlukan.', '请填写课时标题。'],
   [
     'Chinese is required for every key phrase.',

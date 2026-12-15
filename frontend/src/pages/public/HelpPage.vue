@@ -236,7 +236,7 @@ const railTopics = [...TOPICS, { id: 'contact', icon: 'mail', title: 'shell.foot
 const route = useRoute()
 
 const { t } = useLocalMessages({ help: helpMessages, opsLabels: opsLabelMessages })
-const { toast, showToast } = useToast()
+const { toast, showToast, hideToast } = useToast()
 
 // Search: filters the questions on the page by the words shown in the current language.
 
@@ -346,7 +346,8 @@ const { error: messageError, validate: validateMessage } = useFieldCheck(toRef(f
   value.trim() ? null : 'help.messageRequired',
 )
 const hasErrors = computed(() => Boolean(emailError.value || messageError.value))
-const submission = retryableSubmission()
+// The visitor endpoint has no account owner. A login in another tab must not create a second ticket.
+const submission = retryableSubmission('public')
 const sending = ref(false)
 /** Why the last send failed; the banner's text is built from it, so it follows a language switch. */
 const sendFailure = shallowRef<{ reason: unknown; payload: VisitorSupportMessage; outcomeUnknown: boolean } | null>(
@@ -435,6 +436,7 @@ async function submit(): Promise<void> {
 
 /** Back to the form, in the same place: the address and topic stay, the message starts empty. */
 async function sendAnother(): Promise<void> {
+  hideToast()
   sentEmail.value = null
   form.message = ''
   await nextTick()

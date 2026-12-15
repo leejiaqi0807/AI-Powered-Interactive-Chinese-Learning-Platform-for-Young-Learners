@@ -5,6 +5,7 @@ import { RouterView } from 'vue-router'
 import { setAccessToken } from '@/api/http'
 import { setLocale } from '@/plugins/i18n'
 import { testRouter, mountAtRoute } from '@/test/routes'
+import { itemAt } from '@/test/itemAt'
 import { buttonNamed, checkChoice, deferred } from '@/test/helpers'
 import {
   checkDone,
@@ -156,7 +157,7 @@ describe('StudentSetupPage', () => {
     await flushPromises()
 
     expect(api.build).toHaveBeenCalledOnce()
-    const payload = api.build.mock.calls[0][0]
+    const payload = itemAt(api.build.mock.calls, 0)[0]
     expect(payload.goal).toEqual({
       reason: 'TRAVEL',
       reasonText: null,
@@ -284,7 +285,7 @@ describe('StudentSetupPage', () => {
     await primary(wrapper)
     await startWithoutCheck(wrapper)
     await flushPromises()
-    expect(api.build.mock.calls[0][0].goal.deadline).toBeNull()
+    expect(itemAt(api.build.mock.calls, 0)[0].goal.deadline).toBeNull()
   })
 
   it('chooses "No date" from the calendar too', async () => {
@@ -378,7 +379,11 @@ describe('StudentSetupPage', () => {
     await buildTravelPlan(wrapper)
 
     expect(api.next).not.toHaveBeenCalled()
-    expect(api.build.mock.calls[0][0].levelCheck).toEqual({ selfLevel: 'NEW_TO_MANDARIN', skipped: true, answers: [] })
+    expect(itemAt(api.build.mock.calls, 0)[0].levelCheck).toEqual({
+      selfLevel: 'NEW_TO_MANDARIN',
+      skipped: true,
+      answers: [],
+    })
   })
 
   it('starts a learner who picks Pre-HSK from the first lesson, and says the check was skipped', async () => {
@@ -402,7 +407,11 @@ describe('StudentSetupPage', () => {
     expect(wrapper.get('.focus-topbar-label').text()).toBe('Your plan')
     expect(wrapper.find('#plan-building-title').exists()).toBe(false)
     await flushPromises()
-    expect(api.build.mock.calls[0][0].levelCheck).toEqual({ selfLevel: 'NEW_TO_MANDARIN', skipped: true, answers: [] })
+    expect(itemAt(api.build.mock.calls, 0)[0].levelCheck).toEqual({
+      selfLevel: 'NEW_TO_MANDARIN',
+      skipped: true,
+      answers: [],
+    })
 
     // S1.25: the result says the check was skipped instead of what the learner can already do.
     expect(wrapper.get('.plan-result-level').text()).toBe('Pre-HSK (New)')
@@ -625,7 +634,7 @@ describe('StudentSetupPage', () => {
     await flushPromises()
 
     expect(api.build).toHaveBeenCalledTimes(2)
-    expect(api.build.mock.calls[1][0]).toEqual(api.build.mock.calls[0][0])
+    expect(itemAt(api.build.mock.calls, 1)[0]).toEqual(itemAt(api.build.mock.calls, 0)[0])
     expect(wrapper.find('[data-testid="plan-start-error"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
     await primary(wrapper)
@@ -687,6 +696,10 @@ describe('StudentSetupPage', () => {
     )
     expect(wrapper.find('[data-testid="setup-build-again"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="setup-primary"]').text()).toBe('Start my path')
+    setLocale('zh-CN')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="plan-start-error"]').text()).toBe('暂时无法确认学习路径是否已开启，请重试。')
+    expect(api.confirm).toHaveBeenCalledOnce()
   })
 
   it.each(['confirm', 'skip'] as const)(
@@ -725,6 +738,38 @@ describe('StudentSetupPage', () => {
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('We couldn’t confirm whether you left setup.')
     expect(router.currentRoute.value.name).toBe('student-setup')
+    setLocale('zh-CN')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[role="alert"]').text()).toBe('暂时无法确认是否已退出计划设置，请重试。')
+    expect(api.skip).toHaveBeenCalledOnce()
+  })
+
+  it('keeps an edited goal when a missing draft also requires a new level check', async () => {
+    api.next
+      .mockResolvedValueOnce(checkStep())
+      .mockResolvedValueOnce(checkDone())
+      .mockResolvedValueOnce(checkStep())
+      .mockResolvedValueOnce(checkDone())
+    const { wrapper } = await mountPage()
+    await completeLevelCheck(wrapper)
+    await primary(wrapper)
+    await primary(wrapper)
+    api.updateGoal.mockRejectedValueOnce(apiStatusError(409, 'Build your learning plan first.'))
+    api.build.mockRejectedValueOnce(apiStatusError(400, 'Start the level check again.'))
+    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="date-none"]').trigger('click')
+    await wrapper.get('textarea').setValue('Study in Beijing.')
+    await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="setup-restart-check"]').trigger('click')
+    await flushPromises()
+    await checkChoice(wrapper, 1)
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    await flushPromises()
+    await primary(wrapper)
+    await primary(wrapper)
+    expect(api.build.mock.calls.at(-1)![0].goal).toMatchObject({ deadline: null, goalText: 'Study in Beijing.' })
   })
 
   it('explains a failed build and builds again', async () => {

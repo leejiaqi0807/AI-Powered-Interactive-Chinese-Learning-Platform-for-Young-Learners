@@ -31,17 +31,17 @@ public final class PersonalDataRedactor {
 
     // A mailbox can touch Chinese prose. Treat a preceding Han run as prose unless it ends at the @.
     // Prefer a Latin suffix to keep following Han text, and cap domain-label repetition on long messages.
-    private static final String MAILBOX_CHAR = "(?:(?!\\p{IsHan})[\\p{L}\\p{M}\\p{Nd}.!#$%&'*+/=?^_`{|}~-])";
-    private static final String DOMAIN_CHAR = "[\\p{L}\\p{M}\\p{Nd}-]";
+    private static final String MAILBOX_CHAR = "(?:(?!\\p{IsHan})[\\p{L}\\p{M}\\p{Nd}.．＋＿－!#$%&'*+/=?^_`{|}~-])";
+    private static final String DOMAIN_CHAR = "[\\p{L}\\p{M}\\p{Nd}－-]";
     private static final String QUOTED_MAILBOX = "\"(?:[^\"\\\\\\r\\n]|\\\\[^\\r\\n]){1,64}\"";
-    private static final String DOTTED_DOMAIN = DOMAIN_CHAR + "++(?:\\." + DOMAIN_CHAR + "++){0,63}\\."
+    private static final String DOTTED_DOMAIN = DOMAIN_CHAR + "++(?:[.．]" + DOMAIN_CHAR + "++){0,63}[.．]"
             + "(?:[xX][nN]--[a-zA-Z0-9-]++|[\\p{IsLatin}\\p{M}]{2,}+|[\\p{L}\\p{M}]{2,}+)";
     private static final String ADDRESS_LITERAL = "\\[(?:[0-9]{1,3}(?:\\.[0-9]{1,3}){3}|[iI][pP][vV]6:[0-9a-fA-F:.]{2,45})\\]";
     // Match one local mail domain label without swallowing Chinese prose or the start of a dotted domain.
-    private static final String LOCAL_DOMAIN = "(?:[\\p{IsLatin}\\p{M}\\p{Nd}-]{1,63}+(?=\\p{IsHan})|"
-            + DOMAIN_CHAR + "{1,63}+(?!" + DOMAIN_CHAR + "|\\." + DOMAIN_CHAR + "))";
+    private static final String LOCAL_DOMAIN = "(?:[\\p{IsLatin}\\p{M}\\p{Nd}－-]{1,63}+(?=\\p{IsHan})|"
+            + DOMAIN_CHAR + "{1,63}+(?!" + DOMAIN_CHAR + "|[.．]" + DOMAIN_CHAR + "))";
     private static final Pattern EMAIL_PATTERN = Pattern.compile(
-            "(?:" + QUOTED_MAILBOX + "|(?<!" + MAILBOX_CHAR + ")" + MAILBOX_CHAR + "++|(?<!\\p{IsHan})\\p{IsHan}++)@"
+            "(?:" + QUOTED_MAILBOX + "|(?<!" + MAILBOX_CHAR + ")" + MAILBOX_CHAR + "++|(?<!\\p{IsHan})\\p{IsHan}++)[@＠]"
                     + "(?:" + ADDRESS_LITERAL + "|" + DOTTED_DOMAIN + "|" + LOCAL_DOMAIN + ")");
 
     private static final String SEP = "[ \\u00A0\\u202F\\u3000\\u2011\\u2013－-]";
@@ -78,7 +78,14 @@ public final class PersonalDataRedactor {
         return PHONE.matcher(withoutIdNumbers).replaceAll(PHONE_PLACEHOLDER);
     }
 
+    /** Remove invisible controls before matching contacts, and redact before a length limit can split an identifier. */
+    public static String sanitizeAndRedact(String value, int maxLength) {
+        String redacted = redact(AiInputSanitizer.sanitizeUnbounded(value));
+        return TextUtils.trimToNull(TextUtils.safeTruncate(redacted, maxLength));
+    }
+
     static String redactEmails(String text, String replacement) {
-        return text.indexOf('@') < 0 ? text : EMAIL_PATTERN.matcher(text).replaceAll(replacement);
+        return text.indexOf('@') < 0 && text.indexOf('＠') < 0
+                ? text : EMAIL_PATTERN.matcher(text).replaceAll(replacement);
     }
 }

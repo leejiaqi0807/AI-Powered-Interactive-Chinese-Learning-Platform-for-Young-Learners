@@ -42,10 +42,10 @@ describe('AI Helper wrappers', () => {
       'DELETE /ai/conversation/memory/3',
       'POST /ai/conversation/memory/3/restore',
     ])
-    expect(calls[1]!.data).toEqual({ scenario: 'CAFE', turns, message: '我要一杯奶茶', languagePreference: 'en' })
-    expect(calls[5]!.params).toEqual({ page: 0, size: 5 })
-    expect(calls[8]!.params).toEqual({ page: 1, size: 20 })
-    expect(calls[9]!.data).toEqual({ featureKey: 'STORY_GENERATOR', reasonCategory: 'UNCLEAR_EXPLANATION' })
+    expect(calls[1]?.data).toEqual({ scenario: 'CAFE', turns, message: '我要一杯奶茶', languagePreference: 'en' })
+    expect(calls[5]?.params).toEqual({ page: 0, size: 5 })
+    expect(calls[8]?.params).toEqual({ page: 1, size: 20 })
+    expect(calls[9]?.data).toEqual({ featureKey: 'STORY_GENERATOR', reasonCategory: 'UNCLEAR_EXPLANATION' })
   })
 
   it('fits both report snapshots into the server fields without splitting a Han character', async () => {
@@ -61,8 +61,26 @@ describe('AI Helper wrappers', () => {
       },
       'report-2',
     )
-    expect(calls[0]!.params).toEqual({ operationId: 'report-2' })
-    expect(calls[0]!.data).toMatchObject({ promptSnapshot: prompt, aiResponseSnapshot: reply })
+    expect(calls[0]?.params).toEqual({ operationId: 'report-2' })
+    expect(calls[0]?.data).toMatchObject({ promptSnapshot: prompt, aiResponseSnapshot: reply })
+  })
+
+  it('redacts contact details before the snapshot limit cuts through them', async () => {
+    const calls = installAxiosCapture()
+    const prefix = '文'.repeat(3992) + ' '
+    await aiHelperApi.report(
+      {
+        featureKey: 'STORY_GENERATOR',
+        reasonCategory: 'UNCLEAR_EXPLANATION',
+        promptSnapshot: prefix + 'learner@example.com',
+        aiResponseSnapshot: prefix + '012-345 6789',
+      },
+      'report-3',
+    )
+    expect(calls[0]?.data).toMatchObject({
+      promptSnapshot: prefix + '[EMAIL]',
+      aiResponseSnapshot: prefix + '[PHONE]',
+    })
   })
 
   it('uploads a practice check as multipart form data', async () => {
@@ -89,13 +107,13 @@ describe('AI Helper wrappers', () => {
       'POST /ai/practice-checks',
       'POST /ai/practice-checks',
     ])
-    const recordingForm = calls[0]!.data as FormData
+    const recordingForm = calls[0]?.data as FormData
     expect(recordingForm.get('type')).toBe('RECORDING')
     expect(recordingForm.get('targetText')).toBe('谢谢')
     expect(recordingForm.get('operationId')).toBe('check-1')
     expect(recordingForm.get('lessonId')).toBe('12')
-    expect((recordingForm.get('file') as File).name).toBe('xie-xie.webm')
-    const photoForm = calls[1]!.data as FormData
+    expect(recordingForm.get('file')).toBe(recording)
+    const photoForm = calls[1]?.data as FormData
     expect(photoForm.get('type')).toBe('HANDWRITING')
     expect(photoForm.has('lessonId')).toBe(false)
     expect(photoForm.get('languagePreference')).toBe('zh-CN')
@@ -188,7 +206,7 @@ describe('admin AI wrappers', () => {
       { method: 'GET', url: '/admin/ai/hints', params: undefined, data: undefined },
       { method: 'PUT', url: '/admin/ai/hints', params: { expectedRevision: 'rules-version' }, data: { levels } },
     ])
-    expect(calls[4]!.params).toEqual({ featureType: 'CHAT_TUTOR', userRole: 'STUDENT', page: 2, size: 10 })
+    expect(calls[4]?.params).toEqual({ featureType: 'CHAT_TUTOR', userRole: 'STUDENT', page: 2, size: 10 })
   })
 
   it('maps the AI provider settings to /admin/ai/providers with the revision, the source feature and a longer test wait', async () => {
@@ -236,6 +254,6 @@ describe('admin AI wrappers', () => {
     expect(calls).toMatchObject([
       { url: '/admin/ai/usage-logs/export', params: { status: 'FAILED' }, responseType: 'blob' },
     ])
-    expect(calls[0]!.params).toEqual({ status: 'FAILED' })
+    expect(calls[0]?.params).toEqual({ status: 'FAILED' })
   })
 })

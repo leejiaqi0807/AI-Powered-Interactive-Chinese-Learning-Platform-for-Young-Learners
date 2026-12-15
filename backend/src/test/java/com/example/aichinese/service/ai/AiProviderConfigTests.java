@@ -12,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.entity.enums.AiFeature;
+
 /** The selected wire protocol, endpoint and model defaults must agree for each provider. */
 class AiProviderConfigTests {
 

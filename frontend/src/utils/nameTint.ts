@@ -4,5 +4,5 @@ const TINTS = ['violet', 'blue', 'teal', 'green', 'amber', 'rose'] as const
 export function nameTint(name: string): (typeof TINTS)[number] {
   let sum = 0
   for (const character of name.trim()) sum += character.codePointAt(0) ?? 0
-  return TINTS[sum % TINTS.length]
+  return TINTS[sum % TINTS.length]!
 }

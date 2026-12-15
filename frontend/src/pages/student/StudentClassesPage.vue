@@ -154,7 +154,7 @@ const undoError = computed(() => {
   const failure = undoFailure.value
   if (!failure) return null
   if (failure === 'unconfirmed') {
-    return overview.value && resource.error.value ? t('studentClasses.membershipUnconfirmed') : null
+    return overview.value && resource.error.value ? t('common.membershipUnconfirmed') : null
   }
   return resolveApiError(failure.reason, t('studentClasses.mine.undoError', { title: failure.title }))
 })

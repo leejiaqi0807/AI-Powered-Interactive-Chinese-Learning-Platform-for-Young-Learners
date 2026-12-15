@@ -1,8 +1,9 @@
-import { computed, onBeforeUnmount, reactive, ref, watch, type Ref } from 'vue'
+import { computed, reactive, ref, watch, type Ref } from 'vue'
 
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { HintStep, PracticeType } from '@/types/learn'
 
 interface StuckHintOptions {
@@ -26,6 +27,7 @@ interface StuckHintOptions {
 export function useStuckHint(options: StuckHintOptions) {
   /** The student's setting and level rule, shared by every player; null while it loads (no hints yet). */
   const { settings } = useHintSettings()
+  const isStale = useStaleGuard().guardRequest()
   const hint = ref<HintStep | null>(null)
   const loading = ref(false)
   const { failure, error, errorStatus } = useRequestFailure()
@@ -72,21 +74,21 @@ export function useStuckHint(options: StuckHintOptions) {
 
   async function show(): Promise<void> {
     const itemId = budgetId.value
-    if (itemId === null || loading.value || !available.value || !options.open.value) return
+    if (isStale() || itemId === null || loading.value || !available.value || !options.open.value) return
     const myRun = runVersion.value
     const mine = ++itemRequest
     loading.value = true
     failure.value = null
     try {
       const loaded = await options.load()
-      if (myRun !== runVersion.value) return
+      if (isStale() || myRun !== runVersion.value) return
       // Given by the server, so it counts against the set's hints even when the student has moved on to another item.
       usedItems.add(itemId)
       // The item may have been answered, completed, or left while the hint was on its way.
       if (mine !== itemRequest || !options.open.value) return
       hint.value = loaded
     } catch (reason) {
-      if (mine !== itemRequest || !options.open.value) return
+      if (isStale() || mine !== itemRequest || !options.open.value) return
       failure.value = { reason }
     } finally {
       if (mine === itemRequest) loading.value = false
@@ -98,11 +100,6 @@ export function useStuckHint(options: StuckHintOptions) {
     usedItems.clear()
     clearItem()
   }
-
-  onBeforeUnmount(() => {
-    runVersion.value += 1
-    itemRequest += 1
-  })
 
   return {
     mode,

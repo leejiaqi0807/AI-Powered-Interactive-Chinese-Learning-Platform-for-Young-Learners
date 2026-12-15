@@ -105,7 +105,7 @@ const counterLabel = computed(() => {
     return t('practice.strokesOf', { drawn: strokes, total: strokes }, strokes)
   }
   if (type === 'MATCHING') return t('practice.pairedOf', { paired: total, total })
-  if (type === 'FLASHCARDS') return t('practice.cardsOf', { count: total, total })
+  if (type === 'FLASHCARDS') return t('practice.cardsOf', total)
   // A skipped item is not answered.
   return t('practice.answeredOf', { answered: props.tally?.answered ?? total, total })
 })

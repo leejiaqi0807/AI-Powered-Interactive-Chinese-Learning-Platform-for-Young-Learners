@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { adminAiQuizDraft, draftLesson, editorActivity, editorQuestion } from '@/test/lessonEditorFixtures'
+import { itemAt } from '@/test/itemAt'
 import type { EditorQuestion, LessonEditor } from '@/types/adminClasses'
 
 import {
@@ -61,14 +62,16 @@ describe('quizDraftToQuestionPayloads (FRAI05)', () => {
       correctAnswerText: '我要一杯茶。',
       aiDraft: true,
     })
-    expect(drafts[0].options?.filter((option) => option.correctOption).map((option) => option.optionText)).toEqual([
-      '我要一杯茶。',
-    ])
-    expect(drafts[2].questionType).toBe('TRUE_FALSE')
+    expect(
+      itemAt(drafts, 0)
+        .options?.filter((option) => option.correctOption)
+        .map((option) => option.optionText),
+    ).toEqual(['我要一杯茶。'])
+    expect(itemAt(drafts, 2).questionType).toBe('TRUE_FALSE')
   })
 
   it('reads the type the AI wrote and falls back to multiple choice when options or media do not match', () => {
-    const [fillBlank, essay, threeOptionTrueFalse, listenChoose, matchImage] = quizDraftToQuestionPayloads({
+    const drafts = quizDraftToQuestionPayloads({
       ...adminAiQuizDraft,
       questions: [
         { questionText: 'Fill in the blank', questionType: 'fill blank', options: ['好', '坏'], correctAnswer: '好' },
@@ -93,12 +96,13 @@ describe('quizDraftToQuestionPayloads (FRAI05)', () => {
         },
       ],
     })
-    expect(fillBlank.questionType).toBe('FILL_BLANK')
-    expect(fillBlank.options).toEqual([])
-    expect(essay.questionType).toBe('MULTIPLE_CHOICE')
-    expect(threeOptionTrueFalse.questionType).toBe('MULTIPLE_CHOICE')
-    expect(listenChoose.questionType).toBe('MULTIPLE_CHOICE')
-    expect(matchImage.questionType).toBe('MULTIPLE_CHOICE')
+    expect(drafts).toMatchObject([
+      { questionType: 'FILL_BLANK', options: [] },
+      { questionType: 'MULTIPLE_CHOICE' },
+      { questionType: 'MULTIPLE_CHOICE' },
+      { questionType: 'MULTIPLE_CHOICE' },
+      { questionType: 'MULTIPLE_CHOICE' },
+    ])
   })
 
   it('marks the correct option for letter answer keys', () => {
@@ -113,16 +117,16 @@ describe('quizDraftToQuestionPayloads (FRAI05)', () => {
         },
       ],
     })
-    expect(draft.correctAnswerText).toBe('Canteen')
-    expect(draft.options?.map((option) => option.correctOption)).toEqual([false, true])
+    expect(draft?.correctAnswerText).toBe('Canteen')
+    expect(draft?.options?.map((option) => option.correctOption)).toEqual([false, true])
   })
 
   it('marks only the literal answer when another option differs by Chinese punctuation', () => {
     const [draft] = quizDraftToQuestionPayloads({
       ...adminAiQuizDraft,
-      questions: [{ ...adminAiQuizDraft.questions[0], options: ['茶。', '茶', '水'], correctAnswer: '茶' }],
+      questions: [{ ...itemAt(adminAiQuizDraft.questions, 0), options: ['茶。', '茶', '水'], correctAnswer: '茶' }],
     })
-    expect(draft.options?.map((option) => option.correctOption)).toEqual([false, true, false])
+    expect(draft?.options?.map((option) => option.correctOption)).toEqual([false, true, false])
   })
 })
 
@@ -260,8 +264,8 @@ describe('lessonPublishBlocker', () => {
     const editor = readyLesson({ status: 'DRAFT' })
     const activity = editor.activities.find((item) => item.type === 'MATCHING')!
     editor.checklist.activitiesComplete = false
-    const first = activity.pairs[0]
-    for (const pairs of [[first], [first, { ...activity.pairs[1], meaning: 'ＳＣＨ ＯＯＬ' }]]) {
+    const first = itemAt(activity.pairs, 0)
+    for (const pairs of [[first], [first, { ...itemAt(activity.pairs, 1), meaning: 'ＳＣＨ ＯＯＬ' }]]) {
       activity.pairs = pairs
       expect(lessonPublishBlocker(editor, { title: 'Edited', keyPhrases: editor.keyPhrases }, true)).toEqual({
         kind: 'missingParts',
@@ -273,9 +277,9 @@ describe('lessonPublishBlocker', () => {
   it('identifies quiz questions whose required recording or picture is missing', () => {
     const editor = readyLesson()
     editor.checklist.quizReady = false
-    const [listening, image] = editor.quiz!.questions
-    listening.type = 'LISTEN_CHOOSE'
-    image.type = 'MATCH_WORD_IMAGE'
+    const questions = editor.quiz!.questions
+    itemAt(questions, 0).type = 'LISTEN_CHOOSE'
+    itemAt(questions, 1).type = 'MATCH_WORD_IMAGE'
     expect(lessonPublishBlocker(editor, { title: editor.title, keyPhrases: editor.keyPhrases }, false)).toEqual({
       kind: 'questionMedia',
       numbers: [1, 2],

@@ -106,14 +106,12 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         assertThat(today.path("count").asLong()).isPositive();
 
         Long id = user(email).getId();
-        jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = 'ADMIN'", id);
-        JsonNode bothRoles = analyticsData(adminToken);
-        assertThat(bothRoles.at("/numbers/users/total")).isEqualTo(users.path("total"));
-        assertThat(bothRoles.at("/numbers/users/admins").asLong()).isEqualTo(users.path("admins").asLong() + 1);
-        assertThat(bothRoles.path("newRegistrations")).isEqualTo(after.path("newRegistrations"));
-
-        // Back to a learner only: the extra admin must not reach other tests.
-        jdbc.update("delete from user_roles where user_id = ? and role_id = (select id from roles where name = 'ADMIN')", id);
+        try (var ignored = temporaryAdminRole(id)) {
+            JsonNode bothRoles = analyticsData(adminToken);
+            assertThat(bothRoles.at("/numbers/users/total")).isEqualTo(users.path("total"));
+            assertThat(bothRoles.at("/numbers/users/admins").asLong()).isEqualTo(users.path("admins").asLong() + 1);
+            assertThat(bothRoles.path("newRegistrations")).isEqualTo(after.path("newRegistrations"));
+        }
         assertThat(analyticsData(adminToken).at("/numbers/users")).isEqualTo(users);
     }
 

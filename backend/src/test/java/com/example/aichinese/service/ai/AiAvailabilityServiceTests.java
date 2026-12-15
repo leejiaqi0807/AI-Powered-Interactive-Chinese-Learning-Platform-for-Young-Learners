@@ -1,7 +1,6 @@
 package com.example.aichinese.service.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -58,6 +57,7 @@ class AiAvailabilityServiceTests {
 
         properties.setApiKey("replacement");
         assertThat(service.resolveAll().values()).filteredOn(route -> route.feature().kind().textProvider())
+                .isNotEmpty()
                 .allSatisfy(route -> assertThat(route.text().apiKey()).isEqualTo("replacement"));
         verify(properties, times(2)).getApiKey();
     }
@@ -87,7 +87,7 @@ class AiAvailabilityServiceTests {
         assertThat(service.resolve(AiFeature.QUIZ_GENERATOR).available()).isTrue();
 
         properties.setEnableRealProvider(false);
-        assertThat(service.resolveAll().values()).allSatisfy(route -> {
+        assertThat(service.resolveAll().values()).hasSize(AiFeature.values().length).allSatisfy(route -> {
             assertThat(route.available()).isFalse();
             assertThat(route.problem()).isEqualTo(AiFeatureProblem.MASTER_SWITCH_OFF);
             assertThat(route.text()).isNull();

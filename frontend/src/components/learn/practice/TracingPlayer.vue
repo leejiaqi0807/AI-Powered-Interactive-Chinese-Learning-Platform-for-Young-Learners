@@ -129,18 +129,21 @@ const canvasStyle = scrollable
 const byCharacter = computed(() => {
   const counts = props.set.characterStrokes
   if (!counts || glyphs.length < 2 || counts.length !== glyphs.length) return null
-  const drawn = counts.map(() => 0)
+  const cells = counts.map((total) => ({ total, drawn: 0 }))
   for (const [first] of strokes.value) {
-    if (first) drawn[Math.min(counts.length - 1, Math.max(0, Math.floor(first.x / PAD_CELL)))] += 1
+    if (!first) continue
+    const index = Math.min(cells.length - 1, Math.max(0, Math.floor(first.x / PAD_CELL)))
+    cells[index]!.drawn++
   }
-  const open = counts.findIndex((needed, at) => drawn[at] < needed)
+  const open = cells.findIndex(({ drawn, total }) => drawn < total)
   const at = open < 0 ? counts.length - 1 : open
+  const { drawn, total } = cells[at]!
   return {
     complete: open < 0,
     character: at + 1,
     characters: counts.length,
-    drawn: Math.min(drawn[at], counts[at]),
-    total: counts[at],
+    drawn: Math.min(drawn, total),
+    total,
   }
 })
 

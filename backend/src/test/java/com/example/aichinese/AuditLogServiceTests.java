@@ -58,6 +58,20 @@ class AuditLogServiceTests {
     }
 
     @Test
+    void userLabelsStayInTheAuditTrailAndOutOfDiagnosticStrings() {
+        User user = actor();
+        user.setDisplayName("Private display name");
+        var target = AuditLogService.AuditTarget.user(user);
+        assertThat(target.toString()).doesNotContain(user.getDisplayName());
+
+        service.record(user, ACTION_TYPE, target, null, "Profile updated");
+        AuditLog saved = savedAuditLog();
+        assertThat(saved.getTargetType()).isEqualTo(AuditLogService.TARGET_USER);
+        assertThat(saved.getTargetId()).isEqualTo(ACTOR_ID);
+        assertThat(saved.getTargetLabel()).isEqualTo(user.getDisplayName());
+    }
+
+    @Test
     void recordUsesPrincipalSnapshotAndManagedUserReference() {
         User actorReference = actor();
         when(userRepository.getReferenceById(ACTOR_ID)).thenReturn(actorReference);

@@ -57,7 +57,8 @@ export const aiTalkMessages = {
     typeReplyPlaceholder: 'Type your reply in Chinese…',
     micAskTalk:
       'Your browser asks for microphone access and turns your speech into text. Xiaomei replies to that text.',
-    micDenied: 'Microphone blocked or not found. Allow it from the lock icon in the address bar.',
+    micDenied:
+      'Microphone blocked or not found. Check your microphone and allow access in your browser’s site settings.',
     micNoSpeech: 'We didn’t catch that. Click the mic and speak a little longer.',
     micUnavailable: 'Your browser can’t listen here. Type your reply instead.',
     xiaomeiError: 'Xiaomei couldn’t reply. Please try again.',
@@ -143,7 +144,8 @@ export const aiTalkMessages = {
     typeReplyPlaceholder: 'Taip balasan anda dalam bahasa Cina…',
     micAskTalk:
       'Pelayar anda meminta akses mikrofon dan menukar pertuturan anda kepada teks. Xiaomei membalas teks itu.',
-    micDenied: 'Mikrofon disekat atau tidak ditemui. Benarkannya melalui ikon kunci di bar alamat.',
+    micDenied:
+      'Mikrofon disekat atau tidak ditemui. Semak mikrofon anda dan benarkan akses dalam tetapan laman pelayar anda.',
     micNoSpeech: 'Kami tidak dapat menangkapnya. Tekan mikrofon dan bercakap sedikit lebih lama.',
     micUnavailable: 'Pelayar anda tidak dapat mendengar di sini. Taip balasan anda.',
     xiaomeiError: 'Xiaomei tidak dapat membalas. Sila cuba lagi.',
@@ -234,7 +236,7 @@ export const aiTalkMessages = {
     typeReplyLabel: '你的中文回答',
     typeReplyPlaceholder: '用中文输入你的回答…',
     micAskTalk: '浏览器会请求使用麦克风，并把你说的话转成文字。小美会根据这些文字回复你。',
-    micDenied: '麦克风被阻止或未找到。请点地址栏里的锁形图标允许使用。',
+    micDenied: '麦克风被阻止或未找到。请检查麦克风连接，并在浏览器的网站设置中允许访问。',
     micNoSpeech: '没有听清。请点一下麦克风，说得长一点。',
     micUnavailable: '你的浏览器在这里无法听写。请改用打字。',
     xiaomeiError: '小美暂时无法回答，请再试一次。',

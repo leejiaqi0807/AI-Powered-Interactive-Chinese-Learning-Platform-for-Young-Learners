@@ -515,9 +515,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         api.uploadLessonVideo(admin, published.lessonId(), "Working copy video");
         long draftId = lessonRepository.findByRevisionOfId(published.lessonId()).orElseThrow().getId();
         long draftUpload = classContent.video(draftId).orElseThrow().getUploadedFile().getId();
-        String storedName = jdbc.queryForObject("select stored_file_name from uploaded_files where id = ?",
-                String.class, draftUpload);
-        Path draftFile = Path.of(uploadProperties.getRecordedVideoDirectory(), storedName);
+        Path draftFile = recordedVideo(draftUpload);
         assertThat(draftFile).hasBinaryContent(TestUploadFixtures.minimalMp4());
         mockMvc.perform(api.authDelete(lesson + "/revision", admin))
                 .andExpect(status().isOk())
@@ -535,9 +533,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("This lesson has no changes to discard."));
 
         // Replacing an unwatched published video removes the superseded video row and file on disk after publish.
-        String liveStoredName = jdbc.queryForObject("select stored_file_name from uploaded_files where id = ?",
-                String.class, liveUpload);
-        Path liveFile = Path.of(uploadProperties.getRecordedVideoDirectory(), liveStoredName);
+        Path liveFile = recordedVideo(liveUpload);
         assertThat(liveFile).exists();
         api.uploadLessonVideo(admin, published.lessonId(), "Replaced video");
         mockMvc.perform(api.authPost(lesson + "/publish", admin))
@@ -598,11 +594,13 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         String lesson = ADMIN + "/lessons/" + lessonId;
         String questionPath = lesson + "/questions/" + questionId;
         Map<String, Object> edit = new HashMap<>(LearningApiTestClient.quizQuestions().getFirst());
-        edit.put("options", List.of(Map.of("optionText", "mā", "correctOption", true),
-                Map.of("optionText", "m\u200Bā", "correctOption", false)));
-        mockMvc.perform(api.jsonPut(questionPath, admin, edit))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("The answers of a question must all be different."));
+        for (String duplicate : List.of("m\u200Bā", "ma\u0304")) {
+            edit.put("options", List.of(Map.of("optionText", "mā", "correctOption", true),
+                    Map.of("optionText", duplicate, "correctOption", false)));
+            mockMvc.perform(api.jsonPut(questionPath, admin, edit))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("The answers of a question must all be different."));
+        }
 
         edit.put("options", List.of(Map.of("optionText", "mā", "correctOption", true),
                 Map.of("optionText", "mǎ", "correctOption", false)));
@@ -790,7 +788,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 api.jsonPost(questions, admin, question))) {
             mockMvc.perform(retry).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.activities.length()").value(1))
-                    .andExpect(jsonPath("$.data.quiz.id").isNumber())
+                    .andExpect(jsonPath("$.data.quiz.id").value(quizId))
                     .andExpect(jsonPath("$.data.quiz.questions.length()").value(1));
         }
         mockMvc.perform(api.jsonPost(questions, admin, LearningApiTestClient.quizQuestions().get(1)))
@@ -952,6 +950,11 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(ADMIN + "/classes", studentToken, details("Mine", null)))
                 .andExpect(status().isForbidden());
         mockMvc.perform(api.authGet(ADMIN + "/lessons/1", studentToken)).andExpect(status().isForbidden());
+    }
+
+    private Path recordedVideo(long uploadId) {
+        String name = jdbc.queryForObject("select stored_file_name from uploaded_files where id = ?", String.class, uploadId);
+        return Path.of(uploadProperties.getRecordedVideoDirectory(), name);
     }
 
     private long matchingIdOf(String studentToken, Long lessonId) throws Exception {

@@ -157,9 +157,9 @@ import HintPanel from '@/components/learning/HintPanel.vue'
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { QuizResult, QuizSession } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
 import { isTypedQuestion } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
@@ -177,13 +177,13 @@ const ARROW_STEPS: ReadonlyMap<string, 1 | -1> = new Map<string, 1 | -1>([
 
 const props = defineProps<{
   session: QuizSession
+  error: string | null
   leaveOpen: boolean
   leaving: boolean
 }>()
 
-const error = defineModel<string | null>('error', { required: true })
-
 const emit = defineEmits<{
+  failure: [failure: RequestFailure | null]
   progress: [percent: number]
   submitting: [busy: boolean]
   submitted: [result: QuizResult]
@@ -199,8 +199,8 @@ const submitting = ref(false)
 const submitButton = ref<HTMLButtonElement | null>(null)
 const hintLoadingIds = reactive(new Set<number>())
 const reportedHintIds = reactive(new Set<number>())
-const hintError = ref<string | null>(null)
-const submitError = ref<string | null>(null)
+const { failure: hintFailure, error: hintError } = useRequestFailure()
+const { failure: submitFailure, error: submitError } = useRequestFailure()
 const account = getAuthSessionVersion()
 let active = true
 let audio: HTMLAudioElement | null = null
@@ -258,10 +258,10 @@ const {
   ownsAttempt,
   onPoke: () => offer.poke(),
   onClearSubmitError: () => {
-    submitError.value = null
+    submitFailure.value = null
   },
-  onActionError: (message) => {
-    if (!submitting.value) error.value = message
+  onActionError: (failure) => {
+    if (!submitting.value) emit('failure', failure)
   },
   saveErrorMessage: () => t('classPlayer.quiz.saveError'),
 })
@@ -336,7 +336,7 @@ watch(
   (leaving) => {
     if (leaving) {
       stopTimersAndAudio()
-      error.value = null
+      emit('failure', null)
     }
   },
   { flush: 'sync' },
@@ -348,7 +348,7 @@ watch(
     return current ? isAnswered(current.id) : false
   },
   (answered) => {
-    if (answered) hintError.value = null
+    if (answered) hintFailure.value = null
   },
 )
 
@@ -367,9 +367,9 @@ async function goTo(next: number): Promise<void> {
     if (!ownsAttempt()) return
     stopAudio()
     index.value = Math.min(Math.max(0, next), props.session.questions.length - 1)
-    error.value = null
-    hintError.value = null
-    submitError.value = null
+    emit('failure', null)
+    hintFailure.value = null
+    submitFailure.value = null
   } finally {
     if (ownsAttempt()) navigating.value = false
   }
@@ -378,14 +378,14 @@ async function goTo(next: number): Promise<void> {
 async function showHint(questionId: number): Promise<void> {
   if (hintLoadingIds.has(questionId) || submitting.value || props.leaving || hints.value[questionId]) return
   hintLoadingIds.add(questionId)
-  hintError.value = null
+  hintFailure.value = null
   try {
     const hint = await studentClassesApi.hint(props.session.attemptId, questionId)
     if (!ownsAttempt() || props.leaving) return
     hints.value[questionId] = hint.hint
   } catch (reason) {
     if (ownsAttempt() && !props.leaving && question.value?.id === questionId && !isAnswered(questionId)) {
-      hintError.value = resolveApiError(reason, t('classPlayer.hint.error'))
+      hintFailure.value = { reason, fallback: () => t('classPlayer.hint.error') }
     }
   } finally {
     if (ownsAttempt()) hintLoadingIds.delete(questionId)
@@ -397,16 +397,19 @@ function onHintReported(hintId: number): void {
   emit('toast', t('aiSafety.reportSent'))
 }
 
-function playAudio(): void {
+async function playAudio(): Promise<void> {
   const url = question.value?.audioUrl
-  if (!url) return
-  error.value = null
+  if (!url || !ownsAttempt()) return
+  emit('failure', null)
   stopAudio()
-  const clip = new Audio(url)
-  audio = clip
-  void clip.play().catch(() => {
-    if (audio === clip) error.value = t('classPlayer.quiz.audioError')
-  })
+  let clip: HTMLAudioElement | null = null
+  try {
+    clip = new Audio(url)
+    audio = clip
+    await clip.play()
+  } catch (reason) {
+    if (ownsAttempt() && audio === clip) emit('failure', { reason, fallback: () => t('classPlayer.quiz.audioError') })
+  }
 }
 
 async function submit(): Promise<void> {
@@ -414,14 +417,14 @@ async function submit(): Promise<void> {
   const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
   submitting.value = true
   emit('submitting', true)
-  error.value = null
-  submitError.value = null
+  emit('failure', null)
+  submitFailure.value = null
   let submitted = false
   try {
     const flushed = await flushTypedAnswers()
     if (!ownsAttempt()) return
     if (!flushed.ok) {
-      submitError.value = flushed.error ?? t('classPlayer.quiz.saveError')
+      submitFailure.value = flushed.failure ?? { reason: null, fallback: () => t('classPlayer.quiz.saveError') }
       return
     }
     const next = await studentClassesApi.submitQuiz(props.session.attemptId)
@@ -430,7 +433,7 @@ async function submit(): Promise<void> {
     stopTimersAndAudio()
     emit('submitted', next)
   } catch (reason) {
-    if (ownsAttempt()) submitError.value = resolveApiError(reason, t('classPlayer.quiz.submitError'))
+    if (ownsAttempt()) submitFailure.value = { reason, fallback: () => t('classPlayer.quiz.submitError') }
   } finally {
     if (ownsAttempt()) {
       submitting.value = false

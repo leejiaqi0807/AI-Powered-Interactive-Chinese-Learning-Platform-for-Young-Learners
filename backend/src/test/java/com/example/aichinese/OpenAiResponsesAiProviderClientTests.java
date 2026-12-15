@@ -1,5 +1,6 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.service.ai.AiTestSupport.generate;
 import static com.example.aichinese.support.StubHttpServer.requestBody;
 import static com.example.aichinese.support.StubHttpServer.respond;
 import static com.example.aichinese.support.StubHttpServer.respondJson;
@@ -16,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.entity.enums.AiFeature;
@@ -26,7 +26,6 @@ import com.example.aichinese.service.ai.AiRoute;
 import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.service.ai.AiProviderPrompt;
 import com.example.aichinese.service.ai.AiProviderResult;
-import com.example.aichinese.service.ai.AiProviderClient;
 import com.example.aichinese.support.StubHttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -51,8 +50,6 @@ class OpenAiResponsesAiProviderClientTests {
                 {"type":"output_text","text":"你好 (nǐ hǎo) means hello."}]}],
              "usage":{"input_tokens":20,"output_tokens":12,"total_tokens":32}}
             """;
-
-    private final RestTemplateBuilder restTemplateBuilder = new RestTemplateBuilder();
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -299,6 +296,30 @@ class OpenAiResponsesAiProviderClientTests {
         assertThat(defaults.getMaxOutputTokens()).isEqualTo(1_200);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"type\":\"output_text\",\"text\":null}", "null", "{}", "{\"type\":42}", "{\"type\":\" \"}" })
+    void malformedTextDoesNotReturnAPartialAnswer(String brokenBlock) throws Exception {
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, """
+                {"status":"completed","output":[{"type":"message","content":[
+                  {"type":"output_text","text":"partial"},%s]}],
+                 "usage":{"total_tokens":13}}
+                """.formatted(brokenBlock)))) {
+            assertThat(generate(properties(server), prompt(false)))
+                    .isEqualTo(AiProviderResult.failure("Provider request failed or timed out.", 13));
+        }
+    }
+
+    @Test
+    void missingOutputItemTypeDoesNotReturnAPartialAnswer() throws Exception {
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, """
+                {"status":"completed","output":[{"type":"message","content":[
+                  {"type":"output_text","text":"partial"}]},null],"usage":{"total_tokens":13}}
+                """))) {
+            assertThat(generate(properties(server), prompt(false)))
+                    .isEqualTo(AiProviderResult.failure("Provider request failed or timed out.", 13));
+        }
+    }
+
     @Test
     void refusalContentPartWithoutOutputTextIsReportedAsFiltered() throws Exception {
         try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, """
@@ -310,10 +331,6 @@ class OpenAiResponsesAiProviderClientTests {
             assertThat(result.errorSummary()).isEqualTo("Provider response was filtered.");
             assertThat(result.tokenCount()).isEqualTo(12);
         }
-    }
-
-    private AiProviderResult generate(AiProperties properties, AiProviderPrompt prompt) {
-        return new AiProviderClient(properties, restTemplateBuilder).generateText(AiTestSupport.target(properties), prompt);
     }
 
     private static AiProperties properties(StubHttpServer server) {

@@ -50,16 +50,18 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import AuthRegisterForm from '@/components/public/AuthRegisterForm.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
 import AuthSignInForm from '@/components/public/AuthSignInForm.vue'
+import { useQuerySync } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { authMessages } from '@/plugins/authMessages'
 import { useAuthStore } from '@/stores/auth'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { isPlainKey } from '@/utils/questionShortcut'
 import { withoutQueryKeys } from '@/utils/routeQuery'
 
 const TABS = [
@@ -70,7 +72,7 @@ type AuthTab = (typeof TABS)[number]['id']
 
 const auth = useAuthStore()
 const route = useRoute()
-const router = useRouter()
+const syncQuery = useQuerySync()
 const { t } = useLocalMessages({ auth: authMessages })
 
 const activeTab = ref<AuthTab>('signin')
@@ -96,7 +98,7 @@ function showTab(tab: AuthTab): void {
   // The address keeps the open tab (a reload or a shared link opens it again) and drops a one-time notice.
   const query = withoutQueryKeys(route.query, 'reset', 'email', 'invite', 'reason', 'tab')
   if (tab === 'register') query.tab = 'register'
-  void router.replace({ path: route.path, query })
+  syncQuery({ path: route.path, query })
 }
 
 function onFallbackSignIn(email: string, created: boolean): void {
@@ -107,7 +109,7 @@ function onFallbackSignIn(email: string, created: boolean): void {
 
 /** Arrow keys, Home and End move between the two tabs (only the selected tab is in the Tab order). */
 function onTabKeydown(event: KeyboardEvent): void {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (!isPlainKey(event)) return
   const other: AuthTab = activeTab.value === 'signin' ? 'register' : 'signin'
   const target: Partial<Record<string, AuthTab>> = {
     ArrowLeft: other,

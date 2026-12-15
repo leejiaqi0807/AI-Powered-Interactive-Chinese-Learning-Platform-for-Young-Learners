@@ -2,8 +2,8 @@ package com.example.aichinese.service.classes;
 
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpErrorContaining;
+import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
@@ -12,16 +12,20 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.UploadProperties;
+import com.example.aichinese.dto.classes.AdminClassResponses;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.classes.QuizOptionRequest;
@@ -41,6 +45,7 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.ClassActivityType;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.QuizQuestionType;
+import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.FlashcardItemRepository;
 import com.example.aichinese.repository.LessonKeyPhraseRepository;
 import com.example.aichinese.repository.MatchingGameItemRepository;
@@ -55,7 +60,6 @@ import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.learn.LearnerNotifications;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.persistence.EntityManager;
@@ -86,7 +90,8 @@ class LessonEditorServiceTests {
             new OperationReceipts(mock(OperationReceiptRepository.class), new ObjectMapper()));
     private final LessonEditorAssembler realAssembler = new LessonEditorAssembler(
             content, revisionDiff, quizOptionRepository, new UploadProperties());
-    private final SecurityUserDetails admin = new SecurityUserDetails(adminUser()).withSession(true, "session-1");
+    private final User adminUser = userWithRoles(9L, RoleName.ADMIN);
+    private final SecurityUserDetails admin = new SecurityUserDetails(adminUser).withSession(true, "session-1");
 
     /** Checks that an invalid title is rejected before locking or touching storage. */
     @Test
@@ -262,7 +267,6 @@ class LessonEditorServiceTests {
         unitTwo.setId(20L);
         unitTwo.setTitle("Unit 2");
         published.setModule(unitOne);
-        User adminUser = adminUser();
         when(content.units(liveClass)).thenReturn(List.of(unitOne, unitTwo));
         when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of());
         when(content.nextLessonPosition(unitTwo)).thenReturn(3);
@@ -367,7 +371,7 @@ class LessonEditorServiceTests {
     void assemblerAllowsPublishingACompleteLesson() {
         Lesson draft = stubCompleteDraftLesson().draft();
 
-        assertThatCode(() -> realAssembler.requireComplete(draft)).doesNotThrowAnyException();
+        assertThat(realAssembler.requireComplete(draft).checklist().missing()).isEmpty();
     }
 
     /** Publishing is blocked when any key phrase or activity word is missing pinyin. */
@@ -406,9 +410,30 @@ class LessonEditorServiceTests {
     }
 
     @Test
-    void assemblerRejectsPublishingWhenMatchingActivityHasNoPairs() {
+    void onlyDistinctVisibleAnswersAreReadyForPublication() {
+        assertThat(quizReadyWithAlternative("má", false)).isTrue();
+        assertThat(quizReadyWithAlternative("ma\u0304", false)).isFalse();
+        assertThat(quizReadyWithAlternative("\u200B", false)).isFalse();
+        // A submitted quiz cannot be edited when republishing other lesson changes.
+        assertThat(quizReadyWithAlternative("ma\u0304", true)).isTrue();
+    }
+
+    private static boolean quizReadyWithAlternative(String alternative, boolean locked) {
+        var options = List.of(new AdminClassResponses.QuestionOption(1L, "mā", true, null),
+                new AdminClassResponses.QuestionOption(2L, alternative, false, null));
+        var question = new AdminClassResponses.Question(1L, 1, QuizQuestionType.MULTIPLE_CHOICE, "Prompt",
+                2, "mā", null, null, null, null, options, false);
+        var quiz = new AdminClassResponses.Quiz(1L, false, locked, Collections.nCopies(5, question));
+        return new LessonEditorAssembler.EditorContent(null, List.of(), List.of(), quiz).checklist().quizReady();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, 2 })
+    void assemblerRejectsPublishingWhenMatchingHasFewerThanTwoDistinctChoices(int count) {
         CompleteLesson complete = stubCompleteDraftLesson();
-        when(content.matchPairs(complete.matching().getId())).thenReturn(List.of());
+        var pairs = List.of(new LessonResponses.KeyPhrase("你好", "nǐ hǎo", "hello"),
+                new LessonResponses.KeyPhrase("您好", "nín hǎo", "Hello"));
+        when(content.matchPairs(complete.matching().getId())).thenReturn(pairs.subList(0, count));
 
         assertHttpError(() -> realAssembler.requireComplete(complete.draft()), 400,
                 "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
@@ -507,11 +532,5 @@ class LessonEditorServiceTests {
         CoursePackage coursePackage = new CoursePackage();
         coursePackage.setContentStatus(status);
         return coursePackage;
-    }
-
-    private static User adminUser() {
-        User user = new User();
-        user.setId(9L);
-        return user;
     }
 }

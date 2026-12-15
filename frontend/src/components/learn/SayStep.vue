@@ -52,7 +52,8 @@
       <!-- Played by the button above: the page draws no player of its own. -->
       <audio
         v-if="recorder.previewUrl.value"
-        ref="player"
+        :key="recorder.previewUrl.value"
+        ref="previewAudio"
         :src="recorder.previewUrl.value"
         preload="auto"
         @play="playing = true"
@@ -96,12 +97,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import CjkText from '@/components/learning/CjkText.vue'
-import { useAudioRecorder } from '@/composables/useAudioRecorder'
+import { useAudioRecorder, useRecordingPreview } from '@/composables/useAudioRecorder'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { learnBundle } from '@/plugins/learnMessages'
@@ -127,7 +128,15 @@ const props = defineProps<{
 const { t } = useLocalMessages({ learn: learnBundle })
 const baseId = useId()
 const recorder = useAudioRecorder()
-const mic = useMicPermission(recorder.start, { checkOnRequest: true })
+const mic = useMicPermission(
+  () => {
+    // Playback may have started again while the browser was checking permission.
+    stopSpeaking()
+    stopPlayback()
+    return recorder.start()
+  },
+  { checkOnRequest: true },
+)
 
 const caption = computed(() => [props.pinyin, props.meaning].filter(Boolean).join(' · '))
 
@@ -137,8 +146,7 @@ const heading = ref<HTMLHeadingElement | null>(null)
 const stopButton = ref<HTMLButtonElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
 const playButton = ref<HTMLButtonElement | null>(null)
-const player = ref<HTMLAudioElement | null>(null)
-const playing = ref(false)
+const { playing, play, pause } = useRecordingPreview(onPlaybackError)
 const playbackFailed = ref(false)
 
 onMounted(() => {
@@ -156,30 +164,18 @@ watch(
   { flush: 'post' },
 )
 
-async function togglePlayback(): Promise<void> {
-  const audio = player.value
-  if (!audio) return
+function togglePlayback(): void {
   if (playing.value) {
     stopPlayback()
     return
   }
   stopSpeaking()
   playbackFailed.value = false
-  try {
-    await audio.play()
-  } catch (reason) {
-    if (audio === player.value && !(reason instanceof DOMException && reason.name === 'AbortError')) {
-      playbackFailed.value = true
-    }
-  }
+  void play()
 }
 
 function stopPlayback(): void {
-  if (player.value) {
-    player.value.pause()
-    player.value.currentTime = 0
-  }
-  playing.value = false
+  pause(true)
 }
 
 function onPlaybackError(): void {
@@ -199,8 +195,6 @@ watch(recorder.previewUrl, () => {
   stopPlayback()
   playbackFailed.value = false
 })
-
-onBeforeUnmount(stopPlayback)
 
 /** Why recording is not possible right now; saying it out loud still works, so the step never blocks. */
 const problem = computed(() => {

@@ -1,9 +1,11 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { progressVersion } from '@/composables/useProgressRefresh'
 import { deferred, pageOf } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 import type { SupportQueueResponse, SupportRequestDetail, SupportRequestSummary, SupportStatus } from '@/types/ops'
 
@@ -238,9 +240,9 @@ describe('AdminSupportPage', () => {
     expect(wrapper.get('[data-testid="admin-support-tab-answered"]').text()).toBe('Answered\u00a0· 1')
     const items = wrapper.findAll('[data-testid="admin-support-item"]')
     expect(items).toHaveLength(2)
-    expect(items[0].text()).toContain('#1041')
-    expect(items[0].text()).toContain('Daniel Tan\u00a0· learner')
-    expect(items[1].text()).toContain('Visitor\u00a0· aisyah@example.com')
+    expect(itemAt(items, 0).text()).toContain('#1041')
+    expect(itemAt(items, 0).text()).toContain('Daniel Tan\u00a0· learner')
+    expect(itemAt(items, 1).text()).toContain('Visitor\u00a0· aisyah@example.com')
     expect(router.currentRoute.value.query.request).toBe('41')
 
     await wrapper.get('[data-testid="admin-support-tab-solved"]').trigger('click')
@@ -337,12 +339,12 @@ describe('AdminSupportPage', () => {
   it('opens a request from the list beside the queue', async () => {
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support')
 
-    await wrapper.findAll('[data-testid="admin-support-item"]')[1].trigger('click')
+    await itemAt(wrapper.findAll('[data-testid="admin-support-item"]'), 1).trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.request).toBe('42')
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('#1042')
 
-    await wrapper.findAll('[data-testid="admin-support-item"]')[0].trigger('click')
+    await wrapper.get('[data-testid="admin-support-item"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.request).toBe('41')
     const detail = wrapper.get('[data-testid="admin-support-detail"]')
@@ -420,6 +422,44 @@ describe('AdminSupportPage', () => {
     expect(wrapper.text()).not.toContain('Check your connection')
     expect(wrapper.find('[data-testid="admin-support-solve"]').exists()).toBe(true)
     expect(replyInput(wrapper).element.value).toBe('')
+  })
+
+  it.each(['REQUESTER', 'AUTO'] as const)(
+    'does not offer Undo if the server already closed the request (%s)',
+    async (closedBy) => {
+      supportApi.solve.mockResolvedValue(detailOf(summary({ status: 'SOLVED', solvedAt: now, closedBy })))
+      const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+      await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="admin-support-reopen"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+      expect(supportApi.solve).toHaveBeenCalledOnce()
+      expect(supportApi.reopen).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['success', 'failure'])('closes the blank attachment tab after a session change (%s)', async (outcome) => {
+    const pending = deferred<{ blob: Blob }>()
+    supportApi.attachment.mockReturnValueOnce(pending.promise)
+    const detail = detailOf(summary())
+    detail.messages[0]!.attachment = { fileName: 'image.png', fileSize: 10 }
+    supportApi.get.mockResolvedValue(detail)
+    const tab = { opener: null, location: { href: '' }, close: vi.fn() }
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await wrapper.get('button.admin-support-attachment').trigger('click')
+    expect(supportApi.attachment).toHaveBeenCalledOnce()
+    setAccessToken('different-session')
+    try {
+      if (outcome === 'success') pending.resolve({ blob: new Blob(['photo'], { type: 'image/png' }) })
+      else pending.reject(new Error('offline'))
+      await flushPromises()
+      expect(tab.location.href).toBe('')
+      expect(tab.close).toHaveBeenCalledOnce()
+      expect(wrapper.find('.data-notice[role="alert"]').exists()).toBe(false)
+    } finally {
+      setAccessToken(null)
+    }
   })
 
   it('shows a requester closure discovered after a lost response without offering to undo it', async () => {

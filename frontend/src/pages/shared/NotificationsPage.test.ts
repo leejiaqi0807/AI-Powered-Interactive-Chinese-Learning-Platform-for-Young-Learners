@@ -8,6 +8,7 @@ import { unreadNotificationsKey } from '@/composables/navigationCounts'
 import { useResource } from '@/composables/useResource'
 import { i18n } from '@/plugins/i18n'
 import { deferred, pageOf } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { testRouter } from '@/test/routes'
 import type { NotificationPageResponse, NotificationResponse, NotificationStatus } from '@/types/api'
 
@@ -70,6 +71,7 @@ async function mountPage(attachTo?: HTMLElement) {
 type Page = Awaited<ReturnType<typeof mountPage>>
 
 const rows = (wrapper: Page) => wrapper.findAll('[data-testid="notification-item"]')
+const row = (wrapper: Page, index: number) => itemAt(rows(wrapper), index)
 const chip = (wrapper: Page, name: string) =>
   wrapper.get(`[data-testid="notifications-filter-${name}"]`).text().replace(/\s+/g, ' ')
 const unreadPills = (wrapper: Page) => rows(wrapper).filter((row) => row.text().includes('Unread'))
@@ -110,7 +112,8 @@ describe('NotificationsPage', () => {
   it('shows each notification with its date, the Unread pill and its own actions', async () => {
     const wrapper = await mountPage()
 
-    const [unread, read] = rows(wrapper)
+    const unread = row(wrapper, 0)
+    const read = row(wrapper, 1)
     expect(unread.get('.row-list-title').text()).toBe('Daily goal reached 1')
     expect(unread.text()).toContain('You earned 30 XP today.')
     expect(unread.text()).toContain('Unread')
@@ -184,28 +187,28 @@ describe('NotificationsPage', () => {
     ]
     i18n.global.locale.value = 'ms'
     const wrapper = await mountPage()
-    const label = (testId: string) => rows(wrapper)[0].get(`[data-testid="${testId}"]`).attributes('aria-label')
+    const label = (testId: string) => row(wrapper, 0).get(`[data-testid="${testId}"]`).attributes('aria-label')
 
-    expect(rows(wrapper)[0].get('.row-list-title').text()).toBe('Pentadbir telah membalas laporan AI anda')
-    expect(rows(wrapper)[0].text()).toContain('Laporan anda telah diselesaikan.')
+    expect(row(wrapper, 0).get('.row-list-title').text()).toBe('Pentadbir telah membalas laporan AI anda')
+    expect(row(wrapper, 0).text()).toContain('Laporan anda telah diselesaikan.')
     expect(label('notification-open')).toBe('Buka: Pentadbir telah membalas laporan AI anda')
     expect(label('notification-mark-read')).toBe('Tandakan telah dibaca: Pentadbir telah membalas laporan AI anda')
-    expect(rows(wrapper)[1].text()).toContain('A notice we never wrote')
-    expect(rows(wrapper)[1].text()).toContain('Kept as stored.')
-    const msTime = rows(wrapper)[0].get('time').text()
+    expect(row(wrapper, 1).text()).toContain('A notice we never wrote')
+    expect(row(wrapper, 1).text()).toContain('Kept as stored.')
+    const msTime = row(wrapper, 0).get('time').text()
 
     i18n.global.locale.value = 'zh-CN'
     await nextTick()
-    expect(rows(wrapper)[0].get('.row-list-title').text()).toBe('管理员回复了你的 AI 举报')
+    expect(row(wrapper, 0).get('.row-list-title').text()).toBe('管理员回复了你的 AI 举报')
     expect(label('notification-open')).toBe('打开：管理员回复了你的 AI 举报')
-    const zhTime = rows(wrapper)[0].get('time').text()
+    const zhTime = row(wrapper, 0).get('time').text()
     expect(zhTime).not.toBe(msTime)
 
     i18n.global.locale.value = 'en'
     await nextTick()
-    expect(rows(wrapper)[0].get('.row-list-title').text()).toBe('An admin replied to your AI report')
+    expect(row(wrapper, 0).get('.row-list-title').text()).toBe('An admin replied to your AI report')
     expect(label('notification-mark-read')).toBe('Mark as read: An admin replied to your AI report')
-    expect(rows(wrapper)[0].get('time').text()).toBe('18 May, 3:30 PM')
+    expect(row(wrapper, 0).get('time').text()).toBe('18 May, 3:30 PM')
   })
 
   it('counts All · Unread · Read and filters on the server by status', async () => {
@@ -248,8 +251,8 @@ describe('NotificationsPage', () => {
 
     expect(notificationsApi.markAsRead).toHaveBeenCalledWith(1)
     expect(notificationsApi.unreadCount).toHaveBeenCalledOnce()
-    expect(rows(wrapper)[0].text()).not.toContain('Unread')
-    expect(rows(wrapper)[1].text()).toContain('Unread')
+    expect(row(wrapper, 0).text()).not.toContain('Unread')
+    expect(row(wrapper, 1).text()).toContain('Unread')
     expect(chip(wrapper, 'unread')).toBe('Unread · 1')
     const toast = wrapper.get('[data-testid="toast"]')
     expect(toast.get('span').text()).toBe('Marked as read.')
@@ -278,6 +281,42 @@ describe('NotificationsPage', () => {
     expect(wrapper.find('.toast-action').exists()).toBe(false)
   })
 
+  it('discards a stale filter response that started before a read committed', async () => {
+    const read = deferred<{ changed: boolean }>()
+    notificationsApi.markAsRead.mockReturnValueOnce(read.promise)
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="notification-mark-read"]').trigger('click')
+
+    const list = deferred<NotificationPageResponse>()
+    const stale = feedPage(stored.filter((item) => item.status === 'UNREAD'))
+    notificationsApi.page.mockReturnValueOnce(list.promise)
+    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
+    setStatus([1], 'READ')
+    read.resolve({ changed: true })
+    await flushPromises()
+    list.resolve(stale)
+    await flushPromises()
+
+    expect(chip(wrapper, 'unread')).toBe('Unread · 0')
+    expect(chip(wrapper, 'read')).toBe('Read · 2')
+    expect(rows(wrapper)).toHaveLength(0)
+    expect(notificationsApi.markAsRead).toHaveBeenCalledOnce()
+  })
+
+  it('updates rows and counts when another tab has already undone the read', async () => {
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="notification-mark-read"]').trigger('click')
+    await flushPromises()
+    setStatus([1], 'UNREAD')
+    await wrapper.get('.toast-action').trigger('click')
+    await flushPromises()
+
+    expect(unreadPills(wrapper)).toHaveLength(1)
+    expect(chip(wrapper, 'all')).toBe('All · 2')
+    expect(chip(wrapper, 'read')).toBe('Read · 1')
+    expect(notificationsApi.markUnread).toHaveBeenCalledExactlyOnceWith([1])
+  })
+
   it('keeps a row read on the Unread filter in place until the filter changes', async () => {
     stored = [notification(1), notification(2)]
     const wrapper = await mountPage()
@@ -285,13 +324,13 @@ describe('NotificationsPage', () => {
     await flushPromises()
     const pageReads = notificationsApi.page.mock.calls.length
 
-    await rows(wrapper)[0].get('[data-testid="notification-mark-read"]').trigger('click')
+    await row(wrapper, 0).get('[data-testid="notification-mark-read"]').trigger('click')
     await flushPromises()
 
     // S3.18: the row stays without its pill and button, so nothing moves under the pointer; the counts follow.
     expect(rows(wrapper)).toHaveLength(2)
-    expect(rows(wrapper)[0].text()).not.toContain('Unread')
-    expect(rows(wrapper)[0].find('[data-testid="notification-mark-read"]').exists()).toBe(false)
+    expect(row(wrapper, 0).text()).not.toContain('Unread')
+    expect(row(wrapper, 0).find('[data-testid="notification-mark-read"]').exists()).toBe(false)
     expect(chip(wrapper, 'unread')).toBe('Unread · 1')
     expect(notificationsApi.page).toHaveBeenCalledTimes(pageReads)
 
@@ -301,7 +340,7 @@ describe('NotificationsPage', () => {
     await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
     await flushPromises()
     expect(rows(wrapper)).toHaveLength(1)
-    expect(rows(wrapper)[0].get('.row-list-title').text()).toBe('Daily goal reached 2')
+    expect(row(wrapper, 0).get('.row-list-title').text()).toBe('Daily goal reached 2')
   })
 
   it('keeps keyboard focus in place after the last action on a notification disappears', async () => {
@@ -345,17 +384,17 @@ describe('NotificationsPage', () => {
     const wrapper = await mountPage()
     const markButtons = () => wrapper.findAll<HTMLButtonElement>('[data-testid="notification-mark-read"]')
 
-    await markButtons()[0].trigger('click')
-    await markButtons()[1].trigger('click')
+    await itemAt(markButtons(), 0).trigger('click')
+    await itemAt(markButtons(), 1).trigger('click')
     expect(markButtons().map((button) => button.element.disabled)).toEqual([true, true])
     expect(wrapper.get<HTMLButtonElement>('[data-testid="notifications-mark-all"]').element.disabled).toBe(true)
-    expect(rows(wrapper)[0].get<HTMLButtonElement>('[data-testid="notification-open"]').element.disabled).toBe(true)
+    expect(row(wrapper, 0).get<HTMLButtonElement>('[data-testid="notification-open"]').element.disabled).toBe(true)
 
     second.resolve({ changed: true })
     await flushPromises()
     // The second row is read and loses its button; the first still waits for its answer.
     expect(markButtons()).toHaveLength(1)
-    expect(markButtons()[0].element.disabled).toBe(true)
+    expect(itemAt(markButtons(), 0).element.disabled).toBe(true)
 
     first.resolve({ changed: true })
     await flushPromises()
@@ -444,8 +483,8 @@ describe('NotificationsPage', () => {
     notificationsApi.markAsRead.mockReturnValueOnce(firstRead.promise)
     const wrapper = await mountPage()
     const buttons = wrapper.findAll('[data-testid="notification-open"]')
-    await buttons[0].trigger('click')
-    await buttons[1].trigger('click')
+    await itemAt(buttons, 0).trigger('click')
+    await itemAt(buttons, 1).trigger('click')
     await flushPromises()
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/student/practice')
 

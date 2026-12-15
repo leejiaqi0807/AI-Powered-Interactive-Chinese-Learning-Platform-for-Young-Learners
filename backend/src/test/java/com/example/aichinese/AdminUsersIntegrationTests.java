@@ -124,16 +124,13 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         Long id = user(email).getId();
         String token = api.adminToken();
-        jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = 'ADMIN'", id);
-        try {
+        try (var ignored = temporaryAdminRole(id)) {
             for (String role : List.of("", "ADMIN", "STUDENT")) {
                 mockMvc.perform(api.authGet(USERS, token).param("keyword", email).param("role", role))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.totalItems").value(1))
                         .andExpect(jsonPath("$.data.items[0].role").value("ADMIN"));
             }
-        } finally {
-            jdbc.update("delete from user_roles where user_id = ? and role_id = (select id from roles where name = 'ADMIN')", id);
         }
     }
 

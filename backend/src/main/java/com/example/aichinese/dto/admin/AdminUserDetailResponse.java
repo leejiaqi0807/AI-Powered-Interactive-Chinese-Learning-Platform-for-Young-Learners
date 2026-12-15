@@ -2,6 +2,7 @@ package com.example.aichinese.dto.admin;
 
 import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -47,6 +48,6 @@ public record AdminUserDetailResponse(
                 + ", joinedAt=" + joinedAt
                 + ", deactivation=" + deactivation
                 + ", self=" + self
-                + ", recentAudit=" + (recentAudit == null ? 0 : recentAudit.size()) + "]";
+                + ", recentAudit=" + sizeOrZero(recentAudit) + "]";
     }
 }

@@ -11,11 +11,14 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -119,37 +122,30 @@ class FileStorageServiceTests {
         assertNoStoredFiles();
     }
 
-    @Test
-    void postSaveTransactionRollbackDeletesStagedScreenshotAndVideoWhileCommitKeepsThem() throws IOException {
+    @ParameterizedTest(name = "post-save rollback and commit, video={0}")
+    @ValueSource(booleans = {false, true})
+    void storedFileFollowsTheTransactionOutcome(boolean video) throws IOException {
         FileStorageService storage = storageService();
         when(uploadedFileRepository.save(any(UploadedFile.class))).thenAnswer(call -> call.getArgument(0));
 
-        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-            try (var staged = storage.stageSupportScreenshot(
-                    multipart("screen.png", "image/png", TestUploadFixtures.minimalPng()), false)) {
-                storage.saveStagedUpload(staged, new User());
-            }
-            throw new IllegalStateException("later write failed");
-        })).isInstanceOf(IllegalStateException.class);
-        assertNoStoredFiles();
-
-        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-            try (var staged = storage.stageRecordedVideo(
-                    multipart("lesson.mp4", "video/mp4", TestUploadFixtures.minimalMp4()))) {
-                storage.saveStagedUpload(staged, new User());
-            }
-            throw new IllegalStateException("later write failed");
-        })).isInstanceOf(IllegalStateException.class);
-        assertNoStoredFiles();
-
-        UploadedFile committed = transaction.execute(status -> {
-            try (var staged = storage.stageSupportScreenshot(
-                    multipart("keep.png", "image/png", TestUploadFixtures.minimalPng()), false)) {
+        byte[] content = video ? TestUploadFixtures.minimalMp4() : TestUploadFixtures.minimalPng();
+        Supplier<UploadedFile> save = () -> {
+            try (var staged = video
+                    ? storage.stageRecordedVideo(multipart("lesson.mp4", "video/mp4", content))
+                    : storage.stageSupportScreenshot(multipart("screen.png", "image/png", content), false)) {
                 return storage.saveStagedUpload(staged, new User());
             }
-        });
-        assertThat(storage.loadSupportScreenshot(committed).resource().getContentAsByteArray())
-                .isEqualTo(TestUploadFixtures.minimalPng());
+        };
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+            save.get();
+            throw new IllegalStateException("later write failed");
+        })).isInstanceOf(IllegalStateException.class).hasMessage("later write failed");
+        assertNoStoredFiles();
+
+        UploadedFile committed = transaction.execute(status -> save.get());
+        var download = video ? storage.loadRecordedVideo(committed) : storage.loadSupportScreenshot(committed);
+        assertThat(download.resource().getContentAsByteArray()).isEqualTo(content);
     }
 
     /** Saving the metadata fails after the file was written (reaching save proves it), so nothing is left on disk. */

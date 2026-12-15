@@ -8,18 +8,12 @@
     test-id="unit-detail"
     @close="emit('close')"
   >
-    <StatePanel
-      v-if="detail.loading.value"
-      tone="loading"
-      :title="t('adminLearning.unitLoading')"
-      :message="t('adminLearning.unitLoadingHint')"
-    />
-    <StatePanel
-      v-else-if="detail.error.value"
-      tone="error"
-      :title="t('adminLearning.unitError')"
-      :message="detail.error.value"
-      @retry="detail.reload"
+    <ResourcePanel
+      v-if="detail.loading.value || detail.error.value"
+      :resource="detail"
+      :loading-title="t('adminLearning.unitLoading')"
+      :loading-message="t('adminLearning.unitLoadingHint')"
+      :error-title="t('adminLearning.unitError')"
     />
     <section v-else-if="unit" class="admin-section" :aria-labelledby="`${baseId}-lessons`">
       <h3 :id="`${baseId}-lessons`" class="admin-section-title">{{ t('adminLearning.lessons') }}</h3>
@@ -88,14 +82,13 @@ import { adminLearningApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import StatePanel from '@/components/common/StatePanel.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
 import type { LessonKind } from '@/types/learn'
-import { resolveApiError } from '@/utils/apiError'
 
 import { unitDrawerMeta } from './unitLessons'
 
@@ -112,12 +105,12 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ adminLearning: adminLearningPathBundle })
 const baseId = useId()
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 const detail = useResource(() => adminLearningApi.unit(props.unitId))
 const busy = ref(false)
 const confirming = ref(false)
-const actionError = ref<string | null>(null)
+const { failure: actionFailure, error: actionError } = useRequestFailure()
 
 const unit = computed(() => detail.data.value?.unit ?? null)
 const published = computed(() => unit.value?.status === 'PUBLISHED')
@@ -163,15 +156,16 @@ const stops = computed(() => {
 async function changeStatus(publish: boolean): Promise<void> {
   if (busy.value) return
   busy.value = true
-  actionError.value = null
+  const isStale = guardRequest()
+  actionFailure.value = null
   try {
     const updated = await adminLearningApi.setUnitPublished(props.unitId, publish)
-    if (isUnmounted()) return
+    if (isStale()) return
     detail.replace(updated)
     const title = unitTitle.value
     emit('changed', t(publish ? 'adminLearning.unitPublished' : 'adminLearning.unitUnpublished', { title }))
   } catch (reason) {
-    if (!isUnmounted()) actionError.value = resolveApiError(reason, t('adminLearning.saveFailed'))
+    if (!isStale()) actionFailure.value = { reason, fallback: () => t('adminLearning.saveFailed') }
   } finally {
     if (!isUnmounted()) {
       busy.value = false

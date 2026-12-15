@@ -72,9 +72,9 @@ import { supportApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import { useAuthStore } from '@/stores/auth'
@@ -99,16 +99,17 @@ const MAX_DIAGNOSTIC_LINE = 512
 const { t, locale } = useLocalMessages({ studentClasses: studentClassesMessages, opsLabels: opsLabelMessages })
 const baseId = useId()
 const auth = useAuthStore()
-const isUnmounted = useIsUnmounted()
+const { guardRequest, isUnmounted } = useStaleGuard()
+const isStale = guardRequest()
 
 const email = computed(() => auth.currentUser?.email ?? '')
 const topic = ref<SupportTopic>('CLASSES')
 // Keep ticket metadata in its original language so a language switch can replay the same submission.
 const reportLanguage = locale.value
-// Capture the failing page when the dialog opens. Long URLs and user-agent strings must leave room for the learner.
+// Capture the lesson path when the dialog opens. Query parameters may contain personal data.
 const diagnostics = [
   t('studentClasses.report.contextLesson', { lesson: props.lessonTitle, classTitle: props.classTitle }),
-  t('studentClasses.report.contextPage', { page: `${window.location.pathname}${window.location.search}` }),
+  t('studentClasses.report.contextPage', { page: window.location.pathname }),
   t('studentClasses.report.contextBrowser', { browser: navigator.userAgent }),
 ]
   .map((line) => truncateText(line, MAX_DIAGNOSTIC_LINE))
@@ -136,7 +137,7 @@ watch([topic, message], () => {
 })
 
 async function send(): Promise<void> {
-  if (sending.value) return
+  if (sending.value || isStale()) return
   if (!checkMessage()) {
     messageField.value?.focus()
     return
@@ -154,10 +155,10 @@ async function send(): Promise<void> {
       message: `${message.value.trim()}\n\n${diagnostics}`,
     }
     await submission.send(payload, (id) => supportApi.create(payload, id))
-    if (isUnmounted()) return
+    if (isStale()) return
     emit('sent')
   } catch (reason) {
-    if (!isUnmounted()) failure.value = { reason }
+    if (!isStale()) failure.value = { reason }
   } finally {
     if (!isUnmounted()) sending.value = false
   }

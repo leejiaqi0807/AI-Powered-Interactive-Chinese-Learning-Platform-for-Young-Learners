@@ -64,11 +64,12 @@ import { computed, nextTick, useId, useTemplateRef, watch } from 'vue'
 import { practiceApi } from '@/api/learn'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import type { AnswerCheck } from '@/types/learn'
 import { resolveApiError } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
-import { isImeComposing } from '@/utils/questionShortcut'
+import { isPlainKey } from '@/utils/questionShortcut'
 
 const CANDIDATE_DELAY_MS = 250
 
@@ -89,7 +90,17 @@ const baseId = useId()
 const input = useTemplateRef<HTMLInputElement>('input')
 
 const pinyin = computed(() => typed.value.trim())
-const lookup = useResource(() => practiceApi.candidates(props.setId, props.itemKey, pinyin.value), false)
+const isStale = useStaleGuard().guardRequest()
+const lookup = useResource(async () => {
+  if (isStale()) return null
+  try {
+    const words = await practiceApi.candidates(props.setId, props.itemKey, pinyin.value)
+    return isStale() ? null : words
+  } catch (reason) {
+    if (isStale()) return null
+    throw reason
+  }
+}, false)
 const candidates = computed(() => lookup.data.value ?? [])
 const candidateError = computed(
   () => lookup.error.value && resolveApiError(lookup.errorReason.value, t('answer.candidatesFailed')),
@@ -130,7 +141,7 @@ function choose(word: string): void {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (isImeComposing(event) || event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.repeat || !isPlainKey(event) || isStale()) return
   if (!/^[1-9]$/.test(event.key) || !candidates.value.length) return
   event.preventDefault()
   const word = candidates.value[Number(event.key) - 1]

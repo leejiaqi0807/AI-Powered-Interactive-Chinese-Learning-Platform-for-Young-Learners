@@ -56,7 +56,7 @@ public class StudentHomeService {
         PlanResponses.Summary summary = plan.map(found -> assembler.summary(student, found, live)).orElse(null);
         return new HomeResponse(
                 firstName(user.getDisplayName()),
-                xpService.today(student),
+                xpService.dailyProgress(student, live.today()),
                 student.getTotalPoints() == 0 && live.path().completedLessons() == 0,
                 live.units().values().stream().anyMatch(unit -> unit.lessonCount() > 0),
                 aiStatus.canStartConversation(user.getId()),
@@ -143,7 +143,7 @@ public class StudentHomeService {
                 .min(Comparator.comparingInt(phrase -> {
                     String text = TextUtils.stripFormSpaces(phrase.hanzi());
                     return text.endsWith("。") || text.endsWith("！") || text.endsWith("？")
-                            ? text.length() : Integer.MAX_VALUE;
+                            ? text.codePointCount(0, text.length()) : Integer.MAX_VALUE;
                 }))
                 .orElse(null);
     }

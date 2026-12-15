@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import { adminAiQuizDraft as quizDraft } from '@/test/lessonEditorFixtures'
 import { deferred } from '@/test/helpers'
 import type { AiQuizGeneratorResponse } from '@/types/api'
@@ -138,6 +139,32 @@ describe('AdminQuizDraftPanel', () => {
     await askFor(wrapper, 'Food')
     expect(api.availability).toHaveBeenCalledTimes(2)
     expect(wrapper.get('[role="status"]').text()).toContain('AI drafts are not available right now.')
+  })
+
+  it('uses the new lesson’s available space when resetting a pending draft', async () => {
+    const pending = deferred<AiQuizGeneratorResponse>()
+    api.draft.mockReturnValueOnce(pending.promise)
+    const wrapper = mountPanel({ remaining: 1 })
+    await flushPromises()
+    await askFor(wrapper, 'Tea')
+    await wrapper.setProps({ lessonId: 12, remaining: 4 })
+    pending.resolve(quizDraft)
+    await flushPromises()
+    expect(wrapper.emitted('quiz-draft')).toBeUndefined()
+    expect(wrapper.get<HTMLInputElement>('[data-testid="quiz-draft-topic"]').element.value).toBe('')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="quiz-draft-count"]').element.value).toBe('4')
+  })
+
+  it.each(['service', 'request'])('translates a %s error without generating again', async (source) => {
+    if (source === 'service') api.draft.mockResolvedValueOnce({ ...quizDraft, status: 'FAILED', questions: [] })
+    else api.draft.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = mountPanel()
+    await flushPromises()
+    await askFor(wrapper, 'Food')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('无法生成草稿。请重试，或自己添加题目。')
+    expect(api.draft).toHaveBeenCalledOnce()
   })
 
   it('shows the server’s reason when the draft is refused', async () => {

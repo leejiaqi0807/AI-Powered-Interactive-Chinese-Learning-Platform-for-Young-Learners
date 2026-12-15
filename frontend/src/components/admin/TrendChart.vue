@@ -54,7 +54,6 @@ import { computed } from 'vue'
 
 export interface TrendPoint {
   readonly key: string
-  readonly label: string
   readonly value: number
   readonly axisLabel: string
   readonly quiet?: boolean
@@ -94,11 +93,7 @@ const points = computed(() => {
   })
 })
 
-// Language-neutral and carries the data, so screen readers get the values in every locale.
-const ariaLabel = computed<string>(() =>
-  props.values.length
-    ? `${props.label}: ${props.values.map((point) => `${point.label} ${point.value}`).join(', ')}`
-    : props.label,
-)
+// Include every localized point, even if the visible axis omits a label for space.
+const ariaLabel = computed(() => [props.label, ...props.values.map((point) => point.axisLabel)].join(', '))
 const polylinePoints = computed<string>(() => points.value.map((p) => `${p.x},${p.y}`).join(' '))
 </script>

@@ -77,7 +77,7 @@ final class AnthropicMessages extends AiProtocol {
     }
 
     @Override
-    AiProviderResult parse(JsonNode response, boolean expectJson) {
+    AiProviderResult parseReply(JsonNode response, boolean expectJson) {
         JsonNode usage = response.path("usage");
         JsonNode input = usage.path("input_tokens");
         JsonNode output = usage.path("output_tokens");
@@ -96,15 +96,20 @@ final class AnthropicMessages extends AiProtocol {
         }
         JsonNode content = response.path("content");
         if (!content.isArray()) {
-            return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR);
+            return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
         }
         StringBuilder text = new StringBuilder();
         for (JsonNode block : content) {
-            if ("text".equals(block.path("type").textValue())) {
-                if (!block.path("text").isTextual()) {
-                    return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR);
+            String type = block.path("type").textValue();
+            if (type == null || type.isBlank()) {
+                return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
+            }
+            if ("text".equals(type)) {
+                String fragment = block.path("text").textValue();
+                if (fragment == null) {
+                    return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
                 }
-                text.append(block.path("text").textValue());
+                text.append(fragment);
             }
         }
         return textResult(expectJson ? withoutCodeFence(text.toString()) : text.toString(), tokens);

@@ -14,9 +14,9 @@ import org.springframework.boot.autoconfigure.flyway.FlywayProperties;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.test.context.ActiveProfiles;
 
 import com.example.aichinese.support.DemoProfileTest;
-import org.springframework.test.context.ActiveProfiles;
 
 /** Every profile uses the same Flyway schema and Hibernate validation. */
 class DatabaseMigrationConfigurationTests {
@@ -85,7 +85,7 @@ class DatabaseMigrationConfigurationTests {
         assertThat(demoProfiles.value()).containsExactly("demo", "test", "demo-test");
         List<PropertySource<?>> demoTestDocs = loadYamlDocuments(APPLICATION_DEMO_TEST_YML);
         assertSchemaStrategy(APPLICATION_DEMO_TEST_YML, demoTestDocs, false);
-        assertThat(demoTestDocs.getFirst().getProperty("spring.datasource.url")).isNull();
+        assertThat(demoTestDocs).allSatisfy(doc -> assertThat(doc.getProperty("spring.datasource.url")).isNull());
     }
 
     /**

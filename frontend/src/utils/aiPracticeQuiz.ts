@@ -32,9 +32,9 @@ export function draftAnswerIndex(options: readonly string[], answer: string): nu
   if (literal !== -1) return literal
   const byText = options.findIndex(matchesAnswer(answer))
   if (byText !== -1) return byText
-  const letter = LETTER_KEY.exec(normalizeAnswer(answer))
+  const letter = LETTER_KEY.exec(normalizeAnswer(answer))?.[1]
   if (!letter) return -1
-  const index = letter[1].charCodeAt(0) - 'a'.charCodeAt(0)
+  const index = letter.charCodeAt(0) - 'a'.charCodeAt(0)
   return index < options.length ? index : -1
 }
 

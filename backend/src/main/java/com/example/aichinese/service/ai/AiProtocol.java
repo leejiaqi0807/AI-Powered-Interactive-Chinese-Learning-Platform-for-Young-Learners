@@ -33,7 +33,15 @@ abstract class AiProtocol {
 
     abstract Map<String, Object> request(AiTextTarget target, int maxTokens, AiProviderPrompt prompt, HttpHeaders headers);
 
-    abstract AiProviderResult parse(JsonNode response, boolean expectJson);
+    final AiProviderResult parse(JsonNode response, boolean expectJson) {
+        if (response == null || response.isNull()) {
+            return AiProviderResult.failure("Provider returned an empty response body.");
+        }
+        return response.isObject() ? parseReply(response, expectJson)
+                : AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR);
+    }
+
+    abstract AiProviderResult parseReply(JsonNode response, boolean expectJson);
 
     static Integer tokenCount(JsonNode count) {
         return count.canConvertToExactIntegral() && count.canConvertToInt() && count.intValue() >= 0

@@ -6,12 +6,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.PracticeItemDto;
 import com.example.aichinese.dto.learn.PracticeSetRequest;
+import com.example.aichinese.entity.DragDropActivity;
+import com.example.aichinese.entity.DragDropItem;
 import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.MatchingGame;
 import com.example.aichinese.entity.MatchingGameItem;
@@ -29,11 +32,12 @@ import jakarta.persistence.EntityManager;
 /** Authoring validation and Mistakes-review question generation rules of {@link PracticeCatalog}. */
 class PracticeCatalogTests {
 
+    private final DragDropItemRepository dragItems = mock(DragDropItemRepository.class);
     private final MatchingGameItemRepository matchingItemRepository = mock(MatchingGameItemRepository.class);
     private final PracticeCatalog catalog = new PracticeCatalog(
             mock(EntityManager.class),
             mock(FlashcardItemRepository.class),
-            mock(DragDropItemRepository.class),
+            dragItems,
             matchingItemRepository);
 
     @Test
@@ -111,6 +115,37 @@ class PracticeCatalogTests {
         assertThat(question.answerKind()).isEqualTo(AnswerKind.CHOICE);
         assertThat(question.options()).extracting(ChoiceOptionDto::text).containsExactlyInAnyOrder("hello", "thank you");
         assertThat(question.audioText()).isEqualTo("你好");
+    }
+
+    @Test
+    void twoChoiceReviewsCanPutTheAnswerInEitherPosition() {
+        Item other = item("0", "谢谢", "xièxie", "thank you");
+        var positions = IntStream.rangeClosed(1, 32).mapToObj(id -> {
+            Item card = item(Integer.toString(id), "你好", "nǐ hǎo", "hello");
+            SetContent content = new SetContent(List.of(card, other), null, null);
+            var question = PracticeCatalog.flashcardQuestion(content, card);
+            assertThat(PracticeCatalog.flashcardQuestion(content, card)).isEqualTo(question);
+            return LearnAnswers.indexOf(question.options(), question.answer());
+        });
+        assertThat(positions).containsOnly(0, 1);
+    }
+
+    @Test
+    void aSentenceDoesNotStartWithItsAnswerEvenWhenOnlyTheDistractorsMoved() {
+        DragDropActivity activity = new DragDropActivity();
+        activity.setId(9L);
+        DragDropItem sentence = new DragDropItem();
+        sentence.setDragText("我 来");
+        sentence.setDistractors("你 他");
+        when(dragItems.findInDisplayOrder(9L)).thenReturn(List.of(sentence));
+        for (long id = 1; id <= 64; id++) {
+            sentence.setId(id);
+            Item item = catalog.content(activity).items().getFirst();
+            var tiles = item.gradable().tiles();
+            assertThat(tiles).containsExactlyInAnyOrder("我", "来", "你", "他");
+            assertThat(tiles.subList(0, 2)).isNotEqualTo(List.of("我", "来"));
+            assertThat(item.gradable().tiles()).isEqualTo(tiles);
+        }
     }
 
     private static Item item(String key, String hanzi, String pinyin, String meaning) {

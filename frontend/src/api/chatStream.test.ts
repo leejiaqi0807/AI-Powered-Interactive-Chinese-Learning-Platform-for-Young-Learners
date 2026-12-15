@@ -167,10 +167,35 @@ describe('apiChatStream', () => {
     '{not-json}',
     '[]',
     '{"aiResponse":42,"status":"SUCCESS"}',
+    '{"aiResponse":"   ","status":"SUCCESS"}',
     '{"aiResponse":"ok","status":"UNKNOWN"}',
     '{"aiResponse":"ok","status":"SUCCESS","sessionId":"7"}',
   ])('rejects a malformed completion event (%s)', async (data) => {
     mockFetchResponse(sseResponse(`event:complete\ndata:${data}`))
+
+    await streamErrorExpectation(STREAM_UNFINISHED_MESSAGE)
+  })
+
+  it('keeps an extended Han character and CRLF event boundaries across single-byte reads', async () => {
+    const payload = chatPayload({ aiResponse: '𠀀' })
+    const bytes = TEXT_ENCODER.encode(`event:delta\r\ndata:𠀀\r\n\r\n${completeEvent(payload)}`)
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte))
+        controller.close()
+      },
+    })
+    mockFetchResponse(sseResponse(body))
+    const onDelta = vi.fn()
+
+    await expect(apiChatStream(chatRequest(), { onDelta })).resolves.toEqual(payload)
+    expect(onDelta).toHaveBeenCalledExactlyOnceWith('𠀀')
+  })
+
+  it('rejects a completion with invalid UTF-8 instead of showing a corrupted answer', async () => {
+    const bytes = TEXT_ENCODER.encode(completeEvent(chatPayload({ aiResponse: '你' })))
+    bytes[bytes.indexOf(0xe4)] = 0xff
+    mockFetchResponse(sseResponse(bytes))
 
     await streamErrorExpectation(STREAM_UNFINISHED_MESSAGE)
   })
@@ -435,6 +460,42 @@ describe('apiChatStream', () => {
       expect(dispatchEvent).not.toHaveBeenCalled()
     },
   )
+
+  it('ignores late retry rejections for both transports after another refresh in the same session', async () => {
+    const rejected = deferred<void>()
+    const dispatchEvent = vi.spyOn(window, 'dispatchEvent')
+    let refreshes = 0
+    const attempts: string[] = []
+    http.defaults.adapter = async (config) => {
+      if (config.url === REFRESH_ENDPOINT) {
+        const token = ++refreshes === 1 ? FRESH_TOKEN : 'newest'
+        return axiosResponse(config, 200, { success: true, data: { token } })
+      }
+      const header = String(config.headers.get('Authorization'))
+      attempts.push(header)
+      if (header !== bearer(STALE_TOKEN)) await rejected.promise
+      throw axiosHttpError(config, 401, {})
+    }
+    window.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const header = new Headers(init?.headers).get('Authorization')
+      if (header !== bearer(STALE_TOKEN)) await rejected.promise
+      return new Response(null, { status: 401 })
+    })
+
+    setAccessToken(STALE_TOKEN)
+    const api = expect(http.get('/users/me')).rejects.toMatchObject({ response: { status: 401 } })
+    const chat = expect(apiChatStream(chatRequest())).rejects.toMatchObject({ response: { status: 401 } })
+    await flushPromises()
+    expect(attempts).toEqual([bearer(STALE_TOKEN), bearer(FRESH_TOKEN)])
+    expect(window.fetch).toHaveBeenCalledTimes(2)
+    await expect(refreshAccessToken()).resolves.toBe('newest')
+    rejected.resolve()
+    await Promise.all([api, chat])
+
+    expect(refreshes).toBe(2)
+    expect(getAccessToken()).toBe('newest')
+    expect(dispatchEvent).not.toHaveBeenCalled()
+  })
 
   it('does not invalidate a newer session when the retried stream returns 401', async () => {
     const dispatchEvent = vi.spyOn(window, 'dispatchEvent')

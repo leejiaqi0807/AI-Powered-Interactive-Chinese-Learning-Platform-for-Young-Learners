@@ -48,8 +48,9 @@ async function answerWhyAndGoal(page: Page, reason: RegExp, goals: readonly stri
   await expectSetupProgress(page, 40)
   const wants = page.getByRole('group', { name: 'What you want to do' })
   for (const goal of goals) {
-    await wants.getByRole('button', { name: goal, exact: true }).click()
-    await expect(wants.getByRole('button', { name: goal, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    const choice = wants.getByRole('button', { name: goal, exact: true })
+    await choice.click()
+    await expect(choice).toHaveAttribute('aria-pressed', 'true')
   }
   await next.click()
 }
@@ -175,8 +176,8 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   // The field shows the day ("Fri 15 Jan 2027 · 59 days to go"); a line says what the daily time adds up to.
   const field = targetDate.getByRole('button', { name: / · \d+ days to go$/ })
   const match = / *(.+) · (\d+) days to go *$/.exec(await field.innerText())
-  expect(match).not.toBeNull()
-  const [, goalDate, days] = match!
+  if (!match?.[1] || !match[2]) throw new Error('Expected a goal date and a number of days remaining.')
+  const [, goalDate, days] = match
   expect(goalDate).toMatch(/^\w{3} 15 \w{3,4} \d{4}$/)
   await time.getByRole('button', { name: '30–60 min' }).click()
   await expect(time.getByRole('button', { name: '30–60 min' })).toHaveAttribute('aria-pressed', 'true')

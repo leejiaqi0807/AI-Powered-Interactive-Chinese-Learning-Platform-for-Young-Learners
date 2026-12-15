@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 
+import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { deferred, toastMessageStub } from '@/test/helpers'
 
@@ -276,6 +277,7 @@ describe('HelpPage (FRSUP01)', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="help-sent"]').exists()).toBe(false)
+    expect(wrapper.get(TOAST).text()).toBe('')
     expect(wrapper.get<HTMLInputElement>('#help-email').element.value).toBe('Mei@Example.com')
     expect(wrapper.get<HTMLSelectElement>('#help-topic').element.value).toBe('LEARNING')
     expect(wrapper.get<HTMLTextAreaElement>('#help-message').element.value).toBe('')
@@ -342,6 +344,21 @@ describe('HelpPage (FRSUP01)', () => {
     await sendForm(wrapper)
     expect(mocks.sendHelpMessage.mock.calls[2]).toEqual(firstAttempt)
     expect(wrapper.find('[data-testid="help-sent"]').exists()).toBe(true)
+  })
+
+  it('keeps an anonymous ticket retry idempotent across a session change in another tab', async () => {
+    mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE).mockResolvedValueOnce({ email: 'mei@example.com' })
+    const wrapper = mountPage()
+    await fillForm(wrapper)
+    await sendForm(wrapper)
+    setAccessToken('another-session')
+    try {
+      await sendForm(wrapper)
+      expect(mocks.sendHelpMessage).toHaveBeenCalledTimes(2)
+      expect(mocks.sendHelpMessage.mock.calls[1]).toEqual(mocks.sendHelpMessage.mock.calls[0])
+    } finally {
+      setAccessToken(null)
+    }
   })
 
   it('uses the current language and a fresh operation ID for an edited message after a lost reply', async () => {

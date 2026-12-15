@@ -164,6 +164,11 @@ describe('shared REST API wrappers', () => {
   it.each([
     ['attachment; filename="report-2026.csv"', 'report-2026.csv'],
     ['attachment; filename=plain.txt', 'plain.txt'],
+    ['attachment; filename = "audit log.csv"', 'audit log.csv'],
+    ["attachment; filename=export.csv; filename* = UTF-8'zh'%E5%AE%A1%E8%AE%A1.csv", '审计.csv'],
+    ["attachment; filename=export.csv; filename*=UTF-8''%E0%A4%A", 'export.csv'],
+    ['attachment; note="old; filename=draft.csv"; filename="final.csv"', 'final.csv'],
+    ['attachment; oldfilename=draft.csv; filename=final.csv', 'final.csv'],
     ["attachment; filename*=UTF-8''%E0%A4%A", '%E0%A4%A'],
     [undefined, null],
   ])('parses Content-Disposition header (%s) as %s', async (header, expected) => {
@@ -177,6 +182,12 @@ describe('shared REST API wrappers', () => {
   })
 
   it.each([
+    [
+      'HTTP 200 XHTML fallback page',
+      'application/xhtml+xml',
+      '<html><body>Loading</body></html>',
+      'The server returned an unexpected response format.',
+    ],
     [
       'HTTP 200 HTML fallback page',
       'text/html; charset=utf-8',

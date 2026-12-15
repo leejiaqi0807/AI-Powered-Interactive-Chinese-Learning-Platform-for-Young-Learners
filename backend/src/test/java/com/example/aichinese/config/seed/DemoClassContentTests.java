@@ -13,6 +13,7 @@ import com.example.aichinese.config.seed.DemoClassContent.Question;
 import com.example.aichinese.config.seed.DemoClassContent.UnitSpec;
 import com.example.aichinese.config.seed.DemoClassContent.Word;
 import com.example.aichinese.entity.enums.QuizQuestionType;
+import com.example.aichinese.util.TextUtils;
 
 /** Every demo class lesson against the prototype's lesson rule. */
 class DemoClassContentTests {
@@ -47,21 +48,22 @@ class DemoClassContentTests {
             assertThat(lesson.phrases().size()).as(where).isBetween(3, 5);
             assertThat(lesson.phrases().stream().filter(DemoClassContentTests::isSentence).count()).as(where).isGreaterThanOrEqualTo(2);
             assertThat(lesson.flashcards()).as(where).isNotBlank();
-            assertThat(lesson.trace()).as(where).hasSize(2);
-            assertThat(lesson.trace()).as(where).allSatisfy(word -> assertThat(word.chinese().codePointCount(0, word.chinese().length())).isEqualTo(1));
+            assertThat(lesson.trace()).as(where).hasSize(2)
+                    .allSatisfy(word -> assertThat(word.chinese().codePoints().count()).isOne());
             assertThat(lesson.matching()).as(where).isNotBlank();
-            assertThat(lesson.pairs()).as(where).hasSize(4);
-            assertThat(lesson.pairs()).as(where).allSatisfy(pair -> assertThat(pair.pinyin()).isNotBlank());
+            assertThat(lesson.pairs()).as(where).hasSize(4)
+                    .allSatisfy(pair -> assertThat(pair.pinyin()).isNotBlank());
 
             List<Question> quiz = DemoClassContent.quiz(lesson);
             assertThat(quiz).as(where).hasSize(5);
-            assertThat(quiz.stream().filter(question -> question.type() == QuizQuestionType.LISTEN_CHOOSE).count()).as(where).isEqualTo(1);
+            assertThat(quiz).as(where).filteredOn(question -> question.type() == QuizQuestionType.LISTEN_CHOOSE).hasSize(1);
             quiz.forEach(question -> {
                 String context = where + ": " + question.text();
                 List<Option> options = question.options();
                 assertThat(options.size()).as(context).isBetween(3, 4);
-                assertThat(options.stream().filter(Option::correct).count()).as(context).isEqualTo(1);
-                assertThat(options).as(context).extracting(Option::text).doesNotHaveDuplicates();
+                assertThat(options).as(context).filteredOn(Option::correct).hasSize(1);
+                assertThat(options).as(context).extracting(option -> TextUtils.optionLabelKey(option.text()))
+                        .doesNotContain("").doesNotHaveDuplicates();
                 assertThat(question.explanation()).as(context).isNotBlank();
                 assertThat(question.spoken() != null).as(context).isEqualTo(question.type() == QuizQuestionType.LISTEN_CHOOSE);
             });

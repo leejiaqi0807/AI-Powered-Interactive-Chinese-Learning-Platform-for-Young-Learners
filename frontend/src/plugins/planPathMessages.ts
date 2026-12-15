@@ -168,7 +168,6 @@ export const planPathMessages = {
       rebuildError: 'We couldn’t rebuild your plan. Your current plan hasn’t changed. Try again.',
       discardTitle: 'Discard your changes?',
       discardMessage: 'Your goal, date and time changes aren’t saved. Your current plan stays as it is.',
-      keepEditing: 'Keep editing',
       discardChanges: 'Discard changes',
     },
   },
@@ -335,7 +334,6 @@ export const planPathMessages = {
       discardTitle: 'Buang perubahan anda?',
       discardMessage:
         'Perubahan matlamat, tarikh dan masa anda tidak disimpan. Pelan semasa anda kekal seperti sedia ada.',
-      keepEditing: 'Teruskan menyunting',
       discardChanges: 'Buang perubahan',
     },
   },
@@ -497,7 +495,6 @@ export const planPathMessages = {
       rebuildError: '我们没能重新生成你的计划。你当前的计划没有改变，请再试一次。',
       discardTitle: '放弃你的修改？',
       discardMessage: '你对目标、日期和时间的修改不会保存，当前计划保持不变。',
-      keepEditing: '继续编辑',
       discardChanges: '放弃修改',
     },
   },

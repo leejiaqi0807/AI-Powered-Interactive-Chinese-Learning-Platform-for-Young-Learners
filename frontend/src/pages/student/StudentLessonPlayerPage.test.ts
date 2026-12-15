@@ -445,6 +445,21 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ name: 'student-learn' }))
   })
 
+  it('keeps the saved result available to retry navigation without resubmitting', async () => {
+    const { wrapper, push } = await finishOneQuestionLesson()
+    push.mockRejectedValueOnce(new Error('Page unavailable'))
+    const next = wrapper.get('[data-testid="lesson-continue"]')
+    await next.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('couldn’t open that page')
+    expect(wrapper.get('[data-testid="toast"]').attributes('data-tone')).toBe('error')
+    await next.trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledTimes(2)
+    expect(push.mock.calls[1]).toEqual(push.mock.calls[0])
+    expect(api.completeLesson).toHaveBeenCalledOnce()
+  })
+
   it('closing the result screen keeps what unlocked for the path toast', async () => {
     const { wrapper, push } = await finishOneQuestionLesson()
 

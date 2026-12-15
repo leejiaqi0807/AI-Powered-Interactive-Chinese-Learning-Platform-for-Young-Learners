@@ -66,9 +66,7 @@ export function useClassNotice(routeName: string, undoJoin?: { label: string; ru
     }
     showToast(notice.message, {
       label: undoJoin.label,
-      run: () => {
-        if (notice.sessionVersion === getAuthSessionVersion()) undoJoin.run(classId)
-      },
+      run: () => undoJoin.run(classId),
     })
   })
 

@@ -1,7 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred } from '@/test/helpers'
+import { i18n } from '@/plugins/i18n'
+import { deferred, pickAiQuizOption } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 
 const api = vi.hoisted(() => ({ quiz: vi.fn(), story: vi.fn(), report: vi.fn() }))
 
@@ -79,9 +81,8 @@ describe('Quick quiz', () => {
     // The AI notice sits in the quiz's head, beside Report.
     expect(result.get('.ai-panel-head').text()).toContain('AI can make mistakes.')
 
-    const radios = result.findAll('input[type="radio"]')
-    await radios[0]!.setValue(true) // rice: correct
-    await radios[3]!.setValue(true) // 水: wrong
+    await pickAiQuizOption(wrapper, 0, 0) // rice
+    await pickAiQuizOption(wrapper, 1, 0) // 水
     await result.get('.ai-result-foot button').trigger('click')
 
     expect(result.get('.ai-result-foot p').text()).toBe('1 of 2 correct')
@@ -122,10 +123,7 @@ describe('Quick quiz', () => {
       'Transport',
       'Campus life',
     ])
-    await wrapper
-      .findAll('.filter-chip')
-      .find((chip) => chip.text() === 'Food and drink')!
-      .trigger('click')
+    await itemAt(wrapper.findAll('.filter-chip'), 1).trigger('click')
 
     expect(wrapper.get<HTMLInputElement>('.ai-maker-form input').element.value).toBe('Food and drink')
   })
@@ -182,6 +180,20 @@ describe('Quick quiz', () => {
     expect(wrapper.find('.callout.is-danger').exists()).toBe(true)
   })
 
+  it.each([true, false])('translates an existing error without regenerating (server reply=%s)', async (reply) => {
+    if (reply) api.quiz.mockResolvedValue({ status: 'UNAVAILABLE', questions: [] })
+    else api.quiz.mockRejectedValue(new Error('offline'))
+    const wrapper = mountGenerator('quiz')
+    await submitTopic(wrapper, 'Food')
+    await flushPromises()
+
+    i18n.global.locale.value = 'zh-CN'
+    document.documentElement.lang = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain(reply ? '暂时无法使用' : '无法生成这个测验')
+    expect(api.quiz).toHaveBeenCalledOnce()
+  })
+
   it('shows the server safety reason when the quiz request is blocked', async () => {
     const blockedMsg =
       'This request was not sent to the AI helper because it may contain unsafe content. Please keep AI requests to Mandarin learning.'
@@ -214,9 +226,8 @@ describe('Story generator', () => {
     expect(wrapper.get('.ai-panel-head').text()).toContain('AI can make mistakes.')
 
     const check = wrapper.get('.ai-story-check')
-    const radios = check.findAll('input[type="radio"]')
-    await radios[0]!.setValue(true) // Sunny: wrong
-    await radios[2]!.setValue(true) // Today: right
+    await pickAiQuizOption(wrapper, 0, 0) // Sunny
+    await pickAiQuizOption(wrapper, 1, 0) // Today
     await check.get('.ai-result-foot button').trigger('click')
 
     expect(check.get('.ai-result-foot p').text()).toBe('1 of 2 correct')
@@ -231,8 +242,8 @@ describe('Story generator', () => {
     await submitTopic(wrapper, 'A rainy day')
     await flushPromises()
     expect(shownLines()).toEqual(['Jīntiān xià yǔ.'])
-    await toggles()[0]!.setValue(false)
-    await toggles()[1]!.setValue(true)
+    await itemAt(toggles(), 0).setValue(false)
+    await itemAt(toggles(), 1).setValue(true)
     expect(shownLines()).toEqual(['It is raining today.'])
 
     await submitTopic(wrapper, 'A rainy day')

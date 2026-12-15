@@ -42,29 +42,27 @@
 import { computed, ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
-import { hintApi } from '@/api/learn'
 import FilterChips, { type FilterChipOption, type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
+import type { ToastEvent } from '@/composables/useToast'
 import { accountMessages } from '@/plugins/accountMessages'
 import type { HintMode } from '@/types/learn'
-import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 
 /**
  * The learner's AI hints on the Account page: Automatic (after being stuck a while), Only when I ask, or Off, with what
  * the rule of their level means. A change saves straight away and says what hints do now, with Undo (S14.14, S14.15).
  */
-const emit = defineEmits<{ saved: [message: string, undo?: { label: string; run: () => void }] }>()
+const emit = defineEmits<{ saved: ToastEvent }>()
 
 const { t } = useLocalMessages({ account: accountMessages })
-const { settings, failed: loadFailed, remember, reload } = useHintSettings()
+const { settings, failed: loadFailed, saving, saveMode, reload } = useHintSettings()
 
 const chipsRef = ref<FilterChipsHandle | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
-const saving = ref(false)
 const { failure: saveFailure, error: saveError } = useRequestFailure()
 const isUnmounted = useIsUnmounted()
 
@@ -109,19 +107,10 @@ async function change(mode: HintMode, undoable = true): Promise<void> {
   const hadChipFocus = Boolean(chipsRef.value?.$el?.contains(document.activeElement))
   const version = getAuthSessionVersion()
   const isCurrent = () => !isUnmounted() && version === getAuthSessionVersion()
-  saving.value = true
   saveFailure.value = null
   try {
-    const saved = await hintApi.setMode(mode).catch(async (reason) => {
-      if (!isCurrent()) throw reason
-      const confirmed = await hintApi.settings().catch(() => null)
-      if (!confirmed || confirmed.mode !== mode || !isWriteOutcomeUnknown(reason)) {
-        if (confirmed) remember(confirmed, version)
-        throw reason
-      }
-      return confirmed
-    })
-    if (!remember(saved, version) || isUnmounted()) return
+    const saved = await saveMode(mode)
+    if (!saved || !isCurrent()) return
     const undo =
       undoable && before !== saved.mode
         ? {
@@ -137,14 +126,8 @@ async function change(mode: HintMode, undoable = true): Promise<void> {
       saveFailure.value = { reason, fallback: () => t('account.hintsSaveFailed') }
     }
   } finally {
-    if (!isUnmounted()) {
-      saving.value = false
-      if (hadChipFocus) {
-        await restoreFocusIfDropped(
-          () => () => chipsRef.value?.focusSelected(),
-          () => !isUnmounted(),
-        )
-      }
+    if (hadChipFocus && isCurrent()) {
+      await restoreFocusIfDropped(() => () => chipsRef.value?.focusSelected(), isCurrent)
     }
   }
 }

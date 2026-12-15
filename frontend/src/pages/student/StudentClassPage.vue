@@ -164,7 +164,7 @@
       <ClassLoadError
         v-else-if="resource.error.value"
         :title="t('classes.classLoadError')"
-        :message="membershipCheckFailed ? t('studentClasses.membershipUnconfirmed') : resource.error.value"
+        :message="membershipCheckFailed ? t('common.membershipUnconfirmed') : resource.error.value"
         :back-to="{ name: 'student-classes' }"
         :back-label="t('studentClasses.classPage.backToClasses')"
         @retry="resource.reload"
@@ -174,11 +174,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
-import { getAuthSessionVersion } from '@/api/http'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import ClassPageHeader from '@/components/classes/ClassPageHeader.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -191,6 +190,7 @@ import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive } from '@/composables/usePageNavigation'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
+import { useRecordGuard } from '@/composables/useStaleGuard'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
@@ -213,19 +213,17 @@ const { failure: membershipFailure, error: membershipError } = useRequestFailure
 const membershipCheckFailed = ref(false)
 const leaveOpen = ref(false)
 /** A join or a leave on its way: one at a time. */
-const busy = ref(false)
+const activeChange = shallowRef<(() => boolean) | null>(null)
+const busy = computed(() => activeChange.value !== null)
 const joinButton = ref<HTMLButtonElement | null>(null)
-let pageVersion = 0
-onBeforeUnmount(() => pageVersion++)
 
 const classId = computed(() => (route.name === 'student-class' ? parseRecordId(route.params.classId) : null))
 const resource = useRecordById(classId, studentClassesApi.classPage)
 const page = resource.data
 
 // Another class in this same page (Back or Forward): nothing of the last one stays.
-watch(classId, () => {
-  pageVersion++
-  busy.value = false
+const guardClass = useRecordGuard(classId, () => {
+  activeChange.value = null
   membershipCheckFailed.value = false
   closeLeave()
 })
@@ -302,12 +300,10 @@ function closeLeave(): void {
 /** A join can be undone from My classes. Leaving is confirmed in the dialog. */
 async function changeMembership(action: 'join' | 'leave'): Promise<void> {
   if (busy.value || !page.value) return
-  const version = pageVersion
-  const session = getAuthSessionVersion()
-  const isCurrent = () => version === pageVersion && session === getAuthSessionVersion()
+  const isCurrent = guardClass()
   const { id, title } = page.value.summary
   const isJoin = action === 'join'
-  busy.value = true
+  activeChange.value = isCurrent
   membershipFailure.value = null
   membershipCheckFailed.value = false
   try {
@@ -321,6 +317,11 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
         membershipCheckFailed.value = true
         closeLeave()
         page.value = null
+        return
+      }
+      if (page.value.archived) {
+        // Membership is now read-only. The archive banner explains why leaving is no longer available.
+        closeLeave()
         return
       }
       if (page.value.joined !== isJoin) {
@@ -351,8 +352,8 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
       if (isCurrent() && resource.error.value) page.value = null
     }
   } finally {
-    if (version === pageVersion) {
-      busy.value = false
+    if (activeChange.value === isCurrent) {
+      activeChange.value = null
       if (isJoin && membershipFailure.value) await restoreFocusIfDropped(() => joinButton.value, isCurrent)
     }
   }

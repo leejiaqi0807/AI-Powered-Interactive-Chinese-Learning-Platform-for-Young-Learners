@@ -10,20 +10,13 @@
       </template>
     </DataNotice>
 
-    <StatePanel
-      v-if="settingsResource.loading.value"
+    <ResourcePanel
+      v-if="settingsResource.loading.value || settingsResource.error.value"
       heading-tag="h2"
-      tone="loading"
-      :title="t('adminAi.settingsLoading')"
-      :message="t('adminAi.settingsLoadingHint')"
-    />
-    <StatePanel
-      v-else-if="settingsResource.error.value"
-      heading-tag="h2"
-      tone="error"
-      :title="t('adminAi.settingsError')"
-      :message="settingsResource.error.value"
-      @retry="settingsResource.reload"
+      :resource="settingsResource"
+      :loading-title="t('adminAi.settingsLoading')"
+      :loading-message="t('adminAi.settingsLoadingHint')"
+      :error-title="t('adminAi.settingsError')"
     />
 
     <form
@@ -156,7 +149,7 @@ import AdminHintRules from '@/components/admin/AdminHintRules.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import StatePanel from '@/components/common/StatePanel.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'

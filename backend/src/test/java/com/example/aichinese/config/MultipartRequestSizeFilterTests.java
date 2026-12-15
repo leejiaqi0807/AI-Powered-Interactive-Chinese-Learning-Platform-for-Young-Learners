@@ -20,6 +20,7 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import com.example.aichinese.util.RequestIdHolder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 
 class MultipartRequestSizeFilterTests {
 
@@ -111,7 +112,7 @@ class MultipartRequestSizeFilterTests {
         assertThat(response.getStatus()).isEqualTo(411);
         assertThat(chain.getRequest()).isNull();
         JsonNode body = objectMapper.readTree(response.getContentAsString());
-        assertThat(body.path("success").asBoolean()).isFalse();
+        assertThat(body.required("success")).isEqualTo(BooleanNode.FALSE);
         assertThat(body.path("message").asText())
                 .isEqualTo("The file upload did not work. Please check the file type and size, then try again.");
     }
@@ -179,7 +180,7 @@ class MultipartRequestSizeFilterTests {
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("Pragma")).isEqualTo("no-cache");
         JsonNode body = objectMapper.readTree(response.getContentAsString());
-        assertThat(body.path("success").asBoolean()).isFalse();
+        assertThat(body.required("success")).isEqualTo(BooleanNode.FALSE);
         assertThat(body.path("message").asText())
                 .isEqualTo("The file is too large. Please choose a smaller file and try again.");
         assertThat(chain.getRequest()).isNull();

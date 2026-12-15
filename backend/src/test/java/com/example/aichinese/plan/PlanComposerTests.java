@@ -106,7 +106,7 @@ class PlanComposerTests {
         List<Long> order = plan.steps().stream().map(PlanComposer.Step::refId).toList();
         assertThat(order).contains(21L, 22L).doesNotContain(23L);
         // Everyday Conversations matches food, so it follows the food unit.
-        assertThat(order.indexOf(22L)).isEqualTo(order.indexOf(12L) + 1);
+        assertThat(order).containsSequence(12L, 22L);
     }
 
     @Test
@@ -267,9 +267,8 @@ class PlanComposerTests {
                 .map(PlanComposer.Step::refId)
                 .toList();
         assertThat(classIds).containsExactlyInAnyOrder(101L, 102L, 103L);
-        assertThat(classIds).doesNotContain(104L);
         List<Long> order = plan.steps().stream().map(PlanComposer.Step::refId).toList();
-        assertThat(order.indexOf(103L)).isGreaterThan(order.indexOf(12L));
+        assertThat(order).containsSubsequence(12L, 103L);
     }
 
     @Test

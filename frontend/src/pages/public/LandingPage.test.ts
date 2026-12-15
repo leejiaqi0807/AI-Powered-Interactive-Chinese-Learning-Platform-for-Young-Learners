@@ -36,6 +36,7 @@ beforeEach(() => {
   mocks.auth.isAuthenticated = false
   mocks.auth.activeRole = null
   mocks.route.query = {}
+  mocks.replace.mockReset().mockResolvedValue(undefined)
 })
 
 describe('LandingPage (FRPUB01)', () => {
@@ -241,6 +242,20 @@ describe('LandingPage (FRPUB01)', () => {
       utterance.onend?.()
       await nextTick()
       expect(card.classes()).not.toContain('is-speaking')
+    })
+
+    it('holds the current city while a greeting is queued, without marking it as playing', async () => {
+      vi.useFakeTimers()
+      const synthesis = stubSpeech([{ lang: 'zh-CN' }])
+      const wrapper = mountPage()
+      await vi.advanceTimersByTimeAsync(5900)
+      await listenButton(wrapper).trigger('click')
+      await vi.advanceTimersByTimeAsync(200)
+      expect(wrapper.get('.postcard-origin strong').text()).toBe('Shanghai')
+      expect(wrapper.get('.landing-word').classes()).not.toContain('is-speaking')
+      synthesis.utterance().onerror?.()
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(wrapper.get('.postcard-origin strong').text()).toBe('Beijing')
     })
 
     it('keeps the card lit for the latest reading when an earlier one is cut off', async () => {

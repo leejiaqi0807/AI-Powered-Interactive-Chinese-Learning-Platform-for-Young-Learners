@@ -87,6 +87,38 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     expect(wrapper.get('[data-testid="link-email"]').text()).toBe('For mei@example.com')
   })
 
+  it.each(['aborted', 'failed'])('removes secrets if the route replacement is %s', async (outcome) => {
+    const { state } = history
+    const original = location.href
+    onTestFinished(() => history.replaceState(state, '', original))
+    validResetLink()
+    const url = '/reset-password?token=reset-token&from=mail&token=repeated&invite=#password'
+    history.replaceState({ position: 7, current: url }, '', url)
+    if (outcome === 'failed') router.replace.mockRejectedValueOnce(new Error('Navigation failed'))
+    else router.replace.mockResolvedValueOnce({ type: 4 })
+
+    await mountPage()
+
+    expect(location.search).toBe('?from=mail')
+    expect(history.state).toEqual({ position: 7, current: '/reset-password?from=mail#password' })
+    expect(authApi.checkResetLink).toHaveBeenCalledExactlyOnceWith('reset-token')
+  })
+
+  it('leaves a newer address alone when earlier token removal fails late', async () => {
+    const { state } = history
+    const original = location.href
+    onTestFinished(() => history.replaceState(state, '', original))
+    validResetLink()
+    const pending = deferred()
+    history.replaceState(null, '', '/reset-password?token=reset-token')
+    router.replace.mockReturnValueOnce(pending.promise)
+    await mountPage()
+    history.replaceState(null, '', '/reset-password?token=new-link')
+    pending.reject(new Error('Navigation failed'))
+    await flushPromises()
+    expect(location.search).toBe('?token=new-link')
+  })
+
   it('lets both new-password fields show what is typed', async () => {
     validResetLink()
     const wrapper = await mountPage()
@@ -129,7 +161,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     await wrapper.get('#reset-confirm').setValue(password)
 
     expect(wrapper.get('#reset-too-long').text()).toBe(
-      'Use a shorter password (up to 72 characters in English, fewer for non-Latin scripts).',
+      'Use a shorter password. The limit is 72 bytes. Accented letters, Chinese characters and emoji take more than one byte.',
     )
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
   })
@@ -158,8 +190,12 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     const wrapper = await mountPage()
     await choosePassword(wrapper)
     await submitForm(wrapper)
-    expect(wrapper.get('#reset-password').attributes('readonly')).toBeDefined()
-    await submitForm(wrapper)
+    expect(wrapper.find('#reset-password').exists()).toBe(false)
+    expect(wrapper.find('#reset-confirm').exists()).toBe(false)
+    expect(wrapper.get('h1').text()).toContain('Password updated.')
+    expect(wrapper.find('[data-testid="link-recheck"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="link-completed-signin"]').trigger('click')
+    await flushPromises()
     expect(authApi.resetPassword).toHaveBeenCalledOnce()
     expect(router.push).toHaveBeenCalledTimes(2)
     expect(router.push).toHaveBeenLastCalledWith({ name: 'auth', query: { reset: 'done' } })
@@ -177,7 +213,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
 
     expect(auth.clearSessionInAllTabs).toHaveBeenCalledTimes(1)
     expect(auth.logout).not.toHaveBeenCalled()
-    expect(auth.clearSessionInAllTabs.mock.invocationCallOrder[0]).toBeLessThan(router.push.mock.invocationCallOrder[0])
+    expect(auth.clearSessionInAllTabs).toHaveBeenCalledBefore(router.push)
     expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { reset: 'done' } })
   })
 
@@ -194,7 +230,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
 
     expect(auth.logout).toHaveBeenCalledTimes(1)
     expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
-    expect(auth.logout.mock.invocationCallOrder[0]).toBeLessThan(router.push.mock.invocationCallOrder[0])
+    expect(auth.logout).toHaveBeenCalledBefore(router.push)
     expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { reset: 'done' } })
   })
 
@@ -444,6 +480,25 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     expect(wrapper.get('h1').text()).toBe('Set up your admin account')
   })
 
+  it('removes the accepted password and retries only navigation after an invite', async () => {
+    authApi.acceptAdminInvite.mockResolvedValue(undefined)
+    router.push.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await mountPage()
+    await wrapper.get('#invite-full-name').setValue('Mei Tan')
+    await choosePassword(wrapper)
+    await wrapper.get('#reset-password + button').trigger('click')
+    await submitForm(wrapper)
+    expect(wrapper.find('#reset-password').exists()).toBe(false)
+    expect(wrapper.find('#reset-confirm').exists()).toBe(false)
+    expect(wrapper.get('h1').text()).toContain('Admin account ready.')
+    expect(wrapper.find('[data-testid="link-recheck"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="link-completed-signin"]').trigger('click')
+    await flushPromises()
+    expect(authApi.acceptAdminInvite).toHaveBeenCalledOnce()
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenLastCalledWith({ name: 'auth', query: { invite: 'done' } })
+  })
+
   it('creates the admin account with a name and password, then opens sign in', async () => {
     authApi.acceptAdminInvite.mockResolvedValue(undefined)
     const wrapper = await mountPage()
@@ -489,7 +544,7 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     await submitForm(wrapper)
 
     expect(auth.logout).toHaveBeenCalledTimes(1)
-    expect(auth.logout.mock.invocationCallOrder[0]).toBeLessThan(router.push.mock.invocationCallOrder[0])
+    expect(auth.logout).toHaveBeenCalledBefore(router.push)
     expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { invite: 'done' } })
   })
 

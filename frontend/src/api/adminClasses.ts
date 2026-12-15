@@ -3,7 +3,7 @@
  * lessons the MandarinSpark team makes. Every admin can edit every class; publishing needs no review.
  */
 import { AI_REQUEST_CONFIG } from '@/api/ai'
-import { apiDelete, apiGet, apiPost, apiPut } from '@/api/request'
+import { apiDelete, apiGet, apiPost, apiPut, withOperationId, withRevision } from '@/api/request'
 import type { AiQuizGeneratorResponse, AppLanguage, PageResponse } from '@/types/api'
 import type {
   ActivityPayload,
@@ -33,14 +33,14 @@ export const adminClassesApi = {
   },
   /** A new class starts as a draft. */
   create(payload: ClassDetailsPayload, operationId?: string) {
-    return apiPost<AdminClassPage>(CLASSES, payload, { params: { operationId } })
+    return apiPost<AdminClassPage>(CLASSES, payload, withOperationId(operationId))
   },
   classPage(classId: number) {
     return apiGet<AdminClassPage>(classPath(classId))
   },
   /** Saved at once, also on a published class: learners see the new details right away. */
   saveDetails(classId: number, payload: ClassDetailsPayload, expectedRevision: string) {
-    return apiPut<AdminClassPage>(classPath(classId), payload, { params: { expectedRevision } })
+    return apiPut<AdminClassPage>(classPath(classId), payload, withRevision(expectedRevision))
   },
   /** Only when the class can be published (`canPublish`: 2 units, 4–6 published lessons). */
   publish(classId: number) {
@@ -57,14 +57,14 @@ export const adminClassesApi = {
     return apiDelete<null>(classPath(classId))
   },
   addUnit(classId: number, title: string, operationId?: string) {
-    return apiPost<AdminClassPage>(`${classPath(classId)}/units`, { title }, { params: { operationId } })
+    return apiPost<AdminClassPage>(`${classPath(classId)}/units`, { title }, withOperationId(operationId))
   },
   renameUnit(unitId: number, title: string) {
     return apiPut<AdminClassPage>(`/admin/units/${unitId}`, { title })
   },
   /** A new lesson starts as a draft; the answer is its editor. */
   addLesson(unitId: number, title: string, operationId?: string) {
-    return apiPost<LessonEditor>(`/admin/units/${unitId}/lessons`, { title }, { params: { operationId } })
+    return apiPost<LessonEditor>(`/admin/units/${unitId}/lessons`, { title }, withOperationId(operationId))
   },
 }
 
@@ -94,7 +94,7 @@ export const lessonEditorApi = {
     return apiDelete<LessonEditor>(`${lessonPath(lessonId)}/video`)
   },
   addActivity(lessonId: number, payload: ActivityPayload, operationId?: string) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/activities`, payload, { params: { operationId } })
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/activities`, payload, withOperationId(operationId))
   },
   updateActivity(lessonId: number, activityId: number, payload: ActivityPayload) {
     return apiPut<LessonEditor>(
@@ -103,7 +103,7 @@ export const lessonEditorApi = {
     )
   },
   addQuiz(lessonId: number, payload: QuizPayload, operationId?: string) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes`, payload, { params: { operationId } })
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes`, payload, withOperationId(operationId))
   },
   /** The quiz's "Allow SparkBot hints" switch. */
   updateQuiz(lessonId: number, quizId: number, payload: QuizSettingsPayload) {
@@ -111,9 +111,11 @@ export const lessonEditorApi = {
   },
   /** A lesson quiz has at most 5 questions; `position` puts the question at that place (the Undo of a delete). */
   addQuestion(lessonId: number, quizId: number, payload: QuestionPayload, operationId?: string) {
-    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/quizzes/${quizId}/questions`, payload, {
-      params: { operationId },
-    })
+    return apiPost<LessonEditor>(
+      `${lessonPath(lessonId)}/quizzes/${quizId}/questions`,
+      payload,
+      withOperationId(operationId),
+    )
   },
   updateQuestion(lessonId: number, questionId: number, payload: QuestionPayload) {
     return apiPut<LessonEditor>(`${lessonPath(lessonId)}/questions/${questionId}`, payload)

@@ -4,22 +4,14 @@
     <AdminAiTabs />
     <DataNotice :error="decisionError" />
 
-    <StatePanel
-      v-if="reportsResource.loading.value"
+    <ResourcePanel
+      v-if="reportsResource.loading.value || reportsResource.error.value"
       heading-tag="h2"
-      tone="loading"
       spacious
-      :title="t('adminAi.reportsLoading')"
-      :message="t('adminAi.reportsLoadingHint')"
-    />
-    <StatePanel
-      v-else-if="reportsResource.error.value"
-      heading-tag="h2"
-      tone="error"
-      spacious
-      :title="t('adminAi.reportsError')"
-      :message="reportsResource.error.value"
-      @retry="reportsResource.reload"
+      :resource="reportsResource"
+      :loading-title="t('adminAi.reportsLoading')"
+      :loading-message="t('adminAi.reportsLoadingHint')"
+      :error-title="t('adminAi.reportsError')"
     />
     <div v-else-if="!items.length && selectedId === null" class="panel">
       <StatePanel
@@ -174,22 +166,14 @@
             <p class="admin-meta">{{ decisionLine }}</p>
           </section>
         </section>
-        <StatePanel
-          v-else-if="offPageId !== null && detail.loading.value"
+        <ResourcePanel
+          v-else-if="offPageId !== null && (detail.loading.value || detail.error.value)"
           class="panel"
           heading-tag="h2"
-          tone="loading"
-          :title="t('adminAi.reportsLoading')"
-          :message="t('adminAi.reportsLoadingHint')"
-        />
-        <StatePanel
-          v-else-if="offPageId !== null && detail.error.value"
-          class="panel"
-          heading-tag="h2"
-          tone="error"
-          :title="t('adminAi.reportsError')"
-          :message="detail.error.value"
-          @retry="detail.reload"
+          :resource="detail"
+          :loading-title="t('adminAi.reportsLoading')"
+          :loading-message="t('adminAi.reportsLoadingHint')"
+          :error-title="t('adminAi.reportsError')"
         />
       </div>
     </div>
@@ -209,6 +193,7 @@ import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'

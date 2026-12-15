@@ -1,12 +1,14 @@
 package com.example.aichinese.config;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
 @ConfigurationProperties(prefix = "app.email")
 public record EmailProperties(
@@ -39,12 +41,15 @@ public record EmailProperties(
 
     /** Both reset tokens and admin invitations open the configured password page. Only one can be active in a link. */
     public String passwordPageLink(String parameter, String hexToken) {
-        return UriComponentsBuilder.fromUri(resolvePasswordResetBaseUri())
-                .replaceQueryParam("token")
-                .replaceQueryParam("invite")
-                .queryParam(parameter, hexToken)
-                .build(true)
-                .toUriString();
+        var link = UriComponentsBuilder.fromUri(resolvePasswordResetBaseUri());
+        // The browser decodes query names before choosing the first invite or reset token.
+        for (String name : link.build(true).getQueryParams().keySet()) {
+            String decoded = UriUtils.decode(name, StandardCharsets.UTF_8);
+            if ("token".equals(decoded) || "invite".equals(decoded)) {
+                link.replaceQueryParam(name);
+            }
+        }
+        return link.queryParam(parameter, hexToken).build(true).toUriString();
     }
 
     /**

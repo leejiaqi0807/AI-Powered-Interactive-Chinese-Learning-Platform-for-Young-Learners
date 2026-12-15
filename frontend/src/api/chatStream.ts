@@ -72,12 +72,17 @@ function streamAbortError(): DOMException {
   return new DOMException('The AI chat stream was cancelled.', 'AbortError')
 }
 
+function incompleteStream(): ApiEnvelopeError {
+  return new ApiEnvelopeError(apiClientMessage('streamIncomplete'))
+}
+
 function isChatResponse(value: unknown): value is AiChatResponse {
   if (!value || typeof value !== 'object') return false
   const validId = (id: unknown) => id == null || (typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
   return (
     'aiResponse' in value &&
     typeof value.aiResponse === 'string' &&
+    value.aiResponse.trim().length > 0 &&
     'status' in value &&
     AI_RESULT_STATUSES.some((status) => status === value.status) &&
     (!('sessionId' in value) || validId(value.sessionId)) &&
@@ -102,7 +107,7 @@ async function readSseStream(
   }
 
   const reader = response.body.getReader()
-  const decoder = new TextDecoder()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
   let buffer = ''
 
   // Cancelling the reader settles a pending read() and closes the connection.
@@ -121,13 +126,14 @@ async function readSseStream(
       try {
         payload = JSON.parse(parsed.data)
       } catch {
-        throw new ApiEnvelopeError(apiClientMessage('streamIncomplete'))
+        throw incompleteStream()
       }
-      if (!isChatResponse(payload)) throw new ApiEnvelopeError(apiClientMessage('streamIncomplete'))
+      if (!isChatResponse(payload)) throw incompleteStream()
       return payload
     } else if (parsed?.event === 'error') {
       throw new ApiEnvelopeError(cleanServerMessage(parsed.data) ?? apiClientMessage('streamStopped'))
     }
+    return undefined
   }
 
   try {
@@ -141,7 +147,11 @@ async function readSseStream(
       }
       const { value, done } = chunk
       signal.throwIfAborted()
-      buffer += decoder.decode(value, { stream: !done })
+      try {
+        buffer += decoder.decode(value, { stream: !done })
+      } catch {
+        throw incompleteStream()
+      }
       const events = buffer.split(/\r?\n\r?\n/)
       if (!done) buffer = events.pop() ?? ''
 
@@ -151,7 +161,7 @@ async function readSseStream(
       }
       if (done) {
         assertActive()
-        throw new ApiEnvelopeError(apiClientMessage('streamIncomplete'))
+        throw incompleteStream()
       }
     }
   } finally {
@@ -219,7 +229,10 @@ export async function apiChatStream(payload: AiChatPayload, handlers: AiStreamHa
         cancelBody(response)
         response = await sendAiChatStreamRequest(payload, signal, refreshedToken)
       }
-      if (response.status === 401) invalidateAuthSession(version)
+      if (response.status === 401) {
+        const rejectedToken = refreshedToken ?? token
+        invalidateAuthSession(version, rejectedToken ? bearer(rejectedToken) : null)
+      }
     }
     if (!response.ok) {
       reportServiceDown(response.status)

@@ -125,7 +125,7 @@
                   <p class="learn-checkpoint-meta">
                     {{
                       t('learn.checkpointMeta', {
-                        questions: level.checkpoint.questionCount,
+                        count: level.checkpoint.questionCount,
                         xp: level.checkpoint.xpReward,
                       })
                     }}
@@ -249,11 +249,14 @@ const pinned = computed(() => {
 watch(
   path.data,
   () => {
-    const target = scroller.value?.querySelector(
-      '.learn-level.is-current .learn-level-button, .learn-checkpoint.is-available',
-    )
-    if (target && target.getBoundingClientRect().bottom > window.innerHeight) {
-      target.scrollIntoView?.({ block: 'center' })
+    const map = scroller.value
+    if (!map) return
+    const target = map.querySelector('.learn-level.is-current .learn-level-button, .learn-checkpoint.is-available')
+    if (
+      target &&
+      target.getBoundingClientRect().bottom > Math.min(map.getBoundingClientRect().bottom, window.innerHeight)
+    ) {
+      target.scrollIntoView({ block: 'center' })
     }
   },
   { flush: 'post' },

@@ -12,7 +12,8 @@
       <button
         class="btn btn-secondary"
         type="button"
-        :disabled="!data"
+        :disabled="!data || exporting"
+        :aria-busy="exporting"
         data-testid="admin-insights-export"
         @click="exportCsv"
       >
@@ -21,6 +22,7 @@
       </button>
     </div>
 
+    <DataNotice :error="exportError" />
     <!-- A period that could not be loaded: the numbers of the one before stay, and the control says which. -->
     <DataNotice
       :error="data ? analytics.error.value : null"
@@ -151,10 +153,11 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import { adminOverviewApi } from '@/api/ops'
 import TrendChart, { type TrendPoint } from '@/components/admin/TrendChart.vue'
+import { useCsvExport } from '@/components/admin/useCsvExport'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -162,14 +165,12 @@ import SegmentedControl from '@/components/common/SegmentedControl.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { usePageActive } from '@/composables/usePageNavigation'
+import { usePageActive, useQuerySync } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
-import { useToast } from '@/composables/useToast'
 import { adminAnalyticsMessages } from '@/plugins/adminAnalyticsMessages'
 import type { AiResultStatus, ContentStatus } from '@/types/api'
 import type { AdminAnalyticsResponse } from '@/types/ops'
 import { csvBlob } from '@/utils/csv'
-import { saveBlobDownload } from '@/utils/download'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatNumber, formatPercent, formatShortDate, ratioPercent } from '@/utils/format'
 import '@/styles/admin-shared.css'
@@ -194,8 +195,7 @@ const AXIS_LABEL_STEP = 5
 
 const { t, locale } = useLocalMessages({ adminInsights: adminAnalyticsMessages })
 const route = useRoute()
-const router = useRouter()
-const { toast, showToast } = useToast()
+const syncQuery = useQuerySync()
 
 function periodFromQuery(raw: unknown): Period {
   return raw === '30' ? 30 : 7
@@ -240,7 +240,7 @@ async function loadPeriod(period: Period, { syncAddress = true } = {}): Promise<
   await analytics.reload()
   if (sequence !== loadSequence || isUnmounted()) return
   if (syncAddress && pageActive.value && !analytics.error.value && data.value?.days === period) {
-    void router.replace({ query: { ...route.query, days: period === 30 ? '30' : undefined } }).catch(() => undefined)
+    syncQuery({ query: { ...route.query, days: period === 30 ? '30' : undefined } })
   }
   if (trigger) {
     void restoreFocusIfDropped(
@@ -272,7 +272,6 @@ const trend = computed<TrendPoint[]>(() => {
     const label = formatShortDate(day.date, locale.value)
     return {
       key: day.date,
-      label,
       value: day.count,
       axisLabel: t('adminInsights.dayCount', { day: label, count: formatNumber(day.count, locale.value) }),
       quiet: sparse && index !== last && index % AXIS_LABEL_STEP !== 0,
@@ -324,9 +323,16 @@ const shareSections = computed(() => {
   ]
 })
 
-function exportCsv(): void {
+const { exporting, exportError, toast, exportCsv } = useCsvExport({
+  load: buildCsv,
+  fileName: 'analytics.csv',
+  successMessage: () => t('common.csvDownloaded'),
+  failureMessage: () => t('common.csvError'),
+})
+
+function buildCsv() {
   const value = data.value
-  if (!value) return
+  if (!value) return null
   const blob = csvBlob([
     [t('adminInsights.csvTitle')],
     [t('adminInsights.periodLabel'), value.from, value.to],
@@ -351,7 +357,6 @@ function exportCsv(): void {
       ...section.rows.map((row) => [row.label, row.count]),
     ]),
   ])
-  saveBlobDownload({ blob }, `analytics-${value.days}d-${value.to}.csv`)
-  showToast(t('adminInsights.csvDownloaded'))
+  return { blob, fileName: `analytics-${value.days}d-${value.to}.csv` }
 }
 </script>

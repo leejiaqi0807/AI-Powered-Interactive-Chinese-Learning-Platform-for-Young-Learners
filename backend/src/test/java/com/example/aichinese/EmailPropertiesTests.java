@@ -3,8 +3,9 @@ package com.example.aichinese;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.example.aichinese.config.EmailProperties;
 import org.junit.jupiter.api.Test;
+
+import com.example.aichinese.config.EmailProperties;
 
 /**
  * Unit coverage for {@code EmailProperties} - pins the
@@ -56,7 +57,7 @@ class EmailPropertiesTests {
     @Test
     void passwordPageLinksPreserveTheConfiguredRouteAndReplaceOnlyTheAccountTokens() {
         EmailProperties properties = properties(FROM_ADDRESS,
-                "https://example.com/portal/password?campaign=spring%20term&invite=old&token=old#form");
+                "https://example.com/portal/password?campaign=spring%20term&invite=old&%69nvite=old&tok%65n=old&token=old#form");
 
         assertThat(properties.passwordPageLink("token", "abc123"))
                 .isEqualTo("https://example.com/portal/password?campaign=spring%20term&token=abc123#form");

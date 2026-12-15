@@ -123,6 +123,9 @@ describe('LevelCheckQuestionDrawer', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe(message)
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe(localizeServerMessage(message, 'ms'))
     expect(prompt.element.value).toBe('My unsaved wording')
     expect(wrapper.emitted('saved')).toBeUndefined()
     expect(api.saveQuestion).toHaveBeenCalledWith(
@@ -138,6 +141,9 @@ describe('LevelCheckQuestionDrawer', () => {
     await wrapper.get('form').trigger('submit')
     expect(api.saveQuestion).not.toHaveBeenCalled()
     expect(wrapper.get('[role="alert"]').text()).toBe('Tick exactly one right answer.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('请只勾选一个正确答案。')
     await wrapper.findAll('input[type="radio"]')[0]!.setValue()
     await wrapper.get('form').trigger('submit')
     expect(api.saveQuestion).toHaveBeenCalledOnce()
@@ -156,7 +162,17 @@ describe('LevelCheckQuestionDrawer', () => {
     expect(duplicate.attributes('aria-errormessage')).toBe(alertId)
     expect(api.saveQuestion).not.toHaveBeenCalled()
 
-    await otherAnswer.setValue('再见')
+    await otherAnswer.setValue('\u200b')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Every answer needs text.')
+
+    await otherAnswer.setValue('ma\u0304')
+    await duplicate.setValue('mā')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe('The answers of a question must all be different.')
+    expect(api.saveQuestion).not.toHaveBeenCalled()
+
+    await otherAnswer.setValue('mǎ')
     await wrapper.get('form').trigger('submit')
     expect(api.saveQuestion).toHaveBeenCalledOnce()
   })

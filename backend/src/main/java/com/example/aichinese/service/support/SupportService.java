@@ -6,7 +6,6 @@ import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,6 +33,7 @@ import com.example.aichinese.entity.SupportMessage;
 import com.example.aichinese.entity.SupportRequest;
 import com.example.aichinese.entity.UploadedFile;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.entity.enums.SupportClosedBy;
@@ -404,10 +404,7 @@ public class SupportService {
     }
 
     private Map<SupportRequestStatus, Long> counts() {
-        Map<SupportRequestStatus, Long> counts = new EnumMap<>(SupportRequestStatus.class);
-        for (SupportRequestStatus status : SupportRequestStatus.values()) {
-            counts.put(status, 0L);
-        }
+        Map<SupportRequestStatus, Long> counts = EnumLookups.zeroCounts(SupportRequestStatus.class);
         requestRepository.groupByStatus().forEach(row -> counts.put(row.getStatus(), row.getCount()));
         return counts;
     }

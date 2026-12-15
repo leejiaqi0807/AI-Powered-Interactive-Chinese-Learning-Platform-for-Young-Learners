@@ -168,7 +168,10 @@ function drawStroke(ctx: CanvasRenderingContext2D, stroke: StrokePoint[], start 
   if (!first) return
   ctx.beginPath()
   ctx.moveTo(first.x, first.y)
-  for (let i = start + 1; i < stroke.length; i++) ctx.lineTo(stroke[i].x, stroke[i].y)
+  for (let i = start + 1; i < stroke.length; i++) {
+    const { x, y } = stroke[i]!
+    ctx.lineTo(x, y)
+  }
   ctx.stroke()
 }
 
@@ -204,16 +207,26 @@ function onPointerDown(event: PointerEvent): void {
   current = [pointOf(event)]
 }
 
+/** Pressure changes and keyboard moves against an edge can repeat a point without drawing. */
+function appendPoint(stroke: StrokePoint[], point: StrokePoint): boolean {
+  const last = stroke.at(-1)
+  if (last?.x === point.x && last.y === point.y) return false
+  stroke.push(point)
+  return true
+}
+
 function onPointerMove(event: PointerEvent): void {
   if (props.disabled || !current || event.pointerId !== capturedPointer) return
   if (fallback && event.currentTarget === canvas.value) return
-  current.push(pointOf(event))
+  if (!appendPoint(current, pointOf(event))) return
   // During a drag only the new segment changes. Commit or cancellation repaints the complete pad.
   if (context) drawStroke(context, current, current.length - 2)
 }
 
 function endStroke(event?: PointerEvent): void {
   if (event && event.pointerId !== capturedPointer) return
+  // A quick stroke may end before the browser dispatches a move.
+  if (event && current) appendPoint(current, pointOf(event))
   if (!props.disabled && current && current.length >= MIN_POINTS) {
     lastCommittedStrokes = [...(lastCommittedStrokes ?? strokes.value), current]
     strokes.value = lastCommittedStrokes
@@ -306,7 +319,7 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault()
   showCursor = true
   cursor = moved
-  current?.push(cursor)
+  if (current) appendPoint(current, cursor)
   redraw()
   scrollCursorIntoView()
 }

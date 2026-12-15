@@ -49,8 +49,10 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
+import { AI_QUESTION_LIMIT } from '@/types/ai'
 import type { QuizResult } from '@/types/classes'
 import { formatList } from '@/utils/format'
+import { redactAndTruncate } from '@/utils/personalDataRedactor'
 
 /**
  * The review of a lesson quiz attempt, under its result in focus mode and on an earlier attempt's page. Every wrong
@@ -71,7 +73,12 @@ const wrong = computed(() =>
       const prompt = correct
         ? t('classPlayer.result.askQuestion', { question: item.text, answer, correct })
         : t('classPlayer.result.askQuestionNoCorrect', { question: item.text, answer })
-      return { ...item, yourAnswer: answer, correctAnswer: correct, prompt }
+      return {
+        ...item,
+        yourAnswer: answer,
+        correctAnswer: correct,
+        prompt: redactAndTruncate(prompt, AI_QUESTION_LIMIT),
+      }
     }),
 )
 
@@ -81,9 +88,9 @@ const correctSummary = computed(() => {
     .filter((question) => question.correct)
     .map((question) => question.number)
     .sort((a, b) => a - b)
-  if (!numbers.length) return ''
+  let start = numbers[0]
+  if (start === undefined) return ''
   const runs: string[] = []
-  let start = numbers[0]!
   numbers.forEach((number, position) => {
     const next = numbers[position + 1]
     if (next === number + 1) return

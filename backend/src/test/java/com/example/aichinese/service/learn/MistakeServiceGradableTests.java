@@ -19,15 +19,16 @@ class MistakeServiceGradableTests {
 
     @Test
     void aMistakeKeepsItsOptionsAsSaved() {
-        GradableItem item = MistakeService.gradable(mistake("LISTENING#7#0"));
+        GradableItem item = MistakeService.gradable(mistake());
 
         assertThat(item.options()).containsExactlyElementsOf(WITH_PINYIN);
         assertThat(item.isCorrect("谢谢")).isTrue();
+        assertThat(item.isCorrect("写写")).isFalse();
     }
 
-    private static LearningMistake mistake(String itemRef) {
+    private static LearningMistake mistake() {
         LearningMistake mistake = new LearningMistake();
-        mistake.setItemRef(itemRef);
+        mistake.setItemRef("LISTENING#7#0");
         mistake.setAnswerKind(AnswerKind.CHOICE);
         mistake.setQuestionKind(LearnQuestionType.HANZI);
         mistake.setHanzi("谢谢");

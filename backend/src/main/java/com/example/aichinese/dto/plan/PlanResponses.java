@@ -1,5 +1,8 @@
 package com.example.aichinese.dto.plan;
 
+import static com.example.aichinese.dto.DtoNormalization.redactLength;
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
+
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -8,7 +11,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
-import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
@@ -101,9 +103,9 @@ public final class PlanResponses {
         @Override
         public String toString() {
             return "Plan[aiAssisted=" + aiAssisted + ", goal=" + goal + ", level=" + level + ", weeks=" + weeks
-                    + ", progress=" + progress + ", pace=" + pace + ", steps=" + (steps == null ? 0 : steps.size())
-                    + ", outcomes=" + (outcomes == null ? 0 : outcomes.size()) + ", milestone=" + milestone
-                    + ", thisWeek=" + (thisWeek == null ? 0 : thisWeek.size()) + ", kept=" + kept + ", today=" + today
+                    + ", progress=" + progress + ", pace=" + pace + ", steps=" + sizeOrZero(steps)
+                    + ", outcomes=" + sizeOrZero(outcomes) + ", milestone=" + milestone
+                    + ", thisWeek=" + sizeOrZero(thisWeek) + ", kept=" + kept + ", today=" + today
                     + ", pickedClassId=" + pickedClassId + "]";
         }
     }
@@ -126,16 +128,16 @@ public final class PlanResponses {
 
         @Override
         public String toString() {
-            return "Goal[title=" + DtoNormalization.redactLength(title)
-                    + ", summary=" + DtoNormalization.redactLength(summary)
+            return "Goal[title=" + redactLength(title)
+                    + ", summary=" + redactLength(summary)
                     + ", reason=" + reason
-                    + ", reasonText=" + DtoNormalization.redactLength(reasonText)
+                    + ", reasonText=" + redactLength(reasonText)
                     + ", picks=" + picks
                     + ", goals=" + goals
-                    + ", ownWords=" + DtoNormalization.redactLength(ownWords)
+                    + ", ownWords=" + redactLength(ownWords)
                     + ", deadline=" + deadline
                     + ", focus=" + focus
-                    + ", workOn=" + (workOn == null ? 0 : workOn.size()) + "]";
+                    + ", workOn=" + sizeOrZero(workOn) + "]";
         }
     }
 
@@ -195,7 +197,7 @@ public final class PlanResponses {
                     + ", completedCount=" + completedCount + ", percent=" + percent + ", status=" + status
                     + ", joined=" + joined + ", quickReview=" + quickReview + ", weekFrom=" + weekFrom
                     + ", weekTo=" + weekTo + ", bestAfterUnit=" + bestAfterUnit
-                    + ", reason=" + DtoNormalization.redactLength(reason)
+                    + ", reason=" + redactLength(reason)
                     + ", goals=" + goals + ", nextLesson=" + nextLesson + "]";
         }
     }
@@ -215,7 +217,7 @@ public final class PlanResponses {
 
         @Override
         public String toString() {
-            return "Milestone[date=" + date + ", text=" + DtoNormalization.redactLength(text)
+            return "Milestone[date=" + date + ", text=" + redactLength(text)
                     + ", stepPositions=" + stepPositions + "]";
         }
     }
@@ -314,7 +316,7 @@ public final class PlanResponses {
 
         @Override
         public String toString() {
-            return "Summary[goalTitle=" + DtoNormalization.redactLength(goalTitle) + ", reason=" + reason
+            return "Summary[goalTitle=" + redactLength(goalTitle) + ", reason=" + reason
                     + ", deadline=" + deadline + ", milestoneDate=" + milestoneDate + ", week=" + week
                     + ", totalWeeks=" + totalWeeks + ", percent=" + percent + ", status=" + status
                     + ", daysBehind=" + daysBehind + ", level=" + level + ", targetLevel=" + targetLevel

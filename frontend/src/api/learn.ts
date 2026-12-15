@@ -46,7 +46,7 @@ import type {
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 
 import { getAuthSessionVersion } from './http'
-import { apiGet, apiPost, apiPut } from './request'
+import { apiGet, apiPost, apiPut, withOperationId, withRevision } from './request'
 
 /** `/{id}` naming one record of a collection path, or nothing for the collection itself. */
 const idSegment = (id?: number) => (id === undefined ? '' : `/${id}`)
@@ -74,13 +74,13 @@ export const learnApi = {
     return apiGet<LessonPlay>(`/students/learn/lessons/${lessonId}`)
   },
   checkLesson(lessonId: number, answer: QuestionAnswer, operationId?: string) {
-    return apiPost<AnswerCheck>(`/students/learn/lessons/${lessonId}/check`, answer, { params: { operationId } })
+    return apiPost<AnswerCheck>(`/students/learn/lessons/${lessonId}/check`, answer, withOperationId(operationId))
   },
   completeLesson(lessonId: number, answers: readonly QuestionAnswer[], operationId?: string) {
     return apiPost<LessonResult>(
       `/students/learn/lessons/${lessonId}/complete`,
       { answers },
-      { params: { operationId } },
+      withOperationId(operationId),
     )
   },
   /**
@@ -100,7 +100,7 @@ export const practiceApi = {
     return apiGet<PracticeSet>(practicePath(type, id))
   },
   check(type: PracticeType, id: number, answer: PracticeItemAnswer, operationId?: string) {
-    return apiPost<AnswerCheck>(`${practicePath(type, id)}/check`, answer, { params: { operationId } })
+    return apiPost<AnswerCheck>(`${practicePath(type, id)}/check`, answer, withOperationId(operationId))
   },
   /** Flashcards send one rating per card. Tracing sends the number of strokes drawn. */
   complete(
@@ -113,7 +113,7 @@ export const practiceApi = {
     return apiPost<PracticeResult>(
       `${practicePath(type, id)}/complete`,
       { answers, strokeCount },
-      { params: { operationId } },
+      withOperationId(operationId),
     )
   },
   /**
@@ -152,7 +152,7 @@ export const mistakesApi = {
     return apiPost<AnswerCheck>('/students/mistakes/review/check', answer)
   },
   complete(answers: readonly QuestionAnswer[], operationId?: string) {
-    return apiPost<MistakeReviewResult>('/students/mistakes/review/complete', { answers }, { params: { operationId } })
+    return apiPost<MistakeReviewResult>('/students/mistakes/review/complete', { answers }, withOperationId(operationId))
   },
   /** A waiting mistake's one hint. `run` is the review's own (`MistakeReview`): its hints count against the level's limit. */
   hint(questionId: number, run: HintRun | null) {
@@ -218,6 +218,11 @@ export const levelCheckApi = {
   },
 }
 
+interface SaveOptions {
+  operationId?: string
+  expectedRevision?: string
+}
+
 interface PracticeLibraryQuery {
   q?: string
   type?: PracticeType | null
@@ -257,18 +262,18 @@ export const adminLearningApi = {
   question(id: number) {
     return apiGet<LevelCheckQuestionDetail>(`/admin/learning-path/level-check-questions/${id}`)
   },
-  saveQuestion(
-    id: number | null,
-    payload: LevelCheckQuestionPayload,
-    options: { operationId?: string; expectedRevision?: string } = {},
-  ) {
+  saveQuestion(id: number | null, payload: LevelCheckQuestionPayload, options: SaveOptions = {}) {
     return id === null
-      ? apiPost<LevelCheckQuestionDetail>('/admin/learning-path/level-check-questions', payload, {
-          params: { operationId: options.operationId },
-        })
-      : apiPut<LevelCheckQuestionDetail>(`/admin/learning-path/level-check-questions/${id}`, payload, {
-          params: { expectedRevision: options.expectedRevision },
-        })
+      ? apiPost<LevelCheckQuestionDetail>(
+          '/admin/learning-path/level-check-questions',
+          payload,
+          withOperationId(options.operationId),
+        )
+      : apiPut<LevelCheckQuestionDetail>(
+          `/admin/learning-path/level-check-questions/${id}`,
+          payload,
+          withRevision(options.expectedRevision),
+        )
   },
   /** Changes just the publication status of the stored question, including Undo from the library. */
   setQuestionPublished(id: number, published: boolean): Promise<LevelCheckQuestionDetail> {
@@ -294,17 +299,10 @@ export const adminLearningApi = {
   practiceSet(type: PracticeType, id: number) {
     return apiGet<AdminPracticeSetDetail>(adminSetPath(type, id))
   },
-  savePracticeSet(
-    type: PracticeType,
-    id: number | null,
-    payload: PracticeSetPayload,
-    options: { operationId?: string; expectedRevision?: string } = {},
-  ) {
+  savePracticeSet(type: PracticeType, id: number | null, payload: PracticeSetPayload, options: SaveOptions = {}) {
     return id === null
-      ? apiPost<AdminPracticeSetDetail>(adminSetPath(type), payload, { params: { operationId: options.operationId } })
-      : apiPut<AdminPracticeSetDetail>(adminSetPath(type, id), payload, {
-          params: { expectedRevision: options.expectedRevision },
-        })
+      ? apiPost<AdminPracticeSetDetail>(adminSetPath(type), payload, withOperationId(options.operationId))
+      : apiPut<AdminPracticeSetDetail>(adminSetPath(type, id), payload, withRevision(options.expectedRevision))
   },
   changePracticeSet(type: PracticeType, id: number, action: PracticeSetAction): Promise<AdminPracticeSetDetail> {
     const path = adminSetPath(type, id)

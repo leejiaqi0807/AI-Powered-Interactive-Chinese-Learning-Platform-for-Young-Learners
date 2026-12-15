@@ -92,7 +92,7 @@ function turn(offset: number): void {
 }
 
 /** The device has a Mandarin voice: Listen is offered only where the word will really be heard. */
-const { hasInstalledVoice: canHear, speak } = useMandarinReadAloud()
+const { hasInstalledVoice: canHear, speak, speaking: reading } = useMandarinReadAloud()
 const speaking = ref(false)
 
 function sayGreeting(): void {
@@ -100,7 +100,7 @@ function sayGreeting(): void {
     speaking.value = value
   })
 }
-watch([index, paused, visible, speaking], ([, isPaused, isVisible, isSpeaking], _previous, onCleanup) => {
+watch([index, paused, visible, reading], ([, isPaused, isVisible, isSpeaking], _previous, onCleanup) => {
   if (isPaused || !isVisible || isSpeaking) return
   const timer = window.setTimeout(() => turn(1), POSTCARD_TURN_MS)
   onCleanup(() => window.clearTimeout(timer))

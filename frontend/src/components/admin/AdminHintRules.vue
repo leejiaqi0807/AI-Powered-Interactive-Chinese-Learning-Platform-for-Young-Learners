@@ -5,13 +5,11 @@
       <p class="admin-meta">{{ t('adminAi.hintsIntro') }}</p>
     </div>
 
-    <StatePanel v-if="resource.loading.value" tone="loading" :title="t('common.loadingTitle')" />
-    <StatePanel
-      v-else-if="resource.error.value"
-      tone="error"
-      :title="t('adminAi.hintsLoadFailed')"
-      :message="resource.error.value"
-      @retry="resource.reload"
+    <ResourcePanel
+      v-if="resource.loading.value || resource.error.value"
+      :resource="resource"
+      :loading-title="t('common.loadingTitle')"
+      :error-title="t('adminAi.hintsLoadFailed')"
     />
 
     <form v-else class="admin-detail" novalidate @submit.prevent="save" @change="!conflict && (saveFailure = null)">
@@ -99,7 +97,7 @@ import { computed, ref, useId, watch } from 'vue'
 
 import { adminAiApi } from '@/api/ai'
 import DataNotice from '@/components/common/DataNotice.vue'
-import StatePanel from '@/components/common/StatePanel.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'

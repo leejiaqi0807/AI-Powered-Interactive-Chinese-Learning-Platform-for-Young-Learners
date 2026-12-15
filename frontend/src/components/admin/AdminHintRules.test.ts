@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { i18n } from '@/plugins/i18n'
+import { itemAt } from '@/test/itemAt'
 import type { HintPolicyLevel } from '@/types/learn'
 
 const adminAiApi = vi.hoisted(() => ({ hintPolicy: vi.fn(), saveHintPolicy: vi.fn() }))
@@ -48,13 +49,13 @@ describe('AdminHintRules', () => {
       'Class lesson quizzes',
     ])
     // A hint is one step: what it gives follows the level and is not a setting (A5.05).
-    expect(rows.slice(0, 3).map((row) => row.findAll('td').at(-1)!.text())).toEqual([
+    expect(rows.slice(0, 3).map((row) => row.get('td:last-child').text())).toEqual([
       'Rules out options and explains the key word.',
       'One short clue, no explanation.',
       'A nudge: where to look.',
     ])
-    expect(rows[0]!.findAll('select')).toHaveLength(2)
-    expect(rows[3]!.get('td').text()).toBe(adminAiMessages.en.hintsNever)
+    expect(itemAt(rows, 0).findAll('select')).toHaveLength(2)
+    expect(itemAt(rows, 3).get('td').text()).toBe(adminAiMessages.en.hintsNever)
     expect(wrapper.get('[data-testid="hint-rule-stories"] td').text()).toBe('Never')
     // A class lesson quiz has no hints until an admin allows SparkBot hints for that lesson (A5.05).
     const classQuizzes = wrapper.get('[data-testid="hint-rule-class-quizzes"]')

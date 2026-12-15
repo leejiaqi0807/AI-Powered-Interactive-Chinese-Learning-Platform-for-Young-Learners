@@ -9,19 +9,12 @@
     test-id="question-drawer"
     @close="emit('close')"
   >
-    <StatePanel
-      v-if="existing.loading.value"
-      tone="loading"
-      :title="t('adminLearning.questionLoading')"
-      :message="t('adminLearning.questionLoadingHint')"
-    />
-    <!-- Without the question there is nothing to edit: no empty form, only Try again. -->
-    <StatePanel
-      v-else-if="existing.error.value"
-      tone="error"
-      :title="t('adminLearning.questionLoadFailed')"
-      :message="existing.error.value"
-      @retry="existing.reload"
+    <ResourcePanel
+      v-if="existing.loading.value || existing.error.value"
+      :resource="existing"
+      :loading-title="t('adminLearning.questionLoading')"
+      :loading-message="t('adminLearning.questionLoadingHint')"
+      :error-title="t('adminLearning.questionLoadFailed')"
     />
     <form
       v-else
@@ -189,7 +182,7 @@
       </fieldset>
     </form>
     <template #footer>
-      <p v-if="formError" :id="`${formId}-error`" class="field-error" role="alert">{{ formError.message }}</p>
+      <p v-if="formError" :id="`${formId}-error`" class="field-error" role="alert">{{ formError.message() }}</p>
       <button class="btn btn-secondary" type="button" :disabled="saving" @click="emit('close')">
         {{ t('common.cancel') }}
       </button>
@@ -213,9 +206,9 @@ import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import { adminLearningApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import StatePanel from '@/components/common/StatePanel.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import { retryableSubmission } from '@/utils/retryableSubmission'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
@@ -226,6 +219,7 @@ import type {
   LevelCheckSkill,
   PublishStatus,
 } from '@/types/learn'
+import { optionLabelProblem } from '@/utils/answerText'
 import { resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DIFFICULTY_KEYS, LEVEL_HSK, SKILL_KEYS } from '@/utils/learnLabels'
@@ -236,7 +230,10 @@ import { localizeServerMessage } from '@/utils/serverMessages'
  * one. The page mounts it for one opening, so an existing question is read once.
  */
 const props = defineProps<{ questionId: number | null }>()
-const emit = defineEmits<{ close: []; saved: [question: LevelCheckQuestionDetail] }>()
+const emit = defineEmits<{
+  close: []
+  saved: [question: LevelCheckQuestionDetail, previousStatus: PublishStatus | null]
+}>()
 
 /** A question has 2 to 6 answers (the server's rule): Remove and Add answer stop at these. */
 const MIN_ANSWERS = 2
@@ -245,7 +242,7 @@ const MAX_ANSWERS = 6
 const { t, locale } = useLocalMessages({ adminLearning: adminLearningPathBundle })
 const serverRule = (message: string) => localizeServerMessage(message, locale.value)
 const formId = `question-${useId()}`
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, guardRequest } = useStaleGuard()
 const creation = retryableSubmission()
 
 interface FormOption {
@@ -268,12 +265,12 @@ const form = reactive({
     { text: '', explanation: '' },
   ] as FormOption[],
 })
-const rightOption = ref<FormOption | null>(form.options[0])
+const rightOption = ref<FormOption | null>(form.options[0] ?? null)
 const saving = ref(false)
 const formElement = ref<HTMLFormElement | null>(null)
 const optionsFieldset = ref<HTMLFieldSetElement | null>(null)
 const addOptionButton = ref<HTMLButtonElement | null>(null)
-const formError = ref<{ field?: string; message: string } | null>(null)
+const formError = ref<{ field?: string; message: () => string } | null>(null)
 
 function errorAttributes(field: string) {
   return formError.value?.field === field ? { 'aria-invalid': true, 'aria-errormessage': `${formId}-error` } : {}
@@ -336,21 +333,16 @@ function removeOption(index: number): void {
 }
 
 /** The first thing to fix before the question can be sent, or null. */
-function formProblem(): { field: string; message: string } | null {
-  if (!form.prompt.trim()) return { field: 'prompt', message: t('adminLearning.questionRequired') }
-  const answers = form.options.map((option) => option.text.trim())
-  const empty = answers.indexOf('')
-  if (empty !== -1) return { field: `answer-${empty}`, message: serverRule('Every answer needs text.') }
-  const repeated = answers.findIndex((answer, index) => answers.indexOf(answer) < index)
-  if (repeated !== -1) {
-    return {
-      field: `answer-${repeated}`,
-      message: serverRule('The answers of a question must all be different.'),
-    }
-  }
-  if (!rightOption.value) return { field: 'correct-0', message: serverRule('Tick exactly one right answer.') }
+function formProblem(): { field: string; message: () => string } | null {
+  if (!form.prompt.trim()) return { field: 'prompt', message: () => t('adminLearning.questionRequired') }
+  const issue = optionLabelProblem(form.options)
+  if (issue) return { field: `answer-${issue.index}`, message: () => serverRule(issue.message) }
+  if (!rightOption.value) return { field: 'correct-0', message: () => serverRule('Tick exactly one right answer.') }
   if (form.status === 'PUBLISHED' && form.skill === 'LISTENING' && !form.audioText.trim()) {
-    return { field: 'audio', message: serverRule('Every listening question needs the Chinese that is read aloud.') }
+    return {
+      field: 'audio',
+      message: () => serverRule('Every listening question needs the Chinese that is read aloud.'),
+    }
   }
   return null
 }
@@ -364,6 +356,7 @@ async function save(): Promise<void> {
     formElement.value?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus()
     return
   }
+  const isStale = guardRequest()
   saving.value = true
   try {
     const payload = {
@@ -388,9 +381,9 @@ async function save(): Promise<void> {
         : await adminLearningApi.saveQuestion(props.questionId, payload, {
             expectedRevision: existing.data.value!.revision,
           })
-    if (!isUnmounted()) emit('saved', saved)
+    if (!isStale()) emit('saved', saved, existing.data.value?.status ?? null)
   } catch (reason) {
-    if (!isUnmounted()) formError.value = { message: resolveApiError(reason, t('adminLearning.saveFailed')) }
+    if (!isStale()) formError.value = { message: () => resolveApiError(reason, t('adminLearning.saveFailed')) }
   } finally {
     if (!isUnmounted()) saving.value = false
   }

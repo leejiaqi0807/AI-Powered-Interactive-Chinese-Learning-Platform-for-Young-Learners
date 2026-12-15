@@ -21,7 +21,7 @@
       tabindex="-1"
       :data-testid="setupError.testId"
     >
-      <span>{{ setupError.message }}</span>
+      <span>{{ setupError.message() }}</span>
       <button
         v-if="setupError.action === 'rebuild'"
         class="btn btn-secondary btn-sm"
@@ -46,7 +46,16 @@
     </div>
 
     <StatePanel
-      v-if="loading"
+      v-if="redirectFailed"
+      heading-tag="h2"
+      tone="error"
+      :title="t('common.errorTitle')"
+      :message="t('common.openPageError')"
+      spacious
+      @retry="retryRedirect"
+    />
+    <StatePanel
+      v-else-if="loading"
       heading-tag="h2"
       tone="loading"
       :title="t('plan.page.loading')"
@@ -404,7 +413,11 @@ const leaving = ref(false)
 const pendingAction = ref<'confirm' | 'skip' | 'rebuild' | null>(null)
 const starting = computed(() => pendingAction.value === 'confirm')
 const actionBusy = computed(() => pendingAction.value !== null)
-const setupError = ref<{ message: string; action?: 'rebuild' | 'pickDate' | null; testId?: string } | null>(null)
+const setupError = shallowRef<{
+  message: () => string
+  action?: 'rebuild' | 'pickDate' | null
+  testId?: string
+} | null>(null)
 const setupErrorRef = ref<HTMLElement | null>(null)
 const setupRef = ref<HTMLElement | null>(null)
 const editing = ref(false)
@@ -481,7 +494,10 @@ const loadError = computed(() => options.error.value ?? existing.error.value)
 const setupOptions = computed(() => (loading.value || loadError.value !== null ? null : options.data.value))
 
 const pageActive = usePageActive()
-usePageRedirect(() => (hasPlanAlready.value ? { name: 'student-plan' } : null), pageActive)
+const { redirectFailed, retryRedirect } = usePageRedirect(
+  () => (hasPlanAlready.value ? { name: 'student-plan' } : null),
+  pageActive,
+)
 
 function reloadPage(): void {
   if (options.error.value !== null) void options.reload()
@@ -640,19 +656,15 @@ async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
         if (builtDuringSkip) applyBuiltPlan(builtDuringSkip)
         else backFromBuildError()
       }
-      setupError.value = {
-        message: isWriteOutcomeUnknown(reason)
-          ? t('plan.setup.skipUnconfirmed')
-          : resolveApiError(reason, t('plan.setup.skipError')),
-      }
-    } else {
-      setupError.value = {
-        message: isWriteOutcomeUnknown(reason)
-          ? t('plan.setup.startUnconfirmed')
-          : resolveApiError(reason, t('plan.setup.startError')),
-        action: startErrorAction(reason),
-        testId: 'plan-start-error',
-      }
+    }
+    const skip = action === 'skip'
+    setupError.value = {
+      message: () =>
+        isWriteOutcomeUnknown(reason)
+          ? t(skip ? 'plan.setup.skipUnconfirmed' : 'plan.setup.startUnconfirmed')
+          : resolveApiError(reason, t(skip ? 'plan.setup.skipError' : 'plan.setup.startError')),
+      action: skip ? null : startErrorAction(reason),
+      testId: skip ? undefined : 'plan-start-error',
     }
     await nextTick()
     if (stillHere()) setupErrorRef.value?.focus()
@@ -663,15 +675,15 @@ async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
 
 async function openHome(): Promise<void> {
   if (!pageActive.value) return
+  const isStale = guardRequest()
   setupError.value = null
   try {
     await router.push({ name: 'student-home' })
   } catch (reason) {
-    if (!isUnmounted()) {
-      setupError.value = { message: resolveApiError(reason) }
-      await nextTick()
-      if (!isUnmounted()) setupErrorRef.value?.focus()
-    }
+    if (isStale()) return
+    setupError.value = { message: () => resolveApiError(reason) }
+    await nextTick()
+    if (!isStale()) setupErrorRef.value?.focus()
   }
 }
 
@@ -756,8 +768,9 @@ function pickNewDate(): void {
 }
 
 function startCheck(): void {
+  // A missing draft can require a fresh check. Keep the goal the learner just submitted.
+  acceptGoalEdit()
   plan.value = null
-  editDraft.value = null
   check.value = null
   checkQuestion.value = null
   step.value = 'check'
@@ -789,9 +802,13 @@ function currentLevelCheck() {
   }
 }
 
-function applyBuiltPlan(built: LearningPlan): void {
+function acceptGoalEdit(): void {
   if (editDraft.value) draft.value = editDraft.value
   editDraft.value = null
+}
+
+function applyBuiltPlan(built: LearningPlan): void {
+  acceptGoalEdit()
   plan.value = built
   step.value = 'result'
 }

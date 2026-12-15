@@ -13,7 +13,7 @@ class ExceptionLogUtilsTests {
     @Test
     void safeSummaryRedactsSensitiveValuesAndCollapsesLayoutControl() {
         RuntimeException exception = new RuntimeException(
-                "password=secret123\nAuthorization: Bearer abc.def token:reset-token ‮" + "x".repeat(300));
+                "password=secret123\nAuthorization: Bearer abc.def token:reset-token \u202E" + "x".repeat(300));
 
         String summary = ExceptionLogUtils.safeSummary(exception);
 

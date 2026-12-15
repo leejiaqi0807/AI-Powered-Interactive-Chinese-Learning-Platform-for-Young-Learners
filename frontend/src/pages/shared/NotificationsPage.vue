@@ -164,6 +164,7 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { unreadNotificationsKey } from '@/composables/navigationCounts'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive } from '@/composables/usePageNavigation'
 import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
@@ -214,6 +215,7 @@ const { t } = useLocalMessages({ notifications: notificationsMessages })
 const role = useWorkspaceRole()
 const router = useRouter()
 const pageActive = usePageActive()
+const isUnmounted = useIsUnmounted()
 const { toast, toastAction, showToast, hideToast } = useToast()
 
 const filter = ref<NotificationFilter>('ALL')
@@ -319,7 +321,7 @@ const counts = computed(() => {
   return { all, unread: unreadCount, read }
 })
 
-const hasNoNotifications = computed(() => counts.value.all === 0)
+const hasNoNotifications = computed(() => !rows.value.length && !resource.error.value && counts.value.all === 0)
 
 const filterOptions = computed(() => [
   {
@@ -415,6 +417,11 @@ function showStatus(ids: readonly number[], status: NotificationStatus): void {
   }
 }
 
+// A write can finish after navigation. The header still needs the latest unread count.
+function refreshFeed(): Promise<void> {
+  return isUnmounted() ? reloadUnread() : resource.reload()
+}
+
 /**
  * Undo: the notifications are unread again, in place. Rows the list no longer shows (Unread read again after "Mark all
  * as read") come back with a fresh read of the list; a failed undo reads everything again to show the truth.
@@ -425,18 +432,23 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
   actionFailure.value = null
   let start = 0
   try {
-    let missing = false
+    let refreshList = false
     for (; start < ids.length; start += UNREAD_BATCH_SIZE) {
-      const restored = await notificationsApi.markUnread(ids.slice(start, start + UNREAD_BATCH_SIZE))
+      const batch = ids.slice(start, start + UNREAD_BATCH_SIZE)
+      const restored = await notificationsApi.markUnread(batch)
       if (version !== getAuthSessionVersion()) return
-      const shown = new Set(resource.data.value?.items.map((row) => row.id))
-      missing ||= (filter.value === 'READ' && restored.length > 0) || restored.some((id) => !shown.has(id))
-      if (restored.length) showStatus(restored, 'UNREAD')
+      // A partial result can mean another tab already restored a row. Read the authoritative totals once.
+      refreshList ||=
+        resource.pending.value ||
+        filter.value === 'READ' ||
+        restored.length !== batch.length ||
+        restored.some((id) => !items.value.some((row) => row.id === id && row.status === 'READ'))
+      if (!refreshList) showStatus(restored, 'UNREAD')
     }
-    await (missing ? resource.reload() : reloadUnread())
+    await (refreshList ? refreshFeed() : reloadUnread())
   } catch (reason) {
     if (version !== getAuthSessionVersion()) return
-    await resource.reload()
+    await refreshFeed()
     if (version !== getAuthSessionVersion()) return
     // Earlier batches were acknowledged. The refreshed page can confirm the remaining rows it actually contains.
     const confirmedUnread = new Set(
@@ -460,11 +472,16 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     if (version !== getAuthSessionVersion()) return false
     if (!changed) {
       // Another tab already read this item. Refresh the counts without offering to undo its change.
-      await resource.reload()
+      await refreshFeed()
       return version === getAuthSessionVersion()
     }
-    showStatus([item.id], 'READ')
-    void reloadUnread()
+    // A filter or page request started before the write may still return its old rows and totals.
+    if (resource.pending.value || !items.value.some((row) => row.id === item.id && row.status === 'UNREAD')) {
+      void refreshFeed()
+    } else {
+      showStatus([item.id], 'READ')
+      void reloadUnread()
+    }
     if (!quiet) {
       showToast(t('notifications.markedRead'), {
         label: t('common.undo'),
@@ -474,7 +491,7 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     return true
   } catch (reason) {
     if (version !== getAuthSessionVersion()) return false
-    await resource.reload()
+    await refreshFeed()
     if (version !== getAuthSessionVersion()) return false
     if (
       !resource.error.value &&
@@ -512,7 +529,7 @@ async function markAllRead(): Promise<void> {
     if (version !== getAuthSessionVersion()) return
     showStatus(ids, 'READ')
     if (filter.value === 'UNREAD') page.value = 0
-    await resource.reload()
+    await refreshFeed()
     if (version !== getAuthSessionVersion()) return
     showToast(
       t('notifications.markedAllRead'),
@@ -520,7 +537,7 @@ async function markAllRead(): Promise<void> {
     )
   } catch (reason) {
     if (version !== getAuthSessionVersion()) return
-    await resource.reload()
+    await refreshFeed()
     if (version === getAuthSessionVersion() && (resource.error.value || unread.value?.unreadCount !== 0)) {
       actionFailure.value = { reason, fallback: () => t('notifications.markAllError') }
     }
@@ -532,20 +549,19 @@ async function markAllRead(): Promise<void> {
 
 /** Counts the Opens: one still reading its notification goes nowhere once another follows or the page is left. */
 let navigationSequence = 0
-onBeforeUnmount(() => {
-  navigationSequence += 1
-})
 
 /** Opening a notification also reads it. An unknown or unsafe path gets no Open button. */
 async function openNotification(item: NotificationResponse, target: string): Promise<void> {
   const sequence = ++navigationSequence
   const version = getAuthSessionVersion()
   if (item.status === 'UNREAD') await markRead(item, true)
-  if (!pageActive.value || sequence !== navigationSequence || version !== getAuthSessionVersion()) return
+  const current = () =>
+    !isUnmounted() && pageActive.value && sequence === navigationSequence && version === getAuthSessionVersion()
+  if (!current()) return
   try {
     await router.push(target)
   } catch (reason) {
-    if (pageActive.value && sequence === navigationSequence && version === getAuthSessionVersion()) {
+    if (current()) {
       actionFailure.value = { reason, fallback: () => t('common.errorTitle') }
     }
   }

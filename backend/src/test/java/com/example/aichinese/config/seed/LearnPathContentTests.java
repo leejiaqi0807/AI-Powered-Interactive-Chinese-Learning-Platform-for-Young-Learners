@@ -79,13 +79,17 @@ class LearnPathContentTests {
                     assertThat(question.audioText()).as(where).isNotBlank();
                     if (question.type().buildsFromTiles()) {
                         List<String> tiles = LearnAnswers.readTiles(question.choices());
+                        List<String> answer = LearnAnswers.tiles(question.answer());
                         assertThat(tiles).as(where + ": " + question.answer())
-                                .containsAll(LearnAnswers.tiles(question.answer())).doesNotHaveDuplicates();
+                                .containsAll(answer).doesNotHaveDuplicates();
+                        String initialOrder = String.join(" ", tiles.subList(0, answer.size()));
+                        assertThat(LearnAnswers.isCorrect(question.type(), question.answer(), initialOrder))
+                                .as(where + " already shows the answer: " + initialOrder).isFalse();
                     } else {
                         List<String> options = LearnAnswers.readOptions(question.choices()).stream().map(ChoiceOptionDto::text).toList();
                         assertThat(options).as(where + ": " + question.answer())
-                                .contains(question.answer()).doesNotHaveDuplicates();
-                        assertThat(options.size()).as(where + ": " + question.answer()).isBetween(2, 4);
+                                .hasSizeBetween(2, 4).contains(question.answer())
+                                .extracting(LearnAnswers::normalize).doesNotContain("").doesNotHaveDuplicates();
                     }
                 }
             }

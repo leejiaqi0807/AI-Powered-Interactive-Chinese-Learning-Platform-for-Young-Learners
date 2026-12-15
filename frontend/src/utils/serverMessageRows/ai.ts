@@ -1,5 +1,7 @@
 import type { MessageRow } from './types'
 
+export const INVALID_SECRET_ID = 'Enter a SecretId of up to 200 characters without spaces.'
+
 /** Backend messages of the ai module, translated like the rows in utils/serverMessages.ts. */
 export const AI_MESSAGES: readonly MessageRow[] = [
   // Pronunciation and handwriting check failures (TencentPronunciationClient, AiPracticeCheckService)
@@ -11,7 +13,7 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   [
     'The previous check was interrupted. Check the recording or photo again for a new score.',
     'Semakan sebelum ini terhenti. Hantar semula rakaman atau foto untuk mendapatkan skor baharu.',
-    '上次评分已中断。请重新提交录音或照片以获取新的评分。',
+    '上次评分已中断。请重新提交录音或照片。',
   ],
   [
     "SparkBot couldn't hear any speech in this recording. Record it again a little closer to the microphone.",
@@ -48,9 +50,9 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   [
     'Check type must be RECORDING or HANDWRITING.',
     'Jenis semakan tidak sah. Pilih rakaman atau tulisan tangan.',
-    '检查类型无效。请选择录音或手写。',
+    '评分类型无效。请选择录音或手写。',
   ],
-  ['Practice check was not found.', 'Semakan latihan tidak ditemui.', '找不到该练习检查。'],
+  ['Practice check was not found.', 'Semakan latihan tidak ditemui.', '找不到这次练习的评分记录。'],
   ['Uploaded file could not be read.', 'Fail yang dimuat naik tidak dapat dibaca.', '无法读取上传的文件。'],
 
   // What Xiaomei remembers: "Forget" and its Undo (XiaomeiMemoryService), and conversation summary (XiaomeiService)
@@ -175,7 +177,7 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ],
   ['Enter the Tencent SecretId.', 'Masukkan SecretId Tencent.', '请输入腾讯云 SecretId。'],
   [
-    'Enter a SecretId of up to 200 characters without spaces.',
+    INVALID_SECRET_ID,
     'Masukkan SecretId sehingga 200 aksara tanpa ruang.',
     '请输入不超过 200 个字符且不含空格的 SecretId。',
   ],

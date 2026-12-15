@@ -7,6 +7,7 @@ import java.net.UnknownHostException;
 import java.util.List;
 
 import org.mockito.Mockito;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.mock.env.MockEnvironment;
 
 import com.example.aichinese.config.AiProperties;
@@ -20,6 +21,12 @@ public final class AiTestSupport {
     public static final String TEST_JWT_SECRET = "UnitTestJwtSecretForAiCredentials0123456789";
 
     private AiTestSupport() {
+    }
+
+    public static AiProviderResult generate(AiProperties properties, AiProviderPrompt prompt) {
+        try (var client = new AiProviderClient(properties, new RestTemplateBuilder())) {
+            return client.generateText(target(properties), prompt);
+        }
     }
 
     public static AiCredentialCipher cipher() {

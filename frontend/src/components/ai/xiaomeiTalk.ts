@@ -5,8 +5,7 @@ import {
   type XiaomeiSummary,
   type XiaomeiTurn,
 } from '@/types/ai'
-import { redactPersonalData } from '@/utils/personalDataRedactor'
-import { truncateText } from '@/utils/truncateText'
+import { redactAndTruncate } from '@/utils/personalDataRedactor'
 
 import type { AiReportTarget } from './aiHelper'
 
@@ -98,7 +97,7 @@ const REPORT_CONTEXT_ENTRIES = 12
 export function xiaomeiTurns(list: readonly TalkEntry[]): XiaomeiTurn[] {
   return list.slice(-MAX_TURNS).map((entry) => ({
     speaker: entry.speaker,
-    text: truncateText(redactPersonalData(entry.chinese), MAX_TURN_TEXT),
+    text: redactAndTruncate(entry.chinese, MAX_TURN_TEXT),
   }))
 }
 
@@ -109,7 +108,7 @@ function buildReportHistory(history: readonly TalkEntry[], youLabel: string): st
     const entry = history[index]!
     const line = `${entry.speaker === 'XIAOMEI' ? '小美' : youLabel}: ${entry.chinese}`
     const next = snapshot ? `${line}\n${snapshot}` : line
-    if (next.length > AI_REPORT_SNAPSHOT_LIMIT) return snapshot || truncateText(line, AI_REPORT_SNAPSHOT_LIMIT)
+    if (next.length > AI_REPORT_SNAPSHOT_LIMIT) return snapshot || redactAndTruncate(line, AI_REPORT_SNAPSHOT_LIMIT)
     snapshot = next
   }
   return snapshot

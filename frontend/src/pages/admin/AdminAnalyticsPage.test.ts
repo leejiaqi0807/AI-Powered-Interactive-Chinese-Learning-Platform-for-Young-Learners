@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminAnalyticsResponse } from '@/types/ops'
@@ -14,14 +15,15 @@ vi.mock('@/utils/download', () => download)
 import AdminAnalyticsPage from './AdminAnalyticsPage.vue'
 
 function analytics(days: AdminAnalyticsResponse['days']): AdminAnalyticsResponse {
+  const date = (day: number) => `2026-05-${String(day).padStart(2, '0')}`
   const registrations = Array.from({ length: days }, (_, index) => ({
-    date: `2026-05-${String(index + 1).padStart(2, '0')}`,
+    date: date(index + 1),
     count: index % 3,
   }))
   return {
     days,
-    from: registrations[0].date,
-    to: registrations[days - 1].date,
+    from: date(1),
+    to: date(days),
     numbers: {
       users: { total: 9, students: 8, admins: 1 },
       publishedContent: 68,
@@ -37,9 +39,9 @@ function analytics(days: AdminAnalyticsResponse['days']): AdminAnalyticsResponse
 
 /** The CSV text handed to the download, without the byte-order mark. */
 async function savedCsv(): Promise<{ text: string; fileName: string }> {
-  const [payload, fileName] = download.saveBlobDownload.mock.calls.at(-1) as [{ blob: Blob }, string]
+  const [payload] = download.saveBlobDownload.mock.calls.at(-1) as [{ blob: Blob; fileName: string }]
   const text = await payload.blob.text()
-  return { text: text.replace(/^\uFEFF/, ''), fileName }
+  return { text: text.replace(/^\uFEFF/, ''), fileName: payload.fileName }
 }
 
 describe('AdminAnalyticsPage', () => {
@@ -74,8 +76,10 @@ describe('AdminAnalyticsPage', () => {
     expect(wrapper.find('a[href="/admin/content"]').exists()).toBe(true)
     const ai = wrapper.findAll('[data-testid="admin-insights-ai-row"]').map((row) => row.text())
     expect(ai[0]).toContain('1,236 · 96.3%')
-    expect(wrapper.findAll('svg.mini-chart path title')).toHaveLength(7)
-    expect(wrapper.findAll('svg.mini-chart path title')[0]?.text()).toContain(' · 0')
+    const labels = wrapper.findAll('svg.mini-chart path title').map((title) => title.text())
+    expect(labels).toHaveLength(7)
+    expect(labels[0]).toContain(' · 0')
+    expect(wrapper.get('svg.mini-chart').attributes('aria-label')).toContain(labels.join(', '))
 
     await wrapper.get('[data-testid="admin-insights-period-30"]').trigger('click')
     await flushPromises()
@@ -148,6 +152,26 @@ describe('AdminAnalyticsPage', () => {
     expect(lines).toContain('Published,68')
     expect(lines).toContain('Unavailable,32')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('CSV downloaded.')
+  })
+
+  it('reports a blocked local download in the current language and retries without reloading', async () => {
+    const { wrapper } = await mountAtRoute(AdminAnalyticsPage, '/admin/analytics')
+    const button = wrapper.get('[data-testid="admin-insights-export"]')
+    download.saveBlobDownload.mockImplementationOnce(() => {
+      throw new Error('blocked')
+    })
+    await button.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('The CSV could not be downloaded.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('无法下载 CSV。')
+    await button.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('CSV 已下载。')
+    expect(overview.analytics).toHaveBeenCalledTimes(1)
+    expect(download.saveBlobDownload).toHaveBeenCalledTimes(2)
   })
 
   it('ignores a stale in-flight period reload after navigating back to the displayed period', async () => {

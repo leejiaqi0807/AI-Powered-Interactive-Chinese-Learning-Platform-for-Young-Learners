@@ -1,5 +1,6 @@
 package com.example.aichinese.dto.audit;
 
+import static com.example.aichinese.dto.DtoNormalization.sizeOrZero;
 import static com.example.aichinese.entity.AuditLog.MAX_ACTION_TYPE_LENGTH;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
@@ -28,6 +29,11 @@ public record AuditQueryParams(
         LocalDate to,
         Long userId) {
 
+    @Override
+    public String toString() {
+        return "AuditQueryParams[matchedActions=" + sizeOrZero(matchedActions)
+                + ", from=" + from + ", to=" + to + ", userId=" + userId + "]";
+    }
 
     /** Validate after MVC binding so the client gets the specific filter error. */
     public void validateDates() {

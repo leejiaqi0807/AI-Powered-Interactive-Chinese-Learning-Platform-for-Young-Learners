@@ -30,10 +30,10 @@ import type {
 } from '@/types/ai'
 import type { HintPolicyLevel } from '@/types/learn'
 import { AI_REPORT_SNAPSHOT_LIMIT } from '@/types/ai'
-import { truncateText } from '@/utils/truncateText'
+import { redactAndTruncate } from '@/utils/personalDataRedactor'
 
 import { apiChatStream } from './chatStream'
-import { apiDelete, apiDownload, apiGet, apiPost, apiPut } from './request'
+import { apiDelete, apiDownload, apiGet, apiPost, apiPut, withOperationId, withRevision } from './request'
 
 /**
  * For a request answered after one AI provider call (AI Helper generators, Xiaomei, lesson editor quiz drafts).
@@ -128,10 +128,10 @@ export const aiHelperApi = {
       '/ai/reports',
       {
         ...payload,
-        promptSnapshot: promptSnapshot && truncateText(promptSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
-        aiResponseSnapshot: aiResponseSnapshot && truncateText(aiResponseSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
+        promptSnapshot: promptSnapshot && redactAndTruncate(promptSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
+        aiResponseSnapshot: aiResponseSnapshot && redactAndTruncate(aiResponseSnapshot, AI_REPORT_SNAPSHOT_LIMIT),
       },
-      { params: { operationId } },
+      withOperationId(operationId),
     )
   },
 }
@@ -176,7 +176,7 @@ export const adminAiApi = {
     return apiGet<AdminAiSettings>('/admin/ai/settings')
   },
   updateSettings(payload: AdminAiSettingsUpdate, expectedRevision: string) {
-    return apiPut<AdminAiSettings>('/admin/ai/settings', payload, { params: { expectedRevision } })
+    return apiPut<AdminAiSettings>('/admin/ai/settings', payload, withRevision(expectedRevision))
   },
   /** Which provider, key and model every AI feature uses; secrets come back only as their last 4 characters. */
   providers() {
@@ -184,7 +184,7 @@ export const adminAiApi = {
   },
   /** Saves one feature; `expectedRevision` is that feature's `revision` (409 when someone saved it meanwhile). */
   saveProvider(feature: AiProviderFeature, payload: AdminAiFeatureUpdate, expectedRevision: number) {
-    return apiPut<AdminAiProviders>(`/admin/ai/providers/${feature}`, payload, { params: { expectedRevision } })
+    return apiPut<AdminAiProviders>(`/admin/ai/providers/${feature}`, payload, withRevision(expectedRevision))
   },
   /**
    * Copies a saved custom text or photo feature to every text feature that is not Off (and to handwriting when the
@@ -204,6 +204,6 @@ export const adminAiApi = {
     return apiGet<AdminHintPolicy>('/admin/ai/hints')
   },
   saveHintPolicy(levels: readonly HintPolicyLevel[], expectedRevision: string) {
-    return apiPut<AdminHintPolicy>('/admin/ai/hints', { levels }, { params: { expectedRevision } })
+    return apiPut<AdminHintPolicy>('/admin/ai/hints', { levels }, withRevision(expectedRevision))
   },
 }

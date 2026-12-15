@@ -1,6 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, chooseFile, deferred, fileWithSize } from '@/test/helpers'
 import { draftLesson, editorActivity, editorQuestion } from '@/test/lessonEditorFixtures'
@@ -425,6 +426,10 @@ describe('AdminLessonEditorPage', () => {
 
     await chooseFile(wrapper.get('#lesson-video-file'), fileWithSize('campus.mp4', 'video/mp4', 1025))
     expect(error().text()).toBe('The file is larger than 1 KB. Choose a smaller file.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(error().text()).toBe('Fail melebihi 1 KB. Pilih fail yang lebih kecil.')
+    i18n.global.locale.value = 'en'
     expect(api.saveVideo).not.toHaveBeenCalled()
 
     await router.push('/admin/content/classes/5/lessons/14')
@@ -445,8 +450,8 @@ describe('AdminLessonEditorPage', () => {
     vi.stubGlobal(
       'URL',
       class extends URL {
-        static createObjectURL = () => 'blob:lesson-video'
-        static revokeObjectURL = revoke
+        static override createObjectURL = () => 'blob:lesson-video'
+        static override revokeObjectURL = revoke
       },
     )
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
@@ -485,6 +490,46 @@ describe('AdminLessonEditorPage', () => {
 
     expect(order).toEqual(['save', 'publish'])
     expect(statusLine(wrapper).text()).toContain('Published.')
+  })
+
+  it.each(['saved', 'unknown'])(
+    'stops the publish sequence after a session change during save (%s)',
+    async (outcome) => {
+      const save = deferred<LessonEditor>()
+      api.saveContent.mockReturnValueOnce(save.promise)
+      api.publish.mockResolvedValue(lesson())
+      const { wrapper } = await mountEditor()
+      await wrapper.get('#lesson-title').setValue('New title')
+      await publishButton(wrapper).trigger('click')
+      await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
+      expect(api.saveContent).toHaveBeenCalledOnce()
+      setAccessToken('another-session')
+      try {
+        if (outcome === 'saved') save.resolve(lesson(13, { title: 'New title', hasUnpublishedChanges: true }))
+        else save.reject(new Error('response lost'))
+        await flushPromises()
+        expect(api.get).toHaveBeenCalledOnce()
+        expect(api.publish).not.toHaveBeenCalled()
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      } finally {
+        setAccessToken(null)
+      }
+    },
+  )
+
+  it('translates the publish failure in the open dialog without publishing again', async () => {
+    api.get.mockResolvedValue(lesson(13, { status: 'DRAFT' }))
+    api.publish.mockRejectedValue(new Error('offline'))
+    const { wrapper } = await mountEditor()
+    await publishButton(wrapper).trigger('click')
+    await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
+    await flushPromises()
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="publish-dialog"] [role="alert"]').text()).toBe(
+      'Pelajaran tidak dapat diterbitkan.',
+    )
+    expect(api.publish).toHaveBeenCalledOnce()
   })
 
   it('keeps locally edited content while a video write is pending and then saves it on the new lesson', async () => {
@@ -526,6 +571,10 @@ describe('AdminLessonEditorPage', () => {
     expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/lessons/13')
     expect(wrapper.findAll('.route-tab[aria-disabled="true"]')).toHaveLength(0)
     expect(wrapper.get('#lesson-video-error[role="alert"]').text()).toBe('The video could not be removed.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('#lesson-video-error').text()).toBe('Video tidak dapat dibuang.')
+    expect(api.removeVideo).toHaveBeenCalledOnce()
   })
 
   it('keeps the publish dialog open with the reason when publishing is refused', async () => {

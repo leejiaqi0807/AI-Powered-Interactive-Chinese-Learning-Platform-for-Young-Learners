@@ -1,5 +1,6 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static com.example.aichinese.service.ai.AiPromptBuilder.buildPrompt;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,7 +21,6 @@ import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +28,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureKey;
@@ -465,15 +464,11 @@ class AiGatewayTests {
     }
 
     private static User student() {
-        Role role = new Role();
-        role.setName(RoleName.STUDENT);
-        User user = new User();
-        user.setId(42L);
+        User user = userWithRoles(42L, RoleName.STUDENT);
         user.setEmail("student@example.com");
         user.setPasswordHash("hash");
         user.setDisplayName("Aisyah Rahman");
         user.setPreferredLanguage("en");
-        user.setRoles(Set.of(role));
         return user;
     }
 

@@ -129,12 +129,8 @@ public class AiService {
             return new AiChatResponse(prepared.sessionId(), null, result.userMessage(), result.status());
         }
 
-        String answerText = AiInputSanitizer.sanitize(result.value(), MAX_RETAINED_AI_CHAT_RESPONSE_CHARS);
-        if (Thread.currentThread().isInterrupted()) {
-            // The Ask SparkBot stream interrupts its worker when it closes (timed out, or the student left): nobody
-            // receives this answer, so the turn is not kept in the history or offered for a report.
-            throw new IllegalStateException("The AI chat stream closed before the answer was stored.");
-        }
+        String answerText = PersonalDataRedactor.sanitizeAndRedact(result.value(), MAX_RETAINED_AI_CHAT_RESPONSE_CHARS);
+        requireOpenChatStream();
         // Keep a turn atomic and adjacent for history and reports; never hold a lock while waiting for the provider.
         return transactions.writeReadCommitted(() -> {
             User current = currentAccount.lock(currentUser);
@@ -143,8 +139,16 @@ public class AiService {
                             .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, CHAT_SESSION_NOT_FOUND));
             saveChatMessage(activeSession, AiChatSenderRole.USER, prepared.message());
             AiChatMessage answer = saveChatMessage(activeSession, AiChatSenderRole.ASSISTANT, answerText);
+            // The worker may have been cancelled while waiting for a lock or saving either message.
+            requireOpenChatStream();
             return new AiChatResponse(activeSession.getId(), answer.getId(), answerText, result.status());
         });
+    }
+
+    private static void requireOpenChatStream() {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new IllegalStateException("The AI chat stream closed before the answer was stored.");
+        }
     }
 
     private AiChatSession newChatSession(User user) {
@@ -263,7 +267,7 @@ public class AiService {
 
     /** The answer is one of at least two distinct labels, as shown in the quiz or story. */
     private static boolean answerAmongOptions(List<String> options, String answer) {
-        return options.size() >= 2 && options.contains(answer) && options.stream().distinct().count() == options.size();
+        return options.size() >= 2 && options.contains(answer) && TextUtils.hasDistinctOptionLabels(options);
     }
 
     public AiStoryGeneratorResponse storyGenerator(SecurityUserDetails currentUser, AiStoryGeneratorRequest request) {
@@ -325,7 +329,8 @@ public class AiService {
                 .reversed().stream()
                 .map(message -> new AiProviderPrompt.AiMessage(
                         message.getSenderRole() == AiChatSenderRole.USER ? "user" : "assistant",
-                        TextUtils.defaultIfBlank(AiInputSanitizer.sanitizeLong(message.getMessageText()), "")))
+                        TextUtils.defaultIfBlank(PersonalDataRedactor.sanitizeAndRedact(
+                                message.getMessageText(), AiInputSanitizer.DEFAULT_LONG_INPUT_LIMIT), "")))
                 .toList();
     }
 

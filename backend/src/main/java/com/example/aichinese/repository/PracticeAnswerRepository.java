@@ -29,15 +29,11 @@ public interface PracticeAnswerRepository extends JpaRepository<PracticeAnswer, 
     /** The week's answer counts per type. */
     @Query("""
             select a.practiceType as practiceType,
-                   sum(case when a.correct = true and a.confidence = com.example.aichinese.entity.enums.AnswerConfidence.SURE
-                            then 1 else 0 end) as sureAndRight,
-                   sum(case when a.correct = true and a.confidence = com.example.aichinese.entity.enums.AnswerConfidence.GUESS
-                            then 1 else 0 end) as luckyGuesses,
-                   sum(case when a.correct = false and a.confidence = com.example.aichinese.entity.enums.AnswerConfidence.SURE
-                            then 1 else 0 end) as sureButWrong,
-                   sum(case when a.correct = false and a.confidence = com.example.aichinese.entity.enums.AnswerConfidence.GUESS
-                            then 1 else 0 end) as wrongGuesses,
-                   sum(case when a.hintUsed = true then 1 else 0 end) as hintsUsed
+                   count(a.id) filter (where a.correct and a.confidence = SURE) as sureAndRight,
+                   count(a.id) filter (where a.correct and a.confidence = GUESS) as luckyGuesses,
+                   count(a.id) filter (where not a.correct and a.confidence = SURE) as sureButWrong,
+                   count(a.id) filter (where not a.correct and a.confidence = GUESS) as wrongGuesses,
+                   count(a.id) filter (where a.hintUsed) as hintsUsed
             from PracticeAnswer a
             where a.student.id = :studentId and a.createdAt >= :from
             group by a.practiceType

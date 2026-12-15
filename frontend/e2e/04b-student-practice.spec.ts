@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { GOAL_BONUS_XP, numberIn, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, expectFocusMode, expectLeaveStep, sidebar, test } from './support'
+import { GOAL_BONUS_XP, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
+import { CONNECTION_RESET, expect, expectFocusMode, expectLeaveStep, numberIn, sidebar, test } from './support'
 
 test.describe('Practice', () => {
   test.describe.configure({ mode: 'serial' })
@@ -49,12 +49,8 @@ test.describe('Practice', () => {
       'Typing',
       /^Mistakes\s*\d+$/,
     ])
-    const mistakesBefore = await numberIn(
-      activities(page)
-        .getByRole('link', { name: /^Mistakes/ })
-        .innerText(),
-      /(\d+)/,
-    )
+    const mistakesTab = activities(page).getByRole('link', { name: /^Mistakes/ })
+    const mistakesBefore = await numberIn(mistakesTab.innerText(), /(\d+)/)
     const { today, goal } = await todayAndGoal(page)
 
     // The sets are listed by level beside the stage; the HSK 2 group folds open.
@@ -128,7 +124,6 @@ test.describe('Practice', () => {
     await expect(sidebarStatus(page)).toContainText(`${xpBefore + earned} XP`)
 
     // 机场 waits in Mistakes, asked as what it means.
-    const mistakesTab = activities(page).getByRole('link', { name: /^Mistakes/ })
     await expect(mistakesTab).toHaveText(new RegExp(`^Mistakes\\s*${mistakesBefore + 1}$`))
     await mistakesTab.click()
     const total = mistakesBefore + 1

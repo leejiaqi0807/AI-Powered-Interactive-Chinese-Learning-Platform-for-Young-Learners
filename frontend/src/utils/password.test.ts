@@ -41,15 +41,15 @@ describe('validatePasswordChange (FRAUTH08)', () => {
 
   it('enforces 8..72 characters and the 72-byte bcrypt limit', () => {
     expect(validatePasswordChange({ ...valid, newPassword: 'short', confirmPassword: 'short' }).newPassword).toBe(
-      'account.passwordShort',
+      'common.passwordShort',
     )
     const long = 'a'.repeat(73)
     expect(validatePasswordChange({ ...valid, newPassword: long, confirmPassword: long }).newPassword).toBe(
-      'account.passwordLong',
+      'common.passwordLong',
     )
     const multiByte = '密'.repeat(25)
     expect(validatePasswordChange({ ...valid, newPassword: multiByte, confirmPassword: multiByte }).newPassword).toBe(
-      'account.passwordLong',
+      'common.passwordLong',
     )
     expect(validatePasswordChange({ ...valid, currentPassword: multiByte }).currentPassword).toBe(
       'account.currentPasswordWrong',
@@ -58,7 +58,7 @@ describe('validatePasswordChange (FRAUTH08)', () => {
 
   it('rejects a mismatched confirmation and a new password equal to the current one', () => {
     expect(validatePasswordChange({ ...valid, confirmPassword: 'NewPassword2' }).confirmPassword).toBe(
-      'account.confirmMismatch',
+      'common.passwordMismatch',
     )
     expect(
       validatePasswordChange({

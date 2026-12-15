@@ -33,7 +33,7 @@ interface XpLevel {
 export function xpLevelTitleKey(level: number): XpLevelTitleKey {
   const normalized = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1
   const index = Math.min(normalized, LEVEL_TITLE_KEYS.length) - 1
-  return LEVEL_TITLE_KEYS[index]
+  return LEVEL_TITLE_KEYS[index]!
 }
 
 export function xpLevelFor(totalXp: number): XpLevel {

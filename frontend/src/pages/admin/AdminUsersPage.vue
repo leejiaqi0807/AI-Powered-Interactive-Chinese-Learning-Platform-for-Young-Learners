@@ -184,7 +184,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
+import { useRoute, type LocationQueryRaw } from 'vue-router'
 
 import { adminUsersApi } from '@/api/ops'
 import AdminInviteDialog from '@/components/admin/AdminInviteDialog.vue'
@@ -200,6 +200,7 @@ import PortraitAvatar from '@/components/common/PortraitAvatar.vue'
 import RouteTabs, { type RouteTab } from '@/components/common/RouteTabs.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
+import { useQuerySync } from '@/composables/usePageNavigation'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageFilters, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
@@ -207,6 +208,7 @@ import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { USER_ROLES, type UserRole } from '@/types/api'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
@@ -219,7 +221,7 @@ type AccountFilter = (typeof ACCOUNT_OPTIONS)[number]
 
 const { t } = useLocalMessages({ adminUsers: adminUsersMessages })
 const route = useRoute()
-const router = useRouter()
+const syncQuery = useQuerySync()
 const { toast, toastAction, showToast, hideToast } = useToast()
 
 const detailPanelRef = ref<InstanceType<typeof AdminUserDetailPanel> | null>(null)
@@ -289,7 +291,7 @@ const { items, displayedPage, totalPages, goToPage } = useServerPage(users, page
 })
 
 function writeAddress(): void {
-  void router.replace({ query: { ...route.query, ...listQuery() } })
+  syncQuery({ query: { ...route.query, ...listQuery() } })
 }
 
 usePageFilters([keyword, role, account], page, users, {
@@ -333,7 +335,9 @@ async function selectUser(id: number): Promise<void> {
 // Deactivate (asks for a reason, A2.05) and reactivate (runs at once: it is easy to take back, X1.20).
 
 const deactivateOpen = ref(false)
-const { failure: accessFailure, error: accessError } = useRequestFailure()
+const { failure: accessFailure, error: accessError } = useRequestFailure((reason, fallback) =>
+  isWriteOutcomeUnknown(reason) ? t('adminUsers.accessUnconfirmed') : resolveApiError(reason, fallback),
+)
 const pendingAccess = reactive(new Set<number>())
 const saving = computed(() => selectedId.value !== null && pendingAccess.has(selectedId.value))
 const { guardRequest } = useStaleGuard()
@@ -356,6 +360,19 @@ function openDeactivate(): void {
   deactivateOpen.value = true
 }
 
+// After an ambiguous response, check the current account state without repeating a write.
+async function updateAccess(id: number, reason: string | undefined, isStale: () => boolean) {
+  const activate = reason === undefined
+  try {
+    return activate ? await adminUsersApi.reactivate(id) : await adminUsersApi.deactivate(id, reason)
+  } catch (failure) {
+    if (isStale() || !isWriteOutcomeUnknown(failure)) throw failure
+    const latest = await adminUsersApi.get(id).catch(() => null)
+    if (latest?.id !== id || (!latest.deleted && latest.active !== activate)) throw failure
+    return latest
+  }
+}
+
 // Only deactivation comes from the reason dialog. Each account has its own pending operation.
 async function changeAccess(reason?: string): Promise<void> {
   const user = selectedUser.value
@@ -365,14 +382,13 @@ async function changeAccess(reason?: string): Promise<void> {
   pendingAccess.add(user.id)
   const isStale = guardRequest()
   try {
-    const updated = deactivate
-      ? await adminUsersApi.deactivate(user.id, reason)
-      : await adminUsersApi.reactivate(user.id)
+    const updated = await updateAccess(user.id, reason, isStale)
     if (isStale()) return
     void users.reload()
     if (selectedId.value !== user.id) return
     detail.replace(updated)
-    showToast(t(deactivate ? 'adminUsers.deactivated' : 'adminUsers.reactivated', { name: user.fullName }))
+    if (!updated.deleted)
+      showToast(t(deactivate ? 'adminUsers.deactivated' : 'adminUsers.reactivated', { name: updated.fullName }))
   } catch (failure) {
     if (!isStale() && selectedId.value === user.id) {
       accessFailure.value = {

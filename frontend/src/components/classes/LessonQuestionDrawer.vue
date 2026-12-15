@@ -99,6 +99,8 @@
                 maxlength="1000"
                 :aria-label="t('lessonEditor.question.option', { number: index + 1 })"
                 :placeholder="t('lessonEditor.question.option', { number: index + 1 })"
+                :aria-invalid="optionIssue?.index === index || undefined"
+                :aria-describedby="optionIssue?.index === index ? `${formId}-answer-error` : undefined"
                 :required="type === 'TRUE_FALSE' || requiresAnswerText(option)"
               />
             </div>
@@ -161,7 +163,10 @@
       </div>
     </form>
     <template #footer>
-      <p v-if="error" class="field-error" role="alert">{{ error }}</p>
+      <p v-if="optionIssue" :id="`${formId}-answer-error`" class="field-error" role="alert">
+        {{ localizeServerMessage(optionIssue.message, locale) }}
+      </p>
+      <p v-else-if="error" class="field-error" role="alert">{{ error }}</p>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">
         {{ t('common.cancel') }}
       </button>
@@ -189,9 +194,11 @@ import { classesMessages } from '@/plugins/classesMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { EditorQuestion, QuestionPayload } from '@/types/adminClasses'
 import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
+import { optionLabelProblem } from '@/utils/answerText'
 import { isTypedQuestion, normalizeQuestionType, questionTypeKey } from '@/utils/classes'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DEFAULT_QUESTION_POINTS } from '@/utils/lessonEditor'
+import { localizeServerMessage } from '@/utils/serverMessages'
 
 /**
  * Add or edit a quiz question of any type, with its answers (the right one ticked, each with the feedback a learner
@@ -201,7 +208,7 @@ import { DEFAULT_QUESTION_POINTS } from '@/utils/lessonEditor'
 const props = defineProps<{ question: EditorQuestion | null; busy: boolean; error: string | null }>()
 const emit = defineEmits<{ save: [payload: QuestionPayload]; close: [] }>()
 
-const { t } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: classesMessages })
+const { t, locale } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: classesMessages })
 const formId = useId()
 const addOptionButton = ref<HTMLButtonElement | null>(null)
 const optionsBox = ref<HTMLDivElement | null>(null)
@@ -227,7 +234,7 @@ function buildDraft(
     ? source.map((option) => ({ text: option.text, feedback: option.feedback ?? '' }))
     : fallback()
   while (options.length < 2) options.push(blankOption())
-  const right = source?.length ? (options[source.findIndex((option) => option.correct)] ?? null) : options[0]!
+  const right = options[source?.length ? source.findIndex((option) => option.correct) : 0] ?? null
   return reactive({ options, right })
 }
 
@@ -267,8 +274,12 @@ function requiresAnswerText(option: DraftOption): boolean {
   return option === activeDraft.value.right || Boolean(option.feedback.trim())
 }
 
+const optionIssue = computed(() =>
+  isTypedQuestion(type.value) ? null : optionLabelProblem(activeDraft.value.options, true),
+)
+
 const missingRequired = computed(() => {
-  if (!text.value.trim()) return true
+  if (!text.value.trim() || optionIssue.value) return true
   if (mediaField.value && !mediaField.value.url.trim()) return true
   if (isTypedQuestion(type.value)) return !correctAnswerText.value.trim()
   const { options, right } = activeDraft.value

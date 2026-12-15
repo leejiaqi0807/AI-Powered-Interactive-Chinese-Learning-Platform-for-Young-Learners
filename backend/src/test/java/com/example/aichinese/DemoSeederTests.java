@@ -18,7 +18,6 @@ import com.example.aichinese.config.seed.DemoContentSeeder;
 import com.example.aichinese.config.seed.DemoPersonas;
 import com.example.aichinese.dto.classes.AdminClassResponses;
 import com.example.aichinese.dto.classes.ClassResponses;
-import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.ClassEnrolment;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Lesson;
@@ -46,6 +45,7 @@ import com.example.aichinese.service.classes.LessonEditorService;
 import com.example.aichinese.service.classes.StudentClassService;
 import com.example.aichinese.support.DemoProfileTest;
 import com.example.aichinese.support.TestPrincipals;
+import com.example.aichinese.util.TextUtils;
 
 @DemoProfileTest
 class DemoSeederTests {
@@ -110,9 +110,9 @@ class DemoSeederTests {
         assertThat(catalogue.search(null, 0, 50).totalItems()).isEqualTo(8);
         var packages = coursePackageRepository.findAll();
         assertThat(packages).filteredOn(pkg -> pkg.getContentStatus() == ContentStatus.DRAFT)
-                .extracting("title").containsExactlyInAnyOrder("Chinese Culture and Festivals", "Study Group Mandarin");
+                .extracting(CoursePackage::getTitle).containsExactlyInAnyOrder("Chinese Culture and Festivals", "Study Group Mandarin");
         assertThat(packages).filteredOn(pkg -> pkg.getContentStatus() == ContentStatus.ARCHIVED)
-                .extracting("title").containsExactly("Mandarin Foundations");
+                .extracting(CoursePackage::getTitle).containsExactly("Mandarin Foundations");
         long lessons = lessonRepository.count();
         long classes = coursePackageRepository.count();
         long enrolments = enrolmentRepository.count();
@@ -163,10 +163,13 @@ class DemoSeederTests {
                 // As the editor requires: the answers of a question are all different.
                 assertThat(editor.quiz().questions())
                         .allSatisfy(question -> assertThat(question.options())
-                                .extracting(AdminClassResponses.QuestionOption::text).doesNotHaveDuplicates());
+                                .extracting(option -> TextUtils.optionLabelKey(option.text()))
+                                .doesNotContain("").doesNotHaveDuplicates());
                 assertThat(editor.activities()).allSatisfy(activity -> {
-                    assertThat(activity.pairs()).extracting(LessonResponses.KeyPhrase::chinese).doesNotHaveDuplicates();
-                    assertThat(activity.pairs()).extracting(LessonResponses.KeyPhrase::meaning).doesNotHaveDuplicates();
+                    assertThat(activity.pairs()).extracting(pair -> TextUtils.normalizeAnswerText(pair.chinese()))
+                            .doesNotContain("").doesNotHaveDuplicates();
+                    assertThat(activity.pairs()).extracting(pair -> TextUtils.normalizeAnswerText(pair.meaning()))
+                            .doesNotContain("").doesNotHaveDuplicates();
                 });
             });
         }

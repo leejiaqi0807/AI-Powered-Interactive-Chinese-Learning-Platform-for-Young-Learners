@@ -2,7 +2,8 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
 import { getAuthSessionVersion } from '@/api/http'
-import type { ToastMessage } from '@/composables/useToast'
+import { useRequestFailure } from '@/composables/useResource'
+import type { ToastEvent } from '@/composables/useToast'
 import { appLocale } from '@/plugins/i18n'
 import type { XiaomeiMemoryNote, XiaomeiScenario, XiaomeiSummary, XiaomeiTurn } from '@/types/ai'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -15,7 +16,7 @@ interface UseXiaomeiSummaryMemoryOptions {
   hasSummaryView: () => boolean
   t: (key: string) => string
   onUsed: () => void
-  onToast: (message: ToastMessage, action?: { label: string; run: () => void }) => void
+  onToast: (...args: ToastEvent) => void
 }
 
 /**
@@ -28,24 +29,24 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
   const currentConversation = (id: number) => ownsSession() && id === options.getConversation()
   const summary = shallowRef<XiaomeiSummary | null>(null)
   const summaryLoading = ref(false)
-  const summaryError = ref<string | null>(null)
+  const { failure: summaryFailure, error: summaryError } = useRequestFailure()
   const summaryReported = ref(false)
   /** The last server snapshot, with pending removals hidden until the server confirms or refuses them. */
   const remembered = shallowRef<XiaomeiMemoryNote[] | null>(null)
   const forgetting = reactive(new Set<number>())
   const memory = computed(() => remembered.value?.filter((note) => !forgetting.has(note.id)) ?? null)
-  const memoryError = ref<string | null>(null)
+  const { failure: memoryFailure, error: memoryError } = useRequestFailure()
 
   /** Forget and Undo reach the server one at a time, under the account that owns these notes. */
   let memoryChanges: Promise<unknown> = Promise.resolve()
 
   function reset(): void {
     summary.value = null
-    summaryError.value = null
+    summaryFailure.value = null
     summaryLoading.value = false
     summaryReported.value = false
     remembered.value = null
-    memoryError.value = null
+    memoryFailure.value = null
   }
 
   /** Read the latest notes without overwriting a newer summary or a completed Forget/Undo. */
@@ -65,7 +66,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
     const mine = options.getConversation()
     const previousNotes = remembered.value
     summaryLoading.value = true
-    summaryError.value = null
+    summaryFailure.value = null
     summary.value = null
     try {
       const result = await aiHelperApi.xiaomeiSummary({
@@ -74,12 +75,18 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
       })
       if (!currentConversation(mine)) return
       if (result.status === 'SUCCESS') summary.value = result
-      else summaryError.value = serverMessageOr(result.message, options.t('aiHelper.summaryError'))
+      else {
+        const { message } = result
+        summaryFailure.value = {
+          reason: null,
+          fallback: () => serverMessageOr(message, options.t('aiHelper.summaryError')),
+        }
+      }
       if (result.memory && remembered.value === previousNotes) remembered.value = result.memory
       else void loadMemory(mine)
     } catch (reason) {
       if (!currentConversation(mine)) return
-      summaryError.value = resolveApiError(reason, options.t('aiHelper.summaryError'))
+      summaryFailure.value = { reason, fallback: () => options.t('aiHelper.summaryError') }
       void loadMemory(mine)
     } finally {
       if (mine === options.getConversation()) summaryLoading.value = false
@@ -123,7 +130,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
   async function forgetNote(note: XiaomeiMemoryNote): Promise<void> {
     const mine = options.getConversation()
     const undo = { label: options.t('common.undo'), run: () => void restoreNote(note, mine) }
-    memoryError.value = null
+    memoryFailure.value = null
     forgetting.add(note.id)
     try {
       const forgotten = await changeMemory(note.id, 'forget')
@@ -133,14 +140,14 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
       if (!currentConversation(mine)) return
       if (isWriteOutcomeUnknown(reason))
         options.onToast({ text: options.t('aiHelper.memoryForgetUnconfirmed'), tone: 'info' }, undo)
-      else memoryError.value = resolveApiError(reason, options.t('aiHelper.memoryForgetError'))
+      else memoryFailure.value = { reason, fallback: () => options.t('aiHelper.memoryForgetError') }
     } finally {
       forgetting.delete(note.id)
     }
   }
 
   async function restoreNote(note: XiaomeiMemoryNote, originConversation: number): Promise<void> {
-    if (originConversation === options.getConversation()) memoryError.value = null
+    if (originConversation === options.getConversation()) memoryFailure.value = null
     try {
       await changeMemory(note.id, 'restore')
     } catch (reason) {
@@ -155,9 +162,10 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
         )
         return
       }
-      const problem = resolveApiError(reason, options.t('aiHelper.memoryRestoreError'))
-      if (originConversation === options.getConversation() && options.isEndedOnScreen()) memoryError.value = problem
-      else options.onToast({ text: problem, tone: 'error' })
+      const fallback = () => options.t('aiHelper.memoryRestoreError')
+      if (currentConversation(originConversation) && options.isEndedOnScreen()) {
+        memoryFailure.value = { reason, fallback }
+      } else options.onToast({ text: resolveApiError(reason, fallback()), tone: 'error' })
     }
   }
 

@@ -34,6 +34,8 @@ class PersonalDataRedactorTests {
         assertThat(PersonalDataRedactor.redact("电邮：小明@学校.中国。")).isEqualTo("电邮：[EMAIL]。");
         assertThat(PersonalDataRedactor.redact("联系amélie@café.example即可")).isEqualTo("联系[EMAIL]即可");
         assertThat(PersonalDataRedactor.redact("Use lin@xn--caf-dma.xn--fiqs8s.")).isEqualTo("Use [EMAIL].");
+        assertThat(PersonalDataRedactor.redact("联系ｍｅｉ．ｌｉ＋１＠ｓｃｈｏｏｌ．ｅｄｕ即可")).isEqualTo("联系[EMAIL]即可");
+        assertThat(PersonalDataRedactor.redact("写作＠，或联系mei@school．example。")).isEqualTo("写作＠，或联系[EMAIL]。");
     }
 
     @Test

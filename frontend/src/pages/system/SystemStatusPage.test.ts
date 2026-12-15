@@ -6,9 +6,10 @@ import { setAccessToken } from '@/api/http'
 import { deferred } from '@/test/helpers'
 import type { UserRole } from '@/types/api'
 
-const { auth, route, router, health, join } = vi.hoisted(() => ({
+const { auth, route, router, health, join, classPage } = vi.hoisted(() => ({
   health: vi.fn(),
   join: vi.fn(),
+  classPage: vi.fn(),
   auth: {
     logout: vi.fn(),
     restoreSession: vi.fn(),
@@ -38,7 +39,7 @@ vi.mock('vue-router', async (importOriginal) => ({
 }))
 
 vi.mock('@/api/services', () => ({ systemApi: { health } }))
-vi.mock('@/api/classes', () => ({ studentClassesApi: { join } }))
+vi.mock('@/api/classes', () => ({ studentClassesApi: { join, classPage } }))
 
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 
@@ -72,6 +73,7 @@ beforeEach(() => {
   auth.restoreSession.mockReset()
   health.mockReset()
   join.mockReset()
+  classPage.mockReset().mockResolvedValue({ joined: false })
   router.push.mockReset()
   router.replace.mockReset()
   router.push.mockResolvedValue(undefined)
@@ -157,6 +159,24 @@ describe('SystemStatusPage 403', () => {
 
     expect(join).toHaveBeenCalledExactlyOnceWith(12)
     expect(router.replace).toHaveBeenCalledWith('/student/classes/12/lessons/34')
+  })
+
+  it('checks a lost join response again without submitting another join', async () => {
+    signInAs('STUDENT')
+    route.query = { redirect: '/student/classes/12/lessons/34' }
+    join.mockRejectedValueOnce(new Error('Response lost'))
+    classPage.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce({ joined: true })
+    const wrapper = mountPage('unauthorized')
+    const button = wrapper.get('[data-testid="system-join"]')
+    await button.trigger('click')
+    await flushPromises()
+    expect(button.text()).toBe('Try again')
+    expect(wrapper.get('[role="alert"]').text()).toContain('confirm your class membership')
+    await button.trigger('click')
+    await flushPromises()
+    expect(join).toHaveBeenCalledExactlyOnceWith(12)
+    expect(classPage.mock.calls).toEqual([[12], [12]])
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(route.query.redirect)
   })
 
   it('says why the class could not be joined and stays', async () => {
@@ -473,6 +493,19 @@ describe('SystemStatusPage maintenance', () => {
     expect(router.replace).not.toHaveBeenCalled()
   })
 
+  it('does not restore or redirect a newer session after an earlier recovery check', async () => {
+    const pending = deferred<{ status: string }>()
+    health.mockReturnValueOnce(pending.promise)
+    const wrapper = mountPage('maintenance')
+    await wrapper.get(RETRY).trigger('click')
+    setAccessToken('different-session-during-maintenance')
+    pending.resolve({ status: 'UP' })
+    await flushPromises()
+    expect(auth.restoreSession).not.toHaveBeenCalled()
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(wrapper.get(RETRY).attributes('disabled')).toBeUndefined()
+  })
+
   it('keeps a new retry busy when a previous visit receives its health response', async () => {
     const first = deferred<{ status: string }>()
     const second = deferred<{ status: string }>()
@@ -493,6 +526,16 @@ describe('SystemStatusPage maintenance', () => {
     second.resolve({ status: 'DOWN' })
     await flushPromises()
     expect(wrapper.get(STILL_DOWN).text()).toBe('Still unavailable. Try again in a few minutes.')
+    expect(wrapper.get(RETRY).attributes('disabled')).toBeUndefined()
+  })
+
+  it('keeps the retry available when a guard blocks the return after recovery', async () => {
+    health.mockResolvedValue({ status: 'UP' })
+    router.replace.mockResolvedValueOnce({ type: 4 })
+    const wrapper = mountPage('maintenance')
+    await wrapper.get(RETRY).trigger('click')
+    await flushPromises()
+    expect(wrapper.get(STILL_DOWN).text()).toContain('Try again')
     expect(wrapper.get(RETRY).attributes('disabled')).toBeUndefined()
   })
 

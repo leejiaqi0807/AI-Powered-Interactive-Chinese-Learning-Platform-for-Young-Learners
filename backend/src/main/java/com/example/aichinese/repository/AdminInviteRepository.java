@@ -25,12 +25,9 @@ public interface AdminInviteRepository extends JpaRepository<AdminInvite, Long> 
 
     Optional<AdminInvite> findByTokenHash(String tokenHash);
 
-    /**
-     * The latest invite for this address that has not been accepted yet (expired or cancelled too); locked directly
-     * with PESSIMISTIC_WRITE to avoid S-to-X lock upgrade deadlocks.
-     */
+    /** The unique unaccepted invite for this email, including expired or cancelled invites that can be resent. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<AdminInvite> findFirstByEmailAndAcceptedAtIsNullOrderByCreatedAtDesc(String email);
+    Optional<AdminInvite> findLockedByEmailAndAcceptedAtIsNull(String email);
 
     /** Invites that can still be accepted, the most recently sent first (sending again replaces the link). */
     @Query(SUMMARY + " where i.acceptedAt is null and i.cancelledAt is null and i.expiresAt > :now"

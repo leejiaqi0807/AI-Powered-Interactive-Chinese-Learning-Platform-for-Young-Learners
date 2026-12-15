@@ -1,5 +1,6 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.service.ai.AiTestSupport.generate;
 import static com.example.aichinese.support.StubHttpServer.requestBody;
 import static com.example.aichinese.support.StubHttpServer.respond;
 import static com.example.aichinese.support.StubHttpServer.respondJson;
@@ -10,12 +11,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,13 +49,6 @@ class AnthropicAiProviderClientTests {
              "stop_reason":"end_turn","stop_sequence":null,
              "usage":{"input_tokens":20,"output_tokens":12}}
             """;
-
-    private final List<AiProviderClient> clients = new ArrayList<>();
-
-    @AfterEach
-    void closeClients() {
-        clients.forEach(AiProviderClient::close);
-    }
 
     @Test
     void textReplySendsMessagesRequestAndJoinsTheTextBlocks() throws Exception {
@@ -175,12 +169,23 @@ class AnthropicAiProviderClientTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "{}", "{\"content\":[{\"type\":\"text\",\"text\":\"partial\"}]}",
-            "{\"usage\":{\"input_tokens\":3,\"output_tokens\":5},\"content\":[{\"type\":\"text\"}]}" })
-    void malformedRepliesDoNotReturnPartialText(String body) throws Exception {
+    @ValueSource(strings = { "{}", "{\"content\":[{\"type\":\"text\",\"text\":\"partial\"}]}" })
+    void repliesWithoutUsageAreRejected(String body) throws Exception {
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> respondJson(exchange, body))) {
             assertThat(generate(properties(server), prompt(false, List.of(), null)))
                     .isEqualTo(AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"type\":\"text\"}", "null", "{}", "{\"type\":42}", "{\"type\":\" \"}" })
+    void malformedContentFailsWithoutLosingReportedUsage(String brokenBlock) throws Exception {
+        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> respondJson(exchange, """
+                {"usage":{"input_tokens":3,"output_tokens":5},
+                 "content":[{"type":"text","text":"partial"},%s]}
+                """.formatted(brokenBlock)))) {
+            assertThat(generate(properties(server), prompt(false, List.of(), null)))
+                    .isEqualTo(AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, 8));
         }
     }
 
@@ -268,24 +273,21 @@ class AnthropicAiProviderClientTests {
     @Test
     void aNewKeyInThePrivateFileIsUsedOnTheNextRequest(@TempDir Path directory) throws Exception {
         Path keyFile = directory.resolve("anthropic-api-key.txt");
-        List<String> sentKeys = new ArrayList<>();
+        List<String> sentKeys = new CopyOnWriteArrayList<>();
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> {
-            synchronized (sentKeys) {
-                sentKeys.add(exchange.getRequestHeaders().getFirst("Authorization"));
-            }
+            sentKeys.add(exchange.getRequestHeaders().getFirst("Authorization"));
             respondJson(exchange, TEXT_REPLY);
         })) {
             AiProperties properties = properties(server);
             properties.setApiKey(null);
             properties.setApiKeyFile(keyFile);
-            AiProviderClient client = client(properties);
-
-            Files.writeString(keyFile, "first-key\n");
-            assertThat(client.generateText(AiTestSupport.target(properties), prompt(false, List.of(), null)).success()).isTrue();
-            Files.writeString(keyFile, "second-key");
-            assertThat(client.generateText(AiTestSupport.target(properties), prompt(false, List.of(), null)).success()).isTrue();
-            Files.writeString(keyFile, "first-key");
-            assertThat(client.generateText(AiTestSupport.target(properties), prompt(false, List.of(), null)).success()).isTrue();
+            try (var client = new AiProviderClient(properties, new RestTemplateBuilder())) {
+                var prompt = prompt(false, List.of(), null);
+                for (String key : List.of("first-key\n", "second-key", "first-key")) {
+                    Files.writeString(keyFile, key);
+                    assertThat(client.generateText(AiTestSupport.target(properties), prompt).success()).isTrue();
+                }
+            }
 
             assertThat(sentKeys).containsExactly("Bearer first-key", "Bearer second-key", "Bearer first-key");
         }
@@ -324,16 +326,6 @@ class AnthropicAiProviderClientTests {
         assertThat(AnthropicMessages.withoutCodeFence("{\"a\":\"```\"}")).isEqualTo("{\"a\":\"```\"}");
         assertThat(AnthropicMessages.withoutCodeFence("``````")).isEqualTo("``````");
         assertThat(AnthropicMessages.withoutCodeFence("Here:\n```json\n{}\n```")).isEqualTo("Here:\n```json\n{}\n```");
-    }
-
-    private AiProviderClient client(AiProperties properties) {
-        AiProviderClient client = new AiProviderClient(properties, new RestTemplateBuilder());
-        clients.add(client);
-        return client;
-    }
-
-    private AiProviderResult generate(AiProperties properties, AiProviderPrompt prompt) {
-        return client(properties).generateText(AiTestSupport.target(properties), prompt);
     }
 
     private static AiProperties properties(StubHttpServer server) {

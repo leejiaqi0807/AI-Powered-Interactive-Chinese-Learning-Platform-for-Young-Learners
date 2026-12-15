@@ -53,6 +53,15 @@ public class AuditLogService {
         public static AuditTarget of(String type, Long id) {
             return new AuditTarget(type, id, null);
         }
+
+        public static AuditTarget user(User user) {
+            return new AuditTarget(TARGET_USER, user.getId(), user.getDisplayName());
+        }
+
+        @Override
+        public String toString() {
+            return "AuditTarget[type=" + type + ", id=" + id + "]";
+        }
     }
 
     /** Who made an entry: the account's current name, or the e-mail recorded with it when no account is linked. */

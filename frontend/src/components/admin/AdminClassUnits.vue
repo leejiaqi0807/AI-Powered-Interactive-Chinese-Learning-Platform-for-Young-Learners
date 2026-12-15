@@ -166,10 +166,10 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
-import { resolveApiError } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
 import { contentStatusTone } from './adminDisplay'
@@ -222,7 +222,7 @@ const busy = ref(false)
 const textDialog = ref<TextDialog | null>(null)
 const textValue = ref('')
 const textField = ref<HTMLInputElement | null>(null)
-const dialogError = ref<string | null>(null)
+const { failure, error: dialogError } = useRequestFailure()
 const { isUnmounted, guardRequest } = useStaleGuard()
 
 const dialogKeys = computed(() => DIALOG_KEYS[textDialog.value?.kind ?? 'unit'])
@@ -234,7 +234,7 @@ const {
 } = useFieldCheck(textValue, (value) => (value.trim() ? null : t(dialogKeys.value.missing)))
 
 watch(textValue, () => {
-  dialogError.value = null
+  failure.value = null
 })
 
 function openDialog(dialog: TextDialog): void {
@@ -242,7 +242,7 @@ function openDialog(dialog: TextDialog): void {
   textDialog.value = dialog
   textValue.value = dialog.kind === 'rename' ? dialog.unit.title : ''
   resetTextError()
-  dialogError.value = null
+  failure.value = null
 }
 
 async function confirmText(): Promise<void> {
@@ -255,7 +255,7 @@ async function confirmText(): Promise<void> {
   const title = textValue.value.trim()
   const isStale = guardRequest()
   busy.value = true
-  dialogError.value = null
+  failure.value = null
   try {
     if (dialog.kind === 'lesson') {
       const editor = await creation.send(['lesson', dialog.unit.id, title], (id) =>
@@ -276,7 +276,7 @@ async function confirmText(): Promise<void> {
     textDialog.value = null
   } catch (reason) {
     if (isStale()) return
-    dialogError.value = resolveApiError(reason, t(DIALOG_KEYS[dialog.kind].error))
+    failure.value = { reason, fallback: () => t(DIALOG_KEYS[dialog.kind].error) }
   } finally {
     if (!isUnmounted()) busy.value = false
   }

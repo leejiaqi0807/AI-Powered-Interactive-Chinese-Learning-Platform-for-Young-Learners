@@ -1,5 +1,6 @@
 package com.example.aichinese.security;
 
+import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -8,12 +9,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
-import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
-import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.UserRepository;
@@ -32,8 +31,7 @@ class SecurityLayerContractTests {
 
     @Test
     void securityUserDetailsListsRolesByName() {
-        User user = user(USER_ID, ADMIN_EMAIL);
-        user.setRoles(Set.of(role(RoleName.STUDENT), role(RoleName.ADMIN)));
+        User user = user(USER_ID, ADMIN_EMAIL, RoleName.STUDENT, RoleName.ADMIN);
 
         SecurityUserDetails details = new SecurityUserDetails(user);
 
@@ -76,18 +74,11 @@ class SecurityLayerContractTests {
         verifyNoInteractions(repository);
     }
 
-    private static User user(Long id, String email) {
-        User user = new User();
-        user.setId(id);
+    private static User user(Long id, String email, RoleName... roles) {
+        User user = userWithRoles(id, roles);
         user.setEmail(email);
         user.setPasswordHash("hashed-password");
         user.setActive(true);
         return user;
-    }
-
-    private static Role role(RoleName roleName) {
-        Role role = new Role();
-        role.setName(roleName);
-        return role;
     }
 }

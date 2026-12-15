@@ -1,8 +1,11 @@
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, type Component, type Plugin } from 'vue'
 
+import type { ToastEvent } from '@/composables/useToast'
 import type { PageResponse } from '@/types/api'
 import type { PracticeSet } from '@/types/learn'
+
+import { itemAt } from './itemAt'
 
 /** A visible control's client rects for focus tests; jsdom has no layout engine. */
 export function visibleElementRects(): DOMRectList {
@@ -32,6 +35,8 @@ export const routerLinkStub = {
   props: ['to'],
   template: '<a :href="typeof to === \'string\' ? to : JSON.stringify(to)" @click.prevent><slot /></a>',
 }
+
+export const staticPageRouter = { RouterLink: routerLinkStub, useRoute: () => ({ hash: '' }) }
 
 export const toastMessageStub = { props: ['message'], template: '<p data-testid="toast">{{ message }}</p>' }
 
@@ -71,8 +76,15 @@ export async function chooseFile(input: Omit<DOMWrapper<Element>, 'exists'>, fil
   await input.trigger('change')
 }
 
+export function lastActionToast(wrapper: VueWrapper, event = 'toast') {
+  const toast = wrapper.emitted<ToastEvent>(event)?.at(-1)
+  if (!toast?.[1]) throw new Error('Expected a toast with an action.')
+  return [toast[0], toast[1]] as const
+}
+
 export function pickAiQuizOption(wrapper: VueWrapper, question: number, option: number): Promise<void> {
-  return wrapper.findAll('.ai-question')[question]!.findAll('input[type="radio"]')[option]!.setValue(true)
+  const row = itemAt(wrapper.findAll('.ai-question'), question)
+  return itemAt(row.findAll('input[type="radio"]'), option).setValue(true)
 }
 
 /** Picks and checks a multiple-choice answer in a Learn, review or level check player. */

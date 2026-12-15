@@ -48,6 +48,14 @@ describe('backend message source scanning', () => {
     expect(text?.value).toBe('Line\n\t"quoted" \\ 你好')
   })
 
+  it('respects a CR line ending and escaped triple quotes inside a Java text block', () => {
+    const source = '// ignored\r""" \n  Say \\""" here\n  """ "message"'
+    expect(tokenize(source)).toEqual([
+      { kind: 'text', value: ' \n  Say \\""" here\n  ' },
+      { kind: 'text', value: 'message' },
+    ])
+  })
+
   it('reports a recursive variable expansion instead of overflowing the stack', () => {
     const extractor = new BackendMessageExtractor([
       {
@@ -64,6 +72,27 @@ describe('backend message source scanning', () => {
     expect(() => extractor.extract()).toThrow('Cyclic message expression in Example.java.')
     // A failed scan must not leave expansion state behind for the next attempt.
     expect(() => extractor.extract()).toThrow('Cyclic message expression in Example.java.')
+  })
+
+  it.each(['text', 'text + "!"'])('reports circular exception and notification forwarding via %s', (arg) => {
+    const extractor = new BackendMessageExtractor([
+      {
+        path: 'Loop.java',
+        source: `class Loop {
+          void send(String message) {
+            relay(message);
+            Notification note = new Notification();
+            note.setMessage(message);
+            throw new ResponseStatusException(BAD_REQUEST, message);
+          }
+          void relay(String text) {
+            send(${arg});
+          }
+        }`,
+      },
+    ])
+    expect(() => extractor.extract()).toThrow(/Cyclic message forwarding.*Loop/)
+    expect(() => extractor.notificationTexts()).toThrow(/Cyclic message forwarding.*Loop/)
   })
 
   it('reads a helper that picks one of several fixed messages', () => {
@@ -278,6 +307,20 @@ describe('backend message source scanning', () => {
       },
     ])
     expect(statusTexts(extractor)).toEqual(['413 Image is too large.'])
+  })
+
+  it('keeps quoted operators in a message instead of evaluating them as Java syntax', () => {
+    const extractor = new BackendMessageExtractor([
+      {
+        path: 'Example.java',
+        source: `class Example {
+          void fail() {
+            throw new ResponseStatusException(BAD_REQUEST, "Retry" + "?" + " Reason" + ":" + " expired.");
+          }
+        }`,
+      },
+    ])
+    expect(statusTexts(extractor)).toEqual(['400 Retry? Reason: expired.'])
   })
 
   it('handles nested ternaries, generic wildcards, parenthesised constants, and numeric sums cleanly', () => {

@@ -60,12 +60,12 @@
 
 <script setup lang="ts">
 import { computed, nextTick, useId, useTemplateRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
-import { pauseDuringNavigation } from '@/composables/usePageNavigation'
+import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { useClassCatalogue } from './useClassCatalogue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
@@ -101,12 +101,12 @@ const themeOptions = computed(() => [
   ...themes.value.map(({ name, count }) => ({ value: name, label: name, count })),
 ])
 const route = useRoute()
-const router = useRouter()
+const syncQuery = useQuerySync()
 const listPath = route.path
 const listQuery = computed(() => ({ theme: theme.value ?? undefined, page: pageQuery(page.value) }))
 
 function updateAddress(): void {
-  void router.replace({ path: listPath, query: { ...route.query, ...listQuery.value }, hash: route.hash })
+  syncQuery({ path: listPath, query: { ...route.query, ...listQuery.value }, hash: route.hash })
 }
 
 // Resolve old links against the loaded catalogue, including a page or theme that no longer exists.

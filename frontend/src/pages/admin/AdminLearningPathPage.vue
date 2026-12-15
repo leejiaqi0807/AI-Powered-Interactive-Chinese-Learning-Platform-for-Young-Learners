@@ -3,22 +3,14 @@
     <h1 class="sr-only">{{ t('nav.learningPath') }}</h1>
     <AdminContentTabs skip="units" />
 
-    <StatePanel
-      v-if="path.loading.value"
+    <ResourcePanel
+      v-if="path.loading.value || path.error.value"
       heading-tag="h2"
-      tone="loading"
       spacious
-      :title="t('common.loadingTitle')"
-      :message="t('common.loadingMessage')"
-    />
-    <StatePanel
-      v-else-if="path.error.value"
-      heading-tag="h2"
-      tone="error"
-      spacious
-      :title="t('common.errorTitle')"
-      :message="path.error.value"
-      @retry="path.reload"
+      :resource="path"
+      :loading-title="t('common.loadingTitle')"
+      :loading-message="t('common.loadingMessage')"
+      :error-title="t('common.errorTitle')"
     />
     <section v-else-if="path.data.value" class="panel admin-path" aria-labelledby="learning-path-title">
       <h2 id="learning-path-title" class="card-title">{{ t('adminLearning.unitsTitle') }}</h2>
@@ -91,18 +83,12 @@
       </div>
       <DataNotice :error="questionActionError" />
 
-      <StatePanel
-        v-if="questions.loading.value"
-        tone="loading"
-        :title="t('adminLearning.questionsLoading')"
-        :message="t('adminLearning.questionsLoadingHint')"
-      />
-      <StatePanel
-        v-else-if="questions.error.value"
-        tone="error"
-        :title="t('adminLearning.questionsError')"
-        :message="questions.error.value"
-        @retry="questions.reload"
+      <ResourcePanel
+        v-if="questions.loading.value || questions.error.value"
+        :resource="questions"
+        :loading-title="t('adminLearning.questionsLoading')"
+        :loading-message="t('adminLearning.questionsLoadingHint')"
+        :error-title="t('adminLearning.questionsError')"
       />
       <StatePanel
         v-else-if="!questionRows.length"
@@ -221,18 +207,19 @@ import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import LevelCheckQuestionDrawer from '@/components/learn/admin/LevelCheckQuestionDrawer.vue'
 import UnitDetail from '@/components/learn/admin/UnitDetail.vue'
 import { unitRowMeta } from '@/components/learn/admin/unitLessons'
 import CjkText from '@/components/learning/CjkText.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
-import type { LevelCheckQuestionDetail } from '@/types/learn'
+import type { LevelCheckQuestionDetail, PublishStatus } from '@/types/learn'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatBadgeCount, formatNumber } from '@/utils/format'
 import { hskLevelName } from '@/utils/hsk'
@@ -245,7 +232,7 @@ const QUESTION_PAGE_SIZE = 8
 
 const { t } = useLocalMessages({ adminLearning: adminLearningPathBundle })
 const { toast, toastAction, showToast, hideToast } = useToast()
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 const path = useResource(adminLearningApi.path)
 watch(path.data, (loaded) => {
@@ -300,14 +287,13 @@ function openQuestion(id: number | null): void {
  * A new question is saved as a draft unless its Status says otherwise: a draft waits for Publish on its row (A4.06).
  * The toast says how the question was kept; publishing a new or draft question can be taken back with Undo.
  */
-function onQuestionSaved(question: LevelCheckQuestionDetail): void {
+// The list may predate another editor's change. Only undo a publication made by this save.
+function onQuestionSaved(question: LevelCheckQuestionDetail, previousStatus: PublishStatus | null): void {
   const published = question.status === 'PUBLISHED'
-  const isNew = typeof questionId.value !== 'number'
-  const wasDraft = !isNew && questionRows.value.find((row) => row.id === question.id)?.status === 'DRAFT'
   questionId.value = undefined
   questionActionFailure.value = null
-  if ((isNew || wasDraft) && published) showPublished(question.id)
-  else if (isNew) showToast(t('adminLearning.questionAddedDraft'))
+  if (previousStatus !== 'PUBLISHED' && published) showPublished(question.id)
+  else if (previousStatus === null) showToast(t('adminLearning.questionAddedDraft'))
   else showToast(t(published ? 'adminLearning.questionSaved' : 'adminLearning.questionSavedDraft'))
   void questions.reload()
 }
@@ -328,30 +314,31 @@ async function setQuestionPublished(id: number, publish: boolean): Promise<void>
   if (publishingId.value !== null || questionId.value !== undefined) return
   const hadFocus = Boolean(document.activeElement && questionsTableRef.value?.contains(document.activeElement))
   hideToast()
+  const isStale = guardRequest()
   publishingId.value = id
   questionActionFailure.value = null
   try {
     await adminLearningApi.setQuestionPublished(id, publish)
-    if (isUnmounted()) return
+    if (isStale()) return
     await questions.reload()
-    if (isUnmounted()) return
+    if (isStale()) return
     if (publish) showPublished(id)
     else showToast(t('adminLearning.questionUnpublished'))
   } catch (reason) {
-    if (!isUnmounted()) {
+    if (!isStale()) {
       const failed = publish ? 'adminLearning.questionPublishFailed' : 'adminLearning.saveFailed'
       questionActionFailure.value = { reason, fallback: () => t(failed) }
     }
   } finally {
     if (!isUnmounted()) publishingId.value = null
   }
-  if (isUnmounted()) return
+  if (isStale()) return
   if (hadFocus) {
     const button = questionActionFailure.value ? 'button:not(:disabled)' : 'button:last-child'
     const selector = `tr[data-question-id="${id}"] .admin-questions-actions ${button}`
     await restoreFocusIfDropped(
       () => questionsTableRef.value?.querySelector<HTMLButtonElement>(selector) ?? questionsTableRef.value,
-      () => !isUnmounted(),
+      () => !isStale(),
     )
   }
 }

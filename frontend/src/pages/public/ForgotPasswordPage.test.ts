@@ -113,6 +113,23 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('New link requested. Check your inbox and spam folder.')
   })
 
+  it.each(['address', 'failure'])('clears a previous resend confirmation after a change of %s', async (change) => {
+    const wrapper = mountPage()
+    await wrapper.get('#forgot-email').setValue('mei@example.com')
+    await send(wrapper)
+    await send(wrapper)
+    const toast = wrapper.get('[data-testid="toast"]')
+    expect(toast.text()).toContain('New link requested.')
+    if (change === 'address') {
+      await wrapper.get('#forgot-email').setValue('new@example.com')
+    } else {
+      mocks.forgotPassword.mockRejectedValueOnce(new Error('offline'))
+      await send(wrapper)
+      expect(wrapper.find('#forgot-send-error').exists()).toBe(true)
+    }
+    expect(toast.text()).toBe('')
+  })
+
   it('treats another address as a new request: the inbox step goes until the link is sent to it', async () => {
     const wrapper = mountPage()
 

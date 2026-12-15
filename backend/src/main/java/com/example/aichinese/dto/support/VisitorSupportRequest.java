@@ -7,11 +7,10 @@ import static com.example.aichinese.util.TextUtils.normalizeEmail;
 
 import java.util.UUID;
 
-import com.example.aichinese.dto.DtoNormalization;
+import com.example.aichinese.dto.RequiredEmail;
 import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.util.LanguageCodes;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -21,10 +20,7 @@ import jakarta.validation.constraints.Size;
  * page's interface language (optional; a value other than en, ms or zh-CN counts as none, and the replies are English).
  */
 public record VisitorSupportRequest(
-        @NotBlank(message = "Email is required")
-        @Email(regexp = DtoNormalization.SAFE_EMAIL_CHARS_PATTERN, message = "Email format is invalid")
-        @Size(max = 150, message = "Email must be at most 150 characters")
-        String email,
+        @RequiredEmail String email,
 
         @NotNull(message = "Choose a topic.")
         SupportTopic topic,

@@ -193,6 +193,34 @@ describe('StudentAiHelperPage', () => {
     )
   })
 
+  it('does not retry a failed settings request after leaving AI Helper', async () => {
+    const first = deferred<never>()
+    publicApi.platformSettings.mockReturnValueOnce(first.promise)
+    const wrapper = await mountPage()
+    wrapper.unmount()
+    first.reject(new Error('offline'))
+    await flushPromises()
+    expect(publicApi.platformSettings).toHaveBeenCalledOnce()
+  })
+
+  it('only uses the latest availability check to decide whether Talk can offer a live call', async () => {
+    router.route = reactive({ params: { tab: 'quiz' }, query: {} })
+    const first = deferred<never>()
+    const latest = deferred<{ aiProviders: string[]; liveVideoDeploymentId: string }>()
+    publicApi.platformSettings.mockReturnValueOnce(first.promise).mockReturnValueOnce(latest.promise)
+    api.status.mockResolvedValue(status({ features: TEXT_OFF }))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="ai-check-availability"]').trigger('click')
+    router.route.params.tab = 'talk'
+    first.reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
+    expect(publicApi.platformSettings).toHaveBeenCalledTimes(2)
+    latest.resolve({ aiProviders: [], liveVideoDeploymentId: 'latest' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('Click the mic to talk with Xiaomei live.')
+  })
+
   it('asks the public settings again once when they fail, and keeps the live call', async () => {
     publicApi.platformSettings
       .mockRejectedValueOnce(new Error('offline'))

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { deferred } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 import type { StudentLesson } from '@/types/classes'
 
@@ -99,8 +100,8 @@ describe('StudentClassLessonPage', () => {
     vi.stubGlobal(
       'URL',
       class extends URL {
-        static createObjectURL = createObjectURL
-        static revokeObjectURL = revokeObjectURL
+        static override createObjectURL = createObjectURL
+        static override revokeObjectURL = revokeObjectURL
       },
     )
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
@@ -150,8 +151,8 @@ describe('StudentClassLessonPage', () => {
       'Practise again: Classmate Phrases',
       'Start Match the Answers',
     ])
-    expect(rows[0]!.find('.class-row-chevron').exists()).toBe(true)
-    expect(rows[1]!.get('.btn').text()).toBe('Start')
+    expect(itemAt(rows, 0).find('.class-row-chevron').exists()).toBe(true)
+    expect(itemAt(rows, 1).get('.btn').text()).toBe('Start')
     expect(rows.map((row) => row.get('.row-list-meta').text().replace(/\s+/g, ' '))).toEqual([
       'Flashcards · Done',
       'Matching',
@@ -444,7 +445,7 @@ describe('StudentClassLessonPage', () => {
     await dialog.get('form').trigger('submit')
     await flushPromises()
 
-    const sent = support.create.mock.calls[0]![0]
+    const sent = support.create.mock.lastCall?.[0]
     expect(sent).toMatchObject({ topic: 'CLASSES', subject: 'Lesson video won’t play' })
     expect(sent.message).toMatch(
       /^It stops after 10 seconds\.\n\nLesson: Meeting Classmates · Mandarin for Campus Life\n/,
@@ -456,6 +457,21 @@ describe('StudentClassLessonPage', () => {
     )
   })
 
+  it('attaches the lesson path without query parameters or fragments to a video ticket', async () => {
+    const previous = window.location.href
+    try {
+      history.replaceState(null, '', '/student/classes/1/lessons/1?from=private-link#private-section')
+      const wrapper = await openVideoReport()
+      await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
+      await flushPromises()
+      const sent = support.create.mock.lastCall?.[0].message
+      expect(sent).toContain('Page: /student/classes/1/lessons/1\n')
+      expect(sent).not.toContain('private')
+    } finally {
+      history.replaceState(null, '', previous)
+    }
+  })
+
   it('keeps the longest allowed multi-line description and its diagnostics within the support ticket limit', async () => {
     const wrapper = await openVideoReport()
     const dialog = wrapper.get('[data-testid="report-problem"]')
@@ -465,13 +481,13 @@ describe('StudentClassLessonPage', () => {
     await field.setValue(description)
     await dialog.get('form').trigger('submit')
 
-    const sent = support.create.mock.calls[0]![0].message
+    const sent = support.create.mock.lastCall?.[0].message
     expect(sent.length).toBe(4000)
     expect(sent.split('\n')).toEqual([
       ...description.split('\n'),
       '',
       'Lesson: Meeting Classmates · Mandarin for Campus Life',
-      `Page: ${window.location.pathname}${window.location.search}`,
+      `Page: ${window.location.pathname}`,
       `Browser: ${navigator.userAgent}`,
     ])
   })
@@ -560,7 +576,7 @@ describe('StudentClassLessonPage', () => {
     api.videoBlob.mockReturnValueOnce(oldVideo.promise)
     const { wrapper, router } = await mountLesson()
     await wrapper.get('[data-testid="video-play"]').trigger('click')
-    const oldSignal = api.videoBlob.mock.calls[0]![1] as AbortSignal
+    const oldSignal = api.videoBlob.mock.lastCall?.[1] as AbortSignal
 
     await router.push('/student/classes/1/lessons/2')
     await flushPromises()

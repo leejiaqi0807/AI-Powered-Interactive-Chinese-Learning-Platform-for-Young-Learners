@@ -20,6 +20,11 @@ function lines(wrapper: ReturnType<typeof mountCard>): string[] {
 }
 
 describe('SetDoneCard (a finished set)', () => {
+  it('uses the singular after reviewing a single flashcard', () => {
+    const result = practiceResult({ itemCount: 1, correctCount: 1, allCorrect: true })
+    expect(lines(mountCard(result, null))[0]).toBe('1 of 1 card')
+  })
+
   it.each<[PracticeType, number, string]>([
     ['LISTENING', 5, '5 of 5 correct'],
     ['DRAG_DROP', 4, '4 of 4 sentences correct'],

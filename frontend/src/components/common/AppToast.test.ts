@@ -2,9 +2,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 
+import { setAccessToken } from '@/api/http'
 import { useOverlayFocus } from '@/composables/useOverlayFocus'
-import type { ToastAction } from '@/composables/useToast'
-import { byTestId } from '@/test/helpers'
+import { useToast, type ToastAction } from '@/composables/useToast'
+import { byTestId, withSetup } from '@/test/helpers'
 
 import AppToast from './AppToast.vue'
 
@@ -136,5 +137,57 @@ describe('AppToast', () => {
     await wrapper.setProps({ message: 'Updated behind modal.', action: nextAction })
     await nextTick()
     expect(nextAction.hold).not.toHaveBeenCalled()
+  })
+})
+
+describe('useToast', () => {
+  it('ignores events from a replaced action and runs the current action only once', () => {
+    const { result } = withSetup(useToast)
+    const old = makeAction()
+    const current = makeAction()
+    result.showToast('First', old)
+    const previous = result.toastAction.value
+    result.showToast('Second', current)
+    const next = result.toastAction.value
+    previous?.run()
+    expect(old.run).not.toHaveBeenCalled()
+    expect(result.toast.value).toBe('Second')
+    next?.run()
+    next?.run()
+    expect(current.run).toHaveBeenCalledOnce()
+    expect(result.toast.value).toBeNull()
+  })
+
+  it('dismisses an undo from a previous sign-in without running it', () => {
+    const { result } = withSetup(useToast)
+    const action = makeAction()
+    result.showToast('Published', action)
+    setAccessToken('another-session')
+    try {
+      result.toastAction.value!.run()
+      expect(action.run).not.toHaveBeenCalled()
+      expect(result.toast.value).toBeNull()
+    } finally {
+      setAccessToken(null)
+    }
+  })
+
+  it('only lets the current toast control its timer', () => {
+    vi.useFakeTimers()
+    const { result } = withSetup(useToast)
+    result.showToast('Before', makeAction())
+    const old = result.toastAction.value
+    result.showToast('After', makeAction())
+    old?.hold()
+    vi.advanceTimersByTime(4000)
+    expect(result.toast.value).toBeNull()
+    result.showToast('Held', makeAction())
+    result.toastAction.value?.hold()
+    old?.release()
+    vi.advanceTimersByTime(4000)
+    expect(result.toast.value).toBe('Held')
+    result.toastAction.value?.release()
+    vi.advanceTimersByTime(4000)
+    expect(result.toast.value).toBeNull()
   })
 })

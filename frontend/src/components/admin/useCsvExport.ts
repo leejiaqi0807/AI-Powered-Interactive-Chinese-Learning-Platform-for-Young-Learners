@@ -7,27 +7,28 @@ import { useToast } from '@/composables/useToast'
 import { saveBlobDownload } from '@/utils/download'
 import { restoreFocusIfDropped } from '@/utils/focus'
 
-/** Downloads one filtered log at a time and reports the outcome in the language shown when it finishes. */
+/** Downloads one CSV at a time and reports the outcome in the language shown when it finishes. */
 export function useCsvExport(options: {
-  load: () => Promise<DownloadResult>
+  load: () => Promise<DownloadResult> | DownloadResult | null
   fileName: string | (() => string)
   successMessage: () => string
   failureMessage: () => string
 }) {
   const exporting = ref(false)
   const { failure: exportFailure, error: exportError } = useRequestFailure()
-  const { toast, showToast } = useToast()
+  const { toast, showToast, hideToast } = useToast()
   const { isUnmounted, guardRequest } = useStaleGuard()
 
   async function exportCsv(): Promise<void> {
     if (exporting.value) return
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const isStale = guardRequest()
+    hideToast()
     exporting.value = true
     exportFailure.value = null
     try {
       const download = await options.load()
-      if (isStale()) return
+      if (!download || isStale()) return
       saveBlobDownload(download, toValue(options.fileName))
       showToast(options.successMessage())
     } catch (failure) {
@@ -38,7 +39,7 @@ export function useCsvExport(options: {
         exporting.value = false
         void restoreFocusIfDropped(
           () => trigger,
-          () => !isUnmounted(),
+          () => !isStale(),
         )
       }
     }

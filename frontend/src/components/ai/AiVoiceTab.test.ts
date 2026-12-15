@@ -2,9 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, ref } from 'vue'
 
-import type { ToastMessage } from '@/composables/useToast'
+import { i18n } from '@/plugins/i18n'
 import { FakeMediaRecorder } from '@/test/fakeMediaRecorder'
-import { buttonNamed, chooseFile, deferred, fileWithSize, pageOf } from '@/test/helpers'
+import { buttonNamed, byTestId, chooseFile, deferred, fileWithSize, lastActionToast, pageOf } from '@/test/helpers'
 import type { AiHelperStatus, PracticeCheck } from '@/types/ai'
 import { formatDateTime } from '@/utils/format'
 
@@ -107,8 +107,8 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     vi.stubGlobal(
       'URL',
       class extends URL {
-        static createObjectURL = vi.fn(() => 'blob:photo')
-        static revokeObjectURL = vi.fn()
+        static override createObjectURL = vi.fn(() => 'blob:photo')
+        static override revokeObjectURL = vi.fn()
       },
     )
   })
@@ -164,7 +164,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     await flushPromises()
     expect(wrapper.get('select').text()).toContain('Hello and Self-introduction')
 
-    await wrapper.findAll('.pagination-pages button')[1]!.trigger('click')
+    await wrapper.get('.pagination-pages button:last-child').trigger('click')
     await flushPromises()
     expect(wrapper.find('.ai-check-item').exists()).toBe(false)
     await buttonNamed(wrapper.get('.ai-checks'), 'Try again').trigger('click')
@@ -295,7 +295,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
 
     onVoice.value = true
     await flushPromises()
-    question()!.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]')!.click()
+    byTestId('confirm-dialog-confirm').click()
     expect(getUserMedia).toHaveBeenCalledOnce()
   })
 
@@ -434,6 +434,19 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(wrapper.get('.ai-check-item .row-list-meta').text()).toBe(checkedAt)
   })
 
+  it.each(['service', 'request'])('translates the %s failure without submitting the file again', async (source) => {
+    if (source === 'service') api.checkPractice.mockResolvedValue({ status: 'FAILED', check: null })
+    else api.checkPractice.mockRejectedValue(new Error('offline'))
+    const wrapper = await mountVoice()
+    await submitRecording(wrapper)
+    await flushPromises()
+    expect(wrapper.get('form [role="alert"]').text()).toBe('We couldn’t check this. Please try again.')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.get('form [role="alert"]').text()).toBe('Kami tidak dapat menyemak ini. Sila cuba lagi.')
+    expect(api.checkPractice).toHaveBeenCalledOnce()
+  })
+
   it('shows the server reason when the recording could not be scored', async () => {
     api.checkPractice.mockResolvedValue({
       status: 'FAILED',
@@ -487,7 +500,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     await flushPromises()
 
     expect(wrapper.get('.ai-recorder .field-hint').text()).toBe(
-      'Microphone blocked. Allow it from the lock icon in the address bar, then press Start recording, or upload a file below.',
+      'Microphone blocked. Allow access in your browser’s site settings and try again, or upload an audio file.',
     )
     expect(wrapper.find('input[type="file"]').exists()).toBe(true)
   })
@@ -566,6 +579,28 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(submit().element.disabled).toBe(false)
   })
 
+  it('keeps a submission refusal when an interrupted preview rejects later', async () => {
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) } })
+    vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
+    const wrapper = await mountVoice()
+    await wrapper.get('input.cjk-text').setValue('谢谢')
+    await wrapper.get('[data-testid="ai-record"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="ai-record-stop"]').trigger('click')
+    await flushPromises()
+    const playing = deferred<void>()
+    vi.spyOn(wrapper.get('audio').element, 'play').mockReturnValueOnce(playing.promise)
+    await buttonNamed(wrapper.get('.ai-recording'), 'Play').trigger('click')
+    api.checkPractice.mockResolvedValue({ status: 'FAILED', message: 'Please speak more clearly.', check: null })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const alert = wrapper.get('form [role="alert"]')
+    expect(alert.text()).toBe('Please speak more clearly.')
+    playing.reject(new Error('late failure'))
+    await flushPromises()
+    expect(alert.text()).toBe('Please speak more clearly.')
+  })
+
   it('deletes a check from its drawer at once, with Undo in the toast that brings it back', async () => {
     api.deletePracticeCheck.mockResolvedValue(null)
     api.restorePracticeCheck.mockResolvedValue(HANDWRITING_CHECK)
@@ -585,7 +620,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(api.deletePracticeCheck).toHaveBeenCalledWith(41)
     expect(wrapper.find('.overlay-panel--drawer').exists()).toBe(false)
     expect(wrapper.find('.ai-check-item').exists()).toBe(false)
-    const [message, undo] = wrapper.emitted<[ToastMessage, { label: string; run: () => void }]>('toast')!.at(-1)!
+    const [message, undo] = lastActionToast(wrapper)
     expect(message).toBe('Check deleted.')
     expect(undo.label).toBe('Undo')
 
@@ -621,7 +656,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
 
     expect(wrapper.find('.overlay-panel--drawer').exists()).toBe(false)
     expect(wrapper.find('.ai-check-item').exists()).toBe(!committed)
-    const [message, undo] = wrapper.emitted<[ToastMessage, { label: string; run: () => void }]>('toast')!.at(-1)!
+    const [message, undo] = lastActionToast(wrapper)
     expect(message).toEqual({ text: expect.stringContaining('couldn’t confirm'), tone: 'info' })
     expect(undo.label).toBe('Undo')
     undo.run()
@@ -642,13 +677,12 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
 
       api.restorePracticeCheck.mockRejectedValueOnce({ request: {} })
       api.practiceChecks.mockResolvedValueOnce(pageOf(restored ? [HANDWRITING_CHECK] : [], 0, restored ? 1 : 0, 5))
-      const events = () => wrapper.emitted<[ToastMessage, { label: string; run: () => void }]>('toast')!
-      events()[0]![1].run()
+      lastActionToast(wrapper)[1].run()
       await flushPromises()
       expect(wrapper.find('.ai-check-item').exists()).toBe(restored)
-      expect(events()).toHaveLength(restored ? 1 : 2)
+      expect(wrapper.emitted('toast')).toHaveLength(restored ? 1 : 2)
       if (!restored) {
-        const [message, retry] = events()[1]!
+        const [message, retry] = lastActionToast(wrapper)
         expect(message).toEqual({ text: expect.stringContaining('couldn’t confirm'), tone: 'info' })
         expect(retry.label).toBe('Try again')
         retry.run()
@@ -667,9 +701,9 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     )
     const wrapper = await mountVoice()
 
-    await wrapper.findAll('.pagination-pages button')[1]!.trigger('click')
+    await wrapper.get('.pagination-pages button:last-child').trigger('click')
     await flushPromises()
-    await wrapper.findAll('.pagination-pages button')[1]!.trigger('click')
+    await wrapper.get('.pagination-pages button:last-child').trigger('click')
     await flushPromises()
     expect(api.practiceChecks).toHaveBeenLastCalledWith(2, 5)
     api.practiceChecks.mockClear()
@@ -752,8 +786,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(cards.map((card) => card.get('.ai-tone-label').text())).toEqual(['tone 4 → tone 2', 'tone 4 → tone 4'])
     expect(cards.map((card) => card.classes('is-different'))).toEqual([true, false])
     // Target + detected tone curves are plotted for each syllable without coupling to raw SVG coordinates.
-    expect(cards[0]!.findAll('svg path')).toHaveLength(2)
-    expect(cards[1]!.findAll('svg path')).toHaveLength(2)
+    for (const card of cards) expect(card.findAll('svg path')).toHaveLength(2)
   })
 
   it('reports a practice check from the check drawer and marks it reported', async () => {

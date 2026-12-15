@@ -26,11 +26,9 @@ import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
-import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.account.CurrentAccount;
-import com.example.aichinese.service.SecureTokens;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
 
 import jakarta.persistence.EntityManager;
@@ -76,7 +74,6 @@ public class PracticeLibraryService {
     private final CurrentAccount currentAccount;
     private final LearnerNotifications learnerNotifications;
     private final EntityManager entityManager;
-    private final ObjectMapper json;
 
     @Transactional(readOnly = true)
     public AdminPracticeSetDetailResponse detail(PracticeType type, Long id) {
@@ -250,7 +247,7 @@ public class PracticeLibraryService {
     }
 
     private String revision(PracticeType type, PracticeActivityContent set, PracticeSetRequest editable) {
-        return SecureTokens.sha256Hex(json.valueToTree(List.of(type, set.getId(), set.getContentStatus(), editable)).toString());
+        return receipts.fingerprint(List.of(type, set.getId(), set.getContentStatus(), editable));
     }
 
     private static String authorName(PracticeActivityContent set) {

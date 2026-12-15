@@ -119,7 +119,15 @@ export function formatFileSize(bytes: number | null | undefined, locale?: string
 
 // Dates and times
 
-const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+const ISO_DATE_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?=$|T)/i
+
+/** The multi-argument Date constructor would treat years 00–99 as 1900–1999. */
+function localDay(year: number, month: number, day: number): Date {
+  const date = new Date(0)
+  date.setHours(0, 0, 0, 0)
+  date.setFullYear(year, month, day)
+  return date
+}
 
 /**
  * The Date of an API value, or null when it is missing or invalid. A calendar date (a backend LocalDate such as the
@@ -130,15 +138,14 @@ export function parseDate(value: string | Date | null | undefined): Date | null 
   if (!value) return null
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
 
-  const dateOnly = DATE_ONLY_PATTERN.exec(value)
-  if (dateOnly) {
-    const [year, month, day] = dateOnly.slice(1).map(Number)
-    const local = new Date(0)
-    local.setHours(0, 0, 0, 0)
-    // The multi-argument Date constructor would treat years 00–99 as 1900–1999.
-    local.setFullYear(year, month - 1, day)
-    // Reject impossible dates such as 2026-02-30 instead of letting them roll over.
-    return local.getMonth() === month - 1 && local.getDate() === day ? local : null
+  const prefix = ISO_DATE_PREFIX.exec(value)
+  if (prefix) {
+    const month = Number(prefix[2]) - 1
+    const day = Number(prefix[3])
+    const local = localDay(Number(prefix[1]), month, day)
+    // Check before applying an offset, which may legitimately change the displayed day.
+    if (local.getMonth() !== month || local.getDate() !== day) return null
+    if (prefix[0] === value) return local
   }
 
   const date = new Date(value)
@@ -212,13 +219,13 @@ export function calendarWeekdays(locale: string): { short: string; long: string 
 export function calendarWeeks<T>(monthDate: Date, cell: (date: Date, day: number) => T): (T | null)[][] {
   const year = monthDate.getFullYear()
   const month = monthDate.getMonth()
-  const firstOfMonth = new Date(year, month, 1)
-  const days = new Date(year, month + 1, 0).getDate()
+  const firstOfMonth = localDay(year, month, 1)
+  const days = localDay(year, month + 1, 0).getDate()
   const leading = (firstOfMonth.getDay() + 6) % 7
   return Array.from({ length: Math.ceil((leading + days) / 7) }, (_, week) =>
     Array.from({ length: 7 }, (_, weekday) => {
       const day = week * 7 + weekday - leading + 1
-      return day >= 1 && day <= days ? cell(new Date(year, month, day), day) : null
+      return day >= 1 && day <= days ? cell(localDay(year, month, day), day) : null
     }),
   )
 }
@@ -269,7 +276,7 @@ const DAY_MS = 24 * HOUR_MS
  */
 export function formatRelativeTime(value: DateValue, now: Date = new Date(), locale?: string): string {
   const date = parseDate(value)
-  if (!date) return '--'
+  if (!date || !Number.isFinite(now.getTime())) return '--'
   const elapsed = date.getTime() - now.getTime()
   const displayLocale = getDisplayLocale(locale)
   const format = cached(
@@ -277,13 +284,14 @@ export function formatRelativeTime(value: DateValue, now: Date = new Date(), loc
     displayLocale,
     () => new Intl.RelativeTimeFormat(displayLocale, { numeric: 'auto', style: 'short' }),
   )
-  const absolute = Math.abs(elapsed)
-  if (absolute < MINUTE_MS) return format.format(0, 'second')
-  const minutes = Math.round(elapsed / MINUTE_MS)
+  const minutes = Math.trunc(elapsed / MINUTE_MS)
+  if (!minutes) return format.format(0, 'second')
   if (Math.abs(minutes) < 60) return format.format(minutes, 'minute')
-  const hours = Math.round(elapsed / HOUR_MS)
+  const hours = Math.trunc(elapsed / HOUR_MS)
   if (Math.abs(hours) < 24) return format.format(hours, 'hour')
-  return format.format(Math.round(elapsed / DAY_MS), 'day')
+  // “Yesterday” refers to the calendar day, even after a long evening or a clock change.
+  const days = daysBetween(isoDay(now), isoDay(date))
+  return days ? format.format(days, 'day') : format.format(hours, 'hour')
 }
 
 /** The local calendar date as yyyy-MM-dd. */

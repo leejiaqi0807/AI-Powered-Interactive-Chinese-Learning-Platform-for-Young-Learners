@@ -269,7 +269,8 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.lines.length()").value(4))
                 .andExpect(jsonPath("$.data.lines[0].translation").value("Tengah hari, saya makan di kantin."))
                 .andExpect(jsonPath("$.data.lines[1].chinese").value("饭很好吃。"))
-                .andExpect(jsonPath("$.data.comprehensionQuestions.length()").value(2));
+                .andExpect(jsonPath("$.data.comprehensionQuestions.length()").value(2))
+                .andExpect(jsonPath("$.data.comprehensionQuestions[0].answer").value("Kantin"));
     }
 
     /**
@@ -535,6 +536,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                     {"questionText":"图书馆 means?","questionType":"multiple choice","options":["library","canteen"],"correctAnswer":"library"},\
                     {"questionText":"Listen and choose","questionType":"LISTEN_CHOOSE","options":["a","b"],"correctAnswer":"a"},\
                     {"questionText":"No options","questionType":"MULTIPLE_CHOICE","correctAnswer":"x"},\
+                    {"questionText":"Duplicate tone","options":["mā","ma\u0304"],"correctAnswer":"mā"},\
                     {"questionText":"Repeated labels","options":["library"," library "],"correctAnswer":"library"},\
                     {"questionText":"我在___学习。","questionType":"fill-blank","correctAnswer":"图书馆"},\
                     {"questionText":"Three-option T/F","questionType":"TRUE_FALSE","options":["True","False","Maybe"],"correctAnswer":"True"},\
@@ -544,6 +546,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         if (body.contains("beginner Mandarin quiz")) {
             return """
                     {"title":"Self-introduction","questions":[\
+                    {"questionText":"Duplicate tone","options":["mā","ma\u0304","mǎ"],"correctAnswer":"mā"},\
                     {"questionText":"Which sentence means I am a university student?","options":["我是大学生。","我是老师。","我叫大学。"],"correctAnswer":"我是大学生。"},\
                     {"questionText":"Which word means name?","options":["朋友","名字","学校"],"correctAnswer":"名字"},\
                     {"questionText":"Repeated distractors","options":["中国","中国","马来西亚"],"correctAnswer":"马来西亚"},\
@@ -571,7 +574,8 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                     {"chineseWord":"饭","pinyin":"fàn","englishMeaning":"rice","bahasaMelayuMeaning":"nasi"},
                     {"chineseWord":"茶","pinyin":"chá","englishMeaning":"tea","bahasaMelayuMeaning":"teh"},
                     {"chineseWord":"中午","pinyin":"zhōngwǔ","englishMeaning":"noon","bahasaMelayuMeaning":"tengah hari"}],
-                    "comprehensionQuestions":[{"question":"Di mana?","options":["Kantin","Perpustakaan","Rumah"],"answer":"Kantin"},
+                    "comprehensionQuestions":[{"question":"Duplicate tone","options":["mā","ma\u0304","mǎ"],"answer":"mā"},
+                    {"question":"Di mana?","options":["Kantin","Perpustakaan","Rumah"],"answer":"Kantin"},
                     {"question":"Apa yang diminum?","options":["Air","Susu","Teh"],"answer":"Teh"}]}""";
         }
         return "你好 (nǐ hǎo) means hello.";

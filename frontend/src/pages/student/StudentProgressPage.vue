@@ -13,20 +13,13 @@
             {{ t('progress.skillsChange') }}
           </p>
         </div>
-        <StatePanel
-          v-if="skills.loading.value"
-          tone="loading"
+        <ResourcePanel
+          v-if="skills.loading.value || skills.error.value"
           spacious
-          :title="t('common.loadingTitle')"
-          :message="t('common.loadingMessage')"
-        />
-        <StatePanel
-          v-else-if="skills.error.value"
-          tone="error"
-          spacious
-          :title="t('common.errorTitle')"
-          :message="skills.error.value"
-          @retry="skills.reload"
+          :resource="skills"
+          :loading-title="t('common.loadingTitle')"
+          :loading-message="t('common.loadingMessage')"
+          :error-title="t('common.errorTitle')"
         />
         <ul v-else class="progress-skill-grid">
           <li v-for="row in skillRows" :key="row.skill" class="progress-skill">
@@ -53,22 +46,14 @@
       </section>
 
       <!-- The rank, kept small: progress is about skills first. -->
-      <StatePanel
-        v-if="overview.loading.value && !data"
+      <ResourcePanel
+        v-if="(overview.loading.value || overview.error.value) && !data"
         heading-tag="h2"
-        tone="loading"
         spacious
-        :title="t('common.loadingTitle')"
-        :message="t('common.loadingMessage')"
-      />
-      <StatePanel
-        v-else-if="overview.error.value && !data"
-        heading-tag="h2"
-        tone="error"
-        spacious
-        :title="t('common.errorTitle')"
-        :message="overview.error.value"
-        @retry="overview.reload"
+        :resource="overview"
+        :loading-title="t('common.loadingTitle')"
+        :loading-message="t('common.loadingMessage')"
+        :error-title="t('common.errorTitle')"
       />
       <section
         v-else-if="data"
@@ -129,7 +114,7 @@
               :class="{ 'is-earned': badge.earned }"
               type="button"
               :data-testid="`badge-${badge.key}`"
-              @click="openBadge = badge"
+              @click="badgeKey = badge.key"
             >
               <span class="progress-badge-icon" aria-hidden="true">
                 <IconGlyph :name="BADGES[badge.key].icon" :size="24" />
@@ -153,7 +138,7 @@
           : t('progress.notEarned')
       "
       test-id="badge-detail"
-      @close="openBadge = null"
+      @close="badgeKey = null"
     >
       <div class="progress-badge-rule" :class="{ 'is-earned': openBadge.earned }">
         <span class="progress-badge-icon is-lg" aria-hidden="true">
@@ -165,7 +150,7 @@
         </div>
       </div>
       <template #footer>
-        <button class="btn btn-secondary" type="button" @click="openBadge = null">{{ t('common.close') }}</button>
+        <button class="btn btn-secondary" type="button" @click="badgeKey = null">{{ t('common.close') }}</button>
       </template>
     </AppOverlay>
   </div>
@@ -180,7 +165,7 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
-import StatePanel from '@/components/common/StatePanel.vue'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import ProgressAnswers from '@/components/learn/ProgressAnswers.vue'
 import StreakCalendar from '@/components/learn/StreakCalendar.vue'
 import PlanProgressCard from '@/components/plan/PlanProgressCard.vue'
@@ -189,7 +174,7 @@ import { useResource } from '@/composables/useResource'
 import { PRACTICE_ACTIVITIES } from '@/config/practiceActivities'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { progressMessages } from '@/plugins/progressMessages'
-import type { PracticeType, ProgressOverview, ProgressSkill } from '@/types/learn'
+import type { BadgeKey, PracticeType, ProgressSkill } from '@/types/learn'
 import { formatDate } from '@/utils/format'
 import { BADGES } from '@/utils/learnBadges'
 import { xpLevelTitleKey } from '@/utils/xpLevel'
@@ -226,7 +211,8 @@ const skillRows = computed(() =>
   })),
 )
 
-const openBadge = ref<ProgressOverview['badges'][number] | null>(null)
+const badgeKey = ref<BadgeKey | null>(null)
+const openBadge = computed(() => data.value?.badges.find((badge) => badge.key === badgeKey.value))
 
 const streakHint = computed(() => {
   const value = data.value

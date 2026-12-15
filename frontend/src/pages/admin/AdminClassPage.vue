@@ -139,11 +139,13 @@
       />
       <ClassLoadError
         v-else
-        :title="t('adminClasses.page.loadErrorTitle')"
-        :message="resource.error.value"
+        :title="
+          deletedTitle ? t('adminClasses.list.deleted', { title: deletedTitle }) : t('adminClasses.page.loadErrorTitle')
+        "
+        :message="deletedTitle ? t('common.openPageError') : resource.error.value"
         :back-to="{ name: 'admin-classes' }"
         :back-label="t('adminClasses.page.goToClasses')"
-        @retry="resource.reload"
+        :on-retry="deletedTitle ? undefined : resource.reload"
       />
     </template>
 
@@ -206,20 +208,12 @@
       @cancel="dialog = null"
       @confirm="remove"
     />
-    <ConfirmDialog
-      :open="leaveTarget !== null"
-      :title="t('adminClasses.details.leaveTitle')"
-      :message="t('adminClasses.details.leaveMessage')"
-      :confirm-label="t('adminClasses.details.leaveConfirm')"
-      :cancel-label="t('adminClasses.details.leaveKeep')"
-      @cancel="leaveTarget = null"
-      @confirm="leaveWithoutSaving"
-    />
+    <ConfirmDialog v-bind="leaveDialog" :message="t('adminClasses.details.leaveMessage')" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { adminClassesApi } from '@/api/adminClasses'
@@ -241,6 +235,7 @@ import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
+import { useRecordGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
@@ -258,6 +253,7 @@ const noticeId = useId()
 
 /** One write at a time (see `run`); its error shows under the header, or in the dialog that started it. */
 const saving = ref(false)
+const deletedTitle = ref<string | null>(null)
 const detailsConflict = ref(false)
 const { failure: actionFailure, error: actionError } = useRequestFailure(describeFailure)
 function describeFailure(reason: unknown, fallback?: string): string {
@@ -265,7 +261,7 @@ function describeFailure(reason: unknown, fallback?: string): string {
     ? t('adminClasses.details.conflict')
     : resolveApiError(reason, fallback)
 }
-const dialogError = ref<string | null>(null)
+const { failure: dialogFailure, error: dialogError } = useRequestFailure(describeFailure)
 const dialog = ref<'publish' | 'archive' | 'delete' | null>(null)
 
 const classId = computed(() => parseRecordId(route.params.classId))
@@ -292,21 +288,15 @@ const themeOptions = computed(() => {
 })
 
 let detailsBase: AdminClassPage | undefined
-let pageVersion = 0
-onBeforeUnmount(() => pageVersion++)
-watch(
-  classId,
-  () => {
-    pageVersion++
-    detailsBase = undefined
-    detailsConflict.value = false
-    saving.value = false
-    dialog.value = null
-    actionFailure.value = null
-    hideToast()
-  },
-  { flush: 'sync' },
-)
+const guardClass = useRecordGuard(classId, () => {
+  detailsBase = undefined
+  deletedTitle.value = null
+  detailsConflict.value = false
+  saving.value = false
+  dialog.value = null
+  actionFailure.value = null
+  hideToast()
+})
 watch(
   tab,
   (current) => {
@@ -315,7 +305,7 @@ watch(
   { immediate: true },
 )
 watch(dialog, () => {
-  dialogError.value = null
+  dialogFailure.value = null
 })
 
 /** An archived class is read-only: Restore it first. */
@@ -404,7 +394,7 @@ function showPage(next: AdminClassPage): void {
 async function openCreatedLesson(lessonId: number): Promise<void> {
   const ownerClassId = classId.value
   if (ownerClassId === null) return
-  const version = pageVersion
+  const isCurrent = guardClass()
   actionFailure.value = null
   try {
     const failure = await router.push({
@@ -414,13 +404,13 @@ async function openCreatedLesson(lessonId: number): Promise<void> {
     })
     if (!failure) return
   } catch (reason) {
-    if (version === pageVersion) actionFailure.value = { reason }
+    if (isCurrent()) actionFailure.value = { reason }
   }
   // Unsaved class details can keep the admin here after the lesson has already been created.
-  if (version === pageVersion) await resource.reload()
+  if (isCurrent()) await resource.reload()
 }
 
-const { leaveTarget, leaveTo, leaveWithoutSaving, trackSave } = useEditorLeaveGuard(
+const { leaveDialog, leaveTo, trackSave } = useEditorLeaveGuard(
   (target) =>
     target.name === 'admin-class' && classId.value !== null && parseRecordId(target.params.classId) === classId.value,
   detailsDirty,
@@ -436,21 +426,21 @@ async function run(
 ): Promise<boolean> {
   if (saving.value || !page.value || classId.value === null || page.value.id !== classId.value) return false
   const id = classId.value
-  const version = pageVersion
+  const isCurrent = guardClass()
   const fromDialog = dialog.value !== null
   saving.value = true
   actionFailure.value = null
-  dialogError.value = null
+  dialogFailure.value = null
   try {
-    await action(id, () => version === pageVersion)
-    return version === pageVersion
+    await action(id, isCurrent)
+    return isCurrent()
   } catch (reason) {
-    if (version !== pageVersion) return false
-    if (fromDialog && dialog.value !== null) dialogError.value = describeFailure(reason, t(errorKey))
-    else actionFailure.value = { reason, fallback: () => t(errorKey) }
+    if (!isCurrent()) return false
+    const failure = fromDialog && dialog.value !== null ? dialogFailure : actionFailure
+    failure.value = { reason, fallback: () => t(errorKey) }
     return false
   } finally {
-    if (version === pageVersion) saving.value = false
+    if (isCurrent()) saving.value = false
   }
 }
 
@@ -494,20 +484,20 @@ async function saveDetails(): Promise<void> {
     return
   }
   const hadFocus = document.activeElement === saveDetailsButton.value
-  const version = pageVersion
+  const canRestoreFocus = guardClass()
   const submittedSnapshot = detailsSnapshot.value
   const save = run('adminClasses.details.error', async (id, isCurrent) => {
     await writeDetails(id, isCurrent)
     if (isCurrent()) showToast(t('adminClasses.details.saved'))
   })
   await trackSave(save, () => detailsSnapshot.value === submittedSnapshot)
-  if (hadFocus && version === pageVersion) {
+  if (hadFocus && canRestoreFocus()) {
     void restoreFocusIfDropped(
       () =>
         saveDetailsButton.value && !saveDetailsButton.value.disabled
           ? saveDetailsButton.value
           : () => detailsFields.value?.focusTitle(),
-      () => version === pageVersion,
+      canRestoreFocus,
     )
   }
 }
@@ -534,16 +524,16 @@ async function saveDirtyDetails(id: number, isCurrent: () => boolean): Promise<b
     return false
   }
   if (!validateTitle()) {
-    dialogError.value = titleError.value
+    dialogFailure.value = { reason: null, fallback: () => t('adminClasses.form.titleMissing') }
     return false
   }
   try {
     await writeDetails(id, isCurrent)
     if (!isCurrent()) return false
-    if (detailsDirty.value) dialogError.value = t('adminClasses.details.saveFirst')
+    if (detailsDirty.value) dialogFailure.value = { reason: null, fallback: () => t('adminClasses.details.saveFirst') }
     return !detailsDirty.value
   } catch (reason) {
-    if (isCurrent()) dialogError.value = resolveApiError(reason, t('adminClasses.details.error'))
+    if (isCurrent()) dialogFailure.value = { reason, fallback: () => t('adminClasses.details.error') }
     return false
   }
 }
@@ -566,7 +556,7 @@ async function changeStatus(action: 'publish' | 'archive'): Promise<void> {
  */
 async function restore(): Promise<void> {
   const hadFocus = document.activeElement === restoreClassButton.value
-  const version = pageVersion
+  const canRestoreFocus = guardClass()
   await run('adminClasses.page.restoreError', async (id, isCurrent) => {
     const restored = await adminClassesApi.restore(id)
     if (!isCurrent()) return
@@ -574,14 +564,14 @@ async function restore(): Promise<void> {
     const asDraft = restored.status === 'DRAFT'
     showToast(t(asDraft ? 'adminClasses.page.restoredDraft' : 'adminClasses.page.restored', { title: restored.title }))
   })
-  if (hadFocus && version === pageVersion) {
+  if (hadFocus && canRestoreFocus()) {
     void restoreFocusIfDropped(
       () =>
         archiveClassButton.value ??
         (publishClassButton.value && !publishClassButton.value.disabled ? publishClassButton.value : null) ??
         deleteClassButton.value ??
         restoreClassButton.value,
-      () => version === pageVersion,
+      canRestoreFocus,
     )
   }
 }
@@ -605,13 +595,12 @@ async function remove(): Promise<void> {
     const title = page.value?.title ?? ''
     await adminClassesApi.remove(id)
     if (!isCurrent()) return
-    try {
-      await leaveTo({ name: 'admin-classes', query: { deleted: title } })
-    } catch (reason) {
-      if (isCurrent()) {
-        dialog.value = null
-        actionFailure.value = { reason }
-      }
+    const failed = await leaveTo({ name: 'admin-classes', query: { deleted: title } }).catch(() => true)
+    if (failed && isCurrent()) {
+      // The deletion succeeded. Only navigation to the list can be retried.
+      dialog.value = null
+      deletedTitle.value = title
+      resource.replace(null)
     }
   })
 }

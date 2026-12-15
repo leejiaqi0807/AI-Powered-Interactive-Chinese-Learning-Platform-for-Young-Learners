@@ -28,7 +28,7 @@
 
     <div class="field">
       <label class="field-label" for="register-full-name">
-        {{ t('auth.fullName') }}<span class="required-mark" aria-hidden="true">*</span>
+        {{ t('common.fullName') }}<span class="required-mark" aria-hidden="true">*</span>
       </label>
       <input
         id="register-full-name"
@@ -37,7 +37,7 @@
         autocomplete="name"
         required
         maxlength="120"
-        :placeholder="t('auth.fullNamePlaceholder')"
+        :placeholder="t('common.fullNamePlaceholder')"
         :aria-invalid="Boolean(errors.fullName)"
         :aria-describedby="errors.fullName ? 'register-full-name-error' : undefined"
         @blur="checkOnLeave('fullName')"
@@ -129,7 +129,7 @@
         </div>
       </div>
       <p v-if="showPasswordHint" id="register-password-hint" class="field-hint auth-hint">
-        <IconGlyph name="info" :size="14" />{{ t('auth.passwordHint') }}
+        <IconGlyph name="info" :size="14" />{{ t('common.passwordHint') }}
       </p>
     </div>
 
@@ -225,7 +225,7 @@ const form = reactive({ fullName: '', email: '', password: '', confirmPassword: 
 const address = computed(() => form.email.trim().toLowerCase())
 const errors = reactive<Partial<Record<RegisterField, string>>>({})
 const takenEmails = new Set<string>()
-const { submitting, submitButton, failure: registerFailure, isShown, enter, finishSubmit } = useAuthForm()
+const { submitting, submitButton, failure: registerFailure, isShown, sameSession, enter, finishSubmit } = useAuthForm()
 const registerError = computed(() => {
   const failure = registerFailure.value
   if (!failure) return null
@@ -253,18 +253,18 @@ function learnerStartAfterRegister(): RouteLocationRaw {
 function fieldIssue(field: RegisterField): string | undefined {
   switch (field) {
     case 'fullName':
-      return form.fullName.trim() ? undefined : 'auth.nameRequired'
+      return form.fullName.trim() ? undefined : 'common.nameRequired'
     case 'email': {
       const email = address.value
-      if (!isValidEmail(email)) return 'auth.emailInvalid'
+      if (!isValidEmail(email)) return 'common.emailInvalid'
       return takenEmails.has(email) ? 'auth.emailTaken' : undefined
     }
     case 'password':
       if (isBlankPassword(form.password)) return 'auth.passwordRequired'
-      if (!isWithinPasswordByteLimit(form.password)) return 'auth.passwordLong'
-      return meetsPasswordMinimum(form.password) ? undefined : 'auth.passwordShort'
+      if (!isWithinPasswordByteLimit(form.password)) return 'common.passwordLong'
+      return meetsPasswordMinimum(form.password) ? undefined : 'common.passwordShort'
     case 'confirmPassword':
-      return form.confirmPassword && form.confirmPassword === form.password ? undefined : 'auth.passwordMismatch'
+      return form.confirmPassword && form.confirmPassword === form.password ? undefined : 'common.passwordMismatch'
     case 'consent':
       return form.consent ? undefined : 'auth.consentRequired'
   }
@@ -356,10 +356,10 @@ async function submit(): Promise<void> {
   const sessionVersion = getAuthSessionVersion()
   const email = address.value
   try {
-    if (
-      (signedInEmail !== email || !auth.isAuthenticated) &&
-      !(await registerAndSignIn(email, sessionVersion, focusAtSubmit))
-    ) {
+    if (signedInEmail === email) {
+      // Registration succeeded. Never re-create the account or enter setup under a replacement session.
+      if (!auth.isAuthenticated || !sameSession()) return emit('fallbackSignIn', email, true)
+    } else if (!(await registerAndSignIn(email, sessionVersion, focusAtSubmit))) {
       return
     }
     await enter(learnerStartAfterRegister())

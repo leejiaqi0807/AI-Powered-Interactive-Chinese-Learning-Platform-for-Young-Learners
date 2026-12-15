@@ -1,5 +1,6 @@
 package com.example.aichinese.config.seed;
 
+import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,7 +19,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -32,7 +32,6 @@ import com.example.aichinese.entity.AiUsageLog;
 import com.example.aichinese.entity.AiUsageQuotaCounter;
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearnUnit;
-import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeatureKey;
@@ -193,12 +192,8 @@ class DemoAiSeederTests {
 
     private User persona(String email) {
         return personas.computeIfAbsent(email, address -> {
-            Role role = new Role();
-            role.setName(RoleName.STUDENT);
-            User user = new User();
-            user.setId(ids.incrementAndGet());
+            User user = userWithRoles(ids.incrementAndGet(), RoleName.STUDENT);
             user.setEmail(address);
-            user.setRoles(Set.of(role));
             return user;
         });
     }

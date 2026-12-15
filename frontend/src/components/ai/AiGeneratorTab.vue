@@ -113,12 +113,12 @@ import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { aiGeneratorBundle } from '@/plugins/aiGeneratorMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiStoryGeneratorResponse, ChoiceQuestion } from '@/types/ai'
 import { storyVocabularyRows } from '@/utils/aiPracticeQuiz'
-import { resolveApiError } from '@/utils/apiError'
 import { serverMessageOr } from '@/utils/serverMessages'
 
 import AiChoiceQuestions from './AiChoiceQuestions.vue'
@@ -172,7 +172,7 @@ const topic = ref('')
 const count = ref(3)
 const making = ref(false)
 const locked = computed(() => Boolean(props.blocked) || making.value)
-const error = ref<string | null>(null)
+const { error, failure } = useRequestFailure()
 const generation = shallowRef<{
   topic: string
   title: string | null
@@ -196,7 +196,7 @@ async function make(): Promise<void> {
   if (!cleanTopic || locked.value) return
   const isStale = guardRequest()
   storyResultRef.value?.stopReading()
-  error.value = null
+  failure.value = null
   making.value = true
   try {
     const request = { topic: cleanTopic, languagePreference: appLocale.value }
@@ -205,8 +205,9 @@ async function make(): Promise<void> {
       : await aiHelperApi.story(request)
     if (isStale()) return
     if (result.status !== 'SUCCESS' || !('questions' in result ? result.questions.length : result.lines.length)) {
-      const fallback = t(result.status === 'UNAVAILABLE' ? 'aiHelper.sparkbotUnavailableShort' : errorKey.value)
-      error.value = serverMessageOr(result.message, fallback)
+      const { status, message } = result
+      const key = status === 'UNAVAILABLE' ? 'aiHelper.sparkbotUnavailableShort' : errorKey.value
+      failure.value = { reason: null, fallback: () => serverMessageOr(message, t(key)) }
       return
     }
     generation.value = {
@@ -225,7 +226,7 @@ async function make(): Promise<void> {
     }
     reported.value = false
   } catch (reason) {
-    if (!isStale()) error.value = resolveApiError(reason, t(errorKey.value))
+    if (!isStale()) failure.value = { reason, fallback: () => t(errorKey.value) }
     return
   } finally {
     if (!isUnmounted()) making.value = false

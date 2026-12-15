@@ -317,17 +317,16 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinSpeech } from '@/composables/useMandarinSpeech'
 import { useMicPermission } from '@/composables/useMicPermission'
+import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
-import type { ToastMessage } from '@/composables/useToast'
+import type { ToastEvent } from '@/composables/useToast'
 import { aiTalkBundle } from '@/plugins/aiTalkMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { XiaomeiScenario, XiaomeiTurn } from '@/types/ai'
-import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
-import { redactPersonalData } from '@/utils/personalDataRedactor'
+import { redactAndTruncate } from '@/utils/personalDataRedactor'
 import { serverMessageOr } from '@/utils/serverMessages'
-import { truncateText } from '@/utils/truncateText'
 
 import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
@@ -354,7 +353,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   used: []
   reported: []
-  toast: [message: ToastMessage, action?: { label: string; run: () => void }]
+  toast: ToastEvent
 }>()
 
 const MAX_REPLY = 200
@@ -384,7 +383,7 @@ const showPinyin = ref(true)
 const showTranslation = ref(true)
 const voiceOn = ref(true)
 const slow = ref(false)
-const error = ref<string | null>(null)
+const { failure, error } = useRequestFailure()
 const reportTarget = ref<TalkReportTarget | null>(null)
 const pendingScenario = ref<XiaomeiScenario | null>(null)
 let elapsedMs = 0
@@ -430,7 +429,7 @@ const {
 
 const hasLiveVideo = computed(() => Boolean(props.tavusDeploymentId))
 const hasMicMode = computed(() => hasLiveVideo.value || speech.canListen)
-const typing = computed(() => typedMode.value || !hasMicMode.value)
+const typing = computed(() => !speech.listening.value && (typedMode.value || !hasMicMode.value))
 
 const currentScenario = computed(() => XIAOMEI_SCENARIOS.find((option) => option.key === scenario.value)!)
 const dialogue = computed(() => {
@@ -480,7 +479,7 @@ async function openLiveVideo(): Promise<void> {
   const deploymentId = props.tavusDeploymentId
   if (!deploymentId) return
   stopAudio()
-  error.value = null
+  failure.value = null
   const earlier = dialogue.value.replies ? xiaomeiTurns(entries.value) : []
   const situation = t(currentScenario.value.labelKey)
   const context = `The learner is practising beginner Mandarin in this scenario: ${situation}. Keep the role-play going in short, simple Mandarin.`
@@ -504,9 +503,8 @@ async function closeLiveVideo(): Promise<void> {
 
 function liveFailed(code?: string): void {
   if (!liveCall.value) return
-  error.value = t(
-    code === 'MICROPHONE_BLOCKED_BY_PAGE' ? 'aiHelper.liveVideoMicBlocked' : 'aiHelper.liveVideoLoadError',
-  )
+  const key = code === 'MICROPHONE_BLOCKED_BY_PAGE' ? 'aiHelper.liveVideoMicBlocked' : 'aiHelper.liveVideoLoadError'
+  failure.value = { reason: null, fallback: () => t(key) }
   if (!props.blocked) typedMode.value = true
   void closeLiveVideo()
 }
@@ -539,12 +537,13 @@ watch(listening, (active, _, cleanup) => {
 
 const mic = useMicPermission(() => {
   if (isStale() || !onScreen || ended.value || !canSend.value) return
-  error.value = null
+  failure.value = null
   notHeard.value = false
   speech.listen((problem) => {
     if (isStale() || !onScreen || ended.value) return
     if (!problem || problem === 'noSpeech') return sendHeard()
-    error.value = t(problem === 'denied' ? 'aiHelper.micDenied' : 'aiHelper.micUnavailable')
+    const key = problem === 'denied' ? 'aiHelper.micDenied' : 'aiHelper.micUnavailable'
+    failure.value = { reason: null, fallback: () => t(key) }
     chooseTyping()
   })
 })
@@ -574,14 +573,15 @@ function useMicrophone(): void {
 function cancelVoiceReply(): void {
   speech.cancelListening()
   void nextTick(() => {
-    if (!typing.value && !ended.value) micButton.value?.focus({ preventScroll: true })
+    if (!ended.value) (typing.value ? draftInput.value : micButton.value)?.focus({ preventScroll: true })
   })
 }
 
 async function retryMicrophone(): Promise<void> {
   if (!canStartMic.value) return
-  typedMode.value = false
-  error.value = null
+  // Return to the draft after this voice turn, even if recognition is cancelled.
+  typedMode.value = Boolean(draft.value.trim())
+  failure.value = null
   useMicrophone()
   if (!hasLiveVideo.value && !mic.asking.value && !typing.value) {
     await nextTick()
@@ -630,7 +630,7 @@ function restart(key: XiaomeiScenario): void {
   resetSummaryMemory()
   pendingScenario.value = null
   reportTarget.value = null
-  error.value = null
+  failure.value = null
   draft.value = ''
 }
 
@@ -639,31 +639,30 @@ restart(scenario.value)
 function chooseScenario(key: XiaomeiScenario): void {
   if (key === scenario.value) return
   speech.cancelListening()
-  if (dialogue.value.replies) pendingScenario.value = key
+  if (dialogue.value.replies || draft.value.trim()) pendingScenario.value = key
   else restart(key)
 }
 
-async function send(text: string, via: TalkEntry['via']): Promise<void> {
+async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<void> {
   const heardOrTyped = text.trim()
   // Recognition can exceed the input limit. Mask contacts while they are still complete.
-  const message =
-    heardOrTyped.length > MAX_REPLY ? truncateText(redactPersonalData(heardOrTyped), MAX_REPLY) : heardOrTyped
+  const message = heardOrTyped.length > MAX_REPLY ? redactAndTruncate(heardOrTyped, MAX_REPLY) : heardOrTyped
   if (!message || !canSend.value || isStale()) return
   const hadReplyFocus = via === 'voice' || Boolean(replyDock.value?.contains(document.activeElement))
   startActiveClock()
   const mine = conversation
   const stillCurrent = () => mine === conversation && !isStale()
-  error.value = null
+  failure.value = null
   notHeard.value = false
   const earlier = xiaomeiTurns(entries.value)
   entries.value.push({ id: nextId++, speaker: 'STUDENT', ai: false, chinese: message, via })
   const student = entries.value.at(-1)!
-  const failSend = (problem: string): void => {
-    draft.value = message
+  const failSend = (reason: unknown, serverMessage?: string | null): void => {
+    if (!draft.value.trim()) draft.value = message
     if (via === 'voice') typedMode.value = true
-    error.value = problem
+    failure.value = { reason, fallback: () => serverMessageOr(serverMessage, t('aiHelper.xiaomeiError')) }
   }
-  draft.value = ''
+  if (via === 'typed') draft.value = ''
   thinking.value = true
   try {
     const result = await aiHelperApi.xiaomeiReply({
@@ -674,7 +673,7 @@ async function send(text: string, via: TalkEntry['via']): Promise<void> {
     })
     if (!stillCurrent()) return
     if (result.status !== 'SUCCESS' || !result.reply) {
-      failSend(serverMessageOr(result.message, t('aiHelper.xiaomeiError')))
+      failSend(null, result.message)
       return
     }
     student.natural = result.naturalVersion ?? null
@@ -682,7 +681,7 @@ async function send(text: string, via: TalkEntry['via']): Promise<void> {
     entries.value.push({ id: nextId++, speaker: 'XIAOMEI', ai: true, ...result.reply })
     if (voiceOn.value && onScreen) speech.speak(result.reply.chinese, slow.value)
   } catch (reason) {
-    if (stillCurrent()) failSend(resolveApiError(reason, t('aiHelper.xiaomeiError')))
+    if (stillCurrent()) failSend(reason)
   } finally {
     if (!isStale()) emit('used')
     if (mine === conversation) {

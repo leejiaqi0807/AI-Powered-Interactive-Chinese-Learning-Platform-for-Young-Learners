@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -119,6 +121,46 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(goalId))
                 .andExpect(jsonPath("$.data[0].planReason").value("TRAVEL"));
+    }
+
+    @Test
+    void matchingChatFactAndPlanGoalAppearOnceAndStayForgottenTogether() throws Exception {
+        String email = uniqueEmail("xiaomei-matching-notes");
+        String token = api.registerStudent(email);
+        var learner = principalFor(email);
+        var fact = memory.remember(learner, List.of("Learning Chinese for travel!")).getFirst();
+        api.startTravelPlan(token);
+
+        var notes = memory.notes(learner);
+        assertThat(notes).hasSize(1);
+        Long id = notes.getFirst().id();
+        assertThat(id).isEqualTo(fact.id());
+        assertThat(notes.getFirst().planReason()).isNotNull();
+        assertThat(memory.forget(learner, id)).isEmpty();
+        assertThat(memory.chatContext(user(email))).isEmpty();
+        assertThat(memory.restore(learner, id)).hasSize(1);
+        assertThat(memory.chatContext(user(email))).containsOnlyOnce("learning Chinese for travel");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aDuplicateFactCannotRevealAnAlreadyForgottenPlan(boolean factFirst) throws Exception {
+        String email = uniqueEmail("xiaomei-duplicate-goal");
+        String token = api.registerStudent(email);
+        api.startTravelPlan(token);
+        var learner = principalFor(email);
+        Long id = memory.notes(learner).getFirst().id();
+        memory.forget(learner, id);
+        var fact = chatNote(user(email), "Learning Chinese for travel.");
+        if (factFirst) {
+            jdbc.update("update xiaomei_memory_notes set created_at = ? where id = ?",
+                    Timestamp.valueOf(LocalDateTime.now().minusHours(1)), fact.getId());
+        }
+
+        assertThat(memory.chatContext(user(email))).isEmpty();
+        assertThat(memory.notes(learner)).isEmpty();
+        assertThat(memory.restore(learner, id)).hasSize(1);
+        assertThat(notesOf(email)).hasSize(1);
     }
 
     @Test

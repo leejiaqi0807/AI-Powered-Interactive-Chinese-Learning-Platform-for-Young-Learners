@@ -33,9 +33,9 @@ export interface PasswordChangeForm {
 /** Account field errors from local validation or a refused current password (FRAUTH08). */
 type PasswordChangeErrorKey =
   | 'account.currentPasswordWrong'
-  | 'account.passwordShort'
-  | 'account.passwordLong'
-  | 'account.confirmMismatch'
+  | 'common.passwordShort'
+  | 'common.passwordLong'
+  | 'common.passwordMismatch'
   | 'account.sameAsCurrent'
 
 export type PasswordChangeErrors = Partial<Record<keyof PasswordChangeForm, PasswordChangeErrorKey>>
@@ -47,9 +47,9 @@ export type PasswordChangeErrors = Partial<Record<keyof PasswordChangeForm, Pass
 export function validatePasswordChange(form: PasswordChangeForm): PasswordChangeErrors {
   const errors: PasswordChangeErrors = {}
   if (!isWithinPasswordByteLimit(form.currentPassword)) errors.currentPassword = 'account.currentPasswordWrong'
-  if (!meetsPasswordMinimum(form.newPassword)) errors.newPassword = 'account.passwordShort'
-  else if (!isWithinPasswordByteLimit(form.newPassword)) errors.newPassword = 'account.passwordLong'
+  if (!meetsPasswordMinimum(form.newPassword)) errors.newPassword = 'common.passwordShort'
+  else if (!isWithinPasswordByteLimit(form.newPassword)) errors.newPassword = 'common.passwordLong'
   else if (form.newPassword === form.currentPassword) errors.newPassword = 'account.sameAsCurrent'
-  if (form.confirmPassword !== form.newPassword) errors.confirmPassword = 'account.confirmMismatch'
+  if (form.confirmPassword !== form.newPassword) errors.confirmPassword = 'common.passwordMismatch'
   return errors
 }

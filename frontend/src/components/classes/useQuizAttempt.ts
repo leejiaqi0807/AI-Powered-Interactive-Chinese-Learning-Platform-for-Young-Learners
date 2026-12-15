@@ -1,13 +1,13 @@
 import { computed, ref, type ComputedRef } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
+import type { RequestFailure } from '@/composables/useResource'
 import type { QuizSession } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
 import { isTypedQuestion } from '@/utils/classes'
 
 const TYPING_SAVE_DELAY_MS = 700
 
-type TypedSaveResult = { ok: true } | { ok: false; error: string | null }
+type TypedSaveResult = { ok: true } | { ok: false; failure: RequestFailure | null }
 
 interface UseQuizAttemptOptions {
   session: QuizSession
@@ -18,7 +18,7 @@ interface UseQuizAttemptOptions {
   ownsAttempt: () => boolean
   onPoke: () => void
   onClearSubmitError: () => void
-  onActionError: (message: string | null) => void
+  onActionError: (failure: RequestFailure | null) => void
   saveErrorMessage: () => string
 }
 
@@ -74,7 +74,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
       // The server may have saved the new choice. Require an acknowledged choice before grading.
       delete chosen.value[questionId]
       if (!options.leaving.value) {
-        options.onActionError(resolveApiError(reason, options.saveErrorMessage()))
+        options.onActionError({ reason, fallback: options.saveErrorMessage })
       }
     } finally {
       if (options.ownsAttempt()) savingOption.value = false
@@ -91,37 +91,33 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   }
 
   async function persistTyped(questionId: number, value: string): Promise<TypedSaveResult> {
-    if (!canPersist()) return { ok: false, error: null }
+    if (!canPersist()) return { ok: false, failure: null }
     options.onActionError(null)
     try {
       if (value) await studentClassesApi.saveAnswer(session.attemptId, { questionId, answerText: value })
       else await studentClassesApi.clearAnswer(session.attemptId, questionId)
       // A concurrent discard may fail. Keep the acknowledged value for the resumed attempt.
       savedTyped[questionId] = value
-      return canPersist() ? { ok: true } : { ok: false, error: null }
+      return canPersist() ? { ok: true } : { ok: false, failure: null }
     } catch (reason) {
-      let error: string | null = null
-      if (options.ownsAttempt()) {
-        // The server may have committed the write before the response was lost.
-        delete savedTyped[questionId]
-        if (!options.leaving.value) {
-          error = resolveApiError(reason, options.saveErrorMessage())
-          options.onActionError(error)
-        }
-      }
-      return { ok: false, error }
+      if (!options.ownsAttempt()) return { ok: false, failure: null }
+      // The server may have committed the write before the response was lost.
+      delete savedTyped[questionId]
+      if (options.leaving.value) return { ok: false, failure: null }
+      const failure = { reason, fallback: options.saveErrorMessage }
+      options.onActionError(failure)
+      return { ok: false, failure }
     }
   }
 
-  /** Saves what the box holds if it changed; returns `{ ok: false, error }` when that save failed. */
   async function saveTyped(questionId: number): Promise<TypedSaveResult> {
     stopTypingTimer()
-    if (!canPersist()) return { ok: false, error: null }
+    if (!canPersist()) return { ok: false, failure: null }
     // Blur, navigation, and debounce may ask to save the same question; serialize them and re-read latest text.
     while (pendingTyped.has(questionId)) {
       const active = pendingTyped.get(questionId)!
       const result = await active.promise
-      if (!canPersist()) return { ok: false, error: null }
+      if (!canPersist()) return { ok: false, failure: null }
       if (!result.ok && (typed.value[questionId] ?? '').trim() === active.text) return result
     }
     const value = (typed.value[questionId] ?? '').trim()

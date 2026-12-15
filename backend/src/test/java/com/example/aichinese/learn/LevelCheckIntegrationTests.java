@@ -16,12 +16,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import com.fasterxml.jackson.databind.JsonNode;
 
 import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.entity.LevelCheckOption;
@@ -33,6 +30,7 @@ import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.repository.LevelCheckQuestionRepository;
 import com.example.aichinese.service.learn.LevelCheckService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.fasterxml.jackson.databind.JsonNode;
 
 /** The adaptive level check the student setup calls, including retry-safe question statistics. */
 class LevelCheckIntegrationTests extends ApiIntegrationTest {
@@ -47,9 +45,6 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
-
-    @Autowired
-    private NamedParameterJdbcTemplate namedJdbc;
 
     @Test
     void theFirstQuestionStartsAtTheChosenLevelWithoutItsAnswer() throws Exception {
@@ -76,7 +71,8 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         List<Map<String, Object>> answers = new ArrayList<>();
         List<String> skills = new ArrayList<>();
         JsonNode step = next(token, answers, null);
-        while (!step.path("done").asBoolean()) {
+        while (!step.required("done").asBoolean()) {
+            assertThat(answers.size()).isLessThan(8);
             skills.add(step.path("next").path("skill").asText());
             long questionId = step.path("next").path("id").asLong();
             answers.add(levelCheckAnswer(questionId, skills.size() % 2 == 1 ? null : rightLevelCheckOption(questionId)));
@@ -93,7 +89,8 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         List<Map<String, Object>> answers = new ArrayList<>();
         List<LevelCheckLevel> askedLevels = new ArrayList<>();
         JsonNode step = next(token, answers, null);
-        while (!step.path("done").asBoolean()) {
+        while (!step.required("done").asBoolean()) {
+            assertThat(answers.size()).isLessThan(8);
             long questionId = step.path("next").path("id").asLong();
             askedLevels.add(levelOf(step));
             answers.add(levelCheckAnswer(questionId, rightLevelCheckOption(questionId)));
@@ -118,7 +115,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
             assertThat(step.path("feedback").path("skipped").asBoolean()).isTrue();
             assertThat(step.path("feedback").path("correctAnswer").asText()).isNotBlank();
         }
-        assertThat(step.path("done").asBoolean()).isTrue();
+        assertThat(step.required("done").asBoolean()).isTrue();
         assertThat(step.path("result").path("level").asText()).isEqualTo("NEW_TO_MANDARIN");
     }
 
@@ -190,7 +187,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckQuestion before = questionRepository.findById(questionId).orElseThrow();
         LevelCheckOption wrong = wrongLevelCheckOption(questionId);
         JsonNode step = next(token, List.of(levelCheckAnswer(questionId, wrong.getId())), runToken);
-        assertThat(step.path("feedback").path("correct").asBoolean()).isFalse();
+        assertThat(step.required("feedback").required("correct").asBoolean(true)).isFalse();
         assertThat(step.path("feedback").path("explanation").asText()).isEqualTo(wrong.getExplanation());
         LevelCheckQuestion after = questionRepository.findById(questionId).orElseThrow();
         assertThat(after.getAnsweredCount()).isEqualTo(before.getAnsweredCount() + 1);
@@ -210,7 +207,8 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     @Transactional
     void anOptionOfAnotherQuestionIsGradedWrongEvenWithTheRightLabel() throws Exception {
         String token = api.registerStudent(uniqueEmail("check-foreign-option"));
-        long questionId = next(token, List.of(), null).path("next").path("id").asLong();
+        JsonNode first = next(token, List.of(), null);
+        long questionId = first.required("next").required("id").asLong();
         LevelCheckOption right = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId).stream()
                 .filter(LevelCheckOption::isCorrect).findFirst().orElseThrow();
 
@@ -218,11 +216,11 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
                 .map(LevelCheckQuestion::getId).filter(id -> id != questionId).findFirst().orElseThrow();
         LevelCheckOption foreign = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(otherId).getFirst();
         foreign.setOptionText(right.getOptionText());
-        String runToken = next(token, List.of(), null).path("runToken").asText();
+        String runToken = first.required("runToken").asText();
         JsonNode feedback = next(token, List.of(levelCheckAnswer(questionId, foreign.getId())), runToken)
                 .path("feedback");
-        assertThat(feedback.path("correct").asBoolean()).isFalse();
-        assertThat(feedback.path("skipped").asBoolean()).isFalse();
+        assertThat(feedback.required("correct").asBoolean(true)).isFalse();
+        assertThat(feedback.required("skipped").asBoolean(true)).isFalse();
     }
 
     @Test
@@ -337,18 +335,12 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         long questionId = first.path("next").path("id").asLong();
         String runToken = first.path("runToken").asText();
         LevelCheckQuestion question = questionRepository.findById(questionId).orElseThrow();
-        List<Long> skillQuestions = questionRepository.findPublishedOrAnswered(Set.of()).stream()
-                .filter(published -> published.getSkill() == question.getSkill()).map(LevelCheckQuestion::getId).toList();
-        String setStatus = "update level_check_questions set publish_status = :status where id in (:ids)";
-        namedJdbc.update(setStatus, Map.of("status", PublishStatus.DRAFT.name(), "ids", skillQuestions));
-        try {
+        try (var ignored = hidePublishedQuestions(question.getSkill())) {
             assertThat(next(token, List.of(), null).path("maxQuestions").asInt()).isEqualTo(first.path("maxQuestions").asInt() - 1);
             JsonNode step = next(token, List.of(levelCheckAnswer(questionId, rightLevelCheckOption(questionId))), runToken);
             assertThat(step.path("feedback").path("correct").asBoolean()).isTrue();
             assertThat(step.path("maxQuestions").asInt()).isEqualTo(first.path("maxQuestions").asInt());
             assertThat(step.path("next").path("id").asLong()).isPositive().isNotEqualTo(questionId);
-        } finally {
-            namedJdbc.update(setStatus, Map.of("status", PublishStatus.PUBLISHED.name(), "ids", skillQuestions));
         }
     }
 
@@ -368,7 +360,8 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
             answers.add(levelCheckAnswer(q2, null));
             JsonNode step2 = next(token, answers, step1.path("runToken").asText());
             assertThat(step2.path("answeredCount").asInt()).isEqualTo(2);
-            while (!step2.path("done").asBoolean()) {
+            while (!step2.required("done").asBoolean()) {
+                assertThat(answers.size()).isLessThan(8);
                 long nextId = step2.path("next").path("id").asLong();
                 answers.add(levelCheckAnswer(nextId, null));
                 step2 = next(token, answers, step2.path("runToken").asText());
@@ -395,10 +388,10 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
             answers.add(levelCheckAnswer(questionId, optionId));
             step = api.levelCheckNext(token, "BEGINNER_2", answers, step.path("runToken").asText());
             if (index < rightPattern.length - 1) {
-                assertThat(step.path("done").asBoolean()).as("question %d must not stop early", index + 1).isFalse();
+                assertThat(step.required("done").asBoolean()).as("question %d must not stop early", index + 1).isFalse();
             }
         }
-        assertThat(step.path("done").asBoolean()).isTrue();
+        assertThat(step.required("done").asBoolean()).isTrue();
         assertThat(step.path("answeredCount").asInt()).isEqualTo(8);
         assertThat(step.path("result").path("level").asText()).isEqualTo("BEGINNER_2");
     }

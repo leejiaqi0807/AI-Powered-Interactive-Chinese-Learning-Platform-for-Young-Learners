@@ -193,7 +193,7 @@ class LessonActivityEditor {
     }
 
     /** The pairs need unambiguous choices: at least 2, each word and each meaning used once. */
-    private static String matchingChoiceProblem(List<LessonResponses.KeyPhrase> pairs) {
+    static String matchingChoiceProblem(List<LessonResponses.KeyPhrase> pairs) {
         if (pairs.size() < 2) {
             return "A matching activity needs at least 2 pairs.";
         }

@@ -89,7 +89,7 @@ public final class AdminAiProvidersDto {
 
         @Override
         public String toString() {
-            return "UpdateRequest[source=" + source + ", provider=" + provider + ", modelName=" + modelName
+            return "UpdateRequest[source=" + source
                     + ", apiKey=" + redactValue(apiKey) + ", secretKey=" + redactValue(secretKey) + "]";
         }
     }

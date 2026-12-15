@@ -133,6 +133,45 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     expect(document.activeElement).toBe(wrapper.get('#auth-tab-signin').element)
   })
 
+  it('leaves tab navigation to an active input method', async () => {
+    const wrapper = mountPage()
+    await wrapper.get('[role="tablist"]').trigger('keydown', { key: 'ArrowRight', isComposing: true })
+    expect(wrapper.get('#auth-tab-signin').attributes('aria-selected')).toBe('true')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  it('only retries navigation without a login while the original session is active', async () => {
+    signsInAs('STUDENT')
+    router.push.mockRejectedValue(new Error('Chunk load failed'))
+    const wrapper = mountPage()
+    await signIn(wrapper)
+    await signIn(wrapper)
+    expect(auth.login).toHaveBeenCalledOnce()
+    setAccessToken('another-session')
+    try {
+      await signIn(wrapper)
+      expect(auth.login).toHaveBeenCalledTimes(2)
+    } finally {
+      setAccessToken(null)
+    }
+  })
+
+  it('ignores a navigation rejection belonging to a previous session', async () => {
+    signsInAs('STUDENT')
+    const navigation = deferred<void>()
+    router.push.mockReturnValueOnce(navigation.promise)
+    const wrapper = mountPage()
+    await signIn(wrapper)
+    setAccessToken('another-session')
+    try {
+      navigation.reject(new Error('Chunk load failed'))
+      await flushPromises()
+      expect(wrapper.find('[data-testid="auth-error"]').exists()).toBe(false)
+    } finally {
+      setAccessToken(null)
+    }
+  })
+
   it('identifies missing sign-in fields in order and clears local feedback as they are corrected', async () => {
     const wrapper = mountPage(document.body)
     await wrapper.get('#auth-panel-signin form').trigger('submit')
@@ -931,6 +970,24 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
 
     expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe(PASSWORD)
     expect(wrapper.find('[data-testid="auth-error"]').exists()).toBe(true)
+  })
+
+  it('offers sign-in for an already created account if another session took over before retry', async () => {
+    router.push.mockRejectedValueOnce(new Error('Chunk load failed'))
+    const wrapper = mountPage()
+    await fillRegistration(wrapper)
+    await submitRegistration(wrapper)
+    setAccessToken('another-session')
+    try {
+      await submitRegistration(wrapper)
+      expect(router.push).toHaveBeenCalledOnce()
+      expect(registerStudent).toHaveBeenCalledOnce()
+      expect(auth.login).toHaveBeenCalledOnce()
+      expect(wrapper.get<HTMLInputElement>('#login-email').element.value).toBe('mei@example.com')
+      expect(wrapper.get('[data-testid="auth-notice"]').text()).toBe('Your account is ready. Sign in to continue.')
+    } finally {
+      setAccessToken(null)
+    }
   })
 
   it('prevents mousedown on Create account from blurring an invalid field and aborting full-form validation', async () => {

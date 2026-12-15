@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -29,17 +28,14 @@ import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnLessonCompletion;
 import com.example.aichinese.entity.LearningPlan;
 import com.example.aichinese.entity.LearningPlanStep;
-import com.example.aichinese.entity.LevelCheckQuestion;
 import com.example.aichinese.entity.PointsTransaction;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.PlanStepKind;
-import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
-import com.example.aichinese.repository.LevelCheckQuestionRepository;
 import com.example.aichinese.repository.PointsTransactionRepository;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.XpService;
@@ -74,9 +70,6 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private PointsTransactionRepository pointsTransactionRepository;
-
-    @Autowired
-    private LevelCheckQuestionRepository levelCheckQuestionRepository;
 
     @Test
     void deferringSetupWithoutADisplayedDraftKeepsAnotherTabsDraft() throws Exception {
@@ -151,7 +144,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         JsonNode plan = api.startPlan(token, goal("TRAVEL", List.of("ORDER_FOOD", "ASK_DIRECTIONS"), "HOURS_2_PLUS",
                 List.of("LISTENING")), SKIPPED_CHECK);
 
-        assertThat(plan.path("aiAssisted").asBoolean()).isFalse();
+        assertThat(plan.required("aiAssisted").asBoolean(true)).isFalse();
         assertThat(plan.path("goal").path("title").isNull()).isTrue();
         assertThat(plan.path("level").path("placed").asText()).isEqualTo("NEW_TO_MANDARIN");
         Long studentId = studentProfile(email).getId();
@@ -162,7 +155,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         assertThat(first.path("kind").asText()).isEqualTo("LEARN_UNIT");
         assertThat(first.path("unitNumber").asInt()).isEqualTo(1);
         assertThat(first.path("status").asText()).isEqualTo("NEXT");
-        assertThat(first.path("quickReview").asBoolean()).isFalse();
+        assertThat(first.required("quickReview").asBoolean(true)).isFalse();
         // Ordering food matches Unit 3 ("Want") and asking the way matches Unit 4 ("Question words").
         List<Integer> units = learnUnitNumbers(plan);
         assertThat(units).startsWith(1, 2, 3, 4);
@@ -202,7 +195,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         assertThat(learnSteps.subList(0, learnSteps.size() - 1))
                 .isNotEmpty()
                 .allMatch(step -> step.path("quickReview").asBoolean());
-        assertThat(learnSteps.getLast().path("quickReview").asBoolean()).isFalse();
+        assertThat(learnSteps.getLast().required("quickReview").asBoolean(true)).isFalse();
     }
 
     @Test
@@ -216,13 +209,12 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
 
         JsonNode first = api.levelCheckNext(token, "BEGINNER_1", List.of(), null);
         long questionId = first.path("next").path("id").asLong();
-        JsonNode afterOne = api.levelCheckNext(token, "BEGINNER_1",
-                List.of(levelCheckAnswer(questionId, rightLevelCheckOption(questionId))),
-                first.path("runToken").asText());
+        var answers = List.of(levelCheckAnswer(questionId, rightLevelCheckOption(questionId)));
+        JsonNode afterOne = api.levelCheckNext(token, "BEGINNER_1", answers, first.required("runToken").asText());
         mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
                         "goal", goal("TRAVEL", List.of(), "UNDER_30_MIN", List.of()),
                         "levelCheck", Map.of("selfLevel", "A_LITTLE", "skipped", false,
-                                "answers", List.of(levelCheckAnswer(questionId, rightLevelCheckOption(questionId))),
+                                "answers", answers,
                                 "runToken", afterOne.path("runToken").asText()))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Finish the level check first."));
@@ -247,7 +239,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     void withNoPublishedQuestionTheCheckPlacesTheStudentWhereItStarts() throws Exception {
         String email = uniqueEmail("plan-no-questions");
         String token = api.registerStudent(email);
-        try (var ignored = hidePublishedQuestions()) {
+        try (var ignored = hidePublishedQuestions(null)) {
             // Nothing to ask: the check is over at once, at the level it starts from.
             JsonNode step = api.levelCheckNext(token, "BEGINNER_2", List.of(), null);
             assertThat(step.path("done").asBoolean()).isTrue();
@@ -264,7 +256,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             LearningPlan before = activePlan(email);
             JsonNode retake = retake(token, Map.of("answers", List.of()));
             assertThat(retake.path("level").asText()).isEqualTo("BEGINNER_2");
-            assertThat(retake.path("changed").asBoolean()).isFalse();
+            assertThat(retake.required("changed").asBoolean(true)).isFalse();
             LearningPlan after = activePlan(email);
             assertThat(after.getId()).isEqualTo(before.getId());
             assertThat(after.getLevelCheckedAt()).isEqualTo(before.getLevelCheckedAt());
@@ -285,10 +277,10 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         assertThat(level.path("knownSkills").size()).isPositive();
         assertThat(level.path("newSkills").size()).isPositive();
 
-        try (var ignored = hidePublishedQuestions()) {
+        try (var ignored = hidePublishedQuestions(null)) {
             JsonNode retake = retake(token, Map.of("answers", List.of()));
             assertThat(retake.path("level").asText()).isEqualTo(level.path("placed").asText());
-            assertThat(retake.path("changed").asBoolean()).isFalse();
+            assertThat(retake.required("changed").asBoolean(true)).isFalse();
             JsonNode kept = plan(token).path("level");
             assertThat(kept.path("knownSkills")).isEqualTo(level.path("knownSkills"));
             assertThat(kept.path("newSkills")).isEqualTo(level.path("newSkills"));
@@ -530,7 +522,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         // A second retake starting from the new placed level with the same outcome: level and plan version stay.
         FinishedCheck secondRetake = finishCheck(token, retake.path("level").asText());
         JsonNode again = retake(token, secondRetake);
-        assertThat(again.path("changed").asBoolean()).isFalse();
+        assertThat(again.required("changed").asBoolean(true)).isFalse();
         assertThat(plansOf(studentId))
                 .hasSize(3);
     }
@@ -724,7 +716,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         // Ten days past the last plan week: the current 7-day week began 3 days ago, not when the last plan week did.
         saved.setStartsOn(clock.today().minusDays(saved.getTotalWeeks() * 7L + 10));
         planRepository.save(saved);
-        List<LearnLesson> lessons = learnLessonRepository.findAll().stream()
+        List<LearnLesson> lessons = learnLessonRepository.findPathInOrder().stream()
                 .filter(lesson -> lesson.getLessonKind() == LearnLessonKind.LESSON)
                 .limit(2)
                 .toList();
@@ -815,7 +807,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         JsonNode home = home(token).path("next");
         assertThat(home.path("kind").asText()).isEqualTo("CHECKPOINT");
         assertThat(home.path("lessonId").asLong()).isEqualTo(checkpointId);
-        assertThat(home.path("inPlan").asBoolean()).isFalse();
+        assertThat(home.required("inPlan").asBoolean(true)).isFalse();
         // Shown with its level: Level 1's four units, all done.
         assertThat(home.path("level").asInt()).isEqualTo(1);
         assertThat(home.path("stops").valueStream().map(stop -> stop.path("position").asInt())).containsExactly(1, 2, 3, 4);
@@ -963,7 +955,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         JsonNode home = home(token);
         JsonNode next = home.path("next");
         assertThat(next.path("unitNumber").asInt()).isGreaterThan(learnUnitNumbers(built).getLast());
-        assertThat(next.path("inPlan").asBoolean()).isFalse();
+        assertThat(next.required("inPlan").asBoolean(true)).isFalse();
         assertThat(home.path("plan").isObject()).isTrue();
     }
 
@@ -1032,7 +1024,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     private LearnLesson firstStopOfKind(LearnLessonKind kind) {
-        return learnLessonRepository.findAll().stream()
+        return learnLessonRepository.findPathInOrder().stream()
                 .filter(stop -> stop.getLessonKind() == kind)
                 .findFirst()
                 .orElseThrow();
@@ -1075,16 +1067,6 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk()));
     }
 
-    private AutoCloseable hidePublishedQuestions() {
-        List<LevelCheckQuestion> published = levelCheckQuestionRepository.findPublishedOrAnswered(Set.of());
-        published.forEach(question -> question.setPublishStatus(PublishStatus.DRAFT));
-        levelCheckQuestionRepository.saveAll(published);
-        return () -> {
-            published.forEach(question -> question.setPublishStatus(PublishStatus.PUBLISHED));
-            levelCheckQuestionRepository.saveAll(published);
-        };
-    }
-
     private static Map<String, Object> goal(String reason, List<String> goals, String pace, List<String> focus) {
         Map<String, Object> goal = new HashMap<>();
         goal.put("reason", reason);
@@ -1106,7 +1088,8 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     private FinishedCheck finishCheck(String token, String startLevel, boolean alternateUnknown) throws Exception {
         List<Map<String, Object>> answers = new ArrayList<>();
         JsonNode step = api.levelCheckNext(token, startLevel, answers, null);
-        while (!step.path("done").asBoolean()) {
+        while (!step.required("done").asBoolean()) {
+            assertThat(answers.size()).isLessThan(8);
             long questionId = step.path("next").path("id").asLong();
             Long option = alternateUnknown && answers.size() % 2 == 0 ? null : rightLevelCheckOption(questionId);
             answers.add(levelCheckAnswer(questionId, option));

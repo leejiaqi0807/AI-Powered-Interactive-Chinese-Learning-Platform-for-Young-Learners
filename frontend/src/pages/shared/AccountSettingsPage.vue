@@ -147,7 +147,7 @@
                   ref="saveProfileButton"
                   class="btn btn-primary"
                   type="submit"
-                  :disabled="savingProfile || Boolean(nameError) || (!nameToSave && goalToSave === null)"
+                  :disabled="savingProfile || !profile.name.trim() || !profileChanged"
                   :aria-busy="savingProfile"
                   data-testid="account-save"
                   @mousedown.prevent
@@ -314,7 +314,7 @@ const SYSTEMS = [
 const { t } = useLocalMessages({ account: accountMessages })
 const auth = useAuthStore()
 const router = useRouter()
-const { toast, toastAction, showToast } = useToast()
+const { toast, toastAction, showToast, hideToast } = useToast()
 
 const isUnmounted = useIsUnmounted()
 
@@ -411,6 +411,7 @@ const goalToSave = computed(() => {
     ? profile.dailyGoal
     : null
 })
+const profileChanged = computed(() => nameToSave.value !== null || goalToSave.value !== null)
 const profileFeedback = computed(() => {
   const { name, goal } = profileResult.value
   if ((!name || name.status === 'saved') && (!goal || goal.status === 'saved')) return []
@@ -461,7 +462,8 @@ async function saveProfile(): Promise<void> {
 
   const name = nameToSave.value
   const goal = goalToSave.value
-  if (name === null && goal === null) return
+  if (!profileChanged.value) return
+  if (!toastAction.value) hideToast()
   savingProfile.value = true
   const version = getAuthSessionVersion()
   // A failed write must not unlock Save while the other write is still running.
@@ -475,7 +477,7 @@ async function saveProfile(): Promise<void> {
     name: name === null ? undefined : fieldResult(nameResult, profileResult.value.name),
     goal: goal === null ? undefined : fieldResult(goalResult, profileResult.value.goal),
   }
-  if (!profileFeedback.value.length) showToast(t('account.changesSaved'))
+  if (!profileFeedback.value.length && !profileChanged.value) showToast(t('account.changesSaved'))
   await restoreFocusIfDropped(
     () => (saveProfileButton.value?.disabled ? document.getElementById('account-name') : saveProfileButton.value),
     () => canUpdatePage(version),
@@ -496,6 +498,7 @@ async function toggleDailySummary(enabled: boolean): Promise<void> {
   const previous = dailySummary.value
   dailySummary.value = enabled
   savingSummary.value = true
+  if (!toastAction.value) hideToast()
   preferencesFailure.value = null
   try {
     const saved = await accountOpsApi.updatePreferences({ reviewQueues: enabled })
@@ -558,6 +561,7 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
   if (pendingBusy.value) return
   const version = getAuthSessionVersion()
   pendingBusy.value = true
+  if (!toastAction.value) hideToast()
   pendingFailure.value = null
   try {
     if (action === 'resend') {

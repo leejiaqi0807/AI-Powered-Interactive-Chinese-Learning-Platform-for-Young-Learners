@@ -1,5 +1,6 @@
 package com.example.aichinese.learn;
 
+import static com.example.aichinese.learn.HintRules.practiceHint;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,13 +14,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
-
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.fasterxml.jackson.databind.JsonNode;
 
 /** Practice sets: no answer keys before answering, server checks, first-time XP, flashcard ratings and mistakes. */
 class PracticeIntegrationTests extends ApiIntegrationTest {
@@ -33,8 +33,8 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                     .andReturn());
             assertThat(sets.path("sets").size()).as(slug).isGreaterThanOrEqualTo(5);
             sets.path("sets").forEach(set -> {
-                assertThat(set.path("done").asBoolean()).isFalse();
-                assertThat(set.path("started").asBoolean()).isFalse();
+                assertThat(set.required("done").asBoolean(true)).isFalse();
+                assertThat(set.required("started").asBoolean(true)).isFalse();
                 assertThat(set.path("itemCount").asInt()).isPositive();
             });
         }
@@ -158,7 +158,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         JsonNode review = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token))
                 .andExpect(status().isOk())
                 .andReturn());
-        assertThat(review.path("context")).allSatisfy(context -> {
+        assertThat(review.required("context")).hasSize(2).allSatisfy(context -> {
             assertThat(context.path("stillLearning").asBoolean()).isTrue();
             assertThat(context.path("sourceTitle").asText()).isEqualTo("Greetings");
         });
@@ -322,9 +322,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         PracticeCatalog.Item first = items.get(0);
         JsonNode run = api.data(mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk()).andReturn());
 
-        mockMvc.perform(api.jsonPost(path + "/hint", token, Map.of("itemKey", first.key(),
-                        "runStartedAt", run.path("runStartedAt").asText(),
-                        "runSignature", run.path("runSignature").asText())))
+        mockMvc.perform(api.jsonPost(path + "/hint", token, practiceHint(first, run)))
                 .andExpect(status().isOk());
         mockMvc.perform(api.jsonPost(path + "/check", token, skip(first, true)))
                 .andExpect(status().isOk())
@@ -443,7 +441,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
             assertThat(sets.findValuesAsText("title")).doesNotContain("Weather Today");
         } finally {
             jdbc.update("update listening_exercises set content_status = ? where id = ?",
-                    ContentStatus.PUBLISHED.name(), set.getId());
+                    set.getContentStatus().name(), set.getId());
         }
         mockMvc.perform(api.authGet("/api/v1/students/practice/listening/sets", api.adminToken()))
                 .andExpect(status().isForbidden());

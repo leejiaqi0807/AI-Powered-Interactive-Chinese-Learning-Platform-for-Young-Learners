@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
@@ -46,10 +47,7 @@ function mountMatching(hintsAllowed = true, meanings = ['dad', 'mum']) {
 
 async function pair(wrapper: ReturnType<typeof mountMatching>, wordId: number, meaning: string) {
   await wrapper.get(`[data-testid="match-word-${wordId}"]`).trigger('click')
-  await wrapper
-    .findAll('.class-matching-item')
-    .find((item) => item.text() === meaning)!
-    .trigger('click')
+  await buttonNamed(wrapper, meaning).trigger('click')
 }
 
 describe('ClassMatching', () => {
@@ -180,7 +178,7 @@ describe('ClassMatching', () => {
       }),
       expect.any(String),
     )
-    expect(aiHelperApi.report.mock.calls[0]![0].promptSnapshot).toContain('My Family · Family')
+    expect(aiHelperApi.report.mock.lastCall?.[0].promptSnapshot).toContain('My Family · Family')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe(
       'Report sent. An admin replies in AI Helper › Ask SparkBot › My reports.',
     )
@@ -240,7 +238,7 @@ describe('ClassMatching', () => {
     await wrapper.get('[data-testid="matching-check-again"]').trigger('click')
     await flushPromises()
     expect(api.checkMatching).toHaveBeenCalledTimes(2)
-    expect(wrapper.emitted('error')!.at(-1)).toEqual([null])
+    expect(wrapper.emitted('error')?.at(-1)).toEqual([null])
     expect(wrapper.find('[data-testid="matching-check-again"]').exists()).toBe(false)
   })
 
@@ -259,6 +257,32 @@ describe('ClassMatching', () => {
     expect(wrapper.text()).not.toContain('The hint could not be loaded.')
   })
 
+  it('ignores a matching result returned after the learner signed out', async () => {
+    setAccessToken('first-learner')
+    const checked = deferred<ActivityOutcome>()
+    api.checkMatching.mockReturnValueOnce(checked.promise)
+    const wrapper = mountMatching()
+    await pair(wrapper, 1, 'mum')
+    await pair(wrapper, 2, 'dad')
+    setAccessToken(null)
+    checked.resolve({ done: true, pairs: [], lessonCompletedNow: true })
+    await flushPromises()
+    expect(wrapper.emitted('outcome')).toBeUndefined()
+    expect(wrapper.emitted('busy')?.at(-1)).toEqual([false])
+  })
+
+  it('updates the displayed failure when the language changes without resubmission', async () => {
+    api.checkMatching.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = mountMatching()
+    await pair(wrapper, 1, 'dad')
+    await pair(wrapper, 2, 'mum')
+    await flushPromises()
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(wrapper.emitted('error')?.at(-1)).toEqual(['Jawapan anda tidak dapat disemak.'])
+    expect(api.checkMatching).toHaveBeenCalledOnce()
+  })
+
   it('keeps submitted pairs unchanged while their result is pending', async () => {
     const checked = deferred<ActivityOutcome>()
     api.checkMatching.mockReturnValueOnce(checked.promise)
@@ -267,7 +291,7 @@ describe('ClassMatching', () => {
     await pair(wrapper, 2, 'mum')
 
     await wrapper.get('[data-testid="match-word-1"]').trigger('click')
-    await wrapper.findAll('.class-matching-column')[1]!.findAll('button')[1]!.trigger('click')
+    await wrapper.get('.class-matching-column:last-child button:last-child').trigger('click')
     expect(wrapper.text()).toContain('2 of 2 paired')
 
     checked.resolve(BOTH_WRONG)

@@ -97,7 +97,7 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { getSessionStorage, safeGetItem, safeRemoveItem, storageKeys } from '@/utils/storage'
 
 const { t } = useLocalMessages({ recovery: recoveryMessages })
-const { toast, showToast } = useToast()
+const { toast, showToast, hideToast } = useToast()
 
 const email = ref(readRememberedEmail())
 const submitButton = ref<HTMLButtonElement | null>(null)
@@ -110,7 +110,7 @@ const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
 )
 
 const { error: emailError, validate: validateEmail } = useFieldCheck(email, (value) =>
-  isPlausibleAccountEmail(value.trim()) ? null : 'recovery.emailInvalid',
+  isPlausibleAccountEmail(value.trim()) ? null : 'common.emailInvalid',
 )
 
 const submitLabel = computed(() => {
@@ -128,6 +128,7 @@ function readRememberedEmail(): string {
 
 // Another address is a new request: the confirmation belonged to the address it was sent for.
 watch(normalizedEmail, () => {
+  hideToast()
   sent.value = false
   sendFailure.value = null
 })
@@ -139,6 +140,7 @@ async function submit(): Promise<void> {
     return
   }
   const hadButtonFocus = document.activeElement === submitButton.value
+  hideToast()
   submitting.value = true
   sendFailure.value = null
   const address = normalizedEmail.value

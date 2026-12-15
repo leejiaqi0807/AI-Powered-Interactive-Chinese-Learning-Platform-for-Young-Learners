@@ -382,6 +382,7 @@ describe('StudentPracticePage', () => {
     expect(api.mistakes).toHaveBeenCalledWith(null, 6)
     // The chips carry the counts; the stage's heading is for assistive technology.
     expect(wrapper.get('.practice-stage h2').text()).toBe('8 mistakes to fix')
+    expect(wrapper.get('.route-tab.is-active .route-tab-count').text()).toBe('8')
     expect(wrapper.get('.practice-stage h2').classes()).toContain('sr-only')
     const rows = wrapper.findAll('[data-testid="mistake-row"]')
     expect(rows[0]!.text()).toContain('What does 谢谢 mean?')
@@ -437,6 +438,17 @@ describe('StudentPracticePage', () => {
     expect(wrapper.get('.practice-mistakes-call').text()).toBe(
       'Review 1 mistake · about 1 min · First mistake cleared each day: +10 XP',
     )
+  })
+
+  it('keeps the last list count when a slower daily summary has a stale count', async () => {
+    const pending = deferred<ReturnType<typeof today>>()
+    api.today.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountAt('/student/practice/mistakes')
+    pending.resolve(today({ mistakesWaiting: 6 }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('No mistakes yet')
+    expect(wrapper.find('.route-tab.is-active .route-tab-count').exists()).toBe(false)
+    expect(api.mistakes).toHaveBeenCalledOnce()
   })
 
   it('says so when no mistake is waiting, with one next step', async () => {
@@ -594,7 +606,8 @@ describe('StudentPracticePage', () => {
     const { wrapper, router } = await mountAt('/student/practice/flashcards')
     let release!: () => void
     router.beforeEach((to) => {
-      if (to.query.set === '5') return new Promise<void>((done) => (release = done))
+      if (to.query.set !== '5') return true
+      return new Promise<void>((done) => (release = done))
     })
     await rateFlashcard(wrapper, 'known')
     expect(release).toBeTypeOf('function')
@@ -621,7 +634,7 @@ describe('StudentPracticePage', () => {
     const wrapper = mount(RouterView, { global: { plugins: [router] } })
     await flushPromises()
     router.beforeEach((to) => {
-      if (to.query.set === '5') return { name: 'student-progress' }
+      return to.query.set === '5' ? { name: 'student-progress' } : true
     })
     await rateFlashcard(wrapper, 'known')
 

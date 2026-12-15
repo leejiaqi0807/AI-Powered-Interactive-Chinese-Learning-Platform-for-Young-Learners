@@ -3,7 +3,6 @@ package com.example.aichinese.security;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.example.aichinese.util.TextUtils;
@@ -48,7 +47,7 @@ final class FixedWindowCounter {
 
     /** An e-mail address as part of a limiter key: stripped, compared ignoring case, and bounded. */
     static String emailKeyPart(String email) {
-        return email == null ? "" : TextUtils.safeTruncate(email.strip().toLowerCase(Locale.ROOT), MAX_EMAIL_KEY_LENGTH);
+        return email == null ? "" : TextUtils.safeTruncate(TextUtils.normalizeEmail(email), MAX_EMAIL_KEY_LENGTH);
     }
 
     /** A client IP (already canonical, see ClientIpResolver) as part of a limiter key: stripped and bounded. */

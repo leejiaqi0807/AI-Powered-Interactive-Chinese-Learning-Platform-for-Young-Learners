@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ChoiceQuestion } from '@/types/ai'
 import { pickAiQuizOption } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 
 import AiChoiceQuestions from './AiChoiceQuestions.vue'
 
@@ -22,9 +23,8 @@ function mountQuestions(questions: readonly ChoiceQuestion[] = QUESTIONS) {
 
 /** The options of question `index`, as [classes, visually hidden mark] pairs. */
 function marks(wrapper: VueWrapper, index: number): [string[], string][] {
-  return wrapper
-    .findAll('.ai-question')
-    [index]!.findAll('.ai-option')
+  return itemAt(wrapper.findAll('.ai-question'), index)
+    .findAll('.ai-option')
     .map((option) => {
       const mark = option.find('span.sr-only')
       return [option.classes().filter((name) => name.startsWith('is-')), mark.exists() ? mark.text() : '']
@@ -90,9 +90,9 @@ describe('AiChoiceQuestions', () => {
       [['is-correct'], 'Correct answer:'],
       [[], ''],
     ])
-    const first = wrapper.findAll('.ai-question')[0]!
-    expect(first.findAll('.ai-option')[0]!.find('icon-glyph-stub').attributes('name')).toBe('check')
-    expect(first.findAll('.ai-option')[1]!.find('icon-glyph-stub').attributes('name')).toBe('close')
+    const first = wrapper.get('.ai-question')
+    expect(first.get('.is-correct icon-glyph-stub').attributes('name')).toBe('check')
+    expect(first.get('.is-incorrect icon-glyph-stub').attributes('name')).toBe('close')
     // The answers are on screen, so the notes are too.
     expect(wrapper.findAll('.ai-question-note').map((note) => note.text())).toEqual([
       '米饭 is cooked rice.',

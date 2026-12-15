@@ -1,5 +1,7 @@
 import { onBeforeUnmount, toValue, watch, type WatchSource } from 'vue'
 
+import { getAuthSessionVersion } from '@/api/http'
+
 interface LessonPanelGuardOptions {
   lessonId: () => number
   saving: WatchSource<boolean>
@@ -12,6 +14,7 @@ interface LessonPanelGuardOptions {
  * in-flight writes from a previous lesson or unmounted panel never mutate state or leave parent tab guards locked.
  */
 export function useLessonPanelGuard(options: LessonPanelGuardOptions) {
+  const owner = getAuthSessionVersion()
   let controller = new AbortController()
   watch(options.saving, options.onSaving, { flush: 'sync' })
   watch(
@@ -29,5 +32,10 @@ export function useLessonPanelGuard(options: LessonPanelGuardOptions) {
     if (toValue(options.saving)) options.onSaving(false)
   })
 
-  return () => controller.signal
+  return () => {
+    const { signal } = controller
+    // An account change stops follow-up writes. Only the original mounted panel releases its busy flag.
+    const isCurrent = () => !signal.aborted && owner === getAuthSessionVersion()
+    return { signal, isCurrent }
+  }
 }

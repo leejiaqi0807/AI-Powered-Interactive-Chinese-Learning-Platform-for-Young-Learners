@@ -6,13 +6,13 @@
     <div class="practice-goal-line">
       <DailyGoalMeter v-if="today.data.value" strip :today="today.data.value" />
     </div>
-    <PracticeMistakesPanel v-if="view === 'mistakes'" />
+    <PracticeMistakesPanel v-if="view === 'mistakes'" @total="listedMistakes = $event" />
     <PracticeTypeView v-else :key="view" :type="view" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { xpApi } from '@/api/learn'
@@ -39,6 +39,8 @@ const route = useRoute()
 const { t } = useLocalMessages({ practice: practiceMessages })
 
 const today = useResource(xpApi.today)
+// The filtered list includes its own account-wide total. A slower goal response may predate it.
+const listedMistakes = ref<number>()
 
 const view = computed<'mistakes' | PracticeType>(() => {
   const slug = route.params.type
@@ -60,12 +62,15 @@ const tabs = computed<RouteTab[]>(() => [
     label: t('practice.mistakesTitle'),
     to: { name: 'student-practice', params: { type: 'mistakes' } },
     icon: 'retry',
-    count: today.data.value?.mistakesWaiting,
+    count: listedMistakes.value ?? today.data.value?.mistakesWaiting,
   },
 ])
 
 // Practice here (a finished set or a recorded mistake) changes today's goal, the streak and the mistakes waiting.
-watch(progressVersion, () => void today.reload())
+watch(progressVersion, () => {
+  listedMistakes.value = undefined
+  void today.reload()
+})
 watch(view, (next) => {
   if (next === 'mistakes' || today.error.value !== null) void today.reload()
 })

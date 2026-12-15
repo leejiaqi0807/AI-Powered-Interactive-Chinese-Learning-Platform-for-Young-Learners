@@ -2,6 +2,7 @@ package com.example.aichinese.service.classes;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.StringJoiner;
 
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonResponses;
@@ -36,9 +37,17 @@ public final class TracingCharacters {
     }
 
     public static void write(TracingExercise exercise, List<ClassRequests.TraceCharacter> characters) {
-        exercise.setTargetCharacter(String.join("", characters.stream().map(ClassRequests.TraceCharacter::character).toList()));
-        exercise.setPinyin(joined(characters.stream().map(ClassRequests.TraceCharacter::pinyin).toList()));
-        exercise.setMeaning(joined(characters.stream().map(ClassRequests.TraceCharacter::meaning).toList()));
+        StringBuilder target = new StringBuilder();
+        StringJoiner pinyin = new StringJoiner(SEPARATOR);
+        StringJoiner meanings = new StringJoiner(SEPARATOR);
+        for (var row : characters) {
+            target.append(row.character());
+            pinyin.add(storedField(row.pinyin()));
+            meanings.add(storedField(row.meaning()));
+        }
+        exercise.setTargetCharacter(target.toString());
+        exercise.setPinyin(pinyin.toString());
+        exercise.setMeaning(meanings.toString());
     }
 
     /** The characters as {@link #read} returns them after {@link #write}, without allocating an entity. */
@@ -46,20 +55,14 @@ public final class TracingCharacters {
         return characters.stream()
                 .map(character -> new LessonResponses.TraceCharacter(
                         character.character(),
-                        cleanField(character.pinyin()),
-                        cleanField(character.meaning())))
+                        TextUtils.trimToNull(storedField(character.pinyin())),
+                        TextUtils.trimToNull(storedField(character.meaning()))))
                 .toList();
     }
 
-    private static String cleanField(String value) {
-        return value == null ? null : TextUtils.trimToNull(value.replace(SEPARATOR, "/"));
-    }
-
-    /** One value per character; a separator typed inside a value would shift the values after it. */
-    private static String joined(List<String> values) {
-        return String.join(SEPARATOR, values.stream()
-                .map(value -> value == null ? "" : value.replace(SEPARATOR, "/"))
-                .toList());
+    /** Keep one slot per character even when a value is blank or contains the separator. */
+    private static String storedField(String value) {
+        return value == null ? "" : value.replace(SEPARATOR, "/");
     }
 
     /** True when the text is exactly one character (one code point), e.g. 好 or 𠀀. */
@@ -75,10 +78,6 @@ public final class TracingCharacters {
     }
 
     private static String at(List<String> values, int index) {
-        if (index >= values.size()) {
-            return null;
-        }
-        String value = TextUtils.stripFormSpaces(values.get(index));
-        return value.isEmpty() ? null : value;
+        return index < values.size() ? TextUtils.trimToNull(values.get(index)) : null;
     }
 }

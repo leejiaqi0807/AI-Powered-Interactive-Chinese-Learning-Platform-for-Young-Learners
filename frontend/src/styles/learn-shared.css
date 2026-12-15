@@ -173,10 +173,6 @@
   margin: 0 auto;
 }
 
-.learn-question .focus-title {
-  overflow-wrap: anywhere;
-}
-
 .learn-question-context {
   margin: calc(-1 * var(--space-4)) 0 0;
   color: var(--text-secondary);
@@ -201,7 +197,6 @@
   margin: 0;
   font-size: var(--font-size-4xl);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .learn-question-meaning {
@@ -209,7 +204,6 @@
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .learn-question-pinyin {
@@ -317,6 +311,7 @@
 }
 
 .learn-tile {
+  overflow-wrap: anywhere;
   min-width: 52px;
   min-height: 52px;
   padding: var(--space-2) var(--space-4);
@@ -425,14 +420,12 @@
   font-size: var(--type-card-title-size);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 .learn-checkbar-explanation {
   color: var(--color-ink-700);
   font-size: var(--type-body-size);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 /* The figures of a finished lesson, and of a finished mistakes review: each label under its figure, side by side. */

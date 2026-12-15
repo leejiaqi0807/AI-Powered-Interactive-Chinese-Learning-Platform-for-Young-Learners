@@ -150,17 +150,21 @@ public class XiaomeiMemoryService {
         List<XiaomeiMemoryNote> notes = noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(user.getId());
         List<String> parts = new ArrayList<>();
         XiaomeiPlanGoal goal = shareableGoal(user);
+        String goalText = goal == null ? null : goalForPrompt(goal);
+        String goalKey = key(goalText);
         boolean goalRemembered = goal != null && notes.stream()
                 .noneMatch(note -> note.getForgottenAt() != null && matchesGoal(goal, note, user.getDisplayName()));
         // shareableGoal only returns a goal that goalForPrompt can describe.
         if (goalRemembered) {
-            parts.add("the goal of their learning plan is \"" + goalForPrompt(goal) + "\"");
+            parts.add("the goal of their learning plan is \"" + goalText + "\"");
         }
         List<String> facts = notes.stream()
                 .filter(note -> !note.isPlanGoal() && note.getForgottenAt() == null)
                 // A learner may have changed their display name since a fact was saved.
                 .map(note -> usableFact(note.getText(), user.getDisplayName()))
                 .filter(Objects::nonNull)
+                // Before the next write merges a matching chat fact, it already shares the goal's visibility.
+                .filter(fact -> !Objects.equals(goalKey, key(fact)))
                 .toList();
         // A newly activated plan can occupy a slot before the next write evicts the oldest chat fact.
         int factLimit = goalRemembered ? MAX_NOTES - 1 : MAX_NOTES;
@@ -216,23 +220,24 @@ public class XiaomeiMemoryService {
      */
     private void syncPlanGoal(User user, List<XiaomeiMemoryNote> notes) {
         XiaomeiPlanGoal goal = shareableGoal(user);
-        boolean noted = false;
+        // Older data may contain a fact and a goal for the same text. Keep the forgotten copy's id
+        // so the learner can still undo it, otherwise prefer the existing goal.
+        XiaomeiMemoryNote current = goal == null ? null : notes.stream()
+                .filter(note -> matchesGoal(goal, note, user.getDisplayName()))
+                .min(Comparator.comparing((XiaomeiMemoryNote note) -> note.getForgottenAt() == null)
+                        .thenComparing(note -> !note.isPlanGoal()))
+                .orElse(null);
         for (var iterator = notes.iterator(); iterator.hasNext();) {
             XiaomeiMemoryNote note = iterator.next();
-            if (!note.isPlanGoal()) {
-                continue;
-            }
-            if (goal != null && !noted && matchesGoal(goal, note, user.getDisplayName())) {
-                // The learner's name may have changed since the note was saved, so the title may no longer be
-                // shareable: store it as it now reads, keeping the note's id, forgotten state and Undo.
+            if (note == current) {
+                note.setPlanReason(goal.reason());
                 note.setText(goal.goalTitle());
-                noted = true;
-            } else {
+            } else if (note.isPlanGoal() || (goal != null && matchesGoal(goal, note, user.getDisplayName()))) {
                 noteRepository.delete(note);
                 iterator.remove();
             }
         }
-        if (goal != null && !noted) {
+        if (goal != null && current == null) {
             notes.add(noteRepository.save(newNote(user, goal.goalTitle(), goal.reason())));
         }
     }
@@ -245,9 +250,12 @@ public class XiaomeiMemoryService {
     }
 
     private boolean matchesGoal(XiaomeiPlanGoal goal, XiaomeiMemoryNote note, String learnerName) {
-        return note.isPlanGoal() && goal.reason() == note.getPlanReason()
-                && (Objects.equals(goal.goalTitle(), note.getText())
-                        || Objects.equals(goal.goalTitle(), usableFact(note.getText(), learnerName)));
+        if (!note.isPlanGoal()) {
+            return Objects.equals(key(goalForPrompt(goal)), key(note.getText()));
+        }
+        // A rename may make a formerly shareable title private, leaving only the plan reason.
+        return goal.reason() == note.getPlanReason()
+                && Objects.equals(key(goal.goalTitle()), key(usableFact(note.getText(), learnerName)));
     }
 
     /** At most {@link #MAX_NOTES} remembered notes: the oldest chat notes other than {@code restored} make way for good. */

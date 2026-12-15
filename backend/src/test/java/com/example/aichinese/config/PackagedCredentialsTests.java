@@ -52,15 +52,12 @@ class PackagedCredentialsTests {
             List<PropertySource<?>> sources = loader.load(
                     profile.getFileName().toString(), new FileSystemResource(profile));
             for (PropertySource<?> source : sources) {
-                if (source instanceof EnumerablePropertySource<?> enumerable) {
-                    for (String key : enumerable.getPropertyNames()) {
-                        String leaf = key.contains(".") ? key.substring(key.lastIndexOf('.') + 1) : key;
-                        String canonicalLeaf = leaf.replaceAll("[-_]", "").toLowerCase(Locale.ROOT);
-                        Object value = enumerable.getProperty(key);
-                        if (CANONICAL_CREDENTIAL_KEYS.contains(canonicalLeaf)
-                                && !String.valueOf(value).matches(FROM_ENVIRONMENT)) {
-                            literalCredentials.add(RESOURCES.relativize(profile) + " " + key);
-                        }
+                if (!(source instanceof EnumerablePropertySource<?> enumerable)) {
+                    continue;
+                }
+                for (String key : enumerable.getPropertyNames()) {
+                    if (isCredential(key) && !String.valueOf(source.getProperty(key)).matches(FROM_ENVIRONMENT)) {
+                        literalCredentials.add(RESOURCES.relativize(profile) + " " + key);
                     }
                 }
             }
@@ -69,5 +66,10 @@ class PackagedCredentialsTests {
         assertThat(profiles).isNotEmpty();
         // Places only: a failure must not print the credential itself.
         assertThat(literalCredentials).isEmpty();
+    }
+
+    private static boolean isCredential(String key) {
+        String leaf = key.substring(key.lastIndexOf('.') + 1);
+        return CANONICAL_CREDENTIAL_KEYS.contains(leaf.replace("-", "").replace("_", "").toLowerCase(Locale.ROOT));
     }
 }

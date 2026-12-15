@@ -13,7 +13,8 @@ describe('PaginationBar', () => {
     expect(nav.attributes('aria-label')).toBe('Result pages')
     expect(wrapper.get('.pagination-info').text()).toBe('Page 2 of 3')
 
-    const [previous, next] = wrapper.findAll('button')
+    const previous = wrapper.get('.pagination-pages button:first-child')
+    const next = wrapper.get('.pagination-pages button:last-child')
     expect(previous.text()).toBe('Previous')
     expect(next.text()).toBe('Next')
 
@@ -36,7 +37,8 @@ describe('PaginationBar', () => {
     const wrapper = mount(PaginationBar, {
       props: { label: 'Result pages', page: 0, totalPages: 2 },
     })
-    const [previous, next] = wrapper.findAll('button')
+    const previous = wrapper.get('.pagination-pages button:first-child')
+    const next = wrapper.get('.pagination-pages button:last-child')
     expect(previous.attributes('aria-disabled')).toBe('true')
     expect(previous.attributes('disabled')).toBeUndefined()
     expect(next.attributes('aria-disabled')).toBeUndefined()
@@ -76,7 +78,7 @@ describe('PaginationBar', () => {
 
     expect(wrapper.get('.pagination-info').text()).toBe('12 events')
 
-    const next = wrapper.findAll('button')[1]
+    const next = wrapper.get('.pagination-pages button:last-child')
     expect(next.attributes('aria-label')).toBe('Next')
     expect(next.attributes('title')).toBe('Next')
     expect(next.classes()).toContain('btn-icon')

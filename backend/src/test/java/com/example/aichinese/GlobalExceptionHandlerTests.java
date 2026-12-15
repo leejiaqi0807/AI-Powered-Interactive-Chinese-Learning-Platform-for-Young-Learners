@@ -1,11 +1,11 @@
 package com.example.aichinese;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -43,13 +43,15 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.ApiResponse;
+import com.example.aichinese.exception.FieldValidationException;
 import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.exception.GlobalExceptionHandler;
 import com.example.aichinese.util.RequestIdHolder;
 
-import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
-import org.hibernate.validator.internal.engine.path.PathImpl;
+import jakarta.validation.Valid;
+import jakarta.validation.Validation;
+import jakarta.validation.constraints.Min;
 
 /**
  * Unit tests for {@link GlobalExceptionHandler}: safe fallbacks for null/blank messages,
@@ -267,6 +269,19 @@ class GlobalExceptionHandlerTests {
     }
 
     @Test
+    void serviceValidationCapturesTheOriginalMessages() {
+        bindRequestPath(PROFILE_PATH);
+        var messages = new ArrayList<>(List.of("First.", "Second."));
+        var exception = new FieldValidationException(Map.of("items[0].name", messages));
+        messages.clear();
+
+        assertThatThrownBy(() -> exception.fieldErrors().get("items[0].name").clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+        var response = body(handler.handleValidation(exception));
+        assertThat(response.fieldErrors()).containsEntry("items.0.name", List.of("First.", "Second."));
+    }
+
+    @Test
     void validationDropsOverlongFieldKeys() throws Exception {
         bindRequestPath(PROFILE_PATH);
 
@@ -323,10 +338,13 @@ class GlobalExceptionHandlerTests {
 
     @Test
     void constraintViolationExtractsLeafParameterOnAuthenticatedRoutesAndSuppressesPublicAuth() {
-        ConstraintViolation<?> violation = mock(ConstraintViolation.class);
-        when(violation.getPropertyPath()).thenReturn(PathImpl.createPathFromString("list.pageSize"));
-        when(violation.getMessage()).thenReturn("Must be at least 1.");
-        ConstraintViolationException exception = new ConstraintViolationException(Set.of(violation));
+        record Page(@Min(value = 1, message = "Must be at least 1.") int pageSize) {}
+        record Query(@Valid Page list) {}
+        ConstraintViolationException exception;
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var violations = factory.getValidator().validate(new Query(new Page(0)));
+            exception = new ConstraintViolationException(violations);
+        }
 
         bindRequestPath(PROFILE_PATH);
         ApiResponse<Void> authenticated = body(handler.handleValidation(exception));

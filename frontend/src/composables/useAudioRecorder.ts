@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, readonly, ref, shallowRef } from 'vue'
+import { computed, onScopeDispose, readonly, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { useObjectUrl } from './useObjectUrl'
 
@@ -187,4 +187,45 @@ export function useAudioRecorder() {
     stop,
     reset,
   }
+}
+
+/** A removed, paused or superseded preview can still reject play() after another action has started. */
+export function useRecordingPreview(onFailure: () => void) {
+  const audio = useTemplateRef<HTMLAudioElement>('previewAudio')
+  const playing = ref(false)
+  let version = 0
+
+  watch(audio, (element, _, cleanup) => {
+    if (!element) return
+    cleanup(() => {
+      version++
+      if (!element.paused) element.pause()
+      playing.value = false
+    })
+  })
+
+  function pause(rewind = false): void {
+    version++
+    const element = audio.value
+    if (element) {
+      if (rewind || !element.paused) element.pause()
+      if (rewind) element.currentTime = 0
+    }
+    playing.value = false
+  }
+
+  async function play(): Promise<void> {
+    const element = audio.value
+    if (!element) return
+    const request = ++version
+    try {
+      await element.play()
+    } catch (reason) {
+      if (request !== version || element !== audio.value) return
+      if (reason instanceof DOMException && reason.name === 'AbortError') return
+      playing.value = false
+      onFailure()
+    }
+  }
+  return { playing, play, pause }
 }

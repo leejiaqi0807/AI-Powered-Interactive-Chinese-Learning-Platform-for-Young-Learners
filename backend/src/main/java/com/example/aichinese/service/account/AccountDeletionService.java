@@ -3,6 +3,7 @@ package com.example.aichinese.service.account;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -41,6 +42,7 @@ import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.service.support.SupportService;
+import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.AccessLevel;
@@ -65,6 +67,7 @@ import lombok.RequiredArgsConstructor;
 public class AccountDeletionService {
 
     private static final String DELETED_NAME = "Deleted account";
+    private static final int REQUEST_BATCH_SIZE = 500;
 
     private final UserRepository userRepository;
     private final SupportRequestRepository supportRequestRepository;
@@ -143,8 +146,7 @@ public class AccountDeletionService {
         account.setActive(false);
         account.setDeletedAt(now);
         refreshTokenService.removeSessions(account);
-        auditLogService.record(account, "ACCOUNT_DELETED",
-                new AuditTarget(AuditLogService.TARGET_USER, userId, DELETED_NAME), null,
+        auditLogService.record(account, "ACCOUNT_DELETED", AuditTarget.user(account), null,
                 "The owner deleted the learner account; its personal data was removed.");
     }
 
@@ -176,22 +178,20 @@ public class AccountDeletionService {
         List<Long> sentIds = emailVerified
                 ? supportRequestRepository.findIdsSentBy(userId, email)
                 : supportRequestRepository.findIdsByRequesterId(userId);
-        if (sentIds.isEmpty()) {
-            return List.of();
-        }
         // Locked before their messages are read. The account's lock already keeps support writes off its own requests,
         // but none guards a visitor's request: a support reply either committed first and goes with the request, or
         // waits for this lock and then finds the request gone (instead of adding a message the delete then trips over).
-        List<Long> requestIds = supportRequestRepository.lockIdsInOrder(sentIds);
-        if (requestIds.isEmpty()) {
-            return List.of();
-        }
-        List<UploadedFile> screenshots = supportMessageRepository.findAttachmentsByRequestIdIn(requestIds);
-        // Support's replies and solves stay in the audit log under the request number, without the subject.
-        // Run before deleting the requests so the bulk update reads each request's number in one round-trip.
-        auditLogRepository.anonymiseSupportTargetLabels(SupportService.TARGET_TYPE, requestIds);
-        supportMessageRepository.deleteByRequestIdIn(requestIds);
-        supportRequestRepository.deleteAllByIdInBatch(requestIds);
+        List<Long> requestIds = new ArrayList<>(sentIds.size());
+        PaginationUtils.forEachBatch(sentIds, REQUEST_BATCH_SIZE,
+                batch -> requestIds.addAll(supportRequestRepository.lockIdsInOrder(batch)));
+        List<UploadedFile> screenshots = new ArrayList<>();
+        PaginationUtils.forEachBatch(requestIds, REQUEST_BATCH_SIZE, batch -> {
+            screenshots.addAll(supportMessageRepository.findAttachmentsByRequestIdIn(batch));
+            // Keep the request number in the audit log, without the subject, before deleting the request.
+            auditLogRepository.anonymiseSupportTargetLabels(SupportService.TARGET_TYPE, batch);
+            supportMessageRepository.deleteByRequestIdIn(batch);
+            supportRequestRepository.deleteAllByIdInBatch(batch);
+        });
         fileStorageService.deleteSupportScreenshots(screenshots);
         return requestIds;
     }

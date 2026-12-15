@@ -1,8 +1,6 @@
 /** The admin audit log: filters, the entries table, one entry's details and CSV export. */
 export const adminAuditMessages = {
   en: {
-    csvDownloaded: 'CSV downloaded.',
-    exportFailed: 'The CSV could not be downloaded.',
     filtersLabel: 'Filter the audit log',
     searchPlaceholder: 'Event, target or name',
     fromLabel: 'From',
@@ -45,8 +43,6 @@ export const adminAuditMessages = {
     entryError: 'This entry could not be loaded',
   },
   ms: {
-    csvDownloaded: 'CSV dimuat turun.',
-    exportFailed: 'CSV tidak dapat dimuat turun.',
     filtersLabel: 'Tapis log audit',
     searchPlaceholder: 'Peristiwa, sasaran atau nama',
     fromLabel: 'Dari',
@@ -89,8 +85,6 @@ export const adminAuditMessages = {
     entryError: 'Entri ini tidak dapat dimuatkan',
   },
   'zh-CN': {
-    csvDownloaded: 'CSV 已下载。',
-    exportFailed: '无法下载 CSV。',
     filtersLabel: '筛选审计日志',
     searchPlaceholder: '事件、对象或姓名',
     fromLabel: '开始日期',

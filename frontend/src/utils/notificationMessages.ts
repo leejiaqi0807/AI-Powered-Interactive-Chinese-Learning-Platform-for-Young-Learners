@@ -14,11 +14,11 @@ type TranslatedLocale = Exclude<AppLanguage, 'en'>
 type MessageLocalizer = (message: string, locale: AppLanguage) => string
 
 /** A placeholder of a template row: `{title}`. */
-const PLACEHOLDER = /\{([A-Za-z][A-Za-z0-9]*)\}/g
+const PLACEHOLDER = /\{[A-Za-z][A-Za-z0-9]*\}/g
 
 /** The placeholders of a row's text in order ("{name} joined {class}." has name, class); none in a fixed message. */
 export function placeholderNames(text: string): string[] {
-  return Array.from(text.matchAll(PLACEHOLDER), (match) => match[1])
+  return Array.from(text.matchAll(PLACEHOLDER), (match) => match[0].slice(1, -1))
 }
 
 /** Fixed text of a template as a pattern: any run of spaces matches any other (case is ignored by the `i` flag). */
@@ -28,7 +28,7 @@ function textPattern(text: string): string {
 
 type Template = {
   pattern: RegExp
-  /** The placeholder of each capture group, in the order of the English text. */
+  /** The braced placeholder of each capture group, in the order of the English text. */
   names: string[]
   translations: Readonly<Record<TranslatedLocale, string>>
   /** Characters of fixed text: of two templates that fit one message, the one with more wins. */
@@ -47,7 +47,7 @@ function compileTemplate([en, ms, zh]: MessageRow): Template | null {
   let source = ''
   let end = 0
   for (const match of english.matchAll(PLACEHOLDER)) {
-    names.push(match[1])
+    names.push(match[0])
     fixedLength -= match[0].length
     source += textPattern(english.slice(end, match.index)) + '([\\s\\S]+?)'
     end = match.index + match[0].length
@@ -95,7 +95,7 @@ export function createNotificationMessageLocalizer(rows: readonly MessageRow[]):
       const match = template.pattern.exec(trimmed)
       if (!match || match.slice(1).some((value) => !value.trim())) continue
       const values = new Map(template.names.map((name, index) => [name, match[index + 1]]))
-      return template.translations[locale].replace(PLACEHOLDER, (_, name: string) => values.get(name) ?? '')
+      return template.translations[locale].replace(PLACEHOLDER, (slot) => values.get(slot) ?? '')
     }
     return message
   }

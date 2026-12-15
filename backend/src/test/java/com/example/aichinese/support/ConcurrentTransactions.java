@@ -183,16 +183,8 @@ public final class ConcurrentTransactions {
                 try {
                     operation.accept(() -> {
                         reachedPause.complete(true);
-                        try {
-                        assertThat(resume.get(20, TimeUnit.SECONDS))
-                                .as("the competing request completed before the delayed write").isTrue();
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        throw new AssertionError(interrupted);
-                    } catch (ExecutionException | TimeoutException failure) {
-                        throw new AssertionError(failure);
-                    }
-                });
+                        awaitResume(resume);
+                    });
                 } finally {
                     // Wake the test even if the worker failed or returned before reaching its pause.
                     reachedPause.complete(false);
@@ -221,6 +213,18 @@ public final class ConcurrentTransactions {
                 Thread.currentThread().interrupt();
                 shutdownAndAwait(executor);
             }
+        }
+    }
+
+    private static void awaitResume(CompletableFuture<Boolean> resume) {
+        try {
+            assertThat(resume.get(20, TimeUnit.SECONDS))
+                    .as("the competing request completed before the delayed write").isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new AssertionError(failure);
         }
     }
 

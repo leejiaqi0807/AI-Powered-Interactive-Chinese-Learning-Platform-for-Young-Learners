@@ -1,6 +1,7 @@
 package com.example.aichinese;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +24,17 @@ import com.example.aichinese.util.PaginationUtils;
 class PaginationUtilsTests {
 
     private static final int OVERSIZED_REQUEST_SIZE = 100_000;
+
+    @Test
+    void batchesPreserveOrderAndNeverCallTheActionForAnEmptySlice() {
+        List<List<Integer>> batches = new ArrayList<>();
+        PaginationUtils.forEachBatch(List.<Integer>of(), 2, batches::add);
+        PaginationUtils.forEachBatch(List.of(5, 4, 3, 2), 2, batches::add);
+        PaginationUtils.forEachBatch(List.of(1), Integer.MAX_VALUE, batches::add);
+        assertThat(batches).containsExactly(List.of(5, 4), List.of(3, 2), List.of(1));
+        assertThatIllegalArgumentException().isThrownBy(() ->
+                PaginationUtils.forEachBatch(List.of(1), 0, batches::add));
+    }
 
     @Test
     void pageRequestFloorsNegativePagesToZero() {

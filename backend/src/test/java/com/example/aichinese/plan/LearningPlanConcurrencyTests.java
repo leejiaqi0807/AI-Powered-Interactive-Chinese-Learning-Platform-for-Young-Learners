@@ -8,7 +8,6 @@ import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -146,7 +145,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         long saved = current().getId();
         assertThat(service.updateGoal(principal, edit).id()).isEqualTo(saved);
         assertThat(current().getVersion()).isEqualTo(2);
-        verify(advisor, times(1)).draft(any(), any(), any(), any(), any(), any(), any());
+        verify(advisor).draft(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -342,6 +341,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         List<Answer> answers = new ArrayList<>();
         var step = levelCheck.next(principal, new LevelCheckNextRequest(MandarinLevel.NEW_TO_MANDARIN, answers, null));
         while (!step.done()) {
+            assertThat(answers.size()).isLessThan(8);
             Long questionId = step.next().id();
             Long optionId = correct ? rightLevelCheckOption(questionId) : null;
             answers.add(new Answer(questionId, optionId));

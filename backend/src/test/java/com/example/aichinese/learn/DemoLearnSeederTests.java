@@ -102,7 +102,7 @@ class DemoLearnSeederTests {
         assertThat(path.levels().stream().flatMap(level -> level.units().stream())
                 .mapToInt(LearnPathResponse.Unit::lessonCount).sum()).isEqualTo(35);
 
-        TodayResponse today = xpService.today(amira);
+        TodayResponse today = xpService.today(amiraPrincipal);
         assertThat(today.dailyGoalXp()).isEqualTo(30);
         assertThat(today.todayXp()).isEqualTo(20);
         assertThat(today.goalReached()).isFalse();
@@ -121,7 +121,11 @@ class DemoLearnSeederTests {
         long completions = completionRepository.countByStudentId(amira.getId());
         demoLearnSeeder.run();
         assertThat(completionRepository.countByStudentId(amira.getId())).isEqualTo(completions);
-        assertThat(xpService.today(student(DemoPersonas.NUR_AISYAH)).todayXp()).isZero();
+        var day = clock.today();
+        assertThat(xpService.dailyProgress(student(DemoPersonas.NUR_AISYAH), day).todayXp()).isZero();
+        var yesterday = xpService.dailyProgress(amira, day.minusDays(1));
+        assertThat(yesterday.week().getLast().date()).isEqualTo(day.minusDays(1));
+        assertThat(yesterday.week().getLast().goalReached()).isTrue();
     }
 
     @Test

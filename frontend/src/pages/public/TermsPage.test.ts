@@ -1,10 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('vue-router', async () => ({
-  RouterLink: (await import('@/test/helpers')).routerLinkStub,
-  useRoute: () => ({ hash: '' }),
-}))
+vi.mock('vue-router', async () => (await import('@/test/helpers')).staticPageRouter)
 
 import TermsPage from './TermsPage.vue'
 

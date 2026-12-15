@@ -102,7 +102,9 @@ function stopLabel(stop: HomeNextLesson['stops'][number], isCheckpoint: boolean)
   }
   if (stop.state === 'DONE') return t('studentHome.stopDone', { position: stop.position })
   if (stop.current) return t('studentHome.stopCurrent', { position: stop.position })
-  return t('studentHome.stopLocked', { position: stop.position })
+  return t(stop.state === 'AVAILABLE' ? 'studentHome.stopAvailable' : 'studentHome.stopLocked', {
+    position: stop.position,
+  })
 }
 
 const tile = computed(() => {
@@ -147,7 +149,7 @@ const tile = computed(() => {
     ...base,
     eyebrow,
     metaLine: t(isCheckpoint ? 'studentHome.checkpointMeta' : 'studentHome.lessonMeta', {
-      minutes: next.minutes,
+      count: next.minutes,
       xp: next.xpReward,
     }),
     phraseLine: next.phrase ? t('studentHome.youllLearn', { meaning: next.phrase.meaning }) : '',

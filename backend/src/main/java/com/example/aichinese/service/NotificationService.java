@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
@@ -151,17 +152,19 @@ public class NotificationService {
     }
 
     private void deliverInChunks(List<Long> orderedIds, Supplier<Notification> draftSupplier, String logContext) {
-        for (int start = 0; start < orderedIds.size(); start += DELIVERY_BATCH_SIZE) {
-            List<Long> chunk = orderedIds.subList(start, Math.min(start + DELIVERY_BATCH_SIZE, orderedIds.size()));
-            runBestEffort(() -> persistBatch(chunk, recipient -> draftSupplier.get()),
-                    exception -> log.warn("Batch notification creation failed for {} ({} recipients): {}",
-                            logContext, chunk.size(), ExceptionLogUtils.safeSummary(exception)));
-        }
+        PaginationUtils.forEachBatch(orderedIds, DELIVERY_BATCH_SIZE, chunk ->
+                runBestEffort(() -> persistBatch(chunk, recipient -> draftSupplier.get()),
+                        exception -> log.warn("Batch notification creation failed for {} ({} recipients): {}",
+                                logContext, chunk.size(), ExceptionLogUtils.safeSummary(exception))));
     }
 
     private int persistBatch(List<Long> recipientIds, Function<User, Notification> buildNotification) {
-        List<Notification> items = new ArrayList<>(recipientIds.size());
-        for (User recipient : userRepository.findWithReadLockByIdInOrderByIdAsc(recipientIds)) {
+        return saveForActiveRecipients(userRepository.findWithReadLockByIdInOrderByIdAsc(recipientIds), buildNotification);
+    }
+
+    private int saveForActiveRecipients(List<User> recipients, Function<User, Notification> buildNotification) {
+        List<Notification> items = new ArrayList<>(recipients.size());
+        for (User recipient : recipients) {
             if (AccountGuards.isAvailable(recipient)) {
                 Notification item = buildNotification.apply(recipient);
                 if (item != null) {
@@ -221,18 +224,8 @@ public class NotificationService {
             if (!targetStillVisible.getAsBoolean()) {
                 return;
             }
-            List<Notification> items = new ArrayList<>(adminIds.size());
-            for (Long adminId : adminIds) {
-                User admin = lockedUsers.get(adminId);
-                if (admin != null && AccountGuards.isAvailable(admin)) {
-                    Notification item = draftSupplier.get();
-                    item.setUser(admin);
-                    items.add(item);
-                }
-            }
-            if (!items.isEmpty()) {
-                notificationRepository.saveAll(items);
-            }
+            List<User> admins = adminIds.stream().map(lockedUsers::get).filter(Objects::nonNull).toList();
+            saveForActiveRecipients(admins, admin -> draftSupplier.get());
         }, exception -> log.warn("Admin notification creation failed for {}: {}",
                 logContext, ExceptionLogUtils.safeSummary(exception))));
     }
@@ -332,20 +325,16 @@ public class NotificationService {
     public void deleteForAccount(Long userId, List<Long> requestIds, List<Long> reportIds) {
         forEachLockedBatch(userId, null, notificationRepository::deleteByIdIn);
         TreeSet<Long> ids = new TreeSet<>();
-        if (!requestIds.isEmpty()) {
-            ids.addAll(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, requestIds));
-        }
-        if (!reportIds.isEmpty()) {
-            ids.addAll(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, reportIds));
-        }
-        List<Long> ordered = List.copyOf(ids);
-        for (int start = 0; start < ordered.size(); start += STATUS_BATCH_SIZE) {
-            List<Long> batch = ordered.subList(start, Math.min(start + STATUS_BATCH_SIZE, ordered.size()));
+        PaginationUtils.forEachBatch(requestIds, STATUS_BATCH_SIZE,
+                batch -> ids.addAll(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, batch)));
+        PaginationUtils.forEachBatch(reportIds, STATUS_BATCH_SIZE,
+                batch -> ids.addAll(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, batch)));
+        PaginationUtils.forEachBatch(List.copyOf(ids), STATUS_BATCH_SIZE, batch -> {
             List<Long> locked = notificationRepository.lockIdsInOrder(batch, null);
             if (!locked.isEmpty()) {
                 notificationRepository.deleteByIdIn(locked);
             }
-        }
+        });
     }
 
     /**

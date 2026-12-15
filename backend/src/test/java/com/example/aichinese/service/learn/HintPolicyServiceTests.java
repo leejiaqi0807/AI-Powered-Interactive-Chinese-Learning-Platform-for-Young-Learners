@@ -17,6 +17,7 @@ import org.mockito.ArgumentCaptor;
 import com.example.aichinese.config.PlatformProperties;
 import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.dto.learn.HintDto;
+import com.example.aichinese.dto.learn.HintPolicyDto;
 import com.example.aichinese.entity.ServedHint;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.HintMode;
@@ -82,16 +83,10 @@ class HintPolicyServiceTests {
 
         var policy = service.policy();
 
-        assertThat(policy.levels()).anySatisfy(level -> {
-            assertThat(level.tier()).isEqualTo("HSK1");
-            assertThat(level.delaySeconds()).isEqualTo(20);
-            assertThat(level.perSet()).isEqualTo(2);
-        });
-        assertThat(policy.levels()).anySatisfy(level -> {
-            assertThat(level.tier()).isEqualTo("HSK2");
-            assertThat(level.delaySeconds()).isEqualTo(35);
-            assertThat(level.perSet()).isEqualTo(1);
-        });
+        assertThat(policy.levels()).containsExactly(
+                new HintPolicyDto.Level("HSK1", 20, 2),
+                new HintPolicyDto.Level("HSK2", 35, 1),
+                new HintPolicyDto.Level("HSK3", 45, 1));
     }
 
     @Test

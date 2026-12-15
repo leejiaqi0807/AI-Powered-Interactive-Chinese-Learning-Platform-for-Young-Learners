@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -29,18 +28,12 @@ class AuditLogQueryServiceTests {
     @Test
     void csvExportWritesTimestampsInPlatformZoneWithExplicitOffset() {
         Instant instant = Instant.parse("2026-06-15T16:30:00Z");
-        ZoneOffset serverOffset = ZoneId.systemDefault().getRules().getOffset(instant);
-        // Choose a platform zone whose UTC offset guarantees a different calendar date from ZoneId.systemDefault().
-        String platformZone = serverOffset.getTotalSeconds() >= 8 * 3600
-                ? "Pacific/Pago_Pago"
-                : "Pacific/Kiritimati";
-        ZoneId targetZone = ZoneId.of(platformZone);
-        LearnClock clock = new LearnClock(new PlatformProperties(platformZone));
-
         LocalDateTime serverLocal = LocalDateTime.ofInstant(instant, ZoneId.systemDefault());
-        LocalDate expectedDate = LocalDate.ofInstant(instant, targetZone);
-        assertThat(expectedDate).isNotEqualTo(serverLocal.toLocalDate());
-        String expectedOffset = targetZone.getRules().getOffset(instant).getId();
+        // Choose the side of the date line opposite the server, regardless of the JVM time zone.
+        boolean nextDay = serverLocal.toLocalDate().equals(LocalDate.of(2026, 6, 16));
+        String platformZone = nextDay ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
+        String expectedTime = nextDay ? "2026-06-15 05:30:00-11:00" : "2026-06-16 06:30:00+14:00";
+        LearnClock clock = new LearnClock(new PlatformProperties(platformZone));
 
         AuditLogQueryService service = new AuditLogQueryService(
                 mock(AuditLogRepository.class), mock(AuditLogService.class), clock, mock(EntityManager.class));
@@ -48,7 +41,6 @@ class AuditLogQueryServiceTests {
                 1L, "LOGIN", "Admin", "admin@example.com", "Admin", 1L, null, "Signed in.", serverLocal);
         String csv = service.renderCsv(List.of(row));
         assertThat(csv).startsWith("Time,Action,Category,Actor,Actor email,Target,Reason,Description\r\n");
-        assertThat(csv).contains(expectedDate + " ");
-        assertThat(csv).contains(expectedOffset + ",LOGIN,");
+        assertThat(csv).contains("\r\n" + expectedTime + ",LOGIN,");
     }
 }

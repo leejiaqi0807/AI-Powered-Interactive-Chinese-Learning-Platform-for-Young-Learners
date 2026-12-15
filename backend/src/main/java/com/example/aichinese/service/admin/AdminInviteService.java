@@ -108,16 +108,14 @@ public class AdminInviteService {
     private Long sendInvite(User admin, String email) {
         emailProperties.requireLinkDelivery();
 
-        LocalDateTime now = LocalDateTime.now();
-        // A cancelled invite is sent again as well ("Resend" after an Undo, or a new invite to the same address).
-        AdminInvite invite = inviteRepository.findFirstByEmailAndAcceptedAtIsNullOrderByCreatedAtDesc(email)
+        AdminInvite invite = inviteRepository.findLockedByEmailAndAcceptedAtIsNull(email)
                 .orElseGet(AdminInvite::new);
         // Check after acquiring the invite lock so an accept() that committed while waiting is visible under READ_COMMITTED.
         AccountGuards.requireUnregisteredEmail(userRepository, email);
         invite.setEmail(email);
         String rawToken = SecureTokens.newHexToken();
         invite.setTokenHash(SecureTokens.sha256Hex(rawToken));
-        invite.setExpiresAt(now.plus(INVITE_TTL));
+        invite.setExpiresAt(LocalDateTime.now().plus(INVITE_TTL));
         invite.setCancelledAt(null);
         // Flushed at once: a sent-again invite's sentAt (its updated_at, set on flush) must be this sending.
         inviteRepository.saveAndFlush(invite);
@@ -136,10 +134,11 @@ public class AdminInviteService {
         if (invite.getCancelledAt() != null) {
             throw new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND);
         }
-        if (!invite.getExpiresAt().isAfter(LocalDateTime.now())) {
+        LocalDateTime now = LocalDateTime.now();
+        if (!invite.getExpiresAt().isAfter(now)) {
             throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
         }
-        inviteRepository.markCancelled(invite.getId(), LocalDateTime.now());
+        inviteRepository.markCancelled(invite.getId(), now);
         auditLogService.record(admin, "ADMIN_INVITE_CANCELLED",
                 new AuditTarget(TARGET_TYPE, invite.getId(), invite.getEmail()), null,
                 "Admin cancelled the admin invite.");
@@ -205,9 +204,8 @@ public class AdminInviteService {
                 LanguageCodes.normalizeOrDefault(request.preferredLanguage()), RoleName.ADMIN);
         saved.setEmailVerifiedAt(now);
 
-        auditLogService.record(saved, "ADMIN_INVITE_ACCEPTED",
-                new AuditTarget(AuditLogService.TARGET_USER, saved.getId(), saved.getDisplayName()),
-                null, "The invited admin set a password; the admin account is active.");
+        auditLogService.record(saved, "ADMIN_INVITE_ACCEPTED", AuditTarget.user(saved), null,
+                "The invited admin set a password; the admin account is active.");
         return new LinkTokenResponse(saved.getEmail());
     }
 
