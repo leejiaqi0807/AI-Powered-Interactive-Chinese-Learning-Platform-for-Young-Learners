@@ -12,6 +12,8 @@ import com.example.aichinese.entity.PointsTransaction;
 
 public interface PointsTransactionRepository extends JpaRepository<PointsTransaction, Long> {
 
+    long countByStudentIdAndSourceType(Long studentId, String sourceType);
+
     boolean existsByStudentIdAndSourceTypeAndSourceId(Long studentId, String sourceType, Long sourceId);
 
     @Query("""

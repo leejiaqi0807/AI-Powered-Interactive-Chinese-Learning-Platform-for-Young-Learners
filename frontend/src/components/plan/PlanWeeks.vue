@@ -87,7 +87,7 @@ const rows = computed(() => {
       list.push(row)
       continue
     }
-    if (step.status === 'UNAVAILABLE') continue
+    if (step.status === 'UNAVAILABLE' || step.status === 'ARCHIVED') continue
     const named = namedOptional(step, slot)
     const label =
       (step.joined ? step.title : named?.title) ?? t(slot === 0 ? 'plan.side.firstClass' : 'plan.side.nextClass')

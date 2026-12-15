@@ -57,15 +57,17 @@ public class AdminSupportController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long id,
             @RequestParam(required = false) UUID operationId,
+            @RequestParam(required = false) Long lastMessageId,
             @Valid @RequestBody SupportReplyRequest request) {
-        return ApiResponse.success("Reply recorded.", supportService.reply(currentUser, id, request.body(), operationId));
+        return ApiResponse.success("Reply recorded.", supportService.reply(
+                currentUser, id, request.body(), operationId, lastMessageId));
     }
 
     @PostMapping("/{id}/solve")
     public ApiResponse<SupportRequestDetailResponse> solve(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long id) {
-        return ApiResponse.success("Marked as solved.", supportService.solve(currentUser, id));
+            @PathVariable Long id, @RequestParam(required = false) Long lastMessageId) {
+        return ApiResponse.success("Marked as solved.", supportService.solve(currentUser, id, lastMessageId));
     }
 
     /** Reopens a solved request (the Undo of "Mark as solved"): back to Answered after a reply, otherwise Open. */

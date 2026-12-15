@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -134,7 +135,31 @@ public class XpService {
                 earned,
                 earned >= student.getDailyGoalXp(),
                 weekStart.datesUntil(today.plusDays(1)).map(day -> new TodayResponse.Day(day, reached.contains(day))).toList(),
-                mistakeRepository.countByStudentIdAndClearedAtIsNull(student.getId()));
+                mistakeRepository.countByStudentIdAndClearedAtIsNull(student.getId()),
+                dailyReview(student, today));
+    }
+
+    // Scoping the source type to the platform day makes the existing unique award constraint cover
+    // each (student, day, lesson), independently of first-completion XP.
+    private static String reviewSource(LocalDate day) {
+        return "LESSON_REVIEW#" + day.toEpochDay();
+    }
+
+    private boolean reviewsAvailable(StudentProfile student, LocalDate day) {
+        return pointsTransactionRepository.countByStudentIdAndSourceType(student.getId(), reviewSource(day))
+                < RewardRules.DAILY_REVIEW_LIMIT;
+    }
+
+    private TodayResponse.Review dailyReview(StudentProfile student, LocalDate day) {
+        if (!reviewsAvailable(student, day)) {
+            return null;
+        }
+        return lessonCompletionRepository.reviewCandidates(student.getId(), clock.startOf(day),
+                        LearnLessonKind.COUNTED_AS_LESSONS, reviewSource(day), Pageable.ofSize(1)).stream()
+                .findFirst()
+                .map(lesson -> new TodayResponse.Review(lesson.getId(), lesson.getTitle(),
+                        RewardRules.DAILY_REVIEW_XP, RewardRules.DAILY_REVIEW_LIMIT))
+                .orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -219,6 +244,16 @@ public class XpService {
         /** Awards XP once per source: a source that was already paid writes nothing. */
         public void award(String sourceType, Long sourceId, int xp, String title) {
             xpEarned += awardOnce(sourceType, sourceId, xp, title);
+        }
+
+        /** The student lock serializes the daily cap across simultaneous finishes of different lessons. */
+        boolean rewardReview(Long lessonId, LocalDateTime firstCompletedAt, String title) {
+            if (!firstCompletedAt.isBefore(clock.startOf(sessionDay)) || !reviewsAvailable(student, sessionDay)) {
+                return false;
+            }
+            int earned = awardOnce(reviewSource(sessionDay), lessonId, RewardRules.DAILY_REVIEW_XP, title);
+            xpEarned += earned;
+            return earned > 0;
         }
 
         /** A lesson or set was finished: First Steps and Lesson Finisher are checked on finish. */

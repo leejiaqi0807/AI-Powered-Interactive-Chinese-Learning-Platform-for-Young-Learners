@@ -36,6 +36,8 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
     Page<AdminDashboardResponse.AiReportItem> findDashboardItems(@Param("status") AiResponseReportStatus status,
             Pageable pageable);
 
+    Optional<AiResponseReport> findByIdAndStudentUserId(Long id, Long studentUserId);
+
     Page<AiResponseReport> findByStudentUserIdOrderByCreatedAtDescIdDesc(Long studentUserId, Pageable pageable);
 
     /** Every report, open ones first, newest first within each group. */

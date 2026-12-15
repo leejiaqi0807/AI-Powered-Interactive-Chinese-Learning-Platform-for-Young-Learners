@@ -18,8 +18,7 @@ export const publicNav = [
 
 /**
  * One flat sidebar per role, in display order (the prototype's information architecture): section roots only.
- * Notifications and Account live in the topbar (bell and user chip). Learners have no Help & support entry: they
- * report a problem where it happens, and support answers by e-mail.
+ * Notifications and Account live in the topbar (bell and user chip).
  */
 export const roleNavigation = {
   STUDENT: [
@@ -29,6 +28,7 @@ export const roleNavigation = {
     { labelKey: 'nav.aiHelper', to: '/student/ai', icon: 'ai' },
     { labelKey: 'nav.classes', to: '/student/classes', icon: 'classes' },
     { labelKey: 'nav.progress', to: '/student/progress', icon: 'progress' },
+    { labelKey: 'nav.support', to: '/student/support', icon: 'help' },
   ],
   ADMIN: [
     { labelKey: 'nav.dashboard', to: '/admin/dashboard', icon: 'dashboard' },

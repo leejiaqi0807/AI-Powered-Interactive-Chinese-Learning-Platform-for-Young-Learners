@@ -268,7 +268,7 @@ function sendOnEnter(event: KeyboardEvent): void {
 
 /** Keeps the newest message in view above the composer while the answer streams in. */
 function scrollToEnd(): void {
-  if (thread.value) thread.value.scrollTop = thread.value.scrollHeight
+  if (thread.value) thread.value.scrollTop = exchanges.value.length ? thread.value.scrollHeight : 0
 }
 
 // Vue batches deltas into one scroll after each render.

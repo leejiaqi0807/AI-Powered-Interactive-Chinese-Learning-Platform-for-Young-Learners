@@ -137,6 +137,13 @@ public class AiResponseReportService {
                 AiResponseReportService::toStudentResponse);
     }
 
+    @Transactional(readOnly = true)
+    public StudentAiResponseReportResponse getCurrentUserReport(SecurityUserDetails currentUser, Long id) {
+        return aiResponseReportRepository.findByIdAndStudentUserId(id, currentUser.getUserId())
+                .map(AiResponseReportService::toStudentResponse)
+                .orElseThrow(AiResponseReportService::missingReport);
+    }
+
     /** The admin queue: every report, open ones first. */
     @Transactional(readOnly = true)
     public PageResponse<AdminAiResponseReportResponse> getAdminReports(int page, int size) {
@@ -207,7 +214,7 @@ public class AiResponseReportService {
                         : "Your report was checked and dismissed. Read the admin's note in AI Helper › Ask SparkBot › My reports.",
                 TARGET_TYPE,
                 report.getId(),
-                STUDENT_REPORTS_PATH);
+                STUDENT_REPORTS_PATH + "?report=" + report.getId());
     }
 
     private void notifyAdmins(AiResponseReport report, User student) {

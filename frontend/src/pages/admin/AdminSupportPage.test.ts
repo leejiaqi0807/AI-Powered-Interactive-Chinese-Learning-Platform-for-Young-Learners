@@ -229,7 +229,7 @@ describe('AdminSupportPage', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
     expect(replyInput(wrapper).element.value).toBe('Visitor reply')
-    expect(supportApi.reply).toHaveBeenLastCalledWith(42, 'Visitor reply', expect.any(String))
+    expect(supportApi.reply).toHaveBeenLastCalledWith(42, 'Visitor reply', expect.any(String), 1)
   })
 
   it('shows the queue by status with the counts on the tabs and opens the oldest request', async () => {
@@ -373,7 +373,7 @@ describe('AdminSupportPage', () => {
     await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
     await flushPromises()
 
-    expect(supportApi.reply).toHaveBeenCalledWith(41, 'The time is now fixed.', expect.any(String))
+    expect(supportApi.reply).toHaveBeenCalledWith(41, 'The time is now fixed.', expect.any(String), 1)
     expect(wrapper.text()).toContain('Reply recorded for request #1041.')
     expect(replyInput(wrapper).element.value).toBe('')
     expect(supportApi.queue).toHaveBeenCalledTimes(2)
@@ -502,7 +502,7 @@ describe('AdminSupportPage', () => {
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
     await flushPromises()
 
-    expect(supportApi.solve).toHaveBeenCalledWith(42)
+    expect(supportApi.solve).toHaveBeenCalledWith(42, 1)
     const toast = wrapper.get('[data-testid="toast"]')
     expect(toast.get('span').text()).toBe('#1042 marked as solved.')
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('Solved')

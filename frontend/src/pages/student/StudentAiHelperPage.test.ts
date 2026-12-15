@@ -7,7 +7,7 @@ import { formatDateTime } from '@/utils/format'
 import { deferred, pageOf } from '@/test/helpers'
 import type { AiHelperStatus } from '@/types/ai'
 
-const api = vi.hoisted(() => ({ status: vi.fn(), reports: vi.fn() }))
+const api = vi.hoisted(() => ({ status: vi.fn(), reports: vi.fn(), getReport: vi.fn() }))
 const publicApi = vi.hoisted(() => ({ platformSettings: vi.fn() }))
 const router = vi.hoisted(() => ({
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
@@ -18,6 +18,7 @@ vi.mock('@/api/services', () => ({ publicApi }))
 vi.mock('vue-router', async () => ({
   RouterLink: (await import('@/test/helpers')).routerLinkStub,
   useRoute: () => router.route,
+  useRouter: () => router,
 }))
 
 import StudentAiHelperPage from './StudentAiHelperPage.vue'
@@ -420,6 +421,32 @@ describe('StudentAiHelperPage', () => {
     expect(reports.text()).toContain('Quiz drafts')
     expect(reports.text()).toContain('“What is the difference between 再见 and 拜拜?”')
     expect(reports.text()).toContain('Thanks — SparkBot now explains both.')
+  })
+
+  it('opens the specific reviewed answer and clears it when a different notification cannot be read', async () => {
+    router.route = reactive({ params: { tab: 'ask' }, query: { report: '17' } })
+    api.getReport
+      .mockResolvedValueOnce({
+        id: 17,
+        featureKey: 'CHAT_TUTOR',
+        reasonCategory: 'UNCLEAR_EXPLANATION',
+        status: 'RESOLVED',
+        createdAt: '2026-09-12T02:00:00Z',
+        reviewerNote: 'This explanation has been updated.',
+      })
+      .mockRejectedValueOnce(new Error('Unavailable'))
+    const wrapper = await mountPage()
+    const rail = wrapper.get('[data-testid="ai-my-reports"]')
+    expect(rail.text()).toContain('This explanation has been updated.')
+    expect(api.getReport).toHaveBeenCalledWith(17)
+    expect(api.reports).not.toHaveBeenCalled()
+    router.route.query.report = '18'
+    await flushPromises()
+    expect(rail.text()).not.toContain('This explanation has been updated.')
+    expect(rail.get('a').attributes('href')).toBe('/student/ai/ask')
+    router.route.query = {}
+    await flushPromises()
+    expect(api.reports).toHaveBeenCalledWith(0)
   })
 
   it('has no My reports on the other tabs', async () => {

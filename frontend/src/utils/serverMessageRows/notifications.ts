@@ -27,6 +27,12 @@ const PRACTICE_TYPE_ROWS: readonly MessageRow[] = (Object.keys(practiceTypeMessa
  */
 export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
   // Help & support (SupportService)
+  ['Support replied', 'Sokongan telah membalas', '客服已回复'],
+  [
+    'Read the reply to request #{number} in Support.',
+    'Baca balasan untuk permintaan #{number} dalam Sokongan.',
+    '请前往“支持”查看请求 #{number} 的回复。',
+  ],
   ['New support request', 'Permintaan sokongan baharu', '新的支持请求'],
   [
     '{name} sent #{number} “{subject}”. Reply within 2 working days.',

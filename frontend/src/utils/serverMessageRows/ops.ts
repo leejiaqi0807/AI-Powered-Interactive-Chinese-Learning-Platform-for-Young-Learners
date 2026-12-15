@@ -100,6 +100,16 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     '这道题已被更新。请重新打开题目，再保存你的修改。',
   ],
   // Help & support
+  [
+    'There are new messages. Read them before continuing.',
+    'Ada mesej baharu. Baca sebelum meneruskan.',
+    '有新消息，请先阅读后再操作。',
+  ],
+  [
+    'This request has changed. Refresh it before replying.',
+    'Permintaan ini telah berubah. Muat semula sebelum membalas.',
+    '该请求已有更新，请刷新后再回复。',
+  ],
   ['Support request was not found.', 'Permintaan sokongan tidak ditemui.', '找不到该支持请求。'],
   ['Invalid support status filter.', 'Penapis status sokongan tidak sah.', '支持请求状态筛选无效。'],
   [

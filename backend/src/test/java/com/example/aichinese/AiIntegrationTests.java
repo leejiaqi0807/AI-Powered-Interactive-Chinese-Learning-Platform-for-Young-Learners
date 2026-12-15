@@ -378,7 +378,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
         // My reports is the rail of Ask SparkBot; /student/ai alone opens Talk with Xiaomei, which does not show it.
         assertThat(notificationsOf(studentEmail)).anyMatch(notification ->
                 "An admin replied to your AI report".equals(notification.getTitle())
-                        && "/student/ai/ask".equals(notification.getTargetPath())
+                        && ("/student/ai/ask?report=" + reportId).equals(notification.getTargetPath())
                         && notification.getMessage().contains("Ask SparkBot › My reports"));
         assertThat(auditEntriesAbout("AI_RESPONSE_REPORT", reportId))
                 .extracting(log -> log.getActionType())
@@ -388,6 +388,16 @@ class AiIntegrationTests extends ApiIntegrationTest {
                         REPORTS_PATH + "?operationId=" + UUID.randomUUID(), studentToken, report))
                 .andExpect(status().isOk()).andReturn());
         assertThat(nextReport).isNotEqualTo(reportId);
+        String learnerUrl = REPORTS_PATH + "/" + reportId;
+        mockMvc.perform(api.authGet(learnerUrl, studentToken))
+                .andExpect(status().isOk()).andExpect(noStore())
+                .andExpect(jsonPath("$.data.reviewerNote").value("You were right: we corrected the tip."))
+                .andExpect(jsonPath("$.data.studentEmail").doesNotExist())
+                .andExpect(jsonPath("$.data.reviewerName").doesNotExist());
+        mockMvc.perform(api.authGet(learnerUrl, api.registerStudent(uniqueEmail("other-reporter"))))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(api.authGet(REPORTS_PATH + "/" + Long.MAX_VALUE, studentToken))
+                .andExpect(status().isNotFound());
     }
 
     @Test

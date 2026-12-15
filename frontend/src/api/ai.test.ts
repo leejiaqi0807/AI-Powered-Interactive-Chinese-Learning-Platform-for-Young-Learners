@@ -21,6 +21,7 @@ describe('AI Helper wrappers', () => {
     await aiHelperApi.deletePracticeCheck(7)
     await aiHelperApi.reports(1)
     await aiHelperApi.report({ featureKey: 'STORY_GENERATOR', reasonCategory: 'UNCLEAR_EXPLANATION' }, 'report-1')
+    await aiHelperApi.getReport(4)
     await aiHelperApi.restorePracticeCheck(7)
     await aiHelperApi.xiaomeiMemory()
     await aiHelperApi.forgetXiaomeiNote(3)
@@ -37,6 +38,7 @@ describe('AI Helper wrappers', () => {
       'DELETE /ai/practice-checks/7',
       'GET /ai/reports',
       'POST /ai/reports',
+      'GET /ai/reports/4',
       'POST /ai/practice-checks/7/restore',
       'GET /ai/conversation/memory',
       'DELETE /ai/conversation/memory/3',

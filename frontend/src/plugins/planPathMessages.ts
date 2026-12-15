@@ -18,6 +18,7 @@ export const planPathMessages = {
       IN_PROGRESS: 'In progress · {done} of {total}',
       NEXT: 'Next',
       LATER: 'Later',
+      ARCHIVED: 'Archived · read only',
       UNAVAILABLE: 'No longer available',
     } satisfies Record<PathStepStatusKey, string>,
     report: {
@@ -181,6 +182,7 @@ export const planPathMessages = {
       IN_PROGRESS: 'Sedang berjalan · {done} daripada {total}',
       NEXT: 'Seterusnya',
       LATER: 'Kemudian',
+      ARCHIVED: 'Diarkibkan · baca sahaja',
       UNAVAILABLE: 'Tidak lagi tersedia',
     } satisfies Record<PathStepStatusKey, string>,
     report: {
@@ -347,6 +349,7 @@ export const planPathMessages = {
       IN_PROGRESS: '进行中 · {done}/{total}',
       NEXT: '下一步',
       LATER: '之后',
+      ARCHIVED: '已归档 · 仅供查看',
       UNAVAILABLE: '已不可用',
     } satisfies Record<PathStepStatusKey, string>,
     report: {

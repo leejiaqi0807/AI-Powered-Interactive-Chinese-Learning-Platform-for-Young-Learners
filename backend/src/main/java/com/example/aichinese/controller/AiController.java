@@ -187,6 +187,13 @@ public class AiController {
                 aiResponseReportService.createReport(currentUser, request, operationId));
     }
 
+    @GetMapping("/reports/{id}")
+    public ApiResponse<StudentAiResponseReportResponse> getMyAiResponseReport(
+            @AuthenticationPrincipal SecurityUserDetails currentUser, @PathVariable Long id) {
+        return ApiResponse.success("AI response report retrieved successfully.",
+                aiResponseReportService.getCurrentUserReport(currentUser, id));
+    }
+
     @GetMapping("/reports")
     public ApiResponse<PageResponse<StudentAiResponseReportResponse>> getMyAiResponseReports(
             @AuthenticationPrincipal SecurityUserDetails currentUser,

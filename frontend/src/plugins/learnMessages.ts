@@ -94,6 +94,10 @@ export const learnMessages = {
     accuracy: 'accuracy',
     checkpointNotPassed:
       'You need {need}% to pass and got {got}%. Your mistakes are saved; try again when you are ready.',
+    dailyReviewTitle: 'Daily review · {title}',
+    reviewRule:
+      'Get every answer right in a lesson you finished before today for +{xp} XP. Up to {limit} different lessons a day.',
+    reviewEarned: 'Perfect daily review · +{xp} XP',
     alreadyEarned: 'You earned this lesson’s XP the first time. Practising again keeps it fresh.',
     streakGoalReached: '{days}-day streak · today’s goal reached',
     streakGoalPending: '{xp} XP more reaches today’s goal',
@@ -222,6 +226,10 @@ export const learnMessages = {
     accuracy: 'ketepatan',
     checkpointNotPassed:
       'Anda perlu {need}% untuk lulus dan mendapat {got}%. Kesilapan anda disimpan; cuba lagi apabila bersedia.',
+    dailyReviewTitle: 'Ulang kaji harian · {title}',
+    reviewRule:
+      'Jawab semua soalan dengan betul dalam pelajaran yang diselesaikan sebelum hari ini untuk +{xp} XP. Maksimum {limit} pelajaran berbeza sehari.',
+    reviewEarned: 'Ulang kaji harian sempurna · +{xp} XP',
     alreadyEarned: 'Anda telah memperoleh XP pelajaran ini kali pertama. Berlatih lagi mengekalkan ingatan anda.',
     streakGoalReached: 'Rentetan {days} hari · matlamat hari ini dicapai',
     streakGoalPending: '{xp} XP lagi untuk mencapai matlamat hari ini',
@@ -349,6 +357,9 @@ export const learnMessages = {
     xpEarned: '获得 XP',
     accuracy: '正确率',
     checkpointNotPassed: '需要 {need}% 才能通过，你的正确率是 {got}%。错题已保存，准备好后再试一次。',
+    dailyReviewTitle: '每日复习 · {title}',
+    reviewRule: '复习今天之前完成的课时，全对可得 {xp} XP。每天最多奖励 {limit} 个不同课时。',
+    reviewEarned: '每日复习全对 · +{xp} XP',
     alreadyEarned: '第一次完成时已获得本课 XP。再练一次能巩固记忆。',
     streakGoalReached: '连续 {days} 天 · 今天的目标已完成',
     streakGoalPending: '再得 {xp} XP 即可完成今天的目标',

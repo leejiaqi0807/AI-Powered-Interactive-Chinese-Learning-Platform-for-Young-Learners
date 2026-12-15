@@ -13,10 +13,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/**
- * A signed-in learner's "Report a problem" form (sent as multipart, with an optional screenshot); support answers by
- * e-mail.
- */
+/** A signed-in learner's request from Support or a lesson, sent as multipart with an optional screenshot. */
 public record CreateSupportRequest(
         @NotNull(message = "Choose a topic.")
         SupportTopic topic,

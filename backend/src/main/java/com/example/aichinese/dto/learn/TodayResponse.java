@@ -12,7 +12,12 @@ public record TodayResponse(
         int todayXp,
         boolean goalReached,
         List<Day> week,
-        long mistakesWaiting) {
+        long mistakesWaiting,
+        Review dailyReview) {
+
+    /** A published lesson not yet credited for today's perfect review, or null when none is available. */
+    public record Review(Long lessonId, String title, int xp, int dailyLimit) {
+    }
 
     public record Day(LocalDate date, boolean goalReached) {
     }

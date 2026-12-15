@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -43,6 +44,10 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
 
     @EntityGraph(attributePaths = { "requester" })
     Optional<SupportRequest> findDetailedById(Long id);
+
+    Page<SupportRequest> findByRequesterId(Long requesterId, Pageable pageable);
+
+    Optional<SupportRequest> findByRequesterIdAndNumber(Long requesterId, int number);
 
     /** The admin queue of one status: the request left longest without a change first. */
     @EntityGraph(attributePaths = { "requester" })

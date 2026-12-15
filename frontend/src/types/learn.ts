@@ -92,7 +92,15 @@ export interface XpResult {
   readonly rankUp: RankUp | null
 }
 
+export interface DailyReview {
+  readonly lessonId: number
+  readonly title: string
+  readonly xp: number
+  readonly dailyLimit: number
+}
+
 export interface TodaySummary {
+  readonly dailyReview?: DailyReview | null
   readonly dailyGoalXp: number
   readonly todayXp: number
   readonly goalReached: boolean
@@ -181,6 +189,7 @@ export interface QuestionAnswer {
 }
 
 export interface LessonResult {
+  readonly dailyReviewRewarded?: boolean
   readonly kind: LessonKind
   readonly passed: boolean
   readonly passPercent: number | null

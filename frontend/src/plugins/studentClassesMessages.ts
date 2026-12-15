@@ -91,7 +91,7 @@ export const studentClassesMessages = {
     },
     report: {
       title: 'Contact support',
-      lead: 'We reply by email to {email} within 2 working days.',
+      lead: 'View replies in Support when signed in as {email}.',
       topic: 'Topic',
       message: 'Message',
       messageRequired: 'Tell us what went wrong.',
@@ -103,7 +103,7 @@ export const studentClassesMessages = {
       contextPage: 'Page: {page}',
       contextBrowser: 'Browser: {browser}',
       send: 'Send message',
-      sent: 'Message sent. We’ll reply by email within 2 working days.',
+      sent: 'Message sent. Track it in Support.',
       sendError: 'The support request was declined. Your message is still here.',
       sendUnconfirmed:
         'We couldn’t confirm your report was received. Your message is still here. Try sending it again.',
@@ -199,7 +199,7 @@ export const studentClassesMessages = {
     },
     report: {
       title: 'Hubungi sokongan',
-      lead: 'Kami akan membalas melalui e-mel ke {email} dalam masa 2 hari bekerja.',
+      lead: 'Lihat balasan dalam Sokongan apabila anda log masuk sebagai {email}.',
       topic: 'Topik',
       message: 'Mesej',
       messageRequired: 'Beritahu kami apa yang tidak kena.',
@@ -211,7 +211,7 @@ export const studentClassesMessages = {
       contextPage: 'Halaman: {page}',
       contextBrowser: 'Pelayar: {browser}',
       send: 'Hantar mesej',
-      sent: 'Mesej dihantar. Kami akan membalas melalui e-mel dalam masa 2 hari bekerja.',
+      sent: 'Mesej dihantar. Semak status dalam Sokongan.',
       sendError: 'Permintaan sokongan ditolak. Mesej anda masih di sini.',
       sendUnconfirmed:
         'Kami belum dapat mengesahkan sama ada laporan anda diterima. Mesej anda masih di sini. Cuba hantar semula.',
@@ -306,7 +306,7 @@ export const studentClassesMessages = {
     },
     report: {
       title: '联系支持团队',
-      lead: '我们会在 2 个工作日内发邮件到 {email} 回复你。',
+      lead: '使用 {email} 登录后，可在“支持”中查看回复。',
       topic: '主题',
       message: '内容',
       messageRequired: '请告诉我们遇到了什么问题。',
@@ -318,7 +318,7 @@ export const studentClassesMessages = {
       contextPage: '页面：{page}',
       contextBrowser: '浏览器：{browser}',
       send: '发送消息',
-      sent: '消息已发送。我们会在 2 个工作日内通过邮件回复你。',
+      sent: '消息已发送，可在“支持”中查看进度。',
       sendError: '支持请求被拒绝。你写的内容仍在这里。',
       sendUnconfirmed: '暂时无法确认支持团队是否已收到报告。你写的内容仍在这里，可以重试。',
     },

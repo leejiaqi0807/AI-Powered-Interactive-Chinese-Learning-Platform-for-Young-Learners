@@ -587,9 +587,10 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     void classesComeFromTheCatalogueAndOnlyTheStudentReadsThePlan() throws Exception {
         String adminToken = api.adminToken();
         String classTitle = "Food and Conversation Club " + uniqueSuffix();
+        String token = api.registerStudent(uniqueEmail("plan-classes"));
+        Long joinedClass;
         try (TemporaryClass joined = temporaryPublishedClass(adminToken, classTitle)) {
-            Long joinedClass = joined.id();
-            String token = api.registerStudent(uniqueEmail("plan-classes"));
+            joinedClass = joined.id();
             api.join(token, joinedClass);
             String membership = "/api/v1/students/classes/catalogue/membership";
             Map<String, Object> goal = goal("EVERYDAY", List.of("ORDER_FOOD", "SHORT_CHATS"), "HOURS_1_TO_2", List.of());
@@ -621,6 +622,13 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authGet(PLAN, adminToken))
                     .andExpect(status().isForbidden());
         }
+        JsonNode archived = api.data(mockMvc.perform(api.authGet(PLAN, token))
+                .andExpect(status().isOk()).andReturn()).path("steps").valueStream()
+                .filter(step -> "CLASS".equals(step.path("kind").asText()) && step.path("refId").asLong() == joinedClass)
+                .findFirst().orElseThrow();
+        assertThat(archived.path("status").asText()).isEqualTo("ARCHIVED");
+        assertThat(archived.path("joined").asBoolean()).isTrue();
+        assertThat(archived.hasNonNull("nextLesson")).isFalse();
     }
 
     @Test
@@ -656,6 +664,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.pickedClassId").value(station));
             mockMvc.perform(api.authGet(HOME, token))
                     .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.plan.optionalClass.classId").value(station))
                     .andExpect(jsonPath("$.data.plan.optionalClass.title").value(stationTitle));
 
             // Only a class of the plan can be picked; the pick stays as it was.
@@ -826,6 +835,26 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.next.kind").value("CHECKPOINT"))
                 .andExpect(jsonPath("$.data.next.lessonId").value(checkpointId))
                 .andExpect(jsonPath("$.data.next.inPlan").value(true));
+    }
+
+    @Test
+    void aRestoredPrerequisiteOpensFromThePlanEvenIfItWasAbsentAtSetup() throws Exception {
+        String token = api.registerStudent(uniqueEmail("restored-unit"));
+        JsonNode first = learnPath(token).path("levels").get(0).path("units").get(0);
+        long id = first.required("id").asLong();
+        long lessonId = first.path("lessons").get(0).required("id").asLong();
+        String update = "update learn_units set publish_status = ? where id = ?";
+        jdbc.update(update, "DRAFT", id);
+        try {
+            assertThat(learnUnitNumbers(api.startTravelPlan(token))).doesNotContain(1);
+        } finally {
+            jdbc.update(update, "PUBLISHED", id);
+        }
+        JsonNode restored = plan(token);
+        JsonNode current = learnSteps(restored).findFirst().orElseThrow();
+        assertThat(current.path("nextLesson").required("id").asLong()).isEqualTo(lessonId);
+        assertThat(learnNextTasks(restored)).containsExactly(lessonId);
+        assertThat(home(token).path("next").path("lessonId").asLong()).isEqualTo(lessonId);
     }
 
     /** A unit is done when its required stops are; its bonus chest is optional, so the plan can be complete without it. */

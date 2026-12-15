@@ -62,7 +62,8 @@
           {{ t(hasPublishedLessons ? 'studentHome.pathDoneText' : 'learn.emptyPathMessage') }}
         </p>
       </div>
-      <RouterLink class="btn btn-primary" to="/student/practice">
+      <DailyReviewLink v-if="review" :review="review" />
+      <RouterLink v-else class="btn btn-primary" to="/student/practice">
         {{ t('studentHome.openPractice') }}
       </RouterLink>
     </div>
@@ -73,6 +74,8 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import DailyReviewLink from '@/components/learn/DailyReviewLink.vue'
+import type { DailyReview } from '@/types/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
@@ -88,6 +91,7 @@ import type { HomeNextLesson } from '@/types/plan'
  */
 const props = defineProps<{
   next: HomeNextLesson | null
+  review?: DailyReview | null
   /** The learner has a plan that is still running (its date has not passed). */
   hasPlan: boolean
   firstTime: boolean

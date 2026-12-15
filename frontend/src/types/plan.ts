@@ -37,7 +37,15 @@ export type PlanPace = 'UNDER_30_MIN' | 'MINUTES_30_TO_60' | 'HOURS_1_TO_2' | 'H
 export type PlanFocus = 'LISTENING' | 'SPEAKING' | 'READING' | 'WRITING'
 export type PlanSelfLevel = 'NEW_TO_MANDARIN' | 'A_LITTLE' | 'THE_BASICS' | 'NOT_SURE'
 export type PlanStatus = 'STARTS_TODAY' | 'ON_TRACK' | 'BEHIND' | 'COMPLETE'
-export type StepStatus = 'DONE' | 'IN_PROGRESS' | 'NEXT' | 'LATER' | 'IN_MY_CLASSES' | 'OPTIONAL' | 'UNAVAILABLE'
+export type StepStatus =
+  | 'DONE'
+  | 'IN_PROGRESS'
+  | 'NEXT'
+  | 'LATER'
+  | 'IN_MY_CLASSES'
+  | 'OPTIONAL'
+  | 'ARCHIVED'
+  | 'UNAVAILABLE'
 
 /** A study-time band in minutes a day; the open-ended "2+ hours" has no maximum. */
 export interface PlanPaceBand {
@@ -196,6 +204,7 @@ export interface PlanSummary {
   readonly level: MandarinLevel
   readonly targetLevel: MandarinLevel
   readonly optionalClass: {
+    readonly classId: number
     readonly title: string
     readonly weekFrom: number
     /** The Learn unit the class is best taken after (the class's own setting); null when it has none. */

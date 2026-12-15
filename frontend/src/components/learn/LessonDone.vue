@@ -20,6 +20,9 @@
     <p v-if="!result.passed" class="learn-done-note">
       {{ t('learn.checkpointNotPassed', { need: result.passPercent, got: result.accuracy }) }}
     </p>
+    <p v-else-if="result.dailyReviewRewarded" class="learn-done-note">
+      {{ t('learn.reviewEarned', { xp: result.xp.xpEarned }) }}
+    </p>
     <p v-else-if="result.xp.xpEarned === 0" class="learn-done-note">{{ t('learn.alreadyEarned') }}</p>
     <p class="learn-done-streak">
       <span v-if="week.length" class="learn-done-week" aria-hidden="true">

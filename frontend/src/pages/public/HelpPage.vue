@@ -84,13 +84,18 @@
         >
           <h2 id="help-contact-title" class="card-title">{{ t('shell.footerContact') }}</h2>
 
+          <RouterLink v-if="auth.roles.includes('STUDENT')" class="btn btn-secondary" to="/student/support">
+            {{ t('help.personal') }}
+          </RouterLink>
+          <p v-if="mailPaused" class="callout" role="status">{{ t('help.paused') }}</p>
           <!-- The toast announces the send; the card keeps the confirmation where the form was. -->
           <template v-if="sentEmail !== null">
             <div class="help-sent" data-testid="help-sent">
               <span class="seal help-sent-seal" aria-hidden="true"><IconGlyph name="check" :size="20" /></span>
               <div class="row-list-copy">
                 <h3 class="card-title">{{ t('help.sentTitle') }}</h3>
-                <p>{{ t('help.sentCopy', { email: sentEmail }) }}</p>
+                <p v-if="!mailPaused">{{ t('help.sentCopy', { email: sentEmail }) }}</p>
+                <p v-else>{{ sentEmail }}</p>
               </div>
             </div>
             <div class="form-actions">
@@ -185,6 +190,7 @@
               </button>
             </div>
           </form>
+          <RouterLink v-if="!auth.roles.length" to="/student/support">{{ t('help.personal') }}</RouterLink>
         </section>
       </div>
     </div>
@@ -208,6 +214,7 @@ import { useToast } from '@/composables/useToast'
 import { helpMessages } from '@/plugins/helpMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { appLocale } from '@/plugins/i18n'
+import { useAuthStore } from '@/stores/auth'
 import type { SupportTopic, VisitorSupportMessage } from '@/types/ops'
 import { isNetworkError, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { isValidEmail } from '@/utils/email'
@@ -233,6 +240,7 @@ const TOPICS = [
 
 /** The topics, then the message form. */
 const railTopics = [...TOPICS, { id: 'contact', icon: 'mail', title: 'shell.footerContact' }]
+const auth = useAuthStore()
 const route = useRoute()
 
 const { t } = useLocalMessages({ help: helpMessages, opsLabels: opsLabelMessages })
@@ -248,7 +256,8 @@ const { activeId, pinSection } = usePublicSectionNav(
   () => route.hash,
 )
 // The live-call disclosure follows the live video deployment the server names.
-const { liveVideoDeploymentId } = usePublicPlatformSettings()
+const { settings, liveVideoDeploymentId } = usePublicPlatformSettings()
+const mailPaused = computed(() => settings.value?.emailDeliveryAvailable === false)
 
 function itemAnswer(item: (typeof TOPICS)[number]['items'][number]): string {
   if (item !== 'aiData') return t(`help.${item}Answer`)
@@ -408,7 +417,7 @@ async function submit(): Promise<void> {
     sendFailure.value = null
     sentEmail.value = answer.email
     // Said where the visitor is looking, whatever part of the page is in view (a search may have shortened it).
-    showToast(t('help.sentToast'))
+    showToast(t(mailPaused.value ? 'help.sentTitle' : 'help.sentToast'))
   } catch (reason) {
     sendFailureAttempt.value += 1
     sendFailure.value = {

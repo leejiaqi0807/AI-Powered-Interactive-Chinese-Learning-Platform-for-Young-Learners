@@ -143,6 +143,7 @@ export interface AiQuizGeneratorResponse {
 }
 
 export interface PublicPlatformSettingsResponse {
+  emailDeliveryAvailable?: boolean
   aiDisclaimerText: string
   /**
    * The providers (openai, anthropic, deepseek, openai-compatible) that the AI text and photo features which work now

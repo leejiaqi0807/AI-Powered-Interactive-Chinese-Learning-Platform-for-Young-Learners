@@ -45,13 +45,12 @@ describe('DashboardSidebar navigation', () => {
       'AI Helper',
       'Classes',
       'Progress',
+      'Support',
     ])
     expect(activeLinks(wrapper)).toEqual(['/student/classes'])
     expect(wrapper.get('[data-testid="sidebar-role"]').text()).toBe('Learner')
-    // Learners have no Help & support: they report a problem where it happens.
-    expect(wrapper.findAll('a.sidebar-link')).toHaveLength(6)
-    expect(wrapper.text()).not.toContain('Help & support')
-    expect(wrapper.find('a[href*="support"]').exists()).toBe(false)
+    expect(wrapper.findAll('a.sidebar-link')).toHaveLength(7)
+    expect(wrapper.find('a[href="/student/support"]').exists()).toBe(true)
   })
 
   it('names the role in the interface language', async () => {

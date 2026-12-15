@@ -109,7 +109,7 @@ class TransactionalEmailDispatcherTests {
         var dispatcher = new TransactionalEmailDispatcher(mock(ApplicationEventPublisher.class),
                 (recipient, header, text) -> true, TEXTS);
         for (String language : List.of("en", "ms", "zh-CN")) {
-            var mail = dispatcher.supportReply(EMAIL, language, 1042, "Can't sign in", reply, helpLink);
+            var mail = dispatcher.supportReply(EMAIL, language, 1042, "Can't sign in", reply, helpLink, false);
             assertThat(mail.email()).isEqualTo(EMAIL);
             assertThat(mail.subject()).isEqualTo(subject);
             assertThat(mail.body()).startsWith(reply + LINE + LINE).endsWith(switch (language) {
@@ -118,7 +118,7 @@ class TransactionalEmailDispatcherTests {
                 default -> "For more help with request #1042, use the MandarinSpark contact form.";
             } + LINE + helpLink);
         }
-        var unspecifiedLanguage = dispatcher.supportReply(EMAIL, null, 1042, "Can't\u000Bsign\tin", reply, helpLink);
+        var unspecifiedLanguage = dispatcher.supportReply(EMAIL, null, 1042, "Can't\u000Bsign\tin", reply, helpLink, false);
         assertThat(unspecifiedLanguage.subject()).isEqualTo(subject);
         assertThat(unspecifiedLanguage.body()).endsWith("For more help with request #1042, use the MandarinSpark contact form." + LINE + helpLink);
     }

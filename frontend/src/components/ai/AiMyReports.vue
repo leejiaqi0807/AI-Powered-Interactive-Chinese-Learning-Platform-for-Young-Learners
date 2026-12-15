@@ -2,7 +2,10 @@
   <section class="panel ai-reports" :aria-labelledby="`${baseId}-title`" data-testid="ai-my-reports">
     <header class="ai-reports-head">
       <h2 :id="`${baseId}-title`" class="card-title">{{ t('aiHelper.myReports') }}</h2>
-      <p v-if="totalItems" class="card-subtitle">
+      <RouterLink v-if="reportId" to="/student/ai/ask" class="btn btn-link btn-sm">{{
+        t('aiHelper.allReports')
+      }}</RouterLink>
+      <p v-else-if="totalItems" class="card-subtitle">
         {{ t('aiHelper.myReportsCount', { count: totalItems }, totalItems) }}
       </p>
     </header>
@@ -67,6 +70,8 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+
 import { aiHelperApi } from '@/api/ai'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -79,6 +84,7 @@ import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import type { StudentAiResponseReportResponse } from '@/types/ai'
 import type { AiResponseReportStatus } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
+import { parseRecordId } from '@/utils/recordId'
 import { truncateText } from '@/utils/truncateText'
 
 /** The longest quote a report row shows, its ellipsis included. */
@@ -92,13 +98,27 @@ const REPORT_STATUS_TONES: Readonly<Record<AiResponseReportStatus, PillTone>> = 
 
 const props = defineProps<{ revision: number }>()
 const page = ref(0)
-const resource = useResource(() => aiHelperApi.reports(page.value))
+const route = useRoute()
+const router = useRouter()
+const reportId = computed(() => parseRecordId(route.query.report))
+const resource = useResource(async () => {
+  if (!reportId.value) return aiHelperApi.reports(page.value)
+  const report = await aiHelperApi.getReport(reportId.value)
+  return { items: [report], page: 0, totalItems: 1, totalPages: 1 }
+})
 const { loading, error, reload } = resource
 const { items: reports, totalItems, totalPages, displayedPage, goToPage } = useServerPage(resource, page)
+watch(reportId, () => {
+  resource.replace(null)
+  goToPage(0)
+})
 // A report submitted in any AI Helper tab appears at the start of the history.
 watch(
   () => props.revision,
-  () => goToPage(0),
+  () => {
+    if (reportId.value) void router.replace({ query: { ...route.query, report: undefined } })
+    else goToPage(0)
+  },
 )
 
 const { t } = useLocalMessages({ aiHelper: aiHelperMessages, opsLabels: opsLabelMessages })

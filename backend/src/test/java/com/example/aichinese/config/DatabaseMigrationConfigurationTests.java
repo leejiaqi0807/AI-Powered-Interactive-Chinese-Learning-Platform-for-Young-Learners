@@ -105,9 +105,10 @@ class DatabaseMigrationConfigurationTests {
     }
 
     @Test
-    void oneSchemaDefinesEveryTable() throws IOException {
+    void keepsTheInitialSchemaAndItsOrderedUpgrades() throws IOException {
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
-            assertThat(files.map(path -> path.getFileName().toString())).containsExactly("V1__schema.sql");
+            assertThat(files.map(path -> path.getFileName().toString()).sorted())
+                    .containsExactly("V1__schema.sql", "V2__support_in_app.sql");
         }
     }
 

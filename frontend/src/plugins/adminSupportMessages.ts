@@ -1,4 +1,4 @@
-/** The admin Support queue: Open / Answered / Solved, one request's thread, e-mailed replies, Mark as solved and its Undo. */
+/** The admin Support queue: Open / Answered / Solved, one request's thread, email and in-app replies, Mark as solved and its Undo. */
 export const adminSupportMessages = {
   en: {
     queueLabel: 'Support queue',
@@ -36,6 +36,7 @@ export const adminSupportMessages = {
     reopen: 'Reopen request',
     replyRecorded: 'Reply recorded for request #{number}.',
     deliveryPending: 'Waiting for email confirmation.',
+    deliveryInApp: 'Delivered in Support. Email is turned off.',
     deliveryAccepted: 'Email accepted by the mail server.',
     deliveryUnconfirmed: 'Email delivery could not be confirmed. Check before sending again.',
     refreshDelivery: 'Refresh delivery status',
@@ -89,6 +90,7 @@ export const adminSupportMessages = {
     reopen: 'Buka semula permintaan',
     replyRecorded: 'Balasan direkodkan untuk permintaan #{number}.',
     deliveryPending: 'Menunggu pengesahan e-mel.',
+    deliveryInApp: 'Dihantar dalam Sokongan. E-mel dimatikan.',
     deliveryAccepted: 'Pelayan mel menerima e-mel ini.',
     deliveryUnconfirmed: 'Penghantaran e-mel belum disahkan. Semak sebelum menghantar semula.',
     refreshDelivery: 'Muat semula status penghantaran',
@@ -142,6 +144,7 @@ export const adminSupportMessages = {
     reopen: '重新打开请求',
     replyRecorded: '已记录请求 #{number} 的回复。',
     deliveryPending: '正在等待邮件服务器确认。',
+    deliveryInApp: '已发送至学员的支持页面。邮件功能已关闭。',
     deliveryAccepted: '邮件服务器已接受此邮件。',
     deliveryUnconfirmed: '暂时无法确认邮件是否发出，请先核实再重发。',
     refreshDelivery: '刷新邮件状态',
