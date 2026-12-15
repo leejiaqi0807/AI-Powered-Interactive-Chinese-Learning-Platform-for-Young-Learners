@@ -16,7 +16,8 @@
 .learn-layout {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  /* Leave the road at least 492px on a 1024px desktop, enough for both bends and their labels. */
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 100% - 32rem, 340px);
   grid-template-rows: minmax(0, 1fr);
   align-items: start;
   gap: var(--grid-gap);
@@ -310,6 +311,7 @@
 /* The whole level, disc and name, is one button whose focus ring follows the disc. */
 .learn-level-button {
   position: absolute;
+  width: max-content;
   top: calc(var(--y) - var(--disc-height) / 2);
   left: var(--level-left);
   z-index: 2;
@@ -419,7 +421,7 @@
 }
 
 .learn-level-label {
-  max-width: 200px;
+  max-width: 224px;
   overflow: hidden;
   padding: var(--space-1) var(--space-2-5);
   border-radius: var(--radius-sm);
@@ -561,6 +563,7 @@
 /* A level's card, centred under its name and kept inside the board. It lies over the levels and banners after it. */
 .learn-level-card {
   --card-width: min(280px, calc(100% - 2 * var(--space-2)));
+  scroll-margin-block: var(--space-3);
   position: absolute;
   top: calc(var(--y) + var(--disc-height) / 2 + var(--disc-edge) + 46px);
   left: clamp(
@@ -786,9 +789,22 @@
   line-height: var(--line-height-normal);
 }
 
-/* Small laptops and short viewports: the page scrolls as a whole. The rail stands above the path, whose level and unit
+@media (min-width: 64rem) and (max-width: 75rem) {
+  .learn-rail {
+    padding: var(--space-4);
+  }
+}
+
+/* Keep long names inside the bends without moving the disc off the road. */
+@container (max-width: 32.5rem) {
+  .learn-level-label {
+    translate: clamp(50% + 8px - 50cqw - var(--x), 0px, 50cqw - var(--x) - 50% - 8px) 0;
+  }
+}
+
+/* Narrow and short viewports: the page scrolls as a whole. The rail stands above the path, whose level and unit
    stay pinned under the header when vertical room allows. */
-@media (max-width: 75rem), (max-height: 37.5rem) {
+@media (max-width: 63.9375rem), (max-height: 30rem) {
   .learn-page {
     height: auto;
     margin-bottom: 0;
@@ -821,7 +837,7 @@
   }
 }
 
-@media (max-width: 75rem) and (height > 37.5rem) {
+@media (max-width: 63.9375rem) and (height > 37.5rem) {
   html:has(.learn-path-header) {
     scroll-padding-top: calc(var(--topbar-sticky-offset) + var(--space-20) + var(--space-12));
   }
@@ -835,10 +851,14 @@
   }
 }
 
-@media (width > 48rem) and (max-width: 75rem), (width > 75rem) and (max-height: 37.5rem) {
+@media (width > 48rem) and (max-width: 63.9375rem), (width > 48rem) and (max-height: 30rem) {
   .learn-rail:not(.is-loading) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-4) var(--space-8);
+  }
+
+  .learn-rail-section {
+    align-content: start;
   }
 
   .learn-rail-section + .learn-rail-section {
@@ -846,7 +866,7 @@
     border-top: 0;
   }
 
-  .learn-rail:has(> .learn-rail-section:nth-child(3)) .learn-rail-goal {
+  .learn-rail:has(> .learn-rail-section:nth-child(3):last-child) .learn-rail-goal {
     grid-row: span 2;
   }
 }

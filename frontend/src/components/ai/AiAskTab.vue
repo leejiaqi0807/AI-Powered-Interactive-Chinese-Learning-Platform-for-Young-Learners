@@ -3,15 +3,15 @@
     <section class="panel ai-ask-chat" :aria-labelledby="`${baseId}-title`">
       <header class="section-header">
         <h2 :id="`${baseId}-title`" class="card-title">{{ t('aiHelper.tabAsk') }}</h2>
-        <button
-          v-if="exchanges.length"
-          class="btn btn-secondary btn-sm"
-          type="button"
-          :disabled="asking"
-          @click="newChat"
-        >
-          {{ t('aiHelper.newChat') }}
-        </button>
+        <div v-if="exchanges.length" class="btn-group is-sm">
+          <button v-if="!following" class="btn btn-link btn-sm" type="button" @click="showLatest">
+            <IconGlyph name="chevronDown" :size="16" />
+            {{ t('aiHelper.latestMessage') }}
+          </button>
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="asking" @click="newChat">
+            {{ t('aiHelper.newChat') }}
+          </button>
+        </div>
       </header>
 
       <div
@@ -21,6 +21,7 @@
         :aria-labelledby="`${baseId}-title`"
         :tabindex="exchanges.length ? 0 : undefined"
         aria-live="polite"
+        @scroll.passive="onThreadScroll"
       >
         <StatePanel
           v-if="!exchanges.length"
@@ -217,6 +218,7 @@ const input = ref<HTMLTextAreaElement | null>(null)
 const composer = ref<HTMLDivElement | null>(null)
 const thread = ref<HTMLDivElement | null>(null)
 const exchanges = ref<Exchange[]>([])
+const following = ref(true)
 let sessionId: number | undefined
 const asking = computed(() => exchanges.value.at(-1)?.status === 'pending')
 const { failure, error } = useRequestFailure((reason) => resolveApiError(reason, t('aiHelper.askError')))
@@ -224,6 +226,8 @@ const reportingExchange = shallowRef<Exchange | null>(null)
 let stream: AbortController | null = null
 const stopAsking = () => stream?.abort()
 let activeOnScreen = true
+let threadResize: ResizeObserver | undefined
+let followedTop = 0
 
 const placeholder = computed(() => {
   if (props.blocked === 'limit') return t('aiHelper.limitPlaceholder')
@@ -232,6 +236,10 @@ const placeholder = computed(() => {
 
 onMounted(() => {
   if (question.value) input.value?.focus()
+  if (thread.value && typeof ResizeObserver !== 'undefined') {
+    threadResize = new ResizeObserver(scrollToEnd)
+    threadResize.observe(thread.value)
+  }
 })
 
 onActivated(() => {
@@ -266,9 +274,27 @@ function sendOnEnter(event: KeyboardEvent): void {
   void ask(question.value)
 }
 
-/** Keeps the newest message in view above the composer while the answer streams in. */
+// A learner reading an earlier explanation can pause following the stream by scrolling up.
+function onThreadScroll(): void {
+  const log = thread.value
+  if (activeOnScreen && log && exchanges.value.length) {
+    // An automatic scroll can arrive after a resize, before the observer catches up.
+    if (following.value && log.scrollTop === followedTop) return
+    following.value = log.scrollHeight - log.clientHeight - log.scrollTop <= 4
+  }
+}
+
 function scrollToEnd(): void {
-  if (thread.value) thread.value.scrollTop = exchanges.value.length ? thread.value.scrollHeight : 0
+  if (following.value && activeOnScreen && thread.value) {
+    thread.value.scrollTop = exchanges.value.length ? thread.value.scrollHeight : 0
+    followedTop = thread.value.scrollTop
+  }
+}
+
+function showLatest(): void {
+  following.value = true
+  thread.value?.focus({ preventScroll: true })
+  scrollToEnd()
 }
 
 // Vue batches deltas into one scroll after each render.
@@ -281,6 +307,7 @@ async function ask(text: string): Promise<void> {
     composer.value?.contains(document.activeElement) || thread.value?.contains(document.activeElement),
   )
   const isStale = guardRequest()
+  following.value = true
   failure.value = null
   // A sample sends its own question. Keep any different draft in the composer.
   if (text === question.value) question.value = ''
@@ -341,6 +368,7 @@ async function ask(text: string): Promise<void> {
 }
 
 function newChat(): void {
+  following.value = true
   exchanges.value = []
   sessionId = undefined
   failure.value = null
@@ -357,5 +385,8 @@ function onReported(): void {
   emit('reported')
 }
 
-onBeforeUnmount(stopAsking)
+onBeforeUnmount(() => {
+  threadResize?.disconnect()
+  stopAsking()
+})
 </script>

@@ -32,6 +32,7 @@ test.describe('Practice', () => {
     expectedConsoleErrors,
   }) => {
     expectedConsoleErrors.push(CONNECTION_RESET)
+    await page.setViewportSize({ width: 1024, height: 720 })
     await signInAmira(page)
     const xpBefore = await numberIn(sidebarStatus(page).innerText(), /(\d+) XP/)
     await sidebar(page)
@@ -56,6 +57,7 @@ test.describe('Practice', () => {
     // The sets are listed by level beside the stage; the HSK 2 group folds open.
     const sets = page.getByRole('navigation', { name: 'Practice sets' })
     await sets.getByRole('button', { name: /^HSK 2 \(Survival\)/ }).click()
+    await expect(page.getByRole('button', { name: 'Show meaning' })).toBeInViewport({ ratio: 1 })
     const travelWords = sets.getByRole('link', { name: /^Travel Words/ })
     await expect(travelWords).not.toContainText('In progress')
     // "6 cards · +15 XP": the set's reward.
@@ -66,6 +68,8 @@ test.describe('Practice', () => {
       page.getByRole('heading', { name: /^Travel Words · Flashcards · 6 cards · HSK 2/, level: 2 }),
     ).toBeAttached()
     await expect(sets.getByRole('link', { name: /^Travel Words/ })).toHaveAttribute('aria-current', 'true')
+    await page.reload()
+    await expect(sets.getByRole('link', { name: /^Travel Words/ })).toBeInViewport({ ratio: 1 })
 
     // The front shows the word; Show meaning turns it to the meaning and asks how well she knows it.
     const counter = page.getByText(/^Card \d of 6$/)
@@ -80,6 +84,7 @@ test.describe('Practice', () => {
     await expect(page.getByRole('button', { name: 'Flip back' })).toBeVisible()
     await expect(rating.getByRole('button')).toHaveText(['Still learning', 'Got it'])
     await expect(rating.getByRole('button', { name: 'Still learning' })).toBeFocused()
+    await expect(rating).toBeInViewport({ ratio: 1 })
     // Rating moves on to the next card; Previous goes back to look again, and a new rating replaces the old one.
     await rating.getByRole('button', { name: 'Got it' }).click()
     await expect(counter).toHaveText('Card 2 of 6')

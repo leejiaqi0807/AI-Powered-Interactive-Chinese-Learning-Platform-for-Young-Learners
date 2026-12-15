@@ -29,6 +29,10 @@
   min-height: 0;
 }
 
+.ai-ask-chat > .section-header {
+  min-height: var(--control-height-sm);
+}
+
 .ai-thread,
 .ai-report-list {
   flex: 1 1 0;
@@ -258,10 +262,15 @@
   .ai-ask-chat {
     height: max(24rem, calc(var(--page-content-height) - var(--tab-height) - var(--section-gap)));
   }
+
+  .ai-helper-page:has(> .callout) .ai-ask-chat {
+    height: max(24rem, calc(var(--page-content-height) - 11rem));
+  }
 }
 
 @media (max-height: 37.5rem) {
-  .ai-ask-chat {
+  .ai-ask-chat,
+  .ai-helper-page:has(> .callout) .ai-ask-chat {
     height: auto;
   }
 

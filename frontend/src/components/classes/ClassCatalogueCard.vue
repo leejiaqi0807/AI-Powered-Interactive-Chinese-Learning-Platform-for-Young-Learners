@@ -38,7 +38,7 @@ import ClassAvatar from './ClassAvatar.vue'
 
 /**
  * A class in a catalogue, the same on the public pages and in Find classes, in the order of the UI rules: the class's
- * cover (its tint and initials), its theme tag, the title (the whole card is its link), what the class is about (two
+ * cover (its tint and initials), its theme tag, the title (the whole card is its link), what the class is about (four
  * lines at most) and "5 lessons · best after Unit 4". Slots add a tag beside the theme (`badge`, "In your plan") and an
  * action at the foot, on the card's right edge (`actions`).
  */

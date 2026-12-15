@@ -1,5 +1,5 @@
 <template>
-  <nav class="panel practice-set-list" :aria-label="t('practice.setList')">
+  <nav ref="list" class="panel practice-set-list" :aria-label="t('practice.setList')">
     <div class="input-with-icon">
       <IconGlyph class="input-icon" name="search" :size="16" />
       <input
@@ -65,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -97,6 +97,7 @@ const searchTerm = computed(() => query.value.trim().toLocaleLowerCase())
 const opened = ref(new Set<string>())
 const foldedMatches = ref(new Set<string>())
 const searchField = ref<HTMLInputElement | null>(null)
+const list = useTemplateRef('list')
 
 /** Clear search takes the button away with the empty state, so the focus goes back to the search field. */
 function clearSearch(): void {
@@ -140,6 +141,21 @@ watch(
 )
 
 watch(searchTerm, () => foldedMatches.value.clear())
+
+// A deep link or Next set can select a row below the fold. Scroll only the list, leaving the player in place.
+watch(
+  [list, () => props.selectedId, selectedGroup, () => props.loading],
+  ([panel]) => {
+    const row = panel?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (!panel || !row?.offsetHeight || searchTerm.value) return
+    const bounds = panel.getBoundingClientRect()
+    const current = row.getBoundingClientRect()
+    const inset = panel.clientTop + parseFloat(getComputedStyle(panel).scrollPaddingTop)
+    if (current.top < bounds.top + inset) panel.scrollTop += current.top - bounds.top - inset
+    else if (current.bottom > bounds.bottom - inset) panel.scrollTop += current.bottom - bounds.bottom + inset
+  },
+  { flush: 'post' },
+)
 
 function isOpen(key: string): boolean {
   return searchTerm.value ? !foldedMatches.value.has(key) : opened.value.has(key)

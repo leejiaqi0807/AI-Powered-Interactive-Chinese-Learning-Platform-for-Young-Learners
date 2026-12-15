@@ -19,7 +19,12 @@
 
     <section class="panel admin-table-card">
       <h2 id="admin-audit-table-title" class="sr-only">{{ t('adminAudit.tableLabel') }}</h2>
-      <form class="admin-filters" role="search" :aria-label="t('adminAudit.filtersLabel')" @submit.prevent>
+      <form
+        class="admin-filters admin-audit-filters"
+        role="search"
+        :aria-label="t('adminAudit.filtersLabel')"
+        @submit.prevent
+      >
         <div class="field is-search">
           <label class="field-label" for="admin-audit-search">{{ t('common.search') }}</label>
           <span class="input-with-icon">

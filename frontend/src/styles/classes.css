@@ -131,7 +131,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   outline-offset: var(--focus-ring-offset);
 }
 
-/* What the class is about, in two lines at most; the class page has it in full. */
+/* Keep a short summary together even on the narrowest cards. Longer descriptions continue on the class page. */
 .class-catalogue-card-description {
   display: -webkit-box;
   margin: 0;
@@ -140,8 +140,8 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
 }
 
 .class-catalogue-card-meta {
@@ -789,6 +789,25 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   box-shadow:
     inset 0 0 0 1px var(--border-interactive),
     var(--shadow-md);
+}
+
+.class-flashcard[aria-pressed='true'] {
+  box-shadow:
+    inset 0 0 0 var(--border-width-thick) var(--color-primary-500),
+    var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .class-flashcard > :is(.class-flashcard-word, .class-flashcard-meaning) {
+    animation: class-card-reveal var(--duration-base) var(--ease-out);
+  }
+}
+
+@keyframes class-card-reveal {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
 }
 
 .class-flashcard-word {

@@ -1352,7 +1352,7 @@ body:has(.public-nav) .toast-region {
   display: grid;
   place-items: center;
   min-height: 100vh;
-  padding: var(--space-10);
+  padding: clamp(var(--space-4), 50vh - 18rem, var(--space-10)) var(--space-10);
 }
 
 /* Every short page keeps one card height, so moving between them does not move the card's edges. */
@@ -1881,6 +1881,13 @@ body:has(.public-nav) .toast-region {
     flex-wrap: wrap;
     justify-content: flex-end;
     justify-self: end;
+  }
+}
+
+@media (min-width: 64rem) and (max-height: 44rem) {
+  .auth-entry .auth-panel {
+    gap: var(--space-4);
+    padding-block: var(--space-6);
   }
 }
 

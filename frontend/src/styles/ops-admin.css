@@ -377,6 +377,10 @@
   container-type: inline-size;
 }
 
+.admin-users .admin-filters > .field:not(.is-search) {
+  flex-basis: 9.5rem;
+}
+
 .admin-users-table {
   min-width: 30rem;
 }
@@ -430,9 +434,7 @@
 }
 
 .admin-cell-line {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* AI reports: what was asked, what the AI answered and the student's note */
@@ -482,6 +484,21 @@
 
 .admin-ai-log {
   min-width: 0;
+}
+
+.admin-ai-usage .admin-table-card,
+.admin-table-card:has(.admin-audit-filters) {
+  container-type: inline-size;
+}
+
+@container (max-width: 40rem) {
+  .admin-ai-log :is(th, td):not(:first-child) {
+    padding-left: var(--space-2);
+  }
+
+  .admin-ai-log :is(th, td):not(:last-child) {
+    padding-right: var(--space-2);
+  }
 }
 
 .admin-ai-log .admin-cell-strong {
@@ -735,6 +752,30 @@
 
 /* Audit log */
 
+/* Keep the date range together and the action and email filters side by side. */
+@container (min-width: 40rem) {
+  .admin-audit-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-audit-filters > .field-error {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (40rem <= width < 56rem) {
+  .admin-audit-filters > .field:last-of-type {
+    grid-column: span 2;
+  }
+}
+
+@container (min-width: 56rem) {
+  .admin-audit-filters {
+    grid-template-columns: minmax(14rem, 1fr) repeat(2, 9.5rem) minmax(10rem, 0.8fr) minmax(10rem, 0.9fr);
+  }
+}
+
 .admin-audit-col-category {
   width: 140px;
 }
@@ -772,11 +813,6 @@
 
   .admin-insights-grid > :first-child {
     grid-column: 1 / -1;
-  }
-
-  .admin-classes-table .admin-cell-line {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 }
 
