@@ -100,6 +100,18 @@ input[type='radio'] {
   outline: none;
 }
 
+/* Route changes and question changes move focus here. Keep the cue near the start of the content
+   instead of drawing a rectangle around an entire page or an entire line of otherwise empty space. */
+#main-content:not(.system-card):focus-visible {
+  outline: none;
+  box-shadow: inset 0 var(--border-width-focus) var(--focus-ring-color);
+}
+
+:is(.focus-title, .focus-headline, .practice-done-title)[tabindex='-1']:focus-visible {
+  outline: none;
+  box-shadow: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-0-5)) var(--focus-ring-color);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -555,7 +567,8 @@ a.sidebar-status:hover {
   width: 100%;
   max-width: var(--focus-column);
   margin: 0 auto;
-  padding-top: var(--focus-stage-top, var(--space-16));
+  /* Keep the stage steady across questions, but give back upper whitespace before the last answer hits the footer. */
+  padding-top: min(var(--focus-stage-top, var(--space-16)), max(var(--space-6), 50vh - 18rem));
 }
 
 .focus-title {
@@ -580,6 +593,8 @@ a.sidebar-status:hover {
   display: grid;
   align-items: center;
   min-height: var(--focus-footer-height);
+  max-height: 45vh;
+  overflow-y: auto;
   padding: var(--space-4) var(--page-gutter);
   border-top: 1px solid var(--border-subtle);
   background: var(--surface-card);
@@ -1071,7 +1086,7 @@ a.sidebar-status:hover {
 .btn-accent:is(:disabled, [aria-disabled='true']),
 .btn-danger:is(:disabled, [aria-disabled='true']) {
   color: var(--text-on-primary);
-  background: var(--color-ink-400);
+  background: var(--color-ink-500);
 }
 
 .btn-accent[aria-busy='true']:is(:disabled, [aria-disabled='true']) {
@@ -2699,6 +2714,8 @@ a.sidebar-status:hover {
 
   .focus-footer {
     position: static;
+    max-height: none;
+    overflow-y: visible;
     margin: var(--space-6) calc(50% - 50cqi - var(--page-gutter)) 0;
     box-shadow: none;
   }
@@ -2725,6 +2742,11 @@ a.sidebar-status:hover {
 /* Windows High Contrast / Forced Colors: kept after all foundation component rules so equal-specificity rules cannot
    silently overwrite these borders, focus rings or Highlight fills. */
 @media (forced-colors: active) {
+  #main-content:not(.system-card):focus-visible,
+  :is(.focus-title, .focus-headline, .practice-done-title)[tabindex='-1']:focus-visible {
+    outline: var(--border-width-focus) solid Highlight;
+  }
+
   :is(.input, .select, .textarea):focus {
     outline: var(--border-width-focus) solid Highlight;
     outline-offset: var(--focus-ring-offset);

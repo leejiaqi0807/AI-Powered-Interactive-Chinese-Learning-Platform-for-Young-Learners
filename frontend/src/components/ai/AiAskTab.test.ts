@@ -67,6 +67,26 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('What does 加油 mean?')
   })
 
+  it('keeps the reading position during streaming until the learner returns to the latest message', async () => {
+    const stream = mockAbortableStream()
+    const wrapper = mountAsk()
+    const log = wrapper.get<HTMLElement>('[role="log"]')
+    Object.defineProperties(log.element, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } })
+    await askQuestion(wrapper, 'How do I order tea?')
+    log.element.scrollTop = 120
+    await log.trigger('scroll')
+    stream.emitDelta('Here is another example.')
+    await flushPromises()
+    expect(log.element.scrollTop).toBe(120)
+    const latest = wrapper.get('.section-header .btn-link')
+    expect(latest.text()).toBe('Latest message')
+    await latest.trigger('click')
+    expect(log.element.scrollTop).toBe(900)
+    expect(wrapper.find('.section-header .btn-link').exists()).toBe(false)
+    await wrapper.get('[data-testid="ai-ask-stop"]').trigger('click')
+    await flushPromises()
+  })
+
   it.each([true, false])('keeps an unsent draft when trying a sample question (success=%s)', async (success) => {
     if (success) api.chatStream.mockResolvedValue({ aiResponse: 'Sample answer', status: 'SUCCESS' })
     else api.chatStream.mockRejectedValue(new Error('offline'))

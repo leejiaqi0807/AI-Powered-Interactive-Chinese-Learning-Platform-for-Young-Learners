@@ -168,8 +168,13 @@
   grid-area: state;
   align-self: center;
   justify-self: start;
+  width: max-content;
   min-width: 0;
   max-width: 100%;
+}
+
+.ai-talk-state .status-pill {
+  white-space: normal;
 }
 
 .ai-talk-voice {
@@ -844,29 +849,58 @@
 }
 
 /* Talk responsive & High Contrast overrides colocated with base rules */
-@media (min-width: 64rem) and (max-height: 37.5rem) {
+@media (min-width: 64rem) and (max-height: 50rem) {
   .ai-helper-page > .ai-talk {
-    min-height: 28rem;
-    max-height: none;
+    min-height: 26rem;
+  }
+
+  .ai-talk-stage,
+  .ai-talk-rail {
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
   }
 
   .ai-talk-rail {
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
-  .ai-talk-rail,
-  .ai-talk-scenarios {
+  .ai-talk-history {
+    min-height: 5.5rem;
+  }
+
+  .ai-talk-middle,
+  .ai-talk-scenarios,
+  .ai-talk-history,
+  .ai-talk-reply {
     gap: var(--space-2);
   }
 
-  .ai-talk-scenarios {
-    padding-bottom: var(--space-2);
+  .ai-talk-middle {
+    padding-top: 0;
+  }
+
+  .ai-talk-end {
+    gap: var(--space-1);
+    padding-top: var(--space-2);
   }
 
   .ai-talk-scenarios .filter-chip {
     min-height: 34px;
     padding-block: var(--space-1);
+  }
+}
+
+@media (min-width: 64rem) and (max-height: 37.5rem) {
+  .ai-helper-page > .ai-talk {
+    max-height: none;
+  }
+
+  .ai-talk-rail {
+    overscroll-behavior: contain;
+  }
+
+  .ai-talk-scenarios {
+    padding-bottom: var(--space-2);
   }
 
   .ai-talk-history {
@@ -876,11 +910,6 @@
 
   .ai-talk-rail .ai-transcript {
     overflow-y: visible;
-  }
-
-  .ai-talk-end {
-    gap: var(--space-1);
-    padding-top: var(--space-2);
   }
 }
 

@@ -9,6 +9,33 @@
   white-space: nowrap;
 }
 
+/* A long practice note can use two lines beside the tabs. Keep the quota badge free to wrap to its own row. */
+@media (min-width: 64rem) and (max-width: 75rem) {
+  .ai-helper-page .route-tabs-row:has(.route-tabs-note:only-child) {
+    display: grid;
+    grid-template-columns: fit-content(85%) minmax(0, 1fr);
+  }
+
+  .ai-helper-page .route-tabs {
+    column-gap: var(--space-4);
+  }
+}
+
+@media (min-width: 64rem) and (max-height: 50rem) {
+  .ai-helper-page {
+    gap: var(--space-3);
+  }
+
+  .ai-helper-page > .callout {
+    padding-block: var(--space-2);
+  }
+
+  .ai-helper-page > .callout .btn-link {
+    min-height: var(--space-6);
+    font-size: inherit;
+  }
+}
+
 /* Shared two-column rail layout (Ask, Voice, Talk summary) */
 .ai-ask,
 .ai-voice,

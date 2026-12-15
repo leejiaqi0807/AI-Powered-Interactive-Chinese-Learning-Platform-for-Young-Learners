@@ -48,6 +48,7 @@ const guidanceOpen = ref(false)
 .ai-notice-link {
   display: inline-flex;
   align-items: center;
+  min-height: var(--space-6);
   gap: var(--space-1);
   padding: 0;
   border: 0;
@@ -60,9 +61,10 @@ const guidanceOpen = ref(false)
   cursor: pointer;
 }
 
-.ai-notice-link:hover {
+.ai-notice-link:is(:hover, :focus-visible) {
   color: var(--text-link-hover);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .ai-notice-link:focus-visible {

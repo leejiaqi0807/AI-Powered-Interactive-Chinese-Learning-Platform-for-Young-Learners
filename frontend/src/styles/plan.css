@@ -1004,7 +1004,13 @@
   line-height: var(--line-height-normal);
 }
 
-a.plan-task-title:hover {
+a.plan-task-title {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-6);
+}
+
+a.plan-task-title:is(:hover, :focus-visible) {
   color: var(--text-link);
   text-decoration: underline;
 }

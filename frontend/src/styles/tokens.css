@@ -120,7 +120,7 @@
   /* Text */
   --text-primary: var(--color-ink-900);
   --text-secondary: var(--color-ink-600);
-  --text-disabled: var(--color-ink-400);
+  --text-disabled: var(--color-ink-500);
   --text-on-primary: var(--color-white);
   --text-on-accent: var(--color-ink-900);
   --text-on-dark: var(--color-white);
@@ -291,6 +291,19 @@
     --page-top: var(--space-5);
     --page-gap: var(--space-5);
     --grid-gap: var(--space-4);
+  }
+}
+
+/* Leave room for the answer and the action row on a laptop, including when the browser has a bookmarks bar. */
+@media (min-width: 64rem) and (max-height: 50rem) {
+  :root {
+    --page-top: var(--space-5);
+    --page-gap: var(--space-5);
+    --page-bottom: var(--space-6);
+    --card-padding: var(--space-5);
+    --grid-gap: var(--space-5);
+    --focus-bar-top: var(--space-6);
+    --focus-footer-height: var(--space-24);
   }
 }
 

@@ -31,12 +31,20 @@
     <template v-else>
       <!-- The chips carry the counts; the heading names the stage for assistive technology. -->
       <h2 :id="titleId" class="sr-only">{{ t('practice.mistakesToFix', { count: counts.all }, counts.all) }}</h2>
-      <FilterChips
-        :model-value="source"
-        :label="t('practice.mistakeFilter')"
-        :options="filters"
-        @update:model-value="setSource"
-      />
+      <div class="practice-review-actions">
+        <FilterChips
+          :model-value="source"
+          :label="t('practice.mistakeFilter')"
+          :options="filters"
+          @update:model-value="setSource"
+        />
+        <div class="practice-footer-end">
+          <p class="practice-mistakes-call">{{ reviewLine }}</p>
+          <RouterLink class="btn btn-primary" :to="{ name: 'student-practice-review' }" data-testid="start-review">
+            <IconGlyph name="retry" :size="16" />{{ t('practice.startReview') }}
+          </RouterLink>
+        </div>
+      </div>
 
       <StatePanel
         v-if="mistakes.error.value"
@@ -76,15 +84,6 @@
           {{ t('practice.moreMistakes', { more: moreCount }) }}
         </p>
       </template>
-
-      <div class="practice-footer">
-        <p class="practice-mistakes-call">{{ reviewLine }}</p>
-        <div class="practice-footer-end">
-          <RouterLink class="btn btn-primary" :to="{ name: 'student-practice-review' }" data-testid="start-review">
-            <IconGlyph name="retry" :size="16" />{{ t('practice.startReview') }}
-          </RouterLink>
-        </div>
-      </div>
     </template>
   </section>
 </template>

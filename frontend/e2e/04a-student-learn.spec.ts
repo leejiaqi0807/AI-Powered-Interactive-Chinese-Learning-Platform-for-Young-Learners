@@ -207,10 +207,35 @@ test.describe('Home and Learn', () => {
     await mapLevel(page, 3, NEXT_LESSON, 'current').click()
     const card = page.getByRole('dialog', { name: NEXT_LESSON })
     await expect(card).toContainText('About 4 min')
+    // Shortening the window must keep the action inside the map's own scroll area.
+    await page.setViewportSize({ width: 1024, height: 675 })
+    await expect(card).toBeInViewport({ ratio: 1 })
+    await expect
+      .poll(() =>
+        page
+          .locator('.learn-level-label')
+          .evaluateAll((labels) =>
+            labels.filter((label) => label.scrollWidth > label.clientWidth + 1).map((label) => label.textContent),
+          ),
+      )
+      .toEqual([])
     await card.getByRole('link', { name: 'Start · +10 XP' }).click()
 
     await expect(page).toHaveURL(/\/student\/learn\/lessons\/\d+$/)
     await expect(page.getByRole('heading', { name: NEXT_LESSON, level: 1 })).toBeVisible()
+
+    // Simulate a multi-line explanation. At the end of the page the last option still clears the fixed footer.
+    const lastAnswer = page.getByRole('list', { name: 'Answers' }).getByRole('button').last()
+    await expect(lastAnswer).toBeVisible()
+    await page.addStyleTag({ content: '.focus-footer { min-height: 220px; }' })
+    await expect
+      .poll(async () => {
+        await page.locator('html').evaluate((root) => root.scrollTo(0, root.scrollHeight))
+        const answer = await lastAnswer.boundingBox()
+        const footer = await page.getByTestId('check-bar').boundingBox()
+        return !!answer && !!footer && answer.y + answer.height <= footer.y
+      })
+      .toBe(true)
   })
 
   test('Amira finishes her next lesson, and her XP and today’s goal go up', async ({ page }) => {

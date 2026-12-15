@@ -203,13 +203,22 @@ watch(
     if (!level) return
     const card = level.querySelector<HTMLElement>('.learn-level-card')
     card?.focus({ preventScroll: true })
-    card?.scrollIntoView?.({ block: 'nearest' })
+    const reveal = () => card?.scrollIntoView?.({ block: 'nearest' })
+    reveal()
+    // The map can change size after the window resizes, e.g. when the side rail or header reflows.
+    const map = level.closest('.learn-path-scroll')
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reveal)
+    if (map) observer?.observe(map)
+    if (card) observer?.observe(card)
     // The click may have removed part of its original target during rendering.
     const closeOutside = (event: MouseEvent) => {
       if (!event.composedPath().includes(level)) open.value = null
     }
     document.addEventListener('click', closeOutside)
-    cleanup(() => document.removeEventListener('click', closeOutside))
+    cleanup(() => {
+      observer?.disconnect()
+      document.removeEventListener('click', closeOutside)
+    })
   },
   { flush: 'post' },
 )

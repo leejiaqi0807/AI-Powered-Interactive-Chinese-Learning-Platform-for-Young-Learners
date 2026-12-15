@@ -3,6 +3,7 @@
 
 /* The section fills the content column to the bottom of the window; the stage takes what the tabs and the goal leave. */
 .practice-page {
+  --practice-header: calc(var(--tab-height) + var(--space-5) + 2 * var(--page-gap));
   min-height: var(--page-content-height);
 }
 
@@ -89,7 +90,9 @@
   top: calc(var(--topbar-sticky-offset) + var(--space-4));
   display: grid;
   gap: var(--space-4);
-  max-height: calc(100vh - var(--topbar-sticky-offset) - var(--space-8));
+  /* Expanding a group or wrapping status labels should never push the player's controls below the fold. */
+  max-height: max(20rem, calc(var(--page-content-height) - var(--practice-header)));
+  scroll-padding-block: var(--space-2);
   padding: var(--space-4);
   overflow-y: auto;
   scrollbar-width: thin;
@@ -241,6 +244,8 @@
 
 .practice-footer-end {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
@@ -505,7 +510,11 @@
     opacity var(--duration-fast) var(--ease-standard);
 }
 
-.practice-flip-enter-from,
+.practice-flip-enter-from {
+  opacity: 0;
+  transform: perspective(900px) rotateY(-70deg);
+}
+
 .practice-flip-leave-to {
   opacity: 0;
   transform: perspective(900px) rotateY(70deg);
@@ -881,6 +890,18 @@
 }
 
 /* Mistakes: the source filters with their counts, rows on a sunken fill, and the review's one line by its button */
+.practice-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.practice-review-actions .practice-footer-end {
+  flex: 1 1 20rem;
+}
+
 .practice-mistake-list {
   display: grid;
   gap: var(--space-3);
@@ -932,6 +953,27 @@
 }
 
 /* Responsive */
+@media (min-width: 64rem) and (max-height: 50rem) {
+  .practice-page {
+    --page-gap: var(--space-4);
+  }
+
+  .practice-player {
+    min-height: 22rem;
+    gap: var(--space-3);
+  }
+
+  .practice-stage .learn-question,
+  .practice-stage .learn-options {
+    gap: var(--space-2);
+  }
+
+  .practice-card,
+  .practice-card-face {
+    padding-block: var(--space-4);
+  }
+}
+
 @media (max-width: 75rem) {
   .practice-workspace {
     --practice-list-width: clamp(11rem, 30%, 15.5rem);
@@ -955,19 +997,21 @@
   }
 }
 
-/* A narrow stage (a small window, the set list beside it) puts the answers in one column. */
+/* Leave room for two columns of answers and the verdict on compact desktops. */
 @container (max-width: 35rem) {
-  .practice-stage .learn-options,
   .practice-trace {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 144px minmax(0, 1fr);
+    gap: var(--space-4);
   }
 
-  .practice-trace {
-    gap: var(--space-4);
+  .practice-trace-tiles .hanzi-tile {
+    --hanzi-tile-size: 64px;
   }
 
   .practice-stage .option-row {
     min-height: 60px;
+    gap: var(--space-2);
+    padding-inline: var(--space-2-5);
   }
 
   .practice-match {
@@ -978,6 +1022,13 @@
     grid-template-columns: var(--space-5) minmax(0, 1fr) var(--space-5);
     gap: var(--space-2);
     padding-inline: var(--space-2-5);
+  }
+}
+
+@container (max-width: 26rem) {
+  .practice-stage .learn-options,
+  .practice-trace {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

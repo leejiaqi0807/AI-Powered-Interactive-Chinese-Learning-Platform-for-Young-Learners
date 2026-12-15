@@ -520,18 +520,6 @@
   }
 }
 
-@media (height > 37.5rem) {
-  html:has(.learn-checkbar:is(.is-correct, .is-wrong)),
-  html:has(.learn-checkbar .hint-panel-card) {
-    --focus-footer-clearance: 224px;
-  }
-
-  .learn-checkbar {
-    max-height: 45vh;
-    overflow-y: auto;
-  }
-}
-
 @media (forced-colors: active) {
   .learn-rank-medal,
   .learn-checkbar.is-correct .learn-checkbar-icon {
