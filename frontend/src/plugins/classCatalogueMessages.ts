@@ -14,6 +14,8 @@ export const classCatalogueMessages = {
     pagination: 'Class pages',
     lessons: '1 lesson | {count} lessons',
     bestAfterInline: 'best after Unit {unit}',
+    level: { starter: 'Starter', beginner: 'Beginner', elementary: 'Elementary' },
+    studyTime: 'about {minutes} min',
     detail: {
       whatsInside: 'What’s inside',
       lockedNote: 'Create a free account to open the lessons.',
@@ -48,6 +50,8 @@ export const classCatalogueMessages = {
     pagination: 'Halaman kelas',
     lessons: '{count} pelajaran',
     bestAfterInline: 'terbaik selepas Unit {unit}',
+    level: { starter: 'Asas', beginner: 'Pemula', elementary: 'Peringkat awal' },
+    studyTime: 'sekitar {minutes} minit',
     detail: {
       whatsInside: 'Kandungan kelas',
       lockedNote: 'Cipta akaun percuma untuk membuka pelajaran.',
@@ -82,6 +86,8 @@ export const classCatalogueMessages = {
     pagination: '课堂分页',
     lessons: '{count} 节课时',
     bestAfterInline: '建议学完第 {unit} 单元后学习',
+    level: { starter: '零基础', beginner: '入门', elementary: '初级' },
+    studyTime: '约 {minutes} 分钟',
     detail: {
       whatsInside: '课堂内容',
       lockedNote: '创建免费账号后即可打开课时。',

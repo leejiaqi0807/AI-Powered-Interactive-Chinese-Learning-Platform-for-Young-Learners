@@ -84,7 +84,7 @@ public class StudentClassService {
         return joined.stream().map(course -> {
             ClassProgress state = progressByClass.get(course.getId());
             boolean archived = course.getContentStatus() == ContentStatus.ARCHIVED;
-            return new ClassResponses.MyClassCard(state.summary(course), state.completed(), state.percent(),
+            return new ClassResponses.MyClassCard(state.summary(), state.completed(), state.percent(),
                     state.rows(), archived ? null : state.nextStep(), archived,
                     course.getArchivedAt());
         }).toList();
@@ -167,7 +167,7 @@ public class StudentClassService {
                 enrolmentView(enrolment),
                 archived,
                 coursePackage.getArchivedAt(),
-                classProgress.summary(coursePackage),
+                classProgress.summary(),
                 List.of(),
                 classProgress.completed(),
                 archived ? null : classProgress.nextStep(),
@@ -176,6 +176,7 @@ public class StudentClassService {
 
     /** The learner's progress in one class: units with lesson rows, the open lessons ({@code rows}) and the next step. */
     private record ClassProgress(
+            ClassResponses.ClassCard summary,
             List<ClassResponses.UnitProgress> units,
             List<ClassResponses.LessonProgressRow> rows,
             int completed,
@@ -187,10 +188,6 @@ public class StudentClassService {
 
         int percent() {
             return RewardRules.progressPercent(completed, lessonCount());
-        }
-
-        ClassResponses.ClassCard summary(CoursePackage coursePackage) {
-            return ClassCatalogueService.card(coursePackage, lessonCount());
         }
     }
 
@@ -205,12 +202,14 @@ public class StudentClassService {
         Map<Long, ClassProgressService.LessonState> states = progress.lessonStates(student, candidates);
         Map<Long, ClassProgress> result = new HashMap<>();
         for (CoursePackage course : classes) {
-            result.put(course.getId(), classProgress(unitsByClass.getOrDefault(course.getId(), List.of()), lessonsByUnit, states));
+            result.put(course.getId(), classProgress(course, unitsByClass.getOrDefault(course.getId(), List.of()),
+                    lessonsByUnit, states));
         }
         return result;
     }
 
     private static ClassProgress classProgress(
+            CoursePackage course,
             List<LearningModule> units,
             Map<Long, List<Lesson>> lessonsByUnit,
             Map<Long, ClassProgressService.LessonState> states) {
@@ -249,7 +248,9 @@ public class StudentClassService {
             }
             completed += unitCompleted;
         }
-        return new ClassProgress(unitViews, rows, completed, nextStep);
+        var ids = rows.stream().map(ClassResponses.LessonProgressRow::id).toList();
+        var card = ClassCatalogueService.card(course, ids, id -> states.get(id).video());
+        return new ClassProgress(card, unitViews, rows, completed, nextStep);
     }
 
     // Lesson page

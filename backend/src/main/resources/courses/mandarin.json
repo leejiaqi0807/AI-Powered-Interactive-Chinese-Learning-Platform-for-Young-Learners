@@ -1,0 +1,884 @@
+[
+  {
+    "title": "First meetings in Mandarin",
+    "topic": "Daily life",
+    "bestAfterUnit": 1,
+    "description": "Greet a teacher or a friend, introduce yourself by name and count to 100. Finish by describing your family in a short conversation.",
+    "units": [
+      {
+        "title": "Meeting someone new",
+        "lessons": [
+          {
+            "title": "Greetings across the day",
+            "video": { "id": "N443C6HwE7g", "author": "ChineseFor.Us - Learn Mandarin Chinese Online", "seconds": 144 },
+            "phrases": [
+              { "chinese": "你好！", "pinyin": "Nǐ hǎo!", "meaning": "Hello!" },
+              { "chinese": "老师，您好！", "pinyin": "Lǎoshī, nín hǎo!", "meaning": "Hello, teacher!" },
+              { "chinese": "早上好！", "pinyin": "Zǎoshang hǎo!", "meaning": "Good morning!" },
+              { "chinese": "晚上好！", "pinyin": "Wǎnshang hǎo!", "meaning": "Good evening!" },
+              { "chinese": "明天见！", "pinyin": "Míngtiān jiàn!", "meaning": "See you tomorrow!" }
+            ],
+            "pairs": [
+              { "chinese": "您", "pinyin": "nín", "meaning": "you (polite)" },
+              { "chinese": "早上", "pinyin": "zǎoshang", "meaning": "morning" },
+              { "chinese": "晚上", "pinyin": "wǎnshang", "meaning": "evening" },
+              { "chinese": "明天", "pinyin": "míngtiān", "meaning": "tomorrow" }
+            ],
+            "trace": [
+              { "chinese": "早", "pinyin": "zǎo", "meaning": "early" },
+              { "chinese": "见", "pinyin": "jiàn", "meaning": "see" }
+            ],
+            "scenario": {
+              "prompt": "You meet your teacher. Which greeting uses the polite form of “you”?",
+              "answer": "老师，您好！",
+              "explanation": "您 shows respect when addressing one person."
+            },
+            "gap": { "sentence": "明天见！", "answer": "明天" }
+          },
+          {
+            "title": "Introducing yourself by name",
+            "video": { "id": "McZW0iDsZns", "author": "ChineseFor.Us - Learn Mandarin Chinese Online", "seconds": 559 },
+            "phrases": [
+              { "chinese": "我姓林。", "pinyin": "Wǒ xìng Lín.", "meaning": "My surname is Lin." },
+              { "chinese": "我叫林雨。", "pinyin": "Wǒ jiào Lín Yǔ.", "meaning": "My name is Lin Yu." },
+              { "chinese": "你叫什么名字？", "pinyin": "Nǐ jiào shénme míngzi?", "meaning": "What is your name?" },
+              { "chinese": "您贵姓？", "pinyin": "Nín guìxìng?", "meaning": "May I ask your surname?" },
+              { "chinese": "很高兴认识你。", "pinyin": "Hěn gāoxìng rènshi nǐ.", "meaning": "Nice to meet you." }
+            ],
+            "pairs": [
+              { "chinese": "姓", "pinyin": "xìng", "meaning": "surname" },
+              { "chinese": "叫", "pinyin": "jiào", "meaning": "be called" },
+              { "chinese": "名字", "pinyin": "míngzi", "meaning": "name" },
+              { "chinese": "认识", "pinyin": "rènshi", "meaning": "get to know" }
+            ],
+            "trace": [
+              { "chinese": "我", "pinyin": "wǒ", "meaning": "I" },
+              { "chinese": "叫", "pinyin": "jiào", "meaning": "be called" }
+            ],
+            "scenario": {
+              "prompt": "A host asks “您贵姓？” Give just your surname.",
+              "answer": "我姓林。",
+              "explanation": "姓 introduces a family name. 叫 can introduce a full name."
+            },
+            "gap": { "sentence": "你叫什么名字？", "answer": "名字" }
+          }
+        ]
+      },
+      {
+        "title": "Numbers and family",
+        "lessons": [
+          {
+            "title": "Counting from one to a hundred",
+            "video": { "id": "Vwg7FjkghHc", "author": "ChineseFor.Us - Learn Mandarin Chinese Online", "seconds": 848 },
+            "phrases": [
+              { "chinese": "一、二、三。", "pinyin": "Yī, èr, sān.", "meaning": "One, two, three." },
+              { "chinese": "这是十。", "pinyin": "Zhè shì shí.", "meaning": "This is ten." },
+              { "chinese": "这是十二。", "pinyin": "Zhè shì shí’èr.", "meaning": "This is twelve." },
+              { "chinese": "这是二十。", "pinyin": "Zhè shì èrshí.", "meaning": "This is twenty." },
+              { "chinese": "这是九十九。", "pinyin": "Zhè shì jiǔshíjiǔ.", "meaning": "This is ninety-nine." }
+            ],
+            "pairs": [
+              { "chinese": "十", "pinyin": "shí", "meaning": "ten" },
+              { "chinese": "十二", "pinyin": "shí’èr", "meaning": "twelve" },
+              { "chinese": "二十", "pinyin": "èrshí", "meaning": "twenty" },
+              { "chinese": "一百", "pinyin": "yìbǎi", "meaning": "one hundred" }
+            ],
+            "trace": [
+              { "chinese": "十", "pinyin": "shí", "meaning": "ten" },
+              { "chinese": "百", "pinyin": "bǎi", "meaning": "hundred" }
+            ],
+            "scenario": {
+              "prompt": "Your partner points to 20. Read that number aloud.",
+              "answer": "这是二十。",
+              "explanation": "A digit before 十 counts tens. A digit after it counts ones."
+            },
+            "gap": { "sentence": "这是十二。", "answer": "十二" }
+          },
+          {
+            "title": "Introducing your family",
+            "video": { "id": "P9bfssO_F4s", "author": "Learn Chinese Online", "seconds": 304 },
+            "phrases": [
+              { "chinese": "你家有几口人？", "pinyin": "Nǐ jiā yǒu jǐ kǒu rén?", "meaning": "How many people are in your family?" },
+              { "chinese": "我家有四口人。", "pinyin": "Wǒ jiā yǒu sì kǒu rén.", "meaning": "There are four people in my family." },
+              { "chinese": "这是我妈妈。", "pinyin": "Zhè shì wǒ māma.", "meaning": "This is my mother." },
+              { "chinese": "我爸爸是老师。", "pinyin": "Wǒ bàba shì lǎoshī.", "meaning": "My father is a teacher." },
+              { "chinese": "我有一个妹妹。", "pinyin": "Wǒ yǒu yí ge mèimei.", "meaning": "I have a younger sister." }
+            ],
+            "pairs": [
+              { "chinese": "家", "pinyin": "jiā", "meaning": "family" },
+              { "chinese": "口", "pinyin": "kǒu", "meaning": "counter for family members" },
+              { "chinese": "妈妈", "pinyin": "māma", "meaning": "mother" },
+              { "chinese": "妹妹", "pinyin": "mèimei", "meaning": "younger sister" }
+            ],
+            "trace": [
+              { "chinese": "口", "pinyin": "kǒu", "meaning": "mouth" },
+              { "chinese": "人", "pinyin": "rén", "meaning": "person" }
+            ],
+            "scenario": {
+              "prompt": "Someone asks “你家有几口人？” Say there are four of you.",
+              "answer": "我家有四口人。",
+              "explanation": "Use a number followed by 口人 when counting people in a family."
+            },
+            "gap": { "sentence": "我爸爸是老师。", "answer": "老师" }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Mandarin for the classroom",
+    "topic": "Study or exchange",
+    "bestAfterUnit": 3,
+    "description": "Introduce your background to an exchange partner, explain which languages you speak and ask a teacher to repeat an instruction. Read a timetable together.",
+    "units": [
+      {
+        "title": "Getting to know a classmate",
+        "lessons": [
+          {
+            "title": "Home countries and nationalities",
+            "video": { "id": "9Eth2OctZ9I", "author": "ChineseFor.Us - Learn Mandarin Chinese Online", "seconds": 504 },
+            "phrases": [
+              { "chinese": "你是哪国人？", "pinyin": "Nǐ shì nǎ guó rén?", "meaning": "What is your nationality?" },
+              { "chinese": "我是马来西亚人。", "pinyin": "Wǒ shì Mǎláixīyà rén.", "meaning": "I am Malaysian." },
+              { "chinese": "他是中国人。", "pinyin": "Tā shì Zhōngguó rén.", "meaning": "He is Chinese." },
+              { "chinese": "她来自新加坡。", "pinyin": "Tā láizì Xīnjiāpō.", "meaning": "She comes from Singapore." },
+              { "chinese": "你也来自马来西亚吗？", "pinyin": "Nǐ yě láizì Mǎláixīyà ma?", "meaning": "Are you also from Malaysia?" }
+            ],
+            "pairs": [
+              { "chinese": "哪", "pinyin": "nǎ", "meaning": "which" },
+              { "chinese": "中国", "pinyin": "Zhōngguó", "meaning": "China" },
+              { "chinese": "来自", "pinyin": "láizì", "meaning": "come from" },
+              { "chinese": "也", "pinyin": "yě", "meaning": "also" }
+            ],
+            "trace": [
+              { "chinese": "国", "pinyin": "guó", "meaning": "country" },
+              { "chinese": "中", "pinyin": "zhōng", "meaning": "middle" }
+            ],
+            "scenario": {
+              "prompt": "Ask a new classmate about their nationality without guessing a country.",
+              "answer": "你是哪国人？",
+              "explanation": "哪 asks which, and 国人 refers here to a person from a country."
+            },
+            "gap": { "sentence": "他是中国人。", "answer": "中国" }
+          },
+          {
+            "title": "Languages you can speak and write",
+            "video": { "id": "PgZKwP9uZK8", "author": "Mr Sun Mandarin", "seconds": 563 },
+            "phrases": [
+              { "chinese": "你会说汉语吗？", "pinyin": "Nǐ huì shuō Hànyǔ ma?", "meaning": "Can you speak Mandarin?" },
+              { "chinese": "我会说一点儿。", "pinyin": "Wǒ huì shuō yìdiǎnr.", "meaning": "I can speak a little." },
+              { "chinese": "你会写汉字吗？", "pinyin": "Nǐ huì xiě Hànzì ma?", "meaning": "Can you write Chinese characters?" },
+              { "chinese": "我会读这个字。", "pinyin": "Wǒ huì dú zhège zì.", "meaning": "I can read this character." },
+              { "chinese": "我还不会写。", "pinyin": "Wǒ hái bú huì xiě.", "meaning": "I cannot write it yet." }
+            ],
+            "pairs": [
+              { "chinese": "会", "pinyin": "huì", "meaning": "know how to" },
+              { "chinese": "说", "pinyin": "shuō", "meaning": "speak" },
+              { "chinese": "写", "pinyin": "xiě", "meaning": "write" },
+              { "chinese": "读", "pinyin": "dú", "meaning": "read" }
+            ],
+            "trace": [
+              { "chinese": "会", "pinyin": "huì", "meaning": "know how to" },
+              { "chinese": "写", "pinyin": "xiě", "meaning": "write" }
+            ],
+            "scenario": {
+              "prompt": "You want to know whether a partner can write Chinese characters. What do you ask?",
+              "answer": "你会写汉字吗？",
+              "explanation": "会 plus a verb asks about a learned skill. 写 is the verb for writing."
+            },
+            "gap": { "sentence": "我会读这个字。", "answer": "读" }
+          }
+        ]
+      },
+      {
+        "title": "Following a lesson",
+        "lessons": [
+          {
+            "title": "Following classroom instructions",
+            "video": { "id": "jcQtjaHxFqs", "author": "Learn Chinese Online", "seconds": 249 },
+            "phrases": [
+              { "chinese": "请大家跟我读。", "pinyin": "Qǐng dàjiā gēn wǒ dú.", "meaning": "Everyone, please read after me." },
+              { "chinese": "请打开书。", "pinyin": "Qǐng dǎkāi shū.", "meaning": "Please open your book." },
+              { "chinese": "请看黑板。", "pinyin": "Qǐng kàn hēibǎn.", "meaning": "Please look at the board." },
+              { "chinese": "请再说一遍。", "pinyin": "Qǐng zài shuō yí biàn.", "meaning": "Please say it again." },
+              { "chinese": "我有一个问题。", "pinyin": "Wǒ yǒu yí ge wèntí.", "meaning": "I have a question." }
+            ],
+            "pairs": [
+              { "chinese": "跟", "pinyin": "gēn", "meaning": "follow" },
+              { "chinese": "打开", "pinyin": "dǎkāi", "meaning": "open" },
+              { "chinese": "黑板", "pinyin": "hēibǎn", "meaning": "blackboard" },
+              { "chinese": "问题", "pinyin": "wèntí", "meaning": "question" }
+            ],
+            "trace": [
+              { "chinese": "书", "pinyin": "shū", "meaning": "book" },
+              { "chinese": "看", "pinyin": "kàn", "meaning": "look" }
+            ],
+            "scenario": {
+              "prompt": "You missed the last instruction. Ask to hear it once more.",
+              "answer": "请再说一遍。",
+              "explanation": "再 asks for repetition. 一遍 means one complete time through."
+            },
+            "gap": { "sentence": "请打开书。", "answer": "书" }
+          },
+          {
+            "title": "Reading the class timetable",
+            "video": { "id": "Vlo7iJeJFZM", "author": "LearnChineseWithEmma", "seconds": 266 },
+            "phrases": [
+              { "chinese": "现在几点？", "pinyin": "Xiànzài jǐ diǎn?", "meaning": "What time is it now?" },
+              { "chinese": "现在九点半。", "pinyin": "Xiànzài jiǔ diǎn bàn.", "meaning": "It is half past nine." },
+              { "chinese": "你几点上课？", "pinyin": "Nǐ jǐ diǎn shàngkè?", "meaning": "When does your class start?" },
+              { "chinese": "上午十点一刻上课。", "pinyin": "Shàngwǔ shí diǎn yí kè shàngkè.", "meaning": "Class starts at 10:15 a.m." },
+              { "chinese": "下午两点下课。", "pinyin": "Xiàwǔ liǎng diǎn xiàkè.", "meaning": "Class ends at 2 p.m." }
+            ],
+            "pairs": [
+              { "chinese": "现在", "pinyin": "xiànzài", "meaning": "now" },
+              { "chinese": "半", "pinyin": "bàn", "meaning": "half" },
+              { "chinese": "一刻", "pinyin": "yí kè", "meaning": "a quarter of an hour" },
+              { "chinese": "下课", "pinyin": "xiàkè", "meaning": "finish class" }
+            ],
+            "trace": [
+              { "chinese": "点", "pinyin": "diǎn", "meaning": "o’clock" },
+              { "chinese": "半", "pinyin": "bàn", "meaning": "half" }
+            ],
+            "scenario": {
+              "prompt": "The timetable says class begins at 10:15 in the morning. Which sentence fits?",
+              "answer": "上午十点一刻上课。",
+              "explanation": "上午 sets the morning. 一刻 is fifteen minutes past the hour."
+            },
+            "gap": { "sentence": "现在九点半。", "answer": "半" }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Planning a weekend with friends",
+    "topic": "Personal interest",
+    "bestAfterUnit": 3,
+    "description": "Find a shared hobby, pick a sport and check the forecast. Invite a friend out, agree on a meeting time or turn down an invitation politely.",
+    "units": [
+      {
+        "title": "Shared interests",
+        "lessons": [
+          {
+            "title": "Finding an interest in common",
+            "video": { "id": "VSztxuOXBfE", "author": "Learn Chinese with Joylin芽芽", "seconds": 607 },
+            "phrases": [
+              { "chinese": "你有什么爱好？", "pinyin": "Nǐ yǒu shénme àihào?", "meaning": "What hobbies do you have?" },
+              { "chinese": "我喜欢看书。", "pinyin": "Wǒ xǐhuan kàn shū.", "meaning": "I like reading." },
+              { "chinese": "我也喜欢听音乐。", "pinyin": "Wǒ yě xǐhuan tīng yīnyuè.", "meaning": "I also like listening to music." },
+              { "chinese": "你平时画画吗？", "pinyin": "Nǐ píngshí huà huà ma?", "meaning": "Do you usually draw?" },
+              { "chinese": "我周末常常拍照。", "pinyin": "Wǒ zhōumò chángcháng pāizhào.", "meaning": "I often take photos on weekends." }
+            ],
+            "pairs": [
+              { "chinese": "爱好", "pinyin": "àihào", "meaning": "hobby" },
+              { "chinese": "看书", "pinyin": "kàn shū", "meaning": "read books" },
+              { "chinese": "音乐", "pinyin": "yīnyuè", "meaning": "music" },
+              { "chinese": "拍照", "pinyin": "pāizhào", "meaning": "take photos" }
+            ],
+            "trace": [
+              { "chinese": "听", "pinyin": "tīng", "meaning": "listen" },
+              { "chinese": "画", "pinyin": "huà", "meaning": "draw" }
+            ],
+            "scenario": {
+              "prompt": "Your friend enjoys music. Say that you share this interest.",
+              "answer": "我也喜欢听音乐。",
+              "explanation": "也 comes before 喜欢 and adds the idea of “also”."
+            },
+            "gap": { "sentence": "你有什么爱好？", "answer": "爱好" }
+          },
+          {
+            "title": "Choosing a sport together",
+            "video": { "id": "v9Vd0SvJOOs", "author": "Mandarin-learning-Lynn", "seconds": 229 },
+            "phrases": [
+              { "chinese": "你喜欢什么运动？", "pinyin": "Nǐ xǐhuan shénme yùndòng?", "meaning": "What sports do you like?" },
+              { "chinese": "我们去打篮球吧。", "pinyin": "Wǒmen qù dǎ lánqiú ba.", "meaning": "Let us go play basketball." },
+              { "chinese": "他喜欢踢足球。", "pinyin": "Tā xǐhuan tī zúqiú.", "meaning": "He likes playing soccer." },
+              { "chinese": "我每周游两次泳。", "pinyin": "Wǒ měi zhōu yóu liǎng cì yǒng.", "meaning": "I swim twice a week." },
+              { "chinese": "你会打羽毛球吗？", "pinyin": "Nǐ huì dǎ yǔmáoqiú ma?", "meaning": "Can you play badminton?" }
+            ],
+            "pairs": [
+              { "chinese": "篮球", "pinyin": "lánqiú", "meaning": "basketball" },
+              { "chinese": "足球", "pinyin": "zúqiú", "meaning": "soccer" },
+              { "chinese": "游泳", "pinyin": "yóuyǒng", "meaning": "swim" },
+              { "chinese": "羽毛球", "pinyin": "yǔmáoqiú", "meaning": "badminton" }
+            ],
+            "trace": [
+              { "chinese": "打", "pinyin": "dǎ", "meaning": "hit" },
+              { "chinese": "球", "pinyin": "qiú", "meaning": "ball" }
+            ],
+            "scenario": {
+              "prompt": "Your friends are next to a basketball court. Make a suggestion.",
+              "answer": "我们去打篮球吧。",
+              "explanation": "Use 打 for basketball and 吧 to make the invitation friendly."
+            },
+            "gap": { "sentence": "他喜欢踢足球。", "answer": "足球" }
+          }
+        ]
+      },
+      {
+        "title": "From forecast to invitation",
+        "lessons": [
+          {
+            "title": "Checking the weekend weather",
+            "video": { "id": "T-5g7zfL70c", "author": "Everyday Chinese", "seconds": 861 },
+            "phrases": [
+              { "chinese": "今天天气怎么样？", "pinyin": "Jīntiān tiānqì zěnmeyàng?", "meaning": "What is the weather like today?" },
+              { "chinese": "今天是晴天。", "pinyin": "Jīntiān shì qíngtiān.", "meaning": "It is sunny today." },
+              { "chinese": "外面有点儿冷。", "pinyin": "Wàimian yǒudiǎnr lěng.", "meaning": "It is a little cold outside." },
+              { "chinese": "明天会下雨吗？", "pinyin": "Míngtiān huì xià yǔ ma?", "meaning": "Will it rain tomorrow?" },
+              { "chinese": "周日比周六暖和。", "pinyin": "Zhōurì bǐ zhōuliù nuǎnhuo.", "meaning": "Sunday is warmer than Saturday." }
+            ],
+            "pairs": [
+              { "chinese": "天气", "pinyin": "tiānqì", "meaning": "weather" },
+              { "chinese": "晴天", "pinyin": "qíngtiān", "meaning": "sunny day" },
+              { "chinese": "下雨", "pinyin": "xià yǔ", "meaning": "rain" },
+              { "chinese": "暖和", "pinyin": "nuǎnhuo", "meaning": "warm" }
+            ],
+            "trace": [
+              { "chinese": "雨", "pinyin": "yǔ", "meaning": "rain" },
+              { "chinese": "冷", "pinyin": "lěng", "meaning": "cold" }
+            ],
+            "scenario": {
+              "prompt": "You plan to play outside tomorrow. Ask whether to expect rain.",
+              "answer": "明天会下雨吗？",
+              "explanation": "明天 sets the time. 会 expresses a prediction here."
+            },
+            "gap": { "sentence": "外面有点儿冷。", "answer": "冷" }
+          },
+          {
+            "title": "Making and answering invitations",
+            "video": { "id": "reDLwCuv13Y", "author": "Learn Chinese with Litao", "seconds": 245 },
+            "phrases": [
+              { "chinese": "周六你有空吗？", "pinyin": "Zhōuliù nǐ yǒu kòng ma?", "meaning": "Are you free on Saturday?" },
+              { "chinese": "要不要一起去看电影？", "pinyin": "Yào bu yào yìqǐ qù kàn diànyǐng?", "meaning": "Would you like to see a movie together?" },
+              { "chinese": "好啊，几点见？", "pinyin": "Hǎo a, jǐ diǎn jiàn?", "meaning": "Sure, what time shall we meet?" },
+              { "chinese": "我们两点在门口见吧。", "pinyin": "Wǒmen liǎng diǎn zài ménkǒu jiàn ba.", "meaning": "Let us meet at the entrance at two." },
+              { "chinese": "不好意思，我已经有安排了。", "pinyin": "Bù hǎoyìsi, wǒ yǐjīng yǒu ānpái le.", "meaning": "Sorry, I already have plans." }
+            ],
+            "pairs": [
+              { "chinese": "有空", "pinyin": "yǒu kòng", "meaning": "have free time" },
+              { "chinese": "一起", "pinyin": "yìqǐ", "meaning": "together" },
+              { "chinese": "电影", "pinyin": "diànyǐng", "meaning": "movie" },
+              { "chinese": "门口", "pinyin": "ménkǒu", "meaning": "entrance" }
+            ],
+            "trace": [
+              { "chinese": "门", "pinyin": "mén", "meaning": "door" },
+              { "chinese": "空", "pinyin": "kòng", "meaning": "free time" }
+            ],
+            "scenario": {
+              "prompt": "You cannot accept an invitation because you have other plans. Decline politely.",
+              "answer": "不好意思，我已经有安排了。",
+              "explanation": "不好意思 softens the refusal. 已经 indicates plans are already in place."
+            },
+            "gap": { "sentence": "要不要一起去看电影？", "answer": "电影" }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Ordering tea and dining out",
+    "topic": "Daily life",
+    "bestAfterUnit": 4,
+    "description": "Customize a drink, order dishes for two and explain your taste preferences. Ask to take leftovers home and settle the bill.",
+    "units": [
+      {
+        "title": "At the counter and the table",
+        "lessons": [
+          {
+            "title": "Customizing a cup of milk tea",
+            "video": { "id": "crYw0lxLjAA", "author": "Emily Chinese", "seconds": 392 },
+            "phrases": [
+              { "chinese": "我要一杯珍珠奶茶。", "pinyin": "Wǒ yào yì bēi zhēnzhū nǎichá.", "meaning": "I would like a bubble milk tea." },
+              { "chinese": "中杯还是大杯？", "pinyin": "Zhōng bēi háishi dà bēi?", "meaning": "Medium or large?" },
+              { "chinese": "我要中杯。", "pinyin": "Wǒ yào zhōng bēi.", "meaning": "I would like a medium." },
+              { "chinese": "半糖，少冰。", "pinyin": "Bàn táng, shǎo bīng.", "meaning": "Half sugar and less ice." },
+              { "chinese": "可以去冰吗？", "pinyin": "Kěyǐ qù bīng ma?", "meaning": "Can I have it without ice?" }
+            ],
+            "pairs": [
+              { "chinese": "杯", "pinyin": "bēi", "meaning": "cup" },
+              { "chinese": "奶茶", "pinyin": "nǎichá", "meaning": "milk tea" },
+              { "chinese": "半糖", "pinyin": "bàn táng", "meaning": "half sugar" },
+              { "chinese": "少冰", "pinyin": "shǎo bīng", "meaning": "less ice" }
+            ],
+            "trace": [
+              { "chinese": "茶", "pinyin": "chá", "meaning": "tea" },
+              { "chinese": "冰", "pinyin": "bīng", "meaning": "ice" }
+            ],
+            "scenario": {
+              "prompt": "You want no ice at all. What do you ask?",
+              "answer": "可以去冰吗？",
+              "explanation": "去 removes the ice. 少 only reduces the amount."
+            },
+            "gap": { "sentence": "我要一杯珍珠奶茶。", "answer": "奶茶" }
+          },
+          {
+            "title": "Ordering a meal for two",
+            "video": { "id": "0L0KuH05b7c", "author": "Survival Chinese with Simona", "seconds": 572 },
+            "phrases": [
+              { "chinese": "请给我看一下菜单。", "pinyin": "Qǐng gěi wǒ kàn yíxià càidān.", "meaning": "May I see the menu?" },
+              { "chinese": "你们有什么推荐？", "pinyin": "Nǐmen yǒu shénme tuījiàn?", "meaning": "What do you recommend?" },
+              { "chinese": "我们要一份炒饭。", "pinyin": "Wǒmen yào yí fèn chǎofàn.", "meaning": "We would like one order of fried rice." },
+              { "chinese": "再来两碗面。", "pinyin": "Zài lái liǎng wǎn miàn.", "meaning": "Two more bowls of noodles, please." },
+              { "chinese": "先点这些。", "pinyin": "Xiān diǎn zhèxiē.", "meaning": "That is all for now." }
+            ],
+            "pairs": [
+              { "chinese": "菜单", "pinyin": "càidān", "meaning": "menu" },
+              { "chinese": "推荐", "pinyin": "tuījiàn", "meaning": "recommend" },
+              { "chinese": "份", "pinyin": "fèn", "meaning": "portion" },
+              { "chinese": "碗", "pinyin": "wǎn", "meaning": "bowl" }
+            ],
+            "trace": [
+              { "chinese": "饭", "pinyin": "fàn", "meaning": "cooked rice" },
+              { "chinese": "面", "pinyin": "miàn", "meaning": "noodles" }
+            ],
+            "scenario": {
+              "prompt": "You have already ordered rice. Add a bowl of noodles for each of two diners.",
+              "answer": "再来两碗面。",
+              "explanation": "再来 adds to an order. 两碗 specifies two bowls."
+            },
+            "gap": { "sentence": "请给我看一下菜单。", "answer": "菜单" }
+          }
+        ]
+      },
+      {
+        "title": "From first bite to checkout",
+        "lessons": [
+          {
+            "title": "Talking about flavor",
+            "video": { "id": "yPaGAGAa_Xk", "author": "DinoMomChinese恐龙妈妈学中文", "seconds": 296 },
+            "phrases": [
+              { "chinese": "这道菜辣吗？", "pinyin": "Zhè dào cài là ma?", "meaning": "Is this dish spicy?" },
+              { "chinese": "这个汤有点儿咸。", "pinyin": "Zhège tāng yǒudiǎnr xián.", "meaning": "This soup is a little too salty." },
+              { "chinese": "这个苹果很甜。", "pinyin": "Zhège píngguǒ hěn tián.", "meaning": "This apple is sweet." },
+              { "chinese": "柠檬很酸。", "pinyin": "Níngméng hěn suān.", "meaning": "Lemons are sour." },
+              { "chinese": "我不太能吃辣。", "pinyin": "Wǒ bú tài néng chī là.", "meaning": "I cannot handle much spicy food." }
+            ],
+            "pairs": [
+              { "chinese": "辣", "pinyin": "là", "meaning": "spicy" },
+              { "chinese": "咸", "pinyin": "xián", "meaning": "salty" },
+              { "chinese": "甜", "pinyin": "tián", "meaning": "sweet" },
+              { "chinese": "酸", "pinyin": "suān", "meaning": "sour" }
+            ],
+            "trace": [
+              { "chinese": "汤", "pinyin": "tāng", "meaning": "soup" },
+              { "chinese": "甜", "pinyin": "tián", "meaning": "sweet" }
+            ],
+            "scenario": {
+              "prompt": "The soup has slightly more salt than you like. How would you describe it?",
+              "answer": "这个汤有点儿咸。",
+              "explanation": "有点儿 before an adjective often expresses mild dissatisfaction."
+            },
+            "gap": { "sentence": "这道菜辣吗？", "answer": "辣" }
+          },
+          {
+            "title": "Packing leftovers and paying",
+            "video": { "id": "IRBtifo0i_w", "author": "Emily Chinese", "seconds": 353 },
+            "phrases": [
+              { "chinese": "我们吃不完了。", "pinyin": "Wǒmen chī bu wán le.", "meaning": "We cannot finish the food." },
+              { "chinese": "请帮我把这个打包。", "pinyin": "Qǐng bāng wǒ bǎ zhège dǎbāo.", "meaning": "Please pack this up for me." },
+              { "chinese": "麻烦您，买单。", "pinyin": "Máfan nín, mǎidān.", "meaning": "The bill, please." },
+              { "chinese": "一共多少钱？", "pinyin": "Yígòng duōshao qián?", "meaning": "How much is it altogether?" },
+              { "chinese": "可以扫码付款吗？", "pinyin": "Kěyǐ sǎomǎ fùkuǎn ma?", "meaning": "Can I scan a code to pay?" }
+            ],
+            "pairs": [
+              { "chinese": "打包", "pinyin": "dǎbāo", "meaning": "pack to go" },
+              { "chinese": "买单", "pinyin": "mǎidān", "meaning": "settle the bill" },
+              { "chinese": "一共", "pinyin": "yígòng", "meaning": "in total" },
+              { "chinese": "付款", "pinyin": "fùkuǎn", "meaning": "pay" }
+            ],
+            "trace": [
+              { "chinese": "包", "pinyin": "bāo", "meaning": "pack" },
+              { "chinese": "钱", "pinyin": "qián", "meaning": "money" }
+            ],
+            "scenario": {
+              "prompt": "You want to take the remaining food home. Ask the server to wrap it.",
+              "answer": "请帮我把这个打包。",
+              "explanation": "打包 asks for food to be packed to go. 买单 asks to settle the bill."
+            },
+            "gap": { "sentence": "可以扫码付款吗？", "answer": "付款" }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Shopping from market to mall",
+    "topic": "Travel",
+    "bestAfterUnit": 4,
+    "description": "Read prices in yuan, buy fruit by weight and find the right clothing size. Practice negotiating a price at a stall where bargaining is welcome.",
+    "units": [
+      {
+        "title": "Prices and quantities",
+        "lessons": [
+          {
+            "title": "Reading prices in yuan and jiao",
+            "video": { "id": "QCGDuyUp9do", "author": "ChineseTutoring", "seconds": 279 },
+            "phrases": [
+              { "chinese": "这个多少钱？", "pinyin": "Zhège duōshao qián?", "meaning": "How much is this?" },
+              { "chinese": "一个五块钱。", "pinyin": "Yí ge wǔ kuài qián.", "meaning": "It is five yuan each." },
+              { "chinese": "这个三块五。", "pinyin": "Zhège sān kuài wǔ.", "meaning": "This costs three yuan and five jiao." },
+              { "chinese": "两个一共十块。", "pinyin": "Liǎng ge yígòng shí kuài.", "meaning": "Two cost ten yuan in total." },
+              { "chinese": "找您两块钱。", "pinyin": "Zhǎo nín liǎng kuài qián.", "meaning": "Here is your two yuan in change." }
+            ],
+            "pairs": [
+              { "chinese": "多少", "pinyin": "duōshao", "meaning": "how much" },
+              { "chinese": "块", "pinyin": "kuài", "meaning": "yuan in conversation" },
+              { "chinese": "毛", "pinyin": "máo", "meaning": "jiao in conversation" },
+              { "chinese": "找钱", "pinyin": "zhǎo qián", "meaning": "give change" }
+            ],
+            "trace": [
+              { "chinese": "元", "pinyin": "yuán", "meaning": "yuan" },
+              { "chinese": "毛", "pinyin": "máo", "meaning": "jiao" }
+            ],
+            "scenario": {
+              "prompt": "The price tag reads ¥3.50. How might the seller say this informally?",
+              "answer": "这个三块五。",
+              "explanation": "In 三块五 the final 五 means five 毛, or half a yuan."
+            },
+            "gap": { "sentence": "两个一共十块。", "answer": "一共" }
+          },
+          {
+            "title": "Buying fruit by weight",
+            "video": { "id": "fmo1wjjkTLc", "author": "Lizzie Liu", "seconds": 384 },
+            "phrases": [
+              { "chinese": "苹果多少钱一斤？", "pinyin": "Píngguǒ duōshao qián yì jīn?", "meaning": "How much are the apples per jin?" },
+              { "chinese": "一斤六块。", "pinyin": "Yì jīn liù kuài.", "meaning": "Six yuan per jin." },
+              { "chinese": "我要两斤苹果。", "pinyin": "Wǒ yào liǎng jīn píngguǒ.", "meaning": "I would like two jin of apples." },
+              { "chinese": "这些香蕉熟了吗？", "pinyin": "Zhèxiē xiāngjiāo shú le ma?", "meaning": "Are these bananas ripe?" },
+              { "chinese": "请帮我称一下。", "pinyin": "Qǐng bāng wǒ chēng yíxià.", "meaning": "Please weigh these for me." }
+            ],
+            "pairs": [
+              { "chinese": "苹果", "pinyin": "píngguǒ", "meaning": "apple" },
+              { "chinese": "斤", "pinyin": "jīn", "meaning": "jin (500 g in mainland China)" },
+              { "chinese": "香蕉", "pinyin": "xiāngjiāo", "meaning": "banana" },
+              { "chinese": "称", "pinyin": "chēng", "meaning": "weigh" }
+            ],
+            "trace": [
+              { "chinese": "斤", "pinyin": "jīn", "meaning": "jin" },
+              { "chinese": "果", "pinyin": "guǒ", "meaning": "fruit" }
+            ],
+            "scenario": {
+              "prompt": "At a market in mainland China, order one kilogram of apples.",
+              "answer": "我要两斤苹果。",
+              "explanation": "A mainland Chinese 斤 is 500 grams. Two of them, 两斤, make one kilogram."
+            },
+            "gap": { "sentence": "这些香蕉熟了吗？", "answer": "香蕉" }
+          }
+        ]
+      },
+      {
+        "title": "Fit and price",
+        "lessons": [
+          {
+            "title": "Trying on clothes",
+            "video": { "id": "7QbMyl-v7-Q", "author": "Emily Chinese", "seconds": 488 },
+            "phrases": [
+              { "chinese": "这件衣服可以试穿吗？", "pinyin": "Zhè jiàn yīfu kěyǐ shìchuān ma?", "meaning": "May I try this on?" },
+              { "chinese": "试衣间在哪儿？", "pinyin": "Shìyījiān zài nǎr?", "meaning": "Where is the fitting room?" },
+              { "chinese": "这件有点儿小。", "pinyin": "Zhè jiàn yǒudiǎnr xiǎo.", "meaning": "This one is a little small." },
+              { "chinese": "有大一号的吗？", "pinyin": "Yǒu dà yí hào de ma?", "meaning": "Do you have one size larger?" },
+              { "chinese": "这件很合身。", "pinyin": "Zhè jiàn hěn héshēn.", "meaning": "This one fits well." }
+            ],
+            "pairs": [
+              { "chinese": "件", "pinyin": "jiàn", "meaning": "counter for garments" },
+              { "chinese": "试穿", "pinyin": "shìchuān", "meaning": "try on" },
+              { "chinese": "试衣间", "pinyin": "shìyījiān", "meaning": "fitting room" },
+              { "chinese": "合身", "pinyin": "héshēn", "meaning": "fit well" }
+            ],
+            "trace": [
+              { "chinese": "衣", "pinyin": "yī", "meaning": "clothing" },
+              { "chinese": "大", "pinyin": "dà", "meaning": "big" }
+            ],
+            "scenario": {
+              "prompt": "The shirt is tight. Ask for the next size up.",
+              "answer": "有大一号的吗？",
+              "explanation": "大一号 specifies exactly one size larger. 的 stands in for the garment."
+            },
+            "gap": { "sentence": "试衣间在哪儿？", "answer": "试衣间" }
+          },
+          {
+            "title": "Negotiating at a market stall",
+            "video": { "id": "J9WRayLsDCQ", "author": "Learn Chinese Online", "seconds": 372 },
+            "phrases": [
+              { "chinese": "这个太贵了。", "pinyin": "Zhège tài guì le.", "meaning": "This is too expensive." },
+              { "chinese": "能便宜一点儿吗？", "pinyin": "Néng piányi yìdiǎnr ma?", "meaning": "Could you lower the price a little?" },
+              { "chinese": "买两个有优惠吗？", "pinyin": "Mǎi liǎng ge yǒu yōuhuì ma?", "meaning": "Is there a discount if I buy two?" },
+              { "chinese": "八十块行吗？", "pinyin": "Bāshí kuài xíng ma?", "meaning": "Would eighty yuan work?" },
+              { "chinese": "好，就这个价。", "pinyin": "Hǎo, jiù zhège jià.", "meaning": "All right, that price works." }
+            ],
+            "pairs": [
+              { "chinese": "贵", "pinyin": "guì", "meaning": "expensive" },
+              { "chinese": "便宜", "pinyin": "piányi", "meaning": "inexpensive" },
+              { "chinese": "优惠", "pinyin": "yōuhuì", "meaning": "discount" },
+              { "chinese": "价", "pinyin": "jià", "meaning": "price" }
+            ],
+            "trace": [
+              { "chinese": "买", "pinyin": "mǎi", "meaning": "buy" },
+              { "chinese": "价", "pinyin": "jià", "meaning": "price" }
+            ],
+            "scenario": {
+              "prompt": "The stallholder is open to bargaining. Ask about a discount for a pair.",
+              "answer": "买两个有优惠吗？",
+              "explanation": "买两个 sets a condition. 有优惠吗 asks whether a discount is available."
+            },
+            "gap": { "sentence": "八十块行吗？", "answer": "八十" }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "From the airport to your hotel",
+    "topic": "Travel",
+    "bestAfterUnit": 5,
+    "description": "Check in for a flight, give a taxi driver your destination and confirm a hotel reservation. Follow directions from the hotel to the subway.",
+    "units": [
+      {
+        "title": "Departures and transfers",
+        "lessons": [
+          {
+            "title": "Checking in for a flight",
+            "video": { "id": "B5WDlYxBKlo", "author": "Learn Chinese Online", "seconds": 650 },
+            "phrases": [
+              { "chinese": "我想办理值机。", "pinyin": "Wǒ xiǎng bànlǐ zhíjī.", "meaning": "I would like to check in for my flight." },
+              { "chinese": "这是我的护照。", "pinyin": "Zhè shì wǒ de hùzhào.", "meaning": "Here is my passport." },
+              { "chinese": "我要托运行李。", "pinyin": "Wǒ yào tuōyùn xíngli.", "meaning": "I want to check a bag." },
+              { "chinese": "可以坐靠窗的座位吗？", "pinyin": "Kěyǐ zuò kào chuāng de zuòwèi ma?", "meaning": "May I have a window seat?" },
+              { "chinese": "登机口在哪儿？", "pinyin": "Dēngjīkǒu zài nǎr?", "meaning": "Where is the boarding gate?" }
+            ],
+            "pairs": [
+              { "chinese": "护照", "pinyin": "hùzhào", "meaning": "passport" },
+              { "chinese": "托运", "pinyin": "tuōyùn", "meaning": "check in baggage" },
+              { "chinese": "行李", "pinyin": "xíngli", "meaning": "luggage" },
+              { "chinese": "登机口", "pinyin": "dēngjīkǒu", "meaning": "boarding gate" }
+            ],
+            "trace": [
+              { "chinese": "机", "pinyin": "jī", "meaning": "aircraft" },
+              { "chinese": "窗", "pinyin": "chuāng", "meaning": "window" }
+            ],
+            "scenario": {
+              "prompt": "Your suitcase needs to travel in the hold. Tell the agent what you want to do.",
+              "answer": "我要托运行李。",
+              "explanation": "托运行李 means to hand luggage over for transport in the hold."
+            },
+            "gap": { "sentence": "登机口在哪儿？", "answer": "登机口" }
+          },
+          {
+            "title": "Giving a taxi driver your destination",
+            "video": { "id": "_xbwnyXuwxY", "author": "Everyday Chinese Conversations", "seconds": 275 },
+            "phrases": [
+              { "chinese": "师傅，去市中心。", "pinyin": "Shīfu, qù shì zhōngxīn.", "meaning": "Downtown, please." },
+              { "chinese": "这是酒店的地址。", "pinyin": "Zhè shì jiǔdiàn de dìzhǐ.", "meaning": "Here is the hotel address." },
+              { "chinese": "大概要多久？", "pinyin": "Dàgài yào duōjiǔ?", "meaning": "About how long will it take?" },
+              { "chinese": "请在前面停车。", "pinyin": "Qǐng zài qiánmiàn tíngchē.", "meaning": "Please stop up ahead." },
+              { "chinese": "请给我一张发票。", "pinyin": "Qǐng gěi wǒ yì zhāng fāpiào.", "meaning": "Please give me a receipt." }
+            ],
+            "pairs": [
+              { "chinese": "地址", "pinyin": "dìzhǐ", "meaning": "address" },
+              { "chinese": "多久", "pinyin": "duōjiǔ", "meaning": "how long" },
+              { "chinese": "停车", "pinyin": "tíngchē", "meaning": "stop the car" },
+              { "chinese": "发票", "pinyin": "fāpiào", "meaning": "invoice" }
+            ],
+            "trace": [
+              { "chinese": "车", "pinyin": "chē", "meaning": "vehicle" },
+              { "chinese": "前", "pinyin": "qián", "meaning": "front" }
+            ],
+            "scenario": {
+              "prompt": "You need to estimate your arrival time. Ask about the length of the ride.",
+              "answer": "大概要多久？",
+              "explanation": "多久 asks about duration. 大概 signals an estimate."
+            },
+            "gap": { "sentence": "这是酒店的地址。", "answer": "地址" }
+          }
+        ]
+      },
+      {
+        "title": "At the hotel and around town",
+        "lessons": [
+          {
+            "title": "Checking into a hotel",
+            "video": { "id": "T0qtF7utQVw", "author": "Conversational Chinese", "seconds": 605 },
+            "phrases": [
+              { "chinese": "我订了一个房间。", "pinyin": "Wǒ dìng le yí ge fángjiān.", "meaning": "I booked a room." },
+              { "chinese": "请问，您住几晚？", "pinyin": "Qǐngwèn, nín zhù jǐ wǎn?", "meaning": "How many nights will you be staying?" },
+              { "chinese": "我住两晚。", "pinyin": "Wǒ zhù liǎng wǎn.", "meaning": "I am staying for two nights." },
+              { "chinese": "这是您的房卡。", "pinyin": "Zhè shì nín de fángkǎ.", "meaning": "Here is your key card." },
+              { "chinese": "明天几点退房？", "pinyin": "Míngtiān jǐ diǎn tuìfáng?", "meaning": "What time is checkout tomorrow?" }
+            ],
+            "pairs": [
+              { "chinese": "订", "pinyin": "dìng", "meaning": "reserve" },
+              { "chinese": "房间", "pinyin": "fángjiān", "meaning": "room" },
+              { "chinese": "房卡", "pinyin": "fángkǎ", "meaning": "room key card" },
+              { "chinese": "退房", "pinyin": "tuìfáng", "meaning": "check out" }
+            ],
+            "trace": [
+              { "chinese": "住", "pinyin": "zhù", "meaning": "stay" },
+              { "chinese": "房", "pinyin": "fáng", "meaning": "room" }
+            ],
+            "scenario": {
+              "prompt": "The receptionist asks for the length of your stay. You arrive Friday and leave Sunday.",
+              "answer": "我住两晚。",
+              "explanation": "Friday and Saturday make two nights. Before 晚 use 两 to count two."
+            },
+            "gap": { "sentence": "明天几点退房？", "answer": "退房" }
+          },
+          {
+            "title": "Following directions on foot",
+            "video": { "id": "c3SA8ZmaBDo", "author": "Everyday Chinese", "seconds": 932 },
+            "phrases": [
+              { "chinese": "请问，地铁站怎么走？", "pinyin": "Qǐngwèn, dìtiězhàn zěnme zǒu?", "meaning": "How do I get to the subway station?" },
+              { "chinese": "一直往前走。", "pinyin": "Yìzhí wǎng qián zǒu.", "meaning": "Go straight ahead." },
+              { "chinese": "在第一个路口左转。", "pinyin": "Zài dì yī ge lùkǒu zuǒ zhuǎn.", "meaning": "Turn left at the first intersection." },
+              { "chinese": "过了桥往右拐。", "pinyin": "Guò le qiáo wǎng yòu guǎi.", "meaning": "Turn right after crossing the bridge." },
+              { "chinese": "车站就在银行对面。", "pinyin": "Chēzhàn jiù zài yínháng duìmiàn.", "meaning": "The station is right across from the bank." }
+            ],
+            "pairs": [
+              { "chinese": "一直", "pinyin": "yìzhí", "meaning": "straight on" },
+              { "chinese": "路口", "pinyin": "lùkǒu", "meaning": "intersection" },
+              { "chinese": "左转", "pinyin": "zuǒ zhuǎn", "meaning": "turn left" },
+              { "chinese": "对面", "pinyin": "duìmiàn", "meaning": "opposite side" }
+            ],
+            "trace": [
+              { "chinese": "左", "pinyin": "zuǒ", "meaning": "left" },
+              { "chinese": "右", "pinyin": "yòu", "meaning": "right" }
+            ],
+            "scenario": {
+              "prompt": "You can see the bank. Which sentence locates the station relative to it?",
+              "answer": "车站就在银行对面。",
+              "explanation": "Place the landmark before 对面 to say what the destination faces."
+            },
+            "gap": { "sentence": "在第一个路口左转。", "answer": "路口" }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Your first week at work",
+    "topic": "Work and career",
+    "bestAfterUnit": 6,
+    "description": "Describe your role to new colleagues, arrange a client appointment and guide a short meeting from the agenda to closing remarks.",
+    "units": [
+      {
+        "title": "Roles and responsibilities",
+        "lessons": [
+          {
+            "title": "Asking about occupations",
+            "video": { "id": "87EKW3C8IHo", "author": "Mr Sun Mandarin", "seconds": 201 },
+            "phrases": [
+              { "chinese": "你做什么工作？", "pinyin": "Nǐ zuò shénme gōngzuò?", "meaning": "What do you do for work?" },
+              { "chinese": "我是一名老师。", "pinyin": "Wǒ shì yì míng lǎoshī.", "meaning": "I am a teacher." },
+              { "chinese": "她是医生。", "pinyin": "Tā shì yīshēng.", "meaning": "She is a doctor." },
+              { "chinese": "他是厨师。", "pinyin": "Tā shì chúshī.", "meaning": "He is a chef." },
+              { "chinese": "我哥哥是司机。", "pinyin": "Wǒ gēge shì sījī.", "meaning": "My older brother is a driver." }
+            ],
+            "pairs": [
+              { "chinese": "老师", "pinyin": "lǎoshī", "meaning": "teacher" },
+              { "chinese": "医生", "pinyin": "yīshēng", "meaning": "doctor" },
+              { "chinese": "厨师", "pinyin": "chúshī", "meaning": "chef" },
+              { "chinese": "司机", "pinyin": "sījī", "meaning": "driver" }
+            ],
+            "trace": [
+              { "chinese": "工", "pinyin": "gōng", "meaning": "work" },
+              { "chinese": "医", "pinyin": "yī", "meaning": "medicine" }
+            ],
+            "scenario": {
+              "prompt": "You have just met someone. Find out what they do for a living.",
+              "answer": "你做什么工作？",
+              "explanation": "什么工作 asks about the kind of work a person does."
+            },
+            "gap": { "sentence": "他是厨师。", "answer": "厨师" }
+          },
+          {
+            "title": "Meeting a new team",
+            "video": { "id": "8_C0ir2JBgo", "author": "Learn Business Chinese", "seconds": 482 },
+            "phrases": [
+              { "chinese": "大家好，我是新来的同事。", "pinyin": "Dàjiā hǎo, wǒ shì xīn lái de tóngshì.", "meaning": "Hello everyone, I am your new colleague." },
+              { "chinese": "欢迎加入我们团队！", "pinyin": "Huānyíng jiārù wǒmen tuánduì!", "meaning": "Welcome to our team!" },
+              { "chinese": "我在市场部工作。", "pinyin": "Wǒ zài shìchǎngbù gōngzuò.", "meaning": "I work in the marketing department." },
+              { "chinese": "你负责什么？", "pinyin": "Nǐ fùzé shénme?", "meaning": "What are you responsible for?" },
+              { "chinese": "我负责联系客户。", "pinyin": "Wǒ fùzé liánxì kèhù.", "meaning": "I am responsible for contacting clients." }
+            ],
+            "pairs": [
+              { "chinese": "同事", "pinyin": "tóngshì", "meaning": "colleague" },
+              { "chinese": "团队", "pinyin": "tuánduì", "meaning": "team" },
+              { "chinese": "负责", "pinyin": "fùzé", "meaning": "be responsible for" },
+              { "chinese": "客户", "pinyin": "kèhù", "meaning": "client" }
+            ],
+            "trace": [
+              { "chinese": "新", "pinyin": "xīn", "meaning": "new" },
+              { "chinese": "同", "pinyin": "tóng", "meaning": "same" }
+            ],
+            "scenario": {
+              "prompt": "A colleague asks about your duties. Explain that you handle client contact.",
+              "answer": "我负责联系客户。",
+              "explanation": "负责 is followed by the task. 联系客户 names the task of contacting clients."
+            },
+            "gap": { "sentence": "我在市场部工作。", "answer": "市场部" }
+          }
+        ]
+      },
+      {
+        "title": "Appointments and meetings",
+        "lessons": [
+          {
+            "title": "Arranging a client appointment",
+            "video": { "id": "rfMztMghPPE", "author": "New Concept Mandarin", "seconds": 160 },
+            "phrases": [
+              { "chinese": "我想跟您约个时间。", "pinyin": "Wǒ xiǎng gēn nín yuē ge shíjiān.", "meaning": "I would like to arrange a time with you." },
+              { "chinese": "您周三上午方便吗？", "pinyin": "Nín zhōusān shàngwǔ fāngbiàn ma?", "meaning": "Would Wednesday morning work for you?" },
+              { "chinese": "那天我有个会。", "pinyin": "Nà tiān wǒ yǒu ge huì.", "meaning": "I have a meeting that day." },
+              { "chinese": "改到周四可以吗？", "pinyin": "Gǎi dào zhōusì kěyǐ ma?", "meaning": "Could we move it to Thursday?" },
+              { "chinese": "那就周四上午十点见。", "pinyin": "Nà jiù zhōusì shàngwǔ shí diǎn jiàn.", "meaning": "See you at ten on Thursday morning, then." }
+            ],
+            "pairs": [
+              { "chinese": "约", "pinyin": "yuē", "meaning": "arrange to meet" },
+              { "chinese": "时间", "pinyin": "shíjiān", "meaning": "time" },
+              { "chinese": "方便", "pinyin": "fāngbiàn", "meaning": "convenient" },
+              { "chinese": "改", "pinyin": "gǎi", "meaning": "change" }
+            ],
+            "trace": [
+              { "chinese": "约", "pinyin": "yuē", "meaning": "arrange" },
+              { "chinese": "改", "pinyin": "gǎi", "meaning": "change" }
+            ],
+            "scenario": {
+              "prompt": "Wednesday no longer works. Suggest Thursday and ask for agreement.",
+              "answer": "改到周四可以吗？",
+              "explanation": "改到 signals a change to a new time. 可以吗 invites confirmation."
+            },
+            "gap": { "sentence": "您周三上午方便吗？", "answer": "方便" }
+          },
+          {
+            "title": "Leading a short meeting",
+            "video": { "id": "UW9v2qxweug", "author": "Nouns Lingo", "seconds": 706 },
+            "phrases": [
+              { "chinese": "人到齐了，我们开始吧。", "pinyin": "Rén dào qí le, wǒmen kāishǐ ba.", "meaning": "Everyone is here, so let us begin." },
+              { "chinese": "先看一下今天的议程。", "pinyin": "Xiān kàn yíxià jīntiān de yìchéng.", "meaning": "Let us look at the agenda first." },
+              { "chinese": "请大家谈谈自己的看法。", "pinyin": "Qǐng dàjiā tán tan zìjǐ de kànfǎ.", "meaning": "Please share your views." },
+              { "chinese": "我来总结一下。", "pinyin": "Wǒ lái zǒngjié yíxià.", "meaning": "Let me summarize." },
+              { "chinese": "今天就到这里，散会。", "pinyin": "Jīntiān jiù dào zhèlǐ, sànhuì.", "meaning": "That is all for today. The meeting is over." }
+            ],
+            "pairs": [
+              { "chinese": "开始", "pinyin": "kāishǐ", "meaning": "begin" },
+              { "chinese": "议程", "pinyin": "yìchéng", "meaning": "agenda" },
+              { "chinese": "看法", "pinyin": "kànfǎ", "meaning": "viewpoint" },
+              { "chinese": "总结", "pinyin": "zǒngjié", "meaning": "summarize" }
+            ],
+            "trace": [
+              { "chinese": "开", "pinyin": "kāi", "meaning": "start" },
+              { "chinese": "议", "pinyin": "yì", "meaning": "discuss" }
+            ],
+            "scenario": {
+              "prompt": "The team has heard the proposal. Invite everyone to express an opinion.",
+              "answer": "请大家谈谈自己的看法。",
+              "explanation": "谈谈 is a gentle invitation to talk. 看法 refers to a point of view."
+            },
+            "gap": { "sentence": "我来总结一下。", "answer": "总结" }
+          }
+        ]
+      }
+    ]
+  }
+]

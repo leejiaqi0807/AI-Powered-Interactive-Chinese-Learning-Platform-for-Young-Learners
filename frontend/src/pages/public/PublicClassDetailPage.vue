@@ -100,7 +100,7 @@ import { useRecordById } from '@/composables/useResource'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { useAuthStore } from '@/stores/auth'
-import { catalogueQuery } from '@/utils/classes'
+import { catalogueQuery, studyFacts } from '@/utils/classes'
 import { nameTint } from '@/utils/nameTint'
 import { parseRecordId } from '@/utils/recordId'
 
@@ -126,6 +126,7 @@ const facts = computed(() => {
   return [
     summary.topicName,
     t('classes.free'),
+    studyFacts(summary, t),
     summary.bestAfterUnit ? t('classes.bestAfterLearn', { unit: summary.bestAfterUnit }) : null,
   ]
     .filter(Boolean)

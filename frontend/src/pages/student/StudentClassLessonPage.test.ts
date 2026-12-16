@@ -239,6 +239,48 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.find('[data-testid="video-play"]').exists()).toBe(true)
   })
 
+  it('plays an embedded lesson in place, resumes on retry and saves only the end of the assigned video', async () => {
+    const url = 'https://www.youtube.com/watch?v=N443C6HwE7g'
+    const video = { ...externalVideo, externalUrl: url, durationSeconds: 144 }
+    api.lesson.mockResolvedValue(lesson({ video }))
+    const target = { getVideoUrl: () => url, playVideo: vi.fn(), destroy: vi.fn(), getCurrentTime: () => 37.8 }
+    let events!: {
+      onReady(event: { target: typeof target }): void
+      onError(event: { target: typeof target }): void
+      onStateChange(event: { target: typeof target; data: number }): void
+    }
+    const starts: number[] = []
+    class Player {
+      constructor(_: HTMLElement, options: { events: typeof events; playerVars: { start: number } }) {
+        events = options.events
+        starts.push(options.playerVars.start)
+      }
+      destroy = target.destroy
+    }
+    vi.stubGlobal('YT', { Player })
+    const { wrapper } = await mountLesson()
+    expect(wrapper.find('.lesson-video a').exists()).toBe(false)
+    expect(starts).toEqual([])
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    await flushPromises()
+    events.onReady({ target })
+    expect(api.videoBlob).not.toHaveBeenCalled()
+    events.onError({ target })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="video-error"]').text()).toContain('0:37')
+    expect(api.markVideoWatched).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="video-retry"]').trigger('click')
+    await flushPromises()
+    expect(starts).toEqual([0, 35])
+    events.onReady({ target })
+    events.onStateChange({ target, data: 0 })
+    await flushPromises()
+    expect(api.markVideoWatched).toHaveBeenCalledWith(1, video.id)
+    await wrapper.get('[data-testid="video-close"]').trigger('click')
+    expect(target.destroy).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.lesson-video-row').text()).toContain('Watched')
+  })
+
   it.each([
     ['https://www.youtube.com/results?search_query=mandarin', 'Find videos', false],
     ['https://example.test/mandarin-video', 'Open video', true],

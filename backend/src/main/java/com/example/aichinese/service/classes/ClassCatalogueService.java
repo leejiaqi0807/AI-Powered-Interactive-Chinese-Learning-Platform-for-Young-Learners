@@ -5,6 +5,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearningCategory;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
+import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
@@ -76,14 +78,27 @@ public class ClassCatalogueService {
         if (result.isEmpty()) {
             throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.CLASS_NOT_FOUND);
         }
-        int lessonCount = result.stream().mapToInt(unit -> unit.lessons().size()).sum();
-        return new ClassResponses.ClassPreview(card(coursePackage, lessonCount), result);
+        List<Long> ids = result.stream().flatMap(unit -> unit.lessons().stream())
+                .map(ClassResponses.LessonPreview::id).toList();
+        var videos = content.videoByLesson(ids);
+        return new ClassResponses.ClassPreview(card(coursePackage, ids, videos::get), result);
     }
 
-    static ClassResponses.ClassCard card(CoursePackage coursePackage, int lessonCount) {
+    static ClassResponses.ClassCard card(CoursePackage coursePackage, List<Long> lessonIds,
+            Function<Long, RecordedLessonVideo> videoFor) {
+        // Never report a partial duration if even one active video has an unknown length.
+        Long seconds = 0L;
+        for (Long id : lessonIds) {
+            var video = videoFor.apply(id);
+            if (video == null || video.getDurationSeconds() == null) {
+                seconds = null;
+                break;
+            }
+            seconds += video.getDurationSeconds();
+        }
         LearningCategory topic = coursePackage.getCategory();
         return new ClassResponses.ClassCard(coursePackage.getId(), coursePackage.getTitle(), coursePackage.getDescription(),
-                topic == null ? null : topic.getName(), coursePackage.getBestAfterUnit(), lessonCount);
+                topic == null ? null : topic.getName(), coursePackage.getBestAfterUnit(), lessonIds.size(), seconds);
     }
 
     /** The number of classes a learner can still find, without building their catalogue cards. */

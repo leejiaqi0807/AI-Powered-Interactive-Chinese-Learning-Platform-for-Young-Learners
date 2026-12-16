@@ -18,6 +18,8 @@ export interface ClassCard {
   /** "Best after Unit N": a soft label, never a lock. */
   bestAfterUnit: number | null
   lessonCount: number
+  /** Unknown when a published lesson has no timed recording. */
+  videoSeconds?: number | null
 }
 
 export interface CatalogueQuery {

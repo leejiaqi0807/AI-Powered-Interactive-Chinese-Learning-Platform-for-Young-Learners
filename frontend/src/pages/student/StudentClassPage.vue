@@ -195,7 +195,7 @@ import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { LessonProgressRow } from '@/types/classes'
-import { catalogueQuery, classLessonRoute } from '@/utils/classes'
+import { catalogueQuery, classLessonRoute, studyFacts } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
@@ -234,6 +234,7 @@ const previewFacts = computed(() => {
   const unit = page.value?.summary.bestAfterUnit
   return [
     t('classes.free'),
+    studyFacts(page.value?.summary, t),
     unit ? t('classes.bestAfterLearn', { unit }) : null,
     t('studentClasses.classPage.preview.joinToOpen'),
   ]
@@ -246,11 +247,12 @@ const joinedFacts = computed(() => {
   const current = page.value
   if (!current) return ''
   const counts = { done: current.completedLessons, total: current.summary.lessonCount }
-  return t(
+  const progress = t(
     current.archived ? 'studentClasses.archivedLessonsDone' : 'studentClasses.lessonsDone',
     counts,
     current.summary.lessonCount,
   )
+  return [progress, studyFacts(current.summary, t)].filter(Boolean).join(' · ')
 })
 
 const archivedBanner = computed(() => {
