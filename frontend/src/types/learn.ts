@@ -149,6 +149,7 @@ export interface PathCheckpoint {
 }
 
 export interface PathLevel {
+  readonly optionalReview?: boolean
   readonly level: number
   readonly hskLevel: number
   readonly locked: boolean
@@ -429,7 +430,7 @@ export type LevelCheckSkill =
   | 'GRAMMAR'
   | 'SENTENCES'
   | 'IDIOMS'
-export type LevelCheckLevel = 'BEGINNER_1' | 'BEGINNER_2'
+export type LevelCheckLevel = 'BEGINNER_1' | 'BEGINNER_2' | 'ELEMENTARY' | 'INTERMEDIATE'
 export type Difficulty = 'EASY' | 'MEDIUM' | 'HARD'
 
 export interface LevelCheckQuestionRow {
@@ -528,7 +529,7 @@ export interface PracticeSetPayload {
 
 // Level check (student; the plan module's setup uses it)
 
-export type MandarinLevel = 'NEW_TO_MANDARIN' | LevelCheckLevel | 'ELEMENTARY' | 'INTERMEDIATE'
+export type MandarinLevel = 'NEW_TO_MANDARIN' | LevelCheckLevel
 
 export interface LevelCheckAnswer {
   questionId: number

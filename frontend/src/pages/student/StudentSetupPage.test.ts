@@ -456,6 +456,33 @@ describe('StudentSetupPage', () => {
     },
   )
 
+  it('offers manual placement when no question exists, without reporting the default level as a result', async () => {
+    api.next.mockResolvedValueOnce(checkDone({ answeredCount: 0, maxQuestions: 0 }))
+    const { wrapper } = await mountPage()
+    await answerTheGoal(wrapper)
+    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
+    await primary(wrapper)
+    await flushPromises()
+    expect(wrapper.text()).toContain('No questions are available')
+    expect(wrapper.find('[data-testid="level-check-done"]').exists()).toBe(false)
+    await startWithoutCheck(wrapper)
+    expect(api.build.mock.calls[0]![0].levelCheck).toEqual({ selfLevel: 'NEW_TO_MANDARIN', skipped: true, answers: [] })
+  })
+
+  it('can leave an in-progress check to choose a starting level without losing the goal', async () => {
+    api.next.mockResolvedValueOnce(checkStep())
+    const { wrapper } = await mountPage()
+    await answerTheGoal(wrapper)
+    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
+    await primary(wrapper)
+    await wrapper.get('[data-testid="change-level"]').trigger('click')
+    await pick(wrapper, 'self-level-choices', 'ELEMENTARY')
+    await primary(wrapper)
+    await primary(wrapper)
+    expect(api.build.mock.calls[0]![0].levelCheck).toEqual({ selfLevel: 'ELEMENTARY', skipped: true, answers: [] })
+    expect(api.next).toHaveBeenCalledOnce()
+  })
+
   it('drops the previous check and suggestion when switching to an explicit level', async () => {
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(checkDone({ runToken: 'signed' }))
     const { wrapper } = await mountPage()

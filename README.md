@@ -68,6 +68,10 @@ difficulty at each level, together with questions the learner has already answer
 V7 adds an optional request ID to class enrolments. The learner page uses it to recognise its own join
 after a lost response. Existing enrolments keep their IDs and have no associated request.
 V8 adds distinct HSK 3 and HSK 4+ choices to learning plans. Existing placements and assessment records are preserved.
+V9 adds two bands to the question bank. The startup seeder adds Units 9–12 and the advanced questions once.
+It preserves edited content, skips occupied higher bands and leaves a custom advanced path intact if it would
+conflict with the new units. V10 stores the required starting level per plan. Older plans keep their original
+sequence until a new plan version is built.
 Hibernate validates the mappings after migration. For a new installation, point `DB_NAME` at an empty database. Persistent profiles preserve
 the data on restart. If Flyway reports a conflicting schema or checksum, keep that database intact and choose a
 separate empty database for this installation.
@@ -211,7 +215,7 @@ in its terminal. To restart, start MySQL, rerun the backend command with the dat
    Verify that the video plays in the lesson, then try the flashcards, tracing, matching and five-question quiz.
 4. Change the learner's display name and restart the local backend. Sign back in to verify persistence.
    In MySQL, `SELECT version, success FROM ai_chinese_learning.flyway_schema_history ORDER BY installed_rank;`
-   should show every migration through V8 with `success=1`.
+   should show every migration through V10 with `success=1`.
 
 ### Choosing a starting level
 
@@ -220,10 +224,32 @@ select **Continue** to go directly to **What do you want to get better at?**. On
 check of up to eight questions. After the result, continue to focus selection or go back to change the level.
 A self-selected level is saved without test answers, assessed skills or a test date.
 
-The current Learn curriculum and check cover foundations through HSK 2. For HSK 3 and HSK 4+, the plan keeps
-the selected level, treats the available Learn units as review and uses the highest available hint tier.
-A placement never grants completion credit or bypasses checkpoints. Learners can take the check later from
-**My learning plan**. Those above the tested range choose whether to keep their level or apply the foundation result.
+The standard catalogue gives each choice a starting point.
+
+| Choice | First step |
+| --- | --- |
+| Pre-HSK | Unit 1, pinyin and tones |
+| HSK 1 | Unit 1 as a quick sound review, working toward HSK 2 |
+| HSK 2 | Unit 5, time and completed actions |
+| HSK 3 | Unit 9, getting around town, followed by everyday requests and a checkpoint |
+| HSK 4+ | Unit 11, planning a team project, followed by discussing choices and trade-offs |
+| Not sure | Begin with a short HSK 1 question and adapt to the answers |
+
+Only confirmed plans change the live path. Earlier levels are optional review. They earn credit only when
+completed. Lessons and checkpoints from the starting level onward still unlock in order. Units 7 and 8 start
+as drafts and are hidden until an administrator publishes them. HSK 3 and above share the highest hint tier.
+
+The check estimates a starting point for this platform. It does not certify HSK proficiency. It samples up
+to eight skills, covering HSK 1–4. Two correct skills establish a foundation. For each higher band, correct
+answers at or above it count in favour and missed answers at or below it count against. Placement requires
+at least two distinct successful skills and at least 60% positive evidence for that band. The strongest band
+is shown as HSK 4+. When no questions are published, choose a level manually.
+
+Use **My learning plan** to take the check later. If the result differs, choose whether to keep the current
+level or apply the result. Applying a change rebuilds the plan and preserves real completions and XP.
+To verify the flow in a disposable environment, run `npm run test:e2e -- 05-student-setup` from `frontend`
+with the end-to-end prerequisites below.
+
 
 ### Local course library
 

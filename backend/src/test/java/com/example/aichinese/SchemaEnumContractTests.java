@@ -100,7 +100,8 @@ class SchemaEnumContractTests {
             Map.entry("mistake_source", MistakeSource.values()),
             Map.entry("answer_kind", AnswerKind.values()),
             Map.entry("skill", LevelCheckSkill.values()),
-            Map.entry("mandarin_level", LevelCheckLevel.values()),
+            Map.entry("mandarin_level", new LevelCheckLevel[] {
+                    LevelCheckLevel.BEGINNER_1, LevelCheckLevel.BEGINNER_2 }),
             Map.entry("practice_type", PracticeType.values()),
             Map.entry("activity_type", ClassActivityType.values()),
             Map.entry("plan_setup_state", PlanSetupState.values()),
@@ -179,6 +180,14 @@ class SchemaEnumContractTests {
             columns.add(name);
         }
         assertThat(columns).containsExactlyInAnyOrderElementsOf(levels.keySet());
+    }
+
+    @Test
+    void upgradedQuestionBandsMatchApplicationAndPreserveExistingOrdinals() throws IOException {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V9__extend_level_check.sql"));
+        assertThat(sql).containsIgnoringCase("ALTER TABLE level_check_questions").contains("mandarin_level");
+        assertThat(extractEnumValues(sql)).containsExactlyElementsOf(
+                Arrays.stream(LevelCheckLevel.values()).map(Enum::name).toList());
     }
 
     private void verifyTable(String statement) {

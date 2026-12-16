@@ -111,7 +111,17 @@
       </section>
 
       <!-- How much Mandarin -->
-      <PlanSetupLevel v-else-if="step === 'level'" v-model="levelChoice" />
+      <PlanSetupLevel
+        v-else-if="step === 'level'"
+        v-model="levelChoice"
+        :note="
+          checkUnavailable
+            ? t('plan.setup.noCheck')
+            : check
+              ? t('plan.check.startingLevel', { level: t(LEVEL_KEYS[check.result.level]) })
+              : undefined
+        "
+      />
 
       <!-- Level check -->
       <LevelCheckRunner
@@ -120,7 +130,11 @@
         :paused="leaving"
         @progress="checkProgress"
         @finished="checkFinished"
-      />
+      >
+        <button type="button" class="btn btn-link" data-testid="change-level" @click="returnToLevel">
+          {{ t('plan.setup.changeLevel') }}
+        </button>
+      </LevelCheckRunner>
       <section
         v-else-if="step === 'checkDone' && check"
         class="plan-center"
@@ -388,6 +402,7 @@ const finished = computed(() => step.value === 'saved' || step.value === 'skippe
 const draft = ref<GoalDraft>(emptyDraft())
 const editDraft = ref<GoalDraft | null>(null)
 const levelChoice = ref<SelfLevelChoice | null>(null)
+const checkUnavailable = ref(false)
 /** The question of the level check on screen, as its `progress` event tells it; null until the first one is in. */
 const checkQuestion = ref<{ answered: number; max: number } | null>(null)
 /** The finished level check; null when it was skipped. */
@@ -498,6 +513,7 @@ const selfLevel = computed<PlanSelfLevel>(() => (levelChoice.value ? SELF_LEVELS
 
 // Backtracking must never carry a signed run or suggested focus into a different placement.
 watch(levelChoice, () => {
+  checkUnavailable.value = false
   check.value = null
   checkQuestion.value = null
 })
@@ -763,7 +779,14 @@ function pickNewDate(): void {
   openGoalEditor(draft.value, { clearDeadline: true })
 }
 
+function returnToLevel(): void {
+  checkQuestion.value = null
+  check.value = null
+  step.value = 'level'
+}
+
 function startCheck(): void {
+  checkUnavailable.value = false
   // A missing draft can require a fresh check. Keep the goal the learner just submitted.
   acceptGoalEdit()
   plan.value = null
@@ -777,6 +800,11 @@ function checkProgress(answered: number, max: number): void {
 }
 
 function checkFinished(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null): void {
+  if (!answers.length) {
+    checkUnavailable.value = true
+    returnToLevel()
+    return
+  }
   check.value = { answers, result, runToken }
   step.value = 'checkDone'
 }

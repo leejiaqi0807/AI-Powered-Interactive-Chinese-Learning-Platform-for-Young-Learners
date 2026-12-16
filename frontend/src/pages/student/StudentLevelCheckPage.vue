@@ -42,7 +42,11 @@
       @progress="onProgress"
       @finished="finishCheck"
     />
-    <section v-else-if="phase.kind === 'review'" class="plan-center" data-testid="foundation-result">
+    <section v-else-if="phase.kind === 'unavailable'" class="plan-center" data-testid="check-unavailable">
+      <h2 ref="doneHeading" class="focus-headline" tabindex="-1">{{ t('plan.retake.unavailable') }}</h2>
+      <RouterLink class="btn btn-primary" :to="planRoute">{{ t('plan.common.continue') }}</RouterLink>
+    </section>
+    <section v-else-if="phase.kind === 'review'" class="plan-center" data-testid="placement-result">
       <h2 ref="doneHeading" class="focus-headline" tabindex="-1">
         {{ t('plan.retake.reviewTitle', { result: t(LEVEL_KEYS[phase.result.level]) }) }}
       </h2>
@@ -92,7 +96,7 @@
         <button
           type="button"
           class="btn btn-secondary btn-lg"
-          data-testid="apply-foundation"
+          data-testid="apply-placement"
           @click="save(phase.answers, phase.runToken)"
         >
           {{ t('plan.retake.useLevel', { level: t(LEVEL_CODE_KEYS[phase.result.level]) }) }}
@@ -150,7 +154,7 @@ import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
 import { planSubmission } from '@/components/plan/planGoalSubmission'
-import { aboveCheckRange, ladderRung, LEVEL_CODE_KEYS, LEVEL_KEYS } from '@/components/plan/planLabels'
+import { ladderRung, LEVEL_CODE_KEYS, LEVEL_KEYS } from '@/components/plan/planLabels'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -176,6 +180,7 @@ const { t, locale } = useLocalMessages({ plan: planSetupBundle })
 const overview = useResource(planApi.overview)
 
 type RetakePhase =
+  | { kind: 'unavailable' }
   | { kind: 'checking' }
   | { kind: 'review'; answers: LevelCheckAnswer[]; result: LevelCheckResult; runToken: string | null }
   | { kind: 'saving' }
@@ -246,7 +251,7 @@ const statusAnnouncement = computed(() => {
 watch(
   phase,
   (next) => {
-    if (next.kind === 'review' || (next.kind === 'done' && outcome.value)) {
+    if (next.kind === 'unavailable' || next.kind === 'review' || (next.kind === 'done' && outcome.value)) {
       void restoreFocusIfDropped(
         () => doneHeading.value,
         () => !isUnmounted(),
@@ -276,10 +281,14 @@ function restartCheck(): void {
   }
 }
 
-/** A foundation check cannot distinguish HSK 3 from HSK 4+. Let the learner choose before a retake is saved. */
+/** A new entry level changes the required path. Confirm that change before saving. */
 function finishCheck(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null): void {
   const plan = planSummary.value
-  if (plan && aboveCheckRange(plan.level) && answers.length > 0) {
+  if (!answers.length) {
+    phase.value = { kind: 'unavailable' }
+    return
+  }
+  if (plan && plan.level !== result.level) {
     phase.value = { kind: 'review', answers, result, runToken }
     return
   }
@@ -325,6 +334,7 @@ function close(): void {
   // Nothing of this try is left to lose: it is saved (or may be), must start over anyway, or there is no plan.
   const nothingToLose =
     current.kind === 'done' ||
+    current.kind === 'unavailable' ||
     current.kind === 'review' ||
     (current.kind === 'error' && (current.unconfirmed || current.restart !== null)) ||
     !planSummary.value

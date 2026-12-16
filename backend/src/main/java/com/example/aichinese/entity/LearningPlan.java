@@ -51,6 +51,10 @@ public class LearningPlan extends BaseEntity {
     @Column(name = "confirmed", nullable = false)
     private boolean confirmed = true;
 
+    /** First required path level when this version was composed. Earlier levels are optional review. */
+    @Column(name = "path_start_level", nullable = false, updatable = false)
+    private int pathStartLevel = 1;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "plan_reason", nullable = false, length = 20)
     private PlanReason reason;

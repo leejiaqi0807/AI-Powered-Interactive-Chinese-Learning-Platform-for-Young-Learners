@@ -34,6 +34,12 @@ public interface LearningPlanRepository extends JpaRepository<LearningPlan, Long
             """)
     Optional<MandarinLevel> findActivePlacement(@Param("student") StudentProfile student);
 
+    @Query("""
+            select p.pathStartLevel from LearningPlan p where p.student = :student and p.active = true
+            order by p.version desc limit 1
+            """)
+    Optional<Integer> findActivePathStart(@Param("student") StudentProfile student);
+
     /** Only the goal used in Xiaomei conversations, looked up by the signed-in account. */
     Optional<XiaomeiPlanGoal> findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(Long userId);
 

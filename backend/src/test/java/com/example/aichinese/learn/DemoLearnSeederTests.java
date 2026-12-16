@@ -98,9 +98,9 @@ class DemoLearnSeederTests {
         assertThat(path.nextLesson().title()).isEqualTo("Initials 1 · b p m f and more");
         // Unit 1's 7 lessons: its bonus chest is no lesson.
         assertThat(path.levels().get(0).units().get(0).lessonCount()).isEqualTo(7);
-        // The 45 lessons of the path less Units 7 and 8, which are drafts students do not see (25 + 5 + 5).
+        // The 61 lessons less the 10 lessons of draft Units 7 and 8.
         assertThat(path.levels().stream().flatMap(level -> level.units().stream())
-                .mapToInt(LearnPathResponse.Unit::lessonCount).sum()).isEqualTo(35);
+                .mapToInt(LearnPathResponse.Unit::lessonCount).sum()).isEqualTo(51);
 
         TodayResponse today = xpService.today(amiraPrincipal);
         assertThat(today.dailyGoalXp()).isEqualTo(30);
@@ -129,18 +129,16 @@ class DemoLearnSeederTests {
     }
 
     @Test
-    void amiraHasASpreadOfSkillsWithListeningTheWeakest() {
+    void amiraHasASpreadOfSkillsWithSentenceCoverageLowestInTheExtendedCatalogue() {
         SkillProgressResponse skills = skillProgressService.skills(
                 TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.STUDENT));
         assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::skill).containsExactly(
                 SkillProgressResponse.Skill.VOCABULARY, SkillProgressResponse.Skill.LISTENING,
                 SkillProgressResponse.Skill.CHARACTERS, SkillProgressResponse.Skill.SENTENCES);
-        // Each skill gained some in the last 7 days (the streak days are the days she practised most); the tracing sets
-        // of this week (日月, 你好, 学) lift Characters most, while the listening sets she finished with a mistake keep
-        // Listening the weakest.
-        assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::percent).containsExactly(44, 18, 44, 21);
-        assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::weeklyChange).containsExactly(31, 9, 33, 16);
-        assertThat(skills.weakest()).isEqualTo(SkillProgressResponse.Skill.LISTENING);
+        // Twelve new sentence lessons change coverage from 4/19 to 4/31. The learner retains all four completions.
+        assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::percent).containsExactly(44, 18, 44, 13);
+        assertThat(skills.skills()).extracting(SkillProgressResponse.SkillRow::weeklyChange).containsExactly(31, 9, 33, 10);
+        assertThat(skills.weakest()).isEqualTo(SkillProgressResponse.Skill.SENTENCES);
 
         SkillProgressResponse nobody = skillProgressService.skills(
                 TestPrincipals.signedIn(refreshTokenService, userRepository, DemoPersonas.NUR_AISYAH));

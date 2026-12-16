@@ -31,13 +31,14 @@ public interface LearnLessonRepository extends JpaRepository<LearnLesson, Long> 
                 select earlier.id from LearnLesson earlier join earlier.unit previousUnit
                 left join LearnLessonCompletion finished on finished.lesson = earlier and finished.student.id = :studentId
                 where previousUnit.publishStatus = PUBLISHED and earlier.lessonKind <> BONUS and finished.id is null
+                  and (previousUnit.pathLevel = u.pathLevel or previousUnit.pathLevel >= :startLevel)
                   and (previousUnit.position < u.position or (previousUnit = u and earlier.position < l.position))
             ) then true else false end
             from LearnLesson l join l.unit u
             left join LearnLessonCompletion done on done.lesson = l and done.student.id = :studentId
             where l.id = :lessonId and u.publishStatus = PUBLISHED
             """)
-    Optional<LessonAccess> findLessonAccess(Long studentId, Long lessonId);
+    Optional<LessonAccess> findLessonAccess(Long studentId, Long lessonId, int startLevel);
 
     record LessonAccess(String title, LearnLessonKind kind, boolean locked) {
     }

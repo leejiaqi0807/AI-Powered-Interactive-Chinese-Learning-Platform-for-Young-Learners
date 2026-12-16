@@ -18,6 +18,8 @@ export const SKILL_KEYS: Readonly<Record<LevelCheckSkill, string>> = {
 export const LEVEL_HSK: Readonly<Record<LevelCheckLevel, number>> = {
   BEGINNER_1: 1,
   BEGINNER_2: 2,
+  ELEMENTARY: 3,
+  INTERMEDIATE: 4,
 }
 
 export const DIFFICULTY_KEYS: Readonly<Record<Difficulty, string>> = {

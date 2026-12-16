@@ -35,15 +35,20 @@ class LearnPathContentTests {
                 "Time and completed actions · 了 以后",
                 "Comparing · 比 更 最",
                 "Actions and experience · 正在 过",
-                "Abilities and reasons · 会 能 因为");
+                "Abilities and reasons · 会 能 因为",
+                "Getting around town · 问路与换乘",
+                "Everyday requests and solutions · 请求与解决问题",
+                "Planning a team project · 工作沟通与协作",
+                "Discussing choices and trade-offs · 表达观点与权衡");
         // Lessons (reviews included) and, apart, the optional bonus chests, as the path counts them.
-        assertThat(PATH).extracting(LearnPathContentTests::lessonCount).containsExactly(7, 5, 7, 6, 5, 5, 5, 5);
-        assertThat(PATH).extracting(unit -> kindCount(unit, LearnLessonKind.BONUS)).containsExactly(1, 1, 1, 0, 1, 1, 0, 1);
-        assertThat(PATH).extracting(UnitSpec::level).containsExactly(1, 1, 1, 1, 2, 2, 2, 2);
+        assertThat(PATH).extracting(LearnPathContentTests::lessonCount).containsExactly(7, 5, 7, 6, 5, 5, 5, 5, 4, 4, 4, 4);
+        assertThat(PATH).extracting(unit -> kindCount(unit, LearnLessonKind.BONUS)).containsExactly(1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0);
+        assertThat(PATH).extracting(UnitSpec::level).containsExactly(1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4);
         assertThat(PATH).extracting(UnitSpec::status).containsExactly(
                 PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED,
-                PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.DRAFT, PublishStatus.DRAFT);
-        assertThat(PATH.stream().mapToInt(LearnPathContentTests::lessonCount).sum()).isEqualTo(45);
+                PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.DRAFT, PublishStatus.DRAFT,
+                PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED);
+        assertThat(PATH.stream().mapToInt(LearnPathContentTests::lessonCount).sum()).isEqualTo(61);
         assertThat(PATH.subList(0, 4).stream().mapToInt(LearnPathContentTests::lessonCount).sum()).isEqualTo(25);
         assertThat(PATH.get(3).lessons().getLast().kind()).isEqualTo(LearnLessonKind.CHECKPOINT);
     }

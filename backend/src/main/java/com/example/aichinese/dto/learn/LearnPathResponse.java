@@ -18,11 +18,11 @@ public record LearnPathResponse(
         NextLesson nextLesson) {
 
     /**
-     * Path level 1 = Beginner 1 (HSK 1), 2 = Beginner 2 (HSK 2). {@code checkpoint} is the gate of the level: it opens
+     * Lower levels remain available for optional review. {@code checkpoint} is the gate of the level: it opens
      * once every lesson of the level is done and, passed, opens the next level.
      */
     @Schema(name = "LearnPathLevel")
-    public record Level(int level, int hskLevel, boolean locked, List<Unit> units, Checkpoint checkpoint) {
+    public record Level(int level, int hskLevel, boolean locked, boolean optionalReview, List<Unit> units, Checkpoint checkpoint) {
     }
 
     /**

@@ -34,6 +34,7 @@
         {{ t('plan.retake.startAgain') }}
       </button>
     </div>
+    <slot />
   </div>
 
   <CheckBar

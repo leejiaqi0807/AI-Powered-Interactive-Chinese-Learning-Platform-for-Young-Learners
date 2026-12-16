@@ -92,9 +92,9 @@ class PlanComposerTests {
                 .quickReview()).isFalse();
 
         PlanComposer.Composed strong = compose(goal, STRONG);
-        assertThat(learnIds(strong)).containsExactly(11L, 12L, 13L, 15L);
-        assertThat(strong.steps().stream().filter(step -> step.kind() == PlanStepKind.LEARN_UNIT && !step.refId().equals(15L)))
-                .allMatch(PlanComposer.Step::quickReview);
+        assertThat(learnIds(strong)).containsExactly(15L);
+        assertThat(strong.steps().stream().filter(step -> step.kind() == PlanStepKind.LEARN_UNIT))
+                .noneMatch(PlanComposer.Step::quickReview);
         assertThat(strong.targetLevel()).isEqualTo(MandarinLevel.BEGINNER_2);
     }
 

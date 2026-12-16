@@ -38,6 +38,7 @@ import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.MistakeSource;
+import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
@@ -64,6 +65,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class LearnPathService {
 
+    private final LearningPlanRepository plans;
     private final LearnUnitRepository unitRepository;
     private final LearnUnitPhraseRepository phraseRepository;
     private final LearnLessonRepository lessonRepository;
@@ -84,7 +86,17 @@ public class LearnPathService {
 
     @Transactional(readOnly = true)
     public LearnPathResponse path(StudentProfile student) {
-        LearnPathModel model = new LearnPathModel(lessonRepository.findStudentPath(student.getId()), null);
+        return path(student, pathStart(student));
+    }
+
+    private int pathStart(StudentProfile student) {
+        return plans.findActivePathStart(student).orElse(1);
+    }
+
+    /** Draft previews use the proposed start without changing access to the live path. */
+    @Transactional(readOnly = true)
+    public LearnPathResponse path(StudentProfile student, int startLevel) {
+        LearnPathModel model = new LearnPathModel(lessonRepository.findStudentPath(student.getId()), null, startLevel);
         Map<Long, Long> questionCounts = questionRepository.countPerCheckpoint().stream()
                 .collect(Collectors.toMap(row -> row.getId(), row -> row.getTotal()));
         Optional<StopNode> nextStop = model.next();
@@ -93,7 +105,7 @@ public class LearnPathService {
         Map<Integer, List<UnitNode>> byLevel = new LinkedHashMap<>();
         model.units().forEach(unit -> byLevel.computeIfAbsent(unit.unit().getPathLevel(), level -> new ArrayList<>()).add(unit));
         List<LearnPathResponse.Level> levels = new ArrayList<>();
-        byLevel.forEach((level, units) -> levels.add(toLevel(level, units, nextId, questionCounts)));
+        byLevel.forEach((level, units) -> levels.add(toLevel(level, units, nextId, questionCounts, level < startLevel)));
 
         // The next lesson to take: a checkpoint (Home and the Learn rail show it from the level) and an optional bonus
         // chest left behind at the end of the path are not lessons, so there is none then.
@@ -195,7 +207,8 @@ public class LearnPathService {
         // Acquire the student's XP lock before reading the path so concurrent completions serialize cleanly.
         XpService.XpSession session = xpService.begin(student);
         List<PathEntry> entries = lessonRepository.findStudentPath(session.student().getId());
-        LearnPathModel before = new LearnPathModel(entries, null);
+        int startLevel = pathStart(session.student());
+        LearnPathModel before = new LearnPathModel(entries, null, startLevel);
         StopNode stop = before.stop(lessonId).orElseThrow(LearnPathService::missingLesson);
         requireUnlocked(stop.state() == StopState.LOCKED);
         LearnLesson lesson = stop.lesson();
@@ -226,7 +239,7 @@ public class LearnPathService {
                 dailyReviewRewarded = session.rewardReview(lesson.getId(), completion.getFirstCompletedAt(), lesson.getTitle());
             }
             session.finishedLessonOrSet();
-            LearnPathModel after = stop.state() == StopState.DONE ? before : new LearnPathModel(entries, lesson.getId());
+            LearnPathModel after = stop.state() == StopState.DONE ? before : new LearnPathModel(entries, lesson.getId(), startLevel);
             // The unit's last lesson makes it done; the level checkpoint after it is not part of the unit.
             if (after.unit(lesson.getUnit().getId()).map(unit -> unit.state() == UnitState.DONE).orElse(false)) {
                 session.badge(RewardBadge.UNIT_CHAMPION);
@@ -249,7 +262,7 @@ public class LearnPathService {
     }
 
     private static LearnPathResponse.Level toLevel(
-            int level, List<UnitNode> units, Long nextId, Map<Long, Long> questionCounts) {
+            int level, List<UnitNode> units, Long nextId, Map<Long, Long> questionCounts, boolean optionalReview) {
         List<LearnPathResponse.Unit> unitViews = units.stream().map(unit -> toUnit(unit, nextId)).toList();
         LearnPathResponse.Checkpoint checkpoint = units.stream()
                 .map(UnitNode::checkpoint)
@@ -264,7 +277,7 @@ public class LearnPathService {
                         stop.state()))
                 .orElse(null);
         boolean locked = unitViews.stream().allMatch(unit -> unit.state() == UnitState.LOCKED);
-        return new LearnPathResponse.Level(level, units.get(0).unit().getHskLevel(), locked, unitViews, checkpoint);
+        return new LearnPathResponse.Level(level, units.get(0).unit().getHskLevel(), locked, optionalReview, unitViews, checkpoint);
     }
 
     private LearnQuestion lessonQuestion(Long lessonId, Long questionId) {
@@ -332,7 +345,7 @@ public class LearnPathService {
     }
 
     private LessonAccess openLesson(StudentProfile student, Long lessonId) {
-        LessonAccess lesson = lessonRepository.findLessonAccess(student.getId(), lessonId)
+        LessonAccess lesson = lessonRepository.findLessonAccess(student.getId(), lessonId, pathStart(student))
                 .orElseThrow(LearnPathService::missingLesson);
         requireUnlocked(lesson.locked());
         return lesson;

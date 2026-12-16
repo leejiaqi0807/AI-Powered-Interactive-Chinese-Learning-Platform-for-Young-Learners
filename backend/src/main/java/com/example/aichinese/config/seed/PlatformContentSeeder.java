@@ -23,6 +23,7 @@ import com.example.aichinese.entity.LevelCheckQuestion;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.repository.LearnUnitRepository;
 import com.example.aichinese.repository.LevelCheckQuestionRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
@@ -55,19 +56,33 @@ public class PlatformContentSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         systemSettings.lockForSeeding();
-        if (unitRepository.count() == 0) {
-            seedLearnPath();
+        String upgrade = "seed_hsk_3_4_v1";
+        boolean upgrading = !systemSettings.existsBySettingKey(upgrade);
+        boolean emptyPath = unitRepository.count() == 0;
+        if (emptyPath || upgrading) {
+            List<UnitSpec> path = LearnPathContent.units();
+            // Never replace a custom unit or attach a checkpoint to an incomplete group.
+            if (emptyPath || unitRepository.findAllByOrderByPositionAsc().stream()
+                    .noneMatch(unit -> unit.getPosition() >= 9 || unit.getPathLevel() > 2)) {
+                seedLearnPath(path, emptyPath ? 1 : 9);
+            } else {
+                log.warn("Kept custom advanced units. The built-in extension needs positions 9-12.");
+            }
         }
-        if (levelCheckQuestionRepository.count() == 0) {
-            seedLevelCheck();
+        boolean emptyBank = levelCheckQuestionRepository.count() == 0;
+        if (emptyBank || upgrading) {
+            seedLevelCheck(emptyBank);
+        }
+        if (upgrading) {
+            systemSettings.lockOrCreateEmpty(upgrade, java.time.LocalDateTime.now());
         }
         seedMissingPracticeSets();
     }
 
-    private void seedLearnPath() {
-        List<UnitSpec> path = LearnPathContent.units();
+    private void seedLearnPath(List<UnitSpec> path, int from) {
         int questionCount = 0;
         for (UnitSpec spec : path) {
+            if (spec.number() < from) continue;
             LearnUnit unit = new LearnUnit();
             unit.setPosition(spec.number());
             unit.setPathLevel(spec.level());
@@ -107,7 +122,7 @@ public class PlatformContentSeeder implements CommandLineRunner {
                 questionCount += generated.size();
             }
         }
-        log.info("Seeded the Learn path: {} units, {} questions.", path.size(), questionCount);
+        log.info("Seeded the Learn path: {} units, {} questions.", path.size() - from + 1, questionCount);
     }
 
     private static LearnQuestion toEntity(LearnLesson lesson, int position, LearnQuestionGenerator.Question generated) {
@@ -125,10 +140,15 @@ public class PlatformContentSeeder implements CommandLineRunner {
         return question;
     }
 
-    private void seedLevelCheck() {
+    private void seedLevelCheck(boolean empty) {
+        var bands = java.util.EnumSet.of(LevelCheckLevel.ELEMENTARY, LevelCheckLevel.INTERMEDIATE);
+        if (!empty) bands.removeIf(levelCheckQuestionRepository::existsByMandarinLevel);
+        int seeded = 0;
         List<LevelCheckQuestionDto.Request> questions = LevelCheckContent.questions();
         for (int index = 0; index < questions.size(); index++) {
             LevelCheckQuestionDto.Request data = questions.get(index);
+            if (!empty && !bands.contains(data.level())) continue;
+            seeded++;
             LevelCheckQuestion question = new LevelCheckQuestion();
             data.applyTo(question);
             entityManager.persist(question);
@@ -141,7 +161,7 @@ public class PlatformContentSeeder implements CommandLineRunner {
                 entityManager.persist(option);
             }
         }
-        log.info("Seeded the level check: {} questions.", questions.size());
+        log.info("Seeded the level check: {} questions.", seeded);
     }
 
     private void seedMissingPracticeSets() {

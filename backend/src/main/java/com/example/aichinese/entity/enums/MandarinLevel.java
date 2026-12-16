@@ -1,23 +1,29 @@
 package com.example.aichinese.entity.enums;
 
-/** Plan levels in ascending order. The adaptive question bank covers the first two HSK levels. */
+/** Placement bands. Pre-HSK and HSK 1 both use the first path level. */
 public enum MandarinLevel {
+    NEW_TO_MANDARIN(0),
+    BEGINNER_1(1),
+    BEGINNER_2(2),
+    ELEMENTARY(3),
+    INTERMEDIATE(4);
 
-    NEW_TO_MANDARIN,
+    private final int hsk;
 
-    BEGINNER_1,
+    MandarinLevel(int hsk) {
+        this.hsk = hsk;
+    }
 
-    BEGINNER_2,
+    public int hsk() {
+        return hsk;
+    }
 
-    ELEMENTARY,
-
-    INTERMEDIATE;
-
-    /** Highest applicable question bank for a retake, independent of the learner's saved level. */
-    public MandarinLevel checkStart() {
-        return switch (this) {
-            case ELEMENTARY, INTERMEDIATE -> BEGINNER_2;
-            default -> this;
+    public static MandarinLevel forPathLevel(int level) {
+        return switch (level) {
+            case 1 -> BEGINNER_1;
+            case 2 -> BEGINNER_2;
+            case 3 -> ELEMENTARY;
+            default -> level > 3 ? INTERMEDIATE : NEW_TO_MANDARIN;
         };
     }
 }

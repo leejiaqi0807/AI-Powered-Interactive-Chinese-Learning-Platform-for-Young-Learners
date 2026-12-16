@@ -84,6 +84,7 @@ const goal = computed<Goal>(() => {
   const { nextLesson, levels } = props.path
   let remaining = 0
   for (const level of levels) {
+    if (level.optionalReview) continue
     for (const unit of level.units) {
       if (!remaining && unit.id !== nextLesson?.unitId) continue
       if (unit.state === 'LOCKED') {

@@ -196,7 +196,7 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   })
   await level.click()
   await expect(level).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText(/Up to 8 short questions on HSK/)).toBeVisible()
+  await expect(page.getByText(/Up to 8 short questions across HSK/)).toBeVisible()
   await page.getByRole('button', { name: 'Start the level check' }).click()
   await expect(page.getByText(/^Question 1 of \d+ · /)).toBeVisible()
   // The bar goes on from the 80% of the steps before instead of starting again.
@@ -320,6 +320,53 @@ test('a learner who picks No date gets a plan that follows her daily time', asyn
   await expect(homeGoal.getByText(/^Week \d+ of \d+ · /)).toHaveText(/^Week 1 of \d+ · just started$/)
 })
 
+test('a learner who is unsure can reach the advanced band and open the recommended lesson from Home', async ({
+  page,
+}) => {
+  await registerStudent(page, 'Amina Lee', 'assessed-high')
+  const next = page.getByTestId('setup-primary')
+  await next.click()
+  await page.locator('[data-value="TRAVEL"]').click()
+  await next.click()
+  await next.click()
+  await page.getByTestId('date-none').click()
+  await next.click()
+  await page.locator('[data-value="NOT_SURE"]').click()
+  await next.click()
+
+  // A complete run with the same answers that a learner can select in the published question bank.
+  for (const answer of [
+    'How much is it?',
+    '你叫什么名字？',
+    '买',
+    '350',
+    'rènzhēn',
+    '懂',
+    'Continue despite a limited budget.',
+    'Fix a fence after losing a sheep to prevent more losses.',
+  ]) {
+    await page.getByRole('list', { name: 'Answers' }).getByRole('button', { name: answer, exact: true }).click()
+    await page.getByRole('button', { name: 'Check', exact: true }).click()
+    await expect(page.getByTestId('check-bar')).toContainText('Nice!')
+    await page.getByTestId('continue').click()
+  }
+  await expect(page.getByTestId('level-check-done')).toContainText('HSK 4+')
+  await next.click()
+  await expect(page.getByRole('heading', { name: 'What do you want to get better at?' })).toBeVisible()
+  await next.click()
+  await expect(page.locator('.plan-result-level')).toContainText('HSK 4+')
+  await expect(page.getByTestId('plan-result-known')).toBeVisible()
+  await next.click()
+  await startMyPath(page)
+  const lesson = 'Confirming deadlines · 之前'
+  await page.goto('/student/home')
+  const home = page.getByTestId('home-next')
+  await expect(home).toContainText('Planning a team project')
+  await home.getByRole('link', { name: 'Start Unit 11' }).click()
+  await expect(page.getByRole('heading', { name: lesson, level: 1 })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Answers' })).toBeVisible()
+})
+
 for (const [choice, label] of [
   ['BEGINNER_1', 'HSK 1'],
   ['BEGINNER_2', 'HSK 2'],
@@ -349,6 +396,19 @@ for (const [choice, label] of [
     await expect(page.getByTestId('plan-result-skipped')).not.toContainText('first lesson')
     await next.click()
     await startMyPath(page)
+    await page.goto('/student/learn')
+    const first = {
+      BEGINNER_1: 'Pinyin and tones',
+      BEGINNER_2: 'Time and completed actions',
+      ELEMENTARY: 'Getting around town',
+      INTERMEDIATE: 'Planning a team project',
+    }[choice]
+    await expect(page.locator('.learn-path-header')).toContainText(first)
+    await expect(page.getByTestId('optional-review')).toHaveCount(
+      { BEGINNER_1: 0, BEGINNER_2: 1, ELEMENTARY: 2, INTERMEDIATE: 3 }[choice],
+    )
+    await page.reload()
+    await expect(page.locator('.learn-path-header')).toContainText(first)
     await page.goto('/student/progress/plan')
     await expect(page.locator('.plan-stat-value').first()).toContainText(label)
     await expect(page.getByTestId('plan-stats')).toContainText('Self-selected level')
@@ -356,7 +416,7 @@ for (const [choice, label] of [
 
     if (choice === 'ELEMENTARY' || choice === 'INTERMEDIATE') {
       await page.getByRole('link', { name: 'Take level check' }).click()
-      const review = page.getByTestId('foundation-result')
+      const review = page.getByTestId('placement-result')
       const unknown = page.getByTestId('skip')
       for (let asked = 0; ; asked++) {
         await expect(unknown.or(review)).toBeVisible()
@@ -369,11 +429,16 @@ for (const [choice, label] of [
       if (choice === 'ELEMENTARY') {
         await page.getByTestId('keep-level').click()
         await expect(page.getByTestId('plan-stats')).toContainText(label)
+        await page.goto('/student/learn')
+        await expect(page.locator('.learn-path-header')).toContainText(first)
       } else {
-        await page.getByTestId('apply-foundation').click()
+        await page.getByTestId('apply-placement').click()
         await page.getByTestId('back-to-plan').click()
         await expect(page.getByTestId('plan-stats')).toContainText('Pre-HSK')
         await expect(page.getByTestId('plan-stats')).not.toContainText('Self-selected level')
+        await page.goto('/student/learn')
+        await expect(page.locator('.learn-path-header')).toContainText('Pinyin and tones')
+        await expect(page.getByTestId('optional-review')).toHaveCount(0)
       }
     }
   })

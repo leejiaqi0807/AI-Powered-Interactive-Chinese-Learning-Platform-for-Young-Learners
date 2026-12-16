@@ -19,6 +19,7 @@ import com.example.aichinese.config.seed.LearnPathContent.Word;
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
+import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.service.learn.LearnAnswers;
 
 /**
@@ -181,7 +182,7 @@ final class LearnQuestionGenerator {
     /** Ten questions from every unit of the level: a word and a sentence per unit, then listening and pinyin. */
     private static List<Question> checkpoint(List<UnitSpec> path, int level) {
         List<UnitSpec> units = path.stream().filter(unit -> unit.level() == level).toList();
-        Pool levelPool = Pool.of(path.stream().filter(unit -> unit.level() <= level).toList());
+        Pool levelPool = Pool.of(path.stream().filter(unit -> unit.level() <= level && unit.status() == PublishStatus.PUBLISHED).toList());
         List<Question> questions = new ArrayList<>();
         List<List<LessonSpec>> lessonsByUnit = new ArrayList<>(units.size());
         for (UnitSpec unit : units) {
@@ -206,6 +207,10 @@ final class LearnQuestionGenerator {
                         .sentences()
                         .get(0);
                 questions.add(g.translateBuild(sentence));
+                if (units.size() == 2) {
+                    questions.add(g.hanzi(lessons.get(1).words().get(2)));
+                    questions.add(g.listenBuild(lessons.getLast().sentences().getLast()));
+                }
             }
         }
         int secondIdx = Math.min(1, units.size() - 1);
@@ -261,7 +266,9 @@ final class LearnQuestionGenerator {
         }
 
         static Pool earlierUnits(List<UnitSpec> path, UnitSpec unit) {
-            return of(path.stream().filter(other -> other.number() < unit.number()).toList());
+            return of(path.stream()
+                    .filter(other -> other.number() < unit.number() && other.status() == PublishStatus.PUBLISHED)
+                    .toList());
         }
     }
 

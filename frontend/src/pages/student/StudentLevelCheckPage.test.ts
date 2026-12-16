@@ -67,17 +67,17 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.get('[data-testid="back-to-plan"]').attributes('href')).toBe('/student/progress/plan')
   })
 
-  it.each(['ELEMENTARY', 'INTERMEDIATE'] as const)(
-    'keeps %s until the learner accepts a foundation result',
+  it.each(['NEW_TO_MANDARIN', 'BEGINNER_2', 'ELEMENTARY', 'INTERMEDIATE'] as const)(
+    'keeps %s until the learner accepts a different level',
     async (level) => {
       api.overview.mockResolvedValue({ plan: planSummary({ level, targetLevel: level }) })
       api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: true })
       const { wrapper } = await mountPage()
       await answerOnce(wrapper)
-      expect(wrapper.get('[data-testid="foundation-result"]').text()).toContain('up to HSK 2')
+      expect(wrapper.get('[data-testid="placement-result"]').text()).toContain('Keep your current level')
       expect(wrapper.get('[data-testid="keep-level"]').attributes('href')).toBe('/student/progress/plan')
       expect(api.retake).not.toHaveBeenCalled()
-      await wrapper.get('[data-testid="apply-foundation"]').trigger('click')
+      await wrapper.get('[data-testid="apply-placement"]').trigger('click')
       await flushPromises()
       expect(api.retake).toHaveBeenCalledOnce()
       expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toContain('HSK 1')
@@ -106,6 +106,8 @@ describe('StudentLevelCheckPage', () => {
     api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: true })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
+    await wrapper.get('[data-testid="apply-placement"]').trigger('click')
+    await flushPromises()
 
     expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 1 (Basic)')
     expect(wrapper.get('[data-testid="level-check-lead"]').text()).toBe(
@@ -131,8 +133,8 @@ describe('StudentLevelCheckPage', () => {
 
     const { wrapper } = await mountPage()
 
-    expect(api.retake).toHaveBeenCalledWith([], 'en', null, 1, expect.any(String))
-    expect(wrapper.find('[data-testid="level-check-done"]').exists()).toBe(true)
+    expect(api.retake).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="check-unavailable"]').text()).toContain('Your plan is unchanged')
   })
 
   it('asks before leaving in the middle of the check: the level stays and the answers are not saved', async () => {

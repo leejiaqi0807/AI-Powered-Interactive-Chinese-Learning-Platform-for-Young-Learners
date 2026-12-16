@@ -13,7 +13,7 @@
       @toggle="choice = $event"
     />
     <p v-if="choice === 'NOT_SURE'" class="callout is-compact" role="status">
-      <IconGlyph name="info" :size="16" /><span>{{ t('plan.setup.checkInfo') }}</span>
+      <IconGlyph name="info" :size="16" /><span>{{ note ?? t('plan.setup.checkInfo') }}</span>
     </p>
   </section>
 </template>
@@ -28,6 +28,7 @@ import { planSetupBundle } from '@/plugins/planSetupMessages'
 import PlanChoiceGrid, { type PlanChoice } from './PlanChoiceGrid.vue'
 import { SELF_LEVELS, type SelfLevelChoice } from './planLabels'
 
+defineProps<{ note?: string }>()
 const choice = defineModel<SelfLevelChoice | null>({ required: true })
 
 const { t } = useLocalMessages({ plan: planSetupBundle })

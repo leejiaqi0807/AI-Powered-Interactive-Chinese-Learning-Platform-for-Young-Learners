@@ -40,6 +40,12 @@ describe('HintSettingsCard', () => {
     expect(wrapper.get('[data-testid="hint-mode-automatic"]').attributes('aria-pressed')).toBe('true')
   })
 
+  it('labels the shared hint rule as HSK 3+ for advanced learners', async () => {
+    hintApi.settings.mockResolvedValue(hintSettings({ tier: 'HSK3', delaySeconds: 45, perSet: 1 }))
+    const wrapper = await mountCard()
+    expect(wrapper.get('[data-testid="hint-rule"]').text()).toContain('HSK 3+')
+  })
+
   it.each([
     [
       'ON_REQUEST',

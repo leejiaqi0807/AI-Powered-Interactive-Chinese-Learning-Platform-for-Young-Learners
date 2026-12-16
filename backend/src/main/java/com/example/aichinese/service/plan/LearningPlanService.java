@@ -296,8 +296,7 @@ public class LearningPlanService {
                     student.getId(), current.getPlacedLevel(), request.answers(), request.runToken());
             boolean samePlacement = result.level() == current.getPlacedLevel()
                     && PlanComposer.hasBeginnerOneQuickReview(result.level(), result.knownSkills())
-                            == PlanComposer.hasBeginnerOneQuickReview(
-                                    current.getPlacedLevel(), expected.placement().knownSkills());
+                            == PlanComposer.hasBeginnerOneQuickReview(expected.placement());
             if (result.answeredCount() == 0 || samePlacement) {
                 return new RetakeSnapshot(expected, result, null);
             }
@@ -513,6 +512,7 @@ public class LearningPlanService {
         plan.setFocusSkills(PlanCodec.names(goal.focus()));
         plan.setSelfLevel(placement.selfLevel());
         plan.setPlacedLevel(placement.level());
+        plan.setPathStartLevel(placement.pathStartLevel());
         plan.setHeadStart(placement.headStart());
         plan.setKnownSkills(PlanCodec.names(placement.knownSkills()));
         plan.setNewSkills(PlanCodec.names(placement.newSkills()));
@@ -652,6 +652,9 @@ public class LearningPlanService {
                 throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
             }
             return new PlanComposer.Placement(input.selfLevel(), selected, List.of(), List.of(), 0, false);
+        }
+        if (input.selfLevel().selectedLevel() != null || input.answers().isEmpty()) {
+            throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
         }
         return placementOf(input.selfLevel(),
                 levelCheckService.evaluate(studentId, input.selfLevel().checkStart(), input.answers(), input.runToken()));

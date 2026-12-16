@@ -34,7 +34,7 @@ import com.example.aichinese.entity.enums.PlanStepKind;
  * <ul>
  *   <li>the Learn units: from the student's current unit to the furthest unit a goal needs (the path opens in order,
  *       so every unit in between is part of the plan), and at least into the level after the placed one;</li>
- *   <li>units below the placed level, and Unit 1 for a Beginner 1 head start, are a quick review;</li>
+ *   <li>lower levels stay optional on the map, and HSK 1 starts with a sound review;</li>
  *   <li>classes are optional: joined classes ("In My classes") and one or two others that cover a goal the Learn units
  *       do not, or the student's focus;</li>
  *   <li>the Learn steps' weeks from the daily time: a lesson takes its minutes, three times over with practice and review
@@ -125,7 +125,11 @@ public final class PlanComposer {
             int answered,
             boolean checked) {
 
-        /** The student already knows some Mandarin (Beginner 1 or 2), derived from {@code level}. */
+        public int pathStartLevel() {
+            return Math.max(1, level.hsk());
+        }
+
+        /** The learner has a starting level above Pre-HSK. */
         public boolean headStart() {
             return level != null && level != MandarinLevel.NEW_TO_MANDARIN;
         }
@@ -173,7 +177,8 @@ public final class PlanComposer {
     // Candidates
 
     public static Candidates candidates(Goal goal, Placement placement, PlanCatalogue.Catalogue catalogue) {
-        List<PlanCatalogue.Unit> units = learnUnits(goal, placement, catalogue.units());
+        List<PlanCatalogue.Unit> units = learnUnits(goal, placement, catalogue.units().stream()
+                .filter(unit -> unit.level() >= placement.pathStartLevel()).toList());
         return new Candidates(units, rankedClasses(goal, units, catalogue.classes()));
     }
 
@@ -190,11 +195,10 @@ public final class PlanComposer {
         for (PlanGoal planGoal : goal.effectiveGoals()) {
             end = Math.max(end, firstIndex(units, unit -> matches(planGoal, unit.text())));
         }
-        int placedLevel = pathLevel(placement.level());
+        int placedLevel = placement.level().hsk();
         int reach = firstIndex(units, unit -> unit.level() > placedLevel);
-        // When the selection is above all published units, cover the available path as review.
-        int through = reach >= 0 ? reach : firstIndex(units, unit -> unit.level() >= placedLevel);
-        end = Math.max(end, through >= 0 ? through : units.size() - 1);
+        // At the highest available level include the entire remaining band.
+        end = Math.max(end, reach >= 0 ? reach : units.size() - 1);
         return List.copyOf(units.subList(start, end + 1));
     }
 
@@ -443,12 +447,13 @@ public final class PlanComposer {
         return level == MandarinLevel.BEGINNER_1 && !knownSkills.isEmpty();
     }
 
-    /** Units below the placed level, and Unit 1 when a Beginner 1 learner already knows some skills. */
+    static boolean hasBeginnerOneQuickReview(Placement placement) {
+        return placement.level() == MandarinLevel.BEGINNER_1
+                && (!placement.checked() || !placement.knownSkills().isEmpty());
+    }
+
     private static boolean quickReview(Placement placement, PlanCatalogue.Unit unit) {
-        if (unit.level() < pathLevel(placement.level())) {
-            return true;
-        }
-        return unit.number() == 1 && hasBeginnerOneQuickReview(placement.level(), placement.knownSkills());
+        return unit.number() == 1 && hasBeginnerOneQuickReview(placement);
     }
 
     // Matching
@@ -477,19 +482,10 @@ public final class PlanComposer {
         return false;
     }
 
-    private static int pathLevel(MandarinLevel level) {
-        return switch (level) {
-            case INTERMEDIATE -> 4;
-            case ELEMENTARY -> 3;
-            case BEGINNER_2 -> 2;
-            case BEGINNER_1 -> 1;
-            case NEW_TO_MANDARIN -> 0;
-        };
+    static MandarinLevel levelOfPath(int pathLevel) {
+        return MandarinLevel.forPathLevel(pathLevel);
     }
 
-    static MandarinLevel levelOfPath(int pathLevel) {
-        return pathLevel >= 2 ? MandarinLevel.BEGINNER_2 : MandarinLevel.BEGINNER_1;
-    }
 
     /** Unit and class primary keys belong to different tables. */
     private record StepRef(PlanStepKind kind, Long id) {

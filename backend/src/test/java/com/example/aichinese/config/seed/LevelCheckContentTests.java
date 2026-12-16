@@ -57,7 +57,7 @@ class LevelCheckContentTests {
         List<Request> published = QUESTIONS.stream()
                 .filter(question -> question.status() == PublishStatus.PUBLISHED)
                 .toList();
-        assertThat(published).hasSize(51);
+        assertThat(published).hasSize(99);
 
         for (LevelCheckLevel level : LevelCheckLevel.values()) {
             for (LevelCheckDifficulty difficulty : LevelCheckDifficulty.values()) {

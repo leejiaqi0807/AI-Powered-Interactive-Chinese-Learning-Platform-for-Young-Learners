@@ -119,10 +119,6 @@ export const LADDER = (Object.keys(LEVEL_CODE_KEYS) as MandarinLevel[]).map((lev
   code: LEVEL_CODE_KEYS[level],
 }))
 
-export function aboveCheckRange(level: MandarinLevel): boolean {
-  return level === 'ELEMENTARY' || level === 'INTERMEDIATE'
-}
-
 /** How high a level is on the ladder, to compare two levels. */
 export function ladderRung(level: MandarinLevel): number {
   return LADDER.findIndex((rung) => rung.level === level)
