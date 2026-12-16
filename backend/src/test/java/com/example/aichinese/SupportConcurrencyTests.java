@@ -95,7 +95,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
                 () -> {
                     switch (revocation) {
                         case "delete" -> accountDeletionService.delete(requester, email);
-                        case "deactivate" -> adminUserService.deactivate(admin, requester.getUserId(), "Account review");
+                        case "deactivate" -> adminUserService.deactivate(admin, requester.getUserId(), "Account review", null);
                         case "logout" -> authService.logout(requester);
                         default -> throw new AssertionError(revocation);
                     }
@@ -166,7 +166,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
 
         assertHttpError(() -> afterRequestRead(id,
                 () -> supportService.reply(admin, id, "Late answer", null, null),
-                () -> supportService.solve(admin, id, null)), 400);
+                () -> supportService.solve(admin, id, null, null)), 400);
 
         assertThat(requestRepository.findById(id).orElseThrow().getStatus()).isEqualTo(SupportRequestStatus.SOLVED);
         assertThat(messageCount(id)).isEqualTo(1);
@@ -273,7 +273,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         // Bound as a Timestamp, as Hibernate binds it, so the connection's time-zone conversion applies.
         jdbc.update("update support_requests set closes_at = ? where id = ?", Timestamp.valueOf(deadline), id);
 
-        supportService.solve(admin, id, null);
+        supportService.solve(admin, id, null, null);
 
         var saved = requestRepository.findById(id).orElseThrow();
         assertThat(saved.getStatus()).isEqualTo(SupportRequestStatus.SOLVED);
@@ -318,7 +318,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
 
     private void writeRequest(SecurityUserDetails admin, Long id, boolean solve) {
         if (solve) {
-            supportService.solve(admin, id, null);
+            supportService.solve(admin, id, null, null);
         } else {
             supportService.reply(admin, id, "Support reply", null, null);
         }

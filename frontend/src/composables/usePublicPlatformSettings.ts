@@ -46,5 +46,14 @@ export function usePublicPlatformSettings() {
   )
 
   const liveVideoDeploymentId = computed(() => settings.value?.liveVideoDeploymentId ?? null)
-  return { settings: readonly(settings), answered: readonly(answered), reload, liveVideoDeploymentId }
+  // An unknown status still allows the server to decide whether delivery is available.
+  const mailPaused = computed(() => settings.value?.emailDeliveryAvailable === false)
+  return {
+    settings: readonly(settings),
+    answered: readonly(answered),
+    pending,
+    reload,
+    liveVideoDeploymentId,
+    mailPaused,
+  }
 }

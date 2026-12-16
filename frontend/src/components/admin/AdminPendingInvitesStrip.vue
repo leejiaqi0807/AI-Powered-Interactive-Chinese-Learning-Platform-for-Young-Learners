@@ -17,7 +17,7 @@
           <button
             class="btn btn-ghost btn-sm"
             type="button"
-            :disabled="busy !== null"
+            :disabled="mailPaused || busy !== null"
             :aria-busy="busy?.id === invite.id && busy.action === 'resend'"
             :aria-label="t('adminUsers.resendInviteLabel', { email: invite.email })"
             data-testid="admin-users-resend-invite"
@@ -71,6 +71,7 @@ import { retryableSubmission } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 type InviteAction = 'resend' | 'cancel' | 'restore'
+const props = defineProps<{ mailPaused: boolean }>()
 
 const emit = defineEmits<{
   toast: [message: string, action?: { readonly label: string; readonly run: () => void }]
@@ -145,7 +146,7 @@ async function submitInviteChange(
 }
 
 async function changeInvite(invite: AdminInvite, action: InviteAction): Promise<void> {
-  if (busy.value !== null) return
+  if (busy.value !== null || (props.mailPaused && action === 'resend')) return
   const stale = guardRequest()
   emit('hideToast')
   busy.value = { id: invite.id, action }

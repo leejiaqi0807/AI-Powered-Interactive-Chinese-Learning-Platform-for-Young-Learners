@@ -64,6 +64,7 @@ export const classPlayerMessages = {
     quiz: {
       title: 'Lesson quiz: {lesson}',
       leaveLabel: 'Leave the quiz',
+      reload: 'Reload saved answers',
       leaveTitle: 'Leave the quiz?',
       leave: 'Leave',
       keepGoing: 'Keep going',
@@ -176,6 +177,7 @@ export const classPlayerMessages = {
     quiz: {
       title: 'Kuiz pelajaran: {lesson}',
       leaveLabel: 'Keluar dari kuiz',
+      reload: 'Muat semula jawapan tersimpan',
       leaveTitle: 'Keluar dari kuiz?',
       leave: 'Keluar',
       keepGoing: 'Teruskan',
@@ -286,6 +288,7 @@ export const classPlayerMessages = {
     quiz: {
       title: '课时测验：{lesson}',
       leaveLabel: '离开测验',
+      reload: '重新加载已保存的答案',
       leaveTitle: '离开测验？',
       leave: '离开',
       keepGoing: '继续学习',

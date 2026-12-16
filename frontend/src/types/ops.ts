@@ -141,6 +141,7 @@ export interface AuditEntry {
 }
 
 export interface AdminUserDetail extends AdminUserListItem {
+  updatedAt: string
   /** True once the learner permanently deleted their account; deleted accounts cannot be reactivated or deactivated. */
   deleted: boolean
   deactivation: { actorName: string | null; reason: string | null; at: string } | null

@@ -360,7 +360,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     void adminCannotReactivateAnAccountDeletedAfterTheEarlierRead() {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         assertHttpError(() -> withEarlierAccountRead(
-                () -> adminUserService.reactivate(admin, student.getId(), "Earlier account read"),
+                () -> adminUserService.reactivate(admin, student.getId(), "Earlier account read", null),
                 () -> accountDeletionService.delete(principal, student.getEmail())),
                 400, "A deleted account can't be reactivated.");
         User deleted = userRepository.findById(student.getId()).orElseThrow();
@@ -376,9 +376,9 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         SecurityUserDetails otherAdmin = newAdmin();
         assertHttpError(() -> withEarlierRead(transactionManager,
                 () -> userRepository.findWithRolesById(admin.getUserId()).orElseThrow(),
-                () -> adminUserService.deactivate(admin, student.getId(), "Delayed admin action"),
+                () -> adminUserService.deactivate(admin, student.getId(), "Delayed admin action", null),
                 () -> {
-                    if (deactivated) adminUserService.deactivate(otherAdmin, admin.getUserId(), "Account unavailable");
+                    if (deactivated) adminUserService.deactivate(otherAdmin, admin.getUserId(), "Account unavailable", null);
                     else authService.logout(admin);
                 }), 401, FriendlyErrorMessageResolver.SESSION_EXPIRED);
         assertThat(userRepository.findById(student.getId()).orElseThrow().isActive()).isTrue();
@@ -410,7 +410,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     private boolean deactivateAfterStart(CyclicBarrier start, SecurityUserDetails actor, Long targetId) throws Exception {
         start.await(10, TimeUnit.SECONDS);
         try {
-            adminUserService.deactivate(actor, targetId, "Concurrent admin decision");
+            adminUserService.deactivate(actor, targetId, "Concurrent admin decision", null);
             return true;
         } catch (ResponseStatusException error) {
             assertThat(error.getStatusCode().value()).isEqualTo(401);
@@ -436,8 +436,8 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     }
 
     private void changeAccountStatus(SecurityUserDetails admin, Long userId, boolean active) {
-        if (active) adminUserService.reactivate(admin, userId, "Concurrent reactivation");
-        else adminUserService.deactivate(admin, userId, "Concurrent deactivation");
+        if (active) adminUserService.reactivate(admin, userId, "Concurrent reactivation", null);
+        else adminUserService.deactivate(admin, userId, "Concurrent deactivation", null);
     }
 
     private void ageConfirmationLinks() {

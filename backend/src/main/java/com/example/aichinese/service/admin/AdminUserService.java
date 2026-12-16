@@ -1,8 +1,10 @@
 package com.example.aichinese.service.admin;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 import org.springframework.stereotype.Service;
@@ -70,7 +72,8 @@ public class AdminUserService {
 
     /** Signs the account out now and blocks sign-in; the reason is audited. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminUserDetailResponse deactivate(SecurityUserDetails currentUser, Long userId, String reason) {
+    public AdminUserDetailResponse deactivate(
+            SecurityUserDetails currentUser, Long userId, String reason, Instant expectedUpdatedAt) {
         User target = requireUser(userId);
         User admin = currentAccount.lockWith(currentUser, target);
         if (admin.getId().equals(target.getId())) {
@@ -79,6 +82,7 @@ public class AdminUserService {
         if (target.getDeletedAt() != null) {
             throw new ResponseStatusException(BAD_REQUEST, "A deleted account can't be deactivated.");
         }
+        requireUnchanged(target, expectedUpdatedAt);
         if (!target.isActive()) {
             return toDetail(currentUser, target);
         }
@@ -90,6 +94,7 @@ public class AdminUserService {
         emailChangeTokenRepository.retireOpenTokensForUser(target.getId(), now);
         auditLogService.record(admin, ACTION_DEACTIVATE, AuditTarget.user(target), reason,
                 "Admin deactivated the account: signed out, sign-in blocked.");
+        userRepository.flush();
         return toDetail(currentUser, target);
     }
 
@@ -98,12 +103,14 @@ public class AdminUserService {
      * is null then, and the audit entry has none.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminUserDetailResponse reactivate(SecurityUserDetails currentUser, Long userId, String reason) {
+    public AdminUserDetailResponse reactivate(
+            SecurityUserDetails currentUser, Long userId, String reason, Instant expectedUpdatedAt) {
         User target = requireUser(userId);
         User admin = currentAccount.lockWith(currentUser, target);
         if (target.getDeletedAt() != null) {
             throw new ResponseStatusException(BAD_REQUEST, "A deleted account can't be reactivated.");
         }
+        requireUnchanged(target, expectedUpdatedAt);
         if (target.isActive()) {
             return toDetail(currentUser, target);
         }
@@ -120,7 +127,15 @@ public class AdminUserService {
                         null));
         auditLogService.record(admin, ACTION_REACTIVATE, AuditTarget.user(target), reason,
                 "Admin reactivated the account; it can sign in again.");
+        userRepository.flush();
         return toDetail(currentUser, target);
+    }
+
+    private static void requireUnchanged(User target, Instant expectedUpdatedAt) {
+        if (expectedUpdatedAt != null && !target.matchesUpdateTime(expectedUpdatedAt)) {
+            throw new ResponseStatusException(CONFLICT,
+                    "This account changed. Review the latest details before changing access.");
+        }
     }
 
     private AdminUserDetailResponse toDetail(SecurityUserDetails currentUser, User user) {
@@ -139,6 +154,7 @@ public class AdminUserService {
                 user.isActive(),
                 user.getDeletedAt() != null,
                 user.getCreatedAt(),
+                user.getUpdatedAt(),
                 deactivation,
                 self,
                 auditLogQueryService.recentForAccount(user.getId()));

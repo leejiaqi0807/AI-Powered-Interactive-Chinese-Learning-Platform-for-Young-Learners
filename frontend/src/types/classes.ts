@@ -175,6 +175,7 @@ export interface TraceCharacter {
 }
 
 export interface ActivityPlay extends ActivityRef {
+  revision: string
   classId: number
   lessonId: number
   title: string
@@ -244,9 +245,16 @@ export interface SavedAnswer {
 
 export interface QuizSession {
   attemptId: number
+  updatedAt: string
   quiz: QuizIntro
   questions: QuizQuestion[]
   answers: SavedAnswer[]
+}
+
+export interface AttemptSummary {
+  attemptId: number
+  submittedAt: string
+  percent: number
 }
 
 interface ReviewedQuestion {

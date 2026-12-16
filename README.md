@@ -533,6 +533,8 @@ that the refresh cookie's SameSite policy permits the deployment.
 
 ## Tests and checks
 
+See [the desktop system review](SYSTEM_REVIEW.md) for the workflows covered, the expected outcomes and the limits of local verification.
+
 ### Backend
 
 Use [Disposable database setup](#disposable-database-setup) and keep MySQL running. Enable Performance Schema
@@ -597,13 +599,25 @@ and email disabled. Live delivery, video and provider responses require separate
 ## Notes
 
 Learner and editor lesson responses contain a single nullable `quiz`. The editor reports `checklist.quizReady`.
+Send the open attempt's `updatedAt` as `expectedUpdatedAt` on each answer save, clear or discard. Saves and clears
+return the next timestamp. On a conflict, `GET /api/v1/students/classes/quiz-attempts/{attemptId}/state` returns
+that exact session or its submitted result. A discarded attempt returns 404. Reading state never starts a retake.
 On quiz submission, the web client sends `expectedAnswers` with each question ID and its chosen option ID or typed
 answer. If another tab changed the open attempt, the server returns 409 and leaves it open for review. A request
 without a body still grades the saved answers. Retrying a submitted attempt returns its existing result.
+
+`GET /api/v1/students/classes/quizzes/{quizId}/attempts` accepts zero-based `page` and `size`. It lists only the
+current learner's submissions, newest first, with the score and submission time. The newest submission wins a tie
+for best percentage. Members can review their results after a class or a previously published lesson is archived.
+
 Activity requests send `characters` for tracing, `pairs` for matching and `cards` for flashcards. Send
-`cards: []` explicitly to use the lesson's key phrases.
+`cards: []` explicitly to use the lesson's key phrases. When playing an activity, pass its `revision` as
+`expectedRevision` for completion, matching checks and matching hints. Reload on a content conflict. Reuse the
+same `operationId` for an unconfirmed completion or matching check. Use a new one for a deliberate repeat.
 
 Home offers the next unfinished, published lesson in a joined class, checking the most recently joined class first.
+The plan's weekly tasks include `CLASS_NEXT` for the first joined class in road map order with an available next
+lesson. The task links directly to that lesson. Completed plans report zero days behind.
 Class work does not award XP. When no lessons count towards a learning plan, its status is `NO_LESSONS` and
 `daysBehind` is zero. The plan keeps its steps and recalculates progress when lessons become available.
 
@@ -633,7 +647,9 @@ The page total follows the filter. Source counts cover all waiting mistakes. Pas
 `GET /api/v1/students/mistakes/review` to review that group. The first daily review reward is shared across sources.
 Send the corresponding `context[].wrongCount` as `expectedWrongCount` with each check, hint and answer in
 the final batch. If the same mistake has changed in another tab, checks and hints return HTTP 409.
-Completion leaves the newer mistake untouched and grades the remaining answers.
+Completion leaves the newer mistake untouched and grades the remaining answers. The response reports the number
+of outdated answers skipped in `changed`, with `learnLeft` and `practiceLeft` adding up to the overall `left`.
+The review page offers the next batch for the selected source, then a link to the other source when applicable.
 
 For a pending admin invitation, pass its original ISO `sentAt` as the `expectedSentAt` query parameter when
 resending, cancelling or undoing a cancellation. If another admin has replaced the link, HTTP 409 tells the
@@ -646,6 +662,12 @@ refresh the pending change and let the user review it before taking further acti
 When replying to an answered support request, send the last visible message's id as `lastMessageId` alongside
 `operationId`. If a newer reply causes HTTP 409, refresh the conversation and let the learner review their draft.
 
+Admin Support keeps unsent replies per request while the page is open. Sending a reply or solving that request
+clears its draft. Pass the request's `updatedAt` as `expectedUpdatedAt` when solving or reopening it. Undo uses
+the timestamp returned by the solve action and is offered only after an acknowledged write. The admin Users
+page uses the account detail's `updatedAt` the same way for deactivation and reactivation. Review the latest
+details after HTTP 409, even if the status looks unchanged.
+
 The admin Practice library, Learn units and level check questions return `updatedAt` in both lists and details. Pass it unchanged as `expectedUpdatedAt` when changing the publication or archive status. Use the timestamp from the write response for Undo. If that response is lost, a later read can confirm the current status but cannot identify who made the change, so the page omits Undo. A change since the last view returns HTTP 409. Content edits still use `expectedRevision`. Learners answering a question do not invalidate its publication timestamp.
 
 Class details use a revision of the editable fields. Read `detailsRevision` from the class page and send it as `expectedRevision` when saving details. A stale changed write returns HTTP 409. Repeating the already-saved values succeeds.
@@ -657,7 +679,8 @@ When creating a unit, lesson, activity, quiz or question, reuse the same optiona
 For a learner joining a class, send a fresh UUID as `requestId`. The join response and the class page's
 `enrolment` identify the active membership. Offer Undo only if the returned request ID matches. Send its
 `id` as `expectedEnrolmentId` when leaving or undoing a join. The server returns HTTP 409 if the learner
-has since left and rejoined. Progress stays available after rejoining.
+has since left and rejoined. A delayed replay of the original successful join cannot recreate a membership
+after leaving. Use a fresh request ID to rejoin. Progress stays available after rejoining.
 
 The admin AI settings and hint rules each have their own revision; so does each feature in Admin › AI › Providers (`revision`, 0 for a feature never saved, sent as `expectedRevision` on `PUT /api/v1/admin/ai/providers/{feature}`). An API client editing either resource reads `revision` from its GET response and sends it as the `expectedRevision` query parameter on PUT. A competing change returns HTTP 409 so the editor can load the saved values. Retrying values that already match succeeds without another audit entry.
 
@@ -687,7 +710,7 @@ any target that would change cancels the whole copy with HTTP 409. Older clients
 - A learning plan built in the setup is saved as a draft and becomes the learner's plan on "Start my path"; "Set up
   later" discards it.
 - Operation receipts make retries safe for practice answers and completion, creating classes, units, lessons, activities, quizzes and questions, plan builds, goal edits, level check retakes, support submissions, learner reports of AI answers, and requests to send or resend admin invitations. The web client supplies the same UUID while retrying an unconfirmed action. A new submission gets a new UUID.
-- When email is disabled, requesting a password reset, email address change or administrator invitation leaves existing links valid. Both known and unknown addresses receive the same password-reset response. The daily admin summary keeps the day available until mail resumes, and the Account page shows the pause while retaining the saved preference.
+- With email disabled, existing links remain valid. Password reset, email change and admin invitation forms explain the pause before sending. Pending changes and invites can still be cancelled. Support can reply in the learner inbox and draft visitor replies for later. Both known and unknown addresses receive the same password-reset response. The daily admin summary keeps the day available until mail resumes, and Account retains the saved preference.
 - A perfect review of a lesson or unit review first completed before the current platform day earns 10 XP. The
   server awards this once per lesson for up to three different lessons per day. Checkpoints and bonus chests are
   excluded. Daily reviews count toward the goal and streak and leave first-completion progress unchanged.

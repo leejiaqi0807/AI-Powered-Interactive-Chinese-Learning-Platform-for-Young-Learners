@@ -111,12 +111,12 @@ export const adminUsersApi = {
   get(id: number) {
     return apiGet<AdminUserDetail>(`/admin/users/${id}`)
   },
-  deactivate(id: number, reason: string) {
-    return apiPost<AdminUserDetail>(`/admin/users/${id}/deactivate`, { reason })
+  deactivate(id: number, reason: string, expectedUpdatedAt: string) {
+    return apiPost<AdminUserDetail>(`/admin/users/${id}/deactivate`, { reason }, { params: { expectedUpdatedAt } })
   },
   /** Runs at once: reactivating needs no reason. */
-  reactivate(id: number) {
-    return apiPost<AdminUserDetail>(`/admin/users/${id}/reactivate`)
+  reactivate(id: number, expectedUpdatedAt: string) {
+    return apiPost<AdminUserDetail>(`/admin/users/${id}/reactivate`, undefined, { params: { expectedUpdatedAt } })
   },
   invites() {
     return apiGet<AdminInvite[]>('/admin/admin-invites')
@@ -155,12 +155,14 @@ export const adminSupportApi = {
       { params: { operationId, lastMessageId } },
     )
   },
-  solve(id: number, lastMessageId?: number) {
-    return apiPost<SupportRequestDetail>(`/admin/support/${id}/solve`, undefined, { params: { lastMessageId } })
+  solve(id: number, lastMessageId: number | undefined, expectedUpdatedAt: string) {
+    return apiPost<SupportRequestDetail>(`/admin/support/${id}/solve`, undefined, {
+      params: { lastMessageId, expectedUpdatedAt },
+    })
   },
   /** The Undo of Mark as solved: back to Answered after a reply, otherwise Open. */
-  reopen(id: number) {
-    return apiPost<SupportRequestDetail>(`/admin/support/${id}/reopen`)
+  reopen(id: number, expectedUpdatedAt: string) {
+    return apiPost<SupportRequestDetail>(`/admin/support/${id}/reopen`, undefined, { params: { expectedUpdatedAt } })
   },
   attachment(messageId: number) {
     return apiDownload(`/admin/support/attachments/${messageId}`)

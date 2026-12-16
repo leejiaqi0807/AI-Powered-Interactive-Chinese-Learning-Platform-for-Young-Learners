@@ -798,12 +798,17 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             assertThat(classStep.path("nextLesson").path("kind").asText()).isEqualTo("LESSON");
             assertThat(classStep.path("nextLesson").path("title").asText()).isEqualTo(classTitle + " lesson");
             assertThat(classStep.path("goals").toString()).contains("SHORT_CHATS");
+            JsonNode task = plan.path("thisWeek").valueStream()
+                    .filter(item -> "CLASS_NEXT".equals(item.path("kind").asText())).findFirst().orElseThrow();
+            assertThat(task.required("classId").asLong()).isEqualTo(joinedClass);
+            assertThat(task.required("lessonId")).isEqualTo(classStep.requiredAt("/nextLesson/id"));
 
             mockMvc.perform(api.authGet(PLAN, adminToken))
                     .andExpect(status().isForbidden());
         }
-        JsonNode archived = api.data(mockMvc.perform(api.authGet(PLAN, token))
-                .andExpect(status().isOk()).andReturn()).path("steps").valueStream()
+        JsonNode afterArchive = plan(token);
+        assertThat(afterArchive.path("thisWeek").findValuesAsText("kind")).doesNotContain("CLASS_NEXT");
+        JsonNode archived = afterArchive.path("steps").valueStream()
                 .filter(step -> "CLASS".equals(step.path("kind").asText()) && step.path("refId").asLong() == joinedClass)
                 .findFirst().orElseThrow();
         assertThat(archived.path("status").asText()).isEqualTo("ARCHIVED");
@@ -1077,9 +1082,13 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 .map(stop -> stop.path("id").asLong()).toList();
         finishLessons(email, lessonIds, LocalDateTime.now().minusHours(1));
 
+        LearningPlan saved = activePlan(email);
+        saved.setStartsOn(clock.today().minusDays(3));
+        planRepository.save(saved);
         JsonNode plan = plan(token);
 
         assertThat(learnSteps(plan).map(step -> step.path("status").asText())).containsOnly("DONE");
+        assertThat(plan.path("progress").required("daysBehind").asInt()).isZero();
         assertThat(plan.path("progress").path("percent").asInt()).isEqualTo(100);
         assertThat(plan.path("progress").path("status").asText()).isEqualTo("COMPLETE");
         mockMvc.perform(api.authGet(PLAN + "/overview", token))

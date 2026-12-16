@@ -125,7 +125,7 @@ class PlanViewAssembler {
                 steps,
                 PlanCodec.lines(plan.getOutcomes()),
                 milestone(plan, steps),
-                thisWeek(student, plan, live, goal.focus()),
+                thisWeek(student, plan, live, goal.focus(), steps),
                 // Lessons as the path counts them: a bonus chest or a passed checkpoint is not a lesson.
                 new PlanResponses.Kept(
                         (int) completionRepository.countByStudentIdAndLessonKinds(
@@ -354,6 +354,9 @@ class PlanViewAssembler {
         if (total == 0) {
             return new PlanResponses.Progress(0, PlanResponses.PlanStatus.NO_LESSONS, daysThisWeek, 0);
         }
+        if (done >= total) {
+            return new PlanResponses.Progress(percent, PlanResponses.PlanStatus.COMPLETE, daysThisWeek, 0);
+        }
         // The learner gives the plan time each day: a day of this plan week before today without the daily goal is a
         // study day behind (today can still be made up).
         int daysBehind = weekStart.isBefore(today)
@@ -362,9 +365,7 @@ class PlanViewAssembler {
         long elapsed = Math.max(0, ChronoUnit.DAYS.between(plan.getStartsOn(), today));
         int expected = (int) Math.min(100, elapsed * 100 / (plan.getTotalWeeks() * 7L));
         PlanResponses.PlanStatus status;
-        if (done >= total) {
-            status = PlanResponses.PlanStatus.COMPLETE;
-        } else if (daysBehind > 0) {
+        if (daysBehind > 0) {
             status = PlanResponses.PlanStatus.BEHIND;
         } else if (elapsed == 0 && daysThisWeek == 0) {
             status = PlanResponses.PlanStatus.STARTS_TODAY;
@@ -400,7 +401,7 @@ class PlanViewAssembler {
     // This week
 
     private List<PlanResponses.WeekTask> thisWeek(
-            StudentProfile student, LearningPlan plan, Live live, List<PlanFocus> focus) {
+            StudentProfile student, LearningPlan plan, Live live, List<PlanFocus> focus, List<PlanResponses.Step> steps) {
         LocalDateTime since = clock.startOf(weekStart(plan, live.today()));
         List<PlanResponses.WeekTask> tasks = new ArrayList<>();
         // Lessons and reviews, as the plan's progress counts them: an opened bonus chest or a passed checkpoint is
@@ -417,6 +418,12 @@ class PlanViewAssembler {
             openCheckpoint(live.path()).ifPresent(open -> tasks.add(new PlanResponses.WeekTask.LearnNext(
                     open.checkpoint().title(), open.minutes(), open.checkpoint().id(), LearnLessonKind.CHECKPOINT)));
         }
+        // Joined classes contribute to plan progress. Offer the first actionable one in road map order.
+        steps.stream()
+                .filter(step -> step.status() == PlanResponses.StepStatus.IN_MY_CLASSES && step.nextLesson() != null)
+                .findFirst()
+                .ifPresent(step -> tasks.add(new PlanResponses.WeekTask.ClassNext(
+                        step.nextLesson().title(), step.nextLesson().id(), step.title(), step.refId())));
         PlanResponses.PracticeSuggestion practice = practice(student, focus);
         if (practice != null) {
             tasks.add(new PlanResponses.WeekTask.Practice(practice.title(), practice.type(), practice.setId()));

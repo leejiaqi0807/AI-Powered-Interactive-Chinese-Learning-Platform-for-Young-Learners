@@ -179,8 +179,7 @@ public class MistakeService {
     public MistakeListResponse list(SecurityUserDetails currentUser, MistakeSource source, int page, int size) {
         StudentProfile student = accessService.requireStudent(currentUser);
         PageRequest pageable = PaginationUtils.pageRequest(page, size).withSort(OLDEST_FIRST.descending());
-        Map<MistakeSource, Long> counts = mistakeRepository.countWaitingBySource(student.getId()).stream()
-                .collect(Collectors.toMap(SourceCount::getSource, SourceCount::getTotal));
+        Map<MistakeSource, Long> counts = waitingCounts(student);
         long learn = counts.getOrDefault(MistakeSource.LEARN, 0L);
         long practice = counts.getOrDefault(MistakeSource.PRACTICE, 0L);
         long all = learn + practice;
@@ -191,6 +190,11 @@ public class MistakeService {
                 new PageResponse<>(rows.stream().map(MistakeService::toRow).toList(), pageable.getPageNumber(),
                         pageable.getPageSize(), total),
                 all, learn, practice);
+    }
+
+    private Map<MistakeSource, Long> waitingCounts(StudentProfile student) {
+        return mistakeRepository.countWaitingBySource(student.getId()).stream()
+                .collect(Collectors.toMap(SourceCount::getSource, SourceCount::getTotal));
     }
 
     @Transactional(readOnly = true)
@@ -254,11 +258,16 @@ public class MistakeService {
         List<LearningMistake> mistakes = mistakeRepository.findLockedWaitingByStudentIdAndIdIn(
                 session.student().getId(), answers.keySet());
         int cleared = 0;
+        int changedCount = 0;
         for (LearningMistake mistake : mistakes) {
             // Leave a newer attempt for its own review, without losing progress on the rest of this batch.
             QuestionAnswerRequest answer = answers.get(mistake.getId());
             String given = answer.answer();
-            if (given == null || changed(mistake, answer.expectedWrongCount())) {
+            if (given == null) {
+                continue;
+            }
+            if (changed(mistake, answer.expectedWrongCount())) {
+                changedCount++;
                 continue;
             }
             if (LearnAnswers.isCorrect(mistake.getQuestionKind(), mistake.getAnswer(), given)) {
@@ -275,8 +284,10 @@ public class MistakeService {
             session.award(XpService.SOURCE_MISTAKES_REVIEW, session.sessionDay().toEpochDay(),
                     RewardRules.MISTAKES_REVIEW_XP, "Mistakes review");
         }
-        long left = mistakeRepository.countByStudentIdAndClearedAtIsNull(session.student().getId());
-        return new MistakeReviewCompleteResponse(cleared, left, session.finish());
+        var counts = waitingCounts(session.student());
+        long learn = counts.getOrDefault(MistakeSource.LEARN, 0L);
+        long practice = counts.getOrDefault(MistakeSource.PRACTICE, 0L);
+        return new MistakeReviewCompleteResponse(cleared, learn + practice, learn, practice, changedCount, session.finish());
     }
 
     private LearningMistake waitingMistake(StudentProfile student, Long mistakeId, Integer expectedWrongCount) {

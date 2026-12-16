@@ -5,6 +5,8 @@ import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** A class lesson as the learner works through it: the lesson page, its activities and its quiz. */
@@ -85,6 +87,7 @@ public final class LessonResponses {
     public record ActivityPlay(
             String type,
             Long id,
+            String revision,
             Long classId,
             Long lessonId,
             String title,
@@ -147,12 +150,24 @@ public final class LessonResponses {
             String lessonTitle) {
     }
 
+    @Schema(oneOf = { QuizSession.class, QuizResult.class })
+    public sealed interface AttemptState permits QuizSession, QuizResult {
+    }
+
     /** A started (or resumed) attempt: answers are saved one by one until it is submitted. */
     public record QuizSession(
             Long attemptId,
+            LocalDateTime updatedAt,
             QuizIntro quiz,
             List<QuizQuestion> questions,
-            List<SavedAnswer> answers) {
+            List<SavedAnswer> answers) implements AttemptState {
+    }
+
+    /** The attempt timestamp also covers changes to its answers. */
+    public record AnswerChange(@JsonUnwrapped SavedAnswer answer, LocalDateTime updatedAt) {
+    }
+
+    public record AttemptSummary(Long attemptId, LocalDateTime submittedAt, int percent) {
     }
 
     public record QuizHint(String hint) {
@@ -202,6 +217,6 @@ public final class LessonResponses {
             int wrongCount,
             List<ReviewedQuestion> questions,
             String lessonStatus,
-            int activitiesLeft) {
+            int activitiesLeft) implements AttemptState {
     }
 }

@@ -3,6 +3,7 @@ import type { ClassTopic, PageResponse } from '@/types/api'
 import type {
   ActivityOutcome,
   ActivityPlay,
+  AttemptSummary,
   CatalogueMembership,
   CatalogueQuery,
   ClassActivityType,
@@ -74,28 +75,52 @@ export const studentClassesApi = {
   activity(type: ClassActivityType, activityId: number) {
     return apiGet<ActivityPlay>(`${STUDENT}/activities/${activitySlug(type)}/${activityId}`)
   },
-  completeActivity(type: ClassActivityType, activityId: number) {
-    return apiPost<ActivityOutcome>(`${STUDENT}/activities/${activitySlug(type)}/${activityId}/complete`)
+  completeActivity(type: ClassActivityType, activityId: number, expectedRevision: string, operationId: string) {
+    return apiPost<ActivityOutcome>(`${STUDENT}/activities/${activitySlug(type)}/${activityId}/complete`, undefined, {
+      params: { expectedRevision, operationId },
+    })
   },
-  checkMatching(activityId: number, pairs: { wordId: number; meaning: string }[]) {
-    return apiPost<ActivityOutcome>(`${STUDENT}/activities/matching/${activityId}/check`, { pairs })
+  checkMatching(
+    activityId: number,
+    pairs: { wordId: number; meaning: string }[],
+    expectedRevision: string,
+    operationId: string,
+  ) {
+    return apiPost<ActivityOutcome>(
+      `${STUDENT}/activities/matching/${activityId}/check`,
+      { pairs },
+      { params: { expectedRevision, operationId } },
+    )
   },
-  matchingHint(activityId: number, wordId: number) {
-    return apiPost<MatchHint>(`${STUDENT}/activities/matching/${activityId}/hint`, { wordId })
+  matchingHint(activityId: number, wordId: number, expectedRevision: string) {
+    return apiPost<MatchHint>(
+      `${STUDENT}/activities/matching/${activityId}/hint`,
+      { wordId },
+      { params: { expectedRevision } },
+    )
   },
   /** Starts an attempt, or resumes the open one. */
   startQuiz(quizId: number) {
     return apiPost<QuizSession>(`${STUDENT}/quizzes/${quizId}/attempts`)
   },
-  saveAnswer(attemptId: number, answer: QuizAnswer) {
-    return apiPut<SavedAnswer>(`${STUDENT}/quiz-attempts/${attemptId}/answers`, answer)
+  quizHistory(quizId: number, page: number) {
+    return apiGet<PageResponse<AttemptSummary> & { size: number }>(`${STUDENT}/quizzes/${quizId}/attempts`, {
+      params: { page, size: 5 },
+    })
   },
-  clearAnswer(attemptId: number, questionId: number) {
-    return apiDelete<void>(`${STUDENT}/quiz-attempts/${attemptId}/answers/${questionId}`)
+  saveAnswer(attemptId: number, answer: QuizAnswer, expectedUpdatedAt: string) {
+    return apiPut<SavedAnswer & { updatedAt: string }>(`${STUDENT}/quiz-attempts/${attemptId}/answers`, answer, {
+      params: { expectedUpdatedAt },
+    })
+  },
+  clearAnswer(attemptId: number, questionId: number, expectedUpdatedAt: string) {
+    return apiDelete<{ updatedAt: string }>(`${STUDENT}/quiz-attempts/${attemptId}/answers/${questionId}`, {
+      params: { expectedUpdatedAt },
+    })
   },
   /** Throws an open attempt away with its saved answers (leaving the quiz midway); the best score stays. */
-  discardAttempt(attemptId: number) {
-    return apiDelete<void>(`${STUDENT}/quiz-attempts/${attemptId}`)
+  discardAttempt(attemptId: number, expectedUpdatedAt: string) {
+    return apiDelete<void>(`${STUDENT}/quiz-attempts/${attemptId}`, { params: { expectedUpdatedAt } })
   },
   hint(attemptId: number, questionId: number) {
     return apiPost<{ hint: string }>(`${STUDENT}/quiz-attempts/${attemptId}/hint`, { questionId })
@@ -106,6 +131,9 @@ export const studentClassesApi = {
       () => studentClassesApi.quizResult(attemptId),
       (saved) => saved.attemptId === attemptId,
     )
+  },
+  attemptState(attemptId: number) {
+    return apiGet<QuizSession | QuizResult>(`${STUDENT}/quiz-attempts/${attemptId}/state`)
   },
   quizResult(attemptId: number) {
     return apiGet<QuizResult>(`${STUDENT}/quiz-attempts/${attemptId}`)

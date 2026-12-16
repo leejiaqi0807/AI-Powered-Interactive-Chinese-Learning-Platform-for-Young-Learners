@@ -52,6 +52,9 @@
             <dd>{{ result.left }}</dd>
           </div>
         </dl>
+        <p v-if="result.changed" role="status" class="type-caption">
+          {{ t('learn.reviewChanged', { count: result.changed }, result.changed) }}
+        </p>
         <p class="practice-review-streak">
           <IconGlyph name="streak" :size="16" />
           {{ doneLine }}
@@ -84,7 +87,24 @@
 
     <FocusFooter v-if="result">
       <template #start>
-        <RouterLink class="btn btn-secondary btn-lg" :to="{ name: 'student-learn' }">{{
+        <RouterLink
+          v-if="nextReview?.to"
+          class="btn btn-secondary btn-lg"
+          :to="nextReview.to"
+          data-testid="review-more"
+        >
+          {{ nextReview.label }}
+        </RouterLink>
+        <button
+          v-else-if="nextReview"
+          class="btn btn-secondary btn-lg"
+          type="button"
+          data-testid="review-more"
+          @click="reloadBatch"
+        >
+          {{ nextReview.label }}
+        </button>
+        <RouterLink v-else class="btn btn-secondary btn-lg" :to="{ name: 'student-learn' }">{{
           t('learn.continueLearning')
         }}</RouterLink>
       </template>
@@ -236,6 +256,23 @@ const topLabel = computed(() =>
     ? t('learn.reviewCounter', { current: index.value + 1, total: questions.value.length })
     : t('learn.reviewTitle'),
 )
+
+/** Stay in the chosen group until it is clear, then explicitly offer the other group. */
+const nextReview = computed(() => {
+  const done = result.value
+  if (!done?.left) return null
+  if (!source.value) return { label: t('learn.reviewMore'), to: null }
+  if (done.learnLeft == null || done.practiceLeft == null) return null
+  const sameGroup = source.value === 'LEARN' ? done.learnLeft : done.practiceLeft
+  const next = sameGroup > 0 ? source.value : source.value === 'LEARN' ? 'PRACTICE' : 'LEARN'
+  return {
+    label:
+      next === 'LEARN'
+        ? t('learn.reviewLearn', { count: done.learnLeft })
+        : t('learn.reviewPractice', { count: done.practiceLeft }),
+    to: next === source.value ? null : { name: 'student-practice-review', query: { source: next } },
+  }
+})
 
 /** "All fixed!" once the list is empty, otherwise "Review complete!". */
 const doneTitle = computed(() => {

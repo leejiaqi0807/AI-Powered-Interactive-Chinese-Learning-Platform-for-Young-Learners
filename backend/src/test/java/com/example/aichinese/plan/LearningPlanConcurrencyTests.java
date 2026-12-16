@@ -104,7 +104,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
                 case "deleted" -> deletion.delete(principal, principal.getUsername());
                 case "signed_out" -> auth.logout(principal);
                 case "disabled" -> adminUsers.deactivate(principalFor(ADMIN_EMAIL),
-                        principal.getUserId(), "Account no longer available");
+                        principal.getUserId(), "Account no longer available", null);
                 default -> throw new AssertionError(action);
             }
         }), 401);

@@ -66,12 +66,16 @@
                     class="btn btn-secondary"
                     type="button"
                     data-testid="account-change-email"
-                    :disabled="pendingBusy"
+                    :disabled="pendingBusy || settings.emailDeliveryAvailable === false"
+                    :aria-describedby="settings.emailDeliveryAvailable === false ? 'account-email-paused' : undefined"
                     @click="emailDialogOpen = true"
                   >
                     {{ t('account.changeEmail') }}
                   </button>
                 </div>
+                <p v-if="settings.emailDeliveryAvailable === false" id="account-email-paused" class="field-hint">
+                  {{ t('common.emailLinksPaused') }}
+                </p>
                 <!-- A change waits for its link: send it again, or cancel the change (its link stops working). -->
                 <p v-if="settings.pendingEmail" class="field-hint" data-testid="account-email-pending">
                   <span id="account-email-pending">{{
@@ -82,7 +86,7 @@
                     ref="resendEmailButton"
                     class="btn btn-link"
                     type="button"
-                    :disabled="pendingBusy || !settings.pendingChangeId"
+                    :disabled="pendingBusy || !settings.pendingChangeId || settings.emailDeliveryAvailable === false"
                     data-testid="account-email-resend"
                     @click="changePendingEmail('resend')"
                   >
@@ -571,7 +575,8 @@ function onPasswordChanged(): void {
 /** A pending change can get a new link or be cancelled; restoring focus when the pending row unmounts or re-enables. */
 async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
   const changeId = settings.value?.pendingChangeId
-  if (pendingBusy.value || !changeId) return
+  if (pendingBusy.value || !changeId || (action === 'resend' && settings.value?.emailDeliveryAvailable === false))
+    return
   const version = getAuthSessionVersion()
   pendingBusy.value = true
   if (!toastAction.value) hideToast()
@@ -605,7 +610,9 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
     if (!isUnmounted()) pendingBusy.value = false
   }
   await restoreFocusIfDropped(
-    () => (action === 'resend' ? resendEmailButton.value : cancelEmailButton.value) ?? changeEmailButton.value,
+    () =>
+      (action === 'resend' ? resendEmailButton.value : cancelEmailButton.value) ??
+      (changeEmailButton.value?.disabled ? document.getElementById('account-email') : changeEmailButton.value),
     () => canUpdatePage(version),
   )
 }

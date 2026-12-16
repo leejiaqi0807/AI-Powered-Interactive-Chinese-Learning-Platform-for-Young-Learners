@@ -19,7 +19,9 @@
 
       <section class="panel quiz-attempt-summary" data-testid="quiz-result">
         <p class="type-caption">
-          {{ t('classPlayer.result.submitted', { when: formatShortDate(result.submittedAt) }) }}
+          <time :datetime="result.submittedAt">
+            {{ t('classPlayer.result.submitted', { when: formatFullDateTime(result.submittedAt) }) }}
+          </time>
         </p>
         <!-- "See best result" opens the best attempt, which says so (S11.16); another attempt shows its plain score. -->
         <dl class="quiz-attempt-figures">
@@ -83,7 +85,7 @@ import { useRecordById } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { classLessonRoute } from '@/utils/classes'
-import { formatShortDate } from '@/utils/format'
+import { formatFullDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
 

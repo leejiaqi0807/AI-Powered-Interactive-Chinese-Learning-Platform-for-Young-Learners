@@ -19,6 +19,7 @@ interface UseQuizAttemptOptions {
   onPoke: () => void
   onClearSubmitError: () => void
   onActionError: (failure: RequestFailure | null) => void
+  onSaved: (updatedAt: string) => void
   saveErrorMessage: () => string
 }
 
@@ -35,6 +36,12 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   const pendingTyped = new Map<number, { text: string; promise: Promise<TypedSaveResult> }>()
 
   const { session } = options
+  let version = session.updatedAt
+  function acknowledge(change: { updatedAt: string }): void {
+    if (!options.ownsAttempt()) return
+    version = change.updatedAt
+    options.onSaved(version)
+  }
   const typedQuestionIds = new Set(
     session.questions.filter((item) => isTypedQuestion(item.type)).map((item) => item.id),
   )
@@ -68,7 +75,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     chosen.value[questionId] = optionId
     savingOption.value = true
     try {
-      await studentClassesApi.saveAnswer(session.attemptId, { questionId, optionId })
+      acknowledge(await studentClassesApi.saveAnswer(session.attemptId, { questionId, optionId }, version))
     } catch (reason) {
       if (!options.ownsAttempt()) return
       // The server may have saved the new choice. Require an acknowledged choice before grading.
@@ -94,8 +101,10 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     if (!canPersist()) return { ok: false, failure: null }
     options.onActionError(null)
     try {
-      if (value) await studentClassesApi.saveAnswer(session.attemptId, { questionId, answerText: value })
-      else await studentClassesApi.clearAnswer(session.attemptId, questionId)
+      const change = value
+        ? await studentClassesApi.saveAnswer(session.attemptId, { questionId, answerText: value }, version)
+        : await studentClassesApi.clearAnswer(session.attemptId, questionId, version)
+      acknowledge(change)
       // A concurrent discard may fail. Keep the acknowledged value for the resumed attempt.
       savedTyped[questionId] = value
       return canPersist() ? { ok: true } : { ok: false, failure: null }

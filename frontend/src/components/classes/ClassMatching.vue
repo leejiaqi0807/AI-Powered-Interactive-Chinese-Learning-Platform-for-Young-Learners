@@ -147,9 +147,11 @@ import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { ActivityOutcome, MatchWord } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
+import { hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
 import { focusStayedOrDropped } from '@/utils/focus'
+import { retryableSubmission } from '@/utils/retryableSubmission'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /**
  * Match each Chinese word with its meaning, or each question with its answer when the right column is Chinese too. The
@@ -163,6 +165,7 @@ import { focusStayedOrDropped } from '@/utils/focus'
 const props = defineProps<{
   title: string
   activityId: number
+  revision: string
   lessonTitle: string
   words: readonly MatchWord[]
   meanings: readonly string[]
@@ -173,12 +176,14 @@ const emit = defineEmits<{
   outcome: [outcome: ActivityOutcome]
   error: [message: string | null]
   busy: [busy: boolean]
+  stale: [reason: unknown]
 }>()
 
 const { t } = useLocalMessages({ classPlayer: classPlayerMessages })
 const { toast, showToast } = useToast()
 
 const board = ref<HTMLDivElement | null>(null)
+const submission = retryableSubmission()
 const checkAgainButton = ref<HTMLButtonElement | null>(null)
 const pairs = ref<Record<number, string>>({})
 const selectedWord = ref<number | null>(null)
@@ -200,8 +205,11 @@ watch(checkError, (message) => {
 const hintWordId = computed(() => selectedWord.value ?? props.words.find((word) => !pairs.value[word.id])?.id)
 const hintRequest = useResource(async () => {
   const wordId = hintWordId.value
-  return wordId === undefined ? null : studentClassesApi.matchingHint(props.activityId, wordId)
+  return wordId === undefined ? null : studentClassesApi.matchingHint(props.activityId, wordId, props.revision)
 }, false)
+watch(hintRequest.errorReason, (reason) => {
+  if (hasServerMessage(reason, SERVER_MESSAGE.ACTIVITY_CHANGED)) emit('stale', reason)
+})
 const { data: hint, loading: hintLoading } = hintRequest
 const hintError = computed(() =>
   hintRequest.error.value ? resolveApiError(hintRequest.errorReason.value, t('classPlayer.hint.error')) : null,
@@ -334,15 +342,19 @@ async function check(): Promise<void> {
   checkFailed.value = null
   emit('error', null)
   try {
-    const outcome = await studentClassesApi.checkMatching(
-      props.activityId,
-      Object.entries(pairs.value).map(([wordId, meaning]) => ({ wordId: Number(wordId), meaning })),
+    const answers = Object.entries(pairs.value).map(([wordId, meaning]) => ({ wordId: Number(wordId), meaning }))
+    const outcome = await submission.send(answers, (id) =>
+      studentClassesApi.checkMatching(props.activityId, answers, props.revision, id),
     )
     if (isStale()) return
     results.value = Object.fromEntries(outcome.pairs.map((pair) => [pair.wordId, pair.correct]))
     if (outcome.done) emit('outcome', outcome)
   } catch (reason) {
     if (isStale()) return
+    if (hasServerMessage(reason, SERVER_MESSAGE.ACTIVITY_CHANGED)) {
+      emit('stale', reason)
+      return
+    }
     checkFailed.value = { reason }
   } finally {
     busy.value = false

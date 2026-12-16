@@ -185,6 +185,13 @@
             novalidate
             @submit.prevent="changeRequest('reply', current.request.id)"
           >
+            <EmailPausedNotice
+              v-if="visitorReplyPaused"
+              id="support-email-paused"
+              :checking="checkingMail"
+              :message="t('adminSupport.visitorPaused')"
+              @check="checkMail"
+            />
             <div class="field">
               <label class="field-label" for="admin-support-reply">{{ t('adminSupport.yourReply') }}</label>
               <textarea
@@ -208,12 +215,13 @@
                 data-testid="admin-support-solve"
                 @click="changeRequest('solve', current.request.id)"
               >
-                {{ t('adminSupport.markSolved') }}
+                {{ t(reply.trim() ? 'adminSupport.solveWithoutSending' : 'adminSupport.markSolved') }}
               </button>
               <button
                 class="btn btn-primary"
                 type="submit"
-                :disabled="actionBusy || !reply.trim()"
+                :disabled="actionBusy || visitorReplyPaused || !reply.trim()"
+                :aria-describedby="visitorReplyPaused ? 'support-email-paused' : undefined"
                 :aria-busy="pendingAction === 'reply'"
                 data-testid="admin-support-send"
               >
@@ -251,6 +259,7 @@ import { adminSupportTone } from '@/components/admin/adminDisplay'
 import { useSelectedRecord } from '@/components/admin/useSelectedRecord'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
+import EmailPausedNotice from '@/components/common/EmailPausedNotice.vue'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
@@ -260,19 +269,14 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { adminSupportMessages } from '@/plugins/adminSupportMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
-import {
-  SUPPORT_STATUSES,
-  type SupportMessage,
-  type SupportRequestDetail,
-  type SupportRequestSummary,
-  type SupportStatus,
-} from '@/types/ops'
+import { SUPPORT_STATUSES, type SupportMessage, type SupportRequestSummary, type SupportStatus } from '@/types/ops'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime, formatFileSize, formatRelativeTime } from '@/utils/format'
@@ -387,7 +391,7 @@ function requestMeta(request: SupportRequestSummary): string {
 // The selected request (`?request=<id>`).
 
 /** The reply being written; Send reply waits until there is one (Mark as solved needs none). */
-const reply = ref('')
+const drafts = reactive(new Map<number, string>())
 type SupportAction = 'reply' | 'solve' | 'reopen'
 const replyEditor = ref<HTMLTextAreaElement | null>(null)
 const replySubmissions = retryableSubmission()
@@ -407,6 +411,17 @@ const { selectedId, detail, select } = useSelectedRecord(
   () => requests.value[0]?.id,
 )
 const current = detail.data
+const { mailPaused, pending: checkingMail, reload: checkMail } = usePublicPlatformSettings()
+const visitorReplyPaused = computed(() => mailPaused.value && current.value?.request.requesterRole === 'VISITOR')
+const reply = computed({
+  get: () => (selectedId.value === null ? '' : (drafts.get(selectedId.value) ?? '')),
+  set: (text: string) => {
+    const id = selectedId.value
+    if (id === null) return
+    if (text) drafts.set(id, text)
+    else drafts.delete(id)
+  },
+})
 const pendingAction = computed<SupportAction | null>(() =>
   selectedId.value === null ? null : (pendingActions.get(selectedId.value) ?? null),
 )
@@ -426,7 +441,6 @@ watch(selectedId, (next) => {
   } else {
     actionFailure.value = null
   }
-  reply.value = ''
 })
 
 async function selectRequest(id: number): Promise<void> {
@@ -493,6 +507,7 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
   if (selectedId.value !== targetId) return
   if (httpStatus === 404) {
     preserveErrorOnSelectionChange = true
+    drafts.delete(targetId)
     void select(null)
   } else {
     void detail.reload()
@@ -501,10 +516,12 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
 
 const lastMessageId = computed(() => current.value?.messages.at(-1)?.id)
 
-async function changeRequest(action: SupportAction, targetId: number, undo = false): Promise<void> {
+async function changeRequest(action: SupportAction, targetId: number, undoVersion?: string): Promise<void> {
+  const expectedUpdatedAt = undoVersion ?? current.value?.request.updatedAt
+  if (!expectedUpdatedAt || (!undoVersion && current.value?.request.id !== targetId)) return
   const body = action === 'reply' ? reply.value.trim() : ''
   if (selectedId.value === targetId && detail.pending.value) return
-  if (pendingActions.has(targetId) || (action === 'reply' && !body)) return
+  if (pendingActions.has(targetId) || (action === 'reply' && (!body || visitorReplyPaused.value))) return
   const hadDetailFocus = Boolean(detailRef.value?.contains(document.activeElement))
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   hideToast()
@@ -514,14 +531,17 @@ async function changeRequest(action: SupportAction, targetId: number, undo = fal
   preserveErrorOnSelectionChange = false
   if (selectedId.value === targetId || action === 'reopen') actionFailure.value = null
   try {
-    const updated =
+    const { updated, acknowledged } =
       action === 'reply'
-        ? await replySubmissions.send(
-            body,
-            (key) => adminSupportApi.reply(targetId, body, key, lastMessageId.value),
-            targetId,
-          )
-        : await updateStatus(targetId, action, authSession)
+        ? {
+            updated: await replySubmissions.send(
+              body,
+              (key) => adminSupportApi.reply(targetId, body, key, lastMessageId.value),
+              targetId,
+            ),
+            acknowledged: true,
+          }
+        : await updateStatus(targetId, action, authSession, expectedUpdatedAt)
     // The sidebar badge counts outlive this page: they catch up even when the admin has already moved on.
     if (authSession !== getAuthSessionVersion()) return
     notifyProgressChanged()
@@ -530,17 +550,17 @@ async function changeRequest(action: SupportAction, targetId: number, undo = fal
     if (selectedId.value === updated.request.id) {
       detail.replace(updated)
       const { number } = updated.request
-      if (action === 'solve' && updated.request.closedBy === 'SUPPORT') {
+      if (action === 'solve' && acknowledged && updated.request.closedBy === 'SUPPORT') {
         showToast(t('adminSupport.solvedToast', { number }), {
           label: t('common.undo'),
-          run: () => void changeRequest('reopen', targetId, true),
+          run: () => void changeRequest('reopen', targetId, updated.request.updatedAt),
         })
-      } else if (action !== 'solve' && !undo) {
+      } else if (action !== 'solve' && !undoVersion) {
         showToast(t(action === 'reply' ? 'adminSupport.replyRecorded' : 'adminSupport.reopenedToast', { number }))
       }
     }
     void queue.reload()
-    if (action !== 'reopen' && version === selectionVersion) reply.value = ''
+    if (action !== 'reopen') drafts.delete(targetId)
   } catch (failure) {
     const httpStatus = apiErrorStatus(failure)
     const stateDrift = httpStatus === 400 || httpStatus === 404 || httpStatus === 409
@@ -568,9 +588,13 @@ async function changeRequest(action: SupportAction, targetId: number, undo = fal
   }
 }
 
-async function updateStatus(id: number, action: 'solve' | 'reopen', session: number): Promise<SupportRequestDetail> {
+async function updateStatus(id: number, action: 'solve' | 'reopen', session: number, expectedUpdatedAt: string) {
   try {
-    return action === 'solve' ? await adminSupportApi.solve(id, lastMessageId.value) : await adminSupportApi.reopen(id)
+    const updated =
+      action === 'solve'
+        ? await adminSupportApi.solve(id, lastMessageId.value, expectedUpdatedAt)
+        : await adminSupportApi.reopen(id, expectedUpdatedAt)
+    return { updated, acknowledged: true }
   } catch (failure) {
     if (!isWriteOutcomeUnknown(failure) || session !== getAuthSessionVersion()) throw failure
     const latest = await adminSupportApi.get(id).catch(() => null)
@@ -587,7 +611,8 @@ async function updateStatus(id: number, action: 'solve' | 'reopen', session: num
       }
       throw failure
     }
-    return latest
+    // A readback confirms the status, but another staff member may have made that change.
+    return { updated: latest, acknowledged: false }
   }
 }
 

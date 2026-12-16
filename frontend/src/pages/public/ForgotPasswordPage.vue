@@ -11,9 +11,10 @@
       <header class="recovery-intro">
         <span class="recovery-lock" aria-hidden="true"><IconGlyph name="lock" :size="24" /></span>
         <h1 class="auth-entry-title">{{ t('recovery.forgotTitle') }}</h1>
-        <p v-if="!sent">{{ t('recovery.forgotIntro') }}</p>
+        <p v-if="!sent && !mailPaused">{{ t('recovery.forgotIntro') }}</p>
       </header>
 
+      <EmailPausedNotice v-if="mailPaused" id="forgot-paused" :checking="checking" @check="reload" />
       <div class="field">
         <label class="field-label" for="forgot-email">
           {{ t('recovery.email') }}<span class="required-mark" aria-hidden="true">*</span>
@@ -21,6 +22,7 @@
         <input
           id="forgot-email"
           v-model="email"
+          :disabled="mailPaused"
           class="input"
           type="email"
           autocomplete="email"
@@ -62,10 +64,18 @@
         class="btn btn-lg btn-block"
         :class="sent ? 'btn-secondary' : 'btn-primary'"
         type="submit"
-        :disabled="submitting || Boolean(emailError)"
+        :disabled="mailPaused || submitting || Boolean(emailError)"
         :aria-busy="submitting"
         :aria-describedby="
-          emailError ? 'forgot-email-error' : sendFailure ? 'forgot-send-error' : sent ? 'forgot-sent' : undefined
+          mailPaused
+            ? 'forgot-paused'
+            : emailError
+              ? 'forgot-email-error'
+              : sendFailure
+                ? 'forgot-send-error'
+                : sent
+                  ? 'forgot-sent'
+                  : undefined
         "
         data-testid="forgot-submit"
         @mousedown.prevent
@@ -83,11 +93,13 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { authApi } from '@/api/services'
+import EmailPausedNotice from '@/components/common/EmailPausedNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useRequestFailure } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
@@ -97,6 +109,7 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { getSessionStorage, safeGetItem, safeRemoveItem, storageKeys } from '@/utils/storage'
 
 const { t } = useLocalMessages({ recovery: recoveryMessages })
+const { mailPaused, pending: checking, reload } = usePublicPlatformSettings()
 const { toast, showToast, hideToast } = useToast()
 
 const email = ref(readRememberedEmail())
@@ -134,7 +147,7 @@ watch(normalizedEmail, () => {
 })
 
 async function submit(): Promise<void> {
-  if (submitting.value) return
+  if (submitting.value || mailPaused.value) return
   if (!validateEmail()) {
     void nextTick(() => document.getElementById('forgot-email')?.focus())
     return

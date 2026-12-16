@@ -243,6 +243,10 @@ export interface MistakeAnswer extends QuestionAnswer {
 export interface MistakeReviewResult {
   readonly cleared: number
   readonly left: number
+  /** Older saved operation receipts only contain the total. */
+  readonly learnLeft?: number | null
+  readonly practiceLeft?: number | null
+  readonly changed?: number
   readonly xp: XpResult
 }
 

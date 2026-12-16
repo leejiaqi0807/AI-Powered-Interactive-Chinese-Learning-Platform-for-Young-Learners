@@ -24,6 +24,7 @@ vi.mock('@/composables/useClassNotice', () => ({ queueClassNoticeOnPlainClick })
 import StudentClassActivityPage from './StudentClassActivityPage.vue'
 
 const play: ActivityPlay = {
+  revision: 'cards-v1',
   classId: 1,
   lessonId: 1,
   type: 'FLASHCARDS',
@@ -95,7 +96,7 @@ describe('StudentClassActivityPage', () => {
     completion.resolve(outcome)
     await flushPromises()
 
-    expect(api.completeActivity).toHaveBeenCalledWith('FLASHCARDS', 6)
+    expect(api.completeActivity).toHaveBeenCalledWith('FLASHCARDS', 6, 'cards-v1', expect.any(String))
     const band = wrapper.get('[data-testid="activity-done"]')
     expect(band.text()).toContain('Completed')
     expect(band.text()).toContain('All 2 cards reviewed.')
@@ -192,45 +193,35 @@ describe('StudentClassActivityPage', () => {
     expect(wrapper.find('[data-testid="activity-done"]').exists()).toBe(false)
   })
 
-  it('reads completion after losing a write response and checks again without posting twice', async () => {
+  it('retries the same run after a lost acknowledgement without confusing an earlier completion with it', async () => {
     api.activity.mockResolvedValue({ ...play, next: null })
-    api.completeActivity.mockRejectedValue(new Error('Lost response'))
-    api.lesson.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce({
-      classId: play.classId,
-      available: true,
-      archived: false,
-      activities: [{ type: play.type, id: play.id, done: true }],
-    })
+    api.completeActivity
+      .mockRejectedValueOnce(new Error('Lost response'))
+      .mockResolvedValueOnce({ ...outcome, lessonCompletedNow: true })
     const { wrapper } = await mountActivity()
     await reviewEveryCard(wrapper)
     expect(wrapper.text()).toContain('We couldn’t confirm whether your progress was saved.')
     await buttonNamed(wrapper, 'Try again').trigger('click')
     await flushPromises()
-    expect(api.lesson.mock.calls).toEqual([[play.lessonId], [play.lessonId]])
-    expect(wrapper.get('[data-testid="finish-lesson"]').text()).toBe('Open lesson')
-    expect(api.completeActivity).toHaveBeenCalledTimes(1)
-    expect(queueClassNoticeOnPlainClick).not.toHaveBeenCalled()
+    expect(api.completeActivity.mock.calls[1]).toEqual(api.completeActivity.mock.calls[0])
+    expect(wrapper.get('[data-testid="finish-lesson"]').text()).toBe('Finish lesson')
+    await buttonNamed(wrapper, 'Practise again').trigger('click')
+    await reviewEveryCard(wrapper)
+    expect(api.completeActivity.mock.calls[2]?.[3]).not.toBe(api.completeActivity.mock.calls[0]?.[3])
   })
 
-  it('checks the completion of the requested type even if another activity has the same numeric ID', async () => {
-    api.completeActivity.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValueOnce(outcome)
-    api.lesson.mockResolvedValue({
-      classId: play.classId,
-      archived: false,
-      available: true,
-      activities: [
-        { type: 'TRACING', id: play.id, done: true },
-        { type: play.type, id: play.id, done: false },
-      ],
+  it('reloads the new cards after publication without marking the old exercise done', async () => {
+    api.completeActivity.mockRejectedValueOnce({
+      response: { status: 409, data: { message: 'This activity changed. Reload it to start again.' } },
     })
     const { wrapper } = await mountActivity()
     await reviewEveryCard(wrapper)
-    expect(api.lesson).toHaveBeenCalledWith(play.lessonId)
-    expect(wrapper.text()).toContain('Your progress could not be saved.')
-    await wrapper.get('[data-testid="activity-finish"]').trigger('click')
+    expect(wrapper.find('[data-testid="activity-done"]').exists()).toBe(false)
+    api.activity.mockResolvedValue({ ...play, revision: 'cards-v2' })
+    await buttonNamed(wrapper, 'Try again').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-testid="activity-done"]').text()).toContain('Completed')
-    expect(api.completeActivity).toHaveBeenCalledTimes(2)
+    await reviewEveryCard(wrapper)
+    expect(api.completeActivity).toHaveBeenLastCalledWith('FLASHCARDS', 6, 'cards-v2', expect.any(String))
   })
 
   it('shows Open lesson without re-queuing the completion notice on replay or when the lesson is still in progress', async () => {

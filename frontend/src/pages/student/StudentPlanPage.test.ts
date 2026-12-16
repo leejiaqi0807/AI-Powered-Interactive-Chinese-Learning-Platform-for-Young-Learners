@@ -217,6 +217,7 @@ describe('StudentPlanPage', () => {
         steps: [done, base.steps[1]!, behind, base.steps[3]!],
         thisWeek: [
           { kind: 'LEARN_NEXT', title: 'Level 1 checkpoint', minutes: 10, lessonId: 400, lessonKind: 'CHECKPOINT' },
+          { kind: 'CLASS_NEXT', title: 'Ordering tea', lessonId: 51, classTitle: 'Food and drink', classId: 4 },
         ],
       }),
     )
@@ -231,6 +232,8 @@ describe('StudentPlanPage', () => {
     const tasks = wrapper.get('[data-testid="plan-tasks"]')
     expect(tasks.get('a').attributes('href')).toBe('/student/learn/lessons/400')
     expect(tasks.text()).toContain('Learn · level checkpoint · 10 min')
+    expect(tasks.text()).toContain('Class · Food and drink')
+    expect(tasks.get('a[href="/student/classes/4/lessons/51"]').text()).toContain('Ordering tea')
     expect(tasks.text()).not.toContain('next lesson')
   })
 

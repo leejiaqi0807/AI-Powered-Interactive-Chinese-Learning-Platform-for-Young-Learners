@@ -6,11 +6,17 @@ export const NO_PENDING_EMAIL_CHANGE_MESSAGE =
 
 /** Canonical backend refusal when acting on an admin invite that was already accepted. */
 export const INVITE_ALREADY_ACCEPTED_MESSAGE = 'This invite was already accepted.'
+export const ACCOUNT_CHANGED_MESSAGE = 'This account changed. Review the latest details before changing access.'
 
 /** Backend messages of the ops module, translated like the rows in utils/serverMessages.ts. */
 export const OPS_MESSAGES: readonly MessageRow[] = [
   // Accounts, profiles, e-mail change and deletion
   ['User was not found.', 'Pengguna tidak ditemui.', '找不到该用户。'],
+  [
+    ACCOUNT_CHANGED_MESSAGE,
+    'Akaun ini telah berubah. Semak butiran terkini sebelum mengubah akses.',
+    '账号信息已变更。请核对最新详情后再更改登录权限。',
+  ],
   [
     'Provide a display name or preferred language.',
     'Berikan nama paparan atau bahasa pilihan.',
@@ -138,6 +144,11 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     '邮件发送已关闭。回复仍保存在编辑框中。',
   ],
   // The Undo of "Mark as solved".
+  [
+    'This request changed. Review its latest status before continuing.',
+    'Permintaan ini telah berubah. Semak status terkini sebelum meneruskan.',
+    '这条工单已更新，请先核对最新状态。',
+  ],
   [
     'Only a solved request can be reopened.',
     'Hanya permintaan yang telah selesai boleh dibuka semula.',

@@ -96,6 +96,9 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of(oldAnswer, otherAnswer))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(1))
+                .andExpect(jsonPath("$.data.changed").value(1))
+                .andExpect(jsonPath("$.data.learnLeft").value(1))
+                .andExpect(jsonPath("$.data.practiceLeft").value(0))
                 .andExpect(jsonPath("$.data.left").value(1));
         mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of(
                 Map.of("questionId", first, "answer", "outdated", "expectedWrongCount", 1)))))
@@ -288,6 +291,16 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andReturn());
         assertThat(review.path("context").findValuesAsText("yourAnswer"))
                 .containsExactlyInAnyOrder("mā mà ma", "图书馆去我");
+        JsonNode learn = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review?source=LEARN", token))
+                .andExpect(status().isOk()).andReturn());
+        var corrected = Map.of("questionId", learn.required("questions").get(0).required("id").asLong(),
+                "answer", drill.getAnswer(), "expectedWrongCount", 1);
+        mockMvc.perform(api.jsonPost("/api/v1/students/mistakes/review/complete", token,
+                        Map.of("answers", List.of(corrected))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(1))
+                .andExpect(jsonPath("$.data.learnLeft").value(0))
+                .andExpect(jsonPath("$.data.practiceLeft").value(1))
+                .andExpect(jsonPath("$.data.left").value(1));
     }
 
     @Test

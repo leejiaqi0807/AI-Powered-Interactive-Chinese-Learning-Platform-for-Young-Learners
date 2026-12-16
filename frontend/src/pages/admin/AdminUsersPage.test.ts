@@ -21,6 +21,8 @@ const usersApi = vi.hoisted(() => ({
   restoreInvite: vi.fn(),
 }))
 vi.mock('@/api/ops', () => ({ adminUsersApi: usersApi }))
+const platformSettings = vi.hoisted(() => vi.fn())
+vi.mock('@/api/services', () => ({ publicApi: { platformSettings } }))
 
 import AdminUsersPage from './AdminUsersPage.vue'
 
@@ -53,6 +55,7 @@ const inviteForMei: AdminInvite = { id: 3, email: 'mei@example.com', sentAt: '20
 function detailOf(user: AdminUserListItem, overrides: Partial<AdminUserDetail> = {}): AdminUserDetail {
   return {
     ...user,
+    updatedAt: 'v1',
     deactivation: null,
     self: false,
     deleted: false,
@@ -97,6 +100,7 @@ async function fillInvite(wrapper: VueWrapper) {
 
 describe('AdminUsersPage', () => {
   beforeEach(() => {
+    platformSettings.mockResolvedValue({ emailDeliveryAvailable: true })
     Object.values(usersApi).forEach((fn) => fn.mockReset())
     usersApi.list.mockResolvedValue(pageOf([farah, daniel]))
     usersApi.invites.mockResolvedValue([])
@@ -308,7 +312,7 @@ describe('AdminUsersPage', () => {
     await wrapper.get('[data-testid="admin-users-status-dialog-confirm"]').trigger('click')
     await flushPromises()
 
-    expect(usersApi.deactivate).toHaveBeenCalledWith(7, 'Repeated spam')
+    expect(usersApi.deactivate).toHaveBeenCalledWith(7, 'Repeated spam', 'v1')
     expect(wrapper.find('[data-testid="admin-users-status-dialog"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Farah Aziz is deactivated.')
     const reason = wrapper.get('[data-testid="admin-users-deactivation"]').text()
@@ -382,7 +386,7 @@ describe('AdminUsersPage', () => {
     const reactivate = wrapper.get('[data-testid="admin-users-reactivate"]')
     expect(reactivate.classes()).toContain('btn-primary')
     await reactivate.trigger('click')
-    expect(usersApi.reactivate).toHaveBeenCalledExactlyOnceWith(9)
+    expect(usersApi.reactivate).toHaveBeenCalledExactlyOnceWith(9, 'v1')
     expect(wrapper.find('[data-testid="admin-users-status-dialog"]').exists()).toBe(false)
     // Pressed again while it runs, it does nothing.
     expect(wrapper.get('[data-testid="admin-users-reactivate"]').attributes('aria-busy')).toBe('true')
@@ -499,6 +503,32 @@ describe('AdminUsersPage', () => {
     await wrapper.get('[data-testid="admin-users-deactivate"]').trigger('click')
     expect(wrapper.get('[data-testid="admin-users-impact"]').text()).toBe(impact)
     expect(usersApi.deactivate).not.toHaveBeenCalled()
+  })
+
+  it('keeps pending invites cancellable while sending and resending are paused', async () => {
+    platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
+    usersApi.invites.mockResolvedValue([inviteForMei])
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    expect(wrapper.get('[data-testid="admin-users-invite"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="admin-users-resend-invite"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="admin-users-cancel-invite"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('#invites-paused button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-users-resend-invite"]').attributes('disabled')).toBeUndefined()
+    expect(usersApi.invite).not.toHaveBeenCalled()
+  })
+
+  it('refreshes a changed account and requires a fresh decision without replaying the old one', async () => {
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=7')
+    const message = 'This account changed. Review the latest details before changing access.'
+    usersApi.deactivate.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+    usersApi.get.mockResolvedValue(detailOf(farah, { updatedAt: 'v3', active: false }))
+    await submitAccessChange(wrapper, 'deactivate', 'Review')
+    await flushPromises()
+    expect(usersApi.deactivate).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="admin-users-status-dialog"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="admin-users-access-error"]').text()).toBe(message)
+    expect(wrapper.find('[data-testid="admin-users-reactivate"]').exists()).toBe(true)
   })
 
   it('keeps the dialog open with the server’s message when the change fails', async () => {

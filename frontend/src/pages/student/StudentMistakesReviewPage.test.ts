@@ -237,6 +237,33 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(router.currentRoute.value.params.type).toBe('mistakes')
   })
 
+  it('moves from a cleared group to the other source and starts a fresh batch on repeat', async () => {
+    api.check.mockResolvedValue(answerCheck())
+    api.complete
+      .mockResolvedValueOnce({ cleared: 1, left: 2, learnLeft: 0, practiceLeft: 2, changed: 0, xp: xpResult() })
+      .mockResolvedValueOnce({ cleared: 0, left: 2, learnLeft: 0, practiceLeft: 2, changed: 1, xp: xpResult() })
+    const { wrapper, router } = await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review?source=LEARN')
+    async function finish() {
+      await checkChoice(wrapper, 0)
+      await wrapper.get('[data-testid="continue"]').trigger('click')
+      await flushPromises()
+    }
+    await finish()
+    const more = '[data-testid="review-more"]'
+    expect(wrapper.get(more).text()).toBe('Review Practice mistakes (2)')
+    await wrapper.get(more).trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.source).toBe('PRACTICE')
+    expect(api.review).toHaveBeenLastCalledWith('PRACTICE')
+    await finish()
+    expect(wrapper.text()).toContain('One answer changed elsewhere')
+    await wrapper.get(more).trigger('click')
+    await flushPromises()
+    expect(api.review).toHaveBeenCalledTimes(3)
+    expect(wrapper.find('[data-testid="review-complete"]').exists()).toBe(false)
+    expect(api.complete.mock.calls[1]?.[1]).not.toBe(api.complete.mock.calls[0]?.[1])
+  })
+
   it('celebrates an empty list once the last mistake is fixed', async () => {
     api.check.mockResolvedValue(answerCheck())
     api.complete.mockResolvedValue({ cleared: 1, left: 0, xp: xpResult({ xpEarned: 10 }) })
@@ -246,6 +273,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     await wrapper.get('[data-testid="continue"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="review-complete"] h2').text()).toBe('All fixed!')
+    expect(wrapper.find('[data-testid="review-more"]').exists()).toBe(false)
   })
 
   it('opens the rank-up dialog a moment after a review that passed a rank', async () => {

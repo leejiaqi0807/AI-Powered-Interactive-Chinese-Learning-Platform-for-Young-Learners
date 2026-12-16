@@ -44,7 +44,7 @@ public final class PlanResponses {
     public enum StepStatus { DONE, IN_PROGRESS, NEXT, LATER, IN_MY_CLASSES, OPTIONAL, ARCHIVED, UNAVAILABLE }
 
     /** This week's to-dos: Learn lessons done this plan week, the next lesson, a practice set and Xiaomei. */
-    public enum TaskKind { LEARN_DONE, LEARN_NEXT, PRACTICE, XIAOMEI }
+    public enum TaskKind { LEARN_DONE, LEARN_NEXT, CLASS_NEXT, PRACTICE, XIAOMEI }
 
     // Setup options
 
@@ -231,6 +231,7 @@ public final class PlanResponses {
     @JsonSubTypes({
             @JsonSubTypes.Type(value = WeekTask.LearnDone.class, name = "LEARN_DONE"),
             @JsonSubTypes.Type(value = WeekTask.LearnNext.class, name = "LEARN_NEXT"),
+            @JsonSubTypes.Type(value = WeekTask.ClassNext.class, name = "CLASS_NEXT"),
             @JsonSubTypes.Type(value = WeekTask.Practice.class, name = "PRACTICE"),
             @JsonSubTypes.Type(value = WeekTask.Xiaomei.class, name = "XIAOMEI")
     })
@@ -238,6 +239,7 @@ public final class PlanResponses {
             oneOf = {
                     WeekTask.LearnDone.class,
                     WeekTask.LearnNext.class,
+                    WeekTask.ClassNext.class,
                     WeekTask.Practice.class,
                     WeekTask.Xiaomei.class
             },
@@ -245,11 +247,12 @@ public final class PlanResponses {
             discriminatorMapping = {
                     @DiscriminatorMapping(value = "LEARN_DONE", schema = WeekTask.LearnDone.class),
                     @DiscriminatorMapping(value = "LEARN_NEXT", schema = WeekTask.LearnNext.class),
+                    @DiscriminatorMapping(value = "CLASS_NEXT", schema = WeekTask.ClassNext.class),
                     @DiscriminatorMapping(value = "PRACTICE", schema = WeekTask.Practice.class),
                     @DiscriminatorMapping(value = "XIAOMEI", schema = WeekTask.Xiaomei.class)
             })
     public sealed interface WeekTask
-            permits WeekTask.LearnDone, WeekTask.LearnNext, WeekTask.Practice, WeekTask.Xiaomei {
+            permits WeekTask.LearnDone, WeekTask.LearnNext, WeekTask.ClassNext, WeekTask.Practice, WeekTask.Xiaomei {
 
         @JsonProperty("kind")
         TaskKind kind();
@@ -265,6 +268,13 @@ public final class PlanResponses {
             @Override
             public TaskKind kind() {
                 return TaskKind.LEARN_NEXT;
+            }
+        }
+
+        record ClassNext(String title, Long lessonId, String classTitle, Long classId) implements WeekTask {
+            @Override
+            public TaskKind kind() {
+                return TaskKind.CLASS_NEXT;
             }
         }
 

@@ -148,6 +148,7 @@ export const planPathMessages = {
       taskToDo: 'To do',
       learnDone: 'Learn · done {day}',
       learnNext: 'Learn · next lesson · {minutes} min',
+      classNext: 'Class · {title}',
       learnCheckpoint: 'Learn · level checkpoint · {minutes} min',
       aiNote:
         'SparkBot helped build this plan. Its suggestions can contain mistakes. Your progress updates as you learn.',
@@ -315,6 +316,7 @@ export const planPathMessages = {
       taskToDo: 'Belum dibuat',
       learnDone: 'Belajar · selesai {day}',
       learnNext: 'Belajar · pelajaran seterusnya · {minutes} min',
+      classNext: 'Kelas · {title}',
       learnCheckpoint: 'Belajar · titik semak tahap · {minutes} min',
       aiNote:
         'SparkBot membantu membina pelan ini. Cadangannya mungkin tersilap. Kemajuan anda dikemas kini semasa anda belajar.',
@@ -482,6 +484,7 @@ export const planPathMessages = {
       taskToDo: '待完成',
       learnDone: '学习 · {day}完成',
       learnNext: '学习 · 下一课时 · {minutes} 分钟',
+      classNext: '课程 · {title}',
       learnCheckpoint: '学习 · 本级关卡 · {minutes} 分钟',
       aiNote: 'SparkBot 参与制定了这份计划，提出的建议可能有误。学习进度会随你的学习更新。',
       noPlanTitle: '你还没有学习计划',

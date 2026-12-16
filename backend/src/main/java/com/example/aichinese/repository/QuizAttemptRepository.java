@@ -1,10 +1,13 @@
 package com.example.aichinese.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -38,16 +41,34 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
             """)
     List<QuizState> findLessonQuizzes(@Param("studentId") Long studentId, @Param("lessonIds") Collection<Long> lessonIds);
 
-    record SubmittedScore(Long attemptId, long score, long maxScore) {
+    record SubmittedScore(Long attemptId, long score, long maxScore, LocalDateTime submittedAt) {
     }
 
-    /** Only details and results need scores. The newest attempt wins a tie by percentage. */
+    interface BestScore {
+        int getSubmittedCount();
+        Long getAttemptId();
+        int getPercentScore();
+    }
+
+    /** Keep the result bounded even for frequent retakes. DIV matches QuizScoring.percentage for nonnegative points. */
+    @Query(value = """
+            select count(*) over () as submittedCount, a.id as attemptId,
+                   case when a.max_score > 0 then (a.score * 100) div a.max_score else 0 end as percentScore
+            from quiz_attempts a
+            where a.student_id = :studentId and a.quiz_id = :quizId and a.submitted = true
+            order by percentScore desc, a.completed_at desc, a.id desc
+            limit 1
+            """, nativeQuery = true)
+    Optional<BestScore> bestSubmittedScore(@Param("studentId") Long studentId, @Param("quizId") Long quizId);
+
+    /** History is newest first, regardless of score. */
     @Query("""
-            select a.id, a.score, a.maxScore from QuizAttempt a
+            select a.id, a.score, a.maxScore, a.completedAt from QuizAttempt a
             where a.student.id = :studentId and a.quiz.id = :quizId and a.submitted = true
             order by a.completedAt desc, a.id desc
             """)
-    List<SubmittedScore> findSubmittedScores(@Param("studentId") Long studentId, @Param("quizId") Long quizId);
+    Page<SubmittedScore> findSubmittedScores(@Param("studentId") Long studentId, @Param("quizId") Long quizId,
+            Pageable pageable);
 
     /** The most recent open attempt of the student on the quiz. */
     Optional<QuizAttempt> findFirstByStudentIdAndQuizIdAndSubmittedFalseOrderByIdDesc(Long studentId, Long quizId);

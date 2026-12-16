@@ -4,6 +4,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
@@ -41,6 +43,7 @@ import com.example.aichinese.service.QuizScoring;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.service.learn.XpService;
+import com.example.aichinese.util.PaginationUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -70,6 +73,20 @@ public class ClassQuizService {
     private final XpService xpService;
     private final CoursePackageRepository classes;
 
+    /** Results stay readable in a joined archive. Open attempts are never part of the history. */
+    @Transactional(readOnly = true)
+    public PageResponse<LessonResponses.AttemptSummary> history(SecurityUserDetails currentUser, Long quizId,
+            int page, int size) {
+        StudentProfile student = studentAccess.requireStudent(currentUser);
+        Quiz quiz = quizRepository.findById(quizId).filter(ClassContentSupport::isLive)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, QUIZ_NOT_FOUND));
+        access.requireStudentLesson(student, quiz.getLesson().getId());
+        var scores = PaginationUtils.readPage(PaginationUtils.pageRequest(page, size),
+                request -> attemptRepository.findSubmittedScores(student.getId(), quizId, request));
+        return PageResponse.from(scores, row -> new LessonResponses.AttemptSummary(
+                row.attemptId(), row.submittedAt(), QuizScoring.percentage(row.score(), row.maxScore())));
+    }
+
     // During an attempt
 
     /** Resumes the open attempt, or starts one. */
@@ -96,11 +113,13 @@ public class ClassQuizService {
     }
 
     /** Saves (or replaces) the answer to one question of the open attempt. */
-    public LessonResponses.SavedAnswer saveAnswer(
+    public LessonResponses.AnswerChange saveAnswer(
             SecurityUserDetails currentUser,
             Long attemptId,
-            QuizSubmissionAnswerRequest request) {
+            QuizSubmissionAnswerRequest request,
+            Instant expectedUpdatedAt) {
         QuizAttempt attempt = requireOpenAttempt(lockAttempt(currentUser, attemptId));
+        requireCurrent(attempt, expectedUpdatedAt);
         QuizQuestion question = requireQuestion(attempt, request.questionId());
         List<QuizOption> options = request.optionId() == null || !question.getQuestionType().isOptionBased() ? List.of()
                 : optionRepository.findInDisplayOrder(List.of(question.getId()));
@@ -109,13 +128,32 @@ public class ClassQuizService {
         answer.setSelectedOption(selected);
         answer.setAnswerText(selected == null ? request.answerText() : selected.getOptionText());
         answerRepository.save(answer);
-        return savedAnswer(answer);
+        return changed(attempt, savedAnswer(answer));
     }
 
-    public void clearAnswer(SecurityUserDetails currentUser, Long attemptId, Long questionId) {
+    public LessonResponses.AnswerChange clearAnswer(SecurityUserDetails currentUser, Long attemptId, Long questionId,
+            Instant expectedUpdatedAt) {
         QuizAttempt attempt = requireOpenAttempt(lockAttempt(currentUser, attemptId));
+        requireCurrent(attempt, expectedUpdatedAt);
         QuizQuestion question = requireQuestion(attempt, questionId);
-        answerRepository.findByQuizAttemptAndQuestion(attempt, question).ifPresent(answerRepository::delete);
+        var answer = answerRepository.findByQuizAttemptAndQuestion(attempt, question);
+        if (answer.isEmpty()) {
+            return new LessonResponses.AnswerChange(null, attempt.getUpdatedAt());
+        }
+        answerRepository.delete(answer.get());
+        return changed(attempt, null);
+    }
+
+    private static void requireCurrent(QuizAttempt attempt, Instant expectedUpdatedAt) {
+        if (expectedUpdatedAt != null && !attempt.matchesUpdateTime(expectedUpdatedAt)) {
+            throw new ResponseStatusException(CONFLICT, "Your answers changed. Reload the quiz to review them.");
+        }
+    }
+
+    private LessonResponses.AnswerChange changed(QuizAttempt attempt, LessonResponses.SavedAnswer answer) {
+        attempt.touch();
+        attemptRepository.flush();
+        return new LessonResponses.AnswerChange(answer, attempt.getUpdatedAt());
     }
 
     /** Shows the hint of a question, in a quiz that allows hints. */
@@ -159,6 +197,18 @@ public class ClassQuizService {
         return result(attempt, found, finish(attempt, contents), contents);
     }
 
+    /** Reread this exact attempt after a conflict, even if a different tab has submitted it. */
+    @Transactional(readOnly = true)
+    public LessonResponses.AttemptState state(SecurityUserDetails currentUser, Long attemptId) {
+        QuizAttempt attempt = requireOwnAttempt(studentAccess.requireStudent(currentUser), attemptId);
+        if (attempt.isSubmitted()) {
+            return submittedResult(attempt);
+        }
+        StudentLesson found = requireLiveQuiz(attempt);
+        Quiz quiz = attempt.getQuiz();
+        return session(found, quiz, attempt, content.questions(quiz.getId()));
+    }
+
     /** A submitted attempt with its review, for the result screen and an earlier attempt's page. */
     @Transactional(readOnly = true)
     public LessonResponses.QuizResult result(SecurityUserDetails currentUser, Long attemptId) {
@@ -179,12 +229,13 @@ public class ClassQuizService {
      * kept), so the next start begins a new attempt; submitted attempts and the best score stay. Missing or non-owned
      * attempt ids are ignored idempotently without probing whether another student owns that id.
      */
-    public void discard(SecurityUserDetails currentUser, Long attemptId) {
+    public void discard(SecurityUserDetails currentUser, Long attemptId, Instant expectedUpdatedAt) {
         QuizAttempt attempt = findForWrite(currentUser, attemptId).orElse(null);
         if (attempt == null) {
             return;
         }
         requireOpenAttempt(attempt);
+        requireCurrent(attempt, expectedUpdatedAt);
         answerRepository.deleteByQuizAttempt(attempt);
         answerRepository.flush();
         attemptRepository.delete(attempt);
@@ -284,6 +335,7 @@ public class ClassQuizService {
         boolean hints = quiz.isHintsAllowed();
         return new LessonResponses.QuizSession(
                 attempt.getId(),
+                attempt.getUpdatedAt(),
                 intro(found.coursePackage(), found.lesson(), quiz),
                 questions.stream().map(question -> new LessonResponses.QuizQuestion(
                         question.getId(),

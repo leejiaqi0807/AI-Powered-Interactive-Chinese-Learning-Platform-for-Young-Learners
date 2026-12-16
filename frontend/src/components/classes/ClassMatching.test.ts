@@ -40,7 +40,16 @@ function useMode(mode: HintMode): void {
 
 function mountMatching(hintsAllowed = true, meanings = ['dad', 'mum']) {
   return mount(ClassMatching, {
-    props: { title: 'Family', activityId: 5, lessonTitle: 'My Family', words, meanings, hintsAllowed, done: false },
+    props: {
+      title: 'Family',
+      activityId: 5,
+      revision: 'board',
+      lessonTitle: 'My Family',
+      words,
+      meanings,
+      hintsAllowed,
+      done: false,
+    },
     global: { stubs: { teleport: true } },
   })
 }
@@ -70,10 +79,15 @@ describe('ClassMatching', () => {
     expect(wrapper.text()).toContain('2 of 2 paired')
     await flushPromises()
 
-    expect(api.checkMatching).toHaveBeenCalledWith(5, [
-      { wordId: 1, meaning: 'dad' },
-      { wordId: 2, meaning: 'mum' },
-    ])
+    expect(api.checkMatching).toHaveBeenCalledWith(
+      5,
+      [
+        { wordId: 1, meaning: 'dad' },
+        { wordId: 2, meaning: 'mum' },
+      ],
+      'board',
+      expect.any(String),
+    )
     // Wrong pairs stay on show, marked, until the learner changes them.
     expect(wrapper.get('[data-testid="match-word-1"]').classes()).toContain('is-wrong')
     expect(wrapper.text()).toContain('2 of 2 pairs are wrong')
@@ -102,6 +116,7 @@ describe('ClassMatching', () => {
     await flushPromises()
 
     expect(api.checkMatching).toHaveBeenCalledTimes(2)
+    expect(api.checkMatching.mock.calls[1]?.[3]).not.toBe(api.checkMatching.mock.calls[0]?.[3])
     expect(wrapper.emitted('outcome')?.[0]).toEqual([outcome])
     expect(wrapper.get('[data-testid="match-word-1"]').classes()).toContain('is-right')
   })
@@ -156,7 +171,7 @@ describe('ClassMatching', () => {
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
     await flushPromises()
 
-    expect(api.matchingHint).toHaveBeenCalledWith(5, 1)
+    expect(api.matchingHint).toHaveBeenCalledWith(5, 1, 'board')
     const card = wrapper.get('[data-testid="class-hint"]')
     expect(card.text()).toContain('SparkBot hint')
     expect(card.text()).toContain('妈妈 means “mum”.')
@@ -206,7 +221,7 @@ describe('ClassMatching', () => {
     await wrapper.get('[data-testid="match-word-2"]').trigger('click')
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
     await flushPromises()
-    expect(api.matchingHint).toHaveBeenLastCalledWith(5, 2)
+    expect(api.matchingHint).toHaveBeenLastCalledWith(5, 2, 'board')
     first.resolve({ wordId: 1, meaning: 'mum' })
     await flushPromises()
     expect(wrapper.get('.hint-panel-text').text()).toBe('爸爸 means “dad”.')
@@ -233,7 +248,7 @@ describe('ClassMatching', () => {
     api.matchingHint.mockResolvedValueOnce({ wordId: 2, meaning: 'dad' })
     await showHint.trigger('click')
     await flushPromises()
-    expect(api.matchingHint).toHaveBeenLastCalledWith(5, 2)
+    expect(api.matchingHint).toHaveBeenLastCalledWith(5, 2, 'board')
   })
 
   it('says when a check fails, and clears it when the next check starts; a failed hint says so in place', async () => {
@@ -256,6 +271,7 @@ describe('ClassMatching', () => {
     await wrapper.get('[data-testid="matching-check-again"]').trigger('click')
     await flushPromises()
     expect(api.checkMatching).toHaveBeenCalledTimes(2)
+    expect(api.checkMatching.mock.calls[1]).toEqual(api.checkMatching.mock.calls[0])
     expect(wrapper.emitted('error')?.at(-1)).toEqual([null])
     expect(wrapper.find('[data-testid="matching-check-again"]').exists()).toBe(false)
   })

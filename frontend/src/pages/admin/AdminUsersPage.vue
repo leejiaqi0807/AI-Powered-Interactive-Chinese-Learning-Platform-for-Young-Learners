@@ -3,11 +3,20 @@
     <h1 class="sr-only">{{ t('nav.users') }}</h1>
 
     <RouteTabs :tabs="tabs" :label="t('adminUsers.tabsLabel')">
-      <button class="btn btn-secondary" type="button" data-testid="admin-users-invite" @click="openInvite">
+      <button
+        class="btn btn-secondary"
+        type="button"
+        data-testid="admin-users-invite"
+        :disabled="mailPaused"
+        :aria-describedby="mailPaused ? 'invites-paused' : undefined"
+        @click="openInvite"
+      >
         <IconGlyph name="mail" :size="16" />
         <span>{{ t('adminUsers.inviteAdmin') }}</span>
       </button>
     </RouteTabs>
+
+    <EmailPausedNotice v-if="mailPaused" id="invites-paused" :checking="checkingMail" @check="checkMail" />
 
     <div class="admin-users" :class="{ 'has-detail': showDetail }">
       <section class="panel admin-table-card">
@@ -48,6 +57,7 @@
 
         <AdminPendingInvitesStrip
           ref="invitesStripRef"
+          :mail-paused="mailPaused"
           @toast="showToast"
           @hide-toast="hideToast"
           @accepted="onInviteAccepted"
@@ -176,7 +186,7 @@
       @confirm="changeAccess"
     />
 
-    <AdminInviteDialog v-if="inviteOpen" @close="inviteOpen = false" @sent="onInviteSent" />
+    <AdminInviteDialog v-if="inviteOpen && !mailPaused" @close="inviteOpen = false" @sent="onInviteSent" />
 
     <AppToast :message="toast" :action="toastAction" />
   </div>
@@ -194,6 +204,7 @@ import DeactivateUserDialog from '@/components/admin/DeactivateUserDialog.vue'
 import { accountTone } from '@/components/admin/adminDisplay'
 import { useSelectedRecord } from '@/components/admin/useSelectedRecord'
 import AppToast from '@/components/common/AppToast.vue'
+import EmailPausedNotice from '@/components/common/EmailPausedNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import PortraitAvatar from '@/components/common/PortraitAvatar.vue'
@@ -203,12 +214,14 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { usePageFilters, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { USER_ROLES, type UserRole } from '@/types/api'
-import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
@@ -220,6 +233,7 @@ const ACCOUNT_OPTIONS = ['ACTIVE', 'DEACTIVATED'] as const
 type AccountFilter = (typeof ACCOUNT_OPTIONS)[number]
 
 const { t } = useLocalMessages({ adminUsers: adminUsersMessages })
+const { mailPaused, pending: checkingMail, reload: checkMail } = usePublicPlatformSettings()
 const route = useRoute()
 const syncQuery = useQuerySync()
 const { toast, toastAction, showToast, hideToast } = useToast()
@@ -361,10 +375,12 @@ function openDeactivate(): void {
 }
 
 // After an ambiguous response, check the current account state without repeating a write.
-async function updateAccess(id: number, reason: string | undefined, isStale: () => boolean) {
+async function updateAccess(id: number, updatedAt: string, reason: string | undefined, isStale: () => boolean) {
   const activate = reason === undefined
   try {
-    return activate ? await adminUsersApi.reactivate(id) : await adminUsersApi.deactivate(id, reason)
+    return activate
+      ? await adminUsersApi.reactivate(id, updatedAt)
+      : await adminUsersApi.deactivate(id, reason, updatedAt)
   } catch (failure) {
     if (isStale() || !isWriteOutcomeUnknown(failure)) throw failure
     const latest = await adminUsersApi.get(id).catch(() => null)
@@ -382,7 +398,7 @@ async function changeAccess(reason?: string): Promise<void> {
   pendingAccess.add(user.id)
   const isStale = guardRequest()
   try {
-    const updated = await updateAccess(user.id, reason, isStale)
+    const updated = await updateAccess(user.id, user.updatedAt, reason, isStale)
     if (isStale()) return
     void users.reload()
     if (selectedId.value !== user.id) return
@@ -391,6 +407,11 @@ async function changeAccess(reason?: string): Promise<void> {
       showToast(t(deactivate ? 'adminUsers.deactivated' : 'adminUsers.reactivated', { name: updated.fullName }))
   } catch (failure) {
     if (!isStale() && selectedId.value === user.id) {
+      if (hasServerMessage(failure, SERVER_MESSAGE.ACCOUNT_CHANGED)) {
+        closeDeactivate()
+        void users.reload()
+        void detail.reload()
+      }
       accessFailure.value = {
         reason: failure,
         fallback: () => t(deactivate ? 'adminUsers.deactivateFailed' : 'adminUsers.reactivateFailed'),
@@ -412,6 +433,9 @@ async function changeAccess(reason?: string): Promise<void> {
 // Admin invites
 
 const inviteOpen = ref(false)
+watch(mailPaused, (paused) => {
+  if (paused) inviteOpen.value = false
+})
 
 function onInviteSent(email: string): void {
   showToast(t('adminUsers.inviteSent', { email }))

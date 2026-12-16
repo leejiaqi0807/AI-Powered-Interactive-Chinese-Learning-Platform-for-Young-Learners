@@ -119,7 +119,7 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         withRowLock(jdbc, "course_packages", readCommitted(transactions),
                 () -> authoring.archive(admin, published.classId(), null),
                 () -> {
-                    assertHttpError(() -> activities.complete(learner, flashcards.type(), flashcards.id()), 409);
+                    assertHttpError(() -> activities.complete(learner, flashcards.type(), flashcards.id(), null, null), 409);
                     return null;
                 });
         assertThat(classes.lesson(learner, published.lessonId()).stepsDone()).isZero();
@@ -160,7 +160,7 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         withRowLock(jdbc, "student_profiles", readCommitted(transactions),
                 () -> classes.leave(learner, published.classId(), null),
                 () -> {
-                    assertHttpError(() -> activities.complete(learner, flashcards.type(), flashcards.id()),
+                    assertHttpError(() -> activities.complete(learner, flashcards.type(), flashcards.id(), null, null),
                             409, "Join this class to open its lessons.");
                     return null;
                 });

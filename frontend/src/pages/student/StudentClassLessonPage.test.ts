@@ -11,13 +11,14 @@ import type { StudentLesson } from '@/types/classes'
 
 const api = vi.hoisted(() => ({
   lesson: vi.fn(),
+  quizHistory: vi.fn(),
   markVideoWatched: vi.fn(),
   videoBlob: vi.fn(),
 }))
 const support = vi.hoisted(() => ({ create: vi.fn() }))
 
 vi.mock('@/api/classes', () => ({
-  studentClassesApi: { lesson: api.lesson, markVideoWatched: api.markVideoWatched },
+  studentClassesApi: { lesson: api.lesson, markVideoWatched: api.markVideoWatched, quizHistory: api.quizHistory },
   videoBlob: api.videoBlob,
 }))
 vi.mock('@/api/ops', () => ({ supportApi: support }))
@@ -106,6 +107,53 @@ describe('StudentClassLessonPage', () => {
     )
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
+  })
+
+  it('loads submitted attempts on demand and keeps the best result available when history fails', async () => {
+    api.lesson.mockResolvedValue(lesson({ archived: true }))
+    api.quizHistory.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
+      items: [{ attemptId: 4, percent: 60, submittedAt: '2026-05-18T10:04:00Z' }],
+      page: 0,
+      size: 5,
+      totalItems: 2,
+      totalPages: 1,
+    })
+    const { wrapper } = await mountLesson()
+    expect(api.quizHistory).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="quiz-history"]').trigger('click')
+    await flushPromises()
+    expect(api.quizHistory).toHaveBeenCalledWith(9, 0)
+    expect(wrapper.get('[data-testid="quiz-best"]').attributes('href')).toBe('/student/quiz/9/attempts/3')
+    await wrapper.get('.student-lesson-quiz .data-notice button').trigger('click')
+    await flushPromises()
+    const previous = wrapper.get('[data-testid="quiz-history-list"] a')
+    expect(previous.attributes('href')).toBe('/student/quiz/9/attempts/4')
+    expect(previous.text()).toContain('60%')
+  })
+
+  it('keeps attempt numbers stable across pages of a withdrawn lesson without offering a retake', async () => {
+    api.lesson.mockResolvedValue(lesson({ available: false, quiz: { ...quiz, attemptCount: 6 } }))
+    api.quizHistory.mockImplementation(async (_quiz: number, page: number) => ({
+      items: Array.from({ length: page ? 1 : 5 }, (_, i) => ({
+        attemptId: 6 - page * 5 - i,
+        percent: 80,
+        submittedAt: '2026-05-18T10:04:00Z',
+      })),
+      page,
+      size: 5,
+      totalItems: 6,
+      totalPages: 2,
+    }))
+    const { wrapper } = await mountLesson()
+    expect(wrapper.find('[data-testid="quiz-start"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="quiz-history"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="quiz-history-list"] a').text()).toContain('Attempt 6')
+    await wrapper.get('.student-lesson-quiz .pagination-pages button:last-child').trigger('click')
+    await flushPromises()
+    const oldest = wrapper.get('[data-testid="quiz-history-list"] a')
+    expect(oldest.text()).toContain('Attempt 1')
+    expect(oldest.attributes('href')).toBe('/student/quiz/9/attempts/1')
   })
 
   it('shows the state, the next step, the content, the activities and the quiz with its best result', async () => {

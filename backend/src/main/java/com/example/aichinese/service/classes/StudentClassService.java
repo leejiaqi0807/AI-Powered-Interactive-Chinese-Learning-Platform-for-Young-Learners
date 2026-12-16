@@ -34,6 +34,7 @@ import com.example.aichinese.repository.QuizAttemptRepository.QuizState;
 import com.example.aichinese.repository.VideoProgressRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.FileStorageService;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.StoredFileDownload;
 import com.example.aichinese.service.StudentLearningAccessService;
@@ -60,6 +61,7 @@ public class StudentClassService {
     private final LearningPlanStepRepository planSteps;
     private final VideoProgressRepository videoProgressRepository;
     private final FileStorageService fileStorageService;
+    private final OperationReceipts receipts;
 
     // My classes and Find classes
 
@@ -115,12 +117,19 @@ public class StudentClassService {
         if (membership.existing() != null) {
             return enrolmentView(membership.existing());
         }
-        ClassEnrolment enrolment = new ClassEnrolment();
-        enrolment.setStudent(student);
-        enrolment.setCoursePackage(membership.coursePackage());
-        enrolment.setJoinedAt(LocalDateTime.now());
-        enrolment.setJoinRequestId(requestId);
-        return enrolmentView(enrolmentRepository.save(enrolment));
+        // The learner lock excludes another join or leave here. If we have a receipt but no membership,
+        // this is a delayed retry of a join the learner has since undone.
+        return receipts.runWithReference(requestId, student.getUser().getId(), List.of("class-join", classId),
+                Long.class, () -> {
+                    ClassEnrolment enrolment = new ClassEnrolment();
+                    enrolment.setStudent(student);
+                    enrolment.setCoursePackage(membership.coursePackage());
+                    enrolment.setJoinedAt(LocalDateTime.now());
+                    enrolment.setJoinRequestId(requestId);
+                    return enrolmentView(enrolmentRepository.save(enrolment));
+                }, ClassResponses.Enrolment::id, ignored -> {
+                    throw new ResponseStatusException(CONFLICT, "You already left this class. Join again to return.");
+                });
     }
 
     private static ClassResponses.Enrolment enrolmentView(ClassEnrolment enrolment) {
@@ -303,8 +312,9 @@ public class StudentClassService {
         boolean archived = coursePackage.getContentStatus() == ContentStatus.ARCHIVED;
         ClassProgressService.LessonState state = progress.lessonState(student, lesson);
         if (!available) {
+            var history = state.quiz() != null && state.quiz().submitted() ? quizCard(student, state.quiz(), true) : null;
             return new LessonResponses.StudentLesson(coursePackage.getId(), coursePackage.getTitle(), lesson.getTitle(),
-                    false, null, List.of(), List.of(), null,
+                    false, null, List.of(), List.of(), history,
                     state.stepsDone(), state.stepsTotal(), state.status(), archived);
         }
         // In an archived class the video is listed but no longer plays: no link to it.
