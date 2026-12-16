@@ -47,7 +47,6 @@ export const planSummaryMessages = {
       planProgress: 'Plan progress · {percent}%',
       viewPlan: 'View my plan',
       noLessonsHint: 'You can still practise. Your progress will update when this plan has lessons again.',
-      openPractice: 'Open Practice',
       byWeek: 'by {date} · week {week} of {total}',
       milestoneWeek: 'first milestone by {date} · week {week} of {total}',
       wasDue: 'was due {date} · plan ended',
@@ -125,7 +124,6 @@ export const planSummaryMessages = {
       viewPlan: 'Lihat pelan saya',
       noLessonsHint:
         'Anda masih boleh berlatih. Kemajuan akan dikemas kini apabila pelan ini mempunyai pelajaran semula.',
-      openPractice: 'Buka Latihan',
       byWeek: 'menjelang {date} · minggu {week} daripada {total}',
       milestoneWeek: 'sasaran pertama menjelang {date} · minggu {week} daripada {total}',
       wasDue: 'tamat pada {date} · pelan berakhir',
@@ -190,7 +188,7 @@ export const planSummaryMessages = {
       ON_TRACK: '进度正常',
       BEHIND: '稍微落后',
       COMPLETE: '计划已完成',
-      NO_LESSONS: '计划内暂无可学课程',
+      NO_LESSONS: '计划中暂无可学的课时',
     } satisfies Record<PlanStatus, string>,
     practiceType: {
       setTitle: '{type}练习：{title}',
@@ -201,8 +199,7 @@ export const planSummaryMessages = {
     cards: {
       planProgress: '计划进度 · {percent}%',
       viewPlan: '查看我的计划',
-      noLessonsHint: '现在可以先做练习。计划中有可学课程后，进度会自动更新。',
-      openPractice: '去练习',
+      noLessonsHint: '现在可以先做练习。计划中有可学的课时后，进度会自动更新。',
       byWeek: '{date} 前 · 第 {week} 周，共 {total} 周',
       milestoneWeek: '{date} 前完成第一阶段目标 · 第 {week} 周，共 {total} 周',
       wasDue: '原定 {date} · 计划已结束',
@@ -216,7 +213,7 @@ export const planSummaryMessages = {
       you: '你',
       target: '目标',
       yourGoal: '你的目标',
-      dailyGoalLessons: '相当于首次完成 {count} 节每节 {xp} XP 的常规课程',
+      dailyGoalLessons: '相当于首次完成 {count} 节常规课时，每节 {xp} XP',
       dailyGoalSaved: '每日目标已设为 {xp} XP。',
       dailyGoalError: '尚未确认每日目标是否已保存。请重新选择以重试。',
     },

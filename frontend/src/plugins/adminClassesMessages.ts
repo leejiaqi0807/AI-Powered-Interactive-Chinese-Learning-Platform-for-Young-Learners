@@ -47,7 +47,6 @@ export const adminClassesMessages = {
       learnUnitNumber: 'Unit {number}',
     },
     page: {
-      lessons: '1 lesson | {count} lessons',
       noTheme: 'No theme yet',
       draftNotice: 'Learners can’t see this class yet.',
       publishCondition: 'To publish it, add 2 units with 4–6 published lessons.',
@@ -192,7 +191,6 @@ export const adminClassesMessages = {
       learnUnitNumber: 'Unit {number}',
     },
     page: {
-      lessons: '{count} pelajaran',
       noTheme: 'Belum ada tema',
       draftNotice: 'Pelajar belum boleh melihat kelas ini.',
       publishCondition: 'Untuk menerbitkannya, tambah 2 unit dengan 4–6 pelajaran yang diterbitkan.',
@@ -335,7 +333,6 @@ export const adminClassesMessages = {
       learnUnitNumber: '第 {number} 单元',
     },
     page: {
-      lessons: '{count} 节课时',
       noTheme: '尚未设置主题',
       draftNotice: '学习者还看不到这个课堂。',
       publishCondition: '要发布，需要 2 个单元，共 4–6 节已发布的课时。',

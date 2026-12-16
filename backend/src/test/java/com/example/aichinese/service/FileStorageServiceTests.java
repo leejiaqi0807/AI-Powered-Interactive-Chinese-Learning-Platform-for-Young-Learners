@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -134,6 +135,67 @@ class FileStorageServiceTests {
 
         assertThat(upload.data()).isEqualTo(TestUploadFixtures.minimalWebm());
         assertThat(upload.contentType()).isEqualTo("audio/webm");
+        assertNoStoredFiles();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void unreadableUploadHeadersAreClientErrorsAndLeaveNoFile(boolean failsToOpen) throws IOException {
+        var image = new MockMultipartFile("file", "photo.png", "image/png", TestUploadFixtures.minimalPng()) {
+            @Override
+            public InputStream getInputStream() throws IOException {
+                if (failsToOpen) {
+                    throw new IOException("Cannot open upload");
+                }
+                InputStream closed = InputStream.nullInputStream();
+                closed.close();
+                return closed;
+            }
+        };
+        assertHttpErrorContaining(() -> storageService().stageSupportScreenshot(image, false), 400, "could not be read");
+        assertNoStoredFiles();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 1})
+    void practiceChecksRejectIncompleteOrExtraBytesBeforeScoring(int sizeDifference) throws IOException {
+        var photo = new MockMultipartFile("file", "character.png", "image/png", TestUploadFixtures.minimalPng()) {
+            @Override
+            public long getSize() {
+                return super.getSize() + sizeDifference;
+            }
+        };
+        assertHttpErrorContaining(() -> storageService().readPracticeImage(photo), 400, "could not be read");
+        assertNoStoredFiles();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theSignatureAndPayloadComeFromTheSameStream(boolean practice) throws IOException {
+        byte[] image = Arrays.copyOf(TestUploadFixtures.minimalPng(), 1024);
+        image[image.length - 1] = 7;
+        var photo = new MockMultipartFile("file", "character.png", "image/png", image) {
+            private boolean opened;
+
+            @Override
+            public InputStream getInputStream() throws IOException {
+                assertThat(opened).isFalse();
+                opened = true;
+                return super.getInputStream();
+            }
+
+            @Override
+            public byte[] getBytes() {
+                throw new AssertionError("The checked stream must supply the actual upload");
+            }
+        };
+        if (practice) {
+            assertThat(storageService().readPracticeImage(photo).data()).isEqualTo(image);
+        } else {
+            try (var staged = storageService().stageSupportScreenshot(photo, true)) {
+                assertThat(staged.fingerprint()).containsExactly("character.png", SecureTokens.sha256Hex(image));
+            }
+        }
         assertNoStoredFiles();
     }
 

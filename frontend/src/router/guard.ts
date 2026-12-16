@@ -17,7 +17,7 @@ export interface GuardAuthState {
  */
 const SIGNED_OUT_ROUTE_NAMES: ReadonlySet<string> = new Set(['auth', 'forgot-password'])
 
-type GuardRoute = Pick<RouteLocationNormalized, 'fullPath' | 'name' | 'meta' | 'query' | 'params'>
+type GuardRoute = Pick<RouteLocationNormalized, 'path' | 'fullPath' | 'name' | 'meta' | 'query' | 'params'>
 
 /**
  * Role-based access (FRAUTH11): signed-in users are sent from the sign-in pages on to where they were going (a safe
@@ -25,6 +25,11 @@ type GuardRoute = Pick<RouteLocationNormalized, 'fullPath' | 'name' | 'meta' | '
  * the route's role is sent to /unauthorized (which keeps the page, for signing in with another account).
  */
 export async function resolveNavigation(to: GuardRoute, auth: GuardAuthState): Promise<RouteLocationRaw | true> {
+  // Vue Router matches without regard to case. Our paths contain only fixed slugs and numeric IDs,
+  // and the page components use the exact slug to select a tab. Keep query values and anchors intact.
+  if (to.name !== 'not-found' && /[A-Z]/.test(to.path)) {
+    return to.path.toLowerCase() + to.fullPath.slice(to.path.length)
+  }
   // Maintenance opens immediately even when the API is unreachable (no refresh call blocking the status page).
   if (to.name === 'maintenance') return true
   if (hasInvalidRecordId(to.params)) return '/not-found'

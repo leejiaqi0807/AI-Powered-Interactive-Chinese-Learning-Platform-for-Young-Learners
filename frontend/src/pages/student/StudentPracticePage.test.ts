@@ -675,18 +675,19 @@ describe('StudentPracticePage', () => {
     api.set.mockImplementation((_type, id: number) => Promise.resolve(oneCardSet({ id })))
     api.complete.mockResolvedValue(practiceResult())
     const { wrapper, router } = await mountAt('/student/practice/flashcards')
-    let release!: () => void
+    const pin = deferred<void>()
+    const waitForPin = vi.fn(() => pin.promise)
     router.beforeEach((to) => {
       if (to.query.set !== '5') return true
-      return new Promise<void>((done) => (release = done))
+      return waitForPin()
     })
     await rateFlashcard(wrapper, 'known')
-    expect(release).toBeTypeOf('function')
+    expect(waitForPin).toHaveBeenCalledOnce()
 
     await router.push({ query: { set: '6' } })
     await flushPromises()
     expect(wrapper.get('.practice-stage h2').text()).toContain('Food cards')
-    release()
+    pin.resolve()
     await flushPromises()
 
     expect(router.currentRoute.value.query.set).toBe('6')

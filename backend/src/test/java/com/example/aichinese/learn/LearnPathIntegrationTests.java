@@ -91,6 +91,23 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void replayCannotMoveTheLastCompletionBeforeTheFirst() throws Exception {
+        String email = uniqueEmail("lesson-time");
+        String token = api.registerStudent(email);
+        LearnLesson lesson = learnLesson(FIRST);
+        LocalDateTime previous = LocalDateTime.now().plusHours(1).withNano(0);
+        var original = completion(studentProfile(email), lesson, previous);
+        original.setUpdatedAt(previous);
+        completionRepository.save(original);
+
+        assertThat(complete(token, lesson).required("xp").required("xpEarned").asInt()).isZero();
+        var replay = completionRepository.findById(original.getId()).orElseThrow();
+        assertThat(replay.getAttempts()).isEqualTo(2);
+        assertThat(replay.getLastCompletedAt()).isAfterOrEqualTo(previous);
+        assertThat(replay.getUpdatedAt()).isAfter(previous);
+    }
+
+    @Test
     void aNewStudentStartsAtTheFirstLessonAndDraftUnitsAreHidden() throws Exception {
         String token = api.registerStudent(uniqueEmail("path-new"));
         JsonNode path = api.data(mockMvc.perform(api.authGet(PATH, token))

@@ -187,8 +187,8 @@ public class XpService {
     }
 
     private int todayXp(StudentProfile student, LocalDate today) {
-        return (int) pointsTransactionRepository.sumBetween(
-                student.getId(), clock.startOf(today), clock.startOf(today.plusDays(1)));
+        return Math.toIntExact(pointsTransactionRepository.sumBetween(
+                student.getId(), clock.startOf(today), clock.startOf(today.plusDays(1))));
     }
 
     private void saveStudentBadge(StudentProfile student, String badgeName, LocalDateTime at) {
@@ -334,7 +334,7 @@ public class XpService {
             transaction.setCreatedAt(sessionTimestamp);
             transaction.setUpdatedAt(sessionTimestamp);
             pointsTransactionRepository.save(transaction);
-            student.setTotalPoints(student.getTotalPoints() + xp);
+            student.setTotalPoints(Math.addExact(student.getTotalPoints(), xp));
             return xp;
         }
 

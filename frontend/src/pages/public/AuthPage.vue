@@ -27,11 +27,7 @@
     <!-- Each form is kept while the other tab is open: what was typed, and a sign-in pause, survive a look at it. -->
     <div id="auth-panel-signin" role="tabpanel" aria-labelledby="auth-tab-signin" :hidden="activeTab !== 'signin'">
       <KeepAlive>
-        <AuthSignInForm
-          v-if="activeTab === 'signin'"
-          :initial-email="signInEmail"
-          :account-created="registration?.created"
-        />
+        <AuthSignInForm v-if="activeTab === 'signin'" :registration="registration" />
       </KeepAlive>
     </div>
 
@@ -49,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -59,7 +55,6 @@ import AuthSignInForm from '@/components/public/AuthSignInForm.vue'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { authMessages } from '@/plugins/authMessages'
-import { useAuthStore } from '@/stores/auth'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { isPlainKey } from '@/utils/questionShortcut'
 import { withoutQueryKeys } from '@/utils/routeQuery'
@@ -70,7 +65,6 @@ const TABS = [
 ] as const
 type AuthTab = (typeof TABS)[number]['id']
 
-const auth = useAuthStore()
 const route = useRoute()
 const syncQuery = useQuerySync()
 const { t } = useLocalMessages({ auth: authMessages })
@@ -78,9 +72,6 @@ const { t } = useLocalMessages({ auth: authMessages })
 const activeTab = ref<AuthTab>('signin')
 /** The address submitted at registration and whether the server confirmed creating it. */
 const registration = ref<{ email: string; created: boolean } | null>(null)
-const signInEmail = computed(
-  () => registration.value?.email ?? (route.query.reason === 'expired' ? (auth.endedSessionEmail ?? '') : ''),
-)
 
 watch(
   () => route.query.tab,

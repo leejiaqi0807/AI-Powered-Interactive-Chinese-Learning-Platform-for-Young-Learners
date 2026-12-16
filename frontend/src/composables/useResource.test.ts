@@ -87,6 +87,29 @@ describe('useResource', () => {
     expect(resource.data.value).toBe('latest')
   })
 
+  it('clears obsolete data during a forced reload and keeps it hidden if the refresh fails', async () => {
+    const stale = deferred<string>()
+    const fresh = deferred<string>()
+    const loader = vi
+      .fn()
+      .mockResolvedValueOnce('initial')
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(fresh.promise)
+    const resource = mountResource(loader)
+    await flushPromises()
+    const previous = resource.reload()
+    const refresh = resource.clearAndReload()
+    expect(resource.loading.value).toBe(true)
+    expect(resource.data.value).toBeNull()
+    stale.resolve('obsolete')
+    await previous
+    fresh.reject(new Error('offline'))
+    await refresh
+    expect(resource.loading.value).toBe(false)
+    expect(resource.data.value).toBeNull()
+    expect(resource.error.value).toBeTruthy()
+  })
+
   it('replaces data atomically, cancels in-flight reloads and ignores updates after unmount', async () => {
     const pending = deferred<string>()
     const failing = deferred<string>()

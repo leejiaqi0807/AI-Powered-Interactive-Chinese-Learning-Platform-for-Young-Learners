@@ -8,7 +8,7 @@ import java.util.HashSet;
 import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.config.seed.CourseLibrarySeeder.Course;
-import com.example.aichinese.config.seed.CourseLibrarySeeder.Word;
+import com.example.aichinese.config.seed.LessonSeed.Word;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 class CourseLibraryTests {

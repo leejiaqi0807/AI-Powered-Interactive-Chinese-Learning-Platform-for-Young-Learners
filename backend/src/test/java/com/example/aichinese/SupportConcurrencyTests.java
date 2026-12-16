@@ -157,6 +157,59 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         }
     }
 
+    @Test
+    void supportVersionsAdvanceEvenWhenThePreviousServerClockWasAhead() throws Exception {
+        var learner = requester();
+        var admin = principalFor(ADMIN_EMAIL);
+        LocalDateTime ahead = LocalDateTime.now().plusHours(1).withNano(0);
+        Long manual = createRequest(learner);
+        Long automatic = createRequest(learner);
+        jdbc.update("update support_requests set updated_at = ? where id in (?, ?)",
+                Timestamp.valueOf(ahead), manual, automatic);
+        jdbc.update("update support_requests set request_status = 'ANSWERED', closes_at = ? where id = ?",
+                Timestamp.valueOf(ahead.minusDays(1)), automatic);
+
+        var solved = supportService.solve(admin, manual, null, null).request();
+        var reopened = supportService.reopen(admin, manual, null).request();
+        supportService.queue(SupportRequestStatus.SOLVED, 0, 20);
+        assertThat(solved.updatedAt()).isAfter(ahead);
+        assertThat(reopened.updatedAt()).isAfter(solved.updatedAt());
+        assertThat(supportService.get(automatic).request().updatedAt()).isAfter(ahead);
+    }
+
+    @Test
+    void aConcurrentReplyCannotAppearUnderAnOlderTicketStatus() throws Exception {
+        Long id = createRequest(requester());
+        SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
+        afterRequestRead(id, () -> {
+            var snapshot = supportService.get(id);
+            assertThat(snapshot.request().status()).isEqualTo(SupportRequestStatus.OPEN);
+            assertThat(snapshot.messages()).hasSize(1);
+        }, () -> supportService.reply(admin, id, "A concurrent reply", null, null));
+
+        var updated = supportService.get(id);
+        assertThat(updated.request().status()).isEqualTo(SupportRequestStatus.ANSWERED);
+        assertThat(updated.messages()).hasSize(2);
+    }
+
+    @Test
+    void openingAnExpiredTicketRechecksTheDeadlineUnderLock() throws Exception {
+        Long id = createRequest(requester());
+        SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
+        supportService.reply(admin, id, "Original reply", null, null);
+        jdbc.update("update support_requests set closes_at = ? where id = ?",
+                Timestamp.valueOf(LocalDateTime.now().minusDays(1)), id);
+        afterRequestRead(id, () -> {
+            var detail = supportService.get(id);
+            assertThat(detail.request().status()).isEqualTo(SupportRequestStatus.ANSWERED);
+            assertThat(detail.messages()).hasSize(3);
+            assertThat(detail.messages().getLast().body()).isEqualTo("Latest answer");
+        }, () -> {
+            supportService.reopen(admin, id, null);
+            supportService.reply(admin, id, "Latest answer", null, null);
+        });
+    }
+
     /** One admin solves a request while another's reply waits: the late reply finds it solved and adds nothing. */
     @Test
     void aDelayedReplyCannotReopenARequestAnotherAdminSolved() throws Exception {

@@ -389,8 +389,7 @@ function selectFilter(value: NotificationFilter): void {
   filter.value = value
   page.value = 0
   actionFailure.value = null
-  resource.data.value = null
-  void resource.reload()
+  void resource.clearAndReload()
 }
 
 /**

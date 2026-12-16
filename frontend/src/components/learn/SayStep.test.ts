@@ -205,6 +205,24 @@ describe('SayStep (say a phrase from the lesson)', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
+  it('ignores playback events from a replaced recording', async () => {
+    const wrapper = mountStep()
+    recorder.current!.previewUrl.value = 'blob:first'
+    await flushPromises()
+    const previous = wrapper.get('audio').element
+    recorder.current!.previewUrl.value = 'blob:second'
+    await flushPromises()
+    const play = wrapper.get('[data-testid="say-play"]')
+    previous.dispatchEvent(new Event('play'))
+    await flushPromises()
+    expect(play.attributes('aria-pressed')).toBe('false')
+    await wrapper.get('audio').trigger('play')
+    for (const event of ['pause', 'ended', 'error']) previous.dispatchEvent(new Event(event))
+    await flushPromises()
+    expect(play.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('ignores a stale preview error after a successful retry', async () => {
     const wrapper = mountStep()
     recorder.current!.previewUrl.value = 'blob:first'

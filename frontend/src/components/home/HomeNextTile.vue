@@ -64,7 +64,7 @@
       </div>
       <DailyReviewLink v-if="review" :review="review" />
       <RouterLink v-else class="btn btn-primary" to="/student/practice">
-        {{ t('studentHome.openPractice') }}
+        {{ t('common.openPractice') }}
       </RouterLink>
     </div>
   </section>

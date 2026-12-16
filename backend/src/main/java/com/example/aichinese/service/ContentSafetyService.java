@@ -5,6 +5,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.service.ai.AiJson;
 import com.example.aichinese.util.AiInputSanitizer;
 
 import lombok.RequiredArgsConstructor;
@@ -80,6 +82,11 @@ public class ContentSafetyService {
     /** A provider reply: screened while the AI safety check is on. */
     public boolean blocksAiReply(String text) {
         return containsSensitiveContent(text) && platformSettingsService.aiSafetyCheckEnabled();
+    }
+
+    /** Match decoded fields independently. Read the setting at most once for the entire reply. */
+    public boolean blocksAiJsonReply(Map<?, ?> reply) {
+        return AiJson.anyTextMatches(reply, this::containsSensitiveContent) && platformSettingsService.aiSafetyCheckEnabled();
     }
 
     /** The sanitised, screened text; 400 with {@code requiredMessage} when nothing is left of it. */

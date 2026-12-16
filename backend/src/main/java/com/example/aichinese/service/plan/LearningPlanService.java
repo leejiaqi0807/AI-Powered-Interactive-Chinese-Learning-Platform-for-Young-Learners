@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
@@ -178,7 +179,7 @@ public class LearningPlanService {
             StudentProfile student = accessService.requireStudent(currentUser);
             Optional<LearningPlan> current = active(student);
             LearningPlan plan = current.or(() -> draft(student)).orElseThrow(LearningPlanService::noPlan);
-            requireSamePlan(plan, request.basePlanId());
+            requireEditablePlan(plan, request.basePlanId(), request.draftOnly());
             PlanSnapshot expected = current.map(PlanSnapshot::of).orElse(null);
             SetupSnapshot setup = current.isEmpty() ? setupSnapshotOf(student, plan) : null;
             PlanComposer.Placement placement = expected == null ? placementOf(plan) : expected.placement();
@@ -195,14 +196,14 @@ public class LearningPlanService {
      * click) returns the plan; without a plan, or with one built more than a day ago, there is nothing to start.
      */
     public PlanResponses.Plan confirm(SecurityUserDetails currentUser, Long basePlanId) {
-        LearningPlan started = transactions.writeReadCommitted(() -> {
+        Long started = transactions.writeReadCommitted(() -> {
             StudentProfile locked = lockStudent(currentUser);
             Long studentId = locked.getId();
             Optional<LearningPlan> draft = lockedDraft(studentId);
             if (draft.isEmpty()) {
                 LearningPlan active = lockedActive(studentId).orElseThrow(LearningPlanService::noPlan);
                 requireSamePlan(active, basePlanId);
-                return active;
+                return active.getId();
             }
             requireSamePlan(draft.get(), basePlanId);
             Instant now = clock.now();
@@ -234,7 +235,7 @@ public class LearningPlanService {
             }
             plan.setConfirmed(true);
             plan.setActive(true);
-            return plan;
+            return plan.getId();
         });
         return planView(currentUser, started);
     }
@@ -244,18 +245,20 @@ public class LearningPlanService {
      * kept with the plan so that Home shows the same class (S3.19/S3.20) on any device. It applies to the plan on
      * screen: the learner's plan, or before one was started, the setup's plan.
      */
-    public PlanResponses.Plan pickClass(SecurityUserDetails currentUser, Long classId, Long basePlanId) {
-        LearningPlan picked = transactions.writeReadCommitted(() -> {
+    public PlanResponses.Plan pickClass(SecurityUserDetails currentUser, PlanRequests.ClassPickRequest request,
+            Long basePlanId) {
+        Long picked = transactions.writeReadCommitted(() -> {
             Long studentId = lockStudent(currentUser).getId();
             LearningPlan plan = lockedActive(studentId)
                     .or(() -> lockedDraft(studentId))
                     .orElseThrow(LearningPlanService::noPlan);
-            requireSamePlan(plan, basePlanId);
+            requireEditablePlan(plan, basePlanId, request.draftOnly());
+            Long classId = request.classId();
             if (classId != null && !stepRepository.canPickClass(plan.getId(), studentId, classId)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Pick a class from your plan.");
             }
             plan.setPickedClassId(classId);
-            return plan;
+            return plan.getId();
         });
         return planView(currentUser, picked);
     }
@@ -273,8 +276,7 @@ public class LearningPlanService {
         // A successful rebuild may have changed the start level. Recover it before validating the old token.
         var saved = completed(currentUser, submission);
         if (saved.isPresent()) {
-            LearningPlan plan = saved.get();
-            return new PlanResponses.RetakeResult(plan.getPlacedLevel(), !plan.getId().equals(request.basePlanId()));
+            return retakeResult(currentUser, saved.get(), request.basePlanId());
         }
 
         record RetakeSnapshot(
@@ -312,7 +314,7 @@ public class LearningPlanService {
             // No published question, so nothing was asked: the plan and its earlier check stay as they are, skills too.
             return new PlanResponses.RetakeResult(snapshot.expected().placement().level(), false);
         }
-        LearningPlan applied;
+        Long applied;
         if (snapshot.rebuildInputs() != null) {
             applied = compose(currentUser, snapshot.rebuildInputs(), request.language(), Change.RETAKE, submission);
         } else {
@@ -325,7 +327,7 @@ public class LearningPlanService {
                 return plan;
             });
         }
-        return new PlanResponses.RetakeResult(applied.getPlacedLevel(), !applied.getId().equals(snapshot.expected().id()));
+        return retakeResult(currentUser, applied, snapshot.expected().id());
     }
 
     // Reading
@@ -348,9 +350,24 @@ public class LearningPlanService {
 
     // Building
 
-    /** The saved plan as the plan page shows it, read in a new read-only transaction after the save. */
-    private PlanResponses.Plan planView(SecurityUserDetails currentUser, LearningPlan plan) {
-        return transactions.readOnly(() -> assembler.plan(accessService.requireStudent(currentUser), plan));
+    private PlanResponses.Plan planView(SecurityUserDetails currentUser, Long id) {
+        return readSavedPlan(currentUser, id, assembler::plan);
+    }
+
+    private PlanResponses.RetakeResult retakeResult(SecurityUserDetails currentUser, Long id, Long baseId) {
+        return readSavedPlan(currentUser, id, (student, plan) ->
+                new PlanResponses.RetakeResult(plan.getPlacedLevel(), !id.equals(baseId)));
+    }
+
+    /** A concurrent discard, replacement or logout can follow the commit. Read the whole response in one snapshot. */
+    private <T> T readSavedPlan(SecurityUserDetails currentUser, Long id, BiFunction<StudentProfile, LearningPlan, T> view) {
+        return transactions.readOnly(() -> {
+            currentAccount.require(currentUser);
+            StudentProfile student = accessService.requireStudent(currentUser);
+            LearningPlan plan = active(student).or(() -> draft(student)).filter(p -> id.equals(p.getId()))
+                    .orElseThrow(LearningPlanService::planChanged);
+            return view.apply(student, plan);
+        });
     }
 
     private enum Change { BUILD, EDIT_GOAL, RETAKE }
@@ -359,9 +376,8 @@ public class LearningPlanService {
     private record Submission(UUID id, List<?> input) {
     }
 
-    private Optional<LearningPlan> completed(SecurityUserDetails currentUser, Submission submission) {
-        return receipts.completed(submission.id(), currentUser.getUserId(), submission.input(), Long.class)
-                .map(id -> savedPlan(currentUser, id));
+    private Optional<Long> completed(SecurityUserDetails currentUser, Submission submission) {
+        return receipts.completed(submission.id(), currentUser.getUserId(), submission.input(), Long.class);
     }
 
     /** Inputs read before calling SparkBot. Only a setup draft carries the setup state to verify before saving. */
@@ -382,7 +398,7 @@ public class LearningPlanService {
      * setup being edited still match what was read before the call. A goal edit or retake keeps the class the
      * learner picked first, as the plan has it when the new version is saved.
      */
-    private LearningPlan compose(
+    private Long compose(
             SecurityUserDetails currentUser,
             ComposeInputs inputs,
             String requestedLanguage,
@@ -396,7 +412,7 @@ public class LearningPlanService {
                         DRAFT_IN_PROGRESS, "This plan update is in progress. Please try again shortly.");
             });
             if (reservation.completed().isPresent()) {
-                return savedPlan(currentUser, reservation.completed().get());
+                return reservation.completed().get();
             }
             callProvider = reservation.callProvider();
         }
@@ -407,25 +423,13 @@ public class LearningPlanService {
         return saveSubmission(currentUser, submission, locked -> saveComposition(locked, inputs, change, aiDraft));
     }
 
-    private LearningPlan saveSubmission(SecurityUserDetails currentUser, Submission submission,
+    private Long saveSubmission(SecurityUserDetails currentUser, Submission submission,
             Function<StudentProfile, LearningPlan> save) {
         return transactions.writeReadCommitted(() -> {
             StudentProfile locked = lockStudent(currentUser);
-            return receipts.runWithReference(submission.id(), currentUser.getUserId(), submission.input(), Long.class,
-                    () -> save.apply(locked), LearningPlan::getId, id -> requireCurrentVersion(locked, id));
+            return receipts.run(submission.id(), currentUser.getUserId(), submission.input(), Long.class,
+                    () -> save.apply(locked).getId());
         });
-    }
-
-    private LearningPlan savedPlan(SecurityUserDetails currentUser, Long id) {
-        return transactions.readOnly(() -> {
-            currentAccount.require(currentUser);
-            return requireCurrentVersion(accessService.requireStudent(currentUser), id);
-        });
-    }
-
-    private LearningPlan requireCurrentVersion(StudentProfile student, Long id) {
-        return active(student).or(() -> draft(student)).filter(plan -> id.equals(plan.getId()))
-                .orElseThrow(LearningPlanService::planChanged);
     }
 
     private LearningPlan saveComposition(StudentProfile locked, ComposeInputs inputs, Change change,
@@ -494,7 +498,7 @@ public class LearningPlanService {
             student.setPlanSetupState(PlanSetupState.COMPLETED);
         }
         deleteDrafts(studentId);
-        int version = planRepository.findLatestVersionForUpdate(studentId).orElse(0) + 1;
+        int version = Math.incrementExact(planRepository.findLatestVersionForUpdate(studentId).orElse(0));
         if (!draft) {
             planRepository.deactivateAll(studentId);
         }
@@ -606,6 +610,11 @@ public class LearningPlanService {
             throw planChanged();
         }
         return draft;
+    }
+
+    private static void requireEditablePlan(LearningPlan plan, Long basePlanId, boolean draftOnly) {
+        requireSamePlan(plan, basePlanId);
+        if (draftOnly && plan.isConfirmed()) throw planChanged();
     }
 
     private static void requireSamePlan(LearningPlan plan, Long basePlanId) {

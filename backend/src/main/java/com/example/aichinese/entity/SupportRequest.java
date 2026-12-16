@@ -81,7 +81,8 @@ public class SupportRequest extends BaseEntity {
         status = SupportRequestStatus.OPEN;
         lastSupportReplyAt = null;
         closesAt = null;
-        setUpdatedAt(LocalDateTime.now());
+        // A pending reply can leave an already open ticket otherwise unchanged.
+        touch();
     }
 
     /** A delivered reply can finish after the request was solved. Keep its time without reopening the request. */
@@ -90,7 +91,6 @@ public class SupportRequest extends BaseEntity {
         if (status != SupportRequestStatus.SOLVED) {
             status = SupportRequestStatus.ANSWERED;
             closesAt = at.plus(AUTO_CLOSE_AFTER);
-            setUpdatedAt(at);
         }
     }
 
@@ -100,7 +100,6 @@ public class SupportRequest extends BaseEntity {
         closedBy = by;
         status = SupportRequestStatus.SOLVED;
         closesAt = null;
-        setUpdatedAt(now);
     }
 
     /** A reopened, previously answered request keeps its deadline or gets another reply window if it has expired. */
@@ -115,6 +114,5 @@ public class SupportRequest extends BaseEntity {
         }
         solvedAt = null;
         closedBy = null;
-        setUpdatedAt(now);
     }
 }

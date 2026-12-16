@@ -10,7 +10,7 @@
         <button
           type="button"
           class="btn btn-secondary btn-sm"
-          :disabled="unitsFull"
+          :disabled="classSaving || unitsFull"
           :aria-describedby="unitsFull ? `${baseId}-full` : undefined"
           data-testid="add-unit"
           @click="openDialog({ kind: 'unit' })"
@@ -33,6 +33,7 @@
           type="button"
           class="btn btn-primary"
           data-testid="add-first-unit"
+          :disabled="classSaving"
           @click="openDialog({ kind: 'unit' })"
         >
           <IconGlyph name="plus" :size="16" />{{ t('adminClasses.units.addUnit') }}
@@ -53,6 +54,7 @@
             type="button"
             class="btn btn-ghost btn-sm"
             :aria-label="t('adminClasses.units.renameLabel', { title: unit.title })"
+            :disabled="classSaving"
             @click="openDialog({ kind: 'rename', unit })"
           >
             <IconGlyph name="edit" :size="16" />{{ t('adminClasses.units.rename') }}
@@ -95,6 +97,7 @@
               type="button"
               class="btn btn-secondary btn-sm"
               :aria-label="t('adminClasses.units.addLessonLabel', { title: unit.title })"
+              :disabled="classSaving"
               @click="openDialog({ kind: 'lesson', unit })"
             >
               <IconGlyph name="plus" :size="16" />{{ t('adminClasses.units.addLesson') }}
@@ -179,7 +182,12 @@ import { contentStatusTone } from './adminDisplay'
  * adding lessons (X2.08, X2.11–X2.13). A class has 2 units, so Add unit stops there. An archived class shows them
  * read-only.
  */
-const props = defineProps<{ classId: number; units: readonly AdminUnit[]; editable: boolean }>()
+const props = defineProps<{
+  classId: number
+  units: readonly AdminUnit[]
+  editable: boolean
+  classSaving?: boolean
+}>()
 const emit = defineEmits<{
   updated: [page: AdminClassPage]
   lessonCreated: [lessonId: number]
@@ -247,7 +255,7 @@ function openDialog(dialog: TextDialog): void {
 
 async function confirmText(): Promise<void> {
   const dialog = textDialog.value
-  if (!dialog || busy.value) return
+  if (!dialog || busy.value || props.classSaving || !props.editable) return
   if (!validateText()) {
     textField.value?.focus()
     return

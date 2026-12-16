@@ -60,6 +60,42 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     private UploadProperties uploadProperties;
 
     @Test
+    void unchangedSavesKeepDraftAndWorkingCopyVersionsAndOptionIds() throws Exception {
+        String admin = api.adminToken();
+        long classId = api.draftClass(admin, "Stable editor " + uniqueSuffix());
+        long id = api.draftLesson(admin, api.unit(admin, classId, "First unit"), "Draft");
+        String path = ADMIN + "/lessons/" + id;
+        JsonNode draft = api.readyLesson(admin, id);
+        assertUnchangedSaves(admin, path, draft);
+
+        api.publishLesson(admin, id);
+        JsonNode copy = api.data(mockMvc.perform(api.jsonPut(path + "/content", admin, content("Working copy")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true)).andReturn());
+        assertUnchangedSaves(admin, path, copy);
+        var removed = api.data(mockMvc.perform(api.authDelete(path + "/video", admin))
+                .andExpect(status().isOk()).andReturn());
+        mockMvc.perform(api.authDelete(path + "/video", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.updatedAt").value(removed.required("updatedAt").asText()));
+    }
+
+    private void assertUnchangedSaves(String admin, String path, JsonNode editor) throws Exception {
+        String question = path + "/questions/" + editor.requiredAt("/quiz/questions/0/id").asLong();
+        String quiz = path + "/quizzes/" + editor.requiredAt("/quiz/id").asLong();
+        String cards = path + "/activities/FLASHCARDS/" + editor.requiredAt("/activities/0/id").asLong();
+        for (var save : List.of(
+                api.jsonPut(path + "/content", admin, content(editor.required("title").asText())),
+                api.jsonPut(cards, admin, Map.of("type", "FLASHCARDS", "title", "Greeting cards", "cards", List.of())),
+                api.jsonPut(quiz, admin, Map.of("hintsAllowed", true)),
+                api.jsonPut(question, admin, LearningApiTestClient.quizQuestions().getFirst()),
+                api.authPost(question + "/keep", admin))) {
+            JsonNode result = api.data(mockMvc.perform(save.param("expectedUpdatedAt", editor.required("updatedAt").asText()))
+                    .andExpect(status().isOk()).andReturn());
+            assertThat(result).isEqualTo(editor);
+        }
+    }
+
+    @Test
     void staleEditorsCannotPublishOverwriteOrDiscardSomeoneElsesLessonDraft() throws Exception {
         String admin = api.adminToken();
         var course = api.publishedClass(admin, "Revision checks " + uniqueSuffix(), "Live");

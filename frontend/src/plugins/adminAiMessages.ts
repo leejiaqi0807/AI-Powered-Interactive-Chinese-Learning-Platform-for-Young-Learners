@@ -1,4 +1,15 @@
-import { AI_PROVIDER_BRANDS } from '@/types/ai'
+import { type AI_EFFORTS, AI_PROVIDER_BRANDS, type AiProviderFeature, type AiProviderProblem } from '@/types/ai'
+
+import { opsLabelMessages } from './opsLabelMessages'
+
+type EffortLabels = Record<(typeof AI_EFFORTS)[number], string>
+
+// Providers split the practice checks, add live video and give lesson drafts a longer label.
+function sharedFeatureLabels(locale: keyof typeof opsLabelMessages) {
+  const { CHAT_TUTOR, XIAOMEI_CONVERSATION, QUIZ_GENERATOR, STORY_GENERATOR, LEARNING_PLAN } =
+    opsLabelMessages[locale].aiFeatures
+  return { CHAT_TUTOR, XIAOMEI_CONVERSATION, QUIZ_GENERATOR, STORY_GENERATOR, LEARNING_PLAN }
+}
 
 /** The admin AI area: Reports, Usage, Settings and Providers. */
 export const adminAiMessages = {
@@ -151,16 +162,12 @@ export const adminAiMessages = {
       groupChecks: 'Practice checks',
       groupVideo: 'Live video',
       feature: {
-        CHAT_TUTOR: 'Ask SparkBot',
-        XIAOMEI_CONVERSATION: 'Talk with Xiaomei',
-        QUIZ_GENERATOR: 'Quick quiz',
-        STORY_GENERATOR: 'Story',
-        LEARNING_PLAN: 'Learning plans',
+        ...sharedFeatureLabels('en'),
         QUIZ_DRAFT: 'Lesson quiz drafts',
         HANDWRITING_CHECK: 'Handwriting check',
         PRONUNCIATION_CHECK: 'Pronunciation check',
         LIVE_VIDEO: 'Live call with Xiaomei',
-      },
+      } satisfies Record<AiProviderFeature, string>,
       featureHint: {
         CHAT_TUTOR: 'Answers learners’ questions in the AI Helper.',
         XIAOMEI_CONVERSATION: 'Xiaomei’s typed and spoken replies and the chat summary.',
@@ -171,7 +178,7 @@ export const adminAiMessages = {
         HANDWRITING_CHECK: 'Scores a photo of handwriting. Needs OpenAI or Anthropic.',
         PRONUNCIATION_CHECK: 'Scores a recording with Tencent Cloud speech assessment.',
         LIVE_VIDEO: 'The Tavus video call in Talk with Xiaomei.',
-      },
+      } satisfies Record<AiProviderFeature, string>,
       source: 'Use',
       sourceDefault: 'Server default',
       sourceCustom: 'Custom',
@@ -196,7 +203,13 @@ export const adminAiMessages = {
       effort: 'Effort',
       effortDefault: 'Provider default',
       effortHint: 'How much the model thinks before it answers.',
-      effortLevel: { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' },
+      effortLevel: {
+        low: 'Low',
+        medium: 'Medium',
+        high: 'High',
+        xhigh: 'Extra high',
+        max: 'Maximum',
+      } satisfies EffortLabels,
       apiKey: 'API key',
       showKey: 'Show key',
       keySavedHint: 'Saved key {hint} — leave empty to keep it.',
@@ -228,7 +241,7 @@ export const adminAiMessages = {
         KEY_UNREADABLE: 'Saved key unreadable: enter it again',
         NO_IMAGE_SUPPORT: 'Provider can’t read photos',
         MISSING_CREDENTIALS: 'Credentials missing',
-      },
+      } satisfies Record<AiProviderProblem, string>,
       uses: 'Requests go to {provider} · {model}.',
       usesNoModel: 'Requests go to {provider}.',
       lastSaved: 'Saved {time} by {name}.',
@@ -404,16 +417,12 @@ export const adminAiMessages = {
       groupChecks: 'Semakan latihan',
       groupVideo: 'Video langsung',
       feature: {
-        CHAT_TUTOR: 'Tanya SparkBot',
-        XIAOMEI_CONVERSATION: 'Berbual dengan Xiaomei',
-        QUIZ_GENERATOR: 'Kuiz pantas',
-        STORY_GENERATOR: 'Cerita',
-        LEARNING_PLAN: 'Pelan pembelajaran',
+        ...sharedFeatureLabels('ms'),
         QUIZ_DRAFT: 'Draf kuiz pelajaran',
         HANDWRITING_CHECK: 'Semakan tulisan tangan',
         PRONUNCIATION_CHECK: 'Semakan sebutan',
         LIVE_VIDEO: 'Panggilan langsung dengan Xiaomei',
-      },
+      } satisfies Record<AiProviderFeature, string>,
       featureHint: {
         CHAT_TUTOR: 'Menjawab soalan pelajar dalam Pembantu AI.',
         XIAOMEI_CONVERSATION: 'Balasan bertulis dan lisan Xiaomei serta ringkasan perbualan.',
@@ -424,7 +433,7 @@ export const adminAiMessages = {
         HANDWRITING_CHECK: 'Memberi skor kepada foto tulisan tangan. Memerlukan OpenAI atau Anthropic.',
         PRONUNCIATION_CHECK: 'Memberi skor kepada rakaman dengan penilaian pertuturan Tencent Cloud.',
         LIVE_VIDEO: 'Panggilan video Tavus dalam Berbual dengan Xiaomei.',
-      },
+      } satisfies Record<AiProviderFeature, string>,
       source: 'Guna',
       sourceDefault: 'Lalai pelayan',
       sourceCustom: 'Tersuai',
@@ -449,7 +458,13 @@ export const adminAiMessages = {
       effort: 'Usaha',
       effortDefault: 'Lalai penyedia',
       effortHint: 'Sejauh mana model berfikir sebelum menjawab.',
-      effortLevel: { low: 'Rendah', medium: 'Sederhana', high: 'Tinggi', xhigh: 'Sangat tinggi', max: 'Maksimum' },
+      effortLevel: {
+        low: 'Rendah',
+        medium: 'Sederhana',
+        high: 'Tinggi',
+        xhigh: 'Sangat tinggi',
+        max: 'Maksimum',
+      } satisfies EffortLabels,
       apiKey: 'Kunci API',
       showKey: 'Tunjukkan kunci',
       keySavedHint: 'Kunci disimpan {hint} — biarkan kosong untuk mengekalkannya.',
@@ -481,7 +496,7 @@ export const adminAiMessages = {
         KEY_UNREADABLE: 'Kunci disimpan tidak dapat dibaca: masukkannya semula',
         NO_IMAGE_SUPPORT: 'Penyedia tidak dapat membaca foto',
         MISSING_CREDENTIALS: 'Kelayakan tiada',
-      },
+      } satisfies Record<AiProviderProblem, string>,
       uses: 'Permintaan dihantar kepada {provider} · {model}.',
       usesNoModel: 'Permintaan dihantar kepada {provider}.',
       lastSaved: 'Disimpan {time} oleh {name}.',
@@ -652,16 +667,12 @@ export const adminAiMessages = {
       groupChecks: '练习评测',
       groupVideo: '实时视频',
       feature: {
-        CHAT_TUTOR: '问 SparkBot',
-        XIAOMEI_CONVERSATION: '和小美聊天',
-        QUIZ_GENERATOR: '快速测验',
-        STORY_GENERATOR: '故事',
-        LEARNING_PLAN: '学习计划',
+        ...sharedFeatureLabels('zh-CN'),
         QUIZ_DRAFT: '课时测验草稿',
         HANDWRITING_CHECK: '书写评测',
         PRONUNCIATION_CHECK: '发音评测',
         LIVE_VIDEO: '和小美实时通话',
-      },
+      } satisfies Record<AiProviderFeature, string>,
       featureHint: {
         CHAT_TUTOR: '在 AI 助手中回答学习者的问题。',
         XIAOMEI_CONVERSATION: '小美的文字和语音回复以及聊天总结。',
@@ -672,7 +683,7 @@ export const adminAiMessages = {
         HANDWRITING_CHECK: '为手写照片评分。需要 OpenAI 或 Anthropic。',
         PRONUNCIATION_CHECK: '使用腾讯云语音评测为录音评分。',
         LIVE_VIDEO: '“和小美聊天”中的 Tavus 视频通话。',
-      },
+      } satisfies Record<AiProviderFeature, string>,
       source: '使用',
       sourceDefault: '服务器默认',
       sourceCustom: '自定义',
@@ -697,7 +708,7 @@ export const adminAiMessages = {
       effort: '思考强度',
       effortDefault: '服务提供方默认',
       effortHint: '模型在回答前思考的程度。',
-      effortLevel: { low: '低', medium: '中', high: '高', xhigh: '很高', max: '最高' },
+      effortLevel: { low: '低', medium: '中', high: '高', xhigh: '很高', max: '最高' } satisfies EffortLabels,
       apiKey: 'API 密钥',
       showKey: '显示密钥',
       keySavedHint: '已保存的密钥 {hint}，留空即保留。',
@@ -729,7 +740,7 @@ export const adminAiMessages = {
         KEY_UNREADABLE: '已保存的密钥无法读取：请重新输入',
         NO_IMAGE_SUPPORT: '服务提供方无法读取照片',
         MISSING_CREDENTIALS: '缺少凭据',
-      },
+      } satisfies Record<AiProviderProblem, string>,
       uses: '请求发送到 {provider} · {model}。',
       usesNoModel: '请求发送到 {provider}。',
       lastSaved: '{name} 于 {time} 保存。',

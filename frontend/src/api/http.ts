@@ -3,7 +3,7 @@
  * Rejected credentials end the session. Service failures leave it available for retry.
  * Browser tabs share the refresh cookie and use Web Locks, when available, to take turns rotating it.
  */
-import axios, { CanceledError, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import axios, { CanceledError, type AxiosError, type GenericAbortSignal, type InternalAxiosRequestConfig } from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import { ApiEnvelopeError, apiErrorStatus } from '@/utils/apiError'
@@ -173,7 +173,9 @@ async function refreshOnce(version: number): Promise<string | null> {
     if (version !== authSessionVersion) return null
     const otherTabRefreshedRecently = Date.now() - otherTabRefreshAt <= RECENT_OTHER_TAB_REFRESH_MS
     if (apiErrorStatus(error) !== 401 || !otherTabRefreshedRecently) throw error
-    await new Promise((resolve) => setTimeout(resolve, OTHER_TAB_COOKIE_SETTLE_MS))
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, OTHER_TAB_COOKIE_SETTLE_MS)
+    })
     return version === authSessionVersion ? postRefresh() : null
   }
 }
@@ -230,6 +232,20 @@ export async function refreshAccessToken(
   })
   refreshPromise = pending
   return pending
+}
+
+/** A cancelled API call or chat stream can stop waiting without cancelling the refresh shared by other requests. */
+export function refreshForRetry(authorization: string | null, signal?: GenericAbortSignal): Promise<string | null> {
+  if (signal?.aborted) return Promise.reject(new CanceledError())
+  if (!signal?.addEventListener || !signal.removeEventListener) return refreshAccessToken(authorization)
+
+  return new Promise((resolve, reject) => {
+    const cancel = () => reject(new CanceledError())
+    signal.addEventListener?.('abort', cancel, { once: true })
+    void refreshAccessToken(authorization)
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener?.('abort', cancel))
+  })
 }
 
 async function renewAccessToken(version: number): Promise<string | null> {
@@ -318,7 +334,7 @@ http.interceptors.response.use(
 
     const authorization = request.headers.get(AUTHORIZATION_HEADER)?.toString() ?? null
     if (!request._refreshRetried) {
-      const refreshedToken = await refreshAccessToken(authorization)
+      const refreshedToken = await refreshForRetry(authorization, request.signal)
       if (version !== authSessionVersion) throw error
       if (refreshedToken) {
         request._refreshRetried = true

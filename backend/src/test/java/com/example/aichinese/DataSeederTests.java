@@ -9,16 +9,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.example.aichinese.config.seed.CourseLibrarySeeder;
 import com.example.aichinese.config.seed.DataSeeder;
 import com.example.aichinese.config.seed.DemoClock;
 import com.example.aichinese.config.seed.DemoContentSeeder;
@@ -29,13 +33,17 @@ import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.BadgeRepository;
+import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.RoleRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.AuthService;
+import com.example.aichinese.service.classes.LessonEditorService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
+import jakarta.persistence.EntityManager;
 import jakarta.validation.Validator;
 
 /**
@@ -85,6 +93,40 @@ class DataSeederTests {
     }
 
     @Test
+    @Transactional
+    void localLibraryInstallsCompleteLessonsOnce(@Autowired CoursePackageRepository courses,
+            @Autowired EntityManager entities, @Autowired ObjectMapper mapper,
+            @Autowired LessonEditorService editor) throws IOException {
+        var library = new CourseLibrarySeeder(systemSettingRepository, courses, learningCategoryRepository, entities, mapper);
+        library.run();
+        entities.flush();
+        entities.clear();
+
+        var catalogue = courses.findCatalogue(null, Pageable.unpaged()).getContent();
+        assertThat(catalogue).hasSize(7).allSatisfy(course -> {
+            assertThat(course.lessonCount()).isEqualTo(4);
+            assertThat(course.videoSeconds()).isPositive();
+        });
+        var lessons = entities.createQuery("select l.id from Lesson l", Long.class).getResultList();
+        assertThat(lessons).hasSize(28).allSatisfy(id -> {
+            var lesson = editor.editor(id);
+            assertThat(lesson.checklist().missing()).as(lesson.title()).isEmpty();
+            assertThat(lesson.quiz().questions()).hasSize(5).allSatisfy(question -> {
+                if (question.type().isOptionBased()) {
+                    assertThat(question.options()).filteredOn(option -> option.correct())
+                            .extracting(option -> option.text()).containsExactly(question.correctAnswerText());
+                } else {
+                    assertThat(question.options()).isEmpty();
+                    assertThat(question.correctAnswerText()).isNotBlank();
+                }
+            });
+        });
+
+        library.run();
+        assertThat(courses.findCatalogue(null, Pageable.unpaged()).getContent()).isEqualTo(catalogue);
+    }
+
+    @Test
     void rejectsMalformedOrUnsafeBootstrapAdminCredentialsBeforeCreatingAccount() {
         assertSeederFailure("admin@example.com", "", false, "configured together");
         assertSeederFailure("", "StrongBootstrap123!", false, "configured together");
@@ -97,6 +139,7 @@ class DataSeederTests {
         assertSeederFailure("admin@example.com", "Admin123!", true, "prod profile");
         assertSeederFailure("admin@example.com", "Short1!", true, "prod profile");
         assertSeederFailure("admin@example.com", "replace-with-strong-password", true, "prod profile");
+        assertSeederFailure("admin@example.com", "REPLACE_ADMIN_PASSWORD", true, "prod profile");
     }
 
     @Test

@@ -272,7 +272,7 @@ const hereMeta = computed(() => {
   const { lessons, practiceSets } = props.plan.kept
   if (lessons + practiceSets === 0) return ''
   return t('plan.path.soFar', {
-    lessons: t('plan.common.lessons', { count: lessons }, lessons),
+    lessons: t('common.lessonCount', { count: lessons }, lessons),
     sets: t('plan.common.practiceSets', { count: practiceSets }, practiceSets),
   })
 })
@@ -301,7 +301,7 @@ function learnMeta(step: PlanStep): string {
   }
   const lessons = step.quickReview
     ? t('plan.path.quickReview', { count: step.lessonCount }, step.lessonCount)
-    : t('plan.common.lessons', { count: step.lessonCount }, step.lessonCount)
+    : t('common.lessonCount', { count: step.lessonCount }, step.lessonCount)
   return `${lessons} · ${weeksLabel(step)}`
 }
 

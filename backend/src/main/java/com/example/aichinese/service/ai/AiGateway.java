@@ -155,10 +155,8 @@ public class AiGateway {
         if (answer == null) {
             return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, INCOMPLETE_JSON_ERROR);
         }
-        // Screen each decoded JSON leaf value individually for JSON replies (avoiding cross-leaf boundary false
-        // positives while catching JSON unicode escapes like \u200b), or the sanitised text directly for plain replies.
         boolean blocked = call.expectsJson()
-                ? AiJson.anyTextMatches(json, safetyGuard::blocksAiReply)
+                ? safetyGuard.blocksAiJsonReply(json)
                 : safetyGuard.blocksAiReply(sanitizedReply);
         if (blocked) {
             return failed(usage, result.tokenCount(), BLOCKED_OUTPUT_MESSAGE, BLOCKED_OUTPUT_LOG);

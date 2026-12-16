@@ -15,8 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.aichinese.config.seed.DemoClassContent.LessonSpec;
 import com.example.aichinese.config.seed.DemoClassContent.Question;
 import com.example.aichinese.config.seed.DemoClassContent.UnitSpec;
-import com.example.aichinese.config.seed.DemoClassContent.Word;
-import com.example.aichinese.dto.classes.ClassRequests;
+import com.example.aichinese.config.seed.LessonSeed.SavedQuestion;
 import com.example.aichinese.entity.ClassActivityCompletion;
 import com.example.aichinese.entity.ClassEnrolment;
 import com.example.aichinese.entity.CoursePackage;
@@ -24,10 +23,8 @@ import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.LearningCategory;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
-import com.example.aichinese.entity.LessonKeyPhrase;
 import com.example.aichinese.entity.LessonProgress;
 import com.example.aichinese.entity.MatchingGame;
-import com.example.aichinese.entity.MatchingGameItem;
 import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizAttempt;
 import com.example.aichinese.entity.QuizAttemptAnswer;
@@ -46,7 +43,6 @@ import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.classes.ClassContentSupport;
-import com.example.aichinese.service.classes.TracingCharacters;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -76,13 +72,10 @@ public class DemoClassesSeeder implements CommandLineRunner {
 
     /** A seeded lesson with its parts, so progress can be written against them. */
     private record Seeded(Lesson lesson, Flashcard flashcards, TracingExercise tracing, MatchingGame matching, Quiz quiz,
-            List<SeededQuestion> questions, RecordedLessonVideo video) {
+            List<SavedQuestion> questions, RecordedLessonVideo video) {
         List<LessonActivity> activities() {
             return List.of(flashcards, tracing, matching);
         }
-    }
-
-    private record SeededQuestion(QuizQuestion question, List<QuizOption> options) {
     }
 
     @Override
@@ -285,30 +278,23 @@ public class DemoClassesSeeder implements CommandLineRunner {
         lesson.setCreatedAt(clock.daysAgo(daysAgo, 10, position));
         lesson.setUpdatedAt(clock.daysAgo(Math.max(0, daysAgo - position), 10, position));
         entityManager.persist(lesson);
-        int order = 1;
-        for (Word word : spec.phrases()) {
-            LessonKeyPhrase phrase = new LessonKeyPhrase();
-            phrase.setLesson(lesson);
-            phrase.setChinese(word.chinese());
-            phrase.setPinyin(word.pinyin());
-            phrase.setMeaning(word.meaning());
-            phrase.setSortOrder(order++);
-            entityManager.persist(phrase);
-        }
+        LessonSeed seed = new LessonSeed(entityManager, lesson, author);
+        seed.phrases(spec.phrases());
+
         if (spec.isDraft()) {
             // A lesson an admin has only just started: its key phrases and nothing else yet.
             return new Seeded(lesson, null, null, null, null, List.of(), null);
         }
         // The parts share the lesson's status: those of a draft lesson go live when it is published.
         RecordedLessonVideo video = video(lesson, spec.video());
-        Flashcard flashcards = activity(new Flashcard(), lesson, spec.flashcards(), author);
-        TracingExercise tracing = tracing(lesson, spec.trace(), author);
-        MatchingGame matching = matching(lesson, spec.matching(), spec.pairs(), author);
-        Quiz quiz = quiz(lesson);
-        List<SeededQuestion> questions = new ArrayList<>();
+        Flashcard flashcards = seed.flashcards(spec.flashcards());
+        TracingExercise tracing = seed.tracing(spec.trace());
+        MatchingGame matching = seed.matching(spec.matching(), spec.pairs());
+        Quiz quiz = seed.quiz();
+        List<SavedQuestion> questions = new ArrayList<>();
         int questionOrder = 1;
         for (Question question : DemoClassContent.quiz(spec)) {
-            questions.add(saveQuestion(quiz, question, questionOrder++));
+            questions.add(saveQuestion(seed, quiz, question, questionOrder++));
         }
         return new Seeded(lesson, flashcards, tracing, matching, quiz, questions, video);
     }
@@ -323,54 +309,9 @@ public class DemoClassesSeeder implements CommandLineRunner {
         return persist(video);
     }
 
-    private <T extends LessonActivity> T activity(T activity, Lesson lesson, String title, User author) {
-        activity.setTitle(title);
-        activity.setCreatedByUser(author);
-        activity.setContentStatus(lesson.getContentStatus());
-        activity.setLesson(lesson);
-        return persist(activity);
-    }
-
-    private TracingExercise tracing(Lesson lesson, List<Word> characters, User author) {
-        TracingExercise tracing = new TracingExercise();
-        String title = "Trace " + String.join(" and ", characters.stream().map(Word::chinese).toList());
-        TracingCharacters.write(tracing, characters.stream()
-                .map(word -> new ClassRequests.TraceCharacter(word.chinese(), word.pinyin(), word.meaning()))
-                .toList());
-        return activity(tracing, lesson, title, author);
-    }
-
-    private MatchingGame matching(Lesson lesson, String title, List<Word> pairs, User author) {
-        MatchingGame matching = activity(new MatchingGame(), lesson, title, author);
-        int order = 1;
-        for (Word pair : pairs) {
-            MatchingGameItem item = new MatchingGameItem();
-            item.setMatchingGame(matching);
-            item.setLeftText(pair.chinese());
-            item.setPinyin(pair.pinyin());
-            item.setRightText(pair.meaning());
-            item.setSortOrder(order++);
-            entityManager.persist(item);
-        }
-        return matching;
-    }
-
-    /** The lesson quiz, with "Allow SparkBot hints" on (A3.25 shows it on for the demo lessons). */
-    private Quiz quiz(Lesson lesson) {
-        Quiz quiz = new Quiz();
-        quiz.setLesson(lesson);
-        quiz.setTitle(lesson.getTitle());
-        quiz.setHintsAllowed(true);
-        quiz.setContentStatus(lesson.getContentStatus());
-        return persist(quiz);
-    }
-
     /** Saves a new question of the quiz with the content and options of {@code question}. */
-    private SeededQuestion saveQuestion(Quiz quiz, Question question, int order) {
+    private SavedQuestion saveQuestion(LessonSeed seed, Quiz quiz, Question question, int order) {
         QuizQuestion target = new QuizQuestion();
-        target.setQuiz(quiz);
-        target.setPoints(2);
-        target.setSortOrder(order);
         target.setQuestionType(question.type());
         target.setQuestionText(question.text());
         target.setExplanation(question.explanation());
@@ -379,18 +320,7 @@ public class DemoClassesSeeder implements CommandLineRunner {
                 question.options().stream().filter(DemoClassContent.Option::correct).findFirst().orElseThrow().text());
         target.setAudioUrl(question.spoken() == null ? null
                 : SPEECH_LINK + URLEncoder.encode(question.spoken(), StandardCharsets.UTF_8));
-        entityManager.persist(target);
-        List<QuizOption> options = new ArrayList<>(question.options().size());
-        int optionOrder = 1;
-        for (DemoClassContent.Option option : question.options()) {
-            QuizOption entity = new QuizOption();
-            entity.setQuestion(target);
-            entity.setOptionText(option.text());
-            entity.setCorrectOption(option.correct());
-            entity.setSortOrder(optionOrder++);
-            options.add(persist(entity));
-        }
-        return new SeededQuestion(target, options);
+        return seed.question(quiz, order, target, question.options().stream().map(DemoClassContent.Option::text).toList());
     }
 
     // Learners' work
@@ -459,7 +389,7 @@ public class DemoClassesSeeder implements CommandLineRunner {
             long score = 0;
             long max = 0;
             for (int index = 0; index < seeded.questions().size(); index++) {
-                SeededQuestion entry = seeded.questions().get(index);
+                SavedQuestion entry = seeded.questions().get(index);
                 QuizQuestion question = entry.question();
                 boolean correct = right[index];
                 QuizAttemptAnswer answer = new QuizAttemptAnswer();

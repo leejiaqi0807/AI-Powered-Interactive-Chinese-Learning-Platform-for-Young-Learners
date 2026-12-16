@@ -3,6 +3,7 @@ package com.example.aichinese.service.learn;
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_STROKES_PER_CHARACTER;
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TOTAL_STROKES;
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TRACING_CHARACTERS;
+import static com.example.aichinese.util.TextUtils.collapseWhitespaceToNull;
 import static com.example.aichinese.util.TextUtils.tracingCharacterCount;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
@@ -142,6 +143,29 @@ public class PracticeCatalog {
         set.setContentStatus(ContentStatus.DRAFT);
         update(set, request);
         return set;
+    }
+
+    /** Compare with what the editor would read back, including inferred strokes and normalized tile lists. */
+    static PracticeSetRequest editableFields(PracticeType type, PracticeSetRequest request) {
+        List<PracticeItemDto> items = request.items();
+        List<Integer> strokes = request.characterStrokes();
+        switch (type) {
+            case TRACING -> {
+                if (items.size() == 1 && tracingCharacterCount(items.getFirst().hanzi()) == 1
+                        && strokes.isEmpty() && request.strokeCount() != null) {
+                    strokes = List.of(request.strokeCount());
+                }
+            }
+            case DRAG_DROP -> items = items.stream().map(item -> PracticeItemDto.withDistractors(
+                    collapseWhitespaceToNull(item.hanzi()), item.pinyin(), item.meaning(),
+                    collapseWhitespaceToNull(item.distractors()))).toList();
+            case TYPING -> items = items.stream().map(item -> PracticeItemDto.withDistractors(
+                    item.hanzi(), item.pinyin(), item.meaning(), String.join(" ", distinctTiles(item.distractors())))).toList();
+            default -> {
+                return request;
+            }
+        }
+        return new PracticeSetRequest(request.title(), request.stage(), request.hskLevel(), items, request.strokeCount(), strokes);
     }
 
     void update(PracticeActivityContent set, PracticeSetRequest request) {
@@ -399,11 +423,10 @@ public class PracticeCatalog {
                 (sentence, position, data) -> {
                     sentence.setDragDropActivity(saved);
                     sentence.setSortOrder(position);
-                    sentence.setDragText(String.join(" ", LearnAnswers.tiles(data.hanzi())));
+                    sentence.setDragText(collapseWhitespaceToNull(data.hanzi()));
                     sentence.setTargetZone(data.meaning());
                     sentence.setPinyin(data.pinyin());
-                    List<String> distractors = LearnAnswers.tiles(data.distractors());
-                    sentence.setDistractors(distractors.isEmpty() ? null : String.join(" ", distractors));
+                    sentence.setDistractors(collapseWhitespaceToNull(data.distractors()));
                 });
     }
 

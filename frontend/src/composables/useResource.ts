@@ -17,6 +17,8 @@ export interface ResourceState<T> {
   /** Includes background refreshes that keep the current data on screen. */
   readonly pending: ComputedRef<boolean>
   readonly reload: () => Promise<void>
+  /** Use when the previous result is no longer safe to display or act on. */
+  readonly clearAndReload: () => Promise<void>
   readonly replace: (value: T | null) => void
 }
 
@@ -75,12 +77,17 @@ export function useResource<T>(loader: () => Promise<T>, immediate = true): Reso
     failure.value = null
   }
 
+  function clearAndReload(): Promise<void> {
+    replace(null)
+    return reload()
+  }
+
   if (immediate) onMounted(reload)
   onBeforeUnmount(() => {
     active.value = undefined
   })
 
-  return { data, error, errorStatus, errorReason, loading, pending, reload, replace }
+  return { data, error, errorStatus, errorReason, loading, pending, reload, clearAndReload, replace }
 }
 
 /**
@@ -97,8 +104,7 @@ export function useRecordById<T, K = number>(id: Readonly<Ref<K | null>>, load: 
         record.replace(null)
         return
       }
-      record.data.value = null
-      void record.reload()
+      void record.clearAndReload()
     },
     { immediate: true },
   )

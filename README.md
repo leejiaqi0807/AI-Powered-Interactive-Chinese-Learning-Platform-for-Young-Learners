@@ -492,25 +492,30 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 
 ### Production checklist
 
-With the `prod` (or `production`) profile the backend refuses to start unless:
+The `prod` and `production` profiles check these settings at startup.
 
-- `DB_SSL_MODE` is `REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY` (`allowPublicKeyRetrieval` and `spring.flyway.baseline-on-migrate` are locked to `false`; any HikariCP override via `spring.datasource.hikari.jdbc-url`, `spring.datasource.hikari.data-source-properties.sslMode`, or `spring.datasource.hikari.data-source-class-name` must enforce one of these encrypted modes too);
-- `JWT_SECRET` is a deployment-specific random key of at least 32 UTF-8 bytes. The production guard rejects documented placeholders and both bundled development keys. Set `JWT_REFRESH_COOKIE_SECURE=true`.
-- `APP_CORS_ALLOWED_ORIGINS` lists explicit public `https` origins;
-- the AI server default is valid when given: a supported `AI_PROVIDER` and a public `https` `AI_API_BASE_URL` (or the
-  provider's own endpoint; `openai-compatible` with an `AI_API_KEY` needs `AI_API_BASE_URL`) without query or fragment,
-  and with an `AI_API_KEY` a well-formed real key (printable characters without spaces) and a model (`AI_MODEL_NAME` or
-  the provider's default). No AI configuration is required: admins can configure every feature at runtime in
-  Admin › AI › Providers, whose saved base URLs must also be public `https` addresses under this profile. Their host
-  names must also resolve to public addresses only (not loopback, private, link-local, ULA or other reserved ranges):
-  this is checked when the settings are saved and again before every use, including **Test connection**, through the
-  JVM's DNS cache. A name that stops resolving makes the requests fail; DNS answers that change between the check and
-  the connection are outside this check, so keep outbound firewall rules for internal networks;
-- `SMTP_ENABLED=true` with `SMTP_HOST`, a valid sender address (`SMTP_FROM` or an e-mail address in `SMTP_USERNAME`),
+- Set `DB_SSL_MODE` to `REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY`. HikariCP overrides via
+  `spring.datasource.hikari.jdbc-url`, `spring.datasource.hikari.data-source-properties.sslMode` or
+  `spring.datasource.hikari.data-source-class-name` must enforce one of these modes too.
+  Production locks `allowPublicKeyRetrieval` and `spring.flyway.baseline-on-migrate` to `false`.
+- Use private passwords for the database and bootstrap administrator. Production rejects the `REPLACE_*_PASSWORD` examples in this guide.
+- Set `JWT_SECRET` to a deployment-specific random key of at least 32 UTF-8 bytes. Production rejects the local, demo and test signing keys. Set `JWT_REFRESH_COOKIE_SECURE=true`.
+- List explicit public `https` origins in `APP_CORS_ALLOWED_ORIGINS`.
+- If configuring an AI server default, use a supported `AI_PROVIDER` and the provider's endpoint or a public
+  `https` `AI_API_BASE_URL` without query or fragment. With an `AI_API_KEY`, use printable characters without
+  spaces and specify `AI_MODEL_NAME` unless the provider has a default model. The `openai-compatible` provider
+  also requires `AI_API_BASE_URL` when a key is set.
+- Set `SMTP_ENABLED=true` with `SMTP_HOST`, a valid sender address (`SMTP_FROM` or an e-mail address in `SMTP_USERNAME`),
   and a public `https` `PASSWORD_RESET_BASE_URL`. SMTP authentication is enabled by default and requires `SMTP_USERNAME`
   and `SMTP_PASSWORD`. The configured protocol (`smtp` by default, or `smtps`) must use required STARTTLS or implicit
   TLS with server-identity verification. The guard rejects `mail.smtp.ssl.trust`, `mail.smtps.ssl.trust` and custom
   socket factories for the active protocol.
+
+Admins can configure every AI feature at runtime in **Admin › AI › Providers** without a server default.
+Production requires public `https` base URLs. The server checks that their host names resolve only to public
+addresses when saving and before each use, including **Test connection**. This check uses the JVM's DNS cache
+and rejects unresolved names, loopback, private, link-local, ULA and other reserved ranges. Keep outbound
+firewall rules for internal networks because DNS answers can change between the check and the connection.
 
 Swagger UI (`/swagger-ui.html`) and the OpenAPI JSON (`/v3/api-docs`) are disabled in production.
 
@@ -598,9 +603,17 @@ and email disabled. Live delivery, video and provider responses require separate
 
 ## Notes
 
+The web client reuses the same `operationId` and payload when retrying an unconfirmed action. A new action
+gets a new UUID. The server keeps receipts for practice answers and completion, creating classes, units, lessons,
+activities, quizzes and questions, plan builds, goal edits, level check retakes, support submissions, learner
+reports of AI answers and requests to send or resend admin invitations.
+
+### Lesson activities and quiz attempts
+
 Learner and editor lesson responses contain a single nullable `quiz`. The editor reports `checklist.quizReady`.
 Send the open attempt's `updatedAt` as `expectedUpdatedAt` on each answer save, clear or discard. Saves and clears
-return the next timestamp. On a conflict, `GET /api/v1/students/classes/quiz-attempts/{attemptId}/state` returns
+return the current timestamp. Saving an identical answer keeps it unchanged. On a conflict,
+`GET /api/v1/students/classes/quiz-attempts/{attemptId}/state` returns
 that exact session or its submitted result. A discarded attempt returns 404. Reading state never starts a retake.
 On quiz submission, the web client sends `expectedAnswers` with each question ID and its chosen option ID or typed
 answer. If another tab changed the open attempt, the server returns 409 and leaves it open for review. A request
@@ -615,19 +628,17 @@ Activity requests send `characters` for tracing, `pairs` for matching and `cards
 `expectedRevision` for completion, matching checks and matching hints. Reload on a content conflict. Reuse the
 same `operationId` for an unconfirmed completion or matching check. Use a new one for a deliberate repeat.
 
+### Home, learning plans and practice
+
 Home offers the next unfinished, published lesson in a joined class, checking the most recently joined class first.
 The plan's weekly tasks include `CLASS_NEXT` for the first joined class in road map order with an available next
 lesson. The task links directly to that lesson. Completed plans report zero days behind.
 Class work does not award XP. When no lessons count towards a learning plan, its status is `NO_LESSONS` and
 `daysBehind` is zero. The plan keeps its steps and recalculates progress when lessons become available.
 
-Practice set details include `revision`. Pass it as the `expectedRevision` query parameter on `check`, `check-pairs`, `complete`,
-`hint` and typing `candidates`. On HTTP 409 for a changed set, fetch the latest version and start a new run.
-After a lost response, retry the same Learn or Practice submission with its original `operationId` and payload.
-While the receipt is retained, the submitting account can recover the result even if the content was withdrawn.
-Matching submits the whole board as `{ "answers": [...] }` to `POST /api/v1/students/practice/matching/sets/{id}/check-pairs`.
-The server records answers and mistakes in one transaction and returns `correctByItem`, keyed by item ID.
-Use a separate operation ID for `complete` to claim the result and any XP.
+If an earlier unit returns to the published path, completed lessons stay available for review. New lessons
+require all earlier mandatory stops. Home, Learn and the plan use the same next prerequisite. Archived joined
+classes retain completed credit and read-only access, with no unfinished work scheduled.
 
 For a self-selected level, send the matching `selfLevel`, `skipped: true` and `answers: []` without a
 `runToken`. For `NOT_SURE`, call `POST /api/v1/students/level-check/next` with the start level from
@@ -637,10 +648,24 @@ Use the final token and answers with `skipped: false` only after receiving a res
 or return to the existing plan. Each token is valid for 24 hours from issuance. After upgrading from v1
 to v2 tokens, restart any unfinished check. Saved plans and their learning history are unaffected.
 
-For plan builds, goal edits and level check retakes, send an `operationId` and reuse the exact payload when
-retrying. A retake with an operation ID also needs `basePlanId` from `plan.id` in the overview that started it.
-An HTTP 409 reporting an update in progress means to wait and retry. If the plan has changed, reload it first.
-The receipt identifies the saved plan version. It cannot restore a discarded draft or replace a newer goal.
+Setup saves a draft. “Start my path” activates it without changing its ID. “Set up later” discards the displayed
+draft. For edits from setup, send `draftOnly: true` in the request body and the displayed draft's `basePlanId`
+in the body for `PUT /api/v1/students/plan/goal` or the query for `PUT /api/v1/students/plan/class-pick`.
+If another tab has activated the draft, the server returns HTTP 409. Reload the plan before editing it again.
+Omitting `draftOnly` preserves the previous behaviour and allows changes to an active plan.
+
+Send the plan ID as `basePlanId` when editing a goal or retaking the level check. A retake with an
+`operationId` requires the ID from `plan.id` in the overview that started it. If HTTP 409 reports an update in
+progress, wait and retry. If the plan has changed, reload it first. A receipt identifies the saved plan version.
+It cannot restore a discarded draft or replace a newer goal.
+
+Practice set details include `revision`. Pass it as the `expectedRevision` query parameter on `check`, `check-pairs`, `complete`,
+`hint` and typing `candidates`. On HTTP 409 for a changed set, fetch the latest version and start a new run.
+After a lost response, retry the same Learn or Practice submission with its original `operationId` and payload.
+While the receipt is retained, the submitting account can recover the result even if the content was withdrawn.
+Matching submits the whole board as `{ "answers": [...] }` to `POST /api/v1/students/practice/matching/sets/{id}/check-pairs`.
+The server records answers and mistakes in one transaction and returns `correctByItem`, keyed by item ID.
+Use a separate operation ID for `complete` to claim the result and any XP.
 
 `GET /api/v1/students/mistakes` accepts zero-based `page`, `size` and optional `source` (`LEARN` or `PRACTICE`).
 The page total follows the filter. Source counts cover all waiting mistakes. Pass the same `source` to
@@ -651,6 +676,12 @@ Completion leaves the newer mistake untouched and grades the remaining answers. 
 of outdated answers skipped in `changed`, with `learnLeft` and `practiceLeft` adding up to the overall `left`.
 The review page offers the next batch for the selected source, then a link to the other source when applicable.
 
+A perfect review of a lesson or unit review first completed before the current platform day earns 10 XP. The
+server awards this once per lesson for up to three different lessons per day. Checkpoints and bonus chests are
+excluded. Daily reviews count toward the goal and streak and leave first-completion progress unchanged.
+
+### Invitations, account changes and support
+
 For a pending admin invitation, pass its original ISO `sentAt` as the `expectedSentAt` query parameter when
 resending, cancelling or undoing a cancellation. If another admin has replaced the link, HTTP 409 tells the
 client to reload the list. A retry of the same resend keeps both `operationId` and `expectedSentAt`.
@@ -658,6 +689,16 @@ client to reload the list. A retry of the same resend keeps both `operationId` a
 For a pending email change, pass the `pendingChangeId` shown by Account as the `expectedChangeId` query
 parameter when resending or cancelling. A resend returns a new id, even for the same address. On HTTP 409,
 refresh the pending change and let the user review it before taking further action.
+
+With email disabled, existing links remain valid. Password reset, email change and admin invitation forms
+explain the pause before sending. Pending changes and invites can still be cancelled. Both known and unknown
+addresses receive the same password-reset response. The daily admin summary keeps the day available until
+mail resumes, and Account retains the saved preference.
+
+Learners can read their own requests at `/student/support`, including those sent from a lesson. The public Help
+form always creates a visitor request, even when the email matches an account. Visitors receive replies by email.
+With mail enabled, SMTP acceptance publishes a learner reply to the inbox. Unconfirmed email attempts remain
+open for staff attention. With mail disabled, learners receive replies in the inbox and visitor replies wait.
 
 When replying to an answered support request, send the last visible message's id as `lastMessageId` alongside
 `operationId`. If a newer reply causes HTTP 409, refresh the conversation and let the learner review their draft.
@@ -668,13 +709,37 @@ the timestamp returned by the solve action and is offered only after an acknowle
 page uses the account detail's `updatedAt` the same way for deactivation and reactivation. Review the latest
 details after HTTP 409, even if the status looks unchanged.
 
-The admin Practice library, Learn units and level check questions return `updatedAt` in both lists and details. Pass it unchanged as `expectedUpdatedAt` when changing the publication or archive status. Use the timestamp from the write response for Undo. If that response is lost, a later read can confirm the current status but cannot identify who made the change, so the page omits Undo. A change since the last view returns HTTP 409. Content edits still use `expectedRevision`. Learners answering a question do not invalidate its publication timestamp.
+An answered request closes automatically after seven days. A learner follow-up before the deadline reopens the
+same request in the support queue. Learners can also close their own requests and read the history afterwards.
+Staff replies and solves send `lastMessageId` to prevent acting on an outdated conversation. Retrying an
+acknowledged reply with the same `operationId` returns the current thread.
 
-Class details use a revision of the editable fields. Read `detailsRevision` from the class page and send it as `expectedRevision` when saving details. A stale changed write returns HTTP 409. Repeating the already-saved values succeeds.
+### Content editing and class membership
 
-Class pages, units and lesson editors also return `updatedAt`. Pass the relevant timestamp unchanged as `expectedUpdatedAt` on class status changes, draft deletion, unit renames and all lesson edits. Class timestamps include changes to units and lessons. When saving details before a status change, send both preconditions, then use the returned timestamp for the next request. A stale timestamp returns HTTP 409. If a lost save response requires reloading a lesson, review it again before publishing.
+Admins create and publish classes in **Admin › Content › Classes**. A lesson needs a video, key phrases,
+all three activities (Flashcards, Tracing, Matching) and a quiz of exactly five questions. Admins must check
+every AI-drafted question before publishing. A class needs four to six published lessons across exactly two
+units, with at least one published lesson in each unit.
 
-When creating a unit, lesson, activity, quiz or question, reuse the same optional `operationId` after a lost acknowledgement. A replay returns the current class or lesson editor. The quiz editor retains unconfirmed AI questions for retry or discard.
+The admin Practice library, Learn units and level check questions return `updatedAt` in both lists and details.
+Pass it unchanged as `expectedUpdatedAt` when changing the publication or archive status. Use the timestamp from
+the write response for Undo. If that response is lost, a later read can confirm the current status but cannot
+identify who made the change, so the page omits Undo. A change since the last view returns HTTP 409. Content
+edits still use `expectedRevision`. Learners answering a question do not invalidate its publication timestamp.
+
+Class details use a revision of the editable fields. Read `detailsRevision` from the class page and send it as
+`expectedRevision` when saving details. A stale write that changes a value returns HTTP 409. Repeating the
+already-saved values succeeds.
+
+Class pages, units and lesson editors also return `updatedAt`. Pass the relevant timestamp unchanged as
+`expectedUpdatedAt` on class status changes, draft deletion, unit renames and all lesson edits. Class timestamps
+include changes to units and lessons. Saving unchanged lesson content preserves its timestamp. When saving
+details before a status change, send both preconditions, then use the returned timestamp for the next request.
+A stale timestamp returns HTTP 409. If a lost save response requires reloading a lesson, review it again before publishing.
+
+When creating a unit, lesson, activity, quiz or question, reuse the same optional `operationId` after a lost
+acknowledgement. A replay returns the current class or lesson editor. The quiz editor retains unconfirmed
+AI questions for retry or discard.
 
 For a learner joining a class, send a fresh UUID as `requestId`. The join response and the class page's
 `enrolment` identify the active membership. Offer Undo only if the returned request ID matches. Send its
@@ -682,48 +747,41 @@ For a learner joining a class, send a fresh UUID as `requestId`. The join respon
 has since left and rejoined. A delayed replay of the original successful join cannot recreate a membership
 after leaving. Use a fresh request ID to rejoin. Progress stays available after rejoining.
 
-The admin AI settings and hint rules each have their own revision; so does each feature in Admin › AI › Providers (`revision`, 0 for a feature never saved, sent as `expectedRevision` on `PUT /api/v1/admin/ai/providers/{feature}`). An API client editing either resource reads `revision` from its GET response and sends it as the `expectedRevision` query parameter on PUT. A competing change returns HTTP 409 so the editor can load the saved values. Retrying values that already match succeeds without another audit entry.
+### AI settings and hint rules
+
+The AI safety switches, public AI notice and AI provider settings are read from the shared database. Once an admin
+saves a change, subsequent requests on every backend instance can use it.
+
+The admin AI settings, hint rules and each feature in Admin › AI › Providers have independent revisions.
+Read `revision` from the GET response and send it as the `expectedRevision` query parameter on PUT.
+For `PUT /api/v1/admin/ai/providers/{feature}`, a feature never saved starts at revision 0. A competing
+change returns HTTP 409 so the editor can load the saved values. Retrying values that already match succeeds
+without another audit entry.
 
 For `POST /api/v1/admin/ai/providers/apply-to-all`, the admin page sends the source feature in `from`, its revision in
 `expectedRevision` and a JSON object mapping target feature names to their revisions. A stale or missing revision for
 any target that would change cancels the whole copy with HTTP 409. Older clients that omit the body check only the source.
 
-- E-mail texts: the fixed words are in `backend/src/main/resources/i18n/emails*.properties` (English, Malay,
-  Chinese). In-app notifications are separate from account emails, support replies and the daily admin summary.
-  Notification delivery starts after the business transaction commits. A delivery
-  failure is logged and the submitted support request, AI report or published content stays saved. The notifications
-  page translates the stored English text using `frontend/src/utils/serverMessageRows/notifications.ts`.
-  The frontend tests also check the catalogue against the backend's current wording, so a reworded notification needs
-  its row updated.
-- Roles: learners (`STUDENT` internally) and admins. Admins make and publish the classes (Admin › Content › Classes);
-  a lesson can be published once it has a video, key phrases, its three activities (Flashcards, Tracing, Matching) and
-  a quiz of exactly five questions with every AI-drafted question checked; a class once it has two units with four to
-  six published lessons. An account with both roles opens the admin dashboard by default. A direct link can open either workspace, with that workspace's navigation. Admin accounts cannot delete themselves.
-- Signing out ends the session in that browser. Changing the password ends all other sessions while issuing a fresh
-  session for this browser, and invalidates outstanding password-reset and e-mail-change links; resetting a forgotten
-  password ends all sessions and invalidates outstanding e-mail-change links. A learner can request a fresh reset link
-  afterwards. Deleting the account also ends all sessions.
-- Account settings save a changed display name and daily goal independently. The language switch saves the
-  account's preferred language. `PUT /api/v1/users/me/profile` accepts a display name, a preferred language, or both.
-- The AI safety switches, public AI notice and AI provider settings are read from the shared database. Once an admin
-  saves a change, subsequent requests on every backend instance can use it.
-- A learning plan built in the setup is saved as a draft and becomes the learner's plan on "Start my path"; "Set up
-  later" discards it.
-- Operation receipts make retries safe for practice answers and completion, creating classes, units, lessons, activities, quizzes and questions, plan builds, goal edits, level check retakes, support submissions, learner reports of AI answers, and requests to send or resend admin invitations. The web client supplies the same UUID while retrying an unconfirmed action. A new submission gets a new UUID.
-- With email disabled, existing links remain valid. Password reset, email change and admin invitation forms explain the pause before sending. Pending changes and invites can still be cancelled. Support can reply in the learner inbox and draft visitor replies for later. Both known and unknown addresses receive the same password-reset response. The daily admin summary keeps the day available until mail resumes, and Account retains the saved preference.
-- A perfect review of a lesson or unit review first completed before the current platform day earns 10 XP. The
-  server awards this once per lesson for up to three different lessons per day. Checkpoints and bonus chests are
-  excluded. Daily reviews count toward the goal and streak and leave first-completion progress unchanged.
-- If an earlier unit returns to the published path, completed lessons stay available for review. New lessons
-  require all earlier mandatory stops. Home, Learn and the plan use the same next prerequisite. Archived joined
-  classes retain completed credit and read-only access, with no unfinished work scheduled.
-- Learners can read their own requests at `/student/support`, including those sent from a lesson. The public Help
-  form always creates a visitor request, even when the email matches an account. Visitors receive replies by email.
-  With mail enabled, SMTP acceptance publishes a learner reply to the inbox. Unconfirmed email attempts remain
-  open for staff attention. With mail disabled, learners receive replies in the inbox and visitor replies wait.
-- An answered request closes automatically after seven days. A learner follow-up before the deadline reopens the
-  same request in the support queue. Learners can also close their own requests and read the history afterwards.
-  Staff replies and solves send `lastMessageId` to prevent acting on an
-  outdated conversation. Retrying an acknowledged reply with the same `operationId` returns the current thread.
-- Learner notifications link to the specific support request or reviewed AI report. A report remains readable
-  under `/student/ai/ask?report=<id>` when the AI provider is off or the report is past the first history page.
+### Account and notification behaviour
+
+Accounts can have the learner role (`STUDENT`), the admin role or both. An account with both roles opens
+the admin dashboard by default. A direct link can open either workspace with its own navigation.
+Admin accounts cannot delete themselves.
+
+Signing out ends the session in that browser. Changing the password ends all other sessions while issuing a fresh
+session for this browser, and invalidates outstanding password-reset and e-mail-change links. Resetting a forgotten
+password ends all sessions and invalidates outstanding e-mail-change links. A learner can request a fresh reset link
+afterwards. Deleting the account also ends all sessions.
+
+Account settings save a changed display name and daily goal independently. The language switch saves the
+account's preferred language. `PUT /api/v1/users/me/profile` accepts a display name, a preferred language, or both.
+
+The email templates use `backend/src/main/resources/i18n/emails*.properties` (English, Malay and Chinese).
+In-app notifications are separate from account emails, support replies and the daily admin summary.
+Delivery starts after the business transaction commits. The server logs delivery failures and keeps the
+submitted support request, AI report or published content. The notifications page translates the stored
+English text via `frontend/src/utils/serverMessageRows/notifications.ts`. Update the matching row when the
+backend wording changes. Frontend tests check this catalogue against the backend.
+
+Learner notifications link to the specific support request or reviewed AI report. A report remains readable
+under `/student/ai/ask?report=<id>` when the AI provider is off or the report is past the first history page.

@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -38,9 +39,9 @@ import com.example.aichinese.repository.QuizOptionRepository;
 import com.example.aichinese.repository.QuizQuestionRepository;
 import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.QuizScoring;
 import com.example.aichinese.service.RewardRules;
+import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.service.learn.XpService;
 import com.example.aichinese.util.PaginationUtils;
@@ -124,9 +125,17 @@ public class ClassQuizService {
         List<QuizOption> options = request.optionId() == null || !question.getQuestionType().isOptionBased() ? List.of()
                 : optionRepository.findInDisplayOrder(List.of(question.getId()));
         QuizOption selected = QuizScoring.validate(question, options, request);
-        QuizAttemptAnswer answer = answerFor(attempt, question);
+        String text = selected == null ? request.answerText() : selected.getOptionText();
+        QuizAttemptAnswer answer = answerRepository.findByQuizAttemptAndQuestion(attempt, question).orElse(null);
+        if (answer == null) {
+            answer = new QuizAttemptAnswer();
+            answer.setQuizAttempt(attempt);
+            answer.setQuestion(question);
+        } else if (Objects.equals(selected, answer.getSelectedOption()) && Objects.equals(text, answer.getAnswerText())) {
+            return new LessonResponses.AnswerChange(savedAnswer(answer), attempt.getUpdatedAt());
+        }
         answer.setSelectedOption(selected);
-        answer.setAnswerText(selected == null ? request.answerText() : selected.getOptionText());
+        answer.setAnswerText(text);
         answerRepository.save(answer);
         return changed(attempt, savedAnswer(answer));
     }
@@ -423,16 +432,6 @@ public class ClassQuizService {
     private QuizQuestion requireQuestion(QuizAttempt attempt, Long questionId) {
         return questionRepository.findByIdAndQuizId(questionId, attempt.getQuiz().getId())
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Question does not belong to this quiz."));
-    }
-
-    private QuizAttemptAnswer answerFor(QuizAttempt attempt, QuizQuestion question) {
-        return answerRepository.findByQuizAttemptAndQuestion(attempt, question)
-                .orElseGet(() -> {
-                    QuizAttemptAnswer created = new QuizAttemptAnswer();
-                    created.setQuizAttempt(attempt);
-                    created.setQuestion(question);
-                    return created;
-                });
     }
 
     private Map<Long, QuizAttemptAnswer> answersByQuestion(QuizAttempt attempt) {

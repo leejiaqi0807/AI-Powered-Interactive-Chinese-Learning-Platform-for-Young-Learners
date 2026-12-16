@@ -161,6 +161,30 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     }
 
     @Test
+    void deactivatingAnAccountKeepsItsEditVersionMovingForwardAcrossClockChanges() {
+        LocalDateTime previous = LocalDateTime.now().plusHours(1).withNano(0);
+        jdbc.update("update users set updated_at = ? where id = ?", previous, student.getId());
+        SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
+
+        var result = adminUserService.deactivate(admin, student.getId(), "Access review", null);
+
+        assertThat(result.updatedAt()).isAfter(previous);
+        assertThat(user(student.getEmail()).getUpdatedAt()).isEqualTo(result.updatedAt());
+    }
+
+    @Test
+    void rotationPreservesTheOriginalSignInTimeWhenTheClockMovesBack() {
+        var token = refreshTokenService.issue(student, true);
+        LocalDateTime signIn = LocalDateTime.now().plusHours(1).withNano(0);
+        jdbc.update("update refresh_tokens set created_at = ? where family_id = ?", signIn, token.sessionId());
+
+        var rotated = refreshTokenService.rotate(token.rawToken());
+
+        assertThat(refreshTokenService.sessionStartedAt(student.getId(), rotated.refreshToken().sessionId()))
+                .isEqualTo(signIn);
+    }
+
+    @Test
     void lateProfileSaveKeepsPreferencesChangedInAnotherRequest() throws Exception {
         makeAdmin();
         withEarlierAccountRead(this::updateProfile, this::updatePreferences);

@@ -147,7 +147,7 @@
             <div class="home-rail-head">
               <h2 id="home-today-title" class="card-title">{{ todayTitle }}</h2>
               <span class="home-rail-figure">{{
-                t('studentHome.xpOfGoal', { xp: home.today.todayXp, goal: home.today.dailyGoalXp })
+                t('common.xpOfGoal', { xp: home.today.todayXp, goal: home.today.dailyGoalXp })
               }}</span>
             </div>
             <ProgressBar
@@ -395,7 +395,7 @@ const todayItems = computed<TimelineItem[]>(() => {
         when: t(items.length ? 'studentHome.later' : 'studentHome.then'),
         title: lesson.lessonTitle,
         meta: t('studentHome.joinedClass', { title: lesson.classTitle }),
-        action: { label: t('studentHome.openLesson'), to: classLessonRoute(lesson.classId, lesson.lessonId) },
+        action: { label: t('common.openLesson'), to: classLessonRoute(lesson.classId, lesson.lessonId) },
       })
     }
     if (xiaomeiAvailable.value) items.push(xiaomeiItem(false))
@@ -411,7 +411,7 @@ function practiceItem(): TimelineItem {
     when: t('studentHome.then'),
     title: t('studentHome.tryPractice'),
     meta: t('studentHome.tryPracticeMeta'),
-    action: { label: t('studentHome.openPractice'), to: '/student/practice' },
+    action: { label: t('common.openPractice'), to: '/student/practice' },
   }
 }
 

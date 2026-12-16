@@ -39,7 +39,11 @@ export function bestAfterUnit(plan: LearningPlan, step: PlanStep): number | null
  * server has it. An unconfirmed write shows the most recently confirmed pick and explains how to retry. The
  * page passes its own message: a composable must not open a second local i18n scope in the page's component.
  */
-export function usePlanPick(plan: Ref<LearningPlan | null>, unconfirmedMessage: () => string) {
+export function usePlanPick(
+  plan: Ref<LearningPlan | null>,
+  unconfirmedMessage: () => string,
+  target: 'draft' | 'active' = 'active',
+) {
   /** The pick on screen while its save runs; null once the plan has it. */
   const pending = shallowRef<{ classId: number | null } | null>(null)
   const { failure: pickFailure, error: pickError } = useRequestFailure((reason) =>
@@ -93,7 +97,9 @@ export function usePlanPick(plan: Ref<LearningPlan | null>, unconfirmedMessage: 
 
     saving = saving.then(async () => {
       try {
-        if (samePlan() && request === pending.value) confirm(await planApi.pickClass(request.classId, basePlanId))
+        if (samePlan() && request === pending.value) {
+          confirm(await planApi.pickClass(request.classId, { basePlanId, draftOnly: target === 'draft' }))
+        }
       } catch (reason) {
         if (!samePlan() || request !== pending.value) return
         if (isWriteOutcomeUnknown(reason)) {

@@ -103,6 +103,18 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.find('tavus-embed').exists()).toBe(false)
   })
 
+  it('keeps the typed reply available for retry when video settings arrive during a failed send', async () => {
+    const pending = deferred<XiaomeiReply>()
+    api.xiaomeiReply.mockReturnValueOnce(pending.promise)
+    const wrapper = mountTalk()
+    await typeAndSend(wrapper, '我想练习')
+    await wrapper.setProps({ tavusDeploymentId: 'demo-deployment' })
+    pending.reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('.ai-talk-type input').element.value).toBe('我想练习')
+    expect(api.xiaomeiReply).toHaveBeenCalledOnce()
+  })
+
   it('does not start a live call with a previous account’s transcript', async () => {
     api.xiaomeiReply.mockResolvedValue(replyWith('好啊。'))
     const wrapper = await mountTypedAfterLiveError()
@@ -958,6 +970,18 @@ describe('AiTalkTab voice replies', () => {
     FakeRecognition.started().stop()
     await flushPromises()
     expect(api.xiaomeiReply.mock.lastCall?.[0].turns[1].text).toBe(protectedText)
+  })
+
+  it('keeps recognized text for a manual retry when the quota runs out during listening', async () => {
+    const wrapper = mountTalk()
+    await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
+    FakeRecognition.started().hear('我很好')
+    await wrapper.setProps({ blocked: 'limit' })
+    FakeRecognition.started().stop()
+    await flushPromises()
+    await wrapper.setProps({ blocked: null })
+    expect(api.xiaomeiReply).not.toHaveBeenCalled()
+    expect(wrapper.get<HTMLInputElement>('.ai-talk-type input').element.value).toBe('我很好')
   })
 
   it('sends nothing when the student cancels', async () => {

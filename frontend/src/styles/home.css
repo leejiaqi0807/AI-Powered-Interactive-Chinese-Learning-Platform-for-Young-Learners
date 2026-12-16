@@ -112,7 +112,7 @@
   padding: var(--space-4);
   border-left: 1px solid var(--color-primary-100);
   background:
-    var(--pattern-grid-paper) 50% 50% / var(--pattern-grid-size) var(--pattern-grid-size),
+    var(--pattern-grid-paper) 50% 50% / var(--pattern-grid-size),
     var(--color-primary-50);
 }
 
@@ -327,7 +327,7 @@
   padding: var(--space-5);
   border-radius: var(--radius-lg);
   background:
-    var(--pattern-grid-night) 0 0 / var(--pattern-grid-size) var(--pattern-grid-size),
+    var(--pattern-grid-night) 0 0 / var(--pattern-grid-size),
     var(--surface-brand);
   color: var(--text-on-primary);
   font-size: var(--type-label-size);

@@ -46,11 +46,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
      * Increments the stored value directly under the DB update lock, including when the caller read an older account
-     * before another revocation. Omits {@code clearAutomatically} so callers holding a managed {@code User} must call
+     * before another revocation. The bulk update also advances the admin edit version at DATETIME(6) precision.
+     * Omits {@code clearAutomatically} so callers holding a managed {@code User} must call
      * {@code entityManager.refresh(user)} before reading {@code sessionVersion}.
      */
     @Modifying(flushAutomatically = true)
-    @Query("update User u set u.sessionVersion = u.sessionVersion + 1, u.updatedAt = :now where u.id = :id")
+    @Query(value = """
+            update users set session_version = session_version + 1,
+                updated_at = greatest(updated_at + interval 1 microsecond, :now)
+            where id = :id
+            """, nativeQuery = true)
     void incrementSessionVersion(@Param("id") Long id, @Param("now") LocalDateTime now);
 
     /** Each account counts once in the total and once in each of its current roles. */

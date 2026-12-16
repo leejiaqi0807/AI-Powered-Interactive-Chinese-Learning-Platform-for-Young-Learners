@@ -18,6 +18,11 @@ import { apiGet, apiPost, apiPut } from './request'
 /** SparkBot may take a while to read the goal; the server falls back to rules when it does not answer. */
 const BUILD_CONFIG = { timeout: 60_000 }
 
+interface PlanEdit {
+  basePlanId: number
+  draftOnly: boolean
+}
+
 function planVersion(basePlanId?: number) {
   return basePlanId === undefined ? undefined : { params: { basePlanId } }
 }
@@ -48,12 +53,12 @@ export const planApi = {
     return apiPost<LearningPlan>('/students/plan/confirm', undefined, planVersion(basePlanId))
   },
   /** Changes the plan, or, before "Start my path", rebuilds the setup's draft. */
-  updateGoal(goal: GoalInput, language: AppLanguage, basePlanId?: number, operationId?: string) {
-    return apiPut<LearningPlan>('/students/plan/goal', { goal, language, basePlanId, operationId }, BUILD_CONFIG)
+  updateGoal(goal: GoalInput, language: AppLanguage, edit: PlanEdit & { operationId: string }) {
+    return apiPut<LearningPlan>('/students/plan/goal', { goal, language, ...edit }, BUILD_CONFIG)
   },
   /** "Pick this first": the optional class to take first (null for the plan's own order), on the plan or the draft. */
-  pickClass(classId: number | null, basePlanId?: number) {
-    return apiPut<LearningPlan>('/students/plan/class-pick', { classId }, planVersion(basePlanId))
+  pickClass(classId: number | null, { basePlanId, draftOnly }: PlanEdit) {
+    return apiPut<LearningPlan>('/students/plan/class-pick', { classId, draftOnly }, planVersion(basePlanId))
   },
   retake(
     answers: readonly LevelCheckAnswer[],

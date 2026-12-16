@@ -371,12 +371,14 @@ public class LearnPathService {
                     created.setLesson(lesson);
                     created.setFirstCompletedAt(now);
                     created.setCreatedAt(now);
+                    created.setUpdatedAt(now);
                     return created;
                 });
         completion.setAttempts(completion.getAttempts() + 1);
         completion.setBestAccuracy(Math.max(completion.getBestAccuracy(), accuracy));
-        completion.setLastCompletedAt(now);
-        completion.setUpdatedAt(now);
+        if (completion.getLastCompletedAt() == null || now.isAfter(completion.getLastCompletedAt())) {
+            completion.setLastCompletedAt(now);
+        }
         return completionRepository.save(completion);
     }
 

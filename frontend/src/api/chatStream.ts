@@ -5,7 +5,7 @@ import {
   getAuthSessionVersion,
   http,
   invalidateAuthSession,
-  refreshAccessToken,
+  refreshForRetry,
   reportServiceDown,
   requireCurrentSession,
 } from './http'
@@ -194,18 +194,6 @@ async function sendAiChatStreamRequest(
   }
 }
 
-/** Stop waiting when this stream ends, while other requests may still share the refresh. */
-function refreshStreamToken(signal: AbortSignal, rejectedToken: string | null): Promise<string | null> {
-  signal.throwIfAborted()
-  return new Promise((resolve, reject) => {
-    const abort = () => reject(streamAbortError())
-    signal.addEventListener('abort', abort, { once: true })
-    void refreshAccessToken(rejectedToken ? bearer(rejectedToken) : null)
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener('abort', abort))
-  })
-}
-
 export async function apiChatStream(payload: AiChatPayload, handlers: AiStreamHandlers = {}): Promise<AiChatResponse> {
   const version = getAuthSessionVersion()
   if (handlers.signal?.aborted) throw streamAbortError()
@@ -221,7 +209,7 @@ export async function apiChatStream(payload: AiChatPayload, handlers: AiStreamHa
     let response = await sendAiChatStreamRequest(payload, signal, token)
     // A protected stream can retry once, while its original account session is still current.
     if (response.status === 401 && version === getAuthSessionVersion()) {
-      const refreshedToken = await refreshStreamToken(signal, token).catch((error: unknown) => {
+      const refreshedToken = await refreshForRetry(token ? bearer(token) : null, signal).catch((error: unknown) => {
         cancelBody(response)
         throw error
       })

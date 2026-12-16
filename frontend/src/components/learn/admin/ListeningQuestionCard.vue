@@ -117,6 +117,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import type { PracticeItemData } from '@/types/learn'
+import { MAX_ANSWERS, MIN_ANSWERS } from '@/utils/answerText'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 
 const item = defineModel<PracticeItemData>('item', { required: true })
@@ -131,10 +132,6 @@ const emit = defineEmits<{ remove: []; edit: [] }>()
 function errorAttributes(field: string) {
   return props.invalidField === field ? { 'aria-invalid': true, 'aria-errormessage': `${props.formId}-error` } : {}
 }
-
-/** A question has 2 to 6 answers (the server's rule): Remove and Add answer stop at these. */
-const MIN_ANSWERS = 2
-const MAX_ANSWERS = 6
 
 const { t } = useLocalMessages({ adminLearning: adminPracticeLibraryBundle })
 const optionsContainer = ref<HTMLElement | null>(null)

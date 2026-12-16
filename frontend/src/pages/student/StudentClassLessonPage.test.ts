@@ -287,6 +287,25 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.find('[data-testid="video-play"]').exists()).toBe(true)
   })
 
+  it('ignores queued media events from a recording after closing and reopening it', async () => {
+    api.videoBlob.mockResolvedValue(new Blob(['video']))
+    const { wrapper } = await mountLesson()
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    await flushPromises()
+    const oldVideo = wrapper.get('video')
+    await wrapper.get('[data-testid="video-close"]').trigger('click')
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    await flushPromises()
+    await oldVideo.trigger('play')
+    await oldVideo.trigger('ended')
+    await oldVideo.trigger('error')
+    expect(api.markVideoWatched).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="video-toggle"]').text()).toBe('Play')
+    expect(revokeObjectURL).toHaveBeenCalledOnce()
+    await wrapper.get('video').trigger('ended')
+    expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
+  })
+
   it('plays an embedded lesson in place, resumes on retry and saves only the end of the assigned video', async () => {
     const url = 'https://www.youtube.com/watch?v=N443C6HwE7g'
     const video = { ...externalVideo, externalUrl: url, durationSeconds: 144 }

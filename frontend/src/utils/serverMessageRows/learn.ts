@@ -3,6 +3,8 @@ import type { MessageRow } from './types'
 export const LESSON_LOCKED_MESSAGE = 'This lesson is still locked. Finish the lessons before it first.'
 export const QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE = 'This question is not part of the level check.'
 export const RESTART_LEVEL_CHECK_MESSAGE = 'Start the level check again.'
+export const LISTENING_TEXT_REQUIRED_MESSAGE = 'Every listening question needs the Chinese that is read aloud.'
+export const RIGHT_ANSWER_REQUIRED_MESSAGE = 'Tick exactly one right answer.'
 
 /** Backend messages of the learn module, translated like the rows in utils/serverMessages.ts. */
 export const LEARN_MESSAGES: readonly MessageRow[] = [
@@ -92,7 +94,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     '同一道题的答案不能重复。',
   ],
   [
-    'Every listening question needs the Chinese that is read aloud.',
+    LISTENING_TEXT_REQUIRED_MESSAGE,
     'Setiap soalan mendengar memerlukan teks Cina yang dibacakan.',
     '每道听力题都需要朗读的中文。',
   ],
@@ -180,7 +182,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
   ['Question is required.', 'Soalan diperlukan.', '请填写题目。'],
   ['A question needs 2 to 6 answers.', 'Setiap soalan memerlukan 2 hingga 6 jawapan.', '每道题需要 2 至 6 个答案。'],
   ['Every answer needs text.', 'Setiap jawapan memerlukan teks.', '每个答案都需要文字。'],
-  ['Tick exactly one right answer.', 'Tandakan tepat satu jawapan yang betul.', '请只勾选一个正确答案。'],
+  [RIGHT_ANSWER_REQUIRED_MESSAGE, 'Tandakan tepat satu jawapan yang betul.', '请只勾选一个正确答案。'],
   [
     QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE,
     'Soalan ini bukan sebahagian daripada semakan tahap.',

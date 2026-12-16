@@ -16,12 +16,12 @@
           :src="url"
           :aria-label="video.title"
           @click="togglePlay"
-          @play="state = 'playing'"
-          @pause="onPause"
-          @ended="onEnded"
+          @play="onPlayback"
+          @pause="onPlayback"
+          @ended="onPlayback"
           @timeupdate="readTime"
           @loadedmetadata="readTime"
-          @error="fail()"
+          @error="onPlayback"
         />
         <p v-else-if="state === 'loading'" class="lesson-video-message" role="status">
           <span class="spinner is-sm" aria-hidden="true" />{{ t('studentClasses.lesson.videoLoading') }}
@@ -265,14 +265,24 @@ async function play(automatic = false): Promise<void> {
   }
 }
 
-function onPause(): void {
-  if (state.value === 'playing') state.value = 'paused'
-}
-
-function onEnded(): void {
-  if (length.value > 0) current.value = length.value
-  state.value = 'paused'
-  emit('watched')
+function onPlayback(event: Event): void {
+  // Media events can arrive after close or retry. Only the current player can report a watch or a failure.
+  if (event.currentTarget !== player.value || !url.value) return
+  switch (event.type) {
+    case 'play':
+      state.value = 'playing'
+      break
+    case 'pause':
+      state.value = 'paused'
+      break
+    case 'ended':
+      if (length.value > 0) current.value = length.value
+      state.value = 'paused'
+      emit('watched')
+      break
+    case 'error':
+      fail()
+  }
 }
 
 function readTime(): void {

@@ -455,7 +455,7 @@ watch(
   { flush: 'post' },
 )
 
-const { picked, togglePick, pickError, whenSaved } = usePlanPick(plan, () => t('plan.path.pickError'))
+const { picked, togglePick, pickError, whenSaved } = usePlanPick(plan, () => t('plan.path.pickError'), 'draft')
 
 const {
   failure: buildFailure,
@@ -463,7 +463,7 @@ const {
   errorStatus: buildErrorStatus,
   errorReason: buildErrorReason,
 } = useRequestFailure((reason) => resolveApiError(reason, t('plan.setup.buildError')))
-const goalSubmission = planGoalSubmission()
+const goalSubmission = planGoalSubmission('draft')
 const submitBuild = planBuildSubmission()
 let pendingBuild: Promise<LearningPlan | null> | null = null
 const LEVEL_CHECK_RESTART_MESSAGES = [
@@ -847,8 +847,8 @@ async function build(): Promise<void> {
   try {
     pendingBuild = whenSaved().then(async () => {
       if (!stillBuilding()) return null
-      // An edited draft or an expired placement needs the saved level, not a replay of the test.
-      if (plan.value && (editDraft.value || check.value)) {
+      // Rebuild only the displayed draft, preserving the saved placement and class pick.
+      if (plan.value) {
         try {
           return await goalSubmission.send(target, language, plan.value.id)
         } catch (reason) {

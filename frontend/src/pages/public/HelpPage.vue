@@ -218,14 +218,13 @@ import { appLocale } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
 import type { SupportTopic, VisitorSupportMessage } from '@/types/ops'
 import { isNetworkError, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { isValidEmail } from '@/utils/email'
+import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { queryOption } from '@/utils/routeQuery'
 import { truncateText } from '@/utils/truncateText'
 
 // The server's limits (VisitorSupportRequest): the fields stop typed and pasted text there.
-const EMAIL_MAX_LENGTH = 150
 const MESSAGE_MAX_LENGTH = 4000
 
 const SEARCH_MAX_LENGTH = 80
@@ -256,8 +255,7 @@ const { activeId, pinSection } = usePublicSectionNav(
   useTemplateRef<HTMLElement>('rail'),
   () => route.hash,
 )
-const { settings, liveVideoDeploymentId } = usePublicPlatformSettings()
-const mailPaused = computed(() => settings.value?.emailDeliveryAvailable === false)
+const { settings, liveVideoDeploymentId, mailPaused } = usePublicPlatformSettings()
 
 function itemAnswer(item: (typeof TOPICS)[number]['items'][number]): string {
   if (item !== 'aiData') return t(`help.${item}Answer`)
@@ -348,8 +346,8 @@ watch(
 )
 
 // The errors are message keys, so an error shown under a field follows a language switch.
-const { error: emailError, validate: validateEmail } = useFieldCheck(toRef(form, 'email'), (value) => {
-  const email = value.trim()
+const normalizedEmail = computed(() => normalizeEmail(form.email))
+const { error: emailError, validate: validateEmail } = useFieldCheck(normalizedEmail, (email) => {
   if (!email) return 'help.emailRequired'
   return isValidEmail(email) ? null : 'help.emailInvalid'
 })
@@ -400,7 +398,7 @@ async function submit(): Promise<void> {
     return
   }
   const payload: VisitorSupportMessage = {
-    email: form.email.trim().toLowerCase(),
+    email: normalizedEmail.value,
     topic: form.topic,
     message: form.message.trim(),
     language: appLocale.value,

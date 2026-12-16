@@ -68,8 +68,12 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
             @Param("familyId") String familyId,
             @Param("now") LocalDateTime now);
 
-    /** When a sign-in happened: the first token of its rotation chain. */
-    @Query("select min(t.createdAt) from RefreshToken t where t.user.id = :userId and t.familyId = :familyId")
+    /** Rotation serializes on the account. The first token keeps the sign-in time even if the clock steps back. */
+    @Query("""
+            select t.createdAt from RefreshToken t
+            where t.user.id = :userId and t.familyId = :familyId
+            order by t.id limit 1
+            """)
     LocalDateTime findSessionStart(@Param("userId") Long userId, @Param("familyId") String familyId);
 
     /** Omits {@code clearAutomatically} because account deletion continues mutating the managed {@code User}. */

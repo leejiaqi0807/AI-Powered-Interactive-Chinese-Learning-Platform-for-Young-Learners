@@ -61,10 +61,10 @@
         ref="previewAudio"
         :src="recorder.previewUrl.value"
         preload="auto"
-        @play="playing = true"
-        @pause="playing = false"
-        @ended="playing = false"
-        @error="onPlaybackError"
+        @play="onPlayback"
+        @pause="onPlayback"
+        @ended="onPlayback"
+        @error="onPlayback"
       />
       <!-- Persistently mounted polite live region (keeps ticking clock out so screen readers announce transitions cleanly). -->
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ liveStatus }}</span>
@@ -152,8 +152,10 @@ const heading = ref<HTMLHeadingElement | null>(null)
 const stopButton = ref<HTMLButtonElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
 const playButton = ref<HTMLButtonElement | null>(null)
-const { playing, play, pause } = useRecordingPreview(onPlaybackError)
 const playbackFailed = ref(false)
+const { playing, play, pause, onPlayback } = useRecordingPreview(() => {
+  playbackFailed.value = true
+})
 
 onMounted(() => {
   if (focusStayedOrDropped(null)) heading.value?.focus()
@@ -182,11 +184,6 @@ function togglePlayback(): void {
 
 function stopPlayback(): void {
   pause(true)
-}
-
-function onPlaybackError(): void {
-  playing.value = false
-  playbackFailed.value = true
 }
 
 function requestRecording(): void {

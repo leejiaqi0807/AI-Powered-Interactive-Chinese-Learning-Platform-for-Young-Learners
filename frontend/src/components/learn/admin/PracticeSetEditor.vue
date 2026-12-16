@@ -260,6 +260,7 @@ import { practiceChoiceProblem } from '@/utils/answerText'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { formatNumber } from '@/utils/format'
+import { LISTENING_TEXT_REQUIRED_MESSAGE, RIGHT_ANSWER_REQUIRED_MESSAGE } from '@/utils/serverMessageRows/learn'
 import { localizeServerMessage } from '@/utils/serverMessages'
 
 import ListeningQuestionCard from './ListeningQuestionCard.vue'
@@ -381,9 +382,8 @@ function listeningProblem(): FormError | null {
   for (const [item, question] of form.items.entries()) {
     const problem = (field: string, message: string) => ({ item, field, message: () => serverRule(message) })
     if (question.correctIndex === null || !question.options[question.correctIndex])
-      return problem('correct-0', 'Tick exactly one right answer.')
-    if (!question.audioText?.trim())
-      return problem('audio', 'Every listening question needs the Chinese that is read aloud.')
+      return problem('correct-0', RIGHT_ANSWER_REQUIRED_MESSAGE)
+    if (!question.audioText?.trim()) return problem('audio', LISTENING_TEXT_REQUIRED_MESSAGE)
     const issue = practiceChoiceProblem(question.options)
     if (issue) return problem(`answer-${issue.index}`, issue.message)
   }

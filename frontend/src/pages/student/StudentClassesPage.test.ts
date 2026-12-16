@@ -62,6 +62,14 @@ function overview(classes: MyClassCard[], moreClassCount = 7): MyClasses {
   return { classes, moreClassCount }
 }
 
+function queueJoinNotice(): void {
+  queueClassNotice({
+    message: 'Mandarin for Campus Life is in My classes.',
+    targetRoute: 'student-classes',
+    joined: { classId: campus.id, enrolmentId: 37 },
+  })
+}
+
 function mountPage() {
   return mountAtRoute(StudentClassesPage, '/student/classes')
 }
@@ -144,11 +152,7 @@ describe('StudentClassesPage', () => {
   it('shows the toast a join left, and its Undo leaves the class and goes back to Find classes', async () => {
     api.myClasses.mockResolvedValue(overview([entry()]))
     api.leave.mockResolvedValue(undefined)
-    queueClassNotice({
-      message: 'Mandarin for Campus Life is in My classes.',
-      targetRoute: 'student-classes',
-      joined: { classId: 7, enrolmentId: 37 },
-    })
+    queueJoinNotice()
     const { wrapper, router } = await mountPage()
 
     const toast = wrapper.get('[data-testid="toast"]')
@@ -163,11 +167,7 @@ describe('StudentClassesPage', () => {
   it('returns to Find classes when the leave response was lost and the refreshed membership is gone', async () => {
     api.myClasses.mockResolvedValueOnce(overview([entry()])).mockResolvedValueOnce(overview([]))
     api.leave.mockRejectedValue(new Error('Lost response'))
-    queueClassNotice({
-      message: 'Class joined.',
-      targetRoute: 'student-classes',
-      joined: { classId: 7, enrolmentId: 37 },
-    })
+    queueJoinNotice()
     const { wrapper, router } = await mountPage()
     await wrapper.get('[data-testid="toast"] button').trigger('click')
     await flushPromises()
@@ -182,11 +182,7 @@ describe('StudentClassesPage', () => {
       .mockRejectedValueOnce(new Error('still offline'))
       .mockResolvedValueOnce(overview([]))
     api.leave.mockRejectedValueOnce(new Error('lost response'))
-    queueClassNotice({
-      message: 'Class joined.',
-      targetRoute: 'student-classes',
-      joined: { classId: 7, enrolmentId: 37 },
-    })
+    queueJoinNotice()
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="toast"] button').trigger('click')
     await flushPromises()
@@ -206,11 +202,7 @@ describe('StudentClassesPage', () => {
   it('says so and keeps the class when Undo fails', async () => {
     api.myClasses.mockResolvedValue(overview([entry()]))
     api.leave.mockRejectedValue(new Error('offline'))
-    queueClassNotice({
-      message: 'Mandarin for Campus Life is in My classes.',
-      targetRoute: 'student-classes',
-      joined: { classId: 7, enrolmentId: 37 },
-    })
+    queueJoinNotice()
     const { wrapper, router } = await mountPage()
 
     await wrapper.get('[data-testid="toast"] button').trigger('click')
@@ -224,11 +216,7 @@ describe('StudentClassesPage', () => {
     api.myClasses.mockResolvedValue(overview([entry()]))
     const leaving = deferred<void>()
     api.leave.mockReturnValueOnce(leaving.promise)
-    queueClassNotice({
-      message: 'Class joined.',
-      targetRoute: 'student-classes',
-      joined: { classId: 7, enrolmentId: 37 },
-    })
+    queueJoinNotice()
     const { wrapper, router } = await mountPage()
     await wrapper.get('[data-testid="toast"] button').trigger('click')
     wrapper.unmount()
@@ -242,11 +230,7 @@ describe('StudentClassesPage', () => {
     api.myClasses.mockResolvedValue(overview([entry()]))
     const leaving = deferred<void>()
     api.leave.mockReturnValueOnce(leaving.promise)
-    queueClassNotice({
-      message: 'Class joined.',
-      targetRoute: 'student-classes',
-      joined: { classId: 7, enrolmentId: 37 },
-    })
+    queueJoinNotice()
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="toast"] button').trigger('click')
     setAccessToken('different-learner-after-undo')
@@ -258,11 +242,7 @@ describe('StudentClassesPage', () => {
   it.each(['cancelled', 'failed'])('refreshes My classes after Undo when navigation is %s', async (outcome) => {
     api.myClasses.mockResolvedValueOnce(overview([entry()])).mockResolvedValueOnce(overview([], 8))
     api.leave.mockResolvedValue(undefined)
-    queueClassNotice({
-      message: 'Class joined.',
-      targetRoute: 'student-classes',
-      joined: { classId: 7, enrolmentId: 37 },
-    })
+    queueJoinNotice()
     const { wrapper, router } = await mountPage()
     if (outcome === 'cancelled') router.beforeEach(() => false)
     else vi.spyOn(router, 'push').mockRejectedValueOnce(new Error('Page unavailable'))
@@ -282,11 +262,7 @@ describe('StudentClassesPage', () => {
       .mockRejectedValueOnce(new Error('Reload offline'))
       .mockResolvedValueOnce(overview([], 8))
     api.leave.mockResolvedValue(undefined)
-    queueClassNotice({
-      message: 'Class joined.',
-      targetRoute: 'student-classes',
-      joined: { classId: 7, enrolmentId: 37 },
-    })
+    queueJoinNotice()
     const { wrapper, router } = await mountPage()
     vi.spyOn(router, 'push').mockRejectedValueOnce(new Error('Chunk load failed'))
 
@@ -317,11 +293,7 @@ describe('StudentClassesPage', () => {
     async (when) => {
       api.myClasses.mockResolvedValue(overview([entry()]))
       setAccessToken('original-class-session')
-      queueClassNotice({
-        message: 'Class joined.',
-        targetRoute: 'student-classes',
-        joined: { classId: 7, enrolmentId: 37 },
-      })
+      queueJoinNotice()
       if (when === 'before display') setAccessToken('new-class-session')
       const { wrapper } = await mountPage()
       if (when === 'before display') {

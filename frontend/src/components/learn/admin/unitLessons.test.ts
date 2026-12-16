@@ -13,8 +13,8 @@ function translatorFor(locale: 'en' | 'ms' | 'zh-CN') {
     locale,
     messages: {
       [locale]: {
+        ...i18n.global.messages.value[locale],
         adminLearning: adminLearningPathBundle[locale],
-        hsk: i18n.global.messages.value[locale].hsk,
       },
     },
   })

@@ -96,8 +96,7 @@ const stripRef = ref<HTMLElement | null>(null)
 const errorRef = ref<HTMLElement | null>(null)
 
 function retryInvites(): void {
-  invites.data.value = null
-  void invites.reload()
+  void invites.clearAndReload()
 }
 
 /** Called by the parent after Invite admin sends a fresh invitation. */

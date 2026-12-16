@@ -56,7 +56,7 @@
       </div>
       <RouterLink class="btn btn-secondary btn-sm" to="/student/practice">
         <IconGlyph name="practice" :size="16" />
-        {{ t('aiHelper.goToPractice') }}
+        {{ t('common.goToPractice') }}
       </RouterLink>
     </div>
     <DataNotice :error="statusResource.error.value" :on-retry="blocked ? undefined : checkAvailability" />

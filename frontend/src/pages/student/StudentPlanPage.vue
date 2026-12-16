@@ -74,7 +74,7 @@
           <h2 id="plan-path-heading" class="card-title">{{ t('plan.page.yourPath') }}</h2>
           <p v-if="data.progress.status === 'NO_LESSONS'" class="callout" data-testid="no-plan-lessons">
             {{ t('plan.cards.noLessonsHint') }}
-            <RouterLink class="btn btn-link" to="/student/practice">{{ t('plan.cards.openPractice') }}</RouterLink>
+            <RouterLink class="btn btn-link" to="/student/practice">{{ t('common.openPractice') }}</RouterLink>
           </p>
           <PlanPath :plan="data" live :picked="picked" @pick="togglePick" />
           <p v-if="pickError" class="field-error" role="alert" data-testid="pick-error">{{ pickError }}</p>
@@ -398,7 +398,7 @@ const tasks = computed<{ key: string; done: boolean; title: string; meta: string
     }),
 )
 
-const goalSubmission = planGoalSubmission()
+const goalSubmission = planGoalSubmission('active')
 
 function openUpdate(): void {
   if (!data.value || !baselineDraft.value) return
@@ -434,8 +434,7 @@ async function discardChanges(): Promise<void> {
   await nextTick()
   updating.value = false
   if (unconfirmed.value && !isUnmounted()) {
-    resource.replace(null)
-    await resource.reload()
+    await resource.clearAndReload()
   }
 }
 
@@ -445,11 +444,12 @@ function rebuild(): void {
 }
 
 async function saveGoal(): Promise<boolean> {
+  if (!data.value) return false
   rebuilding.value = true
   actionFailure.value = null
   const isStale = guardRequest()
   const target = draft.value
-  const base = data.value?.id
+  const base = data.value.id
   const language = locale.value
   try {
     await whenSaved()

@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { onDeactivated, ref } from 'vue'
+import { onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -43,6 +43,10 @@ defineProps<{ id: string; toggleLabel?: string }>()
 const model = defineModel<string>({ required: true })
 const inputRef = ref<HTMLInputElement | null>(null)
 const visible = ref(false)
+// A form may clear the secret after saving or changing providers without remounting the field.
+watch(model, (value) => {
+  if (!value) visible.value = false
+})
 onDeactivated(() => {
   visible.value = false
 })

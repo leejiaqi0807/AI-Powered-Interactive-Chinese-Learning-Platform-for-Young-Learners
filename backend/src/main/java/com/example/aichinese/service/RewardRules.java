@@ -35,8 +35,8 @@ public final class RewardRules {
     }
 
     /** XP level: floor(total XP / 100) + 1, starting at Level 1. */
-    public static int levelFor(int totalXp) {
-        return Math.max(0, totalXp) / XP_PER_LEVEL + 1;
+    public static int levelFor(long totalXp) {
+        return Math.toIntExact(Math.max(0, totalXp) / XP_PER_LEVEL + 1);
     }
 
     /** XP earned inside the current level, 0 to {@link #XP_PER_LEVEL} - 1. */
@@ -89,8 +89,8 @@ public final class RewardRules {
     }
 
     /** The total XP rank {@code rank} opens at (Rank 1 at 0, Rank 2 at 100, ...). */
-    public static int rankXp(int rank) {
-        return (Math.max(1, rank) - 1) * XP_PER_LEVEL;
+    public static long rankXp(int rank) {
+        return (Math.max(1, rank) - 1L) * XP_PER_LEVEL;
     }
 
     /**

@@ -1,4 +1,4 @@
-import { apiDelete, apiDownload, apiGet, apiPost, apiPut, writeWithReadback } from './request'
+import { apiDelete, apiDownload, apiGet, apiPost, apiPut, withUpdatedAt, writeWithReadback } from './request'
 import type { ClassTopic, PageResponse } from '@/types/api'
 import type {
   ActivityOutcome,
@@ -109,18 +109,21 @@ export const studentClassesApi = {
     })
   },
   saveAnswer(attemptId: number, answer: QuizAnswer, expectedUpdatedAt: string) {
-    return apiPut<SavedAnswer & { updatedAt: string }>(`${STUDENT}/quiz-attempts/${attemptId}/answers`, answer, {
-      params: { expectedUpdatedAt },
-    })
+    return apiPut<SavedAnswer & { updatedAt: string }>(
+      `${STUDENT}/quiz-attempts/${attemptId}/answers`,
+      answer,
+      withUpdatedAt(expectedUpdatedAt),
+    )
   },
   clearAnswer(attemptId: number, questionId: number, expectedUpdatedAt: string) {
-    return apiDelete<{ updatedAt: string }>(`${STUDENT}/quiz-attempts/${attemptId}/answers/${questionId}`, {
-      params: { expectedUpdatedAt },
-    })
+    return apiDelete<{ updatedAt: string }>(
+      `${STUDENT}/quiz-attempts/${attemptId}/answers/${questionId}`,
+      withUpdatedAt(expectedUpdatedAt),
+    )
   },
   /** Throws an open attempt away with its saved answers (leaving the quiz midway); the best score stays. */
   discardAttempt(attemptId: number, expectedUpdatedAt: string) {
-    return apiDelete<void>(`${STUDENT}/quiz-attempts/${attemptId}`, { params: { expectedUpdatedAt } })
+    return apiDelete<void>(`${STUDENT}/quiz-attempts/${attemptId}`, withUpdatedAt(expectedUpdatedAt))
   },
   hint(attemptId: number, questionId: number) {
     return apiPost<{ hint: string }>(`${STUDENT}/quiz-attempts/${attemptId}/hint`, { questionId })

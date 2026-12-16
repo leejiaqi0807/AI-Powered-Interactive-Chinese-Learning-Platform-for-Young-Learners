@@ -50,7 +50,7 @@ const { t } = useLocalMessages({ classCatalogue: classCatalogueMessages })
 const meta = computed(() => {
   const unit = props.card.bestAfterUnit
   return [
-    t('classCatalogue.lessons', props.card.lessonCount),
+    t('common.lessonCount', props.card.lessonCount),
     studyFacts(props.card, t),
     unit ? t('classCatalogue.bestAfterInline', { unit }) : null,
   ]

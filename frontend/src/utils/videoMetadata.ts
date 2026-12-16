@@ -8,8 +8,8 @@ interface VideoMetadata {
 
 /** Reads the picture dimensions and duration exposed by this browser. Unsupported or stalled metadata stays unknown. */
 export function probeVideoMetadata(file: File, signal?: AbortSignal): Promise<VideoMetadata | null> {
+  if (signal?.aborted) return Promise.resolve(null)
   return new Promise((resolve) => {
-    if (signal?.aborted) return resolve(null)
     let url: string
     try {
       url = URL.createObjectURL(file)

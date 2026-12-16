@@ -1,5 +1,9 @@
 const invisibleControls = /[\p{Cc}\p{Cf}]/gu
 
+/** Shared limits for the level check and listening practice editors. */
+export const MIN_ANSWERS = 2
+export const MAX_ANSWERS = 6
+
 /** Choice labels keep their case, width, spacing and tones, as in TextUtils.optionLabelKey. */
 function optionLabelKey(value: string): string {
   return value.replace(invisibleControls, '').trim().normalize('NFC')

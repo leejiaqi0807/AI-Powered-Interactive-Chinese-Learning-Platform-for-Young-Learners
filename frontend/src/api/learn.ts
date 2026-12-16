@@ -44,7 +44,7 @@ import type {
   TodaySummary,
 } from '@/types/learn'
 
-import { apiGet, apiPost, apiPut, withOperationId, withRevision, writeWithReadback } from './request'
+import { apiGet, apiPost, apiPut, withOperationId, withRevision, withUpdatedAt, writeWithReadback } from './request'
 
 /** `/{id}` naming one record of a collection path, or nothing for the collection itself. */
 const idSegment = (id?: number) => (id === undefined ? '' : `/${id}`)
@@ -252,7 +252,7 @@ export const adminLearningApi = {
         apiPost<AdminUnitDetail>(
           `/admin/learning-path/units/${unitId}/${published ? 'publish' : 'unpublish'}`,
           undefined,
-          { params: { expectedUpdatedAt } },
+          withUpdatedAt(expectedUpdatedAt),
         ),
       () => adminLearningApi.unit(unitId),
       (saved) => saved.unit.status === (published ? 'PUBLISHED' : 'DRAFT'),
@@ -290,7 +290,7 @@ export const adminLearningApi = {
         apiPost<LevelCheckQuestionDetail>(
           `/admin/learning-path/level-check-questions/${id}/${published ? 'publish' : 'unpublish'}`,
           undefined,
-          { params: { expectedUpdatedAt } },
+          withUpdatedAt(expectedUpdatedAt),
         ),
       () => adminLearningApi.question(id).then(readbackStatus),
       (saved) => saved.status === (published ? 'PUBLISHED' : 'DRAFT'),
@@ -322,7 +322,7 @@ export const adminLearningApi = {
   ): Promise<StatusChange<AdminPracticeSetDetail>> {
     const path = adminSetPath(type, id)
     return writeWithReadback(
-      () => apiPost<AdminPracticeSetDetail>(`${path}/${action}`, undefined, { params: { expectedUpdatedAt } }),
+      () => apiPost<AdminPracticeSetDetail>(`${path}/${action}`, undefined, withUpdatedAt(expectedUpdatedAt)),
       () => adminLearningApi.practiceSet(type, id).then(readbackStatus),
       (set) => practiceActionStatuses[action].includes(set.status),
     )

@@ -262,13 +262,13 @@ describe('StudentPlanPage', () => {
     )
     expect(wrapper.get('[data-testid="plan-step-5"]').text()).toContain('Best after Unit 2')
     await flushPromises()
-    expect(api.pickClass).toHaveBeenLastCalledWith(23, learningPlan().id)
+    expect(api.pickClass).toHaveBeenLastCalledWith(23, { basePlanId: learningPlan().id, draftOnly: false })
     expect(pick().attributes('aria-pressed')).toBe('true')
 
     // A second click takes it back.
     await pick().trigger('click')
     await flushPromises()
-    expect(api.pickClass).toHaveBeenLastCalledWith(null, learningPlan().id)
+    expect(api.pickClass).toHaveBeenLastCalledWith(null, { basePlanId: learningPlan().id, draftOnly: false })
     expect(pick().attributes('aria-pressed')).toBe('false')
   })
 
@@ -368,8 +368,7 @@ describe('StudentPlanPage', () => {
     expect(api.updateGoal).toHaveBeenCalledWith(
       expect.objectContaining({ reason: 'WORK', pace: 'MINUTES_30_TO_60', deadline: '2026-07-18' }),
       'en',
-      1,
-      expect.any(String),
+      { basePlanId: 1, operationId: expect.any(String), draftOnly: false },
     )
     expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Chat with customers')
@@ -405,12 +404,11 @@ describe('StudentPlanPage', () => {
     )
     await wrapper.get('[data-testid="rebuild"]').trigger('click')
     await flushPromises()
-    expect(api.updateGoal).toHaveBeenCalledWith(
-      expect.objectContaining({ deadline: '2026-11-18' }),
-      'en',
-      1,
-      expect.any(String),
-    )
+    expect(api.updateGoal).toHaveBeenCalledWith(expect.objectContaining({ deadline: '2026-11-18' }), 'en', {
+      basePlanId: 1,
+      operationId: expect.any(String),
+      draftOnly: false,
+    })
   })
 
   it('asks for a new date when the goal date has passed, and rebuilds once one is chosen', async () => {
@@ -437,12 +435,11 @@ describe('StudentPlanPage', () => {
     expect(wrapper.find('[data-testid="deadline-passed"]').exists()).toBe(false)
     await wrapper.get('[data-testid="rebuild"]').trigger('click')
     await flushPromises()
-    expect(api.updateGoal).toHaveBeenCalledWith(
-      expect.objectContaining({ deadline: null }),
-      'en',
-      1,
-      expect.any(String),
-    )
+    expect(api.updateGoal).toHaveBeenCalledWith(expect.objectContaining({ deadline: null }), 'en', {
+      basePlanId: 1,
+      operationId: expect.any(String),
+      draftOnly: false,
+    })
   })
 
   it('keeps a completed plan complete after its goal date', async () => {
@@ -480,12 +477,11 @@ describe('StudentPlanPage', () => {
     await wrapper.get('[data-testid="calendar-use"]').trigger('click')
     await wrapper.get('[data-testid="rebuild"]').trigger('click')
     await flushPromises()
-    expect(api.updateGoal).toHaveBeenCalledWith(
-      expect.objectContaining({ deadline: '2026-11-29' }),
-      'en',
-      1,
-      expect.any(String),
-    )
+    expect(api.updateGoal).toHaveBeenCalledWith(expect.objectContaining({ deadline: '2026-11-29' }), 'en', {
+      basePlanId: 1,
+      operationId: expect.any(String),
+      draftOnly: false,
+    })
   })
 
   it('opens on the plan’s own goal and offers Rebuild my plan only once something changes', async () => {

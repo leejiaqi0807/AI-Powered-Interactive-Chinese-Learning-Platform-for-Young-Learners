@@ -19,6 +19,7 @@ const messages = {
     common: {
       dailyGoal: 'Daily goal',
       dailyGoalOption: '{xp} XP',
+      xpOfGoal: '{xp} / {goal} XP',
       mistakeReward: 'First mistake cleared each day: +{xp} XP',
       checkAnswer: 'Check',
       skip: 'Skip',
@@ -38,6 +39,10 @@ const messages = {
       clearFilters: 'Clear filters',
       open: 'Open',
       openLesson: 'Open lesson',
+      lessonCount: '1 lesson | {count} lessons',
+      questionCount: '1 question | {count} questions',
+      openPractice: 'Open Practice',
+      goToPractice: 'Go to Practice',
       signIn: 'Sign in',
       sending: 'Sending…',
       emailLinksPaused: 'Email links are temporarily unavailable. Please try again later.',
@@ -137,6 +142,7 @@ const messages = {
     common: {
       dailyGoal: 'Matlamat harian',
       dailyGoalOption: '{xp} XP',
+      xpOfGoal: '{xp} / {goal} XP',
       mistakeReward: 'Kesilapan pertama yang dibetulkan setiap hari: +{xp} XP',
       checkAnswer: 'Semak',
       skip: 'Langkau',
@@ -156,6 +162,10 @@ const messages = {
       clearFilters: 'Kosongkan penapis',
       open: 'Buka',
       openLesson: 'Buka pelajaran',
+      lessonCount: '{count} pelajaran',
+      questionCount: '{count} soalan',
+      openPractice: 'Buka Latihan',
+      goToPractice: 'Pergi ke Latihan',
       signIn: 'Log masuk',
       sending: 'Menghantar…',
       emailLinkUnconfirmed:
@@ -256,6 +266,7 @@ const messages = {
     common: {
       dailyGoal: '每日目标',
       dailyGoalOption: '{xp} XP',
+      xpOfGoal: '{xp} / {goal} XP',
       mistakeReward: '每天首次清除错题可得 {xp} XP',
       checkAnswer: '检查',
       skip: '跳过',
@@ -275,6 +286,10 @@ const messages = {
       clearFilters: '清除筛选',
       open: '打开',
       openLesson: '打开课时',
+      lessonCount: '{count} 个课时',
+      questionCount: '{count} 道题',
+      openPractice: '打开练习',
+      goToPractice: '前往练习',
       signIn: '登录',
       sending: '正在发送…',
       emailLinkUnconfirmed:

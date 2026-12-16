@@ -127,7 +127,7 @@ public class SupportService {
         return user;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResponse<LearnerSupport.Ticket> mine(SecurityUserDetails currentUser, int page, int size) {
         Long owner = requireLearner(currentAccount.require(currentUser)).getId();
         var requests = PaginationUtils.readPage(PaginationUtils.newestFirst(page, size),
@@ -136,7 +136,7 @@ public class SupportService {
         return PageResponse.from(requests, request -> ticket(request, now));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public LearnerSupport.Conversation conversation(SecurityUserDetails currentUser, int number) {
         User owner = requireLearner(currentAccount.require(currentUser));
         return conversation(requireOwned(owner, number));
@@ -239,15 +239,25 @@ public class SupportService {
         });
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    /** Read the status and messages in one snapshot without blocking concurrent replies. */
     public SupportRequestDetailResponse get(Long requestId) {
-        SupportRequest request = require(requestId);
-        if (isAutoCloseDue(request, LocalDateTime.now())) {
-            refreshWithWriteLock(request);
+        var detail = transactions.readOnly(() -> {
+            SupportRequest request = require(requestId);
+            return isAutoCloseDue(request, LocalDateTime.now()) ? null : toDetail(request);
+        });
+        if (detail != null) {
+            return detail;
+        }
+        // A reply may have extended the deadline since the read. Lock and recheck in a fresh transaction.
+        return transactions.writeReadCommitted(() -> {
+            SupportRequest request = entityManager.find(SupportRequest.class, requestId, LockModeType.PESSIMISTIC_WRITE);
+            if (request == null) {
+                throw new ResponseStatusException(NOT_FOUND, NOT_FOUND_MESSAGE);
+            }
             expireIfDue(request);
             requestRepository.flush();
-        }
-        return toDetail(request);
+            return toDetail(request);
+        });
     }
 
     /**

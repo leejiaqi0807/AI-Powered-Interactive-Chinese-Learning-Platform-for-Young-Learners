@@ -98,6 +98,9 @@ class QuizScoringTests {
         // 79.59 % must not count as "at least 80 %" (Quiz Star badge).
         assertThat(QuizScoring.percentage(39, 49)).isEqualTo(79);
         assertThat(QuizScoring.percentage(10, 10)).isEqualTo(100);
+        assertThat(QuizScoring.percentage(Long.MAX_VALUE, Long.MAX_VALUE)).isEqualTo(100);
+        assertThat(QuizScoring.percentage(Long.MAX_VALUE - 1, Long.MAX_VALUE)).isEqualTo(99);
+        assertThat(QuizScoring.percentage(Long.MAX_VALUE / 2, Long.MAX_VALUE)).isEqualTo(49);
     }
 
     private static QuizQuestion question(QuizQuestionType type, String correctAnswerText) {

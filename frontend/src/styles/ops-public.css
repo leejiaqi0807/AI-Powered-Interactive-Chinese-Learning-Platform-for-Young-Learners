@@ -199,7 +199,7 @@ body:has(.public-nav) .toast-region {
   z-index: -1;
   border-bottom: 1px solid var(--color-primary-100);
   background:
-    var(--pattern-grid-paper) 50% 0 / var(--pattern-grid-size) var(--pattern-grid-size),
+    var(--pattern-grid-paper) 50% 0 / var(--pattern-grid-size),
     var(--color-primary-50);
 }
 
@@ -1376,7 +1376,7 @@ body:has(.public-nav) .toast-region {
   min-width: 0;
   padding: var(--space-8);
   background:
-    var(--pattern-grid-night) 0 0 / var(--pattern-grid-size) var(--pattern-grid-size),
+    var(--pattern-grid-night) 0 0 / var(--pattern-grid-size),
     var(--surface-brand);
   color: var(--text-on-dark);
 }

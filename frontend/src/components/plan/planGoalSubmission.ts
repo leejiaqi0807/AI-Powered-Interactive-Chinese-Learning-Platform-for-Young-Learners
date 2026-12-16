@@ -23,13 +23,20 @@ export function planSubmission<T>() {
   }
 }
 
-export function planGoalSubmission() {
+export function planGoalSubmission(target: 'draft' | 'active') {
   const submission = planSubmission<{ goal: GoalInput; language: AppLanguage }>()
   return {
     reset: submission.reset,
-    send(draft: GoalDraft, language: AppLanguage, base?: number) {
-      return submission.send([base, goalSignature(draft)], { goal: goalInput(draft), language }, (request, id) =>
-        planApi.updateGoal(request.goal, request.language, base, id),
+    send(draft: GoalDraft, language: AppLanguage, basePlanId: number) {
+      return submission.send(
+        [basePlanId, goalSignature(draft)],
+        { goal: goalInput(draft), language },
+        (request, operationId) =>
+          planApi.updateGoal(request.goal, request.language, {
+            basePlanId,
+            operationId,
+            draftOnly: target === 'draft',
+          }),
       )
     },
   }

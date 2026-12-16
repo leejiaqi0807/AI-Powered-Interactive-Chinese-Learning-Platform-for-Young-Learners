@@ -756,7 +756,7 @@ export const planSetupMessages = {
     },
     retake: {
       reviewTitle: '本次测验结果为 {result}',
-      reviewLead: '你可以保留原等级，或按这次结果更新计划。已完成的课程和进度都会保留。',
+      reviewLead: '你可以保留原等级，或按这次结果更新计划。已完成的课时和学习进度都会保留。',
       unavailable: '当前试题不足，无法估计你的水平。你的学习计划保持不变。',
       keepLevel: '保留 {level}',
       useLevel: '采用 {level}',

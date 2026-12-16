@@ -20,7 +20,8 @@ public class JwtProductionGuard {
 
     private static final Set<String> DEVELOPMENT_SECRETS = Set.of(
             "LocalDevelopmentOnlyJwtSecret1234567890AB",
-            "DemoProfileJwtSecretForFypLocalRun1234567890AB");
+            "DemoProfileJwtSecretForFypLocalRun1234567890AB",
+            "RuntimeStyleJwtSecretForTests1234567890AB");
 
     public JwtProductionGuard(Environment environment, SecurityProperties securityProperties) {
         if (!ProductionProfiles.isActive(environment)) {

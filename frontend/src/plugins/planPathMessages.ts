@@ -10,7 +10,6 @@ type PathStepStatusKey = Exclude<StepStatus, 'IN_MY_CLASSES' | 'OPTIONAL'>
 export const planPathMessages = {
   en: {
     common: {
-      lessons: '1 lesson | {count} lessons',
       practiceSets: '1 practice set | {count} practice sets',
     },
     stepStatus: {
@@ -177,7 +176,6 @@ export const planPathMessages = {
   },
   ms: {
     common: {
-      lessons: '{count} pelajaran',
       practiceSets: '{count} set latihan',
     },
     stepStatus: {
@@ -346,7 +344,6 @@ export const planPathMessages = {
   },
   'zh-CN': {
     common: {
-      lessons: '{count} 节课时',
       practiceSets: '{count} 组练习',
     },
     stepStatus: {
@@ -484,7 +481,7 @@ export const planPathMessages = {
       taskToDo: '待完成',
       learnDone: '学习 · {day}完成',
       learnNext: '学习 · 下一课时 · {minutes} 分钟',
-      classNext: '课程 · {title}',
+      classNext: '课堂 · {title}',
       learnCheckpoint: '学习 · 本级关卡 · {minutes} 分钟',
       aiNote: 'SparkBot 参与制定了这份计划，提出的建议可能有误。学习进度会随你的学习更新。',
       noPlanTitle: '你还没有学习计划',

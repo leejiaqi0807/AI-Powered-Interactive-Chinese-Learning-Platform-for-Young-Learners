@@ -11,7 +11,7 @@ import com.example.aichinese.config.seed.DemoClassContent.LessonSpec;
 import com.example.aichinese.config.seed.DemoClassContent.Option;
 import com.example.aichinese.config.seed.DemoClassContent.Question;
 import com.example.aichinese.config.seed.DemoClassContent.UnitSpec;
-import com.example.aichinese.config.seed.DemoClassContent.Word;
+import com.example.aichinese.config.seed.LessonSeed.Word;
 import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.util.TextUtils;
 

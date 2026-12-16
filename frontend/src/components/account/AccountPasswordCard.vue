@@ -72,6 +72,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import { reloadHintSettings } from '@/composables/useHintSettings'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
@@ -163,9 +164,10 @@ async function changePassword(): Promise<void> {
   const version = getAuthSessionVersion()
   try {
     const response = await accountOpsApi.changePassword({ ...password })
-    // The rotated token is needed by the session even if this page has been left.
-    if (version !== getAuthSessionVersion() || !auth.replaceAccessToken(response.token, version) || isUnmounted())
-      return
+    // A learner can already be on another page that uses the old session's cached hint rules.
+    if (version !== getAuthSessionVersion() || !auth.replaceAccessToken(response.token, version)) return
+    if (auth.roles.includes('STUDENT')) void reloadHintSettings()
+    if (isUnmounted()) return
     Object.assign(password, emptyPassword)
     showPasswords.value = false
     emit('changed')

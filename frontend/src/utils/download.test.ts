@@ -48,6 +48,9 @@ describe('download file name', () => {
     expect(savedName('lesson-notes. ', 'fallback.txt')).toBe('lesson-notes')
     expect(savedName('CON.txt', 'fallback.txt')).toBe('fallback.txt')
     expect(savedName('lpt1', 'fallback.txt')).toBe('fallback.txt')
+    expect(savedName('LPT³.jpg', 'fallback.jpg')).toBe('fallback.jpg')
+    expect(savedName('con .photo.jpg', 'fallback.jpg')).toBe('fallback.jpg')
+    expect(savedName('company.jpg', 'fallback.jpg')).toBe('company.jpg')
     expect(savedName('CON.txt', 'lpt1')).toBe('download')
   })
 
@@ -146,10 +149,10 @@ describe('openFileDownload', () => {
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:test-download-url')
   })
 
-  it('respects a closed preview tab without allocating a URL or forcing a save', async () => {
+  it.each(['image/jpeg', 'application/octet-stream'])('respects a closed preview tab even for %s', async (type) => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     Object.assign(tab, { closed: true })
-    await openFileDownload(async () => ({ blob: new Blob(['photo'], { type: 'image/jpeg' }) }), 'photo')
+    await openFileDownload(async () => ({ blob: new Blob(['photo'], { type }) }), 'photo')
     expect(createObjectURL).not.toHaveBeenCalled()
     expect(click).not.toHaveBeenCalled()
     expect(tab.close).not.toHaveBeenCalled()

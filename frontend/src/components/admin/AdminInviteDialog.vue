@@ -18,7 +18,7 @@
           class="input"
           type="email"
           autocomplete="off"
-          maxlength="150"
+          :maxlength="EMAIL_MAX_LENGTH"
           required
           data-autofocus
           :disabled="inviting"
@@ -69,7 +69,7 @@ import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { isValidEmail } from '@/utils/email'
+import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
 /**
@@ -86,8 +86,8 @@ const { t } = useLocalMessages({ adminUsers: adminUsersMessages })
 const inviteEmail = ref('')
 const inviteField = ref<HTMLInputElement | null>(null)
 /** What is wrong with the address as typed: shown under the field, and Send invite waits until it is fixed. */
-const { error: inviteError, validate: validateInvite } = useFieldCheck(inviteEmail, (value) => {
-  const email = value.trim()
+const normalizedEmail = computed(() => normalizeEmail(inviteEmail.value))
+const { error: inviteError, validate: validateInvite } = useFieldCheck(normalizedEmail, (email) => {
   if (!email) return t('adminUsers.inviteEmailMissing')
   return isValidEmail(email) ? null : t('adminUsers.inviteEmailInvalid', { example: EMAIL_EXAMPLE })
 })
@@ -113,7 +113,7 @@ async function sendInvite(): Promise<void> {
     inviteField.value?.focus()
     return
   }
-  const email = inviteEmail.value.trim().toLowerCase()
+  const email = normalizedEmail.value
   const isStale = guardRequest()
   inviting.value = true
   try {

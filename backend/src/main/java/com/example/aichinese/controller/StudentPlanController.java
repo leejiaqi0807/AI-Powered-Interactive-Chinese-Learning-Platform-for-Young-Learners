@@ -88,7 +88,7 @@ public class StudentPlanController {
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @Valid @RequestBody PlanRequests.ClassPickRequest request,
             @RequestParam(required = false) Long basePlanId) {
-        return ApiResponse.success("Class order saved.", planService.pickClass(currentUser, request.classId(), basePlanId));
+        return ApiResponse.success("Class order saved.", planService.pickClass(currentUser, request, basePlanId));
     }
 
     /** Each step checks the signed answer history. A database receipt prevents retries from counting an answer twice. */

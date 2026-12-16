@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LocationQuery, RouteMeta } from 'vue-router'
 
+import { testRouter } from '@/test/routes'
+
 import { type GuardAuthState, resolveNavigation } from './guard'
 
 function route(name: string, fullPath: string, meta: RouteMeta = {}, query: LocationQuery = {}) {
-  return { name, fullPath, meta, query, params: {} }
+  return { name, path: fullPath.split(/[?#]/, 1)[0]!, fullPath, meta, query, params: {} }
 }
 
 function authState(overrides: Partial<GuardAuthState> = {}): GuardAuthState {
@@ -21,6 +23,20 @@ const adminUsers = route('admin-users', '/admin/users', { roles: ['ADMIN'] })
 const adminClass = route('admin-class', '/admin/content/classes/4', { roles: ['ADMIN'] })
 
 describe('router role guard (FRAUTH11)', () => {
+  it.each([
+    ['/Student/Practice/Mistakes', '/student/practice/mistakes', 'STUDENT'],
+    ['/student/AI/Story', '/student/ai/story', 'STUDENT'],
+    ['/admin/Content/classes/4/lessons/7/Quiz', '/admin/content/classes/4/lessons/7/quiz', 'ADMIN'],
+  ] as const)('opens the intended tab for %s and preserves query and fragment case', async (input, path, role) => {
+    const router = await testRouter('/')
+    const auth = authState({ isAuthenticated: true, roles: [role] })
+    router.beforeEach((to) => resolveNavigation(to, auth))
+    const suffix = '?source=LEARN#Review'
+    await router.push(input + suffix)
+    expect(router.currentRoute.value.fullPath).toBe(path + suffix)
+    expect(auth.bootstrap).toHaveBeenCalledOnce()
+  })
+
   it('lets anyone open public pages after bootstrapping the session', async () => {
     const auth = authState()
     await expect(resolveNavigation(route('classes', '/classes'), auth)).resolves.toBe(true)

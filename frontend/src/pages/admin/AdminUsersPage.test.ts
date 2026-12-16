@@ -5,7 +5,7 @@ import type { PageResponse } from '@/types/api'
 import type { AdminInvite, AdminUserDetail, AdminUserListItem, AdminUserQuery, AuditEntry } from '@/types/ops'
 
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred, pageOf } from '@/test/helpers'
+import { buttonNamed, deferred, EXPANDING_EMAIL, pageOf } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 
@@ -522,8 +522,12 @@ describe('AdminUsersPage', () => {
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=7')
     const message = 'This account changed. Review the latest details before changing access.'
     usersApi.deactivate.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
-    usersApi.get.mockResolvedValue(detailOf(farah, { updatedAt: 'v3', active: false }))
+    const refresh = deferred<AdminUserDetail>()
+    usersApi.get.mockReturnValueOnce(refresh.promise)
     await submitAccessChange(wrapper, 'deactivate', 'Review')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-users-deactivate"]').exists()).toBe(false)
+    refresh.resolve(detailOf(farah, { updatedAt: 'v3', active: false }))
     await flushPromises()
     expect(usersApi.deactivate).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="admin-users-status-dialog"]').exists()).toBe(false)
@@ -667,6 +671,8 @@ describe('AdminUsersPage', () => {
     await wrapper.get('#admin-users-invite-form').trigger('submit')
     expect(wrapper.get('#admin-users-invite-error').text()).toBe('Enter a full email address, like name@example.com.')
     expect(wrapper.get('[data-testid="admin-users-send-invite"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="admin-users-invite-email"]').setValue(EXPANDING_EMAIL)
+    await wrapper.get('#admin-users-invite-form').trigger('submit')
     expect(usersApi.invite).not.toHaveBeenCalled()
 
     usersApi.invites.mockResolvedValue([inviteForMei])

@@ -13,7 +13,7 @@ const PREVIEW_URL_LIFETIME_MS = 60_000
 const SAVE_URL_LIFETIME_MS = 1000
 /** The longest extension (dot included) kept on a shortened file name; anything longer is part of the name. */
 const MAX_KEPT_EXTENSION_LENGTH = 16
-const WINDOWS_RESERVED_DEVICE_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
+const WINDOWS_RESERVED_DEVICE_NAMES = /^(?:con|prn|aux|nul|(?:com|lpt)[1-9¹²³]) *(?:\.|$)/i
 
 /** PDFs, PNGs and JPEGs can open in a preview tab. */
 export function canPreviewFile(blob: Blob): boolean {
@@ -35,10 +35,9 @@ export async function openFileDownload(
   let download: BlobDownloadPayload
   try {
     download = await load()
-    if (cancelled?.()) return
+    // Closing the waiting tab also cancels the fallback save for a file the browser cannot preview.
+    if (tab?.closed || cancelled?.()) return
     if (tab && canPreviewFile(download.blob)) {
-      // User closed the preview tab before the download finished: cancel instead of forcing a file download.
-      if (tab.closed) return
       const url = URL.createObjectURL(download.blob)
       try {
         tab.location.href = url

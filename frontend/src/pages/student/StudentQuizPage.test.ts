@@ -150,6 +150,21 @@ function mountQuiz(path = '/student/quiz/9') {
   return mountAtRoute(StudentQuizPage, path)
 }
 
+function mountListeningQuiz(play: () => Promise<void>) {
+  vi.stubGlobal(
+    'Audio',
+    class {
+      play = play
+      pause() {}
+    },
+  )
+  api.startQuiz.mockResolvedValue({
+    ...session,
+    questions: [{ ...listeningQuestion, audioUrl: 'https://example.com/hello.mp3' }],
+  })
+  return mountQuiz()
+}
+
 function typedSession(): QuizSession {
   return { ...session, questions: [{ ...choiceQuestion, type: 'FILL_BLANK', hasHint: false, options: [] }] }
 }
@@ -922,24 +937,35 @@ describe('StudentQuizPage', () => {
     expect(wrapper.find('[data-testid="quiz-option-101"]').exists()).toBe(true)
   })
 
+  it('keeps the reload action for an answer conflict through audio failure and retry', async () => {
+    const play = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
+    api.saveAnswer.mockRejectedValueOnce({ response: { status: 409 } })
+    const { wrapper } = await mountListeningQuiz(play)
+    await wrapper.get('[data-testid="quiz-option-201"]').trigger('click')
+    await flushPromises()
+    const reload = '[data-testid="quiz-reload"]'
+    expect(wrapper.find(reload).exists()).toBe(true)
+    const audio = buttonNamed(wrapper, 'Play audio')
+    await audio.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('The audio could not be played.')
+    expect(wrapper.find(reload).exists()).toBe(true)
+    await audio.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('The audio could not be played.')
+    api.attemptState.mockResolvedValue(result)
+    await wrapper.get(reload).trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="quiz-result"]').exists()).toBe(true)
+  })
+
   it('reports only a clip that failed, not one stopped before it started', async () => {
     const failPlay: ((reason: unknown) => void)[] = []
-    vi.stubGlobal(
-      'Audio',
-      class {
-        play() {
-          const played = deferred<void>()
-          failPlay.push(played.reject)
-          return played.promise
-        }
-        pause() {}
-      },
-    )
-    api.startQuiz.mockResolvedValue({
-      ...session,
-      questions: [{ ...listeningQuestion, audioUrl: 'https://example.com/hello.mp3' }],
+    const { wrapper } = await mountListeningQuiz(() => {
+      const played = deferred<void>()
+      failPlay.push(played.reject)
+      return played.promise
     })
-    const { wrapper } = await mountQuiz()
 
     // Played again while the first clip still loads: the browser rejects the first one's play() as aborted.
     await buttonNamed(wrapper, 'Play audio').trigger('click')
@@ -960,18 +986,7 @@ describe('StudentQuizPage', () => {
         throw new DOMException('Not supported', 'NotSupportedError')
       })
       .mockResolvedValue(undefined)
-    vi.stubGlobal(
-      'Audio',
-      class {
-        play = play
-        pause() {}
-      },
-    )
-    api.startQuiz.mockResolvedValue({
-      ...session,
-      questions: [{ ...listeningQuestion, audioUrl: 'https://example.com/hello.mp3' }],
-    })
-    const { wrapper } = await mountQuiz()
+    const { wrapper } = await mountListeningQuiz(play)
     const button = buttonNamed(wrapper, 'Play audio')
     await button.trigger('click')
     expect(wrapper.text()).toContain('The audio could not be played.')

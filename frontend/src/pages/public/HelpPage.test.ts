@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
-import { deferred, toastMessageStub } from '@/test/helpers'
+import { deferred, EXPANDING_EMAIL, toastMessageStub } from '@/test/helpers'
 
 const mocks = vi.hoisted(() => ({ sendHelpMessage: vi.fn(), platformSettings: vi.fn(), roles: [] as string[] }))
 const router = vi.hoisted(() => ({ route: { query: {} as Record<string, unknown>, hash: '' } }))
@@ -183,6 +183,15 @@ describe('HelpPage (FRSUP01)', () => {
     expect(wrapper.get('#help-message-error').text()).toBe('Describe what happened so we can help.')
     expect(wrapper.get('#help-message').attributes('aria-describedby')).toBe('help-message-error help-message-hint')
     expect(wrapper.get(SEND).attributes('disabled')).toBeDefined()
+  })
+
+  it('checks the length of the submitted address before opening a ticket', async () => {
+    const wrapper = mountPage()
+    await fillForm(wrapper)
+    await wrapper.get('#help-email').setValue(EXPANDING_EMAIL)
+    await sendForm(wrapper)
+    expect(mocks.sendHelpMessage).not.toHaveBeenCalled()
+    expect(wrapper.get('#help-email').attributes('aria-invalid')).toBe('true')
   })
 
   it('checks the visitor form before sending anything', async () => {

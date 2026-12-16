@@ -39,6 +39,17 @@ public final class StubHttpServer implements AutoCloseable {
         return new StubHttpServer(path, handler);
     }
 
+    /** Hold the response open until the test closes the server and interrupts its handlers. */
+    public static StubHttpServer stalled(String path) throws IOException {
+        return start(path, exchange -> {
+            try (exchange) {
+                Thread.sleep(10_000);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
     /** The {@code http://127.0.0.1:port} base URL of the server. */
     public String baseUrl() {
         return "http://127.0.0.1:" + server.getAddress().getPort();

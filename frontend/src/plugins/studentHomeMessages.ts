@@ -1,5 +1,7 @@
 import type { PlanStatus } from '@/types/plan'
 
+import { planSummaryMessages } from './planSummaryMessages'
+
 /** The learner Home: goal strip, the next lesson, today's plan and the first week. */
 export const studentHomeMessages = {
   en: {
@@ -19,7 +21,7 @@ export const studentHomeMessages = {
       ON_TRACK: 'Week {week} of {total} · on track',
       BEHIND: 'Week {week} of {total} · behind',
       COMPLETE: 'Week {week} of {total} · plan complete',
-      NO_LESSONS: 'No lessons currently in this plan',
+      NO_LESSONS: planSummaryMessages.en.status.NO_LESSONS,
     } satisfies Record<PlanStatus, string>,
     adjustPlan: 'Adjust plan',
     behindDate:
@@ -58,10 +60,8 @@ export const studentHomeMessages = {
     startUnit: 'Start Unit {number}',
     pathDoneTitle: 'You finished the Learn path!',
     pathDoneText: 'Keep your Mandarin fresh with Practice and the Mistakes review.',
-    openPractice: 'Open Practice',
     todaysPlan: 'Today’s plan',
     today: 'Today',
-    xpOfGoal: '{xp} / {goal} XP',
     todayXp: 'Today’s XP',
     anytime: 'Anytime',
     then: 'Then',
@@ -77,7 +77,6 @@ export const studentHomeMessages = {
     classFromWeek: 'Class · from week {week} · no XP',
     viewClass: 'View class',
     joinedClass: 'Class · {title} · no XP',
-    openLesson: 'Open lesson',
     firstWeek: 'Your first week',
     tryPractice: 'Try a practice set',
     tryPracticeMeta: 'Practice · flashcards, listening and more',
@@ -107,7 +106,7 @@ export const studentHomeMessages = {
       ON_TRACK: 'Minggu {week} daripada {total} · mengikut jadual',
       BEHIND: 'Minggu {week} daripada {total} · ketinggalan',
       COMPLETE: 'Minggu {week} daripada {total} · pelan selesai',
-      NO_LESSONS: 'Tiada pelajaran dalam pelan ini buat masa ini',
+      NO_LESSONS: planSummaryMessages.ms.status.NO_LESSONS,
     } satisfies Record<PlanStatus, string>,
     adjustPlan: 'Laraskan pelan',
     behindDate:
@@ -144,10 +143,8 @@ export const studentHomeMessages = {
     startUnit: 'Mula Unit {number}',
     pathDoneTitle: 'Anda telah menamatkan laluan Belajar!',
     pathDoneText: 'Kekalkan bahasa Mandarin anda dengan Latihan dan ulang kaji Kesilapan.',
-    openPractice: 'Buka Latihan',
     todaysPlan: 'Pelan hari ini',
     today: 'Hari ini',
-    xpOfGoal: '{xp} / {goal} XP',
     todayXp: 'XP hari ini',
     anytime: 'Bila-bila masa',
     then: 'Kemudian',
@@ -163,7 +160,6 @@ export const studentHomeMessages = {
     classFromWeek: 'Kelas · dari minggu {week} · tiada XP',
     viewClass: 'Lihat kelas',
     joinedClass: 'Kelas · {title} · tiada XP',
-    openLesson: 'Buka pelajaran',
     firstWeek: 'Minggu pertama anda',
     tryPractice: 'Cuba satu set latihan',
     tryPracticeMeta: 'Latihan · kad imbas, mendengar dan lain-lain',
@@ -193,7 +189,7 @@ export const studentHomeMessages = {
       ON_TRACK: '第 {week} 周，共 {total} 周 · 进度正常',
       BEHIND: '第 {week} 周，共 {total} 周 · 落后',
       COMPLETE: '第 {week} 周，共 {total} 周 · 计划已完成',
-      NO_LESSONS: '计划内暂无可学课程',
+      NO_LESSONS: planSummaryMessages['zh-CN'].status.NO_LESSONS,
     } satisfies Record<PlanStatus, string>,
     adjustPlan: '调整计划',
     behindDate: '你落后了 {count} 个学习日。你可以在学习进度中查看学习记录，也可以把目标日期改到 {date}。',
@@ -227,10 +223,8 @@ export const studentHomeMessages = {
     startUnit: '开始第 {number} 单元',
     pathDoneTitle: '你已经完成了学习路径！',
     pathDoneText: '用练习和错题复习来保持你的中文水平。',
-    openPractice: '打开练习',
     todaysPlan: '今天的计划',
     today: '今天',
-    xpOfGoal: '{xp} / {goal} XP',
     todayXp: '今天的 XP',
     anytime: '随时',
     then: '然后',
@@ -246,7 +240,6 @@ export const studentHomeMessages = {
     classFromWeek: '课堂 · 第 {week} 周起 · 无 XP',
     viewClass: '查看课堂',
     joinedClass: '课堂 · {title} · 无 XP',
-    openLesson: '打开课程',
     firstWeek: '你的第一周',
     tryPractice: '试试一组练习',
     tryPracticeMeta: '练习 · 闪卡、听力等',

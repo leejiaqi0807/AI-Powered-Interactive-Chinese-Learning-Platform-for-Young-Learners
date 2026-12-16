@@ -19,6 +19,18 @@ export default defineConfig(({ mode }) => {
       unstubEnvs: true,
     },
     build: {
+      // Cache startup dependencies separately and load shared controls together. Pages and the video SDK stay lazy.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'vendor', tags: ['$initial'], test: /node_modules/ },
+              { name: 'app', tags: ['$initial'] },
+              { name: 'ui', test: /[/\\]components[/\\]common[/\\]/, minShareCount: 2 },
+            ],
+          },
+        },
+      },
       // The prebuilt @tavus/embed SDK ships as one module, loaded only when a live video call starts.
       chunkSizeWarningLimit: 1000,
     },

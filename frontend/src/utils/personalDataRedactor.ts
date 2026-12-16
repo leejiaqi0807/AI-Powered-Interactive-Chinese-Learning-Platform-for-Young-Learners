@@ -7,8 +7,12 @@ const EMAIL_PLACEHOLDER = '[EMAIL]'
 const PHONE_PLACEHOLDER = '[PHONE]'
 const ID_NUMBER_PLACEHOLDER = '[ID_NUMBER]'
 
-// Keep adjoining Chinese prose. A Han run ending at @ can itself be a mailbox.
-const MAILBOX_CHAR = "(?:(?!\\p{Script=Han})[\\p{L}\\p{M}\\p{Nd}.．＋＿－!#$%&'*+/=?^_`{|}~-])"
+// Keep Chinese prose before a Latin mailbox, but include Han names followed by digits, punctuation or @.
+const MAILBOX_CHAR = "[\\p{L}\\p{M}\\p{Nd}.．＋＿－!#$%&'*+/=?^_`{|}~-]"
+const NON_HAN = `(?:(?!\\p{Script=Han})${MAILBOX_CHAR})`
+const MAILBOX =
+  `(?<!${NON_HAN})${NON_HAN}+(?:\\p{Script=Han}${MAILBOX_CHAR}{0,63})?` +
+  `|(?<!\\p{Script=Han})\\p{Script=Han}+(?!\\p{L})${MAILBOX_CHAR}{0,64}`
 const DOMAIN_CHAR = '[\\p{L}\\p{M}\\p{Nd}－-]'
 const QUOTED_MAILBOX = /"(?:[^"\\\r\n]|\\[^\r\n]){1,64}"/.source
 const DOTTED_DOMAIN =
@@ -18,8 +22,7 @@ const ADDRESS_LITERAL = '\\[(?:[0-9]{1,3}(?:\\.[0-9]{1,3}){3}|[iI][pP][vV]6:[0-9
 // A local mail domain is one label. Keep adjoining Chinese prose and avoid matching the start of a dotted domain.
 const LOCAL_DOMAIN = `(?:[\\p{Script=Latin}\\p{M}\\p{Nd}－-]{1,63}(?=\\p{Script=Han})|${DOMAIN_CHAR}{1,63}(?!${DOMAIN_CHAR}|[.．]${DOMAIN_CHAR}))`
 const EMAIL_PATTERN = new RegExp(
-  `(?:${QUOTED_MAILBOX}|(?<!${MAILBOX_CHAR})${MAILBOX_CHAR}+|(?<!\\p{Script=Han})\\p{Script=Han}+)[@＠]` +
-    `(?:${ADDRESS_LITERAL}|${DOTTED_DOMAIN}|${LOCAL_DOMAIN})`,
+  `(?:${QUOTED_MAILBOX}|${MAILBOX})[@＠]` + `(?:${ADDRESS_LITERAL}|${DOTTED_DOMAIN}|${LOCAL_DOMAIN})`,
   'gu',
 )
 // Match Unicode decimal digits (\p{Nd}) to mirror Java's Pattern.UNICODE_CHARACTER_CLASS \d (including full-width IME digits).
@@ -30,10 +33,15 @@ const NRIC_PATTERN = new RegExp(
   `(?<![${DIGIT}+＋\\p{Pd}])(?:${DIGIT}{6}${SEP}${DIGIT}{2}${SEP}${DIGIT}{4}|${DIGIT}{12})(?![${DIGIT}\\p{Pd}])`,
   'gu',
 )
+const PHONE_GROUPS = `(?:${SEP}?${DIGIT}{3,4}){2}`
+const INTERNATIONAL =
+  `[+＋]${DIGIT}{1,3}${SEP}?(?:[(（][0０][)）]${SEP}?)?` +
+  `(?:(?:[(（]${DIGIT}{1,4}[)）]|${DIGIT}{1,4})${PHONE_GROUPS}|${DIGIT}{4}${SEP}?${DIGIT}{4})`
 const PHONE_PATTERN = new RegExp(
   `(?<![A-Za-z${DIGIT}+＋])(?:` +
-    `[+＋]${DIGIT}{1,3}${SEP}?(?:(?:[(（]${DIGIT}{1,4}[)）]|${DIGIT}{1,4})(?:${SEP}?${DIGIT}{3,4}){2}|${DIGIT}{4}${SEP}?${DIGIT}{4})` +
-    `|(?:[(（]${DIGIT}{2,4}[)）]|${DIGIT}{2,4})(?:${SEP}?${DIGIT}{3,4}){2}` +
+    INTERNATIONAL +
+    `|(?:[(（]${DIGIT}{2,4}[)）]|${DIGIT}{2,4})${PHONE_GROUPS}` +
+    `|[689６８９]${DIGIT}{3}${SEP}${DIGIT}{4}` +
     `)(?![A-Za-z${DIGIT}])`,
   'gu',
 )

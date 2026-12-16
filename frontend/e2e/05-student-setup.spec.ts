@@ -70,14 +70,20 @@ async function startMyPath(page: Page): Promise<void> {
   await expect(sidebar(page)).toBeVisible()
 }
 
+async function reachLevelPicker(page: Page, reason: 'TRAVEL' | 'STUDY' = 'TRAVEL'): Promise<Locator> {
+  const next = page.getByTestId('setup-primary')
+  await next.click()
+  await page.locator(`[data-value="${reason}"]`).click()
+  await next.click()
+  await next.click()
+  await page.getByTestId('date-none').click()
+  await next.click()
+  await expect(page.getByTestId('self-level-choices')).toBeVisible()
+  return next
+}
+
 async function buildSetupDraft(tab: Page, reason: 'TRAVEL' | 'STUDY'): Promise<void> {
-  const next = tab.getByTestId('setup-primary')
-  await next.click()
-  await tab.locator(`[data-value="${reason}"]`).click()
-  await next.click()
-  await next.click()
-  await tab.getByTestId('date-none').click()
-  await next.click()
+  const next = await reachLevelPicker(tab, reason)
   await tab.locator('[data-value="NEW"]').click()
   await next.click()
   await next.click()
@@ -322,18 +328,6 @@ test('a learner who picks No date gets a plan that follows her daily time', asyn
   // Without a date, the plan's weeks come from her daily time.
   await expect(homeGoal.getByText(/^Week \d+ of \d+ · /)).toHaveText(/^Week 1 of \d+ · just started$/)
 })
-
-async function reachLevelPicker(page: Page): Promise<Locator> {
-  const next = page.getByTestId('setup-primary')
-  await next.click()
-  await page.locator('[data-value="TRAVEL"]').click()
-  await next.click()
-  await next.click()
-  await page.getByTestId('date-none').click()
-  await next.click()
-  await expect(page.getByTestId('self-level-choices')).toBeVisible()
-  return next
-}
 
 test('an admin editing the current question lets the learner restart without scoring an unseen prompt', async ({
   page,

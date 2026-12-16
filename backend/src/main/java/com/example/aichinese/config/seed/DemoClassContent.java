@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
+import com.example.aichinese.config.seed.LessonSeed.Word;
 import com.example.aichinese.entity.enums.QuizQuestionType;
 
 /**
@@ -19,12 +20,6 @@ import com.example.aichinese.entity.enums.QuizQuestionType;
 final class DemoClassContent {
 
     private DemoClassContent() {
-    }
-
-    record Word(String chinese, String pinyin, String meaning) {
-        String explanation() {
-            return chinese + " (" + pinyin + ") means “" + meaning + "”.";
-        }
     }
 
     /** The situation question: what the student is in, and which key phrase is the one clearly best reply. */

@@ -1,6 +1,5 @@
 package com.example.aichinese.entity.enums;
 
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Optional;
@@ -25,8 +24,11 @@ public final class EnumLookups {
             return Optional.empty();
         }
         String key = value.strip().toUpperCase(Locale.ROOT);
-        return Arrays.stream(type.getEnumConstants())
-                .filter(constant -> constant.name().equals(key))
-                .findFirst();
+        for (E constant : type.getEnumConstants()) {
+            if (constant.name().equals(key)) {
+                return Optional.of(constant);
+            }
+        }
+        return Optional.empty();
     }
 }

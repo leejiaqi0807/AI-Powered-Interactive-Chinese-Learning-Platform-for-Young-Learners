@@ -9,11 +9,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.util.Base64;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -107,31 +107,10 @@ class OpenAiResponsesAiProviderClientTests {
     }
 
     @Test
-    @org.junit.jupiter.api.Timeout(value = 10, unit = java.util.concurrent.TimeUnit.SECONDS)
-    void slowProviderTimesOutWithAControlledFailureWithinTheConfiguredTimeout() throws Exception {
-        // Proposal Table 6.2 "AI - timeouts": the stub never answers so the client must give up at its 1 s timeout.
-        CountDownLatch hang = new CountDownLatch(1);
-        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> {
-            try {
-                hang.await(10, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        })) {
-            AiProperties properties = properties(server);
-            properties.setTimeoutSeconds(1);
-            long started = System.nanoTime();
-
-            AiProviderResult result = generate(properties, prompt(false));
-
-            long elapsedMillis = (System.nanoTime() - started) / 1_000_000L;
-            assertThat(result.success()).isFalse();
-            assertThat(result.text()).isNull();
-            assertThat(result.errorSummary()).isEqualTo("Provider request failed or timed out.");
-            // A connection failure has the same summary, so the lower bound shows the call waited for the timeout.
-            assertThat(elapsedMillis).as("the call waits for the configured 1 s timeout").isBetween(900L, 5_000L);
-        } finally {
-            hang.countDown();
+    @Timeout(10)
+    void slowProviderTimesOutWithAControlledFailure() throws Exception {
+        try (StubHttpServer server = StubHttpServer.stalled(RESPONSES_PATH)) {
+            AiTestSupport.assertProviderTimeout(properties(server), prompt(false));
         }
     }
 
@@ -140,11 +119,10 @@ class OpenAiResponsesAiProviderClientTests {
      * chat stream and the browser stop waiting soon after it. {@code HttpAiProviderClientTests} covers the deadline itself.
      */
     @Test
-    @org.junit.jupiter.api.Timeout(value = 10, unit = java.util.concurrent.TimeUnit.SECONDS)
+    @Timeout(10)
     void aReplyThatTricklesInIsCutOffAtTheTotalDeadline() throws Exception {
         AtomicInteger chunksSent = new AtomicInteger();
         try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> {
-            byte[] filler = " ".getBytes(java.nio.charset.StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             try (exchange) {
                 exchange.sendResponseHeaders(200, 0);
@@ -153,7 +131,7 @@ class OpenAiResponsesAiProviderClientTests {
                 chunksSent.incrementAndGet();
                 for (int i = 0; i < 50 && !Thread.currentThread().isInterrupted(); i++) {
                     Thread.sleep(200L);
-                    exchange.getResponseBody().write(filler);
+                    exchange.getResponseBody().write(' ');
                     exchange.getResponseBody().flush();
                     chunksSent.incrementAndGet();
                 }
@@ -163,18 +141,8 @@ class OpenAiResponsesAiProviderClientTests {
                 // The client has already given up.
             }
         })) {
-            AiProperties properties = properties(server);
-            properties.setTimeoutSeconds(1);
-            long started = System.nanoTime();
-
-            AiProviderResult result = generate(properties, prompt(false));
-
-            long elapsedMillis = (System.nanoTime() - started) / 1_000_000L;
-            assertThat(result.success()).isFalse();
-            assertThat(result.errorSummary()).isEqualTo("Provider request failed or timed out.");
+            AiTestSupport.assertProviderTimeout(properties(server), prompt(false));
             assertThat(chunksSent.get()).as("server actually started trickling chunks").isGreaterThanOrEqualTo(2);
-            assertThat(elapsedMillis).as("waits until the 1 s deadline rather than failing immediately or hanging")
-                    .isBetween(900L, 5_000L);
         }
     }
 

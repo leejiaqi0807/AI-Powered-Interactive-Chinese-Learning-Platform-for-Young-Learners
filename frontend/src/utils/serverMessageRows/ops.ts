@@ -147,7 +147,7 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
   [
     'This request changed. Review its latest status before continuing.',
     'Permintaan ini telah berubah. Semak status terkini sebelum meneruskan.',
-    '这条工单已更新，请先核对最新状态。',
+    '这条支持请求已更新，请先核对最新状态。',
   ],
   [
     'Only a solved request can be reopened.',

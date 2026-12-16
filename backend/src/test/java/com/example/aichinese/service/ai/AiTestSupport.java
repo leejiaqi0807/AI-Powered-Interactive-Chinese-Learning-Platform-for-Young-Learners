@@ -1,10 +1,12 @@
 package com.example.aichinese.service.ai;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.mockito.Mockito;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -27,6 +29,16 @@ public final class AiTestSupport {
         try (var client = new AiProviderClient(properties, new RestTemplateBuilder())) {
             return client.generateText(target(properties), prompt);
         }
+    }
+
+    /** A connection failure shares the same summary. The lower bound verifies the client waited for its deadline. */
+    public static void assertProviderTimeout(AiProperties properties, AiProviderPrompt prompt) {
+        properties.setTimeoutSeconds(1);
+        long started = System.nanoTime();
+        AiProviderResult result = generate(properties, prompt);
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        assertThat(result).isEqualTo(AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR));
+        assertThat(elapsedMillis).as("provider call with a 1 s timeout").isBetween(900L, 5_000L);
     }
 
     public static AiCredentialCipher cipher() {

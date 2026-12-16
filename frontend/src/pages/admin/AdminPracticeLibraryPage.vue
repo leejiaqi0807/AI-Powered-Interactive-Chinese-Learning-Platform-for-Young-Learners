@@ -441,7 +441,7 @@ async function runAction(
     if (!isStale()) {
       showActionFailure(target, reason)
       if (apiErrorStatus(reason) === 409) {
-        if (inDrawer(target)) void details.reload()
+        if (inDrawer(target)) void details.clearAndReload()
         await library.reload()
       }
     }

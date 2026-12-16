@@ -101,6 +101,26 @@ test('retries a protected link after both session restoration and service health
   await expect(sidebar(page)).toBeVisible()
 })
 
+test('a service outage after sign-in lets the learner return to the interrupted page', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 503\b/)
+  await signIn(page, E2E_ACCOUNTS.student)
+  const target = '/student/learn?unit=2'
+  for (const endpoint of ['students/learn/path', 'health']) {
+    await page.route(`**/api/v1/${endpoint}`, (route) => route.fulfill({ status: 503, json: { success: false } }), {
+      times: 1,
+    })
+  }
+  await page.goto(target)
+  await expect(page.getByRole('heading', { name: 'Can’t reach MandarinSpark' })).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('redirect')).toBe(target)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page).toHaveURL(target)
+  await expect(page.getByRole('heading', { name: 'HSK 1 (Basic)' })).toBeVisible()
+})
+
 /** A section root has exactly one h1, named after the page but only there for assistive technology (sr-only). */
 async function expectHiddenPageTitle(page: Page, title: string): Promise<void> {
   const heading = page.getByRole('heading', { level: 1 })

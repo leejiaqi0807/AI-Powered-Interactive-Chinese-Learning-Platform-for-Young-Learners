@@ -32,7 +32,7 @@
         spacious
       >
         <template #actions>
-          <RouterLink class="btn btn-primary" :to="listRoute">{{ t('learn.goToPractice') }}</RouterLink>
+          <RouterLink class="btn btn-primary" :to="listRoute">{{ t('common.goToPractice') }}</RouterLink>
         </template>
       </StatePanel>
 
@@ -65,7 +65,7 @@
         v-else-if="question"
         v-model="answer"
         :question="question"
-        :locked="checking || check !== null"
+        :locked="checking || check !== null || reviewOutdated"
         :check="check"
         :context="contextLine"
         :ruled-out="hint.ruledOut.value"
@@ -75,6 +75,7 @@
         <span>{{ reviewError }}</span>
         <button
           v-if="reviewOutdated"
+          ref="reloadButton"
           class="btn btn-secondary btn-sm"
           type="button"
           data-testid="review-reload"
@@ -115,7 +116,7 @@
       </template>
     </FocusFooter>
     <CheckBar
-      v-else-if="question"
+      v-else-if="question && !reviewOutdated"
       :check="check"
       :can-check="answer !== null"
       :checking="checking"
@@ -131,7 +132,6 @@
       <!-- As in a lesson: SparkBot's hint takes the footer's middle once the learner is stuck; until then, the keys. -->
       <template #middle>
         <QuestionHint
-          v-if="!reviewOutdated"
           :question="question"
           :hint="hint"
           :report-context="`MISTAKE #${question.id}`"
@@ -208,6 +208,7 @@ watch(source, () => {
   if (route.name === 'student-practice-review') reloadBatch()
 })
 const leaving = ref(false)
+const reloadButton = ref<HTMLButtonElement | null>(null)
 const doneHeading = ref<HTMLElement | null>(null)
 
 const questions = computed(() => review.data.value?.questions ?? [])
@@ -237,12 +238,17 @@ const {
   grade: (answer, position) => mistakesApi.check(withVersion(answer, position)),
   saveResult: (answers, key) => mistakesApi.complete(answers.map(withVersion), key),
   t,
-  keysBlocked: () => leaving.value,
+  keysBlocked: (): boolean => leaving.value || reviewOutdated.value,
   loadHint: (id, position) => mistakesApi.hint(id, review.data.value, review.data.value?.context[position]?.wrongCount),
 })
 const reviewOutdated = computed(() => {
+  // A failed completion can still be retried with its receipt. Only lock a stale question.
+  if (check.value) return false
   const status = actionErrorStatus.value ?? hint.errorStatus.value
   return status === 404 || status === 409
+})
+watch(reloadButton, (button) => {
+  if (button && focusStayedOrDropped(null)) button.focus()
 })
 const reviewError = computed(() => actionError.value || (reviewOutdated.value && hint.refusal.value))
 const progress = computed(() => {
@@ -319,9 +325,9 @@ watch(
 const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => result.value?.xp ?? null)
 
 function reloadBatch(): void {
+  leaving.value = false
   reset()
-  review.replace(null)
-  void review.reload()
+  void review.clearAndReload()
 }
 
 function requestLeave(): void {

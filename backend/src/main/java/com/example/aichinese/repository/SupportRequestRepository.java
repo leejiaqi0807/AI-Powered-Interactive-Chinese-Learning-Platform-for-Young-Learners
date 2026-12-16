@@ -93,7 +93,8 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
             update support_requests force index (primary)
-            set request_status = 'SOLVED', solved_at = closes_at, closed_by = 'AUTO', closes_at = null, updated_at = :now
+            set request_status = 'SOLVED', solved_at = closes_at, closed_by = 'AUTO', closes_at = null,
+                updated_at = greatest(updated_at + interval 1 microsecond, :now)
             where id in (:ids) and request_status = 'ANSWERED' and closes_at <= :now
             order by id
             """, nativeQuery = true)

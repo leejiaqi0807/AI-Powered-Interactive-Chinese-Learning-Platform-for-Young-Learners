@@ -177,7 +177,7 @@ export const helpMessages = {
     sendRefused: '留言未发送。{reason}你写的内容都还在。',
     checkConnection: '请检查网络连接后重试。',
     sendFailedRetry: '请稍后再试。',
-    personal: '学员可以在“支持”中提交请求并查看回复。',
+    personal: '学习者可以在“支持”中提交请求并查看回复。',
     paused: '邮件回复已暂停。留言可以正常提交，邮件服务恢复后才能通过邮箱回复。',
     sentTitle: '留言已发送',
     sentCopy: '我们会在 2 个工作日内回复到 {email}。',
