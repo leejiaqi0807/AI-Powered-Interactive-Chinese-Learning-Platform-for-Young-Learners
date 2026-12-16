@@ -35,7 +35,7 @@ public final class TestPrincipals {
 
     /** The account signed in on a new browser session ("Keep me signed in"). */
     public static SecurityUserDetails signedIn(RefreshTokenService sessions, User account) {
-        return new SecurityUserDetails(account).withSession(true, sessions.issue(account, true).sessionId());
+        return new SecurityUserDetails(account, true, sessions.issue(account, true).sessionId());
     }
 
     /** A seeded demo persona signed in on a new browser session. */

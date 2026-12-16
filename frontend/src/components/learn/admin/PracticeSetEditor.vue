@@ -4,6 +4,7 @@
     size="lg"
     :title="existing ? t('adminLearning.editActivity') : t('adminLearning.newActivity')"
     :subtitle="subtitle"
+    :busy="inspecting"
     test-id="set-editor"
     @close="requestClose"
   >
@@ -11,6 +12,7 @@
       :id="formId"
       ref="formElement"
       class="form-grid admin-learning-form"
+      :inert="inspecting"
       novalidate
       @input="formError = null"
       @change="formError = null"
@@ -60,9 +62,11 @@
 
       <div class="field">
         <label class="field-label" :for="`${formId}-level`">
-          {{ t('adminLearning.level') }}<span class="required-mark" aria-hidden="true">*</span>
+          {{ t('adminLearning.level')
+          }}<span v-if="existing?.hskLevel !== null" class="required-mark" aria-hidden="true">*</span>
         </label>
         <select :id="`${formId}-level`" v-model.number="form.hskLevel" class="select" :disabled="saving">
+          <option v-if="existing?.hskLevel === null" :value="null">{{ t('adminLearning.noLevel') }}</option>
           <option v-for="level in 6" :key="level" :value="level">{{ t('hsk.number', { level }) }}</option>
         </select>
       </div>
@@ -220,13 +224,15 @@
     </form>
     <template #footer>
       <template v-if="conflict">
-        <p class="field-error" role="alert">{{ t('adminLearning.editConflict') }}</p>
-        <button class="btn btn-secondary" type="button" @click="emit('inspect')">
+        <p class="field-error" role="alert">
+          {{ t(inspectFailed ? 'adminLearning.activityError' : 'adminLearning.editConflict') }}
+        </p>
+        <button class="btn btn-secondary" type="button" :disabled="inspecting" @click="inspectSaved">
           {{ t('adminLearning.inspectSaved') }}
         </button>
       </template>
       <p v-else-if="formError" :id="`${formId}-error`" class="field-error" role="alert">{{ formError.message() }}</p>
-      <button class="btn btn-secondary" type="button" @click="requestClose">
+      <button class="btn btn-secondary" type="button" :disabled="inspecting" @click="requestClose">
         {{ t('common.cancel') }}
       </button>
       <button
@@ -258,12 +264,13 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useId } from 'vue'
 
-import type { adminLearningApi } from '@/api/learn'
+import { adminLearningApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
+import { useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { PRACTICE_TYPES } from '@/config/practiceActivities'
@@ -283,7 +290,7 @@ const props = defineProps<{
   existing: AdminPracticeSetDetail | null
   saveSet: typeof adminLearningApi.savePracticeSet
 }>()
-const emit = defineEmits<{ close: []; inspect: []; saved: [set: AdminPracticeSetDetail] }>()
+const emit = defineEmits<{ close: []; inspect: [set: AdminPracticeSetDetail]; saved: [set: AdminPracticeSetDetail] }>()
 
 /** A set has at most 30 items (the server's rule): Add stops there. */
 const MAX_ITEMS = 30
@@ -293,15 +300,24 @@ const serverRule = (message: string) => localizeServerMessage(message, locale.va
 const formId = `set-${useId()}`
 const { isUnmounted, guardRequest } = useStaleGuard()
 const conflict = ref(false)
+const latest = useResource(() => adminLearningApi.practiceSet(props.existing!.type, props.existing!.id), false)
+const { pending: inspecting, error: inspectFailed } = latest
+
+async function inspectSaved(): Promise<void> {
+  if (!props.existing || inspecting.value) return
+  const isStale = guardRequest()
+  await latest.reload()
+  if (!isStale() && latest.data.value) emit('inspect', latest.data.value)
+}
 
 const type = ref<PracticeType>(props.existing?.type ?? 'FLASHCARDS')
 const form = reactive<{
   title: string
-  hskLevel: number
+  hskLevel: number | null
   items: PracticeItemData[]
 }>({
   title: props.existing?.title ?? '',
-  hskLevel: props.existing?.hskLevel ?? 1,
+  hskLevel: props.existing ? props.existing.hskLevel : 1,
   items: props.existing?.items.length
     ? props.existing.items.map((item) => ({ ...item, options: item.options.map((option) => ({ ...option })) }))
     : [emptyItem(type.value)],

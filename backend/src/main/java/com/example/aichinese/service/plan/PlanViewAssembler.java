@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import com.example.aichinese.dto.classes.ClassResponses;
 import com.example.aichinese.dto.learn.LearnPathResponse;
 import com.example.aichinese.dto.learn.StopState;
+import com.example.aichinese.dto.learn.TodayResponse;
 import com.example.aichinese.dto.learn.UnitState;
 import com.example.aichinese.dto.plan.PlanResponses;
 import com.example.aichinese.entity.LearnLessonCompletion;
@@ -81,7 +82,11 @@ class PlanViewAssembler {
             Map<Long, LearnPathResponse.Unit> units,
             Map<Long, CoursePackageRepository.OptionalClass> optionalClasses,
             Map<Long, ClassResponses.MyClassCard> joined,
-            LocalDate today) {
+            List<TodayResponse.Day> goalWeek) {
+
+        LocalDate today() {
+            return goalWeek.getLast().date();
+        }
     }
 
     Live live(StudentProfile student, LearningPlan plan) {
@@ -97,12 +102,13 @@ class PlanViewAssembler {
         classIds.removeAll(joined.keySet());
         var optional = classIds.isEmpty() ? List.<CoursePackageRepository.OptionalClass>of()
                 : classes.findOptionalClasses(classIds);
-        LearnPathResponse path = plan == null ? learnPath.path(student) : learnPath.path(student, plan.getPathStartLevel());
+        LearnPathResponse path = learnPath.path(student, plan == null ? 1 : plan.getPathStartLevel());
         var units = path.levels().stream().flatMap(level -> level.units().stream())
                 .filter(unit -> unit.lessonCount() > 0)
                 .collect(Collectors.toMap(LearnPathResponse.Unit::id, Function.identity()));
         return new Live(planSteps, path, units, optional.stream()
-                .collect(Collectors.toMap(CoursePackageRepository.OptionalClass::id, Function.identity())), joined, clock.today());
+                .collect(Collectors.toMap(CoursePackageRepository.OptionalClass::id, Function.identity())),
+                joined, xpService.goalWeek(student, clock.today()));
     }
 
     // Whole plan
@@ -120,7 +126,7 @@ class PlanViewAssembler {
                 new PlanResponses.Level(plan.getPlacedLevel(), plan.getTargetLevel(), plan.getLevelCheckedAt() == null,
                         PlanCodec.skills(plan.getKnownSkills()), PlanCodec.skills(plan.getNewSkills())),
                 weeks(plan, live.today()),
-                progress(student, plan, steps, live.today()),
+                progress(plan, steps, live),
                 PlanResponses.PaceBand.of(plan.getPace()),
                 steps,
                 PlanCodec.lines(plan.getOutcomes()),
@@ -155,7 +161,7 @@ class PlanViewAssembler {
     PlanResponses.Summary summary(StudentProfile student, LearningPlan plan, Live live) {
         List<PlanResponses.Step> steps = steps(live);
         PlanResponses.Weeks weeks = weeks(plan, live.today());
-        PlanResponses.Progress progress = progress(student, plan, steps, live.today());
+        PlanResponses.Progress progress = progress(plan, steps, live);
         // The class the learner picked comes first (S3.19/S3.20); the others keep the plan's order.
         Long picked = plan.getPickedClassId();
         PlanResponses.OptionalClass optionalClass = steps.stream()
@@ -329,11 +335,7 @@ class PlanViewAssembler {
         return plan.getStartsOn().plusWeeks(elapsed / 7);
     }
 
-    private PlanResponses.Progress progress(
-            StudentProfile student,
-            LearningPlan plan,
-            List<PlanResponses.Step> steps,
-            LocalDate today) {
+    private static PlanResponses.Progress progress(LearningPlan plan, List<PlanResponses.Step> steps, Live live) {
         int done = 0;
         int total = 0;
         for (PlanResponses.Step step : steps) {
@@ -347,9 +349,21 @@ class PlanViewAssembler {
             }
         }
         int percent = RewardRules.progressPercent(done, total);
+        LocalDate today = live.today();
         LocalDate weekStart = weekStart(plan, today);
-        Set<LocalDate> goalDays = xpService.goalDays(student, weekStart, today);
-        int daysThisWeek = goalDays.size();
+        int daysThisWeek = 0;
+        int daysBehind = 0;
+        // The current plan week is a suffix of the seven days on Home. Today can still be made up.
+        for (TodayResponse.Day day : live.goalWeek()) {
+            if (day.date().isBefore(weekStart)) {
+                continue;
+            }
+            if (day.goalReached()) {
+                daysThisWeek++;
+            } else if (day.date().isBefore(today)) {
+                daysBehind++;
+            }
+        }
         // A plan may lose every required lesson to unpublishing or have only optional classes left.
         if (total == 0) {
             return new PlanResponses.Progress(0, PlanResponses.PlanStatus.NO_LESSONS, daysThisWeek, 0);
@@ -357,11 +371,6 @@ class PlanViewAssembler {
         if (done >= total) {
             return new PlanResponses.Progress(percent, PlanResponses.PlanStatus.COMPLETE, daysThisWeek, 0);
         }
-        // The learner gives the plan time each day: a day of this plan week before today without the daily goal is a
-        // study day behind (today can still be made up).
-        int daysBehind = weekStart.isBefore(today)
-                ? (int) weekStart.datesUntil(today).filter(day -> !goalDays.contains(day)).count()
-                : 0;
         long elapsed = Math.max(0, ChronoUnit.DAYS.between(plan.getStartsOn(), today));
         int expected = (int) Math.min(100, elapsed * 100 / (plan.getTotalWeeks() * 7L));
         PlanResponses.PlanStatus status;

@@ -99,7 +99,7 @@ function retryInvites(): void {
   void invites.clearAndReload()
 }
 
-/** Called by the parent after Invite admin sends a fresh invitation. */
+/** Refresh the list after a new invitation or a conflict in the invite dialog. */
 function reloadAfterInvite(): void {
   actionFailure.value = null
   void invites.reload()
@@ -121,6 +121,7 @@ async function submitInviteChange(
     if (!isWriteOutcomeUnknown(failure)) {
       actionFailure.value = { reason: failure, fallback: () => t(`adminUsers.${action}InviteFailed`) }
       const status = apiErrorStatus(failure)
+      if (action === 'resend' && status === 409) resend.reset(id)
       const registered = status === 400 && hasServerMessage(failure, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
       const accepted = status === 409 && hasServerMessage(failure, SERVER_MESSAGE.INVITE_ACCEPTED)
       if (status === 404 || status === 409 || registered) await invites.reload()

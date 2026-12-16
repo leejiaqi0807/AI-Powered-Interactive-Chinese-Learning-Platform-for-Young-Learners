@@ -1,22 +1,22 @@
+import { getAuthSessionVersion } from '@/api/http'
 import type { LessonResult } from '@/types/learn'
+import { operationId } from '@/utils/retryableSubmission'
 
-/** The path needs the completion, XP and unlock from the player once, on arrival. */
+// Only the navigation key belongs in browser history. The reward stays with the session that earned it.
+let pending: { id: string; session: number; result: LessonResult } | null = null
+
 export function finishedLessonState(result: LessonResult | null) {
-  if (!result) return { lessonResult: null }
-  const { kind, passed, nextLesson, xp } = result
-  return {
-    lessonResult: {
-      kind,
-      passed,
-      nextLesson: nextLesson ? { ...nextLesson } : null,
-      xp: { xpEarned: xp.xpEarned, bonusXp: xp.bonusXp },
-    },
+  if (!result?.passed) {
+    pending = null
+    return { lessonResult: null }
   }
+  if (pending?.result !== result) pending = { id: operationId(), session: getAuthSessionVersion(), result }
+  return { lessonResult: pending.id }
 }
 
 export function takeFinishedLesson() {
-  const state = window.history.state as ReturnType<typeof finishedLessonState> | null
-  if (!state?.lessonResult) return null
-  window.history.replaceState({ ...state, lessonResult: undefined }, '')
-  return state.lessonResult.passed ? state.lessonResult : null
+  const notice = pending
+  pending = null
+  if (!notice || notice.session !== getAuthSessionVersion()) return null
+  return window.history.state?.lessonResult === notice.id ? notice.result : null
 }

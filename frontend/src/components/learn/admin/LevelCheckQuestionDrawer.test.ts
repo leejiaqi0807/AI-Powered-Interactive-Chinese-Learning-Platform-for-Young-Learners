@@ -151,6 +151,34 @@ describe('LevelCheckQuestionDrawer', () => {
     )
   })
 
+  it('blocks stale writes and keeps the draft until the saved question can be reopened', async () => {
+    api.saveQuestion.mockRejectedValueOnce({ response: { status: 409 } })
+    const wrapper = await mountDrawer()
+    const prompt = () => wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]')
+    await prompt().setValue('My edit')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="question-save"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    expect(api.saveQuestion).toHaveBeenCalledOnce()
+    api.question.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+      ...question,
+      revision: 'second-read',
+      prompt: 'Saved edit',
+    })
+    const reopen = () => buttonNamed(wrapper, 'Discard my edits and reopen question').trigger('click')
+    await reopen()
+    await flushPromises()
+    expect(prompt().element.value).toBe('My edit')
+    expect(wrapper.get('[role="alert"]').text()).toContain('could not be opened')
+    await reopen()
+    await flushPromises()
+    expect(prompt().element.value).toBe('Saved edit')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    expect(api.saveQuestion).toHaveBeenLastCalledWith(1, expect.anything(), { expectedRevision: 'second-read' })
+  })
+
   it('requires a new selection after the right answer is removed', async () => {
     const wrapper = await mountDrawer()
     await wrapper.get('[aria-label="Remove answer 2"]').trigger('click')

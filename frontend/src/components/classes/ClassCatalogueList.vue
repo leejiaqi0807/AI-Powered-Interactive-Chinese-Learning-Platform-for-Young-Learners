@@ -1,6 +1,6 @@
 <template>
   <slot name="header" :catalogue-count="resource.data.value?.length ?? null" />
-  <ul v-if="resource.loading.value" class="class-catalogue-grid" aria-busy="true">
+  <ul v-if="resource.loading.value && !allCards.length" class="class-catalogue-grid" aria-busy="true">
     <li class="sr-only" role="status">{{ t('classes.loading') }}</li>
     <li v-for="tile in 4" :key="tile" aria-hidden="true">
       <div class="panel class-catalogue-card is-skeleton">
@@ -11,7 +11,7 @@
     </li>
   </ul>
   <StatePanel
-    v-else-if="resource.error.value"
+    v-else-if="resource.error.value && !allCards.length"
     heading-tag="h2"
     tone="error"
     :title="t('classCatalogue.loadErrorTitle')"
@@ -30,6 +30,11 @@
     </slot>
   </div>
   <section v-else class="class-catalogue-results" :aria-labelledby="headingId">
+    <DataNotice
+      :error="resource.error.value"
+      :error-title="t('classCatalogue.loadErrorTitle')"
+      @retry="resource.reload"
+    />
     <FilterChips
       ref="themeChips"
       :model-value="theme"
@@ -62,6 +67,7 @@
 import { computed, nextTick, useId, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
+import DataNotice from '@/components/common/DataNotice.vue'
 import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'

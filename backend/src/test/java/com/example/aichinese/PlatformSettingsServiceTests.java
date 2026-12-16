@@ -68,7 +68,7 @@ class PlatformSettingsServiceTests {
     void updateCreatesMissingRowsAndReportsTheLatestChange() {
         User admin = new User();
         admin.setDisplayName("Olivia Tan");
-        SecurityUserDetails principal = new SecurityUserDetails(admin).withSession(true, "session-1");
+        SecurityUserDetails principal = new SecurityUserDetails(admin, true, "session-1");
         when(currentAccount.lock(principal)).thenReturn(admin);
         AuditLog change = new AuditLog();
         change.setActorUser(admin);
@@ -93,7 +93,7 @@ class PlatformSettingsServiceTests {
                         tuple("ai_safety_check_enabled", "false"));
         verify(repository).findLockedBySettingKeyInOrderBySettingKeyAsc(
                 List.of("ai_disclaimer_text", "sensitive_word_filter_enabled", "ai_safety_check_enabled"));
-        verify(auditLogRepository).findFirstByActionTypeOrderByCreatedAtDescIdDesc(PlatformSettingsService.SETTINGS_UPDATED_ACTION);
+        verify(auditLogRepository).findFirstByActionTypeOrderByIdDesc(PlatformSettingsService.SETTINGS_UPDATED_ACTION);
         assertThat(response.aiNoticeText()).isEqualTo(UPDATED_AI_NOTICE);
         assertThat(response.sensitiveWordFilter()).isTrue();
         assertThat(response.aiSafetyCheck()).isFalse();
@@ -114,7 +114,7 @@ class PlatformSettingsServiceTests {
 
         User admin = new User();
         admin.setDisplayName("Olivia Tan");
-        SecurityUserDetails principal = new SecurityUserDetails(admin).withSession(true, "session-1");
+        SecurityUserDetails principal = new SecurityUserDetails(admin, true, "session-1");
         when(currentAccount.lock(principal)).thenReturn(admin);
         when(repository.findLockedBySettingKeyInOrderBySettingKeyAsc(anyList()))
                 .thenReturn(List.of(disclaimer, wordFilter, safetyCheck));

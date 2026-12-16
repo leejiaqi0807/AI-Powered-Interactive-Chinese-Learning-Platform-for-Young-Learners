@@ -186,6 +186,15 @@ describe('PracticeSetEditor', () => {
     )
   })
 
+  it('keeps a missing level on an existing activity when only the title is edited', async () => {
+    const wrapper = mountEditor(tracingSet({ hskLevel: null }))
+    const level = wrapper.get<HTMLSelectElement>('select[id$="-level"]')
+    expect(level.element.selectedOptions[0]?.text).toBe('Not set')
+    await wrapper.get('[data-testid="editor-title"]').setValue('Updated')
+    await wrapper.get('form').trigger('submit')
+    expect(payload().hskLevel).toBeNull()
+  })
+
   it('names no XP for a new set: the server works it out when the set is saved', () => {
     const wrapper = mountEditor()
 

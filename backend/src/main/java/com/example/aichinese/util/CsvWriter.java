@@ -6,14 +6,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Builds RFC 4180 CSV text. Cells are quoted when needed, and a cell that a spreadsheet would read as a formula
- * (starting with {@code =}, {@code +}, {@code -}, {@code @}, tab, CR or LF, or leading spaces followed by a formula
- * trigger) is prefixed with an apostrophe. Offset times are written as {@code yyyy-MM-dd HH:mm:ssXXX}.
+ * Builds RFC 4180 CSV text. Protects formula-like text, including full-width operators and invisible prefixes,
+ * while keeping numbers numeric. Offset times are written as {@code yyyy-MM-dd HH:mm:ssXXX}.
  */
 public final class CsvWriter {
 
     private static final String LINE_END = "\r\n";
-    private static final String FORMULA_TRIGGERS = "=+-@\t\r\n";
+    private static final String FORMULA_TRIGGERS = "=+-@＝＋－＠\t\r\n";
     private static final DateTimeFormatter OFFSET_TIME =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ssXXX", Locale.ROOT);
 
@@ -40,7 +39,7 @@ public final class CsvWriter {
             return "";
         }
         String raw = value instanceof OffsetDateTime offsetTime ? OFFSET_TIME.format(offsetTime) : value.toString();
-        if (needsFormulaNeutralization(raw)) {
+        if (!(value instanceof Number) && needsFormulaNeutralization(raw)) {
             raw = "'" + raw;
         }
         boolean needsQuotes = raw.indexOf(',') >= 0 || raw.indexOf('"') >= 0
@@ -49,14 +48,15 @@ public final class CsvWriter {
     }
 
     private static boolean needsFormulaNeutralization(String raw) {
-        for (int i = 0; i < raw.length(); i++) {
-            char ch = raw.charAt(i);
+        for (int i = 0; i < raw.length();) {
+            int ch = raw.codePointAt(i);
             if (FORMULA_TRIGGERS.indexOf(ch) >= 0) {
                 return true;
             }
-            if (!TextUtils.isSpace(ch)) {
+            if (!TextUtils.isSpace(ch) && !Character.isISOControl(ch) && Character.getType(ch) != Character.FORMAT) {
                 return false;
             }
+            i += Character.charCount(ch);
         }
         return false;
     }

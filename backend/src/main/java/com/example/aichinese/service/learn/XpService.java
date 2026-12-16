@@ -106,8 +106,7 @@ public class XpService {
     }
 
     /** Days (in {@code [from, to]}) on which the student reached the daily goal. */
-    @Transactional(readOnly = true)
-    public Set<LocalDate> goalDays(StudentProfile student, LocalDate from, LocalDate to) {
+    Set<LocalDate> goalDays(StudentProfile student, LocalDate from, LocalDate to) {
         return pointsTransactionRepository.findSourceIdsBetween(
                         student.getId(), SOURCE_DAILY_GOAL, from.toEpochDay(), to.toEpochDay()).stream()
                 .map(LocalDate::ofEpochDay)
@@ -135,11 +134,6 @@ public class XpService {
         };
     }
 
-    @Transactional(readOnly = true)
-    public StreakState streak(StudentProfile student) {
-        return streak(student, clock.today());
-    }
-
     StreakState streak(StudentProfile student, LocalDate today) {
         return dailyStreakRepository.findByStudentId(student.getId())
                 .map(streak -> new StreakState(
@@ -150,20 +144,28 @@ public class XpService {
 
     @Transactional(readOnly = true)
     public TodayResponse today(SecurityUserDetails currentUser) {
-        return dailyProgress(accessService.requireStudent(currentUser), clock.today());
+        StudentProfile student = accessService.requireStudent(currentUser);
+        return dailyProgress(student, goalWeek(student, clock.today()));
     }
 
-    /** Use the same platform day throughout a Home response, even across midnight. */
+    /** The last seven platform days, oldest first. Home and its plan summary share this single ledger read. */
     @Transactional(readOnly = true)
-    public TodayResponse dailyProgress(StudentProfile student, LocalDate today) {
+    public List<TodayResponse.Day> goalWeek(StudentProfile student, LocalDate today) {
         LocalDate weekStart = today.minusDays(WEEK_DAYS - 1L);
         Set<LocalDate> reached = goalDays(student, weekStart, today);
+        return weekStart.datesUntil(today.plusDays(1))
+                .map(day -> new TodayResponse.Day(day, reached.contains(day))).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public TodayResponse dailyProgress(StudentProfile student, List<TodayResponse.Day> week) {
+        LocalDate today = week.getLast().date();
         int earned = todayXp(student, today);
         return new TodayResponse(
                 student.getDailyGoalXp(),
                 earned,
                 earned >= student.getDailyGoalXp(),
-                weekStart.datesUntil(today.plusDays(1)).map(day -> new TodayResponse.Day(day, reached.contains(day))).toList(),
+                week,
                 mistakeRepository.countByStudentIdAndClearedAtIsNull(student.getId()),
                 dailyReview(student, today));
     }
@@ -232,7 +234,7 @@ public class XpService {
     }
 
     /** The streak as it stands today and the best streak. */
-    public record StreakState(int current, int best) {
+    record StreakState(int current, int best) {
     }
 
     /** One request's awards for one locked student. */

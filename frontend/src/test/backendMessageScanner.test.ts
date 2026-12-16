@@ -95,6 +95,24 @@ describe('backend message source scanning', () => {
     expect(() => extractor.notificationTexts()).toThrow(/Cyclic message forwarding.*Loop/)
   })
 
+  it('reads fully qualified exception constructors without mistaking method calls for them', () => {
+    const extractor = new BackendMessageExtractor([
+      {
+        path: 'Example.java',
+        source: `class Example {
+          void fail() {
+            log.ResponseStatusException(CONFLICT, "Unrelated call");
+            throw new org.springframework.web.server.ResponseStatusException(CONFLICT, "Changed.");
+          }
+          void retry() {
+            throw new example.RetryLaterException("Try later.", delay);
+          }
+        }`,
+      },
+    ])
+    expect(statusTexts(extractor).sort()).toEqual(['409 Changed.', '429 Try later.'])
+  })
+
   it('reads a helper that picks one of several fixed messages', () => {
     const extractor = new BackendMessageExtractor([
       {

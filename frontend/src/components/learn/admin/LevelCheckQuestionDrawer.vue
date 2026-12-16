@@ -4,13 +4,13 @@
     size="lg"
     :title="questionId === null ? t('adminLearning.newQuestion') : t('adminLearning.editQuestion')"
     :subtitle="subtitle"
-    :busy="saving"
-    :loading="existing.loading.value"
+    :busy="saving || reopening"
+    :loading="!existing.data.value && existing.loading.value"
     test-id="question-drawer"
     @close="requestClose"
   >
     <ResourcePanel
-      v-if="existing.loading.value || existing.error.value"
+      v-if="!existing.data.value && (existing.loading.value || existing.error.value)"
       :resource="existing"
       :loading-title="t('adminLearning.questionLoading')"
       :loading-message="t('adminLearning.questionLoadingHint')"
@@ -21,6 +21,7 @@
       :id="formId"
       ref="formElement"
       class="form-grid admin-learning-form"
+      :inert="reopening"
       novalidate
       @input="formError = null"
       @change="formError = null"
@@ -182,15 +183,23 @@
       </fieldset>
     </form>
     <template #footer>
-      <p v-if="formError" :id="`${formId}-error`" class="field-error" role="alert">{{ formError.message() }}</p>
-      <button class="btn btn-secondary" type="button" :disabled="saving" @click="requestClose">
+      <template v-if="conflict">
+        <p class="field-error" role="alert">
+          {{ existing.error.value ? t('adminLearning.questionLoadFailed') : serverRule(QUESTION_CHANGED_MESSAGE) }}
+        </p>
+        <button class="btn btn-secondary" type="button" :disabled="reopening" @click="existing.reload">
+          {{ t('adminLearning.reopenQuestion') }}
+        </button>
+      </template>
+      <p v-else-if="formError" :id="`${formId}-error`" class="field-error" role="alert">{{ formError.message() }}</p>
+      <button class="btn btn-secondary" type="button" :disabled="saving || reopening" @click="requestClose">
         {{ t('common.cancel') }}
       </button>
       <button
         class="btn btn-primary"
         type="submit"
         :form="formId"
-        :disabled="saving || existing.loading.value || existing.error.value !== null"
+        :disabled="saving || conflict || existing.loading.value || existing.error.value !== null"
         :aria-busy="saving"
         data-testid="question-save"
       >
@@ -223,10 +232,11 @@ import type {
   PublishStatus,
 } from '@/types/learn'
 import { MAX_ANSWERS, MIN_ANSWERS, optionLabelProblem } from '@/utils/answerText'
-import { resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DIFFICULTY_KEYS, LEVEL_HSK, SKILL_KEYS } from '@/utils/learnLabels'
 import { LISTENING_TEXT_REQUIRED_MESSAGE, RIGHT_ANSWER_REQUIRED_MESSAGE } from '@/utils/serverMessageRows/learn'
+import { QUESTION_CHANGED_MESSAGE } from '@/utils/serverMessageRows/ops'
 import { localizeServerMessage } from '@/utils/serverMessages'
 
 /**
@@ -278,6 +288,8 @@ function errorAttributes(field: string) {
 
 /** The edited question as it is stored; a new question has none to read. */
 const existing = useResource(() => adminLearningApi.question(props.questionId!), props.questionId !== null)
+const conflict = ref(false)
+const reopening = computed(() => conflict.value && existing.pending.value)
 
 const snapshot = () => JSON.stringify([form, rightOption.value ? form.options.indexOf(rightOption.value) : -1])
 const initial = ref(snapshot())
@@ -292,6 +304,8 @@ function requestClose(): void {
 
 watch(existing.data, (question) => {
   if (!question) return
+  conflict.value = false
+  formError.value = null
   Object.assign(form, {
     prompt: question.prompt,
     hanzi: question.hanzi ?? '',
@@ -357,8 +371,7 @@ function formProblem(): { field: string; message: () => string } | null {
 }
 
 async function save(): Promise<void> {
-  // The form only shows once an edited question is read, so only a second submit can arrive too early.
-  if (saving.value) return
+  if (saving.value || conflict.value) return
   formError.value = formProblem()
   if (formError.value) {
     await nextTick()
@@ -392,7 +405,9 @@ async function save(): Promise<void> {
           })
     if (!isStale()) emit('saved', saved, existing.data.value?.status ?? null)
   } catch (reason) {
-    if (!isStale()) formError.value = { message: () => resolveApiError(reason, t('adminLearning.saveFailed')) }
+    if (isStale()) return
+    if (props.questionId !== null && apiErrorStatus(reason) === 409) conflict.value = true
+    else formError.value = { message: () => resolveApiError(reason, t('adminLearning.saveFailed')) }
   } finally {
     if (!isUnmounted()) saving.value = false
   }

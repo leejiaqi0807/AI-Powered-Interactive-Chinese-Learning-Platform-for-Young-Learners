@@ -163,10 +163,7 @@ final class UploadStorageSupport {
                 byte[] prefix = metadata.readPrefix(inputStream);
                 OutputStream destination = digest == null ? output : new DigestOutputStream(output, digest);
                 destination.write(prefix);
-                long bytes = prefix.length + inputStream.transferTo(destination);
-                if (bytes != metadata.size()) {
-                    throw new IOException("Incomplete upload");
-                }
+                copyRemaining(inputStream, destination, metadata.size() - prefix.length);
             } catch (IOException | RuntimeException exception) {
                 deleteQuietly(targetPath);
                 throw exception;
@@ -176,6 +173,22 @@ final class UploadStorageSupport {
             log.warn("Failed to store uploaded file: {}", exception.getClass().getSimpleName());
             ExceptionLogUtils.debugOrigin(log, exception);
             throw new ResponseStatusException(INTERNAL_SERVER_ERROR, storageFailureMessage, exception);
+        }
+    }
+
+    /** Never write more than the validated size, even if the stream disagrees with its metadata. */
+    private static void copyRemaining(InputStream input, OutputStream destination, long remaining) throws IOException {
+        byte[] buffer = new byte[(int) Math.min(remaining, 16 * 1024)];
+        while (remaining > 0) {
+            int length = (int) Math.min(remaining, buffer.length);
+            if (input.readNBytes(buffer, 0, length) != length) {
+                throw new IOException("Incomplete upload");
+            }
+            destination.write(buffer, 0, length);
+            remaining -= length;
+        }
+        if (input.read() != -1) {
+            throw new IOException("Upload exceeds declared size");
         }
     }
 

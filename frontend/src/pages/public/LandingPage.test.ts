@@ -142,6 +142,20 @@ describe('LandingPage (FRPUB01)', () => {
     expect(wrapper.get('.postcard-origin strong').text()).toBe('Beijing')
   })
 
+  it('keeps a manual pause when the system motion preference changes', async () => {
+    vi.useFakeTimers()
+    const motion = Object.assign(new EventTarget(), { matches: false })
+    vi.stubGlobal('matchMedia', () => motion)
+    const wrapper = mountPage()
+    await wrapper.get('[aria-label="Pause rotation"]').trigger('click')
+    for (const matches of [true, false]) {
+      motion.dispatchEvent(Object.assign(new Event('change'), { matches }))
+    }
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(wrapper.get('.postcard-origin strong').text()).toBe('Shanghai')
+    expect(wrapper.find('[aria-label="Play postcards"]').exists()).toBe(true)
+  })
+
   it('stops turning when a keyboard user reaches the controls until they request playback', async () => {
     vi.useFakeTimers()
     const wrapper = mountPage()

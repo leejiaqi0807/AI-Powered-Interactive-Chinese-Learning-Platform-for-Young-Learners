@@ -56,7 +56,7 @@ class XiaomeiServiceTests {
         student.setId(7L);
         student.setEmail("student@example.com");
         student.setPreferredLanguage("en");
-        principal = new SecurityUserDetails(student).withSession(true, "session-1");
+        principal = new SecurityUserDetails(student, true, "session-1");
         when(currentAccount.require(principal)).thenReturn(student);
         when(memory.chatContext(any())).thenReturn("");
     }

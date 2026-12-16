@@ -39,6 +39,7 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.OperationReceipts;
+import com.example.aichinese.service.OrderedRows;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.learn.LearnerNotifications;
 
@@ -155,17 +156,14 @@ public class LessonEditorService {
     }
 
     private void replacePhrases(Lesson working, List<LessonResponses.KeyPhrase> safePhrases) {
-        keyPhraseRepository.deleteByLessonId(working.getId());
-        int order = 1;
-        for (LessonResponses.KeyPhrase phrase : safePhrases) {
-            LessonKeyPhrase saved = new LessonKeyPhrase();
+        var existing = keyPhraseRepository.findByLessonIdInOrderBySortOrderAscIdAsc(List.of(working.getId()));
+        OrderedRows.writeByPosition(existing, safePhrases, LessonKeyPhrase::new, keyPhraseRepository, (saved, index, phrase) -> {
             saved.setLesson(working);
             saved.setChinese(phrase.chinese());
             saved.setPinyin(phrase.pinyin());
             saved.setMeaning(phrase.meaning());
-            saved.setSortOrder(order++);
-            keyPhraseRepository.save(saved);
-        }
+            saved.setSortOrder(index + 1);
+        });
     }
 
     /** Validates a unit move before creating a working copy or mutating phrases. */

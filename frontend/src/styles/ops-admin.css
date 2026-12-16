@@ -314,7 +314,6 @@
 
 .admin-home-row > .row-list-copy {
   flex: 1 1 auto;
-  overflow-wrap: anywhere;
 }
 
 .admin-home-row:is(:hover, :focus-visible) {

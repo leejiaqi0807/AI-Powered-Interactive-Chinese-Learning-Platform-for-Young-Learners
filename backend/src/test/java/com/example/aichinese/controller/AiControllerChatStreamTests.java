@@ -163,7 +163,7 @@ class AiControllerChatStreamTests {
         User learner = new User();
         learner.setId(77L);
         learner.setEmail("stream-cap@example.com");
-        SecurityUserDetails principal = new SecurityUserDetails(learner).withSession(true, "session-1");
+        SecurityUserDetails principal = new SecurityUserDetails(learner, true, "session-1");
         AiService.PreparedChat prepared = new AiService.PreparedChat(learner, "en", "Hello", null, List.of());
         CountDownLatch started = new CountDownLatch(3);
         CountDownLatch release = new CountDownLatch(1);
@@ -211,7 +211,7 @@ class AiControllerChatStreamTests {
             for (long id = 1; id < 32; id++) {
                 User learner = new User();
                 learner.setId(id);
-                streamRunner.stream(new SecurityUserDetails(learner),
+                streamRunner.stream(new SecurityUserDetails(learner, true, "session-1"),
                         new AiService.PreparedChat(learner, "en", "Hello", null, List.of()));
             }
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();

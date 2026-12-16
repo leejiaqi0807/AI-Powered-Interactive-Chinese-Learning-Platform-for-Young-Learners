@@ -312,7 +312,8 @@ connection** sends a short prompt with the saved settings outside the learners' 
 
 Text and image providers must return a single JSON response no larger than 1 MiB, including metadata.
 The client rejects duplicate keys, trailing data, nesting deeper than 64 levels and more than 50,000 JSON tokens.
-The same structural limits apply to generated JSON such as quizzes and stories.
+The same structural limits apply to generated JSON such as quizzes and stories. The pronunciation client also
+rejects duplicate fields and trailing JSON in both the WebSocket frame and any embedded score document.
 
 Saved keys are encrypted in the database (AES-256-GCM, with a key derived from `JWT_SECRET`) and never shown again:
 the page only shows the last four characters. Changing `JWT_SECRET` makes saved keys unreadable; the page then reports
@@ -332,7 +333,7 @@ app.ai.api-key-file=/path/to/openai-api-key.txt
 ```
 
 Save your OpenAI API key (the default provider) as the only line of that file. Every feature left on the server default
-uses it. The running backend reads `app.ai.api-key-file` on each request. An explicitly configured `AI_API_KEY` takes
+uses it. The running backend reads `app.ai.api-key-file` when it needs the default key. An explicitly configured `AI_API_KEY` takes
 precedence over the file.
 
 To make Claude the server default instead, create an API key in the [Claude Console](https://platform.claude.com/),
@@ -734,6 +735,8 @@ excluded. Daily reviews count toward the goal and streak and leave first-complet
 For a pending admin invitation, pass its original ISO `sentAt` as the `expectedSentAt` query parameter when
 resending, cancelling or undoing a cancellation. If another admin has replaced the link, HTTP 409 tells the
 client to reload the list. A retry of the same resend keeps both `operationId` and `expectedSentAt`.
+The server confirms a retry only while the exact invitation is pending. After an upgrade, older receipts
+that lack a send time return HTTP 409. Check the pending list before starting another invitation.
 
 For a pending email change, pass the `pendingChangeId` shown by Account as the `expectedChangeId` query
 parameter when resending or cancelling. A resend returns a new id, even for the same address. On HTTP 409,
@@ -821,7 +824,8 @@ after leaving. Use a fresh request ID to rejoin. Progress stays available after 
 Pages start at zero and default to five answers, with a maximum of ten. The server pairs each answer with the
 preceding question in the same conversation and masks direct identifiers again when reading older records.
 The history works when the AI provider is unavailable or the daily limit has been reached. Reporting an answer
-uses its `chatMessageId` so the server can attach the original question and answer.
+uses its `chatMessageId` so the server can attach the original question and answer. When displaying older reports,
+the server applies the current masking rules to the description, question and answer without rewriting the stored report.
 
 New chat ends the current conversation in the editor and keeps saved answers. After explicit confirmation,
 `DELETE /api/v1/ai/chat/history?latestAnswerId=...` clears all of that learner's SparkBot chats. Use the first

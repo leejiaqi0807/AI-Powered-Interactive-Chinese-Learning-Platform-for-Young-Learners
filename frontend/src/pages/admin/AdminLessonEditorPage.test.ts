@@ -710,6 +710,42 @@ describe('AdminLessonEditorPage', () => {
     expect(router.currentRoute.value.path).toBe('/admin/content')
   })
 
+  it('keeps a question draft through a cancelled close and asks once before switching tabs', async () => {
+    const path = '/admin/content/classes/5/lessons/13'
+    const { wrapper, router } = await mountEditor(path)
+    await wrapper.get('#lesson-title').setValue('Unsaved lesson')
+    await router.push(path + '/quiz')
+    await wrapper.get('button[aria-label="Edit question 1"]').trigger('click')
+    await wrapper.get('textarea').setValue('Unsaved question')
+    await wrapper.get('.overlay-header button').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Unsaved question')
+    await router.push(path)
+    expect(router.currentRoute.value.path).toBe(path + '/quiz')
+    expect(wrapper.findAll('[data-testid="confirm-dialog"]')).toHaveLength(1)
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe(path)
+    expect(wrapper.get<HTMLInputElement>('#lesson-title').element.value).toBe('Unsaved lesson')
+  })
+
+  it('protects activity rows on unload and close without prompting after a complete revert', async () => {
+    const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/activities')
+    await wrapper.get('button[aria-label="Edit Campus Places"]').trigger('click')
+    const field = wrapper.get<HTMLInputElement>('.lesson-rows-grid input')
+    const original = field.element.value
+    await field.setValue('修改')
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    await buttonNamed(wrapper, 'Cancel').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(field.element.value).toBe('修改')
+    await field.setValue(original)
+    await buttonNamed(wrapper, 'Cancel').trigger('click')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(false)
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+  })
+
   it('deletes a question at once and puts it back in its place with Undo (A3.36)', async () => {
     const full = lesson(13, { hasUnpublishedChanges: true })
     api.get.mockResolvedValue(full)

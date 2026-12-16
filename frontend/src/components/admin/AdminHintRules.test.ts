@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { i18n } from '@/plugins/i18n'
+import { deferred } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import type { HintPolicyLevel } from '@/types/learn'
 
@@ -96,8 +97,10 @@ describe('AdminHintRules', () => {
 
   it('holds an unsaved rule after a conflict and loads the saved rules on request', async () => {
     const latest = POLICY.map((level) => (level.tier === 'HSK1' ? { ...level, delaySeconds: 30 } : level))
+    const loading = deferred<unknown>()
     adminAiApi.hintPolicy
       .mockResolvedValueOnce({ levels: POLICY, revision: 'old' })
+      .mockReturnValueOnce(loading.promise)
       .mockResolvedValueOnce({ levels: latest, revision: 'new' })
     adminAiApi.saveHintPolicy.mockRejectedValue({ response: { status: 409 } })
     const wrapper = await mountRules()
@@ -107,6 +110,11 @@ describe('AdminHintRules', () => {
     await flushPromises()
     expect(select.element.value).toBe('20')
     expect(wrapper.get<HTMLButtonElement>('[data-testid="save-hint-rules"]').element.disabled).toBe(true)
+    await wrapper.get('[role="alert"] button').trigger('click')
+    expect(select.element.disabled).toBe(true)
+    loading.reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.get<HTMLSelectElement>('[data-testid="hint-rule-HSK1"] select').element.value).toBe('20')
     await wrapper.get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(select.element.value).toBe('30')

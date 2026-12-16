@@ -142,33 +142,33 @@ public class PracticeCatalog {
         };
         set.setCreatedByUser(author);
         set.setContentStatus(ContentStatus.DRAFT);
-        update(set, request);
+        update(set, editableFields(type, request));
         return set;
     }
 
-    /** Compare with what the editor would read back, including inferred strokes and normalized tile lists. */
+    /** Use the same fields for retry comparison, item identity and storage, even with a shared editor payload. */
     static PracticeSetRequest editableFields(PracticeType type, PracticeSetRequest request) {
-        List<PracticeItemDto> items = request.items();
-        List<Integer> strokes = request.characterStrokes();
-        switch (type) {
-            case TRACING -> {
-                if (items.size() == 1 && tracingCharacterCount(items.getFirst().hanzi()) == 1
-                        && strokes.isEmpty() && request.strokeCount() != null) {
-                    strokes = List.of(request.strokeCount());
-                }
-            }
-            case DRAG_DROP -> items = items.stream().map(item -> PracticeItemDto.withDistractors(
+        var items = request.items().stream().map(item -> switch (type) {
+            case FLASHCARDS -> PracticeItemDto.flashcard(item.hanzi(), item.pinyin(), item.meaning(),
+                    item.example(), item.exampleMeaning());
+            case LISTENING -> PracticeItemDto.listening(item.prompt(), item.audioText(), item.options(),
+                    item.correctIndex(), item.explanation());
+            case MATCHING, TRACING -> PracticeItemDto.word(item.hanzi(), item.pinyin(), item.meaning());
+            case DRAG_DROP -> PracticeItemDto.withDistractors(
                     collapseWhitespaceToNull(item.hanzi()), item.pinyin(), item.meaning(),
-                    collapseWhitespaceToNull(item.distractors()))).toList();
-            case TYPING -> items = items.stream().map(item -> PracticeItemDto.withDistractors(
-                    item.hanzi(), item.pinyin(), item.meaning(), String.join(" ", distinctTiles(item.distractors())))).toList();
-            default -> {
-                return request;
-            }
+                    collapseWhitespaceToNull(item.distractors()));
+            case TYPING -> PracticeItemDto.withDistractors(item.hanzi(), item.pinyin(), item.meaning(),
+                    String.join(" ", distinctTiles(item.distractors())));
+        }).toList();
+        Integer total = type == PracticeType.TRACING ? request.strokeCount() : null;
+        List<Integer> strokes = type == PracticeType.TRACING ? request.characterStrokes() : List.of();
+        if (total != null && strokes.isEmpty() && items.size() == 1 && tracingCharacterCount(items.getFirst().hanzi()) == 1) {
+            strokes = List.of(total);
         }
-        return new PracticeSetRequest(request.title(), request.stage(), request.hskLevel(), items, request.strokeCount(), strokes);
+        return new PracticeSetRequest(request.title(), request.stage(), request.hskLevel(), items, total, strokes);
     }
 
+    /** Validate and persist the result of {@link #editableFields}. */
     void update(PracticeActivityContent set, PracticeSetRequest request) {
         if (request.items().isEmpty() && !(set instanceof TracingExercise) && !(set instanceof MatchingGame)) {
             throw new ResponseStatusException(BAD_REQUEST, "Add at least one item to this set.");
@@ -438,15 +438,15 @@ public class PracticeCatalog {
         validateDragDrop(request);
         List<DragDropItem> existing = saved.getId() == null ? List.of() : dragDropItems.findInDisplayOrder(saved.getId());
         save(PracticeType.DRAG_DROP, saved, request);
-        ChildRows.writePractice(existing, editableFields(PracticeType.DRAG_DROP, request).items(),
+        ChildRows.writePractice(existing, request.items(),
                 PracticeCatalog::sentenceData, DragDropItem::new, dragDropItems,
                 (sentence, position, data) -> {
                     sentence.setDragDropActivity(saved);
                     sentence.setSortOrder(position);
-                    sentence.setDragText(collapseWhitespaceToNull(data.hanzi()));
+                    sentence.setDragText(data.hanzi());
                     sentence.setTargetZone(data.meaning());
                     sentence.setPinyin(data.pinyin());
-                    sentence.setDistractors(collapseWhitespaceToNull(data.distractors()));
+                    sentence.setDistractors(data.distractors());
                 });
     }
 
@@ -550,12 +550,11 @@ public class PracticeCatalog {
 
     private void writeTyping(TypingExercise entity, PracticeSetRequest request) {
         validateTyping(request);
-        List<String> keys = itemKeys(entity.getId() == null ? null : readTyping(entity),
-                editableFields(PracticeType.TYPING, request).items());
+        List<String> keys = itemKeys(entity.getId() == null ? null : readTyping(entity), request.items());
         ObjectNode root = JsonNodeFactory.instance.objectNode();
         ArrayNode words = root.putArray("words");
         for (PracticeItemDto data : request.items()) {
-            List<String> decoys = distinctTiles(data.distractors());
+            List<String> decoys = LearnAnswers.tiles(data.distractors());
             if (decoys.size() < 2 || decoys.stream().anyMatch(decoy -> LearnAnswers.matches(decoy, data.hanzi()))) {
                 throw new ResponseStatusException(BAD_REQUEST,
                         "Every word needs at least 2 look-alike words that are not the answer.");
@@ -565,7 +564,7 @@ public class PracticeCatalog {
             word.put("meaning", data.meaning());
             word.put("hanzi", data.hanzi());
             word.put("pinyin", data.pinyin());
-            word.put("decoys", String.join(" ", decoys));
+            word.put("decoys", data.distractors());
         }
         entity.setWordPayload(root.toString());
         save(PracticeType.TYPING, entity, request);

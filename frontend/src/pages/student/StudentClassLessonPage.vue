@@ -1,6 +1,7 @@
 <template>
   <div class="page-stack">
     <AppToast :message="toast" />
+    <DataNotice v-if="lesson" :error="loadError" @retry="refreshLesson" />
     <template v-if="lesson && lesson.available">
       <ClassPageHeader
         :crumbs="[
@@ -36,7 +37,7 @@
           <div v-if="lesson.video" class="student-lesson-block">
             <h3 class="page-eyebrow">{{ t('studentClasses.lesson.video') }}</h3>
             <LessonVideo
-              :key="`${lesson.video.id}:${lesson.video.streamPath}`"
+              :key="`${lesson.video.id}:${lesson.video.streamPath ?? lesson.video.externalUrl}`"
               :video="lesson.video"
               @watched="markWatched"
               @report="reporting = true"
@@ -179,7 +180,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
@@ -198,7 +199,7 @@ import { usePageRedirect } from '@/composables/usePageNavigation'
 import { useClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
-import { useRecordById, useRequestFailure } from '@/composables/useResource'
+import { useDeferredReload, useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
@@ -231,15 +232,27 @@ const loading = computed(() => resource.loading.value || (needsEnrollment.value 
 const reporting = ref(false)
 const { failure: videoProgressFailure, error: videoProgressError } = useRequestFailure()
 const { guardRequest } = useStaleGuard()
-let markingVideo: (() => boolean) | null = null
+const markingVideo = shallowRef<(() => boolean) | null>(null)
+const refreshLesson = useDeferredReload(
+  resource,
+  computed(() => !!markingVideo.value || reporting.value),
+)
 onDataChange(['study', 'resume'], () => {
-  if (lessonId.value && !markingVideo && !reporting.value) void resource.reload()
+  if (lessonId.value) refreshLesson()
 })
 
 watch(lessonId, () => {
-  markingVideo = null
+  markingVideo.value = null
   reporting.value = false
-  videoProgressFailure.value = null
+})
+// A failed redirect must not leave the previous lesson or its controls on screen.
+watch(resource.errorStatus, (status) => {
+  if (status === 403 || status === 404 || status === 409) lesson.value = null
+})
+watch(lesson, (current, previous) => {
+  if (!current?.available || current.archived || current.video?.watched || current.video?.id !== previous?.video?.id) {
+    videoProgressFailure.value = null
+  }
 })
 
 // The lesson id is global; a bookmarked URL may carry a different class in its parent segment.
@@ -314,10 +327,10 @@ async function markWatched(): Promise<void> {
   const id = lessonId.value
   const current = lesson.value
   const video = current?.video
-  if (id === null || !current?.available || current.archived || !video || video.watched || markingVideo) return
+  if (id === null || !current?.available || current.archived || !video || video.watched || markingVideo.value) return
   const stale = guardRequest()
-  const stillMarking = () => markingVideo === stale && !stale()
-  markingVideo = stale
+  const stillMarking = () => markingVideo.value === stale && !stale()
+  markingVideo.value = stale
   videoProgressFailure.value = null
   try {
     await studentClassesApi.markVideoWatched(id, video.id)
@@ -351,7 +364,7 @@ async function markWatched(): Promise<void> {
     }
     videoProgressFailure.value = { reason, fallback: () => t('studentClasses.lesson.videoProgressError') }
   } finally {
-    if (markingVideo === stale) markingVideo = null
+    if (markingVideo.value === stale) markingVideo.value = null
   }
 }
 

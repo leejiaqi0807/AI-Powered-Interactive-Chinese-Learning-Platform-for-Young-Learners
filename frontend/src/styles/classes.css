@@ -29,13 +29,8 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 /* A published title can be longer in another language. Let it remain readable alongside its actions. */
 .class-catalogue-card-title,
 .student-classes-title,
-.student-class-lesson-title,
-.student-class-locked > .row-list-title,
 .student-class-unit .card-title,
-.student-class-next .card-title,
-.student-lesson-activity .row-list-title,
-.lesson-video .row-list-title,
-.quiz-review-item-head > .row-list-title {
+.student-class-next .card-title {
   min-width: 0;
   overflow-wrap: anywhere;
 }

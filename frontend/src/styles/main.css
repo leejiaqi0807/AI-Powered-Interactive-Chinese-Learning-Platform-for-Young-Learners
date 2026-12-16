@@ -1692,6 +1692,13 @@ a.sidebar-status:hover {
   min-width: 0;
 }
 
+/* User-entered titles, transcriptions and file names may have no spaces. Keep row actions in view. */
+.row-list-title,
+.row-list-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .row-list-title {
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-strong);

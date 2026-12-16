@@ -28,7 +28,7 @@
     <section v-if="today" class="learn-rail-section">
       <DailyGoalMeter :today="today" :pending-hint="goalHint" />
     </section>
-    <section v-else-if="todayError" class="learn-rail-section" data-testid="today-error">
+    <section v-if="todayError" class="learn-rail-section" data-testid="today-error">
       <DataNotice :error="todayError" :on-retry="onRetryToday" />
     </section>
 

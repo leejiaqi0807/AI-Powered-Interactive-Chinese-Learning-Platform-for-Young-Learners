@@ -107,6 +107,23 @@ describe('FlashcardsPlayer', () => {
     expect(wrapper.emitted('finished')).toHaveLength(1)
   })
 
+  it('preserves every submitted rating and operation until the save is confirmed', async () => {
+    api.complete.mockRejectedValueOnce(new Error('lost reply')).mockRejectedValueOnce({ response: { status: 429 } })
+    const wrapper = await mountPlayer(FlashcardsPlayer, flashcardsSet)
+    await rateFlashcard(wrapper, 'known')
+    await rateFlashcard(wrapper, 'known')
+    await rateFlashcard(wrapper, 'learning')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(wrapper.get('[data-testid="previous-card"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.get('[data-testid="flip-back"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.get('[data-testid="rate-known"]').attributes('disabled')).toBeDefined()
+      await wrapper.get('[data-testid="rate-learning"]').trigger('click')
+      await flushPromises()
+    }
+    expect(api.complete.mock.calls).toEqual(Array(3).fill(api.complete.mock.calls[0]))
+    expect(wrapper.emitted('finished')).toHaveLength(1)
+  })
+
   it('goes back a card, and keeps the rating buttons busy while the finished set is saved', async () => {
     const saving = deferred<ReturnType<typeof practiceResult>>()
     api.complete.mockReturnValue(saving.promise)

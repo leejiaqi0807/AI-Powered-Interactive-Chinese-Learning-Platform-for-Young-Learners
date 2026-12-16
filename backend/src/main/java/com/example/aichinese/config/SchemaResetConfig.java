@@ -2,6 +2,7 @@ package com.example.aichinese.config;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,13 +81,9 @@ public class SchemaResetConfig {
         void emptyDatabase() throws Exception {
             // One connection: FOREIGN_KEY_CHECKS is a session setting.
             try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
-                String connected = connection.getCatalog();
-                if (!database.equals(connected)) {
-                    throw new IllegalStateException("Refusing to empty database " + connected
-                            + ": the schema reset is for " + database + " only.");
-                }
+                verifyDatabase(connection, statement);
                 List<String> tables = new ArrayList<>();
-                try (ResultSet rows = connection.getMetaData().getTables(connected, null, "%", new String[] { "TABLE" })) {
+                try (ResultSet rows = connection.getMetaData().getTables(database, null, "%", new String[] { "TABLE" })) {
                     while (rows.next()) {
                         tables.add(rows.getString("TABLE_NAME"));
                     }
@@ -95,11 +92,32 @@ public class SchemaResetConfig {
                 // try-with-resources keeps a failed DROP as the primary exception if restoration also fails.
                 try (AutoCloseable restoreChecks = () -> statement.execute("SET FOREIGN_KEY_CHECKS = 1")) {
                     for (String table : tables) {
-                        statement.execute("DROP TABLE `" + table.replace("`", "``") + "`");
+                        statement.execute("DROP TABLE " + quote(database) + "." + quote(table));
                     }
                 }
-                log.info("Emptied database {} ({} tables) before Flyway creates the schema.", connected, tables.size());
+                log.info("Emptied database {} ({} tables) before Flyway creates the schema.", database, tables.size());
             }
+        }
+
+        private void verifyDatabase(Connection connection, Statement statement) throws SQLException {
+            // Connector/J can retain the original catalog after a session initializer runs USE.
+            requireTarget(connection.getCatalog(), false);
+            try (ResultSet row = statement.executeQuery("SELECT DATABASE(), @@lower_case_table_names")) {
+                row.next();
+                requireTarget(row.getString(1), row.getInt(2) != 0);
+            }
+        }
+
+        private void requireTarget(String connected, boolean ignoreCase) {
+            boolean matches = ignoreCase ? database.equalsIgnoreCase(connected) : database.equals(connected);
+            if (!matches) {
+                throw new IllegalStateException("Refusing to empty database " + connected
+                        + ": the schema reset is for " + database + " only.");
+            }
+        }
+
+        private static String quote(String name) {
+            return "`" + name.replace("`", "``") + "`";
         }
     }
 }

@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard, StudentClass } from '@/types/classes'
@@ -373,6 +374,16 @@ describe('StudentClassPage', () => {
     expect(api.leave).toHaveBeenCalledExactlyOnceWith(7, 37)
     await confirmLeave()
     expect(api.leave).toHaveBeenLastCalledWith(7, 38)
+  })
+
+  it('closes the leave dialog immediately when a refresh finds the class archived', async () => {
+    api.classPage.mockResolvedValueOnce(joined()).mockResolvedValueOnce({ ...joined(), archived: true })
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="leave-class"]').trigger('click')
+    receiveProgressChange('study:archive')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(api.leave).not.toHaveBeenCalled()
   })
 
   it('closes the leave dialog if the class was archived while it was open', async () => {

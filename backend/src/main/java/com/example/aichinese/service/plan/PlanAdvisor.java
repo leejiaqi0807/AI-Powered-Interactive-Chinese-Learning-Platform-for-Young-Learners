@@ -22,6 +22,7 @@ import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PlanPace;
 import com.example.aichinese.entity.enums.PlanStepKind;
+import com.example.aichinese.repository.CoursePackageRepository.PlanClass;
 import com.example.aichinese.service.ai.AiGateway;
 import com.example.aichinese.service.ai.AiJson;
 import com.example.aichinese.util.AiInputSanitizer;
@@ -122,11 +123,11 @@ public class PlanAdvisor {
         for (PlanCatalogue.Unit unit : candidates.units()) {
             prompt.append("- U").append(unit.id()).append(": Unit ").append(unit.number()).append(" \"")
                     .append(unit.title()).append(" ").append(unit.titleZh()).append("\" (")
-                    .append(levelName(PlanComposer.levelOfPath(unit.level()))).append("; lessons: ")
-                    .append(unit.lessons().stream().map(stop -> stop.title()).collect(Collectors.joining(", ")))
+                    .append(levelName(MandarinLevel.forPathLevel(unit.level()))).append("; lessons: ")
+                    .append(unit.lessonTitles())
                     .append(")\n");
         }
-        var classes = candidates.classes().stream().collect(Collectors.partitioningBy(PlanCatalogue.ClassOption::joined));
+        var classes = candidates.classes().stream().collect(Collectors.partitioningBy(PlanClass::joined));
         var joinedClasses = classes.get(true);
         var optionalClasses = classes.get(false);
         int maxOptional = Math.max(0, PlanComposer.MAX_PLAN_CLASSES - joinedClasses.size());
@@ -155,11 +156,11 @@ public class PlanAdvisor {
         return prompt.toString();
     }
 
-    private static void appendClassOptions(StringBuilder prompt, List<PlanCatalogue.ClassOption> options) {
-        for (PlanCatalogue.ClassOption option : options) {
+    private static void appendClassOptions(StringBuilder prompt, List<PlanClass> options) {
+        for (PlanClass option : options) {
             prompt.append("- C").append(option.id()).append(": \"")
                     .append(AiInputSanitizer.sanitizeShort(option.title())).append("\" (")
-                    .append(TextUtils.defaultIfBlank(option.topicName(), "general"))
+                    .append(TextUtils.defaultIfBlank(AiInputSanitizer.sanitizeShort(option.topicName()), "general"))
                     .append(option.bestAfterUnit() != null ? "; best after Unit " + option.bestAfterUnit() : "")
                     .append(option.joined() ? "; the student already joined it" : "").append("): ")
                     .append(TextUtils.defaultIfBlank(AiInputSanitizer.sanitize(option.description(), MAX_CLASS_DESCRIPTION), ""))
@@ -202,7 +203,7 @@ public class PlanAdvisor {
     /** Keeps only what can be trusted: known ids (each once), a known level, and texts within their limits. */
     public static PlanComposer.AiDraft parse(Map<String, Object> json, PlanComposer.Candidates candidates) {
         Set<Long> unitIds = candidates.units().stream().map(PlanCatalogue.Unit::id).collect(Collectors.toCollection(HashSet::new));
-        Set<Long> classIds = candidates.classes().stream().map(PlanCatalogue.ClassOption::id).collect(Collectors.toCollection(HashSet::new));
+        Set<Long> classIds = candidates.classes().stream().map(PlanClass::id).collect(Collectors.toCollection(HashSet::new));
         // By the step an id names, not its spelling: "U12" and "u012" are the same unit.
         List<PlanComposer.DraftStep> steps = new ArrayList<>();
         for (Map<?, ?> item : AiJson.objects(json, "steps", MAX_STEPS, item -> item)) {

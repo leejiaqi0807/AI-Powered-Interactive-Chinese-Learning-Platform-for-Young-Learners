@@ -363,9 +363,10 @@ const hintContext = computed(() => `${props.session.quiz.lessonTitle} · ${quest
 
 function stopAudio(): void {
   audioFailed.value = false
-  const clip = audio
+  if (!audio) return
+  audio.onerror = null
+  audio.pause()
   audio = null
-  clip?.pause()
 }
 
 function stopTimersAndAudio(): void {
@@ -418,7 +419,7 @@ async function goTo(next: number): Promise<void> {
 }
 
 async function showHint(questionId: number): Promise<void> {
-  if (hintLoadingIds.has(questionId) || submitting.value || props.leaving || hints.value[questionId]) return
+  if (!ownsAttempt() || locked.value || hintLoadingIds.has(questionId) || hints.value[questionId]) return
   hintLoadingIds.add(questionId)
   hintFailure.value = null
   try {
@@ -444,12 +445,16 @@ async function playAudio(): Promise<void> {
   if (!url || !ownsAttempt()) return
   stopAudio()
   let clip: HTMLAudioElement | null = null
+  const failed = () => {
+    if (ownsAttempt() && audio === clip) audioFailed.value = true
+  }
   try {
     clip = new Audio(url)
     audio = clip
+    clip.onerror = failed
     await clip.play()
   } catch {
-    if (ownsAttempt() && audio === clip) audioFailed.value = true
+    failed()
   }
 }
 

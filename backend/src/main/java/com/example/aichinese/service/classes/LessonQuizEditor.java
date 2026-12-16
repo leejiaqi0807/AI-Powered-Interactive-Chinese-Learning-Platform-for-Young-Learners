@@ -28,6 +28,7 @@ import com.example.aichinese.repository.QuizOptionRepository;
 import com.example.aichinese.repository.QuizQuestionRepository;
 import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.service.ContentSafetyService;
+import com.example.aichinese.service.OrderedRows;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -210,19 +211,15 @@ class LessonQuizEditor {
         question.setCorrectAnswerText(validated.answer());
         if (isNew) {
             quizQuestionRepository.save(question);
-        } else {
-            quizOptionRepository.deleteByQuestionIdIn(List.of(question.getId()));
         }
-        int order = 1;
-        for (var answer : validated.options()) {
-            QuizOption option = new QuizOption();
+        List<QuizOption> existing = isNew ? List.of() : quizOptionRepository.findInDisplayOrder(List.of(question.getId()));
+        OrderedRows.writeByPosition(existing, validated.options(), QuizOption::new, quizOptionRepository, (option, index, answer) -> {
             option.setQuestion(question);
             option.setOptionText(answer.text());
             option.setCorrectOption(answer.correct());
             option.setFeedback(answer.feedback());
-            option.setSortOrder(order++);
-            quizOptionRepository.save(option);
-        }
+            option.setSortOrder(index + 1);
+        });
     }
 
     private static String correctOptionText(QuizQuestionType type, List<LessonRevisionDiff.OptionContent> options) {
@@ -256,7 +253,10 @@ class LessonQuizEditor {
      * A full http:// or https:// address with a host and no user name or password. Requests arrive stripped, and the URI
      * parser refuses whitespace, backslashes and control characters.
      */
-    private static boolean isWebLink(String link) {
+    static boolean isWebLink(String link) {
+        if (link == null) {
+            return false;
+        }
         try {
             URI uri = new URI(link);
             int port = uri.getPort();

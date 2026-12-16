@@ -10,7 +10,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -23,7 +22,6 @@ import org.springframework.web.filter.CorsFilter;
 import com.example.aichinese.security.JwtAuthenticationFilter;
 import com.example.aichinese.security.JwtSecurityErrorHandler;
 import com.example.aichinese.security.JwtService;
-import com.example.aichinese.service.RefreshTokenService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.DispatcherType;
@@ -74,8 +72,6 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtService jwtService,
-            UserDetailsService userDetailsService,
-            RefreshTokenService refreshTokenService,
             JwtSecurityErrorHandler jwtSecurityErrorHandler,
             ObjectMapper objectMapper,
             Environment environment,
@@ -129,7 +125,7 @@ public class SecurityConfig {
                                 objectMapper, corsAllowedOrigins.origins(), production),
                         CorsFilter.class)
                 .addFilterBefore(
-                        new JwtAuthenticationFilter(jwtService, userDetailsService, refreshTokenService),
+                        new JwtAuthenticationFilter(jwtService),
                         UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

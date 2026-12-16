@@ -65,7 +65,7 @@
           <ul v-if="unit.lessons.length" class="row-list">
             <li v-for="lesson in unit.lessons" :key="lesson.id" data-testid="class-lesson">
               <div class="row-list-copy">
-                <span class="row-list-title class-lesson-title" :title="lesson.title">{{ lesson.title }}</span>
+                <span class="row-list-title" :title="lesson.title">{{ lesson.title }}</span>
                 <span v-if="lesson.hasUnpublishedChanges" class="row-list-meta">
                   {{ t('adminClasses.units.unpublishedChanges') }}
                 </span>

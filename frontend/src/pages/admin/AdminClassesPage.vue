@@ -7,7 +7,12 @@
         <IconGlyph name="plus" :size="16" />{{ t('adminClasses.newClass.title') }}
       </button>
     </AdminContentTabs>
-    <DataNotice :error="pageError" />
+    <DataNotice
+      v-if="unopenedClass"
+      :error-title="t('adminClasses.newClass.created', { title: unopenedClass.title })"
+      :error="t('common.openPageError')"
+      @retry="openPage(classRoute(unopenedClass.id))"
+    />
 
     <section class="panel admin-table-card">
       <h2 id="admin-classes-list-title" class="sr-only">{{ t('adminClasses.list.tableLabel') }}</h2>
@@ -224,7 +229,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { useRequestFailure } from '@/composables/useResource'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
-import type { AdminContentRow, AdminContentType } from '@/types/adminClasses'
+import type { AdminClassPage, AdminContentRow, AdminContentType } from '@/types/adminClasses'
 import { CONTENT_STATUSES } from '@/types/api'
 import { formatShortDate } from '@/utils/format'
 import '@/styles/admin-shared.css'
@@ -264,10 +269,14 @@ function openRow(row: AdminContentRow): void {
   openPage(rowRoute(row))
 }
 
+function classRoute(classId: number): RouteLocationRaw {
+  return { name: 'admin-class', params: { classId } }
+}
+
 /** A class row opens its class page; a lesson row opens the lesson in its editor. Drafts open the same pages. */
 function rowRoute(row: AdminContentRow): RouteLocationRaw {
   return row.type === 'CLASS'
-    ? { name: 'admin-class', params: { classId: row.id } }
+    ? classRoute(row.id)
     : { name: 'admin-lesson', params: { classId: row.classId, lessonId: row.id } }
 }
 
@@ -287,7 +296,7 @@ const newClassFields = ref<InstanceType<typeof ClassDetailsFields> | null>(null)
 const newClassOpen = ref(false)
 const creating = ref(false)
 const { failure: createFailure, error: createError } = useRequestFailure()
-const { failure: pageFailure, error: pageError } = useRequestFailure()
+const unopenedClass = ref<Pick<AdminClassPage, 'id' | 'title'> | null>(null)
 const {
   form,
   payload: detailsPayload,
@@ -308,7 +317,6 @@ function openNewClass(): void {
   submission.reset()
   resetForm()
   createFailure.value = null
-  pageFailure.value = null
   loadFormOptions()
   newClassOpen.value = true
 }
@@ -324,7 +332,6 @@ async function createClass(): Promise<void> {
   const sameSession = () => authSession === getAuthSessionVersion()
   creating.value = true
   createFailure.value = null
-  pageFailure.value = null
   let created
   try {
     created = await submission.send(payload, (id) => adminClassesApi.create(payload, id))
@@ -342,13 +349,9 @@ async function createClass(): Promise<void> {
     return
   }
   newClassOpen.value = false
-  try {
-    const failure = await router.push({ name: 'admin-class', params: { classId: created.id } })
-    if (!failure) return
-  } catch (reason) {
-    if (!isUnmounted() && sameSession()) pageFailure.value = { reason }
-  }
-  if (isUnmounted() || !sameSession()) return
+  const failed = await router.push(classRoute(created.id)).catch(() => true)
+  if (!failed || isUnmounted() || !sameSession()) return
+  unopenedClass.value = { id: created.id, title: created.title }
   if (filtered.value) void reloadContentCounts({ only: 'classes' })
   await resource.reload()
 }

@@ -16,7 +16,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import com.example.aichinese.dto.learn.HintDto;
 import com.example.aichinese.dto.learn.LessonPlayResponse;
+import com.example.aichinese.dto.learn.MistakeReviewCompleteRequest;
 import com.example.aichinese.dto.learn.PracticeSetResponse;
+import com.example.aichinese.dto.learn.QuestionAnswerRequest;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnQuestion;
 import com.example.aichinese.entity.StudentProfile;
@@ -24,6 +26,7 @@ import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.learn.LearnPathService;
+import com.example.aichinese.service.learn.MistakeService;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.service.learn.PracticeService;
 import com.example.aichinese.support.ApiIntegrationTest;
@@ -41,6 +44,9 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
     private PracticeService practiceService;
+
+    @Autowired
+    private MistakeService mistakeService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -71,6 +77,28 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
                 () -> learnPathService.hint(principal, lesson.getId(), request.apply(questions.get(1))));
 
         assertThat(hintedItems("LESSON#" + lesson.getId() + "#%")).isEqualTo(1);
+    }
+
+    @Test
+    void aHintWaitingForReviewCompletionCannotSpendTheRunAllowanceOnAClearedMistake() throws Exception {
+        LearnLesson lesson = learnLesson("The four tones · 声调");
+        var questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId());
+        for (LearnQuestion question : questions.subList(0, 2)) {
+            learnPathService.check(principal, lesson.getId(), new QuestionAnswerRequest(question.getId(), "wrong"), null);
+        }
+        var run = mistakeService.review(principal, null, null);
+        Long first = run.questions().getFirst().id();
+        Long second = run.questions().getLast().id();
+        var answer = new QuestionAnswerRequest(first, questions.getFirst().getAnswer(), 1);
+        var finish = new MistakeReviewCompleteRequest(List.of(answer));
+        var hint = new HintDto.QuestionRequest(first, run.runStartedAt(), run.runSignature(), 1);
+
+        assertHttpError(() -> withRowLock(jdbc, "student_profiles", ConcurrentTransactions.readCommitted(transactionManager),
+                () -> assertThat(mistakeService.completeReview(principal, finish, null).cleared()).isOne(),
+                () -> mistakeService.hint(principal, hint)), 404, "This mistake is not on your list any more.");
+        assertThat(hintedItems("MISTAKES#%")).isZero();
+        assertThat(mistakeService.hint(principal,
+                new HintDto.QuestionRequest(second, run.runStartedAt(), run.runSignature(), 1))).isNotNull();
     }
 
     @Test

@@ -259,6 +259,8 @@ const pinned = computed(() => {
       // If only review is published, keep its first unit aligned with the top of the map.
       if (!fallback || (!level.optionalReview && unit.state !== 'LOCKED')) fallback = { unit, level }
     }
+    // A newly published checkpoint can block progress before previously completed levels.
+    if (!level.optionalReview && level.checkpoint?.state === 'AVAILABLE') return fallback
   }
   return fallback
 })

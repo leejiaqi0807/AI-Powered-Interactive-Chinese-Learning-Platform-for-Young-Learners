@@ -24,9 +24,9 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     List<AuditLog> findByTargetTypeAndTargetIdAndActionTypeInOrderByIdDesc(
             String targetType, Long targetId, Collection<String> actionTypes, Pageable pageable);
 
-    /** The latest entry of one action about one target (the reason of an account's current deactivation). */
+    /** Changes to one account hold its row lock. Insert order survives clock corrections between decisions. */
     @EntityGraph(attributePaths = { "actorUser" })
-    Optional<AuditLog> findFirstByTargetTypeAndTargetIdAndActionTypeOrderByCreatedAtDescIdDesc(
+    Optional<AuditLog> findFirstByTargetTypeAndTargetIdAndActionTypeOrderByIdDesc(
             String targetType, Long targetId, String actionType);
 
     /** Status transitions only, newest first by monotonic id, independent of clock skew or unrelated events since. */
@@ -40,7 +40,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     /** The latest entry of one action (the platform settings' "last changed"). */
     @EntityGraph(attributePaths = { "actorUser" })
-    Optional<AuditLog> findFirstByActionTypeOrderByCreatedAtDescIdDesc(String actionType);
+    Optional<AuditLog> findFirstByActionTypeOrderByIdDesc(String actionType);
 
     // Account deletion: the only edit an entry ever gets is losing a deleted account's personal data.
 

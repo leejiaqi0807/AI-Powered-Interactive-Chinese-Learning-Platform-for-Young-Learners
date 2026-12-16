@@ -162,6 +162,8 @@ describe('TracingPlayer', () => {
     await wrapper.vm.$nextTick()
     expect(wrapper.get('[role="alert"]').text()).toBe('暂时无法确认练习是否已保存。请重试刚才的操作。')
     expect(wrapper.emitted('finished')).toBeUndefined()
+    expect(pad.props('disabled')).toBe(true)
+    expect(buttonNamed(wrapper, '撤销').attributes('disabled')).toBeDefined()
 
     await wrapper.get('[data-testid="tracing-done"]').trigger('click')
     await flushPromises()

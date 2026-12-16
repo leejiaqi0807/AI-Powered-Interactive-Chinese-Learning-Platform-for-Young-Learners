@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deferred, EXPANDING_EMAIL, toastMessageStub } from '@/test/helpers'
-import { storageKeys } from '@/utils/storage'
+import { setRecoveryEmail } from '@/components/public/recoveryEmail'
 
 const mocks = vi.hoisted(() => ({ forgotPassword: vi.fn(), platformSettings: vi.fn() }))
 
@@ -45,7 +45,7 @@ beforeEach(() => {
 describe('ForgotPasswordPage (FRAUTH04)', () => {
   it('blocks a paused reset and checks availability again without sending a link', async () => {
     mocks.platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
-    window.sessionStorage.setItem(storageKeys.recoveryEmail, 'mei@example.com')
+    setRecoveryEmail('mei@example.com')
     const wrapper = mountPage()
     await flushPromises()
     expect(wrapper.get(SUBMIT).attributes('disabled')).toBeDefined()
@@ -56,15 +56,6 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(wrapper.get(SUBMIT).attributes('disabled')).toBeUndefined()
     await send(wrapper)
     expect(mocks.forgotPassword).toHaveBeenCalledWith('mei@example.com')
-  })
-
-  it('starts with the address typed on the sign-in page, read once', () => {
-    window.sessionStorage.setItem(storageKeys.recoveryEmail, 'mei@example.com')
-
-    const wrapper = mountPage()
-
-    expect(wrapper.get<HTMLInputElement>('#forgot-email').element.value).toBe('mei@example.com')
-    expect(window.sessionStorage.getItem(storageKeys.recoveryEmail)).toBeNull()
   })
 
   it('checks the address when the visitor leaves the field, and keeps the button off until it is fixed', async () => {

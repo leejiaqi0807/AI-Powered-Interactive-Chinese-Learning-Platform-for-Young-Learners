@@ -700,6 +700,10 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     @Test
     void retryingAnEditComparesTilesAndStrokesAsStored() throws Exception {
         String admin = api.adminToken();
+        // Shared editor fields that a set type does not store cannot invalidate a retry.
+        assertEditRetry(admin, PracticeType.FLASHCARDS, "flashcards", Map.of(
+                "title", "Cards", "items", List.of(Map.of("hanzi", "茶", "meaning", "tea", "prompt", "unused"),
+                        Map.of("hanzi", "水", "meaning", "water"))));
         assertEditRetry(admin, PracticeType.TRACING, "tracing", Map.of(
                 "title", "Write", "strokeCount", 4, "items", List.of(Map.of("hanzi", "中"))));
         assertEditRetry(admin, PracticeType.DRAG_DROP, "drag-drop", Map.of(

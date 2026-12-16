@@ -128,7 +128,7 @@
           :page="displayedPage"
           :total-pages="totalPages"
           :label="t('notifications.pagination')"
-          @update:page="goToPage"
+          @update:page="selectPage"
         />
       </template>
       <!-- An empty filter says why and offers the way out. -->
@@ -396,8 +396,17 @@ const startPage = computed(() => ({
   label: role.value === 'ADMIN' ? t('notifications.goToDashboard') : t('notifications.goToHome'),
 }))
 
+// A newer Open, filter or page selection supersedes the destination of an unfinished read.
+let navigationSequence = 0
+
+function selectPage(next: number): void {
+  navigationSequence++
+  goToPage(next)
+}
+
 function selectFilter(value: NotificationFilter): void {
   if (filter.value === value) return
+  navigationSequence++
   filter.value = value
   page.value = 0
   actionFailure.value = null
@@ -430,6 +439,8 @@ function showStatus(ids: readonly number[], status: NotificationStatus): void {
 
 // A write can finish after navigation. The header still needs the latest unread count.
 function refreshFeed(): Promise<void> {
+  // This read includes earlier changes. A receipt arriving during the read still queues another refresh.
+  syncPending.value = false
   return isUnmounted() ? reloadUnread() : resource.reload()
 }
 
@@ -560,9 +571,6 @@ async function markAllRead(): Promise<void> {
   }
   await restoreFocusIfDropped(() => (unreadTotal.value === 0 ? selectedFilterChip() : markAllButton.value))
 }
-
-/** Counts the Opens: one still reading its notification goes nowhere once another follows or the page is left. */
-let navigationSequence = 0
 
 /** Opening a notification also reads it. An unknown or unsafe path gets no Open button. */
 async function openNotification(item: NotificationResponse, target: string): Promise<void> {

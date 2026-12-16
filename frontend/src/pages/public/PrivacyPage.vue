@@ -25,7 +25,7 @@ const { t, locale } = useLocalMessages({ legal: legalMessages, aiDisclosure: aiD
 const { settings } = usePublicPlatformSettings()
 
 /** The day this notice last changed. */
-const UPDATED = '2026-12-15'
+const UPDATED = '2026-12-17'
 
 /** `ai-provider` says what really leaves the server, by the providers the server reports. */
 const SECTIONS = [

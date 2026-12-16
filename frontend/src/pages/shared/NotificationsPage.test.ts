@@ -5,6 +5,7 @@ import type { Router } from 'vue-router'
 
 import { setAccessToken } from '@/api/http'
 import { unreadNotificationsKey } from '@/composables/navigationCounts'
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
 import { i18n } from '@/plugins/i18n'
 import { deferred, pageOf } from '@/test/helpers'
@@ -475,6 +476,55 @@ describe('NotificationsPage', () => {
     homeReady.resolve()
     await openingHome
     expect(router.currentRoute.value.path).toBe('/student/home')
+  })
+
+  it.each(['filter', 'page'])('honours a later %s selection while opening a notification', async (action) => {
+    stored = Array.from({ length: 21 }, (_, index) => notification(index + 1))
+    const read = deferred<{ changed: boolean }>()
+    notificationsApi.markAsRead.mockReturnValueOnce(read.promise)
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="notification-open"]').trigger('click')
+    const selector =
+      action === 'filter' ? '[data-testid="notifications-filter-read"]' : '.pagination-pages button:last-child'
+    await wrapper.get(selector).trigger('click')
+    await flushPromises()
+    setStatus([1], 'READ')
+    read.resolve({ changed: true })
+    await flushPromises()
+    expect(router.push).not.toHaveBeenCalled()
+    expect(chip(wrapper, 'read')).toBe('Read · 1')
+    expect(row(wrapper, 0).get('.row-list-title').text()).toBe(`Daily goal reached ${action === 'filter' ? 1 : 21}`)
+  })
+
+  it('uses the mark-all readback for foreign receipts that arrived before it started', async () => {
+    const read = deferred<number[]>()
+    notificationsApi.markAllRead.mockReturnValueOnce(read.promise)
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
+    receiveProgressChange('notifications')
+    await flushPromises()
+    expect(notificationsApi.page).toHaveBeenCalledOnce()
+    setStatus([1], 'READ')
+    read.resolve([1])
+    await flushPromises()
+    expect(chip(wrapper, 'read')).toBe('Read · 2')
+    expect(notificationsApi.page).toHaveBeenCalledTimes(2)
+  })
+
+  it('still follows a receipt arriving after the mark-all readback started', async () => {
+    const wrapper = await mountPage()
+    const list = deferred<NotificationPageResponse>()
+    notificationsApi.page.mockReturnValueOnce(list.promise)
+    await wrapper.get('[data-testid="notifications-mark-all"]').trigger('click')
+    await flushPromises()
+    const earlier = feedPage(stored)
+    stored = [notification(3), ...stored]
+    receiveProgressChange('notifications')
+    await flushPromises()
+    list.resolve(earlier)
+    await flushPromises()
+    expect(chip(wrapper, 'unread')).toBe('Unread · 1')
+    expect(notificationsApi.page).toHaveBeenCalledTimes(3)
   })
 
   it('keeps the newer notification target when an earlier read finishes later', async () => {

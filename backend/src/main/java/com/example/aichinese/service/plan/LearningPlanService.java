@@ -296,14 +296,13 @@ public class LearningPlanService {
             // The retake starts at the plan's level.
             LevelCheckService.Placement result = levelCheckService.evaluate(
                     student.getId(), current.getPlacedLevel(), request.answers(), request.runToken());
-            boolean samePlacement = result.level() == current.getPlacedLevel()
-                    && PlanComposer.hasBeginnerOneQuickReview(result.level(), result.knownSkills())
-                            == PlanComposer.hasBeginnerOneQuickReview(expected.placement());
+            PlanComposer.Placement placement = placementOf(current.getSelfLevel(), result);
+            boolean samePlacement = placement.level() == current.getPlacedLevel()
+                    && placement.reviewsUnitOne() == expected.placement().reviewsUnitOne();
             if (result.answeredCount() == 0 || samePlacement) {
                 return new RetakeSnapshot(expected, result, null);
             }
             PlanComposer.Goal effectiveGoal = PlanCodec.goal(current).startingOn(today);
-            PlanComposer.Placement placement = placementOf(current.getSelfLevel(), result);
             PlanComposer.Candidates candidates = PlanComposer.candidates(
                     effectiveGoal, placement, planCatalogue.forNewPlan(student));
             ComposeInputs rebuildInputs = new ComposeInputs(

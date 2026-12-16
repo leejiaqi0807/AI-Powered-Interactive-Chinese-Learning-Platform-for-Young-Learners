@@ -60,7 +60,7 @@ export const legalMessages = {
       lawCopy: 'Personal data is handled with reference to Malaysia’s Personal Data Protection Act 2010 (PDPA).',
       thirdPartiesTitle: 'Third-party services',
       thirdPartiesCopy:
-        'The web app loads fonts from Google Fonts. The configured email service delivers account emails, support replies and the optional daily summary for admins.',
+        'The web app loads fonts from Google Fonts. When you choose to play an embedded YouTube lesson video, your browser connects to YouTube to load the player and video. The configured email service delivers account emails, support replies and the optional daily summary for admins.',
       contactTitle: 'Contact',
       contactCopy: 'Questions about privacy, or a deletion request? Use the {link}. Never send passwords.',
       contactLink: 'Contact us form on the Help page',
@@ -122,7 +122,7 @@ export const legalMessages = {
       lawCopy: 'Data peribadi dikendalikan dengan merujuk kepada Akta Perlindungan Data Peribadi 2010 (PDPA) Malaysia.',
       thirdPartiesTitle: 'Perkhidmatan pihak ketiga',
       thirdPartiesCopy:
-        'Aplikasi web memuatkan fon daripada Google Fonts. Perkhidmatan e-mel yang dikonfigurasikan menghantar e-mel akaun, balasan sokongan dan ringkasan harian pilihan untuk pentadbir.',
+        'Aplikasi web memuatkan fon daripada Google Fonts. Apabila anda memilih untuk memainkan video YouTube yang dibenamkan dalam pelajaran, pelayar anda bersambung ke YouTube untuk memuatkan pemain dan video. Perkhidmatan e-mel yang dikonfigurasikan menghantar e-mel akaun, balasan sokongan dan ringkasan harian pilihan untuk pentadbir.',
       contactTitle: 'Hubungi',
       contactCopy:
         'Ada soalan tentang privasi, atau permintaan pemadaman? Gunakan {link}. Jangan sekali-kali menghantar kata laluan.',
@@ -183,7 +183,7 @@ export const legalMessages = {
       lawCopy: '个人数据的处理参照马来西亚《2010 年个人数据保护法》（PDPA）。',
       thirdPartiesTitle: '第三方服务',
       thirdPartiesCopy:
-        '网页应用从 Google Fonts 加载字体。平台通过配置的邮件服务发送账号邮件、支持团队的回复，以及管理员可选择接收的每日汇总。',
+        '网页应用从 Google Fonts 加载字体。当你选择播放课时中嵌入的 YouTube 视频时，浏览器会连接 YouTube 加载播放器和视频。平台通过配置的邮件服务发送账号邮件、支持团队的回复，以及管理员可选择接收的每日汇总。',
       contactTitle: '联系方式',
       contactCopy: '对隐私有疑问，或想申请删除数据？请使用{link}。请勿发送密码。',
       contactLink: '帮助页面上的“联系我们”表单',

@@ -78,7 +78,7 @@
           <button
             class="btn btn-secondary"
             type="button"
-            :disabled="locked"
+            :disabled="ratingDisabled('STILL_LEARNING')"
             :aria-busy="run.busy.value && rated === 'STILL_LEARNING'"
             data-testid="rate-learning"
             @click="rate('STILL_LEARNING')"
@@ -88,7 +88,7 @@
           <button
             class="btn btn-secondary"
             type="button"
-            :disabled="locked"
+            :disabled="ratingDisabled('GOT_IT')"
             :aria-busy="run.busy.value && rated === 'GOT_IT'"
             data-testid="rate-known"
             @click="rate('GOT_IT')"
@@ -139,7 +139,7 @@ const run = usePracticeRun(props.set, t)
 
 const index = ref(0)
 const flipped = ref(false)
-const { locked } = run
+const locked = computed(() => run.locked.value || run.unconfirmedCompletion.value)
 const ratings = shallowReactive<{ itemKey: string; answer: FlashcardRating }[]>([])
 defineExpose(run.navigation(() => ratings.length > 0))
 /** The rating being sent with the finished set (its button shows it is busy). */
@@ -168,13 +168,17 @@ function flipFromCard(event: MouseEvent): void {
   void flip()
 }
 
+function ratingDisabled(rating: FlashcardRating): boolean {
+  return run.locked.value || (run.unconfirmedCompletion.value && rated.value !== rating)
+}
+
 async function rate(rating: FlashcardRating): Promise<void> {
-  if (!card.value || !flipped.value || locked.value) return
+  if (!card.value || !flipped.value || ratingDisabled(rating)) return
   ratings[index.value] = { itemKey: card.value.key, answer: rating }
   if (index.value >= props.set.items.length - 1) {
     rated.value = rating
     const result = await run.complete([...ratings])
-    rated.value = null
+    if (!run.unconfirmedCompletion.value) rated.value = null
     if (result) emit('finished', { result })
     return
   }

@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
@@ -237,6 +239,28 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet("/api/v1/auth/me", withoutSession))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Your session has expired. Please sign in again to continue."));
+    }
+
+    @Test
+    void legacyTokensStillNeedALiveSessionOwnedByTheSameAccount() throws Exception {
+        String email = uniqueEmail("legacy-session");
+        api.registerStudentAccount(email);
+        User owner = user(email);
+        String sessionId = refreshTokenService.issue(owner, true).sessionId();
+        String other = uniqueEmail("other-session");
+        api.registerStudentAccount(other);
+        Date expires = new Date(System.currentTimeMillis() + 60_000L);
+        String original = signedToken(owner).claim("sid", sessionId).claim("persistent", true)
+                .expiration(expires).compact();
+        String mismatch = signedToken(user(other)).claim("sid", sessionId).claim("persistent", true)
+                .expiration(expires).compact();
+        mockMvc.perform(api.authGet("/api/v1/auth/me", original)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/auth/me", mismatch)).andExpect(status().isUnauthorized());
+        LocalDateTime now = LocalDateTime.now();
+        assertThat(jdbc.update("update refresh_tokens set created_at = ?, expires_at = ? where user_id = ? and family_id = ?",
+                Timestamp.valueOf(now.minusDays(1)), Timestamp.valueOf(now.minusHours(1)), owner.getId(), sessionId))
+                .isOne();
+        mockMvc.perform(api.authGet("/api/v1/auth/me", original)).andExpect(status().isUnauthorized());
     }
 
     @Test

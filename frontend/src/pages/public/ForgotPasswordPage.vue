@@ -97,6 +97,7 @@ import EmailPausedNotice from '@/components/common/EmailPausedNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
+import { takeRecoveryEmail } from '@/components/public/recoveryEmail'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
@@ -106,13 +107,12 @@ import { recoveryMessages } from '@/plugins/recoveryMessages'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { EMAIL_MAX_LENGTH, isPlausibleAccountEmail, normalizeEmail } from '@/utils/email'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { getSessionStorage, safeGetItem, safeRemoveItem, storageKeys } from '@/utils/storage'
 
 const { t } = useLocalMessages({ recovery: recoveryMessages })
 const { mailPaused, pending: checking, reload } = usePublicPlatformSettings()
 const { toast, showToast, hideToast } = useToast()
 
-const email = ref(readRememberedEmail())
+const email = ref(takeRecoveryEmail())
 const submitButton = ref<HTMLButtonElement | null>(null)
 const normalizedEmail = computed(() => normalizeEmail(email.value))
 /** The link went to the address in the field (the confirmation speaks of "this email"). */
@@ -130,14 +130,6 @@ const submitLabel = computed(() => {
   if (submitting.value) return t('common.sending')
   return sent.value ? t('recovery.sendAgain') : t('recovery.sendLink')
 })
-
-/** The sign-in page hands over the address typed there (session storage, read once). */
-function readRememberedEmail(): string {
-  const storage = getSessionStorage()
-  const remembered = safeGetItem(storageKeys.recoveryEmail, storage) ?? ''
-  safeRemoveItem(storageKeys.recoveryEmail, storage)
-  return remembered
-}
 
 // Another address is a new request: the confirmation belonged to the address it was sent for.
 watch(normalizedEmail, () => {

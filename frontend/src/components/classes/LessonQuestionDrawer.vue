@@ -4,7 +4,7 @@
     size="lg"
     :title="question ? t('lessonEditor.question.drawerEdit') : t('lessonEditor.question.drawerNew')"
     :busy="busy"
-    @close="emit('close')"
+    @close="requestClose"
   >
     <form :id="formId" class="form-grid" @submit.prevent="save">
       <div class="field">
@@ -167,7 +167,7 @@
         {{ localizeServerMessage(optionIssue.message, locale) }}
       </p>
       <p v-else-if="error" class="field-error" role="alert">{{ error }}</p>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">
+      <button type="button" class="btn btn-secondary" :disabled="busy" @click="requestClose">
         {{ t('common.cancel') }}
       </button>
       <button
@@ -199,6 +199,7 @@ import { isTypedQuestion, normalizeQuestionType, questionTypeKey } from '@/utils
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DEFAULT_QUESTION_POINTS } from '@/utils/lessonEditor'
 import { localizeServerMessage } from '@/utils/serverMessages'
+import { useLessonDrawerClose } from './useLessonPanelGuard'
 
 /**
  * Add or edit a quiz question of any type, with its answers (the right one ticked, each with the feedback a learner
@@ -268,6 +269,10 @@ const mediaFields = reactive({
 })
 const mediaField = computed(() =>
   type.value === 'LISTEN_CHOOSE' || type.value === 'MATCH_WORD_IMAGE' ? mediaFields[type.value] : null,
+)
+const requestClose = useLessonDrawerClose(
+  () => [type.value, text.value, customDraft, trueFalseDraft, correctAnswerText.value, explanation.value, mediaFields],
+  () => emit('close'),
 )
 
 function requiresAnswerText(option: DraftOption): boolean {

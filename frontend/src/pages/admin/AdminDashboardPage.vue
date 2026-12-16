@@ -2,10 +2,10 @@
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.dashboard') }}</h1>
 
-    <p v-if="dashboard.loading.value" class="sr-only" role="status">{{ t('adminHome.loading') }}</p>
+    <p v-if="dashboard.pending.value" class="sr-only" role="status">{{ t('adminHome.loading') }}</p>
     <!-- Loading: the cards' outline with placeholder lines (A1.06); the sidebar and header stay usable. -->
     <section
-      v-if="dashboard.loading.value"
+      v-if="!data && dashboard.pending.value"
       class="admin-home"
       aria-busy="true"
       :aria-label="t('adminHome.loading')"
@@ -34,6 +34,7 @@
       @retry="dashboard.reload"
     />
     <section v-else class="admin-home" aria-labelledby="admin-home-attention-title">
+      <DataNotice :error="dashboard.error.value" :error-title="t('adminHome.loadError')" @retry="dashboard.reload" />
       <h2 id="admin-home-attention-title" class="section-title">{{ t('adminHome.needsAttention') }}</h2>
       <div class="admin-home-grid">
         <section
@@ -83,6 +84,7 @@ import { computed } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import { adminOverviewApi } from '@/api/ops'
+import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'

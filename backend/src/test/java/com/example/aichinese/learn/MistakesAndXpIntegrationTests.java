@@ -84,7 +84,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                     insert into learning_mistakes (student_id, item_ref, source_title, mistake_source, answer_kind,
                         prompt, choices, answer, your_answer, wrong_count, sure_wrong, still_learning,
                         created_at, updated_at, last_wrong_at)
-                    values (?, ?, 'Greeting', 'PRACTICE', 'CHOICE', '你好', '["hello","goodbye"]',
+                    values (?, ?, 'Greeting', 'PRACTICE', 'CHOICE', '你好', '[{"text":"hello"},{"text":"goodbye"}]',
                         'hello', 'goodbye', 1, ?, false, now(), now(), now())
                     """, owner, "ROTATE#" + i, i < 20);
         }
@@ -94,6 +94,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         String single = path + "?mistakeId=" + last;
         mockMvc.perform(api.authGet(single, token))
                 .andExpect(jsonPath("$.data.questions.length()").value(1))
+                .andExpect(jsonPath("$.data.questions[0].options[0].text").value("hello"))
+                .andExpect(jsonPath("$.data.questions[0].options[1].text").value("goodbye"))
                 .andExpect(jsonPath("$.data.questions[0].id").value(last));
         mockMvc.perform(api.authGet(single + "&source=LEARN", token)).andExpect(jsonPath("$.data.questions").isEmpty());
         mockMvc.perform(api.authGet(single, api.registerStudent(uniqueEmail("other-review"))))

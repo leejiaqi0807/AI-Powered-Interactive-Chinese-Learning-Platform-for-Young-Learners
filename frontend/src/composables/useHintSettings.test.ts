@@ -6,7 +6,7 @@ import { hintSettings } from '@/test/learnFixtures'
 import type { HintSettings } from '@/types/learn'
 
 const session = vi.hoisted(() => ({ version: 1, token: 'token' as string | null }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
+const hintApi = vi.hoisted(() => ({ settings: vi.fn(), setMode: vi.fn() }))
 
 vi.mock('@/api/http', () => ({
   getAccessToken: () => session.token,
@@ -20,6 +20,7 @@ describe('useHintSettings', () => {
   // Every test is a new sign-in, which is what makes the composable forget what it loaded.
   beforeEach(() => {
     hintApi.settings.mockReset()
+    hintApi.setMode.mockReset()
     session.version += 1
     session.token = 'token'
   })
@@ -33,17 +34,21 @@ describe('useHintSettings', () => {
     expect(first.settings.value?.mode).toBe('AUTOMATIC')
     expect(second.settings.value?.mode).toBe('AUTOMATIC')
 
-    second.remember(hintSettings({ mode: 'OFF' }))
+    hintApi.setMode.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    await second.saveMode('OFF')
     expect(first.settings.value?.mode).toBe('OFF')
   })
 
-  it('keeps a saved setting when the initial read answers later', async () => {
-    const initial = deferred<HintSettings>()
-    hintApi.settings.mockReturnValueOnce(initial.promise)
+  it('keeps a saved setting when an earlier reload answers later', async () => {
+    const earlier = deferred<HintSettings>()
+    hintApi.settings.mockResolvedValueOnce(hintSettings()).mockReturnValueOnce(earlier.promise)
     const hints = useHintSettings()
-    hints.remember(hintSettings({ mode: 'OFF' }))
-    initial.resolve(hintSettings({ mode: 'AUTOMATIC' }))
     await flushPromises()
+    const reload = hints.reload()
+    hintApi.setMode.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    await hints.saveMode('OFF')
+    earlier.resolve(hintSettings({ mode: 'AUTOMATIC' }))
+    await reload
     expect(hints.settings.value?.mode).toBe('OFF')
     expect(hints.failed.value).toBe(false)
   })
@@ -93,20 +98,23 @@ describe('useHintSettings', () => {
     expect(useHintSettings().failed.value).toBe(false)
   })
 
-  it('remembers a setting saved under a rotated token when the caller passes its current session version', async () => {
+  it('waits for a new session’s settings before saving a change', async () => {
     hintApi.settings.mockResolvedValueOnce(hintSettings({ mode: 'AUTOMATIC' }))
     const hints = useHintSettings()
     await flushPromises()
 
     session.version += 1
-    const rotatedVersion = session.version
-    expect(hints.remember(hintSettings({ mode: 'OFF' }), rotatedVersion)).toBe(true)
-    expect(hints.settings.value?.mode).toBe('OFF')
-    expect(hints.remember(hintSettings({ mode: 'ON_REQUEST' }), rotatedVersion - 1)).toBe(false)
+    expect(await hints.saveMode('OFF')).toBeNull()
+    expect(hintApi.setMode).not.toHaveBeenCalled()
+    hintApi.settings.mockResolvedValueOnce(hintSettings({ mode: 'ON_REQUEST' }))
+    await hints.reload()
+    hintApi.setMode.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    await hints.saveMode('OFF')
+    expect(hintApi.setMode).toHaveBeenCalledExactlyOnceWith('OFF')
     expect(hints.settings.value?.mode).toBe('OFF')
   })
 
-  it('recovers automatically when a token rotates while the initial read is still in flight, and supports reload()', async () => {
+  it('recovers when the session changes during the initial read and supports reload()', async () => {
     const first = deferred<HintSettings>()
     hintApi.settings.mockReturnValueOnce(first.promise).mockResolvedValueOnce(hintSettings({ mode: 'ON_REQUEST' }))
     const hints = useHintSettings()
@@ -140,7 +148,7 @@ describe('useHintSettings', () => {
     expect(hints.settings.value).toBeNull()
   })
 
-  it('bounds automatic rotation retries to a single attempt', async () => {
+  it('bounds automatic session change retries to a single attempt', async () => {
     const first = deferred<HintSettings>()
     const second = deferred<HintSettings>()
     hintApi.settings.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)

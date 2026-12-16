@@ -11,7 +11,10 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +33,7 @@ import com.example.aichinese.dto.content.LearningCategoryResponse;
 import com.example.aichinese.entity.Badge;
 import com.example.aichinese.entity.LearningCategory;
 import com.example.aichinese.entity.Role;
+import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.BadgeRepository;
@@ -108,19 +112,32 @@ class DataSeederTests {
             assertThat(course.videoSeconds()).isPositive();
         });
         var lessons = entities.createQuery("select l.id from Lesson l", Long.class).getResultList();
+        var answerPositions = new HashMap<Integer, Set<Integer>>();
         assertThat(lessons).hasSize(28).allSatisfy(id -> {
             var lesson = editor.editor(id);
             assertThat(lesson.checklist().missing()).as(lesson.title()).isEmpty();
-            assertThat(lesson.quiz().questions()).hasSize(5).allSatisfy(question -> {
-                if (question.type().isOptionBased()) {
-                    assertThat(question.options()).filteredOn(option -> option.correct())
-                            .extracting(option -> option.text()).containsExactly(question.correctAnswerText());
-                } else {
-                    assertThat(question.options()).isEmpty();
-                    assertThat(question.correctAnswerText()).isNotBlank();
-                }
+            var questions = lesson.quiz().questions();
+            assertThat(questions).hasSize(5);
+            var gap = questions.getLast();
+            assertThat(gap.type()).isEqualTo(QuizQuestionType.FILL_BLANK);
+            assertThat(gap.options()).isEmpty();
+            assertThat(gap.correctAnswerText()).isNotBlank();
+            assertThat(gap.text()).containsOnlyOnce("___").doesNotContain(gap.correctAnswerText());
+            assertThat(questions.subList(0, 4)).as(lesson.title()).allSatisfy(question -> {
+                assertThat(question.type().isOptionBased()).isTrue();
+                assertThat(question.text()).doesNotContain(gap.correctAnswerText());
+                var choices = question.options();
+                assertThat(choices).hasSizeGreaterThanOrEqualTo(3)
+                        .allSatisfy(option -> assertThat(option.text()).doesNotContain(gap.correctAnswerText()));
+                assertThat(choices).filteredOn(option -> option.correct())
+                        .extracting(option -> option.text()).containsExactly(question.correctAnswerText());
+                int position = choices.stream().map(option -> option.text()).toList().indexOf(question.correctAnswerText());
+                answerPositions.computeIfAbsent(question.number(), key -> new HashSet<>()).add(position);
             });
         });
+        assertThat(answerPositions).hasSize(4)
+                .allSatisfy((number, positions) -> assertThat(positions).as("Question %d", number)
+                        .hasSizeGreaterThanOrEqualTo(3));
 
         library.run();
         assertThat(courses.findCatalogue(null, Pageable.unpaged()).getContent()).isEqualTo(catalogue);

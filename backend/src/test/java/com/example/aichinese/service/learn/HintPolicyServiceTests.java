@@ -22,6 +22,7 @@ import com.example.aichinese.entity.ServedHint;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.HintMode;
 import com.example.aichinese.entity.enums.MandarinLevel;
+import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.ServedHintRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
@@ -54,19 +55,18 @@ class HintPolicyServiceTests {
         String itemRef = scope + "0";
         LocalDateTime startedAt = LocalDateTime.of(2026, 5, 1, 10, 0, 0);
         LocalDateTime lastAnswered = fixedNow;
-        HintPolicyService.Run run = new HintPolicyService.Run(startedAt, "sig");
+        HintDto.Request request = new HintDto.Request("0", startedAt, "sig");
         List<HintDto.Step> ladder = List.of(new HintDto.Step("nudge", List.of(), List.of(), null, null, List.of()));
 
         when(runSigner.requireId(7L, scope, startedAt, "sig")).thenReturn("run-1");
-        when(accessService.lockProfile(student)).thenReturn(student);
         when(planRepository.findActivePlacement(student)).thenReturn(Optional.of(MandarinLevel.BEGINNER_1));
         when(settingRepository.findValueByKey(HintPolicyService.POLICY_KEY)).thenReturn(Optional.empty());
         when(servedHintRepository.usageForRun(7L, "run-1", scope + "%", itemRef))
                 .thenReturn(new ServedHintRepository.RunUsage(1, lastAnswered))
                 .thenReturn(new ServedHintRepository.RunUsage(1, lastAnswered.plusNanos(1000)));
 
-        HintDto.Step firstRetryHint = service.hintInRun(student, scope, itemRef, run, ladder, studentId -> lastAnswered);
-        HintDto.Step repeatedRetryHint = service.hintInRun(student, scope, itemRef, run, ladder, studentId -> lastAnswered);
+        HintDto.Step firstRetryHint = service.practiceHint(student, scope, request, PracticeType.LISTENING, ladder, lastAnswered);
+        HintDto.Step repeatedRetryHint = service.practiceHint(student, scope, request, PracticeType.LISTENING, ladder, lastAnswered);
 
         assertThat(firstRetryHint).isEqualTo(ladder.getFirst());
         assertThat(repeatedRetryHint).isEqualTo(ladder.getFirst());

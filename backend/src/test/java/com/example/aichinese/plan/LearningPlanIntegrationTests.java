@@ -601,18 +601,28 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         api.startTravelPlan(token);
         LearningPlan saved = activePlan(email);
-        // The second plan week, which began 3 days ago; the goal was reached the day before yesterday only.
+        // Only one of Home's two goal days falls in the plan week that began three days ago.
         LocalDate today = clock.today();
         saved.setStartsOn(today.minusDays(10));
         planRepository.save(saved);
-        PointsTransaction goal = new PointsTransaction();
-        goal.setStudent(studentProfile(email));
-        goal.setPointsDelta(5);
-        goal.setReason("Daily goal reached");
-        goal.setSourceType(XpService.SOURCE_DAILY_GOAL);
-        goal.setSourceId(today.minusDays(2).toEpochDay());
-        pointsTransactionRepository.save(goal);
+        StudentProfile student = studentProfile(email);
+        for (int daysAgo : List.of(4, 2)) {
+            LocalDate day = today.minusDays(daysAgo);
+            PointsTransaction goal = new PointsTransaction();
+            goal.setStudent(student);
+            goal.setPointsDelta(5);
+            goal.setReason("Daily goal reached");
+            goal.setSourceType(XpService.SOURCE_DAILY_GOAL);
+            goal.setSourceId(day.toEpochDay());
+            goal.setCreatedAt(clock.startOf(day).plusHours(12));
+            pointsTransactionRepository.save(goal);
+        }
 
+        mockMvc.perform(api.authGet("/api/v1/students/home", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.today.week[2].goalReached").value(true))
+                .andExpect(jsonPath("$.data.today.week[4].goalReached").value(true))
+                .andExpect(jsonPath("$.data.plan.daysBehind").value(2));
         mockMvc.perform(api.authGet(PLAN + "/overview", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.plan.week").value(2))

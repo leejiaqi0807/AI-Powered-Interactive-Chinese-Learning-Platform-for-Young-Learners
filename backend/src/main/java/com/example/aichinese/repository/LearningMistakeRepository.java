@@ -45,18 +45,27 @@ public interface LearningMistakeRepository extends JpaRepository<LearningMistake
 
     long countByStudentUserIdAndClearedAtIsNull(Long userId);
 
-    interface SourceCount {
-        MistakeSource getSource();
+    record WaitingCounts(long learn, long practice) {
+        public long all() {
+            return learn + practice;
+        }
 
-        long getTotal();
+        public long forSource(MistakeSource source) {
+            return switch (source) {
+                case LEARN -> learn;
+                case PRACTICE -> practice;
+                case null -> all();
+            };
+        }
     }
 
     @Query("""
-            select m.mistakeSource as source, count(m) as total from LearningMistake m
+            select count(m.id) filter (where m.mistakeSource = LEARN),
+                   count(m.id) filter (where m.mistakeSource = PRACTICE)
+            from LearningMistake m
             where m.student.id = :studentId and m.clearedAt is null
-            group by m.mistakeSource
             """)
-    List<SourceCount> countWaitingBySource(@Param("studentId") Long studentId);
+    WaitingCounts countWaitingBySource(@Param("studentId") Long studentId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from LearningMistake m where m.student.id = :studentId and m.id in :ids and m.clearedAt is null order by m.id asc")

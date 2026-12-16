@@ -145,7 +145,7 @@ public abstract class ApiIntegrationTest {
     /** Every notification of the account registered with {@code email}, newest first. */
     protected List<Notification> notificationsOf(String email) {
         return notificationRepository.findByUserIdAndStatus(
-                user(email).getId(), null, Pageable.unpaged(PaginationUtils.NEWEST_FIRST)).getContent();
+                user(email).getId(), null, Pageable.unpaged(PaginationUtils.NEWEST_FIRST));
     }
 
     protected List<AuditLog> auditEntriesAbout(String targetType, long targetId) {

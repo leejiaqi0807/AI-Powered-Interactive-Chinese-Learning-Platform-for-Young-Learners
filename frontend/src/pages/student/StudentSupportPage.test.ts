@@ -133,6 +133,30 @@ describe('My requests', () => {
     expect(wrapper.find('[data-testid="ticket-close"]').exists()).toBe(false)
   })
 
+  it.each(['followUp', 'solve'] as const)('keeps newer messages after switching back during %s', async (action) => {
+    const saved = deferred<ReturnType<typeof thread>>()
+    api[action].mockReturnValueOnce(saved.promise)
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    if (action === 'solve') {
+      await wrapper.get('[data-testid="ticket-close"]').trigger('click')
+      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    } else {
+      await wrapper.get('#ticket-body').setValue('Question')
+      await wrapper.get('form').trigger('submit')
+    }
+    await router.push(path + '?request=102')
+    const latest = thread(101)
+    latest.messages.push({ id: 105, fromSupport: true, body: 'Updated answer', createdAt })
+    api.get.mockResolvedValue(latest)
+    await router.push(path + '?request=101')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Updated answer')
+    saved.resolve(thread(101, action === 'solve' ? 'SOLVED' : 'OPEN'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Updated answer')
+    expect(api[action]).toHaveBeenCalledOnce()
+  })
+
   it('checks the server after a missing closure response and retains the operation until acknowledged', async () => {
     api.solve.mockRejectedValue({ request: {} })
     const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')

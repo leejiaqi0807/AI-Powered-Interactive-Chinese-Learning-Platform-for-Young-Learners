@@ -86,6 +86,18 @@ describe('AnswerPlayer', () => {
   })
 
   describe('Drag & Drop', () => {
+    it.each([
+      ['FIRST_TILE', ['我']],
+      ['ORDER_START', ['我', '去']],
+    ] as const)('suggests one possible sentence opening for %s', async (kind, words) => {
+      hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
+      api.hint.mockResolvedValue(hintStep({ kind, words: [...words], ruledOut: [] }))
+      const wrapper = await mountPlayer(AnswerPlayer, sentencesSet)
+      await wrapper.get('[data-testid="hint-show"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="hint-card"]').text()).toContain(`Try starting with “${words.join(' ')}”.`)
+    })
+
     it('builds the sentence by click or by dragging, resets it, and is answered with how sure the student is', async () => {
       api.check.mockResolvedValue(
         answerCheck({ correctAnswer: '我去图书馆。', pinyin: 'Wǒ qù túshūguǎn.', meaning: null }),

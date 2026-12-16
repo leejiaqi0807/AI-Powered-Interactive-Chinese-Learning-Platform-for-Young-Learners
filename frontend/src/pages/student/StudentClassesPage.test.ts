@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice'
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard, MyClassCard, MyClasses } from '@/types/classes'
@@ -210,6 +211,11 @@ describe('StudentClassesPage', () => {
 
     expect(wrapper.text()).toContain('you are still in Mandarin for Campus Life')
     expect(router.currentRoute.value.name).toBe('student-classes')
+
+    api.myClasses.mockResolvedValue(overview([archived]))
+    receiveProgressChange('study:left')
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
 
   it('stays where the learner went while undoing a join', async () => {

@@ -237,6 +237,14 @@ class HintBuilderTests {
     }
 
     @Test
+    void sentenceHintsKeepEquivalentTilesAvailable() {
+        var item = new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD, null, "我在2楼",
+                null, null, null, List.of(), List.of("我", "在", "２", "2", "楼", "层"), "我 在 2 楼", null);
+        assertThat(item.isCorrect("我 在 ２ 楼")).isTrue();
+        assertThat(HintBuilder.single(HintBuilder.ladder(item), 2).ruledOut()).containsExactly("层");
+    }
+
+    @Test
     void typingGivesTheSoundsNeverTheCharacters() {
         GradableItem item = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.HANZI, null, "谢谢", "xièxie",
                 "Thank you", null, List.of(new ChoiceOptionDto("谢谢", "xièxie"), new ChoiceOptionDto("写写", null)),

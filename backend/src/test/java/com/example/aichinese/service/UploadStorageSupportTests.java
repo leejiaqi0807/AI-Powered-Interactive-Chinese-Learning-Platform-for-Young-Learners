@@ -76,6 +76,27 @@ class UploadStorageSupportTests {
     }
 
     @Test
+    void aLongerStreamStopsAtTheFirstExtraByteAndRemovesThePartialFile() {
+        byte[] content = Arrays.copyOf(TestUploadFixtures.minimalPng(), 32_768);
+        var stream = new ByteArrayInputStream(content);
+        MockMultipartFile upload = new MockMultipartFile("file", content) {
+            @Override
+            public long getSize() {
+                return 100;
+            }
+
+            @Override
+            public InputStream getInputStream() {
+                return stream;
+            }
+        };
+
+        assertHttpError(() -> store(upload, STORED_FILE_NAME), 500, STORAGE_FAILED_MESSAGE);
+        assertThat(stream.available()).isEqualTo(content.length - 101);
+        assertThat(tempDir.resolve(STORED_FILE_NAME)).doesNotExist();
+    }
+
+    @Test
     void aPrematureEndOfStreamAlsoRemovesThePartialFile() {
         MockMultipartFile upload = new MockMultipartFile("file", TestUploadFixtures.minimalPng()) {
             @Override

@@ -28,12 +28,13 @@ const EMAIL_PATTERN = new RegExp(
 // Match Unicode decimal digits (\p{Nd}) to mirror Java's Pattern.UNICODE_CHARACTER_CLASS \d (including full-width IME digits).
 const DIGIT = '\\p{Nd}'
 // Keep number groups on the same line, including spaces around a pasted dash.
-const SEP = /(?:[\p{Zs}\t]*\p{Pd}[\p{Zs}\t]*|[\p{Zs}\t]+)/u.source
+const SEP = /(?:[\p{Zs}\t]*\p{Pd}[\p{Zs}\t]*|[\p{Zs}\t]+|[.．])/u.source
 const NRIC_PATTERN = new RegExp(
   `(?<![${DIGIT}+＋\\p{Pd}])(?:${DIGIT}{6}${SEP}${DIGIT}{2}${SEP}${DIGIT}{4}|${DIGIT}{12})(?![${DIGIT}\\p{Pd}])`,
   'gu',
 )
-const PHONE_GROUPS = `(?:${SEP}?${DIGIT}{3,4}){2}`
+// A dotted final group needs four digits to distinguish a phone number from part of an IPv4 address.
+const PHONE_GROUPS = `${SEP}?${DIGIT}{3,4}${SEP}?(?:${DIGIT}{4}|(?<![.．])${DIGIT}{3})`
 const INTERNATIONAL =
   `[+＋]${DIGIT}{1,3}${SEP}?(?:[(（][0０][)）]${SEP}?)?` +
   `(?:(?:[(（]${DIGIT}{1,4}[)）]|${DIGIT}{1,4})${PHONE_GROUPS}|${DIGIT}{4}${SEP}?${DIGIT}{4})`
@@ -42,7 +43,7 @@ const PHONE_PATTERN = new RegExp(
     INTERNATIONAL +
     `|(?:[(（]${DIGIT}{2,4}[)）]|${DIGIT}{2,4})${PHONE_GROUPS}` +
     `|[689６８９]${DIGIT}{3}${SEP}${DIGIT}{4}` +
-    `)(?![A-Za-z${DIGIT}])`,
+    `)(?:[xX]${DIGIT}{1,6})?(?![A-Za-z${DIGIT}])`,
   'gu',
 )
 

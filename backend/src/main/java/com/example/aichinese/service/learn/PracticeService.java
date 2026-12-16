@@ -223,43 +223,24 @@ public class PracticeService {
         return logged;
     }
 
-    /**
-     * The one hint for an item, as much as the student's level gives. Hints are refused when the student turned them
-     * off, and for one more item once the run has used its level's hints per set; a flashcard set has none. Every hint
-     * given is recorded ({@link HintPolicyService#hintInRun}), so the limit and the guess rule of {@link #check} count
-     * what the server served. A Matching board is one question with one hint: the pair of one word
-     * ({@link HintPolicyService#pairInRun}).
-     */
+    /** Lock the set before the learner, in the same order as checking and completing a set. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HintDto.Step hint(
             SecurityUserDetails currentUser, PracticeType type, Long id, HintDto.Request request, String expectedRevision) {
-        StudentProfile student = accessService.requireStudent(currentUser);
         PracticeActivityContent set = published(type, id, expectedRevision, true);
-        if (type == PracticeType.FLASHCARDS) {
-            hintPolicyService.requireHintsOn(student);
-            throw new ResponseStatusException(BAD_REQUEST, "There is no further hint for this item.");
-        }
+        StudentProfile locked = hintPolicyService.lockForHint(currentUser);
         SetContent content = catalog.content(set);
         Item item = item(content, request.itemKey());
-        HintPolicyService.Run run = new HintPolicyService.Run(request.runStartedAt(), request.runSignature());
         List<HintDto.Step> ladder = switch (type) {
-            case FLASHCARDS -> List.of();
+            case FLASHCARDS -> throw HintPolicyService.noFurtherHint();
             case TRACING -> HintBuilder.tracingLadder(item.data().hanzi(), content.strokeCount());
             case MATCHING -> HintBuilder.pairLadder(item.gradable());
             case TYPING -> HintBuilder.typingLadder(item.gradable());
             case LISTENING, DRAG_DROP -> HintBuilder.ladder(item.gradable());
         };
-        String scope = hintScope(type, set);
-        String itemRef = scope + item.key();
-        if (type == PracticeType.MATCHING) {
-            return hintPolicyService.pairInRun(student, scope, itemRef, run, ladder);
-        }
-        // Scope duplicate-row suppression to after the item's last checked answer (read after locking inside serveInRun)
-        // so retries ("Once more, to make sure") record a fresh post-answer hint for hintUsed and GUESS enforcement.
-        // Tracing has no /check endpoint and never writes PracticeAnswer rows, so skip the lookup for it.
-        String ref = mistakeRef(type, set, item);
-        return hintPolicyService.hintInRun(student, scope, itemRef, run, ladder,
-                type == PracticeType.TRACING ? null : studentId -> answerRepository.findLastAnsweredAt(studentId, ref));
+        LocalDateTime lastAnswer = type.asksConfidence()
+                ? answerRepository.findLastAnsweredAt(locked.getId(), mistakeRef(type, set, item)) : null;
+        return hintPolicyService.practiceHint(locked, hintScope(type, set), request, type, ladder, lastAnswer);
     }
 
     /**

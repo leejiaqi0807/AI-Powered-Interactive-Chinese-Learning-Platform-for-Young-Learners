@@ -234,6 +234,7 @@ export function checkStep(overrides: Partial<LevelCheckStep> = {}): LevelCheckSt
       ],
     },
     done: false,
+    runToken: 'signed-step',
     result: null,
     answeredCount: 0,
     maxQuestions: 8,
@@ -251,6 +252,7 @@ export function checkDone(overrides: Partial<LevelCheckStep> = {}): LevelCheckSt
     },
     next: null,
     done: true,
+    runToken: 'signed-result',
     result: {
       level: 'BEGINNER_1',
       newSkills: ['LISTENING'],

@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { setLocale } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { deferred } from '@/test/helpers'
@@ -129,6 +130,84 @@ describe('StudentClassLessonPage', () => {
     const previous = wrapper.get('[data-testid="quiz-history-list"] a')
     expect(previous.attributes('href')).toBe('/student/quiz/9/attempts/4')
     expect(previous.text()).toContain('60%')
+  })
+
+  it('updates the list and the count when a new quiz attempt is submitted in another tab', async () => {
+    let count = 2
+    api.quizHistory.mockImplementation(async () => ({
+      items: [{ attemptId: count, percent: 60, submittedAt: '2026-05-18T10:04:00Z' }],
+      page: 0,
+      size: 5,
+      totalItems: count,
+      totalPages: 1,
+    }))
+    const { wrapper } = await mountLesson()
+    const toggle = wrapper.get('[data-testid="quiz-history"]')
+    await toggle.trigger('click')
+    await flushPromises()
+    for (count of [3, 4]) {
+      api.lesson.mockResolvedValueOnce(lesson({ quiz: { ...quiz, attemptCount: count } }))
+      receiveProgressChange('study:quiz')
+      await flushPromises()
+      expect(toggle.text()).toContain(`All attempts (${count})`)
+      if (count === 3) {
+        expect(wrapper.get('[data-testid="quiz-history-list"]').text()).toContain('Attempt 3')
+        await toggle.trigger('click')
+      }
+    }
+    expect(api.quizHistory).toHaveBeenCalledTimes(2)
+  })
+
+  it('defers progress refresh until the video report closes, keeping the draft intact', async () => {
+    const wrapper = await openVideoReport()
+    api.lesson.mockResolvedValueOnce(lesson({ video: null, status: 'COMPLETED' }))
+    receiveProgressChange('study:first')
+    await flushPromises()
+    receiveProgressChange('study:second')
+    await flushPromises()
+    expect(api.lesson).toHaveBeenCalledOnce()
+    await wrapper.get('[data-testid="report-problem"] .overlay-header button').trigger('click')
+    await flushPromises()
+    expect(api.lesson).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('Completed')
+  })
+
+  it('keeps a successful watch when an earlier refresh resolves during the write', async () => {
+    const stale = deferred<StudentLesson>()
+    const saving = deferred<void>()
+    const original = lesson({ video: externalVideo })
+    api.lesson
+      .mockResolvedValueOnce(original)
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(lesson({ video: { ...externalVideo, watched: true }, status: 'COMPLETED' }))
+    api.markVideoWatched.mockReturnValueOnce(saving.promise)
+    const { wrapper } = await mountLesson()
+    receiveProgressChange('study:first')
+    await flushPromises()
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    stale.resolve({ ...original })
+    await flushPromises()
+    saving.resolve()
+    await flushPromises()
+    expect(wrapper.get('.lesson-video-row button').text()).toBe('Watched')
+    expect(wrapper.text()).toContain('Completed')
+    expect(api.lesson).toHaveBeenCalledTimes(3)
+  })
+
+  it('offers a retry for a failed refresh without closing the video player', async () => {
+    api.videoBlob.mockResolvedValue(new Blob(['video']))
+    const { wrapper } = await mountLesson()
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    await flushPromises()
+    const video = wrapper.get('video').element
+    api.lesson.mockRejectedValueOnce(new Error('offline'))
+    receiveProgressChange('study:activity')
+    await flushPromises()
+    await wrapper.get('.data-notice button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('video').element).toBe(video)
+    expect(api.lesson).toHaveBeenCalledTimes(3)
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
 
   it('keeps attempt numbers stable across pages of a withdrawn lesson without offering a retake', async () => {
@@ -304,6 +383,26 @@ describe('StudentClassLessonPage', () => {
     expect(revokeObjectURL).toHaveBeenCalledOnce()
     await wrapper.get('video').trigger('ended')
     expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
+  })
+
+  it('destroys the embedded player when a refresh removes its link after archival', async () => {
+    const video = { ...externalVideo, externalUrl: 'https://www.youtube.com/watch?v=N443C6HwE7g' }
+    api.lesson
+      .mockResolvedValueOnce(lesson({ video }))
+      .mockResolvedValue(lesson({ video: { ...video, externalUrl: null }, archived: true }))
+    const destroy = vi.fn()
+    class Player {
+      destroy = destroy
+    }
+    vi.stubGlobal('YT', { Player })
+    const { wrapper } = await mountLesson()
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    await flushPromises()
+    receiveProgressChange('study:archived')
+    await flushPromises()
+    expect(destroy).toHaveBeenCalledOnce()
+    expect(wrapper.get('.lesson-video-row').text()).toContain(video.title)
+    expect(wrapper.find('.lesson-video button').exists()).toBe(false)
   })
 
   it('plays an embedded lesson in place, resumes on retry and saves only the end of the assigned video', async () => {
@@ -664,6 +763,31 @@ describe('StudentClassLessonPage', () => {
 
     expect(router.currentRoute.value.name).toBe('unauthorized')
     expect(router.currentRoute.value.query.redirect).toBe('/student/classes/1/lessons/1')
+  })
+
+  it('removes the current lesson when another tab leaves the class, even if redirection fails', async () => {
+    const { wrapper, router } = await mountLesson()
+    router.beforeEach(() => false)
+    api.lesson.mockRejectedValueOnce({ response: { status: 409 } })
+    receiveProgressChange('study:left')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="quiz-start"]').exists()).toBe(false)
+    expect(wrapper.find('.state-panel').exists()).toBe(true)
+  })
+
+  it('clears the failed watch action when another tab already marked the video', async () => {
+    api.lesson
+      .mockResolvedValueOnce(lesson({ video: externalVideo }))
+      .mockResolvedValueOnce(lesson({ video: { ...externalVideo, watched: true } }))
+    api.markVideoWatched.mockRejectedValueOnce({ response: { status: 400 } })
+    const { wrapper } = await mountLesson()
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(true)
+    receiveProgressChange('study:watched')
+    await flushPromises()
+    expect(wrapper.get('.lesson-video-row button').text()).toBe('Watched')
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
 
   it('stays on the new page if the previous lesson is refused after leaving', async () => {

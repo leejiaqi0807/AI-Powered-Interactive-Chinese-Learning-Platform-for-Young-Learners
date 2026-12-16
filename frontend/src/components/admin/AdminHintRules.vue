@@ -6,7 +6,7 @@
     </div>
 
     <ResourcePanel
-      v-if="resource.loading.value || resource.error.value"
+      v-if="!resource.data.value"
       :resource="resource"
       :loading-title="t('common.loadingTitle')"
       :error-title="t('adminAi.hintsLoadFailed')"
@@ -31,7 +31,7 @@
                   v-model.number="row.delaySeconds"
                   class="select"
                   :aria-label="`${tierLabels[row.tier]} · ${t('adminAi.hintsColAfter')}`"
-                  :disabled="saving"
+                  :disabled="saving || resource.pending.value"
                 >
                   <option v-for="seconds in delayOptions" :key="seconds" :value="seconds">
                     {{ seconds }}
@@ -43,7 +43,7 @@
                   v-model.number="row.perSet"
                   class="select"
                   :aria-label="`${tierLabels[row.tier]} · ${t('adminAi.hintsColPerSet')}`"
-                  :disabled="saving"
+                  :disabled="saving || resource.pending.value"
                 >
                   <option :value="0">{{ t('adminAi.hintsEveryQuestion') }}</option>
                   <option v-for="count in 10" :key="count" :value="count">
@@ -80,9 +80,14 @@
           {{ t('adminAi.hintsSave') }}
         </button>
       </footer>
-      <DataNotice v-if="conflict" :error="t('adminAi.editConflict')">
+      <DataNotice v-if="conflict" :error="resource.error.value ?? t('adminAi.editConflict')">
         <template #actions>
-          <button type="button" class="btn btn-secondary btn-sm" @click="resource.reload">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="resource.pending.value"
+            @click="resource.reload"
+          >
             {{ t('adminAi.loadSaved') }}
           </button>
         </template>

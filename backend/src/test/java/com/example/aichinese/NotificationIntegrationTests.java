@@ -306,6 +306,30 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void eachFilterUsesTheSameAccountTotalsEvenBeyondTheLastPage() throws Exception {
+        String email = uniqueEmail("notice-counts");
+        String token = api.registerStudent(email);
+        var ids = notify(user(email), 3);
+        mockMvc.perform(api.authPatch(NOTIFICATIONS + "/" + ids.getFirst() + "/read", token))
+                .andExpect(status().isOk());
+        for (var filter : Map.of("READ", 1, "UNREAD", 2, "ALL", 3).entrySet()) {
+            mockMvc.perform(api.authGet(NOTIFICATIONS, token).param("status", filter.getKey()).param("size", "1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items.length()").value(1))
+                    .andExpect(jsonPath("$.data.totalPages").value(filter.getValue()))
+                    .andExpect(jsonPath("$.data.counts.read").value(1))
+                    .andExpect(jsonPath("$.data.counts.unread").value(2));
+            mockMvc.perform(api.authGet(NOTIFICATIONS, token).param("status", filter.getKey())
+                            .param("page", Integer.toString(Integer.MAX_VALUE)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items").isEmpty())
+                    .andExpect(jsonPath("$.data.totalItems").value(filter.getValue()))
+                    .andExpect(jsonPath("$.data.counts.read").value(1))
+                    .andExpect(jsonPath("$.data.counts.unread").value(2));
+        }
+    }
+
+    @Test
     void notificationsCanBeFilteredByReadState() throws Exception {
         String email = uniqueEmail("notify-filter");
         String learnerToken = api.registerStudent(email);

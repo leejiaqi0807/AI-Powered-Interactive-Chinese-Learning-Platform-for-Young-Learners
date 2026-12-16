@@ -333,6 +333,24 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     },
   )
 
+  it.each([
+    'Reset token is invalid or has already been used.',
+    'Reset token has already been used.',
+    'Reset token has expired. Please request a new one.',
+  ])('offers a replacement if a checked link stops working during submission (%s)', async (message) => {
+    validResetLink()
+    authApi.resetPassword.mockRejectedValue({ response: { status: 400, data: { message } } })
+    const wrapper = await mountPage()
+    await choosePassword(wrapper)
+    await submitForm(wrapper)
+
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Request a new link')
+    expect(wrapper.find('[data-testid="link-unconfirmed-signin"]').exists()).toBe(false)
+    expect(auth.logout).not.toHaveBeenCalled()
+    expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
+  })
+
   it('keeps the session and shows the error alert when the reset fails', async () => {
     auth.currentUser = { email: 'admin@example.com' }
     validResetLink()
@@ -558,6 +576,29 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     await submitForm(wrapper)
 
     expect(authApi.acceptAdminInvite).toHaveBeenCalledWith(expect.objectContaining({ preferredLanguage: 'ms' }))
+  })
+
+  it('closes the password form if an invite is withdrawn after the initial check', async () => {
+    const message = 'This invite link is invalid or has expired. Ask an admin to send a new one.'
+    authApi.acceptAdminInvite.mockRejectedValue({ response: { status: 400, data: { message } } })
+    const wrapper = await mountPage()
+    await wrapper.get('#invite-full-name').setValue('Mei Tan')
+    await choosePassword(wrapper)
+    await submitForm(wrapper)
+
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="link-invalid"]').text()).toContain('Ask an admin')
+    expect(wrapper.text()).not.toContain('Request a new link')
+    expect(auth.logout).not.toHaveBeenCalled()
+  })
+
+  it('explains when the invited email was registered in the meantime', async () => {
+    authApi.checkAdminInvite.mockRejectedValue({
+      response: { status: 400, data: { message: 'Email is already registered.' } },
+    })
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="link-invalid"]').text()).toBe('Email is already registered.')
+    expect(wrapper.find('form').exists()).toBe(false)
   })
 
   it('explains an expired invite without offering a password reset', async () => {

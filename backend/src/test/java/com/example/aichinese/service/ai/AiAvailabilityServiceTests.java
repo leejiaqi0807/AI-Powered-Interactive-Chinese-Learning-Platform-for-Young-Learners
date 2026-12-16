@@ -109,6 +109,20 @@ class AiAvailabilityServiceTests {
     }
 
     @Test
+    void disabledRequestsKeepLogMetadataWithoutReadingKeysOrResolvingHosts() {
+        AiProperties properties = spy(new AiProperties());
+        var row = text(AiFeature.CHAT_TUTOR, "anthropic", "https://api.example.test", null, null, "test-key");
+        var service = AiTestSupport.availability(properties, List.of(row), true, host -> {
+            throw new AssertionError("Unexpected DNS lookup");
+        });
+        assertThat(service.resolve(AiFeature.STORY_GENERATOR)).isEqualTo(AiRoute.unavailable(
+                AiFeature.STORY_GENERATOR, AiFeatureProblem.MASTER_SWITCH_OFF, "openai", "gpt-5.6-luna"));
+        assertThat(service.resolve(AiFeature.CHAT_TUTOR)).isEqualTo(AiRoute.unavailable(
+                AiFeature.CHAT_TUTOR, AiFeatureProblem.MASTER_SWITCH_OFF, "anthropic", "claude-opus-5-5"));
+        verify(properties, never()).getApiKey();
+    }
+
+    @Test
     void aKeySavedUnderAnotherJwtSecretIsUnreadable() {
         AiFeatureConfig row = text(AiFeature.CHAT_TUTOR, "openai", null, null, null, "unused");
         row.setSecretCiphertext(AiTestSupport.cipher("AnotherJwtSecretForTheSameServer0123456789").encrypt("sk-old"));
@@ -195,8 +209,12 @@ class AiAvailabilityServiceTests {
                 .isEqualTo("https://public.example.test/v1");
         assertThat(production.customUrlAllowed("https://internal.example.test")).isFalse();
         assertThat(production.customUrlAllowed("https://10.0.0.5")).isFalse();
-        // A name that does not resolve cannot be connected to either.
-        assertThat(production.customUrlAllowed("https://missing.example.test")).isTrue();
+        // Do not advertise an unresolved endpoint or let it consume a learner's quota.
+        assertThat(production.customUrlAllowed("https://missing.example.test")).isFalse();
+        var unresolved = text(AiFeature.CHAT_TUTOR, "openai", "https://missing.example.test/v1",
+                null, null, "test-key");
+        var unavailable = AiTestSupport.availability(serverDefaults(), List.of(unresolved), true, resolver);
+        assertThat(unavailable.resolve(AiFeature.CHAT_TUTOR).problem()).isEqualTo(AiFeatureProblem.INVALID_URL);
         // The server default is the operator's configuration, checked at startup: never looked up.
         lookups.clear();
         assertThat(production.resolve(AiFeature.LEARNING_PLAN).available()).isTrue();

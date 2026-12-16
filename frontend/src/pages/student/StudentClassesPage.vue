@@ -113,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
@@ -152,6 +152,10 @@ const resource = useResource(studentClassesApi.myClasses)
 onDataChange(['study', 'resume'], resource.reload)
 const overview = resource.data
 const undoFailure = shallowRef<'unconfirmed' | { reason: unknown; title: string } | null>(null)
+// The message describes the membership at the last readback, which can change in another tab.
+watch(overview, () => {
+  undoFailure.value = null
+})
 const undoError = computed(() => {
   const failure = undoFailure.value
   if (!failure) return null

@@ -104,13 +104,14 @@ public class PracticeLibraryService {
         }
         SetContent content = catalog.content(set);
         PracticeSetRequest current = content.editableRequest(set);
-        if (current.equals(PracticeCatalog.editableFields(type, request))) {
+        PracticeSetRequest edited = PracticeCatalog.editableFields(type, request);
+        if (current.equals(edited)) {
             return toDetail(type, set, content, current);
         }
         if (expectedRevision != null && !expectedRevision.equals(revision(type, set, current))) {
             throw new ResponseStatusException(CONFLICT, "This activity changed while you were editing it.");
         }
-        catalog.update(set, request);
+        catalog.update(set, edited);
         entityManager.flush();
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
             audit(admin, UPDATE_ACTION, type, set,

@@ -7,8 +7,8 @@
       :loading="sets.loading.value && !setList.length"
       :type="type"
     >
-      <div v-if="completion && sets.error.value" class="callout is-compact" role="status">
-        <p>{{ t('practice.setsRefreshError') }}</p>
+      <div v-if="setList.length && sets.error.value" class="callout is-compact" role="status">
+        <p>{{ t(completion ? 'practice.setsRefreshError' : 'practice.setsError') }}</p>
         <button class="btn btn-secondary btn-sm" type="button" @click="sets.reload">{{ t('common.retry') }}</button>
       </div>
     </PracticeSetList>
@@ -116,7 +116,7 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { onDataChange } from '@/composables/useProgressRefresh'
-import { useRecordById, useRequestFailure, useResource } from '@/composables/useResource'
+import { useDeferredReload, useRecordById, useRequestFailure, useResource } from '@/composables/useResource'
 import { PRACTICE_ACTIVITIES, practiceSetRoute, practiceXpClaimed } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSetSummary, PracticeType } from '@/types/learn'
@@ -155,31 +155,29 @@ const baseId = useId()
 const sets = useResource(() => practiceApi.sets(props.type))
 const setList = computed(() => sets.data.value ?? [])
 
-const hasSetLink = computed(() => route.query.set !== undefined)
+const activeDefault = shallowRef<number | null>(null)
+const hasSetLink = computed(() => route.query.set !== undefined || activeDefault.value !== null)
 const defaultSet = computed(() => setList.value.find((item) => !item.done) ?? setList.value[0] ?? null)
-const activeDefault = shallowRef<PracticeSetSummary | null>(null)
 watch(
   () => route.query.set,
   () => {
     activeDefault.value = null
   },
 )
-const listed = computed<PracticeSetSummary | null>(() => {
-  if (!hasSetLink.value && activeDefault.value) {
-    return setList.value.find((item) => item.id === activeDefault.value?.id) ?? activeDefault.value
-  }
-  if (!hasSetLink.value) return defaultSet.value
-  const wanted = parseRecordId(route.query.set)
-  return setList.value.find((item) => item.id === wanted) ?? null
-})
+const wanted = computed(() => activeDefault.value ?? parseRecordId(route.query.set))
+const listed = computed(() =>
+  hasSetLink.value ? (setList.value.find((item) => item.id === wanted.value) ?? null) : defaultSet.value,
+)
 
 // The catalogue can change between saving a result and reloading the list. Keep only the finished run's receipt.
 const receiptSet = shallowRef<PracticeSetSummary | null>(null)
-const selected = computed(
-  () => listed.value ?? (receiptSet.value?.id === parseRecordId(route.query.set) ? receiptSet.value : null),
-)
+const selected = computed(() => listed.value ?? (receiptSet.value?.id === wanted.value ? receiptSet.value : null))
 const selectedId = computed(() => selected.value?.id ?? null)
 const player = useTemplateRef<PracticeNavigation>('player')
+const refreshCatalogue = useDeferredReload(
+  sets,
+  computed(() => !!player.value?.keepRun),
+)
 const { leaveDialog } = useEditorLeaveGuard(
   (target) =>
     target.name === 'student-practice' &&
@@ -192,8 +190,8 @@ const { leaveDialog } = useEditorLeaveGuard(
 const detail = useRecordById(selectedId, (id) => practiceApi.set(props.type, id))
 onDataChange(['progress', 'resume'], () => {
   // Completing the suggested set in another tab must not move this player to the next set.
-  if (!hasSetLink.value) activeDefault.value = selected.value
-  void sets.reload()
+  if (!hasSetLink.value) activeDefault.value = selectedId.value
+  refreshCatalogue()
 })
 
 const completion = shallowRef<PracticeCompletion | null>(null)
@@ -230,12 +228,13 @@ async function onFinished(done: PracticeCompletion): Promise<void> {
   const finished = detail.data.value
   if (!finished) return
   if (parseRecordId(route.query.set) !== finished.id) {
-    await router.replace({ query: { ...route.query, set: finished.id } })
+    activeDefault.value = finished.id
+    await router.replace({ query: { ...route.query, set: finished.id } }).catch(() => undefined)
   }
   if (detail.data.value !== finished || selectedId.value !== finished.id) return
   receiptSet.value = selected.value
   completion.value = done
-  // If a guard kept us on the default route, reloading would immediately hide the receipt.
+  // Skip the automatic refresh if the learner is already navigating elsewhere or the guard blocked the pin.
   if (parseRecordId(route.query.set) !== finished.id) return
   // The saved run is authoritative even if the catalogue refresh fails. Never undo a prior mastery.
   const mastered = finished.done || !!selected.value?.done || done.result.allCorrect
@@ -269,6 +268,7 @@ async function practiseAgain(): Promise<void> {
 /** Try again after a failed read: a failed Practise again tries that again, so its run still starts on a fresh copy. */
 function retryDetail(): void {
   if (invalidated.failure.value || detail.errorStatus.value === 404) {
+    if (!hasSetLink.value) activeDefault.value = selectedId.value
     invalidated.failure.value = null
     detail.replace(null)
     void sets.reload()

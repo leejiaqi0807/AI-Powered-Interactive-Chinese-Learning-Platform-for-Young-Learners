@@ -98,11 +98,10 @@ function sentenceOf(current: HintStep): string {
     case 'TWO_LEFT':
       return t('answer.hintTwoLeft', { first: optionName(first), second: optionName(second) })
     case 'FIRST_TILE':
-      return t('answer.hintFirstTile', { word: first })
+    case 'ORDER_START':
+      return t('answer.hintStartWith', { words: current.words.join(' ') })
     case 'LEAVE_OUT':
       return t('answer.hintLeaveOut', { words: current.words.join(' · ') }, current.words.length)
-    case 'ORDER_START':
-      return t('answer.hintOrderStart', { words: current.words.join(' ') })
     case 'INITIALS':
       return t('answer.hintInitials', { sounds: current.words.map((sound) => `${sound}…`).join(' ') })
     case 'TYPE_THIS':

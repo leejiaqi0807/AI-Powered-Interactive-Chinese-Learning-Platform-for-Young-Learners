@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
 
 import { deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
@@ -128,6 +129,23 @@ describe('AdminDashboardPage', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="admin-home-loading"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-testid^="admin-home-queue-"]')).toHaveLength(3)
+  })
+
+  it('keeps the queues visible and offers a retry after a failed refresh', async () => {
+    const { wrapper } = await mountAtRoute(AdminDashboardPage, '/admin/dashboard')
+    overview.dashboard.mockRejectedValueOnce(new Error('offline'))
+    receiveProgressChange()
+    await flushPromises()
+    expect(wrapper.get('.data-notice').text()).toContain('The dashboard could not be loaded')
+    expect(wrapper.text()).toContain('Amira Hassan')
+    const retry = deferred<AdminDashboardResponse>()
+    overview.dashboard.mockReturnValueOnce(retry.promise)
+    await wrapper.get('.data-notice button').trigger('click')
+    expect(wrapper.text()).toContain('Amira Hassan')
+    retry.resolve({ ...dashboard(), aiReports: { count: 0, items: [] } })
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Amira Hassan')
   })
 
   it('offers a retry when the dashboard cannot be loaded', async () => {

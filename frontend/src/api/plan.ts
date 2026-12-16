@@ -63,11 +63,11 @@ export const planApi = {
   retake(
     answers: readonly LevelCheckAnswer[],
     language: AppLanguage,
-    runToken?: string | null,
-    basePlanId?: number,
-    operationId?: string,
+    runToken: string,
+    basePlanId: number,
+    operationId: string,
   ) {
-    const body = { answers, language, runToken: runToken ?? undefined, basePlanId, operationId }
+    const body = { answers, language, runToken, basePlanId, operationId }
     return apiPost<RetakeResult>('/students/plan/level-check', body, BUILD_CONFIG)
   },
   /** Leave setup before building a plan, or discard the specific draft currently on screen. */

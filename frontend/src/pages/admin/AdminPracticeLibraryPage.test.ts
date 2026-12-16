@@ -538,9 +538,15 @@ describe('AdminPracticeLibraryPage', () => {
       .findAll('button')
       .find((button) => button.text() === 'Discard my edits and view saved activity')
     expect(viewSaved).toBeDefined()
+    api.practiceSet.mockRejectedValueOnce(new Error('offline'))
+    await viewSaved!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('My local edit')
+    expect(wrapper.get('[data-testid="set-editor"] [role="alert"]').text()).toContain('could not be opened')
     await viewSaved!.trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe('Saved in the other editor')
+    expect(api.savePracticeSet).toHaveBeenCalledOnce()
   })
 
   it('edits a published set from its drawer, says the activity is saved and goes back to its details', async () => {

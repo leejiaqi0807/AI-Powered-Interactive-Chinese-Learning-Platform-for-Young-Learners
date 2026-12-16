@@ -12,8 +12,8 @@ import com.example.aichinese.entity.XiaomeiMemoryNote;
 
 public interface XiaomeiMemoryNoteRepository extends JpaRepository<XiaomeiMemoryNote, Long> {
 
-    /** Every note of the learner, remembered or forgotten, oldest first. */
-    List<XiaomeiMemoryNote> findByStudentUserIdOrderByCreatedAtAscIdAsc(Long studentUserId);
+    /** Writes hold the account lock, so ID order keeps the oldest note first across clock corrections. */
+    List<XiaomeiMemoryNote> findByStudentUserIdOrderByIdAsc(Long studentUserId);
 
     /**
      * This student's chat notes forgotten before {@code cutoff}: their Undo is over, so they are deleted for good.

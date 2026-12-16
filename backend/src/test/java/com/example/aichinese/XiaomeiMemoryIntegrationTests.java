@@ -69,6 +69,23 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aClockCorrectionCannotEvictANewerFactBeforeTheOldestOne() throws Exception {
+        String email = uniqueEmail("xiaomei-order");
+        api.registerStudentAccount(email);
+        var learner = principalFor(email);
+        var first = memory.remember(learner, List.of("Enjoys tea")).getFirst();
+        jdbc.update("update xiaomei_memory_notes set created_at = ? where id = ?",
+                LocalDateTime.now().plusHours(1), first.id());
+        memory.remember(learner, List.of("Likes coffee", "Studies Chinese"));
+        memory.remember(learner, List.of("Plays chess", "Likes music"));
+        var latest = memory.remember(learner, List.of("Enjoys reading"));
+        assertThat(latest).extracting(XiaomeiResponses.MemoryNote::text)
+                .containsExactly("Likes coffee", "Studies Chinese", "Plays chess", "Likes music", "Enjoys reading");
+        assertThat(memory.notes(learner)).isEqualTo(latest);
+        assertThat(memory.chatContext(user(email))).doesNotContain("Enjoys tea").contains("Likes coffee");
+    }
+
+    @Test
     void theOldestNoteMakesRoomExceptWhenItIsBeingRestored() throws Exception {
         String email = uniqueEmail("xiaomei-capacity");
         api.registerStudentAccount(email);
@@ -148,14 +165,16 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
     void aDuplicateFactCannotRevealAnAlreadyForgottenPlan(boolean factFirst) throws Exception {
         String email = uniqueEmail("xiaomei-duplicate-goal");
         String token = api.registerStudent(email);
+        var earlier = factFirst ? chatNote(user(email), "Enjoys museums") : null;
         api.startTravelPlan(token);
         var learner = principalFor(email);
         Long id = memory.notes(learner).getFirst().id();
         memory.forget(learner, id);
-        var fact = chatNote(user(email), "Learning Chinese for travel.");
-        if (factFirst) {
-            jdbc.update("update xiaomei_memory_notes set created_at = ? where id = ?",
-                    Timestamp.valueOf(LocalDateTime.now().minusHours(1)), fact.getId());
+        if (earlier != null) {
+            earlier.setText("Learning Chinese for travel.");
+            noteRepository.saveAndFlush(earlier);
+        } else {
+            chatNote(user(email), "Learning Chinese for travel.");
         }
 
         assertThat(memory.chatContext(user(email))).isEmpty();
@@ -250,13 +269,13 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         XiaomeiMemoryNote forgotten = chatNote(learner, "Likes bubble tea");
         mockMvc.perform(api.authDelete(MEMORY + "/" + forgotten.getId(), token)).andExpect(status().isOk());
         Long userId = learner.getId();
-        assertThat(noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(userId)).isNotEmpty();
+        assertThat(noteRepository.findByStudentUserIdOrderByIdAsc(userId)).isNotEmpty();
 
         mockMvc.perform(api.jsonPost("/api/v1/users/me/delete", token, Map.of("confirmEmail", email)))
                 .andExpect(status().isOk());
 
         // Remembered, forgotten and the plan's goal alike: nothing of what the learner told Xiaomei is kept.
-        assertThat(noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(userId)).isEmpty();
+        assertThat(noteRepository.findByStudentUserIdOrderByIdAsc(userId)).isEmpty();
     }
 
     @Test
@@ -398,7 +417,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
     }
 
     private List<XiaomeiMemoryNote> notesOf(String email) {
-        return noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(user(email).getId());
+        return noteRepository.findByStudentUserIdOrderByIdAsc(user(email).getId());
     }
 
     private static Map<String, Object> conversation() {

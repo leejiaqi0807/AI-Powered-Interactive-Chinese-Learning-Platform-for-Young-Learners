@@ -79,11 +79,12 @@ public class AuditLogQueryService {
         return auditLogRepository.findDistinctActionTypes();
     }
 
-    /** Only events about the account. The full search also includes actions by the account. */
+    /** Account events in reverse insert order, matching the current decision even after clock corrections. */
     @Transactional(readOnly = true)
     public List<AuditEntryResponse> recentForAccount(Long userId) {
-        return entityManager.createQuery(ENTRY + SOURCES + "where a.targetType = :userType and a.targetId = :id"
-                        + NEWEST, AuditEntryResponse.class)
+        return entityManager.createQuery(ENTRY + SOURCES + """
+                        where a.targetType = :userType and a.targetId = :id order by a.id desc
+                        """, AuditEntryResponse.class)
                 .setParameter("userType", TARGET_USER).setParameter("id", userId)
                 .setMaxResults(RECENT_ENTRY_LIMIT).getResultList();
     }

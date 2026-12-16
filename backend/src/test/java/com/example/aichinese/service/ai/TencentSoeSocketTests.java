@@ -129,6 +129,16 @@ class TencentSoeSocketTests {
                         failure -> assertThat(failure.reason()).isEqualTo(failureReason));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "duplicate_score", "trailing_frame", "duplicate_embedded_score" })
+    void refusesAmbiguousScores(String mode) {
+        assertThatThrownBy(() -> client.assess(URI.create(endpointUrl + "?" + mode), SMALL_PCM, true, 5))
+                .isInstanceOf(ExecutionException.class)
+                .cause()
+                .isInstanceOfSatisfying(TencentSoeSocket.ProtocolFailure.class,
+                        failure -> assertThat(failure.reason()).isEqualTo("invalid_json"));
+    }
+
     private static byte[] buildMultiFramePcm() {
         byte[] pcm = new byte[4_096];
         for (int i = 0; i < pcm.length; i++) {
@@ -183,6 +193,12 @@ class TencentSoeSocketTests {
                     session.getBasicRemote().sendText("{\"code\":0,\"final\":1}");
                 }
                 case "invalid_json" -> session.getBasicRemote().sendText("not-json");
+                case "duplicate_score" -> session.getBasicRemote().sendText(
+                        "{\"code\":0,\"final\":1,\"result\":{\"SuggestedScore\":42,\"SuggestedScore\":99}}");
+                case "trailing_frame" -> session.getBasicRemote().sendText(
+                        "{\"code\":0,\"final\":1,\"result\":{\"SuggestedScore\":42}} {\"code\":4007}");
+                case "duplicate_embedded_score" -> session.getBasicRemote().sendText(
+                        "{\"code\":0,\"final\":1,\"result\":\"{\\\"SuggestedScore\\\":42,\\\"SuggestedScore\\\":99}\"}");
                 case "missing_code" -> session.getBasicRemote().sendText("{\"final\":1}");
                 case "stream-ok" -> {
                     if (binaryMessages <= 1 || !Arrays.equals(received.toByteArray(), MULTI_FRAME_PCM)) {

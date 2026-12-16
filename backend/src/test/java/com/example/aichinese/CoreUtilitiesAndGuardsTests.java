@@ -68,6 +68,14 @@ class CoreUtilitiesAndGuardsTests {
     }
 
     @Test
+    void csvWriterProtectsFullWidthOperatorsAndInvisiblePrefixesButPreservesNumbers() {
+        String csv = new CsvWriter()
+                .row(List.of("＝1", "＋2", "－3", "＠name", "\u200B =4", "\u0085+5", " 你好", -6))
+                .toString();
+        assertThat(csv).isEqualTo("'＝1,'＋2,'－3,'＠name,'\u200B =4,'\u0085+5, 你好,-6\r\n");
+    }
+
+    @Test
     void fileNamesStripsUnicodeSpacesAndHandlesNull() {
         assertThat(FileNames.sanitize(null)).isEmpty();
         assertThat(FileNames.sanitize("\u00A0\u202F")).isEmpty();

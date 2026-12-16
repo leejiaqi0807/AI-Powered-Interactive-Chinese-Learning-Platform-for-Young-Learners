@@ -185,6 +185,25 @@ describe('AdminAiReportsPage', () => {
     },
   )
 
+  it('keeps a confirmed decision visible and retryable without reopening the editor on a failed queue refresh', async () => {
+    const saved = { ...RESOLVED_REPORT, id: OPEN_REPORT.id }
+    api.reviewReport.mockResolvedValue(saved)
+    const wrapper = await mountPage()
+    api.reports.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(pageOf([saved, RESOLVED_REPORT]))
+    await wrapper.get('textarea').setValue(saved.reviewerNote!)
+    await decisionButtons(wrapper)[1]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain(saved.reviewerNote)
+    expect(wrapper.get('[data-testid="admin-ai-report-7"]').text()).toContain('Resolved')
+    await wrapper.get('[data-testid="admin-ai-report-5"]').trigger('click')
+    await wrapper.get('[data-testid="admin-ai-report-7"]').trigger('click')
+    expect(decisionButtons(wrapper)).toHaveLength(0)
+    await wrapper.get('.data-notice button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(api.reviewReport).toHaveBeenCalledOnce()
+  })
+
   it('keeps a different saved note from confirming the submitted decision', async () => {
     api.reviewReport.mockRejectedValueOnce({ request: {}, code: 'ERR_NETWORK' })
     const saved = { ...OPEN_REPORT, status: 'RESOLVED', reviewerNote: 'A different explanation.' }
@@ -277,6 +296,25 @@ describe('AdminAiReportsPage', () => {
     const detail = wrapper.get('[data-testid="admin-ai-report-detail"]')
     expect(detail.text()).toContain('Ben')
     expect(detail.get<HTMLTextAreaElement>('textarea').element.value).toBe('')
+  })
+
+  it('keeps a page switch pending when a decision updates the old queue before the new page arrives', async () => {
+    const decision = deferred<AdminAiResponseReportResponse>()
+    const next = deferred<PageResponse<AdminAiResponseReportResponse>>()
+    api.reports.mockResolvedValueOnce(pageOf([OPEN_REPORT], 0, 11)).mockReturnValue(next.promise)
+    api.reviewReport.mockReturnValue(decision.promise)
+    const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai?report=7')
+    await wrapper.get('textarea').setValue('Checked.')
+    await decisionButtons(wrapper)[1]!.trigger('click')
+    await wrapper.get('nav.pagination button[aria-label="Next"]').trigger('click')
+    decision.resolve({ ...OPEN_REPORT, status: 'RESOLVED', reviewerNote: 'Checked.' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain('Checked.')
+    next.resolve(pageOf([RESOLVED_REPORT], 1, 11))
+    await flushPromises()
+    expect(router.currentRoute.value.query.report).toBe('5')
+    expect(wrapper.get('[data-testid="admin-ai-report-5"]').attributes('aria-current')).toBe('true')
+    expect(api.report).not.toHaveBeenCalled()
   })
 
   it('keeps a dashboard navigation when the next page of a linked report arrives', async () => {

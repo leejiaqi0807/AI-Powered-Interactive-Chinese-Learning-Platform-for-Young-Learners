@@ -40,6 +40,8 @@ class EmailPropertiesTests {
 
         EmailProperties nested = properties(FROM_ADDRESS, "https://app.example.com/a%20b//reset-password/?token=old#form");
         assertThat(nested.resolveFrontendUrl("help#contact")).isEqualTo("https://app.example.com/a%20b/help#contact");
+        assertThat(nested.resolveFrontendUrl("/student/support?request=1042"))
+                .isEqualTo("https://app.example.com/a%20b/student/support?request=1042");
 
         EmailProperties doubleSlash = properties(FROM_ADDRESS, "https://app.example.com//reset-password");
         assertThat(doubleSlash.passwordPageLink("token", "abc123"))

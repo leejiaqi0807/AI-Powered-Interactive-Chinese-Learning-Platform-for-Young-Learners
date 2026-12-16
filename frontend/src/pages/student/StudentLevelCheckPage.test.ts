@@ -57,7 +57,13 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.get('.focus-topbar-label').text()).toBe('Level check')
     await answerOnce(wrapper)
 
-    expect(api.retake).toHaveBeenCalledWith([{ questionId: 1, optionId: null }], 'en', null, 1, expect.any(String))
+    expect(api.retake).toHaveBeenCalledWith(
+      [{ questionId: 1, optionId: null }],
+      'en',
+      'signed-result',
+      1,
+      expect.any(String),
+    )
     const done = wrapper.get('[data-testid="level-check-done"]')
     expect(done.get('h2').text()).toBe('You’re still at HSK 1 (Basic)')
     expect(done.get('[data-testid="level-check-lead"]').text()).toBe('Your plan stays the same.')
@@ -215,7 +221,7 @@ describe('StudentLevelCheckPage', () => {
     await wrapper.get('[data-testid="option-1"]').trigger('click')
     await wrapper.get('[data-testid="check"]').trigger('click')
     await wrapper.get('[data-testid="option-0"]').trigger('click')
-    expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: 1, optionId: 12 }], null)
+    expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: 1, optionId: 12 }], 'signed-step')
     expect(wrapper.get('[data-testid="option-1"]').attributes('aria-pressed')).toBe('true')
 
     if (outcome === 'success') {

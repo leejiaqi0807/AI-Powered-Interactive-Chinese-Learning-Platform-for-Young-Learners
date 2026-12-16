@@ -316,7 +316,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
         var signedIn = authService.login(new LoginRequest(student.getEmail(), USER_PASSWORD, true),
                 "203.0.113.127").refreshToken();
         String raw = signedIn.rawToken();
-        SecurityUserDetails loginPrincipal = new SecurityUserDetails(student).withSession(true, signedIn.sessionId());
+        SecurityUserDetails loginPrincipal = new SecurityUserDetails(student, true, signedIn.sessionId());
         String hash = SecureTokens.sha256Hex(raw);
         Long tokenId = jdbc.queryForObject("select id from refresh_tokens where token_hash = ?", Long.class, hash);
         assertHttpError(() -> withEarlierRead(transactionManager, () -> refreshTokenRepository.findById(tokenId).orElseThrow(),

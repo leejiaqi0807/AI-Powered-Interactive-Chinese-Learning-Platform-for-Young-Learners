@@ -324,7 +324,7 @@ import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LevelCheckAnswer, LevelCheckResult } from '@/types/learn'
-import type { LearningPlan, PlanOptions, PlanSelfLevel } from '@/types/plan'
+import type { BuildPlanPayload, LearningPlan, PlanOptions, PlanSelfLevel } from '@/types/plan'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -412,7 +412,7 @@ const checkQuestion = ref<{ answered: number; max: number } | null>(null)
 const check = ref<{
   answers: LevelCheckAnswer[]
   result: LevelCheckResult
-  runToken: string | null
+  runToken: string
 } | null>(null)
 const plan = shallowRef<LearningPlan | null>(null)
 const leaving = ref(false)
@@ -814,19 +814,17 @@ function noPlacement(): void {
   returnToLevel()
 }
 
-function checkFinished(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null): void {
+function checkFinished(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string): void {
   check.value = { answers, result, runToken }
   step.value = 'checkDone'
 }
 
-function currentLevelCheck() {
-  const runToken = check.value?.runToken
-  return {
-    selfLevel: selfLevel.value,
-    skipped: !check.value,
-    answers: check.value?.answers ?? [],
-    ...(runToken ? { runToken } : {}),
-  }
+function currentLevelCheck(): BuildPlanPayload['levelCheck'] | null {
+  const level = selfLevel.value
+  if (level !== 'NOT_SURE') return { selfLevel: level, skipped: true, answers: [] }
+  if (!check.value) return null
+  const { answers, runToken } = check.value
+  return { selfLevel: level, skipped: false, answers, runToken }
 }
 
 function acceptGoalEdit(): void {
@@ -844,9 +842,20 @@ function applyBuiltPlan(built: LearningPlan): void {
 // though it takes over the screen. Keep the edit separate until the server accepts it.
 async function build(): Promise<void> {
   if (pendingBuild || actionBusy.value || finished.value) return
+  const placement = currentLevelCheck()
+  if (!placement) return returnToLevel()
   const isStale = guardRequest()
   const stillBuilding = () => !isStale() && step.value === 'building' && !actionBusy.value
   const target = editDraft.value ?? draft.value
+  // A platform-day refresh can clear a deadline after the learner has left the calendar.
+  if (!deadlineReady(target)) {
+    if (plan.value) openGoalEditor(target)
+    else {
+      resumeResultAfterDateFix.value = true
+      step.value = 'pace'
+    }
+    return
+  }
   const language = locale.value
   buildFailure.value = null
   step.value = 'building'
@@ -866,7 +875,7 @@ async function build(): Promise<void> {
             throw reason
         }
       }
-      return submitBuild(target, language, currentLevelCheck())
+      return submitBuild(target, language, placement)
     })
     const built = await pendingBuild
     if (built && stillBuilding()) applyBuiltPlan(built)

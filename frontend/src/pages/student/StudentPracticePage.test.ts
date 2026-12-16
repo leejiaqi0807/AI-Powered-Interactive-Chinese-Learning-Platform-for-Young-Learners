@@ -664,6 +664,22 @@ describe('StudentPracticePage', () => {
     expect(wrapper.text()).toContain('This practice set is unavailable')
   })
 
+  it('keeps the receipt when the catalogue removes a set while its save is in flight', async () => {
+    api.sets.mockResolvedValueOnce([summary(5, 'Greetings cards')]).mockResolvedValue([])
+    api.set.mockResolvedValue(oneCardSet())
+    const saved = deferred<ReturnType<typeof practiceResult>>()
+    api.complete.mockReturnValue(saved.promise)
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    await rateFlashcard(wrapper, 'known')
+    receiveProgressChange()
+    await flushPromises()
+    saved.resolve(practiceResult())
+    await flushPromises()
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
+    expect(wrapper.find('[data-testid="practise-again"]').exists()).toBe(false)
+    expect(api.complete).toHaveBeenCalledOnce()
+  })
+
   it('keeps the receipt if the set is withdrawn just before Practise again', async () => {
     const catalogue = [summary(5, 'Greetings cards')]
     api.sets.mockResolvedValueOnce(catalogue).mockResolvedValueOnce(catalogue).mockResolvedValue([])
@@ -747,6 +763,46 @@ describe('StudentPracticePage', () => {
     expect(buttonNamed(wrapper, 'Still learning').exists()).toBe(true)
     expect(api.set).toHaveBeenCalledOnce()
     expect(api.complete).not.toHaveBeenCalled()
+  })
+
+  it('keeps the receipt when pinning the set throws after a successful save', async () => {
+    api.sets.mockResolvedValue([summary(5, 'Greetings cards')])
+    api.set.mockResolvedValue(oneCardSet())
+    api.complete.mockResolvedValue(practiceResult())
+    const { wrapper, router } = await mountAt('/student/practice/flashcards')
+    vi.spyOn(router, 'replace').mockRejectedValueOnce(new Error('navigation failed'))
+    await rateFlashcard(wrapper, 'known')
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
+    expect(api.complete).toHaveBeenCalledOnce()
+  })
+
+  it('recovers from a withdrawn default set after a background refresh', async () => {
+    api.sets.mockResolvedValueOnce([summary(5, 'Greetings cards')]).mockResolvedValue([summary(6, 'Food cards')])
+    api.set.mockResolvedValue(oneCardSet())
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    receiveProgressChange()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="flashcards-player"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="unavailable-set"] a').attributes('href')).toContain('set=6')
+    expect(api.set).toHaveBeenCalledOnce()
+  })
+
+  it('offers retry after an unsuccessful refresh without losing a rating', async () => {
+    api.sets.mockResolvedValue([summary(5, 'Greetings cards')])
+    api.set.mockResolvedValue(flashcardSet())
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    await rateFlashcard(wrapper, 'known')
+    api.sets.mockRejectedValueOnce(new Error('offline'))
+    api.today.mockRejectedValueOnce(new Error('offline'))
+    receiveProgressChange()
+    await flushPromises()
+    await wrapper.get('.practice-set-list .callout button').trigger('click')
+    await wrapper.get('.practice-goal-line .data-notice button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(wrapper.find('.practice-set-list .callout').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Card 2 of 2')
+    expect(api.set).toHaveBeenCalledOnce()
   })
 
   it('keeps the saved receipt usable when a guard refuses to pin the default set', async () => {

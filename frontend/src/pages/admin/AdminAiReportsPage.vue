@@ -3,9 +3,15 @@
     <h1 class="sr-only">{{ t('adminAi.reportsTitle') }}</h1>
     <AdminAiTabs />
     <DataNotice :error="decisionError" />
+    <DataNotice
+      v-if="reportsResource.data.value"
+      :error="reportsResource.error.value"
+      :error-title="t('adminAi.reportsError')"
+      @retry="reportsResource.reload"
+    />
 
     <ResourcePanel
-      v-if="reportsResource.loading.value || reportsResource.error.value"
+      v-if="!reportsResource.data.value && (reportsResource.loading.value || reportsResource.error.value)"
       heading-tag="h2"
       spacious
       :resource="reportsResource"
@@ -322,6 +328,8 @@ watch(
 )
 const selectFromPage = watch(items, (list) => {
   if (pendingPageSwitch) {
+    // Updating a row after a decision can change the old page before the requested one arrives.
+    if (displayedPage.value !== page.value) return
     pendingPageSwitch = false
     select(list[0]?.id ?? null, { syncQuery: true })
     return
@@ -380,7 +388,7 @@ function goToReportPage(next: number): void {
 
 async function decide(decision: Decision): Promise<void> {
   const report = selected.value
-  if (!report || deciding.has(report.id)) return
+  if (report?.status !== 'PENDING_REVIEW' || deciding.has(report.id)) return
   const authSession = getAuthSessionVersion()
   const isStale = () => isUnmounted() || authSession !== getAuthSessionVersion()
   const hadFocus = Boolean(detailPanel.value?.contains(document.activeElement))
@@ -419,6 +427,15 @@ async function decide(decision: Decision): Promise<void> {
       if (selectedId.value === report.id) cachedReviewed.value = reviewed
     } else if (wasOffPage && saved?.id === report.id) {
       detail.replace(saved)
+    }
+    // The decision is final even if refreshing the new order fails or the reviewer selects another row.
+    const confirmed = reviewed ?? saved
+    const list = reportsResource.data.value
+    if (confirmed?.id === report.id && confirmed.status !== 'PENDING_REVIEW' && list && !wasOffPage) {
+      reportsResource.data.value = {
+        ...list,
+        items: list.items.map((item) => (item.id === report.id ? confirmed : item)),
+      }
     }
 
     await reportsResource.reload()

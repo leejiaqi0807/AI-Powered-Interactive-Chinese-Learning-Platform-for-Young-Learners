@@ -69,7 +69,8 @@ UNION ALL
 SELECT 'Lesson completion timestamps', COUNT(*) FROM lesson_progress WHERE completed <> (completed_at IS NOT NULL)
 UNION ALL
 SELECT 'Quiz completion or score bounds', COUNT(*) FROM quiz_attempts
-WHERE submitted <> (completed_at IS NOT NULL) OR score < 0 OR score > max_score
+WHERE submitted <> (completed_at IS NOT NULL) OR submitted <> (score IS NOT NULL)
+   OR submitted <> (max_score IS NOT NULL) OR score < 0 OR score > max_score
 UNION ALL
 SELECT 'Question or option belongs to another record', COUNT(*)
 FROM quiz_attempt_answers a
@@ -100,8 +101,10 @@ UNION ALL
 SELECT 'AI report review timestamps', COUNT(*) FROM ai_response_reports
 WHERE (status = 'PENDING_REVIEW') <> (reviewed_at IS NULL)
 UNION ALL
-SELECT 'AI reports missing reviewers', COUNT(*) FROM ai_response_reports
-WHERE status = 'RESOLVED' AND reviewer_user_id IS NULL
+SELECT 'AI report decisions vs reviewer and note', COUNT(*) FROM ai_response_reports
+WHERE (status = 'PENDING_REVIEW') <> (reviewer_user_id IS NULL)
+   OR (status = 'PENDING_REVIEW') <> (reviewer_note IS NULL)
+   OR TRIM(reviewer_note) = ''
 UNION ALL
 SELECT 'Support requests missing messages', COUNT(*) FROM support_requests r
 WHERE NOT EXISTS (SELECT 1 FROM support_messages WHERE request_id = r.id)

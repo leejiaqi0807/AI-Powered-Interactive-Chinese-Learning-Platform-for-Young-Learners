@@ -3,14 +3,22 @@ package com.example.aichinese.security;
 import static com.example.aichinese.support.ConfigFixtures.securityProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.entity.User;
+import com.example.aichinese.repository.UserRepository;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -31,15 +39,17 @@ class JwtServiceTests {
     private static final String BLANK_VALUE = "   ";
     private static final String SHORT_SECRET = "too-short-secret";
     private static final long TOKEN_TTL_MS = 3_600_000L;
-    private static final JwtService JWT_SERVICE = jwtService(TEST_SECRET);
+
+    private final UserRepository users = mock(UserRepository.class);
+    private final JwtService service = jwtService(TEST_SECRET);
 
     @Test
     void shouldGenerateTokenWithRuntimeStylePlainTextSecret() {
         String email = "plain-text@example.com";
 
-        String token = JWT_SERVICE.generateToken(buildUser(email), true, "session-1");
+        String token = service.generateToken(buildUser(email), true, "session-1");
 
-        assertThat(JWT_SERVICE.extractAllClaims(token).getSubject()).isEqualTo(email);
+        assertThat(service.extractAllClaims(token).getSubject()).isEqualTo(email);
         assertThat(principal(token, buildUser(email))).isNotNull();
     }
 
@@ -47,7 +57,7 @@ class JwtServiceTests {
     @Test
     void shouldNameTheBrowserSessionOfTheSignIn() {
         User user = buildUser(VALIDATION_EMAIL);
-        assertThat(principal(JWT_SERVICE.generateToken(user, true, "family-42"), user).getSessionId())
+        assertThat(principal(service.generateToken(user, true, "family-42"), user).getSessionId())
                 .isEqualTo("family-42");
     }
 
@@ -66,16 +76,16 @@ class JwtServiceTests {
     @Test
     void shouldCarryTheKeepMeSignedInChoiceOfTheSignIn() {
         User user = buildUser(VALIDATION_EMAIL);
-        assertThat(principal(JWT_SERVICE.generateToken(user, false, "session-1"), user).isPersistentSession()).isFalse();
-        assertThat(principal(JWT_SERVICE.generateToken(user, true, "session-1"), user).isPersistentSession()).isTrue();
+        assertThat(principal(service.generateToken(user, false, "session-1"), user).isPersistentSession()).isFalse();
+        assertThat(principal(service.generateToken(user, true, "session-1"), user).isPersistentSession()).isTrue();
     }
 
     @Test
     void anAddressReusedByAnotherAccountDoesNotMatchTheOriginalToken() {
         User original = buildUser(VALIDATION_EMAIL);
         original.setId(41L);
-        String token = JWT_SERVICE.generateToken(original, true, "session-1");
-        assertThat(JWT_SERVICE.extractAllClaims(token).get("uid")).isEqualTo("41");
+        String token = service.generateToken(original, true, "session-1");
+        assertThat(service.extractAllClaims(token).get("uid")).isEqualTo("41");
         assertThat(principal(token, original)).isNotNull();
 
         User replacement = buildUser(VALIDATION_EMAIL);
@@ -89,7 +99,7 @@ class JwtServiceTests {
         User user = buildUser(email);
         user.setSessionVersion(2L);
 
-        String token = JWT_SERVICE.generateToken(user, true, "session-1");
+        String token = service.generateToken(user, true, "session-1");
 
         assertThat(principal(token, user)).isNotNull();
         user.setSessionVersion(3L);
@@ -99,7 +109,7 @@ class JwtServiceTests {
     @Test
     void disabledAccountCannotUseAnOtherwiseCurrentToken() {
         User user = buildUser(VALIDATION_EMAIL);
-        String token = JWT_SERVICE.generateToken(user, true, "session-1");
+        String token = service.generateToken(user, true, "session-1");
         user.setActive(false);
         assertThat(principal(token, user)).isNull();
     }
@@ -113,8 +123,8 @@ class JwtServiceTests {
 
     @Test
     void shouldRejectMalformedOrBlankTokensDuringParsing() {
-        assertThatThrownBy(() -> JWT_SERVICE.extractAllClaims(MALFORMED_TOKEN)).isInstanceOf(JwtException.class);
-        assertThatThrownBy(() -> JWT_SERVICE.extractAllClaims(BLANK_VALUE))
+        assertThatThrownBy(() -> service.extractAllClaims(MALFORMED_TOKEN)).isInstanceOf(JwtException.class);
+        assertThatThrownBy(() -> service.extractAllClaims(BLANK_VALUE))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -147,7 +157,7 @@ class JwtServiceTests {
         JwtService otherKey = jwtService("AnotherRuntimeStyleJwtSecretForTests12345");
         String token = otherKey.generateToken(buildUser(VALIDATION_EMAIL), true, "session-1");
 
-        assertThatThrownBy(() -> JWT_SERVICE.extractAllClaims(token)).isInstanceOf(JwtException.class);
+        assertThatThrownBy(() -> service.extractAllClaims(token)).isInstanceOf(JwtException.class);
     }
 
     @Test
@@ -155,7 +165,7 @@ class JwtServiceTests {
         // Proposal Table 6.2 "JWT expiration": the token expires the configured TTL after it was issued.
         // Rejection of an expired token is pinned by shouldRejectTokenWhoseExpiryIsInThePast, so no waiting.
         long ttlMs = 90_000L;
-        JwtService jwtService = new JwtService(securityProperties(TEST_SECRET, ttlMs, false));
+        JwtService jwtService = new JwtService(securityProperties(TEST_SECRET, ttlMs, false), users);
 
         Claims claims = jwtService.extractAllClaims(jwtService.generateToken(buildUser("short-ttl@example.com"), true, "session-1"));
 
@@ -166,12 +176,12 @@ class JwtServiceTests {
     void shouldRejectTokenWhoseExpiryIsInThePast() {
         String expired = signedToken(0L, new Date(System.currentTimeMillis() - 60_000L));
 
-        assertThatThrownBy(() -> JWT_SERVICE.extractAllClaims(expired)).isInstanceOf(ExpiredJwtException.class);
+        assertThatThrownBy(() -> service.extractAllClaims(expired)).isInstanceOf(ExpiredJwtException.class);
     }
 
     @Test
     void shouldValidateSubjectCaseInsensitivelyAndRejectDifferentEmail() {
-        String token = JWT_SERVICE.generateToken(buildUser(VALIDATION_EMAIL), true, "session-1");
+        String token = service.generateToken(buildUser(VALIDATION_EMAIL), true, "session-1");
         assertThat(principal(token, buildUser(VALIDATION_EMAIL.toUpperCase(Locale.ROOT)))).isNotNull();
         assertThat(principal(token, buildUser("other@example.com"))).isNull();
     }
@@ -179,11 +189,11 @@ class JwtServiceTests {
     @Test
     void shouldRejectSignedTokenWithoutExpirationClaimAndExpiredClaimsDirectly() {
         String withoutExp = signedToken(0L, null);
-        Claims parsedWithoutExp = JWT_SERVICE.extractAllClaims(withoutExp);
+        Claims parsedWithoutExp = service.extractAllClaims(withoutExp);
 
         assertThat(parsedWithoutExp.getExpiration()).isNull();
-        SecurityUserDetails account = new SecurityUserDetails(buildUser(VALIDATION_EMAIL));
-        assertThat(JWT_SERVICE.verifiedPrincipal(parsedWithoutExp, account)).isNull();
+        when(users.findSessionAccount(anyString(), anyString(), any())).thenReturn(Optional.of(buildUser(VALIDATION_EMAIL)));
+        assertThat(service.verifiedPrincipal(parsedWithoutExp)).isNull();
 
         Claims expiredClaims = Jwts.claims()
                 .subject(VALIDATION_EMAIL)
@@ -192,15 +202,36 @@ class JwtServiceTests {
                 .add("sid", "session-1")
                 .expiration(new Date(System.currentTimeMillis() - 60_000L))
                 .build();
-        assertThat(JWT_SERVICE.verifiedPrincipal(expiredClaims, account)).isNull();
+        assertThat(service.verifiedPrincipal(expiredClaims)).isNull();
     }
 
-    private static SecurityUserDetails principal(String token, User user) {
-        return JWT_SERVICE.verifiedPrincipal(JWT_SERVICE.extractAllClaims(token), new SecurityUserDetails(user));
+    @Test
+    void resolvesTheNormalizedMailboxAndExactBrowserInOneLookup() {
+        User user = buildUser(VALIDATION_EMAIL);
+        when(users.findSessionAccount(eq(VALIDATION_EMAIL), eq("browser"), any())).thenReturn(Optional.of(user));
+        String address = "\u3000" + VALIDATION_EMAIL.toUpperCase(Locale.ROOT) + "\u3000";
+        String token = service.generateToken(buildUser(address), true, "browser");
+        assertThat(service.verifiedPrincipal(service.extractAllClaims(token)).getUserId()).isEqualTo(user.getId());
+        String other = service.generateToken(user, true, "other");
+        assertThat(service.verifiedPrincipal(service.extractAllClaims(other))).isNull();
     }
 
-    private static JwtService jwtService(String secret) {
-        return new JwtService(securityProperties(secret, TOKEN_TTL_MS, false));
+    @Test
+    void rejectsBlankMailboxOrMissingSessionBeforeLookingUpTheAccount() {
+        String token = service.generateToken(buildUser("\u3000"), true, "browser");
+        assertThat(service.verifiedPrincipal(service.extractAllClaims(token))).isNull();
+        String incomplete = signedToken(0L, new Date(System.currentTimeMillis() + TOKEN_TTL_MS), true, null);
+        assertThat(service.verifiedPrincipal(service.extractAllClaims(incomplete))).isNull();
+        verifyNoInteractions(users);
+    }
+
+    private SecurityUserDetails principal(String token, User user) {
+        when(users.findSessionAccount(anyString(), anyString(), any())).thenReturn(Optional.of(user));
+        return service.verifiedPrincipal(service.extractAllClaims(token));
+    }
+
+    private JwtService jwtService(String secret) {
+        return new JwtService(securityProperties(secret, TOKEN_TTL_MS, false), users);
     }
 
     /** A token validly signed with the test secret, with values {@link JwtService} itself would never issue. */

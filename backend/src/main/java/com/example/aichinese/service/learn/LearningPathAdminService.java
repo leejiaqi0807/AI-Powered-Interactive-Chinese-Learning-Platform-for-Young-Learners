@@ -41,6 +41,7 @@ import com.example.aichinese.repository.projection.IdCountProjection;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.OperationReceipts;
+import com.example.aichinese.service.OrderedRows;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
@@ -238,7 +239,7 @@ public class LearningPathAdminService {
         }
         LevelCheckQuestion saved = levelCheckQuestionRepository.saveAndFlush(question);
         // A student part-way through the level check keeps the answers already given when a question is corrected.
-        ChildRows.writeByPosition(existing, request.options(), LevelCheckOption::new, levelCheckOptionRepository,
+        OrderedRows.writeByPosition(existing, request.options(), LevelCheckOption::new, levelCheckOptionRepository,
                 (option, position, data) -> data.applyTo(option, saved, position));
         return saved;
     }

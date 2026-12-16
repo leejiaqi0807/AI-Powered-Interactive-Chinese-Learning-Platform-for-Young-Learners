@@ -106,7 +106,7 @@ class DemoLearnSeederTests {
         assertThat(today.dailyGoalXp()).isEqualTo(30);
         assertThat(today.todayXp()).isEqualTo(20);
         assertThat(today.goalReached()).isFalse();
-        assertThat(xpService.streak(amira).current()).isEqualTo(7);
+        assertThat(xpService.rewardSummary(amiraPrincipal).currentStreak()).isEqualTo(7);
         assertThat(today.week()).filteredOn(TodayResponse.Day::goalReached).hasSize(6);
         MistakeListResponse mistakes = mistakeService.list(amiraPrincipal, null, 0, 20);
         assertThat(mistakes.all()).isEqualTo(6);
@@ -122,8 +122,9 @@ class DemoLearnSeederTests {
         demoLearnSeeder.run();
         assertThat(completionRepository.countByStudentId(amira.getId())).isEqualTo(completions);
         var day = clock.today();
-        assertThat(xpService.dailyProgress(student(DemoPersonas.NUR_AISYAH), day).todayXp()).isZero();
-        var yesterday = xpService.dailyProgress(amira, day.minusDays(1));
+        StudentProfile nur = student(DemoPersonas.NUR_AISYAH);
+        assertThat(xpService.dailyProgress(nur, xpService.goalWeek(nur, day)).todayXp()).isZero();
+        var yesterday = xpService.dailyProgress(amira, xpService.goalWeek(amira, day.minusDays(1)));
         assertThat(yesterday.week().getLast().date()).isEqualTo(day.minusDays(1));
         assertThat(yesterday.week().getLast().goalReached()).isTrue();
     }
@@ -220,7 +221,8 @@ class DemoLearnSeederTests {
                 .anyMatch(unit -> unit.state() == UnitState.DONE);
         assertThat(total).as(persona.email()).isEqualTo(student.getTotalPoints());
         SecurityUserDetails principal = TestPrincipals.signedIn(refreshTokenService, userRepository, persona);
-        for (ProgressOverviewResponse.BadgeView badge : progressOverviewService.overview(principal, null).badges()) {
+        ProgressOverviewResponse progress = progressOverviewService.overview(principal, null);
+        for (ProgressOverviewResponse.BadgeView badge : progress.badges()) {
             switch (badge.key()) {
                 case XP_STARTER, XP_300 -> assertThat(badge.earned() ? clock.dayOf(badge.earnedAt()) : null)
                         .as(persona.email() + " " + badge.key())
@@ -240,9 +242,8 @@ class DemoLearnSeederTests {
             }
         }
 
-        XpService.StreakState streak = xpService.streak(student);
-        assertThat(streak.best()).as(persona.email()).isEqualTo(best);
-        assertThat(streak.current()).as(persona.email())
+        assertThat(progress.bestStreak()).as(persona.email()).isEqualTo(best);
+        assertThat(progress.currentStreak()).as(persona.email())
                 .isEqualTo(last != null && !last.isBefore(today.minusDays(1)) ? run : 0);
         return best;
     }

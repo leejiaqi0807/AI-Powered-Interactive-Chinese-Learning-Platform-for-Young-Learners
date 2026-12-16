@@ -255,23 +255,20 @@ public class NotificationService {
             int page,
             int size) {
         Long userId = currentUser.getUserId();
-        var result = PageResponse.from(
-                PaginationUtils.readPage(PaginationUtils.newestFirst(page, size),
-                        request -> notificationRepository.findByUserIdAndStatus(userId, status, request)),
-                NotificationService::toNotificationResponse);
-        if (status == NotificationStatus.UNREAD) {
-            long read = notificationRepository.countByUserIdAndNotificationStatus(userId, NotificationStatus.READ);
-            return new NotificationPageResponse(result, new NotificationPageResponse.Counts(read, result.totalItems()));
-        }
-        long unread = notificationRepository.countByUserIdAndNotificationStatus(userId, NotificationStatus.UNREAD);
-        long read = status == NotificationStatus.READ ? result.totalItems() : result.totalItems() - unread;
-        return new NotificationPageResponse(result, new NotificationPageResponse.Counts(read, unread));
+        var counts = notificationRepository.countByStatus(userId);
+        long total = switch (status) {
+            case READ -> counts.read();
+            case UNREAD -> counts.unread();
+            case null -> counts.read() + counts.unread();
+        };
+        var rows = PaginationUtils.readPage(PaginationUtils.newestFirst(page, size), total,
+                request -> notificationRepository.findByUserIdAndStatus(userId, status, request));
+        return new NotificationPageResponse(PageResponse.from(rows, NotificationService::toNotificationResponse), counts);
     }
 
     @Transactional(readOnly = true)
     public NotificationUnreadCountResponse getUnreadCount(SecurityUserDetails currentUser) {
-        return new NotificationUnreadCountResponse(
-                notificationRepository.countByUserIdAndNotificationStatus(currentUser.getUserId(), NotificationStatus.UNREAD));
+        return new NotificationUnreadCountResponse(notificationRepository.countUnread(currentUser.getUserId()));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

@@ -94,7 +94,7 @@ const PASSWORD_FIELDS = [
   { key: 'confirmPassword', label: 'account.confirmPassword', autocomplete: 'new-password' },
 ] as const satisfies readonly { key: keyof PasswordChangeForm; label: string; autocomplete: string }[]
 
-defineProps<{ signingOut: boolean }>()
+const props = defineProps<{ signingOut: boolean; disabled: boolean }>()
 const emit = defineEmits<{ changed: []; signIn: [] }>()
 
 const { t } = useLocalMessages({ account: accountMessages })
@@ -115,12 +115,15 @@ const outcomeUnknown = computed(
 )
 const showPasswords = ref(false)
 const changingPassword = ref(false)
+defineExpose({ changingPassword })
 const signInButton = ref<HTMLButtonElement | null>(null)
 const submitButton = ref<HTMLButtonElement | null>(null)
 
 /** Change password waits for all three fields, and for another current password after a wrong one. */
 const canChangePassword = computed(
   () =>
+    !props.disabled &&
+    !props.signingOut &&
     !outcomeUnknown.value &&
     passwordErrors.value.currentPassword !== 'account.currentPasswordWrong' &&
     PASSWORD_FIELDS.every((field) => !isBlankPassword(password[field.key])),

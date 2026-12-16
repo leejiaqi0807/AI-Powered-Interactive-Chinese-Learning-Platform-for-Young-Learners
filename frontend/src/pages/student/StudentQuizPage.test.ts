@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
-import { useHintSettings } from '@/composables/useHintSettings'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
@@ -178,20 +177,17 @@ function answeredSession(): QuizSession {
   }
 }
 
-/** The learner's hint setting, as the Account page would have saved it. */
 function useMode(mode: HintMode): void {
-  useHintSettings().remember(hintSettings({ mode, delaySeconds: 4 }))
+  hintApi.settings.mockResolvedValue(hintSettings({ mode, delaySeconds: 4 }))
 }
 
 describe('StudentQuizPage', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
     queueClassNoticeOnPlainClick.mockReset()
     aiHelperApi.report.mockReset()
     setAccessToken(null)
-    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF', delaySeconds: 4 }))
-    useHintSettings()
-    await flushPromises()
+    useMode('OFF')
     api.startQuiz.mockResolvedValue(session)
     api.lesson.mockResolvedValue(lesson())
     api.discardAttempt.mockResolvedValue(undefined)
@@ -580,6 +576,14 @@ describe('StudentQuizPage', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="class-hint"]').text()).toContain('A greeting.')
     expect(wrapper.text()).not.toContain('The hint could not be loaded')
+  })
+
+  it('cannot spend a hint on an attempt opened in another session', async () => {
+    useMode('ON_REQUEST')
+    const { wrapper } = await mountQuiz()
+    setAccessToken('another-session')
+    await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
+    expect(api.hint).not.toHaveBeenCalled()
   })
 
   it('does not show a delayed hint failure on the next question', async () => {
@@ -1035,6 +1039,22 @@ describe('StudentQuizPage', () => {
     failPlay[1]!(new DOMException('No supported source was found.', 'NotSupportedError'))
     await flushPromises()
     expect(wrapper.text()).toContain('The audio could not be played.')
+  })
+
+  it('reports a decoding error after playback starts and detaches the old clip on retry', async () => {
+    const clips: HTMLAudioElement[] = []
+    const { wrapper } = await mountListeningQuiz(async function (this: HTMLAudioElement) {
+      clips.push(this)
+    })
+    const play = buttonNamed(wrapper, 'Play audio')
+    await play.trigger('click')
+    const first = itemAt(clips, 0)
+    first.onerror?.(new Event('error'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('The audio could not be played.')
+    await play.trigger('click')
+    expect(first.onerror).toBeNull()
+    expect(wrapper.text()).not.toContain('The audio could not be played.')
   })
 
   it('can retry audio after the browser refuses playback synchronously', async () => {

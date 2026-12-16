@@ -169,7 +169,7 @@ class XiaomeiMemoryServiceTests {
     }
 
     private void storedNotes(XiaomeiMemoryNote... stored) {
-        when(notes.findByStudentUserIdOrderByCreatedAtAscIdAsc(USER_ID)).thenReturn(List.of(stored));
+        when(notes.findByStudentUserIdOrderByIdAsc(USER_ID)).thenReturn(List.of(stored));
     }
 
     private XiaomeiMemoryNote note(String text, PlanReason planReason, LocalDateTime forgottenAt) {

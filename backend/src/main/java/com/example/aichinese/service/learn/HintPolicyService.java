@@ -9,11 +9,11 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,6 +24,7 @@ import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.SystemSetting;
 import com.example.aichinese.entity.enums.HintMode;
 import com.example.aichinese.entity.enums.MandarinLevel;
+import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.ServedHintRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
@@ -167,60 +168,35 @@ public class HintPolicyService {
         return new Run(startedAt, runSigner.sign(student.getId(), scope, startedAt));
     }
 
-    /**
-     * The one hint for an item of a run (a question of a Learn lesson or the Mistakes review, an item of a Practice
-     * set), as much as the student's level gives ({@link #HINT_DEPTH}), held to the level's hints per set: once
-     * {@code perSet} (0 is a hint for every question) of the run's other items had a hint, another item gets none,
-     * while the item asking may ask again and gets the same hint. Each hint given is recorded under {@code itemRef}
-     * ({@code LESSON#12#345}, {@code MISTAKES#78}, {@code PRACTICE#LISTENING#3#2}), so it counts for the rest of the
-     * run; a refused one is not.
-     *
-     * <p>The run is the one the server started when the questions were read ({@link #startRun}), checked by its
-     * signature: a request cannot move its start to empty the count. Reading the questions again (a new player, or
-     * Practise again) is what starts a new run, with its own hints; that is the rule, as nothing else ends a run. A
-     * student's hint requests are serialised on their profile row, so parallel requests for different items cannot all
-     * read a count under the limit; the transaction that calls this must be read committed (the hint endpoints' are),
-     * or the count after the wait would still read the snapshot from before it.
-     */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public HintDto.Step hintInRun(StudentProfile student, String scope, String itemRef, Run run,
-            List<HintDto.Step> ladder) {
-        return hintInRun(student, scope, itemRef, run, ladder, null);
-    }
-
-    /**
-     * Variant used by Practice runs where an answered item can be retried within the same signed run ("Once more, to
-     * make sure"): invokes {@code dedupeAfterLookup} after locking the student row so duplicate-row suppression only
-     * considers hints recorded after the last checked answer while keeping per-set allowance single-counted per item.
-     */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public HintDto.Step hintInRun(StudentProfile student, String scope, String itemRef, Run run,
-            List<HintDto.Step> ladder, LongFunction<LocalDateTime> dedupeAfterLookup) {
-        return serveInRun(student, scope, itemRef, run, ladder, false, dedupeAfterLookup);
-    }
-
-    /**
-     * Matching: the board is one question, so it has one hint: the pair of the word {@code itemRef} names. Asking again
-     * for that word gives its pair again; another word of the same run gets none. The board is the run's one item, so
-     * the hints per set never refuse it.
-     */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public HintDto.Step pairInRun(StudentProfile student, String scope, String itemRef, Run run,
-            List<HintDto.Step> pair) {
-        return serveInRun(student, scope, itemRef, run, pair, true, null);
-    }
-
-    private HintDto.Step serveInRun(
-            StudentProfile student,
-            String scope,
-            String itemRef,
-            Run run,
-            List<HintDto.Step> ladder,
-            boolean matching,
-            LongFunction<LocalDateTime> dedupeAfterLookup) {
-        String runId = runSigner.requireId(student.getId(), scope, run.startedAt(), run.signature());
-        StudentProfile locked = accessService.lockProfile(student);
+    /** Read mutable questions and hint usage only after acquiring the same lock as answers and reviews. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    StudentProfile lockForHint(SecurityUserDetails currentUser) {
+        StudentProfile locked = accessService.requireLockedStudent(currentUser);
         requireHintsOn(locked);
+        return locked;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    HintDto.Step questionHint(StudentProfile locked, String scope, HintDto.QuestionRequest request, GradableItem question) {
+        Run run = new Run(request.runStartedAt(), request.runSignature());
+        return serveInRun(locked, scope, scope + request.questionId(), run, HintBuilder.ladder(question), false, null);
+    }
+
+    /** A Matching board has one hint for one pair. Other types follow the learner's per-set limit. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    HintDto.Step practiceHint(StudentProfile locked, String scope, HintDto.Request request, PracticeType type,
+            List<HintDto.Step> ladder, LocalDateTime lastAnswer) {
+        Run run = new Run(request.runStartedAt(), request.runSignature());
+        return serveInRun(locked, scope, scope + request.itemKey(), run, ladder, type == PracticeType.MATCHING, lastAnswer);
+    }
+
+    /**
+     * Each signed run counts distinct hinted items. A retry after a checked answer needs a fresh hint record
+     * for confidence scoring, but uses the same slot. Callers hold the profile lock in a READ_COMMITTED transaction.
+     */
+    private HintDto.Step serveInRun(StudentProfile locked, String scope, String itemRef, Run run,
+            List<HintDto.Step> ladder, boolean matching, LocalDateTime lastAnswer) {
+        String runId = runSigner.requireId(locked.getId(), scope, run.startedAt(), run.signature());
         int limit = 1;
         int depth = 1;
         if (!matching) {
@@ -236,9 +212,8 @@ public class HintPolicyService {
         if (given == null) {
             throw noFurtherHint();
         }
-        LocalDateTime dedupeAfter = dedupeAfterLookup == null ? null : dedupeAfterLookup.apply(locked.getId());
-        if (usage.lastHintForItem() == null || (dedupeAfter != null && !usage.lastHintForItem().isAfter(dedupeAfter))) {
-            record(locked, itemRef, runId, dedupeAfter);
+        if (usage.lastHintForItem() == null || (lastAnswer != null && !usage.lastHintForItem().isAfter(lastAnswer))) {
+            record(locked, itemRef, runId, lastAnswer);
         }
         return given;
     }
@@ -247,7 +222,7 @@ public class HintPolicyService {
         return scope.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
-    private static ResponseStatusException noFurtherHint() {
+    static ResponseStatusException noFurtherHint() {
         return new ResponseStatusException(BAD_REQUEST, "There is no further hint for this item.");
     }
 

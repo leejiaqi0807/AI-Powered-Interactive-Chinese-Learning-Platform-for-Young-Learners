@@ -91,7 +91,7 @@ class LessonEditorServiceTests {
     private final LessonEditorAssembler realAssembler = new LessonEditorAssembler(
             content, revisionDiff, quizOptionRepository, new UploadProperties());
     private final User adminUser = userWithRoles(9L, RoleName.ADMIN);
-    private final SecurityUserDetails admin = new SecurityUserDetails(adminUser).withSession(true, "session-1");
+    private final SecurityUserDetails admin = new SecurityUserDetails(adminUser, true, "session-1");
 
     /** Checks that an invalid title is rejected before locking or touching storage. */
     @Test

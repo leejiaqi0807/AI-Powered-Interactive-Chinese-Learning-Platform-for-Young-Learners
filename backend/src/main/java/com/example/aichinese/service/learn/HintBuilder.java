@@ -6,8 +6,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.HintDto.Step;
@@ -278,8 +280,10 @@ final class HintBuilder {
         if (answer.size() < 2) {
             return List.of();
         }
-        // The client disables tiles by text, so a spare copy of a required tile must stay available.
-        List<String> extra = item.tiles().stream().filter(tile -> !answer.contains(tile)).distinct().toList();
+        // The player disables tiles by text. Keep spare copies and spellings accepted by the grader.
+        Set<String> required = answer.stream().map(LearnAnswers::normalize).collect(Collectors.toSet());
+        List<String> extra = item.tiles().stream().filter(tile -> !required.contains(LearnAnswers.normalize(tile)))
+                .distinct().toList();
         List<Step> rungs = new ArrayList<>();
         rungs.add(new Step("FIRST_TILE", List.of(answer.get(0)), List.of(), null, null, List.of()));
         if (!extra.isEmpty()) {

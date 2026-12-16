@@ -635,6 +635,40 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.find('[data-testid="account-delete"]').exists()).toBe(false)
   })
 
+  it('prevents competing writes while a password change replaces the session and retires email links', async () => {
+    const change = deferred<{ token: string }>()
+    accountOpsApi.settings.mockResolvedValueOnce(settings({ pendingEmail: 'new@example.com' }))
+    accountOpsApi.changePassword.mockReturnValueOnce(change.promise)
+    const wrapper = await mountPage()
+    await wrapper.get('#account-name').setValue('Draft')
+    await submitPasswordChange(wrapper)
+    for (const action of ['save', 'delete', 'change-email', 'email-cancel', 'email-resend']) {
+      expect(wrapper.get(`[data-testid="account-${action}"]`).attributes('disabled'), action).toBeDefined()
+    }
+    await wrapper.get('#account-profile-form').trigger('submit')
+    expect(accountOpsApi.updateProfile).not.toHaveBeenCalled()
+    change.resolve({ token: 'fresh-token' })
+    await flushPromises()
+    expect(wrapper.find('#account-email-pending').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="account-delete"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get<HTMLInputElement>('#account-name').element.value).toBe('Draft')
+  })
+
+  it('waits for a profile save to finish before changing the password', async () => {
+    const save = deferred<{ id: number; fullName: string }>()
+    accountOpsApi.updateProfile.mockReturnValueOnce(save.promise)
+    const wrapper = await mountPage()
+    await wrapper.get('#account-name').setValue('New name')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await submitPasswordChange(wrapper)
+    expect(accountOpsApi.changePassword).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="account-change-password"]').attributes('disabled')).toBeDefined()
+    save.resolve({ id: 1, fullName: 'New name' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="account-change-password"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('changes the password, keeps this session with the new token and clears the form', async () => {
     accountOpsApi.changePassword.mockResolvedValue({ token: 'fresh-token' })
     const wrapper = await mountPage()

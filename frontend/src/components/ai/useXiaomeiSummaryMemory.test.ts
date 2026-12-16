@@ -175,6 +175,23 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(state.memory.value).toEqual([NOTE_2])
   })
 
+  it('ignores an earlier notes read that finishes during a summary retry', async () => {
+    const earlierNotes = deferred<XiaomeiMemoryNote[]>()
+    const retry = deferred<XiaomeiSummary>()
+    api.xiaomeiSummary.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(retry.promise)
+    api.xiaomeiMemory.mockReturnValueOnce(earlierNotes.promise)
+    const { state } = createMemory()
+    await state.loadSummary()
+    const loading = state.loadSummary()
+    earlierNotes.resolve([NOTE_1])
+    await flushPromises()
+    retry.resolve(makeSummary({ memory: [NOTE_2] }))
+    await loading
+    await flushPromises()
+    expect(state.memory.value).toEqual([NOTE_2])
+    expect(api.xiaomeiMemory).toHaveBeenCalledOnce()
+  })
+
   it('does not restore a forgotten note from an in-flight summary or lose retried facts when Forget returns stale', async () => {
     api.xiaomeiSummary.mockRejectedValueOnce(new Error('offline'))
     api.xiaomeiMemory.mockResolvedValueOnce([NOTE_2]).mockResolvedValueOnce([])

@@ -94,7 +94,7 @@
               <span class="seal help-sent-seal" aria-hidden="true"><IconGlyph name="check" :size="20" /></span>
               <div class="row-list-copy">
                 <h3 class="card-title">{{ t('help.sentTitle') }}</h3>
-                <p v-if="!mailPaused">{{ t('help.sentCopy', { email: sentEmail }) }}</p>
+                <p v-if="mailAvailable">{{ t('help.sentCopy', { email: sentEmail }) }}</p>
                 <p v-else>{{ sentEmail }}</p>
               </div>
             </div>
@@ -259,6 +259,7 @@ const { activeId, pinSection } = usePublicSectionNav(
   () => route.hash,
 )
 const { settings, liveVideoDeploymentId, mailPaused } = usePublicPlatformSettings()
+const mailAvailable = computed(() => settings.value?.emailDeliveryAvailable === true)
 
 function itemAnswer(item: (typeof TOPICS)[number]['items'][number]): string {
   if (item !== 'aiData') return t(`help.${item}Answer`)
@@ -424,7 +425,7 @@ async function submit(): Promise<void> {
     sendFailure.value = null
     sentEmail.value = answer.email
     // Said where the visitor is looking, whatever part of the page is in view (a search may have shortened it).
-    showToast(t(mailPaused.value ? 'help.sentTitle' : 'help.sentToast'))
+    showToast(t(mailAvailable.value ? 'help.sentToast' : 'help.sentTitle'))
   } catch (reason) {
     sendFailureAttempt.value += 1
     sendFailure.value = {

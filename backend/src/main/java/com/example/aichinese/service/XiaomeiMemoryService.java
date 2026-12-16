@@ -171,7 +171,7 @@ public class XiaomeiMemoryService {
      */
     @Transactional(readOnly = true)
     public String chatContext(User user) {
-        List<XiaomeiMemoryNote> notes = noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(user.getId());
+        List<XiaomeiMemoryNote> notes = noteRepository.findByStudentUserIdOrderByIdAsc(user.getId());
         List<String> parts = new ArrayList<>();
         Goal goal = activeGoal(user);
         String goalText = goal == null ? null : goal.prompt();
@@ -231,7 +231,7 @@ public class XiaomeiMemoryService {
     private List<XiaomeiMemoryNote> prepare(User user, Goal goal) {
         noteRepository.deleteChatNotesForgottenBefore(user.getId(), LocalDateTime.now().minus(UNDO_WINDOW));
         List<XiaomeiMemoryNote> notes =
-                new ArrayList<>(noteRepository.findByStudentUserIdOrderByCreatedAtAscIdAsc(user.getId()));
+                new ArrayList<>(noteRepository.findByStudentUserIdOrderByIdAsc(user.getId()));
         syncPlanGoal(user, notes, goal);
         keepWithinLimit(notes, null);
         return notes;

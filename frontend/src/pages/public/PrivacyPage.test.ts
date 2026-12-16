@@ -29,7 +29,7 @@ describe('PrivacyPage', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.findAll('.public-rail-link')).toHaveLength(9)
-    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 15 December 2026')
+    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 17 December 2026')
     expect(wrapper.text()).not.toMatch(/teacher|verification|Help & support/i)
   })
 
@@ -45,6 +45,15 @@ describe('PrivacyPage', () => {
     expect(wrapper.get('#privacy-third-parties').text()).toContain(
       'account emails, support replies and the optional daily summary for admins.',
     )
+  })
+
+  it('explains when the browser loads the third-party lesson player in every language', async () => {
+    const wrapper = await mountPage()
+    for (const language of ['en', 'ms', 'zh-CN'] as const) {
+      i18n.global.locale.value = language
+      await flushPromises()
+      expect(wrapper.get('#privacy-third-parties').text()).toContain('YouTube')
+    }
   })
 })
 

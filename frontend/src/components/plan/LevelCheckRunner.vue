@@ -93,7 +93,7 @@ const emit = defineEmits<{
   /** The question on screen: how many are answered and the most there can be, for the page's progress bar. */
   progress: [answered: number, max: number]
   unavailable: []
-  finished: [answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null]
+  finished: [answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string]
 }>()
 
 const { t } = useLocalMessages({ plan: planSetupMessages })
@@ -175,12 +175,8 @@ const verdict = computed<AnswerCheck | null>(() => {
  */
 function show(step: LevelCheckStep): void {
   if (step.done) {
-    if (!step.result || !answers.length) emit('unavailable')
-    else emit('finished', answers, step.result, step.runToken ?? null)
-    return
-  }
-  if (!step.next) {
-    failure.value = { reason: null, fallback: () => t('plan.check.loadError') }
+    if (!step.result || !answers.length || !step.runToken) emit('unavailable')
+    else emit('finished', answers, step.result, step.runToken)
     return
   }
   current.value = step
@@ -212,6 +208,12 @@ async function request(sent: LevelCheckAnswer[]): Promise<void> {
       ? await levelCheckApi.next(props.startLevel, sent, current.value.runToken ?? null)
       : await levelCheckApi.next(props.startLevel, sent)
     if (isStale()) return
+    // Retain the previous signed step until the learner can see the verdict and continue or save.
+    const missingSignature = (!step.done || step.result) && !step.runToken?.trim()
+    if (missingSignature || (!step.done && !step.next?.options.length) || (current.value && !step.feedback)) {
+      failure.value = { reason: null, fallback: () => t('plan.check.loadError') }
+      return
+    }
     answers = sent
     if (!current.value) show(step)
     else {

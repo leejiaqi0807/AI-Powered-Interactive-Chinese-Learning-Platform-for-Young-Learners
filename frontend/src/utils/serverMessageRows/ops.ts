@@ -6,7 +6,9 @@ export const NO_PENDING_EMAIL_CHANGE_MESSAGE =
 
 /** Canonical backend refusal when acting on an admin invite that was already accepted. */
 export const INVITE_ALREADY_ACCEPTED_MESSAGE = 'This invite was already accepted.'
+export const INVALID_INVITE_MESSAGE = 'This invite link is invalid or has expired. Ask an admin to send a new one.'
 export const ACCOUNT_CHANGED_MESSAGE = 'This account changed. Review the latest details before changing access.'
+export const QUESTION_CHANGED_MESSAGE = 'This question changed. Reopen it before saving your edits.'
 
 /** Backend messages of the ops module, translated like the rows in utils/serverMessages.ts. */
 export const OPS_MESSAGES: readonly MessageRow[] = [
@@ -62,7 +64,7 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
   ],
   ['Invalid user role filter.', 'Penapis peranan pengguna tidak sah.', '用户角色筛选条件无效。'],
   [
-    'This invite link is invalid or has expired. Ask an admin to send a new one.',
+    INVALID_INVITE_MESSAGE,
     'Pautan jemputan ini tidak sah atau telah tamat tempoh. Minta pentadbir menghantar pautan baharu.',
     '此邀请链接无效或已过期，请让管理员重新发送。',
   ],
@@ -116,7 +118,7 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     '设置已变更。再次编辑前，请先查看已保存的内容。',
   ],
   [
-    'This question changed. Reopen it before saving your edits.',
+    QUESTION_CHANGED_MESSAGE,
     'Soalan ini telah berubah. Buka semula soalan sebelum menyimpan suntingan anda.',
     '这道题已被更新。请重新打开题目，再保存你的修改。',
   ],

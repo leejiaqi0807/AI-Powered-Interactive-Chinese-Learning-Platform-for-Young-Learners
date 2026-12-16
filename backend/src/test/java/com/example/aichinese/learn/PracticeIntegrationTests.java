@@ -459,6 +459,29 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aTimePhraseBeforeTheSubjectCountsForBothTheVerdictAndTheReward() throws Exception {
+        String token = api.registerStudent(uniqueEmail("practice-time"));
+        var set = practiceSet(PracticeType.DRAG_DROP, "Tell the Time");
+        String path = "/api/v1/students/practice/drag-drop/sets/" + set.getId();
+        var answers = practiceCatalog.content(set).items().stream()
+                .map(item -> Map.of("itemKey", item.key(), "answer", switch (item.data().hanzi()) {
+                    case "我 八 点 上课" -> "八 点 我 上课";
+                    case "我们 七 点 见" -> "七 点 我们 见";
+                    default -> item.data().hanzi();
+                })).toList();
+        assertThat(answers).extracting(answer -> answer.get("answer")).contains("八 点 我 上课", "七 点 我们 见");
+        for (var answer : answers) {
+            mockMvc.perform(api.jsonPost(path + "/check", token, answer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(true));
+        }
+        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", answers)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allCorrect").value(true))
+                .andExpect(jsonPath("$.data.xp.xpEarned").value(set.getXpReward()));
+        mockMvc.perform(api.authGet("/api/v1/students/mistakes", token)).andExpect(jsonPath("$.data.all").value(0));
+    }
+
+    @Test
     void everyTileFitsInAnAttemptAndItsMistakeReview() throws Exception {
         String student = api.registerStudent(uniqueEmail("long-attempt"));
         String admin = api.adminToken();

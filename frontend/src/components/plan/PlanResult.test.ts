@@ -32,14 +32,30 @@ describe('PlanResult', () => {
     xp.dailyGoal.mockResolvedValue({ dailyGoalXp: 20 })
   })
 
-  it('leads with the level and shows what the learner can do and will learn at once, without a toggle', () => {
+  it('shows the level, topics answered correctly and learning goals together', () => {
     const wrapper = mountResult()
 
     expect(wrapper.get('.plan-result-level').text()).toBe('HSK 1 (Basic)')
-    expect(wrapper.get('[data-testid="plan-result-known"] h4').text()).toBe('You can already')
-    expect(wrapper.get('[data-testid="plan-result-known"]').text()).toContain('Recognise common words')
+    expect(wrapper.get('[data-testid="plan-result-known"] h4').text()).toBe('Topics with correct answers')
+    expect(wrapper.get('[data-testid="plan-result-known"]').text()).toContain('Vocabulary · 词语')
     expect(wrapper.get('[data-testid="plan-result-learn"] h4').text()).toBe('For your trip, you’ll learn to')
     expect(wrapper.get('[data-testid="plan-result-learn"]').text()).toContain('Catch what you hear, word by word')
+  })
+
+  it('reports the tested skills without assuming a number range, audio or a specific grammar rule', async () => {
+    const plan = learningPlan()
+    const wrapper = mountResult({
+      ...plan,
+      level: { ...plan.level, knownSkills: ['NUMBERS', 'PINYIN', 'GRAMMAR'] },
+    })
+    const topics = () => wrapper.findAll('[data-testid="plan-result-known"] li').map((item) => item.text())
+    expect(topics()).toEqual(['Numbers · 数字', 'Pinyin · 拼音', 'Grammar · 语法'])
+    i18n.global.locale.value = 'ms'
+    await wrapper.vm.$nextTick()
+    expect(topics()).toEqual(['Nombor · 数字', 'Pinyin · 拼音', 'Tatabahasa · 语法'])
+    i18n.global.locale.value = 'zh-CN'
+    await wrapper.vm.$nextTick()
+    expect(topics()).toEqual(['数字', '拼音', '语法'])
   })
 
   it('names the goal with its date and the daily time of the typical week', () => {

@@ -71,7 +71,7 @@ class NotificationServiceTests {
     private TransactionStatus transactionStatus;
 
     private final SecurityUserDetails learner =
-            new SecurityUserDetails(user(USER_ID, RoleName.STUDENT, true)).withSession(true, "session-1");
+            new SecurityUserDetails(user(USER_ID, RoleName.STUDENT, true), true, "session-1");
     private NotificationService service;
 
     @Captor
@@ -413,7 +413,7 @@ class NotificationServiceTests {
 
     @Test
     void unreadCountIsTheUsersUnreadNotifications() {
-        when(notificationRepository.countByUserIdAndNotificationStatus(USER_ID, NotificationStatus.UNREAD)).thenReturn(4L);
+        when(notificationRepository.countUnread(USER_ID)).thenReturn(4L);
 
         assertThat(service.getUnreadCount(learner).unreadCount()).isEqualTo(4L);
     }
